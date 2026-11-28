@@ -18,8 +18,6 @@ namespace DTXMania.Game.Lib.Config
         /// </summary>
         void LoadConfig();
 
-        void ResetToDefaults();
-
         /// <summary>
         /// Raised when the scroll-speed setting changes via SetScrollSpeed or AdjustScrollSpeed.
         /// Not raised by direct mutation of Config.ScrollSpeed or by LoadConfig.
@@ -56,30 +54,21 @@ namespace DTXMania.Game.Lib.Config
                 "This configuration manager does not support song-root updates.");
 
         /// <summary>
-        /// Sets the scroll speed (percent), snapping to the nearest allowed step and
-        /// clamping to the allowed range. Marks a deferred save pending and raises
-        /// ScrollSpeedChanged when the value actually changes.
-        /// No-op (and no save) if the new value equals the current value.
+        /// The single typed mutation path for ordinary scalar settings:
+        /// normalizes, compares, assigns only a changed value and marks a
+        /// deferred save dirty. A changed scroll-speed edit raises
+        /// ScrollSpeedChanged with old/new values; every other scalar edit is
+        /// eventless. Equal normalized edits are no-ops. The eight
+        /// persistence-only descriptors (skin/resolution/API) are not
+        /// <see cref="ConfigSetting{T}"/> instances and cannot be supplied here.
         /// </summary>
-        void SetScrollSpeed(int percent);
+        void Set<T>(ConfigSetting<T> setting, T value);
 
         /// <summary>
         /// Adjusts scroll speed by stepDelta * Step. Equivalent to
         /// SetScrollSpeed(current + stepDelta * Step).
         /// </summary>
         void AdjustScrollSpeed(int stepDelta);
-
-        /// <summary>
-        /// Sets gameplay speed, snapping to <see cref="PlaySpeedRange"/> and marking a
-        /// deferred save only when the canonical value changes.
-        /// </summary>
-        void SetPlaySpeedPercent(int percent);
-
-        /// <summary>
-        /// Sets independent pitch, snapping to <see cref="PitchRange"/> and marking a
-        /// deferred save only when the canonical value changes.
-        /// </summary>
-        void SetPitchSemitones(int semitones);
 
         /// <summary>
         /// Writes <paramref name="keyBindings"/> into <see cref="Config"/>, marks the edit
@@ -107,56 +96,8 @@ namespace DTXMania.Game.Lib.Config
             throw new NotSupportedException(
                 "This configuration manager does not support per-lane AutoPlay updates.");
 
-        /// <summary>Sets NoFail and marks a deferred save pending. No event raised.</summary>
-        void SetNoFail(bool value);
-
-        /// <summary>Sets Risky, clamped to the supported range, and marks a deferred save pending.</summary>
-        void SetRisky(int value);
-
-        /// <summary>Sets the gauge damage level and marks a deferred save pending.</summary>
-        void SetDamageLevel(GaugeDamageLevel value);
-
-        /// <summary>Sets Auto Add Gauge and marks a deferred save pending.</summary>
-        void SetAutoAddGauge(bool value);
-
-        /// <summary>Sets the drum lane display mode and marks a deferred save pending.</summary>
-        void SetLaneDisplayMode(DrumsLaneDisplayMode value);
-
-        /// <summary>Sets the drum note display style and marks a deferred save pending.</summary>
-        void SetNoteDisplayStyle(DrumsNoteDisplayStyle value);
-
-        /// <summary>Sets Judge Line visibility and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetShowJudgementLine(bool value);
-
-        /// <summary>Sets Lane Flush and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetEnableLaneFlush(bool value);
-
-        /// <summary>Sets Combo visibility and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetShowCombo(bool value);
-
-        /// <summary>Sets hit timing feedback visibility and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetShowHitTimingFeedback(bool value);
-
-        /// <summary>Sets CY/RD lane sharing and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetShareCymbalLanes(bool value);
-
-        /// <summary>Sets Metronome and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetMetronome(bool value);
-
-        /// <summary>Sets Random Select descendant-BOX inclusion and marks a deferred save pending when the value changes. No event raised.</summary>
-        void SetRandomSelectFromSubBox(bool value);
-
-        /// <summary>Sets audio latency (in ms, clamped to &gt;= 0) and marks a deferred save pending. No event raised.</summary>
-        void SetAudioLatency(int value);
-
         /// <summary>Sets resolution (width x height) and marks a deferred save pending. No event raised.</summary>
         void SetResolution(int width, int height);
-
-        /// <summary>Sets fullscreen and marks a deferred save pending. No event raised.</summary>
-        void SetFullscreen(bool value);
-
-        /// <summary>Sets VSync and marks a deferred save pending. No event raised.</summary>
-        void SetVSync(bool value);
 
         /// <summary>
         /// Sets the skin path (<see cref="ConfigData.SkinPath"/>, the directory the resource

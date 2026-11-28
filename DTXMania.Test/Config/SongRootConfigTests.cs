@@ -105,7 +105,7 @@ public sealed class SongRootConfigTests
             manager.Config.SongRoots.Add(firstRoot);
             manager.Config.SongRoots.Add(secondRoot);
 
-            manager.SetNoFail(!manager.Config.NoFail); // marks a deferred save
+            manager.Set(ConfigSettings.NoFail, !manager.Config.NoFail); // marks a deferred save
             manager.FlushPendingSave();
 
             var rows = new SqliteConfigStore(Path.Combine(root, "config.db")).Load();
@@ -132,7 +132,7 @@ public sealed class SongRootConfigTests
                 "[System]",
                 $"SongRoot.1={secondRoot}",
                 "[Other]",
-                "DTXManiaVersion=ReadFromOtherSection",
+                "Metronome=on",
                 $"SongRoot.0={firstRoot}",
             ]);
 
@@ -140,7 +140,7 @@ public sealed class SongRootConfigTests
             manager.LoadConfig();
 
             Assert.Equal([firstRoot, secondRoot], manager.Config.SongRoots);
-            Assert.Equal("ReadFromOtherSection", manager.Config.DTXManiaVersion);
+            Assert.True(manager.Config.Metronome);
         });
     }
 
@@ -221,7 +221,7 @@ public sealed class SongRootConfigTests
 
             var manager = CreateManager(root, Path.Combine(root, "unused.ini"), "indexed.db");
             manager.LoadConfig();
-            manager.SetNoFail(!manager.Config.NoFail);
+            manager.Set(ConfigSettings.NoFail, !manager.Config.NoFail);
             manager.FlushPendingSave();
 
             // A configured-but-missing custom root is preserved verbatim and
@@ -272,7 +272,7 @@ public sealed class SongRootConfigTests
 
             var manager = CreateManager(root, iniPath);
             manager.LoadConfig();
-            manager.SetNoFail(!manager.Config.NoFail);
+            manager.Set(ConfigSettings.NoFail, !manager.Config.NoFail);
             manager.FlushPendingSave();
 
             Assert.True(Directory.Exists(customRoot));

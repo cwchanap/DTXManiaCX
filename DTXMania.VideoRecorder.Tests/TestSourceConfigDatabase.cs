@@ -20,6 +20,19 @@ internal static class TestSourceConfigDatabase
     {
         Directory.CreateDirectory(sourceRoot);
         var databasePath = Path.Combine(sourceRoot, DatabaseFileName);
+
+        if (userVersion == 1 && createConfigEntriesTable)
+        {
+            // Ordinary valid v1 fixtures are seeded through the shared linked
+            // store — the same schema/writer shape production uses — instead of
+            // hand-rolled SQL.
+            new VideoRecorder.Config.SqliteConfigStore(databasePath).Save(rows);
+            return databasePath;
+        }
+
+        // Raw SQL below exists only to plant deliberately malformed fixtures
+        // (missing ConfigEntries table, unsupported user_version) that the
+        // shared store can never produce.
         // The builder escapes path-hostile characters (';', '"') and Pooling=false
         // guarantees disposing the connection releases the config.db handle, so
         // callers can delete the source root right after Create.
@@ -77,16 +90,12 @@ internal static class TestSourceConfigDatabase
             ["SkinPath"] = "Default",
             ["SongRoot.0"] = Path.Combine(pathRoot, "Songs"),
             ["SystemSkinRoot"] = Path.Combine(pathRoot, "System"),
-            ["LastUsedSkin"] = "Default",
             ["ScreenWidth"] = "1920",
             ["ScreenHeight"] = "1080",
             ["FullScreen"] = "True",
             ["ScrollSpeed"] = "50",
             ["PlaySpeedPercent"] = "100",
             ["PitchSemitones"] = "0",
-            ["MasterVolume"] = "100",
-            ["BGMVolume"] = "100",
-            ["SEVolume"] = "100",
             ["EnableGameApi"] = "False",
             ["GameApiPort"] = "8080",
             ["GameApiKey"] = "source-key",

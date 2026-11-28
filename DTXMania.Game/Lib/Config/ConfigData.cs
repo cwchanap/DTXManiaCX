@@ -6,7 +6,6 @@ namespace DTXMania.Game.Lib.Config
     public class ConfigData
     {
         // System settings
-        public string DTXManiaVersion { get; set; } = "NX1.5.0-MG";
         public string SkinPath { get; set; } = AppPaths.GetDefaultSystemSkinRoot();
 
         public List<string> SongRoots { get; } = new();
@@ -19,18 +18,12 @@ namespace DTXMania.Game.Lib.Config
         // Skin settings
         public bool UseBoxDefSkin { get; set; } = true;
         public string SystemSkinRoot { get; set; } = AppPaths.GetDefaultSystemSkinRoot();
-        public string LastUsedSkin { get; set; } = "Default";
 
         // Display settings
         public int ScreenWidth { get; set; } = 1280;
         public int ScreenHeight { get; set; } = 720;
         public bool FullScreen { get; set; } = false;
         public bool VSyncWait { get; set; } = true;
-
-        // Sound settings
-        public int MasterVolume { get; set; } = 100;
-        public int BGMVolume { get; set; } = 100;
-        public int SEVolume { get; set; } = 100;
 
         // Input settings
         public Dictionary<string, int> KeyBindings { get; set; } = new();

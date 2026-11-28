@@ -120,7 +120,7 @@ namespace DTXMania.Test.Config
             Assert.DoesNotContain(manager.Config.SongRoots, root => root.Contains("obsolete-dtx-root", StringComparison.Ordinal));
 
             // Trigger a save and verify the obsolete rows were not re-emitted.
-            manager.SetNoFail(!manager.Config.NoFail);
+            manager.Set(ConfigSettings.NoFail, !manager.Config.NoFail);
             manager.FlushPendingSave();
             var rows = ReadRows();
             Assert.False(rows.ContainsKey("DTXPath"));
@@ -286,7 +286,7 @@ namespace DTXMania.Test.Config
             var manager = CreateManager();
             manager.LoadConfig();
 
-            manager.SetNoFail(true);
+            manager.Set(ConfigSettings.NoFail, true);
             // The deferred write must not land before the flush.
             Assert.Equal("False", ReadRows()["NoFail"]);
 
@@ -301,12 +301,12 @@ namespace DTXMania.Test.Config
             var manager = CreateManager();
             manager.LoadConfig();
 
-            manager.SetLaneDisplayMode(DrumsLaneDisplayMode.LaneOff);
-            manager.SetShowJudgementLine(false);
-            manager.SetEnableLaneFlush(true);
-            manager.SetShowCombo(false);
-            manager.SetShowHitTimingFeedback(true);
-            manager.SetShareCymbalLanes(true);
+            manager.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayMode.LaneOff);
+            manager.Set(ConfigSettings.ShowJudgementLine, false);
+            manager.Set(ConfigSettings.EnableLaneFlush, true);
+            manager.Set(ConfigSettings.ShowCombo, false);
+            manager.Set(ConfigSettings.ShowHitTimingFeedback, true);
+            manager.Set(ConfigSettings.ShareCymbalLanes, true);
             manager.FlushPendingSave();
 
             var rows = ReadRows();
@@ -375,7 +375,7 @@ namespace DTXMania.Test.Config
             var manager = CreateManager();
             manager.LoadConfig();
 
-            manager.SetNoteDisplayStyle(DrumsNoteDisplayStyle.Tab);
+            manager.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyle.Tab);
             manager.FlushPendingSave();
 
             var rows = ReadRows();
@@ -421,7 +421,7 @@ namespace DTXMania.Test.Config
         {
             var manager = CreateManager();
             manager.LoadConfig();
-            manager.SetRandomSelectFromSubBox(true);
+            manager.Set(ConfigSettings.RandomSelectFromSubBox, true);
             manager.FlushPendingSave();
 
             var rows = ReadRows();
@@ -439,7 +439,7 @@ namespace DTXMania.Test.Config
         {
             var manager = CreateManager();
             manager.LoadConfig();
-            manager.SetNoFail(true);
+            manager.Set(ConfigSettings.NoFail, true);
 
             using (var blocker = new ConfigStoreFailureScope(_root))
             {
@@ -605,7 +605,7 @@ namespace DTXMania.Test.Config
             var manager = CreateManager();
             manager.LoadConfig();
 
-            manager.SetScrollSpeed(250);
+            manager.Set(ConfigSettings.ScrollSpeed, 250);
             Assert.Equal(250, manager.Config.ScrollSpeed);
             manager.FlushPendingSave();
 

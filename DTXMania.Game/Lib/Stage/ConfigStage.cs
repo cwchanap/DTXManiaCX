@@ -610,19 +610,19 @@ namespace DTXMania.Game.Lib.Stage
             var fullscreenItem = new ToggleConfigItem(
                 "Fullscreen",
                 () => _configManager.Config.FullScreen,
-                value => _configManager.SetFullscreen(value))
+                value => _configManager.Set(ConfigSettings.FullScreen, value))
             { Description = "Toggles fullscreen display mode." };
 
             var vsyncItem = new ToggleConfigItem(
                 "VSync Wait",
                 () => _configManager.Config.VSyncWait,
-                value => _configManager.SetVSync(value))
+                value => _configManager.Set(ConfigSettings.VSyncWait, value))
             { Description = "Syncs drawing to the monitor refresh rate to reduce tearing." };
 
             var audioLatencyItem = new IntegerConfigItem(
                 "Audio Latency Offset",
                 () => _configManager.Config.AudioLatencyOffsetMs,
-                value => _configManager.SetAudioLatency(value),
+                value => _configManager.Set(ConfigSettings.AudioLatencyOffsetMs, value),
                 minValue: 0,
                 maxValue: 500,
                 step: 10,
@@ -725,7 +725,7 @@ namespace DTXMania.Game.Lib.Stage
             var randomSelectFromSubBoxItem = new ToggleConfigItem(
                 "Random Select Sub-BOXes",
                 () => _configManager.Config.RandomSelectFromSubBox,
-                value => _configManager.SetRandomSelectFromSubBox(value))
+                value => _configManager.Set(ConfigSettings.RandomSelectFromSubBox, value))
             { Description = "Include songs inside descendant BOXes when using RANDOM SELECT." };
 
             var systemKeyItem = new NavigationConfigItem("System Key Mapping",
@@ -741,7 +741,7 @@ namespace DTXMania.Game.Lib.Stage
             var scrollSpeedItem = new IntegerConfigItem(
                 "Scroll Speed",
                 () => _configManager.Config.ScrollSpeed,
-                value => _configManager.SetScrollSpeed(value),
+                value => _configManager.Set(ConfigSettings.ScrollSpeed, value),
                 minValue: ScrollSpeedRange.Min,
                 maxValue: ScrollSpeedRange.Max,
                 step: ScrollSpeedRange.Step,
@@ -752,38 +752,38 @@ namespace DTXMania.Game.Lib.Stage
                 "Lane Display",
                 () => _configManager.Config.LaneDisplayMode.ToLabel(),
                 DrumsLaneDisplayModeExtensions.Labels.ToArray(),
-                value => _configManager.SetLaneDisplayMode(DrumsLaneDisplayModeExtensions.FromLabel(value)))
+                value => _configManager.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayModeExtensions.FromLabel(value)))
             { Description = "Controls drum lane background and measure line visibility. No effect when Note Display is TAB." };
 
             var noteDisplayStyleItem = new DropdownConfigItem(
                 "Note Display",
                 () => _configManager.Config.NoteDisplayStyle.ToLabel(),
                 DrumsNoteDisplayStyleExtensions.Labels.ToArray(),
-                value => _configManager.SetNoteDisplayStyle(DrumsNoteDisplayStyleExtensions.FromLabel(value)))
+                value => _configManager.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyleExtensions.FromLabel(value)))
             { Description = "Selects how notes are presented during gameplay." };
 
             var judgeLineItem = new ToggleConfigItem(
                 "Judge Line",
                 () => _configManager.Config.ShowJudgementLine,
-                value => _configManager.SetShowJudgementLine(value))
+                value => _configManager.Set(ConfigSettings.ShowJudgementLine, value))
             { Description = "Toggles the judgement line during gameplay. No effect when Note Display is TAB." };
 
             var laneFlushItem = new ToggleConfigItem(
                 "Lane Flush",
                 () => _configManager.Config.EnableLaneFlush,
-                value => _configManager.SetEnableLaneFlush(value))
+                value => _configManager.Set(ConfigSettings.EnableLaneFlush, value))
             { Description = "Toggles the lane flash effect when a drum is hit. No effect when Note Display is TAB." };
 
             var comboItem = new ToggleConfigItem(
                 "Combo",
                 () => _configManager.Config.ShowCombo,
-                value => _configManager.SetShowCombo(value))
+                value => _configManager.Set(ConfigSettings.ShowCombo, value))
             { Description = "Toggles the combo counter during gameplay." };
 
             var hitTimingFeedbackItem = new ToggleConfigItem(
                 "Hit Timing Feedback",
                 () => _configManager.Config.ShowHitTimingFeedback,
-                value => _configManager.SetShowHitTimingFeedback(value))
+                value => _configManager.Set(ConfigSettings.ShowHitTimingFeedback, value))
             { Description = "Toggles hit timing feedback during gameplay." };
 
             var ffmpegAvailability = _ffmpegAvailabilityProvider();
@@ -818,7 +818,7 @@ namespace DTXMania.Game.Lib.Stage
             var metronomeItem = new ToggleConfigItem(
                 "Metronome",
                 () => _configManager.Config.Metronome,
-                value => _configManager.SetMetronome(value))
+                value => _configManager.Set(ConfigSettings.Metronome, value))
             { Description = "Accents each measure start and clicks later quarter-note beats during gameplay." };
 
             var autoPlayLaneLabels = Enumerable.Range(0, 10)
@@ -854,13 +854,13 @@ namespace DTXMania.Game.Lib.Stage
             var autoAddGaugeItem = new ToggleConfigItem(
                 "Auto Add Gauge",
                 () => _configManager.Config.AutoAddGauge,
-                value => _configManager.SetAutoAddGauge(value))
+                value => _configManager.Set(ConfigSettings.AutoAddGauge, value))
             { Description = "Allow Auto Play judgements to change the life gauge." };
 
             var riskyItem = new IntegerConfigItem(
                 "Risky",
                 () => _configManager.Config.Risky,
-                value => _configManager.SetRisky(value),
+                value => _configManager.Set(ConfigSettings.Risky, value),
                 minValue: RiskyRange.Min,
                 maxValue: RiskyRange.Max,
                 step: RiskyRange.Step,
@@ -876,7 +876,7 @@ namespace DTXMania.Game.Lib.Stage
                 value =>
                 {
                     if (Enum.TryParse<GaugeDamageLevel>(value, true, out var level))
-                        _configManager.SetDamageLevel(level);
+                        _configManager.Set(ConfigSettings.DamageLevel, level);
                 })
             {
                 Description = "Controls Miss damage to the life gauge."
@@ -885,13 +885,13 @@ namespace DTXMania.Game.Lib.Stage
             var noFailItem = new ToggleConfigItem(
                 "No Fail",
                 () => _configManager.Config.NoFail,
-                value => _configManager.SetNoFail(value))
+                value => _configManager.Set(ConfigSettings.NoFail, value))
             { Description = "Continue playing without entering a failed gauge state." };
 
             var cymbalGroupItem = new ToggleConfigItem(
                 "Cymbal Group",
                 () => _configManager.Config.ShareCymbalLanes,
-                value => _configManager.SetShareCymbalLanes(value),
+                value => _configManager.Set(ConfigSettings.ShareCymbalLanes, value),
                 shared => shared ? "Shared" : "Separate")
             { Description = "Shared lets CY and RD pads hit each other's notes, like NX's CY Group." };
 
@@ -964,12 +964,12 @@ namespace DTXMania.Game.Lib.Stage
             {
                 if (_configManager.Config.PlaySpeedPercent != PlaySpeedRange.Default)
                 {
-                    _configManager.SetPlaySpeedPercent(PlaySpeedRange.Default);
+                    _configManager.Set(ConfigSettings.PlaySpeedPercent, PlaySpeedRange.Default);
                 }
                 return;
             }
 
-            _configManager.SetPlaySpeedPercent(value);
+            _configManager.Set(ConfigSettings.PlaySpeedPercent, value);
         }
 
         private void SetPitchFromUi(int value)
@@ -978,12 +978,12 @@ namespace DTXMania.Game.Lib.Stage
             {
                 if (_configManager.Config.PitchSemitones != PitchRange.Default)
                 {
-                    _configManager.SetPitchSemitones(PitchRange.Default);
+                    _configManager.Set(ConfigSettings.PitchSemitones, PitchRange.Default);
                 }
                 return;
             }
 
-            _configManager.SetPitchSemitones(value);
+            _configManager.Set(ConfigSettings.PitchSemitones, value);
         }
 
         private string GetCurrentSkinName()

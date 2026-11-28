@@ -110,8 +110,8 @@ namespace DTXMania.Test.Config
             var manager = CreateManager();
             manager.LoadConfig();
 
-            manager.SetPlaySpeedPercent(128);
-            manager.SetPitchSemitones(99);
+            manager.Set(ConfigSettings.PlaySpeedPercent, 128);
+            manager.Set(ConfigSettings.PitchSemitones, 99);
             manager.FlushPendingSave();
 
             var rows = new SqliteConfigStore(DbPath).Load();
@@ -158,8 +158,8 @@ namespace DTXMania.Test.Config
             var manager = CreateManager();
             manager.LoadConfig();
 
-            manager.SetPlaySpeedPercent(PlaySpeedRange.Default);
-            manager.SetPitchSemitones(PitchRange.Default);
+            manager.Set(ConfigSettings.PlaySpeedPercent, PlaySpeedRange.Default);
+            manager.Set(ConfigSettings.PitchSemitones, PitchRange.Default);
 
             Assert.False(ReflectionHelpers.GetPrivateField<bool>(manager, "_hasPendingSave"));
         }

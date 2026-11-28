@@ -600,7 +600,7 @@ namespace DTXMania.Test
             {
                 var configManager = new ConfigManager(configDbPath);
                 configManager.LoadConfig();
-                configManager.SetMetronome(true); // mark dirty
+                configManager.Set(ConfigSettings.Metronome, true); // mark dirty
                 Assert.False(ReadMetronomeFromStore());
 
                 var game = CreateGameForLifecycle();
