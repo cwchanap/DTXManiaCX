@@ -83,10 +83,9 @@ internal sealed class RecordingSandbox
         // Seed the sandbox config.db from the read-only source rows plus the
         // recorder-owned overrides in one transactional snapshot. The shared
         // store disables pooling, so disposing the writer here releases the
-        // file handle before the game launches. The source database is never
-        // written, copied, or moved; for WAL-mode sources SQLite read-only
-        // access may coordinate through -shm without altering source data
-        // (see SourceConfigDatabase).
+        // file handle before the game launches. The recorder does not write,
+        // copy, or move the source database; SQLite read-only access may update
+        // -shm or create an empty -wal (see SourceConfigDatabase).
         new SqliteConfigStore(configDatabasePath).Save(patchedValues);
 
         return new RecordingSandbox(runRoot, appDataRoot, configDatabasePath, apiPort, apiKey);
