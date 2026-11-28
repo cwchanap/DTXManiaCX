@@ -471,8 +471,8 @@ public sealed class RecordingSandboxTests
             // coordination at all. Latin1 is byte-preserving for the search.
             var walPath = databasePath + "-wal";
             Assert.True(File.Exists(walPath), "WAL file must exist while the writer is open.");
-            var dbBytesBefore = File.ReadAllBytes(databasePath);
-            var walBytesBefore = File.ReadAllBytes(walPath);
+            var dbBytesBefore = ReadAllBytesShared(databasePath);
+            var walBytesBefore = ReadAllBytesShared(walPath);
             Assert.DoesNotContain(walOnlyValue, System.Text.Encoding.Latin1.GetString(dbBytesBefore));
             Assert.Contains(walOnlyValue, System.Text.Encoding.Latin1.GetString(walBytesBefore));
 
@@ -490,8 +490,8 @@ public sealed class RecordingSandboxTests
             // Source data files are byte-identical: neither the main database
             // nor the WAL was modified by the read. The -shm wal-index is
             // coordination memory and is intentionally not asserted.
-            Assert.Equal(dbBytesBefore, File.ReadAllBytes(databasePath));
-            Assert.Equal(walBytesBefore, File.ReadAllBytes(walPath));
+            Assert.Equal(dbBytesBefore, ReadAllBytesShared(databasePath));
+            Assert.Equal(walBytesBefore, ReadAllBytesShared(walPath));
         }
         finally
         {
@@ -575,6 +575,24 @@ public sealed class RecordingSandboxTests
                 Delete(sandbox.RunRoot);
             Delete(sourceRoot);
         }
+    }
+
+    /// <summary>
+    /// Reads raw bytes of a file that a live SQLite writer holds open.
+    /// Windows sharing validation is bidirectional: the requested share mode
+    /// must tolerate access already granted to existing handles, and the
+    /// writer holds the database/WAL open read-write. File.ReadAllBytes opens
+    /// with FileShare.Read, so Windows rejects it with a sharing violation
+    /// while the writer is live; FileShare.ReadWrite matches the sharing
+    /// SQLite itself grants. POSIX ignores share modes entirely, which is why
+    /// the unshared reads only failed on Windows.
+    /// </summary>
+    private static byte[] ReadAllBytesShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     private static string CreateSourceRoot(Dictionary<string, string>? rows = null)
