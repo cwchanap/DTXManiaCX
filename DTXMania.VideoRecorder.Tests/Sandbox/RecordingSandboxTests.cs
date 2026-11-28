@@ -402,60 +402,102 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
-    public void Create_WhenSourceDatabaseIsWalMode_ShouldRejectWithoutTouchingSidecars()
+    public void Create_WhenSourceDatabaseIsLiveWal_ShouldReadWalRowsWithoutChangingSourceDataBytes()
     {
-        // WAL-mode sources are rejected before any SQLite open: opening a WAL
-        // database even read-only physically creates -wal/-shm (or writes
-        // reader marks into an existing -shm), violating the recorder's
-        // never-modify-source guarantee. The game never writes WAL mode, so
-        // this only refuses out-of-band converted databases. This fixture is
-        // a cleanly closed WAL database: no sidecars exist yet, so their
-        // continued absence proves the rejection happens before any open.
+        // Design ruling ("allow WAL coordination"): SQLite read-only access
+        // may create or update -shm as reader coordination, while the source
+        // DB and WAL data stay byte-read-only. This fixture holds a REAL
+        // writer open with a committed row that exists only in the WAL —
+        // never checkpointed into the main database — then proves the
+        // recorder sandbox receives that row plus the valid settings, and
+        // that the source config.db and config.db-wal bytes are unchanged by
+        // the read. -shm bytes are deliberately unasserted: coordination
+        // writes there are allowed.
         var sourceRoot = Path.Combine(Path.GetTempPath(), "dtx-video-source", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(sourceRoot);
         var databasePath = Path.Combine(sourceRoot, TestSourceConfigDatabase.DatabaseFileName);
-        using (var connection = new SqliteConnection(
-                   new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString()))
+        const string walOnlyKey = "WalOnlyProbeRow";
+        var walOnlyValue = "wal-only-probe-" + Guid.NewGuid().ToString("N");
+        var validRows = BuildRows();
+        RecordingSandbox? sandbox = null;
+        // Pooling=false and the writer stays open for the whole probe: with
+        // an open writer the committed rows live in the WAL and no close-time
+        // checkpoint can move them into the main database.
+        var writer = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString());
+        writer.Open();
+        try
         {
-            connection.Open();
-            using (var mode = connection.CreateCommand())
+            using (var mode = writer.CreateCommand())
             {
                 mode.CommandText = "PRAGMA journal_mode=WAL;";
                 Assert.Equal("wal", (string)mode.ExecuteScalar()!);
             }
-            using (var setup = connection.CreateCommand())
+
+            using (var transaction = writer.BeginTransaction())
             {
-                setup.CommandText =
-                    "CREATE TABLE ConfigEntries (Key TEXT PRIMARY KEY NOT NULL, Value TEXT NOT NULL);" +
-                    "PRAGMA user_version = 1;" +
-                    "INSERT INTO ConfigEntries (Key, Value) VALUES ('ScreenWidth', '1280');";
-                setup.ExecuteNonQuery();
+                void Exec(string sql)
+                {
+                    using var command = writer.CreateCommand();
+                    command.Transaction = transaction;
+                    command.CommandText = sql;
+                    command.ExecuteNonQuery();
+                }
+
+                Exec("CREATE TABLE ConfigEntries (Key TEXT PRIMARY KEY NOT NULL, Value TEXT NOT NULL);");
+                Exec("PRAGMA user_version = 1;");
+                using (var insert = writer.CreateCommand())
+                {
+                    insert.Transaction = transaction;
+                    insert.CommandText = "INSERT INTO ConfigEntries (Key, Value) VALUES ($key, $value)";
+                    var keyParameter = insert.Parameters.AddWithValue("$key", string.Empty);
+                    var valueParameter = insert.Parameters.AddWithValue("$value", string.Empty);
+                    foreach (var pair in validRows)
+                    {
+                        keyParameter.Value = pair.Key;
+                        valueParameter.Value = pair.Value;
+                        insert.ExecuteNonQuery();
+                    }
+                    keyParameter.Value = walOnlyKey;
+                    valueParameter.Value = walOnlyValue;
+                    insert.ExecuteNonQuery();
+                }
+                transaction.Commit();
             }
-        }
 
-        Assert.False(File.Exists(databasePath + "-wal"));
-        Assert.False(File.Exists(databasePath + "-shm"));
-        var sourceBytesBefore = File.ReadAllBytes(databasePath);
-        var directoryBefore = Directory.GetFiles(sourceRoot).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+            // Sanity-prove the probe row is genuinely WAL-resident: its value
+            // bytes appear in the -wal file but not in the main database,
+            // otherwise the regression would pass without exercising WAL
+            // coordination at all. Latin1 is byte-preserving for the search.
+            var walPath = databasePath + "-wal";
+            Assert.True(File.Exists(walPath), "WAL file must exist while the writer is open.");
+            var dbBytesBefore = File.ReadAllBytes(databasePath);
+            var walBytesBefore = File.ReadAllBytes(walPath);
+            Assert.DoesNotContain(walOnlyValue, System.Text.Encoding.Latin1.GetString(dbBytesBefore));
+            Assert.Contains(walOnlyValue, System.Text.Encoding.Latin1.GetString(walBytesBefore));
 
-        try
-        {
-            var exception = Assert.Throws<InvalidOperationException>(() => RecordingSandbox.Create(sourceRoot));
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            var rows = LoadSandboxRows(sandbox);
 
-            Assert.Contains("WAL", exception.Message);
-            Assert.Contains("journal_mode=DELETE", exception.Message);
-            // The rejection happened before any SQLite open: no sidecars were
-            // created, the main database is byte-identical and the directory
-            // contents are exactly what they were.
-            Assert.False(File.Exists(databasePath + "-wal"));
-            Assert.False(File.Exists(databasePath + "-shm"));
-            Assert.Equal(sourceBytesBefore, File.ReadAllBytes(databasePath));
-            Assert.Equal(
-                directoryBefore,
-                Directory.GetFiles(sourceRoot).OrderBy(path => path, StringComparer.Ordinal).ToArray());
+            // The logical read through WAL coordination delivers the
+            // WAL-resident row and the ordinary valid settings.
+            Assert.Equal(walOnlyValue, rows[walOnlyKey]);
+            Assert.Equal(validRows["ScrollSpeed"], rows["ScrollSpeed"]);
+            Assert.Equal(validRows["SystemSkinRoot"], rows["SystemSkinRoot"]);
+            // Recorder-owned overrides still apply on top.
+            Assert.Equal("True", rows["EnableGameApi"]);
+
+            // Source data files are byte-identical: neither the main database
+            // nor the WAL was modified by the read. The -shm wal-index is
+            // coordination memory and is intentionally not asserted.
+            Assert.Equal(dbBytesBefore, File.ReadAllBytes(databasePath));
+            Assert.Equal(walBytesBefore, File.ReadAllBytes(walPath));
         }
         finally
         {
+            writer.Dispose();
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
             Delete(sourceRoot);
         }
     }
