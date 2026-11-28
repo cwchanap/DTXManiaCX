@@ -55,7 +55,7 @@ public sealed class NoDatabaseStartupSmokeTests
         var iniBytesBefore = File.ReadAllBytes(iniPath);
         Assert.False(File.Exists(databasePath));
 
-        await using var process = new GameProcessDriver();
+        var process = new GameProcessDriver();
         try
         {
             // No E2EFixtureBuilder here: the whole point is that appdata holds
@@ -110,8 +110,9 @@ public sealed class NoDatabaseStartupSmokeTests
         }
         finally
         {
-            // DisposeAsync (await using) kills the game process; clean up only
-            // this test's own temp run root.
+            // Kill and drain the game before deleting its app-data root, including
+            // the failure path; then clean up only this test's own temp run root.
+            await process.DisposeAsync();
             try
             {
                 if (Directory.Exists(runRoot))

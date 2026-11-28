@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Support;
@@ -40,6 +41,7 @@ public sealed class DrumMappingStageSmokeTests
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
+        E2EClientBundle? relaunchBundle = null;
 
         try
         {
@@ -110,7 +112,7 @@ public sealed class DrumMappingStageSmokeTests
             // if the relaunched game loaded the persisted binding into its
             // effective configuration.
             await bundle.DisposeAsync();
-            await using var relaunchBundle = E2EGameLaunch.CreateClientBundle(fixture);
+            relaunchBundle = E2EGameLaunch.CreateClientBundle(fixture);
             await EnterManualGameplayAsync(relaunchBundle, fixture, cancellation.Token);
             await relaunchBundle.Client.SendKeyAsync(
                 BindKey, TimeSpan.FromMilliseconds(50), cancellation.Token);
@@ -125,19 +127,35 @@ public sealed class DrumMappingStageSmokeTests
                 "relaunch lane hit for the persisted binding",
                 cancellation.Token);
             await E2EArtifactWriter.WriteJsonAsync(fixture, "drum-relaunch-lane-hit.json", laneHit);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-relaunch-stdout.log", relaunchBundle.Process.StandardOutput);
         }
         catch (Exception ex)
         {
-            await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", ex.ToString());
-            await TryWriteScreenshotAsync(client, fixture, "drum-failure-screenshot.png");
+            var artifactPrefix = relaunchBundle is null
+                ? "drum-bind-first-run"
+                : "drum-bind-relaunch";
+            await WriteFailureArtifactsAsync(
+                fixture,
+                ex,
+                relaunchBundle?.Client ?? client,
+                artifactPrefix);
             throw;
         }
         finally
         {
+            if (relaunchBundle is not null)
+            {
+                try
+                {
+                    await WriteProcessLogsAsync(fixture, relaunchBundle.Process, "drum-bind-relaunch");
+                }
+                finally
+                {
+                    await relaunchBundle.DisposeAsync();
+                }
+            }
+
             E2EArtifactWriter.CopyFixtureFiles(fixture);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
+            await WriteProcessLogsAsync(fixture, process, "drum-bind-first-run");
         }
     }
 
@@ -176,6 +194,7 @@ public sealed class DrumMappingStageSmokeTests
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
+        E2EClientBundle? relaunchBundle = null;
 
         try
         {
@@ -227,13 +246,27 @@ public sealed class DrumMappingStageSmokeTests
             Assert.False(rowsAfterExit.ContainsKey(ExpectedBindingId));
 
             // Section-4 persistence proof: verify the reset binding state after
-            // relaunch against the SAME app-data (no fixture rebuild). The reset
-            // default (Key.A on lane 0) must be effective — the positive control
-            // proving the input pipeline and the loaded default binding — while
-            // the wiped custom key must produce no hit.
+            // relaunch against the SAME app-data (no fixture rebuild). Probe the
+            // wiped custom key first in fresh gameplay, then use the reset default
+            // (Key.A on lane 0) as the positive control proving the input pipeline
+            // and the loaded default binding.
             await bundle.DisposeAsync();
-            await using var relaunchBundle = E2EGameLaunch.CreateClientBundle(fixture);
+            relaunchBundle = E2EGameLaunch.CreateClientBundle(fixture);
             await EnterManualGameplayAsync(relaunchBundle, fixture, cancellation.Token);
+
+            var negativeProbe = await ProbeWipedKeyForLaneHitAsync(
+                token => relaunchBundle.Client.GetGameStateAsync(token),
+                token => relaunchBundle.Client.SendKeyAsync(
+                    BindKey, TimeSpan.FromMilliseconds(50), token),
+                ExpectedBindingId,
+                requiredSongTimeAdvanceMs: 500.0,
+                TimeSpan.FromSeconds(5),
+                TimeSpan.FromMilliseconds(20),
+                cancellation.Token);
+            await E2EArtifactWriter.WriteJsonAsync(
+                fixture,
+                "drum-reset-relaunch-negative-probe.json",
+                negativeProbe);
 
             await relaunchBundle.Client.SendKeyAsync(
                 DefaultLaneKeyAfterReset, TimeSpan.FromMilliseconds(50), cancellation.Token);
@@ -247,42 +280,188 @@ public sealed class DrumMappingStageSmokeTests
                 "relaunch lane hit for the reset default binding",
                 cancellation.Token);
             await E2EArtifactWriter.WriteJsonAsync(fixture, "drum-reset-relaunch-default-hit.json", defaultHit);
-
-            // Negative control: the wiped key is no longer bound, so pressing it
-            // must not produce any lane hit. The positive control above proves
-            // input reaches the lane-hit pipeline. The probe is only meaningful
-            // while gameplay is live, so capture the clock and the exact hit
-            // triple before pressing Z, then require an ADVANCED clock with the
-            // Key.A hit unchanged afterwards — an ended song or stalled clock
-            // fails the test instead of passing vacuously.
-            var beforeZ = await relaunchBundle.Client.GetGameStateAsync(cancellation.Token);
-            var clockBeforeZ = beforeZ.CurrentSongTimeMs;
-            await relaunchBundle.Client.SendKeyAsync(
-                BindKey, TimeSpan.FromMilliseconds(50), cancellation.Token);
-            await Task.Delay(700, cancellation.Token);
-            var afterZ = await relaunchBundle.Client.GetGameStateAsync(cancellation.Token);
-            Assert.Equal("Performance", afterZ.StageType);
-            Assert.True(
-                afterZ.CurrentSongTimeMs > clockBeforeZ,
-                $"Song clock must advance during the wiped-key probe (before={clockBeforeZ}, after={afterZ.CurrentSongTimeMs}) — " +
-                "otherwise the probe observed nothing.");
-            Assert.Equal(DefaultFocusedLane, afterZ.LastLaneHitLane);
-            Assert.Equal(DefaultLaneButtonIdAfterReset, afterZ.LastLaneHitButtonId);
-            Assert.Equal(beforeZ.LastLaneHitSongTimeMs, afterZ.LastLaneHitSongTimeMs);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-relaunch-stdout.log", relaunchBundle.Process.StandardOutput);
         }
         catch (Exception ex)
         {
-            await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", ex.ToString());
-            await TryWriteScreenshotAsync(client, fixture, "drum-failure-screenshot.png");
+            var artifactPrefix = relaunchBundle is null
+                ? "drum-reset-first-run"
+                : "drum-reset-relaunch";
+            await WriteFailureArtifactsAsync(
+                fixture,
+                ex,
+                relaunchBundle?.Client ?? client,
+                artifactPrefix);
             throw;
         }
         finally
         {
+            if (relaunchBundle is not null)
+            {
+                try
+                {
+                    await WriteProcessLogsAsync(fixture, relaunchBundle.Process, "drum-reset-relaunch");
+                }
+                finally
+                {
+                    await relaunchBundle.DisposeAsync();
+                }
+            }
+
             E2EArtifactWriter.CopyFixtureFiles(fixture);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
+            await WriteProcessLogsAsync(fixture, process, "drum-reset-first-run");
         }
+    }
+
+    private static async Task WriteFailureArtifactsAsync(
+        E2EFixture fixture,
+        Exception exception,
+        JsonRpcGameClient activeClient,
+        string artifactPrefix)
+    {
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            $"{artifactPrefix}-failure.txt",
+            exception.ToString());
+        await TryWriteScreenshotAsync(
+            activeClient,
+            fixture,
+            $"{artifactPrefix}-failure-screenshot.png");
+    }
+
+    private static async Task WriteProcessLogsAsync(
+        E2EFixture fixture,
+        GameProcessDriver process,
+        string artifactPrefix)
+    {
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            $"{artifactPrefix}-stdout.log",
+            process.StandardOutput);
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            $"{artifactPrefix}-stderr.log",
+            process.StandardError);
+    }
+
+    internal static async Task<GameStateSnapshot> ProbeWipedKeyForLaneHitAsync(
+        Func<CancellationToken, Task<GameStateSnapshot>> getState,
+        Func<CancellationToken, Task> sendWipedKey,
+        string wipedButtonId,
+        double requiredSongTimeAdvanceMs,
+        TimeSpan timeout,
+        TimeSpan pollInterval,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(getState);
+        ArgumentNullException.ThrowIfNull(sendWipedKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(wipedButtonId);
+        if (requiredSongTimeAdvanceMs <= 0)
+            throw new ArgumentOutOfRangeException(nameof(requiredSongTimeAdvanceMs));
+
+        var before = await getState(cancellationToken);
+        if (!IsLiveGameplay(before))
+        {
+            throw new InvalidOperationException(
+                "The wiped-key probe must start in live advancing gameplay, observed "
+                + DescribeGameplayState(before));
+        }
+        if (before.LastLaneHitLane is not null
+            || before.LastLaneHitButtonId is not null
+            || before.LastLaneHitSongTimeMs is not null)
+        {
+            throw new InvalidOperationException(
+                "The wiped-key probe requires fresh lane-hit telemetry, observed "
+                + $"lane={FormatNullable(before.LastLaneHitLane)}, "
+                + $"button={before.LastLaneHitButtonId ?? "<null>"}, "
+                + $"hitSongTimeMs={FormatNullable(before.LastLaneHitSongTimeMs)}.");
+        }
+
+        await sendWipedKey(cancellationToken);
+
+        // Both injected press/release events have been accepted when sendWipedKey
+        // returns, but they are drained on a later gameplay update. Measure the
+        // probe from the post-send clock: any advancement after this baseline is
+        // produced by updates that must already have drained both events. Because
+        // last-hit telemetry is persistent and no other gameplay input is sent
+        // during the probe, a wiped-key hit cannot be overwritten or missed.
+        var afterSend = await getState(cancellationToken);
+        if (!IsLiveGameplay(afterSend))
+        {
+            throw new InvalidOperationException(
+                "The wiped-key probe left live advancing gameplay immediately after input, observed "
+                + DescribeGameplayState(afterSend));
+        }
+        if (IsLaneHitForButton(afterSend, wipedButtonId))
+        {
+            throw CreateWipedKeyHitException(afterSend, wipedButtonId);
+        }
+
+        var targetSongTimeMs = afterSend.CurrentSongTimeMs + requiredSongTimeAdvanceMs;
+        GameStateSnapshot observed;
+        try
+        {
+            observed = await Eventually.UntilAsync(
+                getState,
+                state => IsLaneHitForButton(state, wipedButtonId)
+                    || !IsLiveGameplay(state)
+                    || state.CurrentSongTimeMs >= targetSongTimeMs,
+                timeout,
+                pollInterval,
+                $"{requiredSongTimeAdvanceMs} ms of live advancing gameplay without a {wipedButtonId} hit",
+                cancellationToken);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new TimeoutException(
+                $"The wiped-key probe did not observe {requiredSongTimeAdvanceMs} ms of live advancing gameplay "
+                + $"within {timeout} (post-input clock={afterSend.CurrentSongTimeMs}, target={targetSongTimeMs}).",
+                exception);
+        }
+
+        if (IsLaneHitForButton(observed, wipedButtonId))
+            throw CreateWipedKeyHitException(observed, wipedButtonId);
+        if (!IsLiveGameplay(observed))
+        {
+            throw new InvalidOperationException(
+                "The wiped-key probe left live advancing gameplay before the required song-time advance, observed "
+                + DescribeGameplayState(observed)
+                + $" (targetSongTimeMs={targetSongTimeMs}).");
+        }
+
+        return observed;
+    }
+
+    private static bool IsLiveGameplay(GameStateSnapshot state)
+    {
+        return string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+            && state.PerformanceReady
+            && !state.StageCompleted;
+    }
+
+    private static bool IsLaneHitForButton(GameStateSnapshot state, string buttonId)
+    {
+        return string.Equals(state.LastLaneHitButtonId, buttonId, StringComparison.Ordinal);
+    }
+
+    private static InvalidOperationException CreateWipedKeyHitException(
+        GameStateSnapshot state,
+        string wipedButtonId)
+    {
+        return new InvalidOperationException(
+            $"The wiped key {wipedButtonId} generated a lane hit during gameplay "
+            + $"(lane={FormatNullable(state.LastLaneHitLane)}, hitSongTimeMs={FormatNullable(state.LastLaneHitSongTimeMs)}); "
+            + "reset did not remove the binding.");
+    }
+
+    private static string DescribeGameplayState(GameStateSnapshot state)
+    {
+        return $"stage={state.StageType}, performanceReady={state.PerformanceReady}, "
+            + $"stageCompleted={state.StageCompleted}, songTimeMs={state.CurrentSongTimeMs}";
+    }
+
+    private static string FormatNullable<T>(T? value) where T : struct
+    {
+        return value?.ToString() ?? "<null>";
     }
 
     /// <summary>
@@ -345,4 +524,176 @@ public sealed class DrumMappingStageSmokeTests
             .Select(kvp => $"{kvp.Key}={kvp.Value}"));
     }
 
+}
+
+/// <summary>
+/// Fast coverage for the wiped-key probe state machine: a retained binding must
+/// fail even though injected releases republish lane-hit telemetry, and a probe
+/// whose song clock never advances must never pass vacuously.
+/// </summary>
+[Trait("Category", "E2E-Support")]
+public sealed class DrumMappingStageSmokeTestsSupport
+{
+    [Fact]
+    public async Task ProbeWipedKey_WhenGameplayAdvancesWithoutHit_ShouldReturnFinalState()
+    {
+        var getState = ScriptStates(
+            Snapshot(100),
+            Snapshot(100),
+            Snapshot(300),
+            Snapshot(650));
+        var sendCalls = 0;
+
+        var result = await DrumMappingStageSmokeTests.ProbeWipedKeyForLaneHitAsync(
+            getState,
+            token =>
+            {
+                sendCalls++;
+                return Task.CompletedTask;
+            },
+            "Key.Z",
+            requiredSongTimeAdvanceMs: 500,
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromMilliseconds(1),
+            CancellationToken.None);
+
+        Assert.Equal(650, result.CurrentSongTimeMs);
+        Assert.Equal(1, sendCalls);
+    }
+
+    [Fact]
+    public async Task ProbeWipedKey_WhenForbiddenButtonHitIsPublished_ShouldFail()
+    {
+        var getState = ScriptStates(
+            Snapshot(100),
+            Snapshot(100),
+            Snapshot(130, lastLaneHitButtonId: "Key.Z"));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            DrumMappingStageSmokeTests.ProbeWipedKeyForLaneHitAsync(
+                getState,
+                token => Task.CompletedTask,
+                "Key.Z",
+                requiredSongTimeAdvanceMs: 500,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromMilliseconds(1),
+                CancellationToken.None));
+
+        Assert.Contains("Key.Z", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProbeWipedKey_WhenGameplayEndsBeforeRequiredAdvance_ShouldFail()
+    {
+        var getState = ScriptStates(
+            Snapshot(100),
+            Snapshot(100),
+            Snapshot(300, stageCompleted: true));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            DrumMappingStageSmokeTests.ProbeWipedKeyForLaneHitAsync(
+                getState,
+                token => Task.CompletedTask,
+                "Key.Z",
+                requiredSongTimeAdvanceMs: 500,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromMilliseconds(1),
+                CancellationToken.None));
+
+        Assert.Contains("live advancing gameplay", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProbeWipedKey_WhenSongClockStalls_ShouldTimeOut()
+    {
+        var getState = ScriptStates(Snapshot(100));
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
+            DrumMappingStageSmokeTests.ProbeWipedKeyForLaneHitAsync(
+                getState,
+                token => Task.CompletedTask,
+                "Key.Z",
+                requiredSongTimeAdvanceMs: 500,
+                TimeSpan.FromMilliseconds(30),
+                TimeSpan.FromMilliseconds(1),
+                CancellationToken.None));
+
+        Assert.Contains("500", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProbeWipedKey_WhenClockAdvancePredatesSendCompletion_ShouldNotCountIt()
+    {
+        var getState = ScriptStates(
+            Snapshot(100),
+            Snapshot(550),
+            Snapshot(600));
+
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            DrumMappingStageSmokeTests.ProbeWipedKeyForLaneHitAsync(
+                getState,
+                token => Task.CompletedTask,
+                "Key.Z",
+                requiredSongTimeAdvanceMs: 500,
+                TimeSpan.FromMilliseconds(30),
+                TimeSpan.FromMilliseconds(1),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ProbeWipedKey_WhenGameplayTelemetryIsNotFresh_ShouldFailBeforeSendingInput()
+    {
+        var getState = ScriptStates(
+            Snapshot(100, lastLaneHitButtonId: "Key.A"));
+        var sendCalls = 0;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            DrumMappingStageSmokeTests.ProbeWipedKeyForLaneHitAsync(
+                getState,
+                token =>
+                {
+                    sendCalls++;
+                    return Task.CompletedTask;
+                },
+                "Key.Z",
+                requiredSongTimeAdvanceMs: 500,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromMilliseconds(1),
+                CancellationToken.None));
+
+        Assert.Contains("fresh", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, sendCalls);
+    }
+
+    private static Func<CancellationToken, Task<GameStateSnapshot>> ScriptStates(
+        params GameStateSnapshot[] snapshots)
+    {
+        var queue = new Queue<GameStateSnapshot>(snapshots);
+        return token => Task.FromResult(
+            queue.Count > 1 ? queue.Dequeue() : queue.Peek());
+    }
+
+    private static GameStateSnapshot Snapshot(
+        double currentSongTimeMs,
+        bool stageCompleted = false,
+        string? lastLaneHitButtonId = null)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            stageType = "Performance",
+            performanceReady = true,
+            stageCompleted,
+            currentSongTimeMs,
+            lastLaneHitLane = lastLaneHitButtonId is null ? (int?)null : 0,
+            lastLaneHitButtonId,
+            lastLaneHitSongTimeMs = lastLaneHitButtonId is null ? (double?)null : currentSongTimeMs,
+        }));
+        return new GameStateSnapshot
+        {
+            CustomData = new Dictionary<string, JsonElement>
+            {
+                ["telemetry"] = document.RootElement.Clone()
+            }
+        };
+    }
 }
