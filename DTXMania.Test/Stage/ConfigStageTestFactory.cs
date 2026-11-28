@@ -30,7 +30,9 @@ internal static class ConfigStageTestFactory
         ISongLibraryReloadService? reloadService = null,
         Func<IProgress<NxImportProgress>?, CancellationToken, Task<NxImportResult>>? nxImportAsync = null,
         Func<Task>? refreshSongListAsync = null,
-        Func<Func<Task<ConfigSongOperationCompletion>>, Task<ConfigSongOperationCompletion>>? backgroundRunner = null)
+        Func<Func<Task<ConfigSongOperationCompletion>>, Task<ConfigSongOperationCompletion>>? backgroundRunner = null,
+        IResourceManager? resourceManager = null,
+        FfmpegRuntimeAvailability? ffmpegAvailability = null)
     {
         configManager ??= new ConfigManager();
         reloadService ??= new DelegateReloadService(SongLibraryReloadOutcome.Published, 0, 0);
@@ -44,7 +46,11 @@ internal static class ConfigStageTestFactory
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
-        var availability = new FfmpegRuntimeAvailability(
+        if (resourceManager != null)
+        {
+            ReflectionHelpers.SetProperty(game, nameof(BaseGame.ResourceManager), resourceManager);
+        }
+        var availability = ffmpegAvailability ?? new FfmpegRuntimeAvailability(
             IsAvailable: true,
             DiagnosticReason: null,
             BinaryFolder: null);
