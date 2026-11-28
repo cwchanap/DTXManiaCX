@@ -5,6 +5,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Both linked config-store sources compile into the recorder-only
+         DTXMania.VideoRecorder.Config namespace so DTXMania.E2E (which
+         references both assemblies with internal visibility) never sees an
+         ambiguous type. Only this project defines the symbol. -->
+    <DefineConstants>$(DefineConstants);DTXMANIA_RECORDER_CONFIG_STORE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,5 +29,9 @@
          source so the recorder validates config.db exactly like the game
          without taking a project reference (keeps the recorder independent). -->
     <Compile Include="..\DTXMania.Game\Lib\Config\ConfigDbSchema.cs" Link="Config\ConfigDbSchema.cs" />
+    <!-- The same shared read/write store the game uses: read-only loading of
+         the source database and transactional seeding of the sandbox
+         config.db, with identical schema validation and no game reference. -->
+    <Compile Include="..\DTXMania.Game\Lib\Config\SqliteConfigStore.cs" Link="Config\SqliteConfigStore.cs" />
   </ItemGroup>
 </Project>

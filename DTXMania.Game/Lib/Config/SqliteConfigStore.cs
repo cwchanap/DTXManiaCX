@@ -3,7 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Data.Sqlite;
 
+// The recorder links this source file with DTXMANIA_RECORDER_CONFIG_STORE so
+// its copy lives in a recorder-only namespace: DTXMania.E2E references both
+// the game and the recorder assembly, and both grant it internal visibility,
+// so an unchanged namespace would make the type ambiguous (CS0433) there.
+#if DTXMANIA_RECORDER_CONFIG_STORE
+namespace DTXMania.VideoRecorder.Config
+#else
 namespace DTXMania.Game.Lib.Config
+#endif
 {
     /// <summary>
     /// Concrete v1 key/value configuration store backed by a SQLite database
@@ -54,6 +62,10 @@ namespace DTXMania.Game.Lib.Config
                 {
                     DataSource = _databasePath,
                     Mode = SqliteOpenMode.ReadOnly,
+                    // Pooling is disabled on purpose: the recorder sandboxes and
+                    // deletes config databases, and a pooled handle would keep
+                    // the file locked past disposal (notably on Windows).
+                    Pooling = false,
                 }.ToString());
             connection.Open();
 
@@ -73,9 +85,10 @@ namespace DTXMania.Game.Lib.Config
                 Directory.CreateDirectory(parentDirectory);
             }
 
-            // See Load(): the builder keeps delimiter-bearing paths intact.
+            // See Load(): the builder keeps delimiter-bearing paths intact;
+            // Pooling stays disabled so disposal releases the file handle.
             using var connection = new SqliteConnection(
-                new SqliteConnectionStringBuilder { DataSource = _databasePath }.ToString());
+                new SqliteConnectionStringBuilder { DataSource = _databasePath, Pooling = false }.ToString());
             connection.Open();
 
             using var transaction = connection.BeginTransaction();

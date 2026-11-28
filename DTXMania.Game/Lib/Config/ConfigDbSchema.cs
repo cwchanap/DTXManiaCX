@@ -2,7 +2,14 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Data.Sqlite;
 
+// See SqliteConfigStore.cs: the recorder links this source with
+// DTXMANIA_RECORDER_CONFIG_STORE so its copy lives in the recorder-only
+// namespace and cannot collide with the game's type in DTXMania.E2E.
+#if DTXMANIA_RECORDER_CONFIG_STORE
+namespace DTXMania.VideoRecorder.Config
+#else
 namespace DTXMania.Game.Lib.Config
+#endif
 {
     /// <summary>
     /// Shared v1 config-database schema contract:
