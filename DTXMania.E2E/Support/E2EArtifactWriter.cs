@@ -20,20 +20,17 @@ public static class E2EArtifactWriter
     }
 
     /// <summary>
-    /// Copies fixture bootstrap inputs as evidence. The pre-launch legacy
-    /// Config.ini is bootstrap-input evidence only — after HPA-190 the live
-    /// store is the SQLite config database, which is deliberately NOT copied
-    /// here (callers invoke this from <c>finally</c> while the game process
-    /// bundle may still be alive). Persistence is proven by explicitly loading
-    /// the database via <see cref="E2EConfigPersistence"/>; no physical DB
-    /// artifact is required for HPA-190.
+    /// Copies fixture chart/audio inputs as evidence. The seeded config.db is
+    /// deliberately NOT copied here (callers invoke this from <c>finally</c>
+    /// while the game process bundle may still be alive); persistence is proven
+    /// by explicitly loading the database via <see cref="E2EConfigPersistence"/>
+    /// or reading raw rows, so no config artifact is required.
     /// </summary>
     public static void CopyFixtureFiles(E2EFixture fixture)
     {
         ArgumentNullException.ThrowIfNull(fixture);
 
         Directory.CreateDirectory(fixture.ArtifactRoot);
-        File.Copy(fixture.LegacyConfigPath, Path.Combine(fixture.ArtifactRoot, "bootstrap-Config.ini"), overwrite: true);
         // A test may swap the generated .dtx for another chart format (HPA-693 tab import).
         if (File.Exists(fixture.ChartPath))
             File.Copy(fixture.ChartPath, Path.Combine(fixture.ArtifactRoot, "autoplay-smoke.dtx"), overwrite: true);

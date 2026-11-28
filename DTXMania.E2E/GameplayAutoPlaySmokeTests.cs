@@ -158,12 +158,9 @@ public sealed class GameplayAutoPlaySmokeTests
                 lastFixture = fixture;
 
                 // Later profiles share the RunRoot (songs.db score persistence
-                // spans launches), but each launch must bootstrap its playback
-                // profile from this iteration's fresh INI: remove the config.db
-                // the previous launch wrote, or the DB (authoritative once it
-                // exists) would replay the first profile's values forever.
-                if (profileIndex > 0 && File.Exists(fixture.ConfigDatabasePath))
-                    File.Delete(fixture.ConfigDatabasePath);
+                // spans launches); each Build reseeds the complete config.db
+                // snapshot for its own playback profile, replacing the rows a
+                // previous launch wrote — including fresh API credentials.
 
                 await RunProfileAsync(
                     fixture,
@@ -362,10 +359,6 @@ public sealed class GameplayAutoPlaySmokeTests
     {
         var artifactSuffix =
             $"{profileIndex + 1}-{profile.PlaySpeedPercent}-pitch-{profile.PitchSemitones}";
-        await E2EArtifactWriter.WriteTextAsync(
-            fixture,
-            $"bootstrap-config-{artifactSuffix}.ini",
-            await File.ReadAllTextAsync(fixture.LegacyConfigPath, cancellationToken));
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;

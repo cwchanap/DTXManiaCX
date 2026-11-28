@@ -53,18 +53,19 @@ public static class E2EFixtureBuilder
         Directory.CreateDirectory(paths.SongDirectory);
         Directory.CreateDirectory(paths.ArtifactRoot);
 
-        File.WriteAllText(
-            paths.LegacyConfigPath,
-            BuildConfig(
-                paths.DtxRoot,
-                useBundledDefaultSkin ? ConfigManager.DefaultSkinPathToken : paths.SkinRoot,
-                useBundledDefaultSkin ? Path.Combine(paths.AppDataRoot, "System") : paths.SkinRoot,
-                apiPort,
-                PlaySpeedRange.SnapAndClamp(playSpeedPercent),
-                PitchRange.SnapAndClamp(pitchSemitones),
-                enableAutoPlayLanes,
-                noteDisplayStyle),
-            Encoding.UTF8);
+        // Seed the authoritative config.db directly with canonical v1 rows
+        // through the shared store. SqliteConfigStore.Save is transactional
+        // and pooling-free, so the writer's handle is released before launch.
+        SeedConfigDatabase(
+            paths.ConfigDatabasePath,
+            paths.DtxRoot,
+            useBundledDefaultSkin ? ConfigManager.DefaultSkinPathToken : paths.SkinRoot,
+            useBundledDefaultSkin ? Path.Combine(paths.AppDataRoot, "System") : paths.SkinRoot,
+            apiPort,
+            PlaySpeedRange.SnapAndClamp(playSpeedPercent),
+            PitchRange.SnapAndClamp(pitchSemitones),
+            enableAutoPlayLanes,
+            noteDisplayStyle);
         File.WriteAllText(
             paths.ChartPath,
             BuildChart(includeBackgroundVideo, extraChartBars, drumNoteTailBars),
@@ -86,16 +87,14 @@ public static class E2EFixtureBuilder
                 Convert.FromBase64String(HitEffectPngBase64));
         }
 
-        // HPA-190: only the legacy bootstrap INI is written pre-launch. The
-        // game creates the authoritative config.db on first launch, which is
-        // exactly the bootstrap path these fixtures exercise.
+        // The fixture seeds the complete authoritative config.db pre-launch;
+        // the game loads it directly and never sees a bootstrap INI.
         return new E2EFixture(
             paths.RunRoot,
             paths.AppDataRoot,
             paths.SkinRoot,
             paths.DtxRoot,
             paths.SongDirectory,
-            paths.LegacyConfigPath,
             paths.ConfigDatabasePath,
             paths.ChartPath,
             audioPath,
@@ -128,13 +127,20 @@ public static class E2EFixtureBuilder
             skinRoot,
             dtxRoot,
             songDirectory,
-            Path.Combine(appDataRoot, "Config.ini"),
             Path.Combine(appDataRoot, "config.db"),
             Path.Combine(songDirectory, "autoplay-smoke.dtx"),
             Path.GetFullPath(artifactRoot));
     }
 
-    private static string BuildConfig(
+    /// <summary>
+    /// Writes the fixture's complete canonical v1 snapshot in one transaction.
+    /// Sparse per-lane AutoPlay rows are generated from the lane index: full
+    /// AutoPlay is lanes 0..9, and a manual-play fixture simply omits every
+    /// row. Scalar bools use the game's canonical bool.ToString() form and the
+    /// sparse rows the lowercase form, mirroring a game-written snapshot.
+    /// </summary>
+    private static void SeedConfigDatabase(
+        string configDatabasePath,
         string dtxRoot,
         string skinPath,
         string systemSkinRoot,
@@ -144,47 +150,35 @@ public static class E2EFixtureBuilder
         bool enableAutoPlayLanes,
         DrumsNoteDisplayStyle noteDisplayStyle)
     {
-        var lines = new List<string>
+        var rows = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            "[System]",
-            $"SkinPath={skinPath}",
-            $"DTXPath={dtxRoot}",
-            string.Empty,
-            "[Skin]",
-            "UseBoxDefSkin=False",
-            $"SystemSkinRoot={systemSkinRoot}",
-            string.Empty,
-            "[Display]",
-            "ScreenWidth=1280",
-            "ScreenHeight=720",
-            "FullScreen=False",
-            "VSyncWait=False",
-            string.Empty,
-            "[Game]",
-            "ScrollSpeed=100",
-            $"PlaySpeedPercent={playSpeedPercent}",
-            $"PitchSemitones={pitchSemitones}",
+            ["SkinPath"] = skinPath,
+            ["SongRoot.0"] = dtxRoot,
+            ["UseBoxDefSkin"] = "False",
+            ["SystemSkinRoot"] = systemSkinRoot,
+            ["ScreenWidth"] = "1280",
+            ["ScreenHeight"] = "720",
+            ["FullScreen"] = "False",
+            ["VSyncWait"] = "False",
+            ["ScrollSpeed"] = "100",
+            ["PlaySpeedPercent"] = playSpeedPercent.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["PitchSemitones"] = pitchSemitones.ToString(System.Globalization.CultureInfo.InvariantCulture),
             // Canonical enum name: the game reads this key by name, case-insensitively.
-            $"NoteDisplayStyle={noteDisplayStyle}"
+            ["NoteDisplayStyle"] = noteDisplayStyle.ToString(),
+            ["NoFail"] = "True",
+            ["AudioLatencyOffsetMs"] = "0",
+            ["EnableGameApi"] = "True",
+            ["GameApiPort"] = apiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["GameApiKey"] = ApiKey,
         };
 
-        // Sparse per-lane rows generated from the lane index: full AutoPlay is
-        // lanes 0..9, and a manual-play fixture simply omits every row.
         if (enableAutoPlayLanes)
         {
             for (var lane = 0; lane < 10; lane++)
-                lines.Add($"AutoPlay.{lane}=True");
+                rows[$"AutoPlay.{lane}"] = "true";
         }
 
-        lines.Add("NoFail=True");
-        lines.Add("AudioLatencyOffsetMs=0");
-        lines.Add(string.Empty);
-        lines.Add("[Api]");
-        lines.Add("EnableGameApi=True");
-        lines.Add($"GameApiPort={apiPort}");
-        lines.Add($"GameApiKey={ApiKey}");
-        lines.Add(string.Empty);
-        return string.Join('\n', lines);
+        new SqliteConfigStore(configDatabasePath).Save(rows);
     }
 
     private static string BuildChart(
