@@ -94,30 +94,37 @@ namespace DTXMania.Game.Lib.Song.Components
                     () => GetAutoMode(config.Config.AutoPlayLanes),
                     AutoModes.Select(mode => mode.Label).ToArray(),
                     label => SetAutoMode(config, label)),
-                new IntegerConfigItem("Scroll Speed",
-                    () => config.Config.ScrollSpeed,
-                    value => config.Set(ConfigSettings.ScrollSpeed, value),
-                    ScrollSpeedRange.Min, ScrollSpeedRange.Max, ScrollSpeedRange.Step, ScrollSpeedRange.Format),
-                new IntegerConfigItem("Play Speed",
-                    () => config.Config.PlaySpeedPercent,
-                    // Off-speed playback needs FFmpeg; without it the Config screen pins 100% too.
-                    value => { if (isPlaySpeedAvailable()) config.Set(ConfigSettings.PlaySpeedPercent, value); },
-                    PlaySpeedRange.Min, PlaySpeedRange.Max, PlaySpeedRange.Step, PlaySpeedRange.Format),
-                new IntegerConfigItem("Risky",
-                    () => config.Config.Risky,
-                    value => config.Set(ConfigSettings.Risky, value),
-                    RiskyRange.Min, RiskyRange.Max, RiskyRange.Step, RiskyRange.Format),
-                new DropdownConfigItem("Lane Display",
-                    () => config.Config.LaneDisplayMode.ToLabel(),
-                    DrumsLaneDisplayModeExtensions.Labels.ToArray(),
-                    label => config.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayModeExtensions.FromLabel(label))),
-                new DropdownConfigItem("Note Display",
-                    () => config.Config.NoteDisplayStyle.ToLabel(),
-                    DrumsNoteDisplayStyleExtensions.Labels.ToArray(),
-                    label => config.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyleExtensions.FromLabel(label))),
-                new ToggleConfigItem("No Fail",
-                    () => config.Config.NoFail,
-                    value => config.Set(ConfigSettings.NoFail, value)),
+                ConfigItemFactory.Create(
+                    ConfigSettings.ScrollSpeed,
+                    config,
+                    descriptionOverride: string.Empty),
+                ConfigItemFactory.Create(
+                    ConfigSettings.PlaySpeedPercent,
+                    config,
+                    // Off-speed playback needs FFmpeg; unlike ConfigStage, this
+                    // popup ignores an unavailable edit and preserves the value.
+                    setValueOverride: value =>
+                    {
+                        if (isPlaySpeedAvailable())
+                            config.Set(ConfigSettings.PlaySpeedPercent, value);
+                    },
+                    descriptionOverride: string.Empty),
+                ConfigItemFactory.Create(
+                    ConfigSettings.Risky,
+                    config,
+                    descriptionOverride: string.Empty),
+                ConfigItemFactory.Create(
+                    ConfigSettings.LaneDisplayMode,
+                    config,
+                    descriptionOverride: string.Empty),
+                ConfigItemFactory.Create(
+                    ConfigSettings.NoteDisplayStyle,
+                    config,
+                    descriptionOverride: string.Empty),
+                ConfigItemFactory.Create(
+                    ConfigSettings.NoFail,
+                    config,
+                    descriptionOverride: string.Empty),
             };
         }
 

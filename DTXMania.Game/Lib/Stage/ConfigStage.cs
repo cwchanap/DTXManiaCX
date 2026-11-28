@@ -607,27 +607,17 @@ namespace DTXMania.Game.Lib.Stage
                 })
             { Description = "Sets the game window resolution." };
 
-            var fullscreenItem = new ToggleConfigItem(
-                "Fullscreen",
-                () => _configManager.Config.FullScreen,
-                value => _configManager.Set(ConfigSettings.FullScreen, value))
-            { Description = "Toggles fullscreen display mode." };
+            var fullscreenItem = ConfigItemFactory.Create(
+                ConfigSettings.FullScreen,
+                _configManager);
 
-            var vsyncItem = new ToggleConfigItem(
-                "VSync Wait",
-                () => _configManager.Config.VSyncWait,
-                value => _configManager.Set(ConfigSettings.VSyncWait, value))
-            { Description = "Syncs drawing to the monitor refresh rate to reduce tearing." };
+            var vsyncItem = ConfigItemFactory.Create(
+                ConfigSettings.VSyncWait,
+                _configManager);
 
-            var audioLatencyItem = new IntegerConfigItem(
-                "Audio Latency Offset",
-                () => _configManager.Config.AudioLatencyOffsetMs,
-                value => _configManager.Set(ConfigSettings.AudioLatencyOffsetMs, value),
-                minValue: 0,
-                maxValue: 500,
-                step: 10,
-                valueFormatter: v => $"{v} ms")
-            { Description = "Judges hits this many ms later, for music you hear late. Keep 0 unless hits read slow." };
+            var audioLatencyItem = ConfigItemFactory.Create(
+                ConfigSettings.AudioLatencyOffsetMs,
+                _configManager);
 
             // BaseGame guarantees ResourceManager after LoadContent, before any stage activates,
             // so at runtime this branch always runs. Headless reflection tests may build the
@@ -722,11 +712,9 @@ namespace DTXMania.Game.Lib.Stage
                 Description = "Edit the ordered song folders. Apply saves the list and triggers one live reload."
             };
 
-            var randomSelectFromSubBoxItem = new ToggleConfigItem(
-                "Random Select Sub-BOXes",
-                () => _configManager.Config.RandomSelectFromSubBox,
-                value => _configManager.Set(ConfigSettings.RandomSelectFromSubBox, value))
-            { Description = "Include songs inside descendant BOXes when using RANDOM SELECT." };
+            var randomSelectFromSubBoxItem = ConfigItemFactory.Create(
+                ConfigSettings.RandomSelectFromSubBox,
+                _configManager);
 
             var systemKeyItem = new NavigationConfigItem("System Key Mapping",
                 () => OpenPanel(_systemPanel))
@@ -738,88 +726,54 @@ namespace DTXMania.Game.Lib.Stage
                 Description = "Import DTXManiaNX scores into the legacy 1.00x score bucket."
             };
 
-            var scrollSpeedItem = new IntegerConfigItem(
-                "Scroll Speed",
-                () => _configManager.Config.ScrollSpeed,
-                value => _configManager.Set(ConfigSettings.ScrollSpeed, value),
-                minValue: ScrollSpeedRange.Min,
-                maxValue: ScrollSpeedRange.Max,
-                step: ScrollSpeedRange.Step,
-                valueFormatter: ScrollSpeedRange.Format)
-            { Description = "Sets how fast notes scroll down the lanes." };
+            var scrollSpeedItem = ConfigItemFactory.Create(
+                ConfigSettings.ScrollSpeed,
+                _configManager);
 
-            var laneDisplayItem = new DropdownConfigItem(
-                "Lane Display",
-                () => _configManager.Config.LaneDisplayMode.ToLabel(),
-                DrumsLaneDisplayModeExtensions.Labels.ToArray(),
-                value => _configManager.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayModeExtensions.FromLabel(value)))
-            { Description = "Controls drum lane background and measure line visibility. No effect when Note Display is TAB." };
+            var laneDisplayItem = ConfigItemFactory.Create(
+                ConfigSettings.LaneDisplayMode,
+                _configManager);
 
-            var noteDisplayStyleItem = new DropdownConfigItem(
-                "Note Display",
-                () => _configManager.Config.NoteDisplayStyle.ToLabel(),
-                DrumsNoteDisplayStyleExtensions.Labels.ToArray(),
-                value => _configManager.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyleExtensions.FromLabel(value)))
-            { Description = "Selects how notes are presented during gameplay." };
+            var noteDisplayStyleItem = ConfigItemFactory.Create(
+                ConfigSettings.NoteDisplayStyle,
+                _configManager);
 
-            var judgeLineItem = new ToggleConfigItem(
-                "Judge Line",
-                () => _configManager.Config.ShowJudgementLine,
-                value => _configManager.Set(ConfigSettings.ShowJudgementLine, value))
-            { Description = "Toggles the judgement line during gameplay. No effect when Note Display is TAB." };
+            var judgeLineItem = ConfigItemFactory.Create(
+                ConfigSettings.ShowJudgementLine,
+                _configManager);
 
-            var laneFlushItem = new ToggleConfigItem(
-                "Lane Flush",
-                () => _configManager.Config.EnableLaneFlush,
-                value => _configManager.Set(ConfigSettings.EnableLaneFlush, value))
-            { Description = "Toggles the lane flash effect when a drum is hit. No effect when Note Display is TAB." };
+            var laneFlushItem = ConfigItemFactory.Create(
+                ConfigSettings.EnableLaneFlush,
+                _configManager);
 
-            var comboItem = new ToggleConfigItem(
-                "Combo",
-                () => _configManager.Config.ShowCombo,
-                value => _configManager.Set(ConfigSettings.ShowCombo, value))
-            { Description = "Toggles the combo counter during gameplay." };
+            var comboItem = ConfigItemFactory.Create(
+                ConfigSettings.ShowCombo,
+                _configManager);
 
-            var hitTimingFeedbackItem = new ToggleConfigItem(
-                "Hit Timing Feedback",
-                () => _configManager.Config.ShowHitTimingFeedback,
-                value => _configManager.Set(ConfigSettings.ShowHitTimingFeedback, value))
-            { Description = "Toggles hit timing feedback during gameplay." };
+            var hitTimingFeedbackItem = ConfigItemFactory.Create(
+                ConfigSettings.ShowHitTimingFeedback,
+                _configManager);
 
             var ffmpegAvailability = _ffmpegAvailabilityProvider();
             var playbackModifierWarning = GetPlaybackModifierWarning(ffmpegAvailability);
 
-            var playSpeedItem = new IntegerConfigItem(
-                "Play Speed",
-                () => _configManager.Config.PlaySpeedPercent,
-                SetPlaySpeedFromUi,
-                minValue: PlaySpeedRange.Min,
-                maxValue: PlaySpeedRange.Max,
-                step: PlaySpeedRange.Step,
-                valueFormatter: PlaySpeedRange.Format)
-            {
-                Description = "Sets gameplay tempo independently from visual scroll speed."
-                    + playbackModifierWarning
-            };
+            var playSpeedItem = ConfigItemFactory.Create(
+                ConfigSettings.PlaySpeedPercent,
+                _configManager,
+                setValueOverride: SetPlaySpeedFromUi,
+                descriptionOverride: ConfigSettings.PlaySpeedPercent.BaseDescription
+                    + playbackModifierWarning);
 
-            var pitchItem = new IntegerConfigItem(
-                "Pitch",
-                () => _configManager.Config.PitchSemitones,
-                SetPitchFromUi,
-                minValue: PitchRange.Min,
-                maxValue: PitchRange.Max,
-                step: PitchRange.Step,
-                valueFormatter: PitchRange.Format)
-            {
-                Description = "Shifts audio pitch without changing the selected gameplay speed."
-                    + playbackModifierWarning
-            };
+            var pitchItem = ConfigItemFactory.Create(
+                ConfigSettings.PitchSemitones,
+                _configManager,
+                setValueOverride: SetPitchFromUi,
+                descriptionOverride: ConfigSettings.PitchSemitones.BaseDescription
+                    + playbackModifierWarning);
 
-            var metronomeItem = new ToggleConfigItem(
-                "Metronome",
-                () => _configManager.Config.Metronome,
-                value => _configManager.Set(ConfigSettings.Metronome, value))
-            { Description = "Accents each measure start and clicks later quarter-note beats during gameplay." };
+            var metronomeItem = ConfigItemFactory.Create(
+                ConfigSettings.Metronome,
+                _configManager);
 
             var autoPlayLaneLabels = Enumerable.Range(0, 10)
                 .Select(KeyBindings.GetLaneName)
@@ -851,49 +805,25 @@ namespace DTXMania.Game.Lib.Stage
                 })
                 .ToList();
 
-            var autoAddGaugeItem = new ToggleConfigItem(
-                "Auto Add Gauge",
-                () => _configManager.Config.AutoAddGauge,
-                value => _configManager.Set(ConfigSettings.AutoAddGauge, value))
-            { Description = "Allow Auto Play judgements to change the life gauge." };
+            var autoAddGaugeItem = ConfigItemFactory.Create(
+                ConfigSettings.AutoAddGauge,
+                _configManager);
 
-            var riskyItem = new IntegerConfigItem(
-                "Risky",
-                () => _configManager.Config.Risky,
-                value => _configManager.Set(ConfigSettings.Risky, value),
-                minValue: RiskyRange.Min,
-                maxValue: RiskyRange.Max,
-                step: RiskyRange.Step,
-                valueFormatter: RiskyRange.Format)
-            {
-                Description = "Fail after this many Poor/Miss judgements. Off uses the life gauge."
-            };
+            var riskyItem = ConfigItemFactory.Create(
+                ConfigSettings.Risky,
+                _configManager);
 
-            var damageLevelItem = new DropdownConfigItem(
-                "Damage Level",
-                () => _configManager.Config.DamageLevel.ToString(),
-                Enum.GetNames<GaugeDamageLevel>(),
-                value =>
-                {
-                    if (Enum.TryParse<GaugeDamageLevel>(value, true, out var level))
-                        _configManager.Set(ConfigSettings.DamageLevel, level);
-                })
-            {
-                Description = "Controls Miss damage to the life gauge."
-            };
+            var damageLevelItem = ConfigItemFactory.Create(
+                ConfigSettings.DamageLevel,
+                _configManager);
 
-            var noFailItem = new ToggleConfigItem(
-                "No Fail",
-                () => _configManager.Config.NoFail,
-                value => _configManager.Set(ConfigSettings.NoFail, value))
-            { Description = "Continue playing without entering a failed gauge state." };
+            var noFailItem = ConfigItemFactory.Create(
+                ConfigSettings.NoFail,
+                _configManager);
 
-            var cymbalGroupItem = new ToggleConfigItem(
-                "Cymbal Group",
-                () => _configManager.Config.ShareCymbalLanes,
-                value => _configManager.Set(ConfigSettings.ShareCymbalLanes, value),
-                shared => shared ? "Shared" : "Separate")
-            { Description = "Shared lets CY and RD pads hit each other's notes, like NX's CY Group." };
+            var cymbalGroupItem = ConfigItemFactory.Create(
+                ConfigSettings.ShareCymbalLanes,
+                _configManager);
 
             var drumKeyItem = new NavigationConfigItem("Drum Key Mapping",
                 () => NavigateToDrumConfig())
