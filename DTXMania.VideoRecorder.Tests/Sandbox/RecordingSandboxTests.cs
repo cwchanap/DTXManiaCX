@@ -276,7 +276,10 @@ public sealed class RecordingSandboxTests
                 Assert.Equal("True", rows[$"AutoPlay.{lane}"]);
             }
             Assert.False(rows.ContainsKey("AutoPlay"));
-            Assert.False(rows.ContainsKey("AutoPlay.99"));
+            // Unrecognized prefixed rows are opaque: the game only parses
+            // lanes 0..9, so AutoPlay.99 survives verbatim like any other
+            // unknown setting instead of being stripped.
+            Assert.Equal("True", rows["AutoPlay.99"]);
             Assert.Equal("True", rows["NoFail"]);
             Assert.Equal("1280", rows["ScreenWidth"]);
             Assert.Equal("720", rows["ScreenHeight"]);
@@ -339,13 +342,19 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
-    public async Task DeleteOnSuccessAsync_ShouldDeleteRunRootWithoutPooledHandleCleanup()
+    public async Task DeleteOnSuccessAsync_AfterWriteAndRead_ShouldDeleteRunRootWithoutPooledHandleCleanup()
     {
         var sourceRoot = CreateSourceRoot(BuildRows());
         try
         {
             var sandbox = RecordingSandbox.Create(sourceRoot);
             Assert.True(Directory.Exists(sandbox.RunRoot));
+
+            // Exercise BOTH handle kinds on the sandbox database before the
+            // deletion: Create already wrote it, and this read-only load is
+            // the same access pattern the compatibility round-trip performs.
+            var rows = LoadSandboxRows(sandbox);
+            Assert.Equal("True", rows["NoFail"]);
 
             // No SqliteConnection.ClearAllPools() before the assertion: the
             // shared store disables pooling, so ordinary read/write disposal
@@ -388,6 +397,89 @@ public sealed class RecordingSandboxTests
         {
             if (runRoot is not null)
                 Delete(runRoot);
+            Delete(sourceRoot);
+        }
+    }
+
+    [Fact]
+    public void Create_WhenSourceDatabaseIsWalMode_ShouldRejectWithoutTouchingSidecars()
+    {
+        // WAL-mode sources are rejected before any SQLite open: opening a WAL
+        // database even read-only physically creates -wal/-shm (or writes
+        // reader marks into an existing -shm), violating the recorder's
+        // never-modify-source guarantee. The game never writes WAL mode, so
+        // this only refuses out-of-band converted databases. This fixture is
+        // a cleanly closed WAL database: no sidecars exist yet, so their
+        // continued absence proves the rejection happens before any open.
+        var sourceRoot = Path.Combine(Path.GetTempPath(), "dtx-video-source", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(sourceRoot);
+        var databasePath = Path.Combine(sourceRoot, TestSourceConfigDatabase.DatabaseFileName);
+        using (var connection = new SqliteConnection(
+                   new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using (var mode = connection.CreateCommand())
+            {
+                mode.CommandText = "PRAGMA journal_mode=WAL;";
+                Assert.Equal("wal", (string)mode.ExecuteScalar()!);
+            }
+            using (var setup = connection.CreateCommand())
+            {
+                setup.CommandText =
+                    "CREATE TABLE ConfigEntries (Key TEXT PRIMARY KEY NOT NULL, Value TEXT NOT NULL);" +
+                    "PRAGMA user_version = 1;" +
+                    "INSERT INTO ConfigEntries (Key, Value) VALUES ('ScreenWidth', '1280');";
+                setup.ExecuteNonQuery();
+            }
+        }
+
+        Assert.False(File.Exists(databasePath + "-wal"));
+        Assert.False(File.Exists(databasePath + "-shm"));
+        var sourceBytesBefore = File.ReadAllBytes(databasePath);
+        var directoryBefore = Directory.GetFiles(sourceRoot).OrderBy(path => path, StringComparer.Ordinal).ToArray();
+
+        try
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => RecordingSandbox.Create(sourceRoot));
+
+            Assert.Contains("WAL", exception.Message);
+            Assert.Contains("journal_mode=DELETE", exception.Message);
+            // The rejection happened before any SQLite open: no sidecars were
+            // created, the main database is byte-identical and the directory
+            // contents are exactly what they were.
+            Assert.False(File.Exists(databasePath + "-wal"));
+            Assert.False(File.Exists(databasePath + "-shm"));
+            Assert.Equal(sourceBytesBefore, File.ReadAllBytes(databasePath));
+            Assert.Equal(
+                directoryBefore,
+                Directory.GetFiles(sourceRoot).OrderBy(path => path, StringComparer.Ordinal).ToArray());
+        }
+        finally
+        {
+            Delete(sourceRoot);
+        }
+    }
+
+    [Fact]
+    public void Create_RollbackJournalSource_ShouldLeaveNoSourceSidecarFiles()
+    {
+        // The in-contract case: rollback-journal sources (the only kind the
+        // game writes) gain no -wal/-shm sidecars from the read-only load.
+        var sourceRoot = CreateSourceRoot(BuildRows());
+        var databasePath = Path.Combine(sourceRoot, TestSourceConfigDatabase.DatabaseFileName);
+
+        RecordingSandbox? sandbox = null;
+        try
+        {
+            sandbox = RecordingSandbox.Create(sourceRoot);
+
+            Assert.False(File.Exists(databasePath + "-wal"));
+            Assert.False(File.Exists(databasePath + "-shm"));
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
             Delete(sourceRoot);
         }
     }
