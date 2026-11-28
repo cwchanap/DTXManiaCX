@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using DTXMania.Game.Lib.Config;
 
-namespace DTXMania.Test.Config
+namespace DTXMania.Test.TestData
 {
     /// <summary>
     /// Test-only migration helper for fixtures written against the removed
