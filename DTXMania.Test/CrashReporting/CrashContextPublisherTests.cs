@@ -270,17 +270,16 @@ public sealed class CrashContextPublisherTests
     }
 
     [Fact]
-    public void RegisterSensitivePrefixes_ShouldRegisterBothConfigDatabaseAndLegacyIniPaths()
+    public void RegisterSensitivePrefixes_ShouldRegisterConfigDatabasePath()
     {
-        // HPA-190: the live store is config.db and Config.ini remains on disk
-        // as the legacy import input — both paths can contain identifying
-        // directory names and must be redacted from crash reports.
+        // The live store is config.db; its path can contain identifying
+        // directory names and must be redacted from crash reports. The legacy
+        // Config.ini path is no longer registered — the game never reads it.
         var diagnostics = new RecordingGameCrashDiagnostics();
 
         CrashContextPublisher.RegisterSensitivePrefixes(diagnostics, new ConfigData());
 
         Assert.Contains(AppPaths.GetConfigDatabasePath(), diagnostics.SensitiveData.Paths);
-        Assert.Contains(AppPaths.GetLegacyConfigFilePath(), diagnostics.SensitiveData.Paths);
     }
 
     [Fact]

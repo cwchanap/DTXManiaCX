@@ -1282,7 +1282,7 @@ public class ConfigStageLogicTests
         var legacyIniPath = Path.Combine(tempDir, "Config.ini");
         try
         {
-            var configManager = new ConfigManager(configDbPath, legacyIniPath);
+            var configManager = new ConfigManager(configDbPath);
             configManager.LoadConfig(); // creates the default database
 
             // Baseline: the loaded database has the default Metronome=false.
@@ -1323,7 +1323,7 @@ public class ConfigStageLogicTests
 
     private static bool ReadMetronomeFromStore(string configDbPath, string legacyIniPath)
     {
-        var reloaded = new ConfigManager(configDbPath, legacyIniPath);
+        var reloaded = new ConfigManager(configDbPath);
         reloaded.LoadConfig();
         return reloaded.Config.Metronome;
     }

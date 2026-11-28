@@ -112,15 +112,6 @@ namespace DTXMania.Game.Lib.Utilities
             return Path.GetFullPath(Path.Combine(GetAppDataRoot(), "config.db"));
         }
 
-        /// <summary>
-        /// Path of the legacy Config.ini file. Becomes import/bootstrap input
-        /// only once the SQLite config database is the live store (HPA-190).
-        /// </summary>
-        public static string GetLegacyConfigFilePath()
-        {
-            return Path.GetFullPath(Path.Combine(GetAppDataRoot(), "Config.ini"));
-        }
-
         public static string GetCrashReportsRoot()
         {
             return Path.GetFullPath(Path.Combine(GetAppDataRoot(), "CrashReports"));

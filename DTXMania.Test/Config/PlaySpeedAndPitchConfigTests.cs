@@ -37,7 +37,11 @@ namespace DTXMania.Test.Config
         private string DbPath => Path.Combine(_root, "config.db");
         private string IniPath => Path.Combine(_root, "Config.ini");
 
-        private ConfigManager CreateManager() => new(DbPath, IniPath);
+        private ConfigManager CreateManager()
+        {
+            IniRowSeed.ConvertIniToStore(IniPath, DbPath);
+            return new(DbPath);
+        }
 
         [Fact]
         public void ConfigData_ShouldDefaultToNormalSpeedAndUnshiftedPitch()

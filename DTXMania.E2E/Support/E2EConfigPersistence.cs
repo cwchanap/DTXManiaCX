@@ -22,9 +22,7 @@ public static class E2EConfigPersistence
     {
         ArgumentNullException.ThrowIfNull(fixture);
 
-        var manager = new ConfigManager(
-            fixture.ConfigDatabasePath,
-            Path.Combine(fixture.AppDataRoot, "Config.ini"));
+        var manager = new ConfigManager(fixture.ConfigDatabasePath);
         manager.LoadConfig();
         return manager;
     }

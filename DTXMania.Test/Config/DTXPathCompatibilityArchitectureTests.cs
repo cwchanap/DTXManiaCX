@@ -15,10 +15,9 @@ public sealed class DTXPathCompatibilityArchitectureTests
     public void ProductionDTXPathReferences_ShouldBeLimitedToCompatibilityBoundary()
     {
         var gameDirectory = FindGameDirectory();
-        var allowedFiles = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "Lib/Config/ConfigManager.cs",
-        };
+        // HPA-803 removed the last production reference: the compatibility
+        // boundary is empty, so any reintroduction fails this test.
+        var allowedFiles = new HashSet<string>(StringComparer.Ordinal);
 
         var offenders = Directory.EnumerateFiles(
                 gameDirectory,

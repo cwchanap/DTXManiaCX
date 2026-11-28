@@ -206,10 +206,7 @@ public sealed class SongRootPolicyTests
             Directory.CreateDirectory(oldRoot);
             Directory.CreateDirectory(firstRoot);
             Directory.CreateDirectory(secondRoot);
-            var manager = new ConfigManager(
-                Path.Combine(root, "config.db"),
-                Path.Combine(root, "Config.ini"),
-                new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
+            var manager = new ConfigManager(Path.Combine(root, "config.db"),new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
             manager.LoadConfig();
             manager.Config.SongRoots.Clear();
             manager.Config.SongRoots.Add(oldRoot);
@@ -256,10 +253,7 @@ public sealed class SongRootPolicyTests
         {
             var songsRoot = Path.Combine(root, "songs");
             Directory.CreateDirectory(songsRoot);
-            var manager = new ConfigManager(
-                Path.Combine(root, "config.db"),
-                Path.Combine(root, "Config.ini"),
-                new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
+            var manager = new ConfigManager(Path.Combine(root, "config.db"),new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
             manager.LoadConfig();
             manager.Config.SongRoots.Clear();
             manager.Config.SongRoots.Add(songsRoot);
@@ -281,10 +275,7 @@ public sealed class SongRootPolicyTests
         {
             var existingRoot = Path.Combine(root, "existing");
             Directory.CreateDirectory(existingRoot);
-            var manager = new ConfigManager(
-                Path.Combine(root, "config.db"),
-                Path.Combine(root, "Config.ini"),
-                new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
+            var manager = new ConfigManager(Path.Combine(root, "config.db"),new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
             manager.LoadConfig();
             manager.Config.SongRoots.Clear();
             manager.Config.SongRoots.Add(existingRoot);
@@ -309,10 +300,7 @@ public sealed class SongRootPolicyTests
             var newRoot = Path.Combine(root, "new");
             Directory.CreateDirectory(oldRoot);
             Directory.CreateDirectory(newRoot);
-            var manager = new ConfigManager(
-                Path.Combine(root, "config.db"),
-                Path.Combine(root, "Config.ini"),
-                new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
+            var manager = new ConfigManager(Path.Combine(root, "config.db"),new SongRootPolicy(SongRootPolicy.CreateComparer(false)));
             manager.LoadConfig();
             manager.Config.SongRoots.Clear();
             manager.Config.SongRoots.Add(oldRoot);

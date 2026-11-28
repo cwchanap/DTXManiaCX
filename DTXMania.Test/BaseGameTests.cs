@@ -599,7 +599,7 @@ namespace DTXMania.Test
             var legacyIniPath = Path.Combine(tempDir, "Config.ini");
             try
             {
-                var configManager = new ConfigManager(configDbPath, legacyIniPath);
+                var configManager = new ConfigManager(configDbPath);
                 configManager.LoadConfig();
                 configManager.SetMetronome(true); // mark dirty
                 Assert.False(ReadMetronomeFromStore());
@@ -621,7 +621,7 @@ namespace DTXMania.Test
 
             bool ReadMetronomeFromStore()
             {
-                var reloaded = new ConfigManager(configDbPath, legacyIniPath);
+                var reloaded = new ConfigManager(configDbPath);
                 reloaded.LoadConfig();
                 return reloaded.Config.Metronome;
             }

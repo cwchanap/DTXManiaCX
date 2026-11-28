@@ -60,7 +60,7 @@ namespace DTXMania.Test.Config
         private string IniPath => Path.Combine(_root, "Config.ini");
 
         private ConfigManager CreateManager(string? baseDir = null) =>
-            new(DbPath, IniPath, baseDir: baseDir);
+            new(DbPath, baseDir: baseDir);
 
         private IReadOnlyDictionary<string, string> ReadRows() =>
             new SqliteConfigStore(DbPath).Load();
@@ -105,47 +105,7 @@ namespace DTXMania.Test.Config
             Assert.Equal(ConfigManager.DefaultSkinPathToken, rows["SkinPath"]);
         }
 
-        [Fact]
-        public void LoadConfig_WithIniOnly_ShouldImportCreateDbAndLeaveIniBytesUnchanged()
-        {
-            File.WriteAllText(IniPath,
-                "[System]\nSkinPath=/skins/Custom\nDTXPath=/songs/legacy\n" +
-                "[Display]\nScreenWidth=1920\nFullScreen=true\n");
-            var iniBytesBefore = File.ReadAllBytes(IniPath);
 
-            var manager = CreateManager();
-            manager.LoadConfig();
-
-            Assert.True(File.Exists(DbPath), "Import must create the config database.");
-            Assert.Equal(1920, manager.Config.ScreenWidth);
-            Assert.True(manager.Config.FullScreen);
-
-            var rows = ReadRows();
-            // NormalizeConfigPaths resolves rooted paths via Path.GetFullPath,
-            // which on Windows roots them against the current drive (e.g.
-            // /skins/Custom -> D:\skins\Custom) and leaves them absolute on
-            // Unix. Compute the expected resolved form so the assertion holds
-            // on both platforms.
-            Assert.Equal(Path.GetFullPath("/skins/Custom"), rows["SkinPath"]);
-            Assert.Equal(Path.GetFullPath("/songs/legacy"), rows["SongRoot.0"]);
-
-            Assert.Equal(iniBytesBefore, File.ReadAllBytes(IniPath));
-        }
-
-        [Fact]
-        public void LoadConfig_WithDbAndConflictingIni_ShouldPreferDb()
-        {
-            new SqliteConfigStore(DbPath).Save(
-                new Dictionary<string, string> { ["ScrollSpeed"] = "250" });
-            File.WriteAllText(IniPath, "[Game]\nScrollSpeed=120\n");
-            var iniBytesBefore = File.ReadAllBytes(IniPath);
-
-            var manager = CreateManager();
-            manager.LoadConfig();
-
-            Assert.Equal(250, manager.Config.ScrollSpeed);
-            Assert.Equal(iniBytesBefore, File.ReadAllBytes(IniPath));
-        }
 
         [Fact]
         public void LoadConfig_WithInvalidDbVersion_ShouldFailWithoutIniFallback()
@@ -164,22 +124,6 @@ namespace DTXMania.Test.Config
             Assert.Contains("schema version", exception.Message);
         }
 
-        [Fact]
-        public void LoadConfig_WithLegacyDtxPathOnly_ShouldPersistIndexedSongRootWithoutDtxPathRow()
-        {
-            var legacyRoot = Path.Combine(_root, "legacy-songs");
-            File.WriteAllText(IniPath, $"[System]\nDTXPath={legacyRoot}\n");
-
-            var manager = CreateManager();
-            manager.LoadConfig();
-
-            Assert.Equal([legacyRoot], manager.Config.SongRoots);
-
-            var rows = ReadRows();
-            Assert.Equal(legacyRoot, rows["SongRoot.0"]);
-            Assert.False(rows.ContainsKey("DTXPath"),
-                "DTXPath is a legacy input/in-memory mirror only and must not be persisted as a DB row.");
-        }
 
         [Fact]
         public void LoadConfig_WhenNormalizationCorrectsSongRoots_ShouldPersistCorrectionToDb()
@@ -254,7 +198,10 @@ namespace DTXMania.Test.Config
         [Fact]
         public void LoadConfig_WhenGameApiEnabledWithoutKey_ShouldGenerateAndPersistKeyToDb()
         {
-            File.WriteAllText(IniPath, "[Api]\nEnableGameApi=true\n");
+            new SqliteConfigStore(DbPath).Save(new Dictionary<string, string>
+            {
+                ["EnableGameApi"] = "true",
+            });
 
             var manager = CreateManager();
             manager.LoadConfig();

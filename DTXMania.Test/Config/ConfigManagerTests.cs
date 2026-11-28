@@ -57,8 +57,12 @@ public class ConfigManagerTests : IDisposable
         return dir;
     }
 
-    private static ConfigManager CreateManager(string dir) =>
-        new(Path.Combine(dir, "config.db"), Path.Combine(dir, "Config.ini"));
+    private static ConfigManager CreateManager(string dir)
+    {
+        IniRowSeed.ConvertIniToStore(
+            Path.Combine(dir, "Config.ini"), Path.Combine(dir, "config.db"));
+        return new(Path.Combine(dir, "config.db"));
+    }
 
     private static IReadOnlyDictionary<string, string> ReadRows(string dir) =>
         new SqliteConfigStore(Path.Combine(dir, "config.db")).Load();
@@ -312,15 +316,15 @@ public class ConfigManagerTests : IDisposable
     }
 
     [Fact]
-    public void ConfigManager_LoadConfig_ValidIniContent_ShouldParseCorrectly()
+    public void ConfigManager_LoadConfig_ValidRows_ShouldParseCorrectly()
     {
-        // Arrange — a legacy INI imports on first launch.
+        // Arrange — canonical rows seeded in the config database.
         var dir = NewTestDir();
         var iniContent = @"; Test Config File
 [System]
 DTXManiaVersion=TestVersion
 SkinPath=TestSkin/
-DTXPath=TestDTX/
+SongRoot.0=TestDTX/
 
 [Display]
 ScreenWidth=1920
@@ -331,7 +335,7 @@ VSyncWait=false
 [Game]
 AudioLatencyOffsetMs=350
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -367,7 +371,7 @@ AudioLatencyOffsetMs=350
 {line}
 ScreenHeight=720
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         manager.LoadConfig();
 
@@ -390,7 +394,7 @@ ScreenHeight=720
         var iniContent = $@"[Display]
 {line}
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         manager.LoadConfig();
 
@@ -409,7 +413,7 @@ ScreenHeight=720
         var iniContent = $@"[Display]
 {line}
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         manager.LoadConfig();
 
@@ -430,7 +434,7 @@ ScreenHeight=720
         var iniContent = $@"[Game]
 {line}
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         manager.LoadConfig();
 
@@ -458,7 +462,8 @@ ScreenHeight=720
     public void ConfigManager_ParseRisky_ShouldClampToDefinedRange(string line, int expectedRisky)
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\n{line}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\n{line}\n");
 
         var manager = CreateManager(dir);
         manager.LoadConfig();
@@ -478,7 +483,8 @@ ScreenHeight=720
         string line, GaugeDamageLevel expectedDamageLevel)
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\n{line}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\n{line}\n");
 
         var manager = CreateManager(dir);
         manager.LoadConfig();
@@ -497,7 +503,8 @@ ScreenHeight=720
         string line, DrumsLaneDisplayMode expectedMode)
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\n{line}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\n{line}\n");
 
         var manager = CreateManager(dir);
         manager.LoadConfig();
@@ -556,7 +563,8 @@ ScreenHeight=720
         string line, DrumsNoteDisplayStyle expectedStyle)
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\n{line}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\n{line}\n");
 
         var manager = CreateManager(dir);
         manager.LoadConfig();
@@ -683,7 +691,8 @@ ScreenHeight=720
         string line, bool expectedShowHitTimingFeedback)
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\n{line}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\n{line}\n");
 
         var manager = CreateManager(dir);
         manager.LoadConfig();
@@ -720,7 +729,8 @@ ScreenHeight=720
         string line, bool expectedAutoAddGauge)
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\n{line}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\n{line}\n");
 
         var manager = CreateManager(dir);
         manager.LoadConfig();
@@ -766,41 +776,6 @@ ScreenHeight=720
         Assert.False(reloadedManager.Config.AutoAddGauge);
     }
 
-    [Fact]
-    public void ConfigManager_ParseObsoleteGlobalAutoPlay_ShouldWarnOnceAndLeaveLanesEmpty()
-    {
-        var dir = NewTestDir();
-        var logger = new Mock<ILogger<ConfigManager>>();
-        var manager = new ConfigManager(
-            Path.Combine(dir, "config.db"), Path.Combine(dir, "Config.ini"), logger: logger.Object);
-
-        File.WriteAllText(
-            Path.Combine(dir, "Config.ini"),
-            "[Game]\nAutoPlay=True\n",
-            Encoding.UTF8);
-
-        manager.LoadConfig();
-
-        // The obsolete value is ignored: no lane translation, empty lane set.
-        Assert.Empty(GetAutoPlayLanes(manager));
-
-        // Exactly one warning names the replacement keys.
-        logger.Verify(
-            x => x.Log(
-                LogLevel.Warning,
-                It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, _) =>
-                    state.ToString()!.Contains(
-                        "Ignoring obsolete global AutoPlay setting; configure AutoPlay.0 through AutoPlay.9 instead.",
-                        StringComparison.Ordinal)),
-                It.IsAny<Exception?>(),
-                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
-            Times.Once);
-
-        // The obsolete row is not re-persisted into the config database.
-        Assert.False(ReadRows(dir).ContainsKey("AutoPlay"));
-    }
-
     [Theory]
     [InlineData("true")]
     [InlineData("1")]
@@ -810,7 +785,8 @@ ScreenHeight=720
         var dir = NewTestDir();
         var manager = CreateManager(dir);
 
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), $"[Game]\nMetronome={value}\n", Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\nMetronome={value}\n");
         manager.LoadConfig();
 
         Assert.True(manager.Config.Metronome);
@@ -825,25 +801,8 @@ ScreenHeight=720
         var dir = NewTestDir();
         var manager = CreateManager(dir);
 
-        File.WriteAllText(
-            Path.Combine(dir, "Config.ini"),
-            $"[Game]\nRandomSelectFromSubBox={value}\n",
-            Encoding.UTF8);
-        manager.LoadConfig();
-
-        Assert.True(manager.Config.RandomSelectFromSubBox);
-    }
-
-    [Fact]
-    public void ConfigManager_ParseRandomFromSubBox_ShouldAcceptLegacyTruthyValue()
-    {
-        var dir = NewTestDir();
-        var manager = CreateManager(dir);
-
-        File.WriteAllText(
-            Path.Combine(dir, "Config.ini"),
-            "[Game]\nRandomFromSubBox=1\n",
-            Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            $"[Game]\nRandomSelectFromSubBox={value}\n");
         manager.LoadConfig();
 
         Assert.True(manager.Config.RandomSelectFromSubBox);
@@ -856,10 +815,8 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.Config.RandomSelectFromSubBox = true;
 
-        File.WriteAllText(
-            Path.Combine(dir, "Config.ini"),
-            "[Game]\nRandomSelectFromSubBox=invalid\n",
-            Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"),
+            "[Game]\nRandomSelectFromSubBox=invalid\n");
         manager.LoadConfig();
 
         Assert.True(manager.Config.RandomSelectFromSubBox);
@@ -950,7 +907,7 @@ ScreenHeight=720
 EnableGameApi=true
 GameApiPort=5070
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -976,7 +933,7 @@ Key.B=9
 Key.InvalidLane=12
 Key.Bad=abc
 ";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -1014,23 +971,6 @@ Key.Bad=abc
     }
 
     [Trait("Category", "Unit")]
-    [Fact]
-    public void ConfigManager_LoadConfig_CustomDTXPath_ShouldBeHonored()
-    {
-        // Arrange
-        var dir = NewTestDir();
-        var customPath = Path.Combine(dir, "CustomSongs");
-        var iniContent = $"[System]\nDTXPath={customPath}\n";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
-
-        // Act
-        var manager = CreateManager(dir);
-        manager.LoadConfig();
-
-        // Assert - Custom path should be honored
-        Assert.Equal(Path.GetFullPath(customPath), manager.Config.SongRoots[0]);
-    }
-
     [Trait("Category", "Unit")]
     [Fact]
     public void ConfigManager_LoadConfig_EmptyDTXPath_ShouldUseDefault()
@@ -1038,7 +978,7 @@ Key.Bad=abc
         // Arrange
         var dir = NewTestDir();
         var iniContent = "[System]\nDTXPath=\n";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -1062,7 +1002,7 @@ Key.Bad=abc
         // Arrange
         var dir = NewTestDir();
         var iniContent = $"[System]\nDTXPath={legacyPath}\n";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -1080,7 +1020,7 @@ Key.Bad=abc
         var dir = NewTestDir();
         var legacyAbsolutePath = Path.Combine(Path.GetDirectoryName(AppPaths.GetDefaultSongsPath())!, "Songs");
         var iniContent = $"[System]\nDTXPath={legacyAbsolutePath}\n";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -1096,7 +1036,7 @@ Key.Bad=abc
         // Arrange - lane 9 is the max valid lane (0-indexed for 10 NX drum lanes)
         var dir = NewTestDir();
         var iniContent = "[System]\n[KeyBindings]\nKey.A=10\nKey.B=9\n";
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), iniContent, Encoding.UTF8);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
         // Act
         var manager = CreateManager(dir);
@@ -1450,7 +1390,7 @@ Key.Bad=abc
     public void ConfigManager_LoadConfig_InvalidMidiVelocityThresholds_ShouldIgnoreOrClamp()
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
         {
             "[MidiVelocityThresholds]",
             "MidiVelocity.36=300",
@@ -1479,7 +1419,7 @@ Key.Bad=abc
         // notes (MidiVelocity.200) and non-numeric notes (MidiVelocity.bad) are rejected
         // earlier by TryParseMidiVelocityThresholdKey and take a different (silent) path.
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
         {
             "[MidiVelocityThresholds]",
             "MidiVelocity.36=20",    // valid integer value — loads, no warning
@@ -1487,10 +1427,7 @@ Key.Bad=abc
         }));
 
         var logger = new Mock<ILogger<ConfigManager>>();
-        var manager = new ConfigManager(
-            Path.Combine(dir, "config.db"),
-            Path.Combine(dir, "Config.ini"),
-            logger: logger.Object);
+        var manager = new ConfigManager(Path.Combine(dir, "config.db"),logger: logger.Object);
         manager.LoadConfig();
 
         // Valid entry still loads.
@@ -1604,7 +1541,7 @@ Key.Bad=abc
     public void ConfigManager_LoadConfig_CanonicalMidiButtonId_ShouldBeAccepted()
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
         {
             "[KeyBindings]",
             "MIDI.36=5"
@@ -1630,7 +1567,7 @@ Key.Bad=abc
         // that can never be matched at lookup time (TryParseMidiButtonId is strict about
         // canonical decimal form). The parser should reject them outright.
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
         {
             "[KeyBindings]",
             $"{malformedKey}=5"
@@ -1650,7 +1587,7 @@ Key.Bad=abc
         // A single malformed key must not prevent other (valid) keys in the same
         // config file from loading correctly.
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
         {
             "[KeyBindings]",
             "MIDI.036=3",
@@ -1672,7 +1609,7 @@ Key.Bad=abc
     public void ConfigManager_LoadConfig_MalformedMidiUnboundButton_ShouldBeRejected()
     {
         var dir = NewTestDir();
-        File.WriteAllText(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
+        IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), string.Join(Environment.NewLine, new[]
         {
             "[KeyBindings]",
             "Key.UnboundButton.MIDI.036=True",

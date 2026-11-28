@@ -27,7 +27,7 @@ public sealed class SongRootConfigTests
                 ["SongRoot.0"] = firstRoot,
                 ["SongRoot.1"] = secondRoot,
             });
-            var manager = new ConfigManager(dbPath, Path.Combine(root, "Config.ini"));
+            var manager = new ConfigManager(dbPath);
 
             manager.LoadConfig();
             store.Save(new Dictionary<string, string>
@@ -65,105 +65,9 @@ public sealed class SongRootConfigTests
         });
     }
 
-    [Fact]
-    public void LoadConfig_ShouldUseLastDuplicateIndex()
-    {
-        WithTemporaryAppDataRoot(root =>
-        {
-            var rootZero = Path.Combine(root, "roots", "zero");
-            var firstRootOne = Path.Combine(root, "roots", "first-one");
-            var lastRootOne = Path.Combine(root, "roots", "last-one");
-            var iniPath = Path.Combine(root, "Config.ini");
-            File.WriteAllLines(iniPath,
-            [
-                "[System]",
-                $"SongRoot.1={firstRootOne}",
-                "[Other]",
-                $"SongRoot.0={rootZero}",
-                $"SongRoot.1={lastRootOne}",
-            ]);
 
-            var manager = CreateManager(root, iniPath);
-            manager.LoadConfig();
 
-            Assert.Equal([rootZero, lastRootOne], manager.Config.SongRoots);
-        });
-    }
 
-    [Fact]
-    public void LoadConfig_ShouldPreferIndexedRootsOverLegacyDTXPath()
-    {
-        WithTemporaryAppDataRoot(root =>
-        {
-            var legacyRoot = Path.Combine(root, "roots", "legacy");
-            // Indexed roots are authoritative custom roots, including an authored
-            // path named Songs; only the legacy DTXPath representation migrates.
-            var indexedRoot = Path.Combine(root, "Songs");
-            var iniPath = Path.Combine(root, "Config.ini");
-            File.WriteAllLines(iniPath,
-            [
-                "[System]",
-                $"DTXPath={legacyRoot}",
-                $"SongRoot.0={indexedRoot}",
-            ]);
-
-            var manager = CreateManager(root, iniPath);
-            manager.LoadConfig();
-
-            Assert.Equal([indexedRoot], manager.Config.SongRoots);
-        });
-    }
-
-    [Fact]
-    public void LoadConfig_ShouldMigrateLegacyDtxPathImportIntoIndexedDbRow()
-    {
-        WithTemporaryAppDataRoot(root =>
-        {
-            var legacyRoot = Path.Combine(root, "roots", "legacy");
-            var iniPath = Path.Combine(root, "Config.ini");
-            var iniBeforeImport = $"[System]\nDTXPath={legacyRoot}\n";
-            File.WriteAllText(iniPath, iniBeforeImport);
-
-            var manager = CreateManager(root, iniPath);
-            manager.LoadConfig();
-
-            Assert.Equal([legacyRoot], manager.Config.SongRoots);
-
-            // The migration persists SongRoot.0 to the database — DTXPath is
-            // a legacy INI bootstrap input only — and leaves the legacy INI untouched.
-            var rows = new SqliteConfigStore(Path.Combine(root, "config.db")).Load();
-            Assert.Equal(legacyRoot, rows["SongRoot.0"]);
-            Assert.False(rows.ContainsKey("DTXPath"));
-            Assert.Equal(iniBeforeImport, File.ReadAllText(iniPath));
-            Assert.False(Directory.Exists(legacyRoot));
-        });
-    }
-
-    [Fact]
-    public void LoadConfig_LegacyCaseVariant_ShouldFollowPlatformSongPathPolicy()
-    {
-        WithTemporaryAppDataRoot(root =>
-        {
-            var defaultRoot = AppPaths.GetDefaultSongsPath();
-            var caseVariantLegacyRoot = Path.Combine(root, "SONGS");
-            var iniPath = Path.Combine(root, "Config.ini");
-            File.WriteAllLines(iniPath,
-            [
-                "[System]",
-                $"DTXPath={caseVariantLegacyRoot}",
-            ]);
-
-            var manager = CreateManager(root, iniPath);
-            manager.LoadConfig();
-
-            var expectsCaseInsensitiveSongPaths =
-                OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
-            var expectedRoot = expectsCaseInsensitiveSongPaths
-                ? defaultRoot
-                : caseVariantLegacyRoot;
-            Assert.Equal([expectedRoot], manager.Config.SongRoots);
-        });
-    }
 
     [Fact]
     public void LoadConfig_CaseVariantManagedDefault_ShouldCreateDirectoryBySongPathPolicy()
@@ -312,37 +216,18 @@ public sealed class SongRootConfigTests
         WithTemporaryAppDataRoot(root =>
         {
             var indexedCustomRoot = Path.Combine(root, "missing", "indexed");
-            var legacyCustomRoot = Path.Combine(root, "missing", "legacy");
-            var indexedIni = Path.Combine(root, "indexed.ini");
-            var legacyIni = Path.Combine(root, "legacy.ini");
-            File.WriteAllLines(indexedIni,
-            [
-                "[System]",
-                $"SongRoot.0={indexedCustomRoot}",
-            ]);
-            File.WriteAllLines(legacyIni,
-            [
-                "[System]",
-                $"DTXPath={legacyCustomRoot}",
-            ]);
+            new SqliteConfigStore(Path.Combine(root, "indexed.db")).Save(
+                new Dictionary<string, string> { ["SongRoot.0"] = indexedCustomRoot });
 
-            var manager = CreateManager(root, indexedIni, "indexed.db");
+            var manager = CreateManager(root, Path.Combine(root, "unused.ini"), "indexed.db");
             manager.LoadConfig();
             manager.SetNoFail(!manager.Config.NoFail);
             manager.FlushPendingSave();
 
+            // A configured-but-missing custom root is preserved verbatim and
+            // never created as a side effect of load or save.
             Assert.Equal([indexedCustomRoot], manager.Config.SongRoots);
             Assert.False(Directory.Exists(indexedCustomRoot));
-
-            var legacyManager = CreateManager(root, legacyIni, "legacy.db");
-            legacyManager.LoadConfig();
-            legacyManager.SetNoFail(!legacyManager.Config.NoFail);
-            legacyManager.FlushPendingSave();
-
-            Assert.Equal([legacyCustomRoot], legacyManager.Config.SongRoots);
-            Assert.False(Directory.Exists(legacyCustomRoot));
-            var rows = new SqliteConfigStore(Path.Combine(root, "legacy.db")).Load();
-            Assert.Equal(legacyCustomRoot, rows["SongRoot.0"]);
         });
     }
 
@@ -431,8 +316,14 @@ public sealed class SongRootConfigTests
         Assert.Equal(["new-root"], args.NewRoots);
     }
 
-    private static ConfigManager CreateManager(string root, string legacyIniPath, string dbFileName = "config.db") =>
-        new(Path.Combine(root, dbFileName), legacyIniPath);
+    private static ConfigManager CreateManager(string root, string legacyIniPath, string dbFileName = "config.db")
+    {
+        // legacyIniPath remains only to keep call sites readable: the INI
+        // content tests planted there is converted to store rows (and
+        // consumed) exactly like the removed importer would have seen it.
+        IniRowSeed.ConvertIniToStore(legacyIniPath, Path.Combine(root, dbFileName));
+        return new(Path.Combine(root, dbFileName));
+    }
 
     private static void WithTemporaryAppDataRoot(System.Action<string> test)
     {

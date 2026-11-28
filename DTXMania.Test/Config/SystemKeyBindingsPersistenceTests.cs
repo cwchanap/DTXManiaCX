@@ -31,8 +31,12 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
             Directory.Delete(_root, recursive: true);
     }
 
-    private ConfigManager CreateManager() =>
-        new(Path.Combine(_root, "config.db"), Path.Combine(_root, "Config.ini"));
+    private ConfigManager CreateManager()
+    {
+        IniRowSeed.ConvertIniToStore(
+            Path.Combine(_root, "Config.ini"), Path.Combine(_root, "config.db"));
+        return new(Path.Combine(_root, "config.db"));
+    }
 
     // ─── ParseConfigLine ──────────────────────────────────────────────────────
 
@@ -46,7 +50,8 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
             SystemKey.Activate=Space
             """;
 
-        File.WriteAllText(Path.Combine(_root, "Config.ini"), ini);
+        IniRowSeed.WriteAsStoreRows(Path.Combine(_root, "Config.ini"),
+            ini);
         var manager = CreateManager();
         manager.LoadConfig();
 
@@ -58,7 +63,8 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     [Fact]
     public void ConfigManager_LoadConfig_InvalidKeyName_ShouldSkipEntry()
     {
-        File.WriteAllText(Path.Combine(_root, "Config.ini"), "SystemKey.MoveUp=NotAValidKey\n");
+        IniRowSeed.WriteAsStoreRows(Path.Combine(_root, "Config.ini"),
+            "SystemKey.MoveUp=NotAValidKey\n");
         var manager = CreateManager();
         manager.LoadConfig();
 
