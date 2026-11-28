@@ -14,9 +14,10 @@ using Xunit;
 
 namespace DTXMania.Test.Config;
 
-// HPA-190: ConfigManager persists to a SQLite config database; the legacy
-// Config.ini is import-only input. Each test owns a unique temp directory
-// (config.db + Config.ini pair) via the internal ConfigManager test seam, and
+// HPA-190/HPA-803: ConfigManager persists to a SQLite config database, the
+// sole live store. INI-shaped fixture literals are seeded straight into
+// config.db rows via IniRowSeed.WriteAsStoreRows. Each test owns a unique
+// temp directory via the internal ConfigManager test seam, and
 // the class sandboxes DTXMANIA_APPDATA_ROOT so LoadConfig normalization never
 // creates directories in the real user app-data. The "AppPaths" collection
 // disables parallelization so no other test class touches AppPaths while the
@@ -901,7 +902,7 @@ ScreenHeight=720
     [Fact]
     public void ConfigManager_LoadConfig_EnableGameApiWithoutKey_ShouldGenerateAndPersistKey()
     {
-        // Arrange — legacy INI import with Game API enabled but no key.
+        // Arrange — Game API enabled but no key, seeded as store rows.
         var dir = NewTestDir();
         var iniContent = @"[Api]
 EnableGameApi=true

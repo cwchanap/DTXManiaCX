@@ -596,7 +596,6 @@ namespace DTXMania.Test
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             var configDbPath = Path.Combine(tempDir, "config.db");
-            var legacyIniPath = Path.Combine(tempDir, "Config.ini");
             try
             {
                 var configManager = new ConfigManager(configDbPath);

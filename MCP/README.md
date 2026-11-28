@@ -52,7 +52,8 @@ Use `-- --test` to launch the interactive `GameInteractionTestConsole`, which ex
 
 Since HPA-190 the authoritative configuration store is the SQLite database at
 `<app-data>/config.db` (table `ConfigEntries(Key TEXT PRIMARY KEY, Value TEXT)`, schema
-`config.db` does not yet exist (typically the first launch, or a fresh E2E/recorder sandbox) and is
+`PRAGMA user_version = 1`). **`config.db` is the sole live configuration store**: a stale
+`Config.ini` is never read, written, imported, or deleted — editing it has no effect on the game.
 
 `EnableGameApi`, `GameApiPort`, and `GameApiKey` currently have no in-game Config editor, so they
 are developer-facing settings managed directly in the database. The game auto-generates a secure

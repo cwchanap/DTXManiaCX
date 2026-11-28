@@ -182,18 +182,16 @@ namespace DTXMania.Test.Config
         [Fact]
         public void SkinPath_ContainingEqualsSign_ShouldRoundTripAcrossRestart()
         {
-            // A directory name containing '=' is legal. The INI importer must
-            // split on the first '=' only so the value (which may itself
-            // contain '=') is preserved verbatim. Without the 2-count split
-            // the line "SkinPath=/path/CX=Neon/" produces 3 pieces and is
-            // silently discarded, so the selected skin works during the
-            // current session but its configuration is lost on the next
-            // startup.
+            // A directory name containing '=' is legal. Keys and values are
+            // split on the first '=' only (the same rule the removed INI
+            // importer used), so a value that itself contains '=' survives
+            // verbatim. IniRowSeed.WriteAsStoreRows applies that split when
+            // seeding the row, and the store round-trips it exactly.
             var skinWithEquals = Path.Combine(_tempDir, "Skins", "CX=Neon") + Path.DirectorySeparatorChar;
             Directory.CreateDirectory(skinWithEquals);
 
-            // Legacy INI holding the '='-containing path imports intact.
-            File.WriteAllText(ConfigPath, $"[System]\nSkinPath={skinWithEquals}\n");
+            // Seed the '='-containing path as a store row.
+            IniRowSeed.WriteAsStoreRows(ConfigPath, $"[System]\nSkinPath={skinWithEquals}\n");
             var manager1 = CreateManager();
             manager1.LoadConfig();
 
