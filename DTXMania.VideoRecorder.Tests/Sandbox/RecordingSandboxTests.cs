@@ -503,6 +503,57 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
+    public void Create_WhenClosedWalSourceHasNoWal_ShouldReadRowsWithoutWritingSourceData()
+    {
+        var sourceRows = BuildRows("ScrollSpeed=73", "PlaySpeedPercent=75", "EnableGameApi=False");
+        var sourceRoot = CreateSourceRoot(sourceRows);
+        var databasePath = Path.Combine(sourceRoot, TestSourceConfigDatabase.DatabaseFileName);
+        var walPath = databasePath + "-wal";
+        RecordingSandbox? sandbox = null;
+
+        try
+        {
+            using (var writer = new SqliteConnection(
+                new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = false }.ToString()))
+            {
+                writer.Open();
+                using var command = writer.CreateCommand();
+                command.CommandText = "PRAGMA journal_mode=WAL;";
+                Assert.Equal("wal", (string)command.ExecuteScalar()!);
+                command.CommandText = "UPDATE ConfigEntries SET Value = '97' WHERE Key = 'ScrollSpeed';";
+                Assert.Equal(1, command.ExecuteNonQuery());
+                Assert.True(File.Exists(walPath));
+            }
+
+            Assert.False(File.Exists(walPath));
+            var dbBytesBefore = File.ReadAllBytes(databasePath);
+            // SQLite header bytes 18 and 19 record WAL mode without reopening the source.
+            Assert.Equal(2, dbBytesBefore[18]);
+            Assert.Equal(2, dbBytesBefore[19]);
+
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            var rows = LoadSandboxRows(sandbox);
+
+            Assert.Equal("97", rows["ScrollSpeed"]);
+            Assert.Equal(sourceRows["PlaySpeedPercent"], rows["PlaySpeedPercent"]);
+            Assert.Equal(sourceRows["SongRoot.0"], rows["SongRoot.0"]);
+            Assert.Equal(sourceRows["SystemSkinRoot"], rows["SystemSkinRoot"]);
+            Assert.Equal(sourceRows["SkinPath"], rows["SkinPath"]);
+            Assert.Equal("True", rows["EnableGameApi"]);
+            Assert.Equal(dbBytesBefore, File.ReadAllBytes(databasePath));
+            // SQLite may delete the sidecar on close; any retained WAL must be empty.
+            if (File.Exists(walPath))
+                Assert.Equal(0L, new FileInfo(walPath).Length);
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(sourceRoot);
+        }
+    }
+
+    [Fact]
     public void Create_RollbackJournalSource_ShouldLeaveNoSourceSidecarFiles()
     {
         // The in-contract case: rollback-journal sources (the only kind the

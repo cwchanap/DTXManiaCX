@@ -12,14 +12,10 @@ namespace DTXMania.VideoRecorder.Sandbox;
 /// code copies, writes, or moves config.db/-wal/-shm.
 /// </summary>
 /// <remarks>
-/// WAL-mode sources are read through SQLite's normal read-only path. Per the
-/// design ruling ("allow WAL coordination"), opening a WAL database read-only
-/// may create or update the -shm wal-index purely as reader coordination —
-/// that is mmap coordination memory, not source data. The source config.db
-/// and -wal content stays byte-read-only: SQLite never writes database or WAL
-/// content from a read-only connection. This preserves live WAL support: a
-/// committed row still resident only in the WAL is part of the logical
-/// snapshot the sandbox receives (covered by a live-writer regression test).
+/// SQLite's read-only path for WAL-mode sources may create or update the -shm
+/// wal-index and may create an empty -wal if none exists; SQLite may remove
+/// these sidecars on close. A read-only connection does not write existing
+/// database or WAL content, and reads committed rows still resident in the WAL.
 /// </remarks>
 internal static class SourceConfigDatabase
 {
