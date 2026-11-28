@@ -62,6 +62,72 @@ namespace DTXMania.Test.Config
         private ConfigManager CreateManager(string? baseDir = null) =>
             new(DbPath, baseDir: baseDir);
 
+        [Fact]
+        public void LoadConfig_WithStaleIniAndNoDatabase_ShouldIgnoreIniAndCreateDefaults()
+        {
+            // A stale legacy INI next to the database location is neither read
+            // nor deleted: the game creates default rows regardless of it.
+            File.WriteAllText(IniPath, string.Join('\n', new[]
+            {
+                "[System]",
+                "DTXPath=/tmp/stale-dtx-root",
+                "[Display]",
+                "ScreenWidth=1024",
+                "ScreenHeight=600",
+                "[Game]",
+                "RandomFromSubBox=1",
+                "AutoPlay=1",
+            }));
+            var iniBytesBefore = File.ReadAllBytes(IniPath);
+
+            var manager = CreateManager();
+            manager.LoadConfig();
+
+            Assert.Equal(1280, manager.Config.ScreenWidth);
+            Assert.Equal(720, manager.Config.ScreenHeight);
+            Assert.False(manager.Config.RandomSelectFromSubBox);
+            Assert.Empty(manager.Config.AutoPlayLanes);
+            var rows = ReadRows();
+            Assert.Equal("1280", rows["ScreenWidth"]);
+            Assert.False(rows.ContainsKey("DTXPath"));
+            Assert.False(rows.ContainsKey("RandomFromSubBox"));
+            Assert.False(rows.ContainsKey("AutoPlay"));
+            // The stale INI is left exactly as it was: never read, never deleted.
+            Assert.Equal(iniBytesBefore, File.ReadAllBytes(IniPath));
+        }
+
+        [Fact]
+        public void LoadConfig_WithObsoleteRowsInDatabase_ShouldIgnoreAndNotReemit()
+        {
+            // Obsolete legacy aliases seeded directly in the database are ignored
+            // on load and dropped from the next written snapshot.
+            new SqliteConfigStore(DbPath).Save(new Dictionary<string, string>
+            {
+                ["ScreenWidth"] = "1024",
+                ["DTXPath"] = "/tmp/obsolete-dtx-root",
+                ["RandomFromSubBox"] = "1",
+                ["AutoPlay"] = "true",
+            });
+
+            var manager = CreateManager();
+            manager.LoadConfig();
+
+            // DTXPath is not a song-root source: no SongRoot.N rows exist, so the
+            // managed default applies instead of the obsolete row's path.
+            Assert.Equal(1024, manager.Config.ScreenWidth);
+            Assert.False(manager.Config.RandomSelectFromSubBox);
+            Assert.Empty(manager.Config.AutoPlayLanes);
+            Assert.DoesNotContain(manager.Config.SongRoots, root => root.Contains("obsolete-dtx-root", StringComparison.Ordinal));
+
+            // Trigger a save and verify the obsolete rows were not re-emitted.
+            manager.SetNoFail(!manager.Config.NoFail);
+            manager.FlushPendingSave();
+            var rows = ReadRows();
+            Assert.False(rows.ContainsKey("DTXPath"));
+            Assert.False(rows.ContainsKey("RandomFromSubBox"));
+            Assert.False(rows.ContainsKey("AutoPlay"));
+        }
+
         private IReadOnlyDictionary<string, string> ReadRows() =>
             new SqliteConfigStore(DbPath).Load();
 

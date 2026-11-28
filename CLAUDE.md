@@ -169,7 +169,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 - `BundledSongs`: `<app>/BundledSongs` is appended after the configured `SongRoots` (StartupStage, SongLibraryReloadService) and merged into the library's top level instead of getting a root BOX
 
 **Configuration** (`Lib/Config/`): SQLite-backed config system (HPA-190)
-- ConfigManager persists configuration in `config.db` (`ConfigEntries(Key,Value)`); the legacy `Config.ini` is bootstrap/import input only, read once when the DB is absent
+- ConfigManager persists configuration in `config.db` (`ConfigEntries(Key,Value)`), the sole live store; a stale `Config.ini` is never read, written, imported, or deleted
 - GameConstants for game-wide constants
 - Auto-generates secure API key for MCP communication
 
@@ -195,7 +195,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 
 **E2E Harness** (`DTXMania.E2E/`): Black-box gameplay testing over the same JSON-RPC API
 - Built on `DTXMania.Automation`: `GameProcessDriver` launches the game via `dotnet run` and captures stdout/stderr; the game is fully isolated through env vars `DTXMANIA_APPDATA_ROOT` (sandbox app-data dir) and `DTXMANIA_LAUNCH_TOKEN`
-- `E2EFixtureBuilder` (`Fixtures/`) writes a throwaway `Config.ini` (enables `AutoPlay`, `NoFail`, the GameApi) plus a deterministic generated `.dtx` chart into a temp run-root so the smoke test needs no external audio/song assets
+- `E2EFixtureBuilder` (`Fixtures/`) seeds the authoritative `config.db` with canonical v1 rows (sparse per-lane `AutoPlay`, `NoFail`, the GameApi) plus a deterministic generated `.dtx` chart into a temp run-root so the smoke test needs no external audio/song assets
 - `JsonRpcGameClient` and `GameStateSnapshot` come from `DTXMania.Automation`; `Eventually.UntilAsync` polls game state until a stage/condition is reached, and failures dump artifacts (logs, final state, screenshot) via `E2EArtifactWriter` (`Support/`)
 - Smoke flow: launch → wait for Title → Enter → SongSelect → Enter → Performance → assert Result reports a cleared run
 - Env vars: `DTXMANIA_E2E_GAME_PROJECT` (which game csproj to launch), `DTXMANIA_E2E_API_PORT` (else an ephemeral port is chosen), `DTXMANIA_E2E_ARTIFACT_ROOT` (artifact output dir)

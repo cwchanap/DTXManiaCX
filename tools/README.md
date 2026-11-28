@@ -98,8 +98,8 @@ still have a stale `<appdata>/System/CXNeon` symlink, or NX files under
 your own customizations, remove those old local items manually, then reselect
 `Default`. The game never deletes app-data skins automatically.
 
-`Config.ini` is bootstrap/import input only (read once, when `config.db` does
-not exist yet); editing it after the first launch has no effect.
+`config.db` is the sole live configuration store. A stale `Config.ini` is
+never read or written; editing or deleting it has no effect on the game.
 
 Stages can be screenshotted through the MCP server's `game_*` tools
 (`game_click`, `game_drag`, `game_get_state`, `game_send_key`) for visual review.

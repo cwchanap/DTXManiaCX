@@ -1750,7 +1750,7 @@ namespace DTXMania.Game.Lib.Config
         /// <see cref="AppContext.BaseDirectory"/> (immutable at runtime). This
         /// is the seam that lets the load-and-persist migration test exercise a
         /// GENUINE bundled path — writing a fake install's validating System
-        /// root into the config store (via a legacy Config.ini import) and
+        /// root into the config store (seeded directly as a row) and
         /// verifying LoadConfig rewrites it to the
         /// <see cref="DefaultSkinPathToken"/> token — without mutating
         /// <see cref="AppContext.BaseDirectory"/>.

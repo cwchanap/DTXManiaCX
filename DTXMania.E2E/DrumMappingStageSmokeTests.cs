@@ -81,8 +81,8 @@ public sealed class DrumMappingStageSmokeTests
 
             // ExitStage flushes the pending save before changing stage, so by the time we are
             // back in Config the authoritative config database already contains the binding.
-            // The helper asserts the database exists before loading, so this cannot pass by
-            // falling back to (re-importing) the bootstrap INI.
+            // The fixture seed contains no custom binding row, so a parsed binding
+            // here can only exist because the game captured and saved it.
             var persisted = E2EConfigPersistence.LoadPersistedConfig(fixture);
             await E2EArtifactWriter.WriteTextAsync(
                 fixture,

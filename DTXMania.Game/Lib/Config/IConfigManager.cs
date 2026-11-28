@@ -12,9 +12,9 @@ namespace DTXMania.Game.Lib.Config
         ConfigData Config { get; }
 
         /// <summary>
-        /// Loads the configuration from the SQLite config database (the live
-        /// store). A legacy Config.ini is imported only when the database is
-        /// absent; an invalid database fails loudly with no INI fallback.
+        /// Loads the configuration from the SQLite config database (the sole
+        /// live store). A legacy Config.ini is never read; an invalid database
+        /// fails loudly.
         /// </summary>
         void LoadConfig();
 
