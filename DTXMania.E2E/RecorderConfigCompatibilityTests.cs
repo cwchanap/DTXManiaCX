@@ -5,18 +5,17 @@ using Microsoft.Data.Sqlite;
 namespace DTXMania.E2E;
 
 /// <summary>
-/// Cross-project compatibility proof (HPA-190): the recorder's read-only
-/// source-database contract must stay compatible with the production
-/// ConfigManager that writes it, and the sandbox bootstrap Config.ini the
-/// recorder serializes must be importable by the production ConfigManager
-/// that runs inside the sandbox game. This is the test that catches future
-/// schema/reader drift on either side.
+/// Cross-project compatibility proof: the recorder's read-only source-database
+/// contract must stay compatible with the production ConfigManager that writes
+/// it, and the sandbox config.db the recorder seeds must load through the
+/// production ConfigManager that runs inside the sandbox game. This is the
+/// test that catches future schema/reader drift on either side.
 /// </summary>
 [Trait("Category", "E2E-Support")]
 public sealed class RecorderConfigCompatibilityTests
 {
     [Fact]
-    public async Task SandboxRoundTrip_FromRealConfigManagerSource_ShouldImportOverridesAndPreserveSource()
+    public async Task SandboxRoundTrip_FromRealConfigManagerSource_ShouldLoadOverridesAndPreserveSource()
     {
         var root = CreateTempDirectory();
         RecordingSandbox? sandbox = null;
@@ -58,22 +57,21 @@ public sealed class RecorderConfigCompatibilityTests
             // 2. Run the real RecordingSandbox.Create against the source root.
             sandbox = RecordingSandbox.Create(sourceAppData);
 
-            // 3. The sandbox bootstrap INI exists; the recorder never wrote
-            //    a sandbox database.
-            Assert.True(File.Exists(sandbox.ConfigPath));
-            var sandboxDatabasePath = Path.Combine(sandbox.AppDataRoot, "config.db");
-            Assert.False(File.Exists(sandboxDatabasePath));
-            Assert.False(File.Exists(sandboxDatabasePath + "-wal"));
-            Assert.False(File.Exists(sandboxDatabasePath + "-shm"));
+            // 3. The recorder seeds the sandbox config.db directly; no
+            //    bootstrap INI exists anywhere in the sandbox.
+            Assert.True(File.Exists(sandbox.ConfigDatabasePath));
+            Assert.False(File.Exists(Path.Combine(sandbox.AppDataRoot, "Config.ini")));
+            Assert.False(File.Exists(sandbox.ConfigDatabasePath + "-wal"));
+            Assert.False(File.Exists(sandbox.ConfigDatabasePath + "-shm"));
 
-            // 4. Load the sandbox through the real ConfigManager: the
-            //    bootstrap INI is imported and the sandbox database is
-            //    created by production code.
-            var sandboxManager = new ConfigManager(sandboxDatabasePath, sandbox.ConfigPath);
+            // 4. Load the sandbox database through the real ConfigManager:
+            //    it is the authoritative store the sandbox game reads.
+            var sandboxManager = new ConfigManager(
+                sandbox.ConfigDatabasePath,
+                legacyIniPath: Path.Combine(sandbox.AppDataRoot, "Config.ini"));
             sandboxManager.LoadConfig();
 
             // 5. Source values survived; recorder overrides were applied.
-            Assert.True(File.Exists(sandboxDatabasePath));
             Assert.Equal(expectedSongRoots, sandboxManager.Config.SongRoots);
             Assert.Equal(systemSkinRoot, sandboxManager.Config.SystemSkinRoot);
             Assert.Equal(customSkinPath, sandboxManager.Config.SkinPath);

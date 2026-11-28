@@ -1,3 +1,4 @@
+using DTXMania.VideoRecorder.Config;
 using DTXMania.VideoRecorder.Sandbox;
 using Microsoft.Data.Sqlite;
 
@@ -5,6 +6,9 @@ namespace DTXMania.VideoRecorder.Tests.Sandbox;
 
 public sealed class RecordingSandboxTests
 {
+    private static IReadOnlyDictionary<string, string> LoadSandboxRows(RecordingSandbox sandbox) =>
+        new SqliteConfigStore(sandbox.ConfigDatabasePath).Load();
+
     [Theory]
     [InlineData("Default")]
     [InlineData("default")]
@@ -18,7 +22,7 @@ public sealed class RecordingSandboxTests
         {
             sandbox = RecordingSandbox.Create(sourceRoot);
 
-            Assert.Contains($"SkinPath={skinPath}", File.ReadAllText(sandbox.ConfigPath));
+            Assert.Equal(skinPath, LoadSandboxRows(sandbox)["SkinPath"]);
         }
         finally
         {
@@ -47,12 +51,12 @@ public sealed class RecordingSandboxTests
         try
         {
             sandbox = RecordingSandbox.Create(sourceRoot);
-            var config = File.ReadAllText(sandbox.ConfigPath);
+            var rows = LoadSandboxRows(sandbox);
 
-            Assert.Contains($"SongRoot.0={Path.Combine(root, "Songs")}", config);
-            Assert.Contains($"SongRoot.1={songRoot1}", config);
-            Assert.Contains($"SystemSkinRoot={systemSkinRoot}", config);
-            Assert.Contains($"SkinPath={customSkinPath}", config);
+            Assert.Equal(Path.Combine(root, "Songs"), rows["SongRoot.0"]);
+            Assert.Equal(songRoot1, rows["SongRoot.1"]);
+            Assert.Equal(systemSkinRoot, rows["SystemSkinRoot"]);
+            Assert.Equal(customSkinPath, rows["SkinPath"]);
         }
         finally
         {
@@ -118,107 +122,6 @@ public sealed class RecordingSandboxTests
             var exception = Assert.Throws<InvalidOperationException>(() => RecordingSandbox.Create(sourceRoot));
 
             Assert.Contains("Source config database key 'SkinPath' is not normalized.", exception.Message);
-            Assert.Contains("Open CX once and exit normally, then retry dtx-video.", exception.Message);
-        }
-        finally
-        {
-            Delete(sourceRoot);
-        }
-    }
-
-    [Theory]
-    [InlineData("Bad\nKey")]
-    [InlineData("Bad\rKey")]
-    [InlineData("Bad\r\nKey")]
-    public void Create_WithNewlineBearingKey_ShouldRejectWithNormalizationGuidance(string key)
-    {
-        // A CR/LF inside a config key would inject forged Key=Value lines
-        // into the bootstrap INI, exactly like a newline-bearing value.
-        // Such a row can only come from a hand-edited source database.
-        var rows = BuildRows();
-        rows[key] = "value";
-        var sourceRoot = CreateSourceRoot(rows);
-
-        try
-        {
-            var exception = Assert.Throws<InvalidOperationException>(() => RecordingSandbox.Create(sourceRoot));
-
-            Assert.Contains("contains a line break", exception.Message);
-            Assert.Contains("keys must be single-line", exception.Message);
-            Assert.Contains("Open CX once and exit normally, then retry dtx-video.", exception.Message);
-        }
-        finally
-        {
-            Delete(sourceRoot);
-        }
-    }
-
-    [Theory]
-    // Regression: a hand-edited row keyed `SongRoot.0 ` (trailing space)
-    // fails IsIndexedSongRootKey (int.TryParse("0 ") is false), so it skips
-    // RequireAbsolute validation, then the game's legacy INI parser trims it
-    // back to `SongRoot.0` — landing as a SongRoot with an unvalidated
-    // (possibly relative) path. The leading-space variant for `AutoPlay`
-    // shows the same bypass against a recorder-owned key.
-    [InlineData("SongRoot.0 ", "is not trimmed")]
-    [InlineData(" SongRoot.0", "is not trimmed")]
-    [InlineData(" AutoPlay", "is not trimmed")]
-    [InlineData("AutoPlay ", "is not trimmed")]
-    [InlineData("", "empty key")]
-    [InlineData("Foo=Bar", "contains '='")]
-    public void Create_WithKeyThatDoesNotRoundTripThroughIniParser_ShouldRejectWithNormalizationGuidance(
-        string key,
-        string expectedMessageFragment)
-    {
-        // The source SQLite DB accepts arbitrary TEXT keys, but
-        // SerializeConfigIni emits `key=value` lines that the game's legacy
-        // INI parser reads back with `line.Split('=', 2)` + Trim() on both
-        // halves. Keys that don't round-trip unchanged through that parser
-        // can bypass the recorder's canonical-key / SongRoot validation and
-        // normalize to a different key inside the sandbox game. Such a row
-        // can only come from a hand-edited source database.
-        var rows = BuildRows();
-        rows[key] = "/tmp/relative-bypass";
-        var sourceRoot = CreateSourceRoot(rows);
-
-        try
-        {
-            var exception = Assert.Throws<InvalidOperationException>(() => RecordingSandbox.Create(sourceRoot));
-
-            Assert.Contains(expectedMessageFragment, exception.Message);
-            Assert.Contains("Open CX once and exit normally, then retry dtx-video.", exception.Message);
-        }
-        finally
-        {
-            Delete(sourceRoot);
-        }
-    }
-
-    [Theory]
-    // Regression: RequireAbsolute validates value.Trim(), but
-    // SerializeConfigIni writes the original value and the sandbox's
-    // ConfigManager.ImportLegacyIni trims it on read (parts[1].Trim()).
-    // A path with leading/trailing whitespace therefore means one path
-    // to the normal DB-backed game but a different (trimmed) path inside
-    // the recorder sandbox. Reject such values so path-bearing rows
-    // round-trip unchanged through the DB → INI bridge, like keys do.
-    [InlineData("SongRoot.0", " /tmp/Songs")]
-    [InlineData("SongRoot.0", "/tmp/Songs ")]
-    [InlineData("SystemSkinRoot", " /tmp/System")]
-    [InlineData("SystemSkinRoot", "/tmp/System ")]
-    [InlineData("SkinPath", " /tmp/Skins/X")]
-    [InlineData("SkinPath", "/tmp/Skins/X ")]
-    public void Create_WithWhitespaceBearingAbsolutePath_ShouldRejectWithNormalizationGuidance(
-        string key,
-        string value)
-    {
-        var sourceRoot = CreateSourceRoot(BuildRows($"{key}={value}"));
-
-        try
-        {
-            var exception = Assert.Throws<InvalidOperationException>(() => RecordingSandbox.Create(sourceRoot));
-
-            Assert.Contains($"Source config database key '{key}' is not normalized.", exception.Message);
             Assert.Contains("Open CX once and exit normally, then retry dtx-video.", exception.Message);
         }
         finally
@@ -307,34 +210,31 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
-    public void Create_ShouldPreserveLastUsedSkinGamePresentationAndUnrelatedRows()
+    public void Create_ShouldPreserveLiveUnownedSettingsAndOpaqueRows()
     {
         var sourceRoot = CreateSourceRoot(BuildRows(
-            "LastUsedSkin=My Custom Skin",
             "ScrollSpeed=73",
             "PlaySpeedPercent=75",
             "PitchSemitones=-2",
-            "MasterVolume=42",
-            "BGMVolume=43",
-            "SEVolume=44",
             "VSyncWait=True",
+            "Metronome=True",
+            "Risky=7",
             "UnrelatedSetting=keep-this"));
 
         RecordingSandbox? sandbox = null;
         try
         {
             sandbox = RecordingSandbox.Create(sourceRoot);
-            var config = File.ReadAllText(sandbox.ConfigPath);
+            var rows = LoadSandboxRows(sandbox);
 
-            Assert.Contains("LastUsedSkin=My Custom Skin", config);
-            Assert.Contains("ScrollSpeed=73", config);
-            Assert.Contains("PlaySpeedPercent=75", config);
-            Assert.Contains("PitchSemitones=-2", config);
-            Assert.Contains("MasterVolume=42", config);
-            Assert.Contains("BGMVolume=43", config);
-            Assert.Contains("SEVolume=44", config);
-            Assert.Contains("VSyncWait=True", config);
-            Assert.Contains("UnrelatedSetting=keep-this", config);
+            Assert.Equal("73", rows["ScrollSpeed"]);
+            Assert.Equal("75", rows["PlaySpeedPercent"]);
+            Assert.Equal("-2", rows["PitchSemitones"]);
+            Assert.Equal("True", rows["VSyncWait"]);
+            Assert.Equal("True", rows["Metronome"]);
+            Assert.Equal("7", rows["Risky"]);
+            // Opaque rows the recorder does not know pass through verbatim.
+            Assert.Equal("keep-this", rows["UnrelatedSetting"]);
         }
         finally
         {
@@ -363,28 +263,24 @@ public sealed class RecordingSandboxTests
         try
         {
             sandbox = RecordingSandbox.Create(sourceRoot);
-            var config = File.ReadAllText(sandbox.ConfigPath);
+            var rows = LoadSandboxRows(sandbox);
 
-            Assert.Contains("EnableGameApi=True", config);
-            Assert.Contains($"GameApiPort={sandbox.ApiPort}", config);
-            Assert.Contains($"GameApiKey={sandbox.ApiKey}", config);
-            // Full-lane AutoPlay is emitted as generated AutoPlay.{lane} rows; the
-            // legacy global AutoPlay bool is never written by the recorder, and
-            // inherited bare/stale rows are stripped so the sandbox INI is canonical.
+            Assert.Equal("True", rows["EnableGameApi"]);
+            Assert.Equal(sandbox.ApiPort.ToString(System.Globalization.CultureInfo.InvariantCulture), rows["GameApiPort"]);
+            Assert.Equal(sandbox.ApiKey, rows["GameApiKey"]);
+            // Full-lane AutoPlay is emitted as generated AutoPlay.{lane} rows;
+            // inherited bare/stale rows are stripped so the sandbox database
+            // carries only canonical rows.
             for (var lane = 0; lane < 10; lane++)
             {
-                Assert.Contains($"AutoPlay.{lane}=True", config);
+                Assert.Equal("True", rows[$"AutoPlay.{lane}"]);
             }
-            Assert.DoesNotContain("AutoPlay=", config);
-            Assert.DoesNotContain("AutoPlay.3=False", config);
-            Assert.DoesNotContain("AutoPlay.99=", config);
-            Assert.Contains("NoFail=True", config);
-            Assert.Contains("ScreenWidth=1280", config);
-            Assert.Contains("ScreenHeight=720", config);
-            Assert.Contains("FullScreen=False", config);
-            Assert.DoesNotContain("GameApiPort=1\n", config);
-            Assert.DoesNotContain("GameApiPort=1\r", config);
-            Assert.DoesNotContain("GameApiKey=source-key", config);
+            Assert.False(rows.ContainsKey("AutoPlay"));
+            Assert.False(rows.ContainsKey("AutoPlay.99"));
+            Assert.Equal("True", rows["NoFail"]);
+            Assert.Equal("1280", rows["ScreenWidth"]);
+            Assert.Equal("720", rows["ScreenHeight"]);
+            Assert.Equal("False", rows["FullScreen"]);
         }
         finally
         {
@@ -395,7 +291,7 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
-    public void Create_ShouldSerializeBootstrapIniOnlyAndNeverTouchSourceDatabase()
+    public void Create_ShouldWriteSandboxConfigDatabaseOnlyAndNeverTouchSourceDatabase()
     {
         var sourceRoot = CreateSourceRoot(BuildRows());
         var sourceDatabasePath = Path.Combine(sourceRoot, TestSourceConfigDatabase.DatabaseFileName);
@@ -415,7 +311,10 @@ public sealed class RecordingSandboxTests
                 .Select(path => Path.GetRelativePath(sandbox.AppDataRoot, path))
                 .ToArray();
 
-            Assert.Equal(new[] { "Config.ini" }, files);
+            // Exactly one artifact: the seeded sandbox config.db. No bootstrap
+            // Config.ini exists anywhere in the sandbox.
+            Assert.Equal(new[] { "config.db" }, files);
+            Assert.False(File.Exists(Path.Combine(sandbox.AppDataRoot, "Config.ini")));
             Assert.True(File.Exists(sourceDatabasePath));
             Assert.True(Directory.Exists(Path.Combine(sourceRoot, "Cache")));
         }
@@ -440,7 +339,7 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
-    public async Task DeleteOnSuccessAsync_ShouldDeleteRunRoot()
+    public async Task DeleteOnSuccessAsync_ShouldDeleteRunRootWithoutPooledHandleCleanup()
     {
         var sourceRoot = CreateSourceRoot(BuildRows());
         try
@@ -448,6 +347,11 @@ public sealed class RecordingSandboxTests
             var sandbox = RecordingSandbox.Create(sourceRoot);
             Assert.True(Directory.Exists(sandbox.RunRoot));
 
+            // No SqliteConnection.ClearAllPools() before the assertion: the
+            // shared store disables pooling, so ordinary read/write disposal
+            // must already have released every handle. If pooling silently
+            // turns back on, this deletion fails on locked files instead of
+            // being masked by an explicit pool clear.
             await sandbox.DeleteOnSuccessAsync();
 
             Assert.False(Directory.Exists(sandbox.RunRoot));

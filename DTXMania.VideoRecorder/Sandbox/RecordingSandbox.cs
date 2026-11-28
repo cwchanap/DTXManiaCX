@@ -2,14 +2,13 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using System.Text;
+using DTXMania.VideoRecorder.Config;
 
 namespace DTXMania.VideoRecorder.Sandbox;
 
 internal sealed class RecordingSandbox
 {
     private const string NormalizationHint = "Open CX once and exit normally, then retry dtx-video.";
-    private const string ConfigFileName = "Config.ini";
     private const string SandboxDirectoryName = "DTXManiaCX-video";
 
     private static readonly IReadOnlyDictionary<string, string> OwnedConfigValues =
@@ -25,13 +24,13 @@ internal sealed class RecordingSandbox
     private RecordingSandbox(
         string runRoot,
         string appDataRoot,
-        string configPath,
+        string configDatabasePath,
         int apiPort,
         string apiKey)
     {
         RunRoot = runRoot;
         AppDataRoot = appDataRoot;
-        ConfigPath = configPath;
+        ConfigDatabasePath = configDatabasePath;
         ApiPort = apiPort;
         ApiKey = apiKey;
     }
@@ -40,7 +39,11 @@ internal sealed class RecordingSandbox
 
     public string AppDataRoot { get; }
 
-    public string ConfigPath { get; }
+    /// <summary>
+    /// The sandbox's own seeded config.db (never a copy of the source): the
+    /// sandbox game loads it directly as its authoritative store.
+    /// </summary>
+    public string ConfigDatabasePath { get; }
 
     public int ApiPort { get; }
 
@@ -69,7 +72,7 @@ internal sealed class RecordingSandbox
             SandboxDirectoryName,
             Guid.NewGuid().ToString("N"));
         var appDataRoot = Path.Combine(runRoot, "appdata");
-        var configPath = Path.Combine(appDataRoot, ConfigFileName);
+        var configDatabasePath = Path.Combine(appDataRoot, SourceConfigDatabase.DatabaseFileName);
 
         Directory.CreateDirectory(appDataRoot);
         afterRunRootCreated?.Invoke(runRoot);
@@ -77,12 +80,14 @@ internal sealed class RecordingSandbox
         var apiPort = FindEphemeralApiPort();
         var apiKey = GenerateApiKey();
         var patchedValues = PatchOwnedConfigValues(sourceValues, apiPort, apiKey);
-        File.WriteAllText(
-            configPath,
-            SerializeConfigIni(patchedValues),
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        // Seed the sandbox config.db from the read-only source rows plus the
+        // recorder-owned overrides in one transactional snapshot. The shared
+        // store disables pooling, so disposing the writer here releases the
+        // file handle before the game launches. The source database is never
+        // written, copied, or moved (no config.db/-wal/-shm copies anywhere).
+        new SqliteConfigStore(configDatabasePath).Save(patchedValues);
 
-        return new RecordingSandbox(runRoot, appDataRoot, configPath, apiPort, apiKey);
+        return new RecordingSandbox(runRoot, appDataRoot, configDatabasePath, apiPort, apiKey);
     }
 
     /// <summary>
@@ -107,20 +112,6 @@ internal sealed class RecordingSandbox
 
     internal static void RequireAbsolute(string key, string value)
     {
-        // SerializeConfigIni writes the original (untrimmed) value, but the
-        // sandbox game's ConfigManager.ImportLegacyIni trims values on read
-        // (parts[1].Trim()). A path with leading/trailing whitespace would
-        // therefore mean one path to the normal DB-backed game but a
-        // different (trimmed) path inside the recorder sandbox. Reject such
-        // values so path-bearing rows round-trip unchanged through the
-        // DB → INI bridge, the same way the key-trim check in
-        // SerializeConfigIni does for keys.
-        if (value != value.Trim())
-        {
-            throw new InvalidOperationException(
-                $"Source config database key '{key}' is not normalized. " +
-                NormalizationHint);
-        }
         if (!Path.IsPathFullyQualified(value))
         {
             throw new InvalidOperationException(
@@ -134,8 +125,7 @@ internal sealed class RecordingSandbox
     /// required) and validates the path-bearing logical values the sandbox
     /// game must resolve: absolute SongRoot.N entries (at least one),
     /// absolute SystemSkinRoot, and SkinPath as either the Default token or
-    /// an absolute path. The legacy DTXPath representation is never
-    /// persisted to the database, so no DTXPath validation remains.
+    /// an absolute path.
     /// </summary>
     private static IReadOnlyDictionary<string, string> LoadValidatedSourceValues(string sourceRoot)
     {
@@ -200,10 +190,9 @@ internal sealed class RecordingSandbox
             patched[pair.Key] = pair.Value;
         // Recording runs automate every drum lane. The AutoPlay.{lane} keys are
         // generated from the lane index — no textual lane codes, no Game
-        // project dependency — matching the game's sparse per-lane INI rows.
+        // project dependency — matching the game's sparse per-lane rows.
         // Inherited bare AutoPlay / stale AutoPlay.* rows are stripped first so
-        // the sandbox INI carries only canonical rows (no obsolete-setting
-        // warning on import).
+        // the sandbox database carries only canonical rows.
         patched.Remove("AutoPlay");
         foreach (var staleLaneKey in patched.Keys
                      .Where(key => key.StartsWith("AutoPlay.", StringComparison.Ordinal))
@@ -214,69 +203,6 @@ internal sealed class RecordingSandbox
         patched["GameApiPort"] = apiPort.ToString(CultureInfo.InvariantCulture);
         patched["GameApiKey"] = apiKey;
         return patched;
-    }
-
-    /// <summary>
-    /// Serializes a FRESH sandbox Config.ini containing the patched logical
-    /// values (ordinal key order, LF newlines, trailing newline, UTF-8
-    /// without BOM). The sandbox game imports this INI and creates its own
-    /// config.db through the production ConfigManager.
-    /// </summary>
-    private static string SerializeConfigIni(IReadOnlyDictionary<string, string> values)
-    {
-        foreach (var pair in values)
-        {
-            // The source SQLite DB accepts arbitrary TEXT keys, but this
-            // method emits them as `key=value` lines that the game's legacy
-            // INI parser reads back with `line.Split('=', 2)` followed by
-            // `parts[0].Trim()` / `parts[1].Trim()`. A hand-edited row whose
-            // key does not round-trip unchanged through that parser can
-            // bypass the recorder's canonical-key / SongRoot validation and
-            // normalize to a different key inside the sandbox game (e.g.
-            // `SongRoot.0 ` -> `SongRoot.0`, or `Foo=Bar` -> `Foo`). Reject
-            // such keys before generating the INI rather than adding more
-            // parsing machinery to the bridge.
-            if (string.IsNullOrEmpty(pair.Key))
-            {
-                throw new InvalidOperationException(
-                    "Source config database contains a row with an empty key; " +
-                    $"keys must be non-empty. {NormalizationHint}");
-            }
-            if (pair.Key != pair.Key.Trim())
-            {
-                throw new InvalidOperationException(
-                    $"Source config database key '{pair.Key}' is not trimmed; " +
-                    $"keys must not have leading or trailing whitespace. {NormalizationHint}");
-            }
-            if (pair.Key.Contains('='))
-            {
-                throw new InvalidOperationException(
-                    $"Source config database key '{pair.Key}' contains '='; " +
-                    $"keys must not contain '='. {NormalizationHint}");
-            }
-
-            // A CR/LF inside a key or value would inject forged Key=Value
-            // lines into the bootstrap INI; such a row can only come from a
-            // hand-edited source database.
-            if (pair.Key.Contains('\r') || pair.Key.Contains('\n'))
-            {
-                throw new InvalidOperationException(
-                    $"Source config database key '{pair.Key}' contains a line break; " +
-                    $"keys must be single-line. {NormalizationHint}");
-            }
-            if (pair.Value.Contains('\r') || pair.Value.Contains('\n'))
-            {
-                throw new InvalidOperationException(
-                    $"Source config database key '{pair.Key}' has a value containing a line break; " +
-                    $"values must be single-line. {NormalizationHint}");
-            }
-        }
-
-        return string.Join(
-            '\n',
-            values.Keys
-                .OrderBy(key => key, StringComparer.Ordinal)
-                .Select(key => $"{key}={values[key]}")) + "\n";
     }
 
     private static string NormalizeSourceRoot(string sourceAppDataRoot)

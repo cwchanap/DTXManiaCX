@@ -141,8 +141,8 @@ public sealed class ProgramTests
 
     /// <summary>
     /// Identifies recorder sandboxes created from <paramref name="sourceRoot"/>
-    /// by the marker paths its copied Config.ini embeds. Unique per source root,
-    /// so parallel tests creating their own sandboxes never match here.
+    /// by the marker paths its seeded config.db rows embed. Unique per source
+    /// root, so parallel tests creating their own sandboxes never match here.
     /// </summary>
     private static string[] FindSandboxesSourcedFrom(string sourceRoot)
     {
@@ -157,17 +157,27 @@ public sealed class ProgramTests
 
     private static bool SandboxConfigReferences(string runRoot, string sourceRoot)
     {
-        var configPath = Path.Combine(runRoot, "appdata", "Config.ini");
+        var databasePath = Path.Combine(runRoot, "appdata", "config.db");
         try
         {
-            return File.Exists(configPath) &&
-                File.ReadAllText(configPath).Contains(sourceRoot, StringComparison.Ordinal);
+            if (!File.Exists(databasePath))
+                return false;
+            var rows = new DTXMania.VideoRecorder.Config.SqliteConfigStore(databasePath).Load();
+            return rows.Values.Any(value => value.Contains(sourceRoot, StringComparison.Ordinal));
         }
         catch (IOException)
         {
             return false;
         }
         catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
         {
             return false;
         }
