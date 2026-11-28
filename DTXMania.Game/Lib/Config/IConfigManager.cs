@@ -19,8 +19,9 @@ namespace DTXMania.Game.Lib.Config
         void LoadConfig();
 
         /// <summary>
-        /// Raised when the scroll-speed setting changes via SetScrollSpeed or AdjustScrollSpeed.
-        /// Not raised by direct mutation of Config.ScrollSpeed or by LoadConfig.
+        /// Raised when the scroll-speed setting changes through the typed Set
+        /// mutation path or AdjustScrollSpeed. Not raised by direct mutation of
+        /// Config.ScrollSpeed or by LoadConfig.
         /// </summary>
         event EventHandler<ScrollSpeedChangedEventArgs>? ScrollSpeedChanged;
 
@@ -65,8 +66,8 @@ namespace DTXMania.Game.Lib.Config
         void Set<T>(ConfigSetting<T> setting, T value);
 
         /// <summary>
-        /// Adjusts scroll speed by stepDelta * Step. Equivalent to
-        /// SetScrollSpeed(current + stepDelta * Step).
+        /// Adjusts scroll speed by stepDelta * Step through the same typed Set
+        /// mutation path used for ConfigSettings.ScrollSpeed.
         /// </summary>
         void AdjustScrollSpeed(int stepDelta);
 

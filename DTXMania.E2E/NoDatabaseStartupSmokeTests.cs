@@ -149,6 +149,13 @@ public sealed class NoDatabaseStartupSmokeTests
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (process.ExitCode is int exitCode)
+            {
+                throw new InvalidOperationException(
+                    $"The game exited with code {exitCode} before creating a readable config database." +
+                    $"\n--- game stdout ---\n{process.StandardOutput}\n--- game stderr ---\n{process.StandardError}");
+            }
+
             if (File.Exists(databasePath))
             {
                 try

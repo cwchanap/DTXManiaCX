@@ -92,7 +92,7 @@ namespace DTXMania.Test.Config
             };
 
         [Fact]
-        public void VisibleDescriptorKeys_AreExactlyThe19IndependentOrdinarySettings()
+        public void VisibleDescriptorKeys_ShouldBeExactlyThe19IndependentOrdinarySettings()
         {
             Assert.Equal(
                 new[]
@@ -111,7 +111,7 @@ namespace DTXMania.Test.Config
 
         [Theory]
         [MemberData(nameof(VisibleOrdinaryDescriptorKeys))]
-        public void Create_ForEveryVisibleDescriptor_BuildsTheExpectedExistingWidgetType(string key)
+        public void Create_ForEveryVisibleDescriptor_ShouldBuildTheExpectedExistingWidgetType(string key)
         {
             var setting = Descriptor(key);
             Assert.True(NextFromDefaultExpectations.ContainsKey(key),
@@ -125,7 +125,7 @@ namespace DTXMania.Test.Config
 
         [Theory]
         [MemberData(nameof(VisibleOrdinaryDescriptorKeys))]
-        public void Create_ForEveryVisibleDescriptor_EditsThroughTheRealTypedMutationPath(string key)
+        public void Create_ForEveryVisibleDescriptor_ShouldEditThroughTheRealTypedMutationPath(string key)
         {
             var setting = Descriptor(key);
             Assert.True(NextFromDefaultExpectations.ContainsKey(key),
@@ -152,7 +152,7 @@ namespace DTXMania.Test.Config
         [InlineData("ScrollSpeed", "Scroll Speed: x1.0", "Sets how fast notes scroll down the lanes.")]
         [InlineData("ShareCymbalLanes", "Cymbal Group: Separate", "Shared lets CY and RD pads hit each other's notes, like NX's CY Group.")]
         [InlineData("LaneDisplayMode", "Lane Display: ALL ON", "Controls drum lane background and measure line visibility. No effect when Note Display is TAB.")]
-        public void Create_UsesIndependentMetadataTextAndFormatters(
+        public void Create_ShouldUseIndependentMetadataTextAndFormatters(
             string key,
             string expectedDisplayText,
             string expectedDescription)
@@ -164,7 +164,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void EnumDescriptors_OptionTables_AreTypedToTheirSettingValues()
+        public void EnumDescriptors_OptionTables_ShouldBeTypedToTheirSettingValues()
         {
             IEnumOptionTable<DrumsLaneDisplayMode> laneOptions = ConfigSettings.LaneDisplayMode.EnumOptions!;
             Assert.Equal("LANE OFF", laneOptions.ToLabel(DrumsLaneDisplayMode.LaneOff));
@@ -180,7 +180,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Create_WithViewLocalOverrides_UsesThemWithoutUnifyingScreenPolicy()
+        public void Create_WithViewLocalOverrides_ShouldUseThemWithoutUnifyingScreenPolicy()
         {
             var manager = CreateManager();
             manager.LoadConfig();

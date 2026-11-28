@@ -7,18 +7,19 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Test.TestData;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework.Input;
+using Moq;
 using Xunit;
 
 namespace DTXMania.Test.Config
 {
     /// <summary>
-    /// Pins the HPA-190 DB-authoritative migration contract of
-    /// <see cref="ConfigManager"/>: DB read when present; legacy Config.ini
-    /// imported only when the DB is absent (bytes untouched); DB wins on
-    /// conflict; invalid DB fails loudly with no INI fallback; DTXPath stays
-    /// an in-memory legacy mirror excluded from DB rows; deferred saves and
-    /// immediate song-root saves target the SQLite store.
+    /// Pins the DB-authoritative contract of <see cref="ConfigManager"/>:
+    /// DB read when present; a missing DB creates defaults even beside an
+    /// ignored stale Config.ini; invalid DB fails loudly; obsolete rows are
+    /// ignored and not re-emitted; deferred saves and immediate song-root
+    /// saves target the SQLite store.
     /// </summary>
     [Collection("AppPaths")]
     [Trait("Category", "Unit")]
@@ -79,10 +80,21 @@ namespace DTXMania.Test.Config
                 "AutoPlay=1",
             }));
             var iniBytesBefore = File.ReadAllBytes(IniPath);
+            var logger = new Mock<ILogger<ConfigManager>>();
 
-            var manager = CreateManager();
+            var manager = new ConfigManager(DbPath, logger: logger.Object);
             manager.LoadConfig();
 
+            logger.Verify(l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((v, t) =>
+                    v!.ToString()!.Contains("Config.ini", StringComparison.Ordinal) &&
+                    v.ToString()!.Contains("ignored", StringComparison.OrdinalIgnoreCase) &&
+                    v.ToString()!.Contains(DbPath, StringComparison.Ordinal)),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
             Assert.Equal(1280, manager.Config.ScreenWidth);
             Assert.Equal(720, manager.Config.ScreenHeight);
             Assert.False(manager.Config.RandomSelectFromSubBox);
@@ -211,10 +223,10 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void LoadConfig_WithIniOnlyAndUnwritableDbDestination_ShouldFailLoudly()
+        public void LoadConfig_WithNoDatabaseAndUnwritableDbDestination_ShouldFailLoudly()
         {
             // Deterministically unwritable destination: the database path is
-            // an existing directory, so the first-import snapshot save cannot
+            // an existing directory, so the first-create snapshot save cannot
             // open a database file there. Swallowing this would run the game
             // with no store at all (MarkDirty refuses to persist before a
             // successful load/first-create), silently losing every edit.

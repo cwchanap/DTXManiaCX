@@ -65,9 +65,28 @@ public sealed class SongRootConfigTests
         });
     }
 
+    [Fact]
+    public void LoadConfig_WithDuplicateIndexSpellings_ShouldUseLastKeyInOrdinalOrder()
+    {
+        WithTemporaryAppDataRoot(root =>
+        {
+            var rootZero = Path.Combine(root, "roots", "zero");
+            var paddedRootOne = Path.Combine(root, "roots", "padded-one");
+            var canonicalRootOne = Path.Combine(root, "roots", "canonical-one");
+            var dbPath = Path.Combine(root, "config.db");
+            new SqliteConfigStore(dbPath).Save(new Dictionary<string, string>
+            {
+                ["SongRoot.1"] = canonicalRootOne,
+                ["SongRoot.01"] = paddedRootOne,
+                ["SongRoot.0"] = rootZero,
+            });
 
+            var manager = new ConfigManager(dbPath);
+            manager.LoadConfig();
 
-
+            Assert.Equal([rootZero, canonicalRootOne], manager.Config.SongRoots);
+        });
+    }
 
     [Fact]
     public void LoadConfig_CaseVariantManagedDefault_ShouldCreateDirectoryBySongPathPolicy()

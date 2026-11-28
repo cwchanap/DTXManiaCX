@@ -268,9 +268,9 @@ public sealed class RecordingSandboxTests
             Assert.Equal("True", rows["EnableGameApi"]);
             Assert.Equal(sandbox.ApiPort.ToString(System.Globalization.CultureInfo.InvariantCulture), rows["GameApiPort"]);
             Assert.Equal(sandbox.ApiKey, rows["GameApiKey"]);
-            // Full-lane AutoPlay is emitted as generated AutoPlay.{lane} rows;
-            // inherited bare/stale rows are stripped so the sandbox database
-            // carries only canonical rows.
+            // Full-lane AutoPlay is emitted as generated AutoPlay.{lane} rows:
+            // the inherited bare AutoPlay key is stripped and lanes 0..9 are
+            // overwritten, while unrecognized prefixed rows remain opaque.
             for (var lane = 0; lane < 10; lane++)
             {
                 Assert.Equal("True", rows[$"AutoPlay.{lane}"]);
