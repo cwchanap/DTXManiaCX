@@ -5,7 +5,7 @@
 **Branch:** `plan/hpa-803-declarative-config`; implement in the same PR.  
 **Baseline:** `e7204eba135e0b1b201135e2a5027b6d94fa0539` (2026-11-27); recheck before coding.  
 **Revision:** addresses [review 6091001518](https://github.com/cwchanap/DTXManiaCX/pull/256#pullrequestreview-6091001518) and [review 6095110317](https://github.com/cwchanap/DTXManiaCX/pull/256#pullrequestreview-6095110317).  
-**Status:** execution and local validation complete (2026-11-28); PR push and remote CI still pending. Tasks 0–4 done; locally: all automated gates green (`DTXMania.Test` 9,940/0/58, VideoRecorder 126/0/0, Automation 66/0/0, MCP.Tests 3/0/0, E2E-Support 41/0/0, graphical Category=E2E 13/13, AudioE2E PreparedChartRecording 1/1) and the recorder-sandbox MCP acceptance scenario passed locally, including Config captures bit-identical to the pre-refactor baseline and Quick-Settings/Config shared-value round trips through a real relaunch. These are local results only — PR #256 remains draft, the implementation head is unpushed, and remote CI has not run on it; CI verification happens after push and ready-for-review. Full evidence: `.superpowers/sdd/2026-11-27-hpa-803-implementation-plan/task-4-report.md`.
+**Status:** implementation executed; local validation executed on 2026-11-28 — on that date all automated gates passed locally (`DTXMania.Test` 9,940 passed / 0 failed / 58 skipped, VideoRecorder 126/0/0, Automation 66/0/0, MCP.Tests 3/0/0, E2E-Support 41/0/0, graphical Category=E2E 13/13, AudioE2E PreparedChartRecording 1/1) and the recorder-sandbox MCP acceptance scenario passed locally, including Config captures bit-identical to the pre-refactor baseline and Quick-Settings/Config shared-value round trips through a real relaunch. These are dated local facts, not remote CI results: acceptance completion additionally requires the CI gate, which is not claimed here. Live PR state, CI status and published sanitized evidence are tracked in [PR #256](https://github.com/cwchanap/DTXManiaCX/pull/256).
 
 ## Agent contract
 
@@ -74,7 +74,7 @@ Primary files: new ConfigItemFactory.cs, ConfigStage.cs, Song/Components/QuickSe
 
 ## 4. End-to-end acceptance
 
-Run acceptance on one supported graphical platform. Existing cross-platform CI stays intact; no second native-platform acceptance or human signoff gate is required. This documentation update remains draft. These are implementation completion gates, not claims that validation has already run.
+Run acceptance on one supported graphical platform. Existing cross-platform CI stays intact; no second native-platform acceptance or human signoff gate is required. This documentation update is kept draft during the implementation period. These are implementation completion gates, not claims that validation has already run.
 
 ### Automated gates
 
@@ -95,7 +95,7 @@ Use one acceptance scenario, including its required restart, on the recorder-cre
 
 - [ ] Check only scoped source/test/docs changed; no artifacts, compatibility aliases, dead setters or parallel metadata registry. Verify live docs use SQLite seeding.
 - [ ] Record baseline/final test results and MCP/screenshot evidence in this same PR. Report any blocked graphical/audio checks explicitly instead of claiming acceptance.
-- [ ] After implementation is complete, mark the same PR ready for review and verify required CI. Build/test jobs skip draft PR events and run on ready_for_review; skipped draft jobs are not green validation. Keep the current design-only PR draft.
+- [ ] After implementation is complete, mark the same PR ready for review and verify required CI. Build/test jobs skip draft PR events and run on ready_for_review; skipped draft jobs are not green validation. Until that point, keep the PR in the draft state it started in (design-only at authoring time).
 
 ## Definition of done
 
