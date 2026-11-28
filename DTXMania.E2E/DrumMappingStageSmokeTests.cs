@@ -86,17 +86,21 @@ public sealed class DrumMappingStageSmokeTests
 
             // ExitStage flushes the pending save before changing stage, so by the time we are
             // back in Config the authoritative config database already contains the binding.
-            // The fixture seed contains no custom binding row, so a parsed binding
-            // here can only exist because the game captured and saved it.
-            var persisted = E2EConfigPersistence.LoadPersistedConfig(fixture);
+            // The fixture seed contains no custom binding row, so a raw binding row
+            // here can only exist because the game captured and saved it. Read the raw
+            // rows through SqliteConfigStore: a ConfigManager load can rewrite the
+            // database when migrations fire, manufacturing the state under test.
+            var persistedRows = E2EConfigPersistence.LoadRows(fixture);
             await E2EArtifactWriter.WriteTextAsync(
                 fixture,
                 "drum-config-bindings.txt",
-                FormatKeyBindings(persisted));
+                FormatKeyBindings(persistedRows));
 
             // Assert the lane too so an entry bound to a different lane can't pass.
-            Assert.True(persisted.Config.KeyBindings.TryGetValue(ExpectedBindingId, out var boundLane));
-            Assert.Equal(DefaultFocusedLane, boundLane);
+            Assert.True(persistedRows.TryGetValue(ExpectedBindingId, out var boundLaneRaw));
+            Assert.Equal(
+                DefaultFocusedLane.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                boundLaneRaw);
 
             // Section-4 persistence proof: verify the binding after relaunch.
             // Dispose the first game, then relaunch against the SAME app-data
@@ -246,14 +250,25 @@ public sealed class DrumMappingStageSmokeTests
 
             // Negative control: the wiped key is no longer bound, so pressing it
             // must not produce any lane hit. The positive control above proves
-            // input reaches the lane-hit pipeline, making this absence meaningful.
+            // input reaches the lane-hit pipeline. The probe is only meaningful
+            // while gameplay is live, so capture the clock and the exact hit
+            // triple before pressing Z, then require an ADVANCED clock with the
+            // Key.A hit unchanged afterwards — an ended song or stalled clock
+            // fails the test instead of passing vacuously.
+            var beforeZ = await relaunchBundle.Client.GetGameStateAsync(cancellation.Token);
+            var clockBeforeZ = beforeZ.CurrentSongTimeMs;
             await relaunchBundle.Client.SendKeyAsync(
                 BindKey, TimeSpan.FromMilliseconds(50), cancellation.Token);
             await Task.Delay(700, cancellation.Token);
             var afterZ = await relaunchBundle.Client.GetGameStateAsync(cancellation.Token);
-            Assert.False(
-                string.Equals(afterZ.LastLaneHitButtonId, ExpectedBindingId, StringComparison.Ordinal),
-                $"Wiped key {ExpectedBindingId} must not hit any lane after relaunch, but telemetry reported it.");
+            Assert.Equal("Performance", afterZ.StageType);
+            Assert.True(
+                afterZ.CurrentSongTimeMs > clockBeforeZ,
+                $"Song clock must advance during the wiped-key probe (before={clockBeforeZ}, after={afterZ.CurrentSongTimeMs}) — " +
+                "otherwise the probe observed nothing.");
+            Assert.Equal(DefaultFocusedLane, afterZ.LastLaneHitLane);
+            Assert.Equal(DefaultLaneButtonIdAfterReset, afterZ.LastLaneHitButtonId);
+            Assert.Equal(beforeZ.LastLaneHitSongTimeMs, afterZ.LastLaneHitSongTimeMs);
             await E2EArtifactWriter.WriteTextAsync(fixture, "game-relaunch-stdout.log", relaunchBundle.Process.StandardOutput);
         }
         catch (Exception ex)
@@ -316,9 +331,16 @@ public sealed class DrumMappingStageSmokeTests
     /// Serializes the persisted key bindings ("<buttonId>=<lane>" per line, ordinal order) as
     /// the artifact evidence for the database-backed persistence assertions.
     /// </summary>
-    private static string FormatKeyBindings(DTXMania.Game.Lib.Config.ConfigManager manager)
+    /// <summary>
+    /// Serializes the raw binding rows ("<buttonId>=<lane>" per line, ordinal order). Binding
+    /// rows are keyed by button id, so the "Key."/"MIDI."/"Pad." prefixes select them.
+    /// </summary>
+    private static string FormatKeyBindings(IReadOnlyDictionary<string, string> rows)
     {
-        return string.Join('\n', manager.Config.KeyBindings
+        return string.Join('\n', rows
+            .Where(kvp => kvp.Key.StartsWith("Key.", StringComparison.Ordinal)
+                || kvp.Key.StartsWith("MIDI.", StringComparison.Ordinal)
+                || kvp.Key.StartsWith("Pad.", StringComparison.Ordinal))
             .OrderBy(kvp => kvp.Key, StringComparer.Ordinal)
             .Select(kvp => $"{kvp.Key}={kvp.Value}"));
     }
