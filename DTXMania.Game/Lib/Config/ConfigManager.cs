@@ -120,7 +120,8 @@ namespace DTXMania.Game.Lib.Config
             if (_store.Exists)
             {
                 // Throws on unreadable/unsupported databases: fail loudly.
-                foreach (var pair in _store.Load())
+                // Ordinal key order keeps duplicate dynamic-row suffix spellings deterministic.
+                foreach (var pair in _store.Load().OrderBy(pair => pair.Key, StringComparer.Ordinal))
                 {
                     ParseConfigLine(pair.Key, pair.Value, indexedSongRoots);
                 }
@@ -132,6 +133,7 @@ namespace DTXMania.Game.Lib.Config
                 // First launch: persist the defaults so the database exists.
                 NormalizeConfigPaths(_baseDir);
                 CreateStoreSnapshot();
+                WarnIfLegacyIniPresent();
                 return;
             }
 
@@ -569,10 +571,8 @@ namespace DTXMania.Game.Lib.Config
 
         /// <summary>
         /// Builds the logical key/value snapshot persisted to the SQLite
-        /// store (formerly the body of the INI <c>SaveConfig</c>). The
-        /// obsolete legacy alias representation is deliberately excluded:
-        /// the legacy alias was an INI-era bootstrap input only, and
-        /// <c>SongRoot.0</c> is the persisted form.
+        /// store (formerly the body of the INI <c>SaveConfig</c>).
+        /// <c>SongRoot.N</c> rows are the only persisted song-root form.
         /// </summary>
         private IReadOnlyDictionary<string, string> BuildPersistedEntries()
         {
@@ -658,6 +658,22 @@ namespace DTXMania.Game.Lib.Config
             _store.Save(BuildPersistedEntries());
             _storeLoaded = true;
             _hasPendingSave = false;
+        }
+
+        private void WarnIfLegacyIniPresent()
+        {
+            var databaseDirectory = Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath));
+            if (databaseDirectory is null)
+                return;
+
+            var legacyIniPath = Path.Combine(databaseDirectory, "Config.ini");
+            if (!File.Exists(legacyIniPath))
+                return;
+
+            _logger.LogWarning(
+                "Legacy Config.ini found at '{LegacyIniPath}' but no config database existed; the INI was ignored and default settings were written to '{DatabasePath}'. Recreate any custom settings in the options UI.",
+                legacyIniPath,
+                _store.DatabasePath);
         }
 
         public event EventHandler<ScrollSpeedChangedEventArgs>? ScrollSpeedChanged;
@@ -1015,25 +1031,8 @@ namespace DTXMania.Game.Lib.Config
         /// <summary>
         /// Helper method for robust boolean parsing
         /// </summary>
-        private static bool TryParseBool(string value, out bool result)
-        {
-            result = false;
-            if (string.IsNullOrEmpty(value))
-                return false;
-                
-            var trimmed = value.Trim().ToLowerInvariant();
-            if (trimmed == "true" || trimmed == "1" || trimmed == "yes" || trimmed == "on")
-            {
-                result = true;
-                return true;
-            }
-            if (trimmed == "false" || trimmed == "0" || trimmed == "no" || trimmed == "off")
-            {
-                result = false;
-                return true;
-            }
-            return false;
-        }
+        private static bool TryParseBool(string value, out bool result) =>
+            SettingCodecs.Bool.TryParse(value, out result);
 
         private static void RemoveSystemKeyBinding(InputManager inputManager, InputCommandType command)
         {

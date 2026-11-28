@@ -65,7 +65,7 @@ namespace DTXMania.Test.Config
         // ── Catalog shape ────────────────────────────────────────────────
 
         [Fact]
-        public void All_HasExactly27DescriptorsWithUniqueKeys()
+        public void All_ShouldHaveExactly27DescriptorsWithUniqueKeys()
         {
             Assert.Equal(27, ConfigSettings.All.Count);
             Assert.Equal(
@@ -74,7 +74,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void All_DescriptorKeysAndTypesMatchConfigDataProperties()
+        public void All_DescriptorKeysAndTypes_ShouldMatchConfigDataProperties()
         {
             foreach (var setting in ConfigSettings.All)
             {
@@ -85,7 +85,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ReflectionCoverage_EveryPublicReadWriteScalarPropertyIsRepresentedExactlyOnce()
+        public void ReflectionCoverage_ShouldRepresentEveryPublicReadWriteScalarPropertyExactlyOnce()
         {
             var scalarProperties = typeof(ConfigData)
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -105,7 +105,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ReflectionCoverage_OnlyTheKnownCollectionsAreUnrepresented()
+        public void ReflectionCoverage_ShouldLeaveOnlyTheKnownCollectionsUnrepresented()
         {
             var represented = ConfigSettings.All.Select(setting => setting.Key).ToHashSet(StringComparer.Ordinal);
             var unrepresented = typeof(ConfigData)
@@ -131,7 +131,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void OrdinaryHandles_AreExactlyThe19ExpectedPublicStatics()
+        public void OrdinaryHandles_ShouldBeExactlyThe19ExpectedPublicStatics()
         {
             var handleProperties = typeof(ConfigSettings)
                 .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -176,7 +176,7 @@ namespace DTXMania.Test.Config
         [InlineData("EnableGameApi")]
         [InlineData("GameApiPort")]
         [InlineData("GameApiKey")]
-        public void PersistenceOnlyDescriptors_AreInCatalogButNotOrdinaryEditHandles(string key)
+        public void PersistenceOnlyDescriptors_ShouldBeInCatalogButNotOrdinaryEditHandles(string key)
         {
             var setting = Descriptor(key);
 
@@ -195,13 +195,13 @@ namespace DTXMania.Test.Config
         [InlineData("EnableGameApi")]
         [InlineData("GameApiPort")]
         [InlineData("GameApiKey")]
-        public void PersistenceOnlyDescriptors_HaveNoPublicHandle(string key)
+        public void PersistenceOnlyDescriptors_ShouldHaveNoPublicHandle(string key)
         {
             Assert.Null(typeof(ConfigSettings).GetProperty(key, BindingFlags.Public | BindingFlags.Static));
         }
 
         [Fact]
-        public void KeyLookup_IsExactAndOrdinal()
+        public void KeyLookup_ShouldBeExactAndOrdinal()
         {
             Assert.True(ConfigSettings.TryGetByKey("ScrollSpeed", out var match));
             Assert.Equal("ScrollSpeed", match!.Key);
@@ -241,13 +241,13 @@ namespace DTXMania.Test.Config
         [InlineData("ScreenHeight", -1, -1)]
         [InlineData("GameApiPort", 0, 0)]
         [InlineData("GameApiPort", 65536, 65536)]
-        public void Normalize_IntegerBoundaries_MatchIndependentExpectations(string key, int input, int expected)
+        public void Normalize_IntegerBoundaries_ShouldMatchIndependentExpectations(string key, int input, int expected)
         {
             Assert.Equal(expected, Descriptor(key).NormalizeBoxed(input));
         }
 
         [Fact]
-        public void Normalize_UndefinedDamageLevel_FallsBackToNormalNotLow()
+        public void Normalize_UndefinedDamageLevel_ShouldFallBackToNormalNotLow()
         {
             // Normal is the designed fallback — not default(TEnum), which is the
             // zero-valued Low. UI option order must not determine the default.
@@ -263,7 +263,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Normalize_UndefinedLaneAndNoteDisplay_FallBackToExistingDefaults()
+        public void Normalize_UndefinedLaneAndNoteDisplay_ShouldFallBackToExistingDefaults()
         {
             Assert.Equal(
                 DrumsLaneDisplayMode.AllOn,
@@ -287,7 +287,7 @@ namespace DTXMania.Test.Config
         [InlineData("0", false)]
         [InlineData("no", false)]
         [InlineData("off", false)]
-        public void BoolCodec_AcceptsTheDocumentedSpellings(string persisted, bool expected)
+        public void BoolCodec_ShouldAcceptTheDocumentedSpellings(string persisted, bool expected)
         {
             Assert.True(Descriptor("NoFail").TryParseBoxed(persisted, out var value));
             Assert.Equal(expected, value);
@@ -299,7 +299,7 @@ namespace DTXMania.Test.Config
         [InlineData("2")]
         [InlineData("ture")]
         [InlineData("-1")]
-        public void BoolCodec_RejectsUnrecognizedSpellings(string persisted)
+        public void BoolCodec_ShouldRejectUnrecognizedSpellings(string persisted)
         {
             Assert.False(Descriptor("NoFail").TryParseBoxed(persisted, out _));
         }
@@ -309,7 +309,7 @@ namespace DTXMania.Test.Config
         [InlineData("-12", -12)]
         [InlineData("0", 0)]
         [InlineData(" 42 ", 42)]
-        public void IntCodec_ParsesInvariantIntegers(string persisted, int expected)
+        public void IntCodec_ShouldParseInvariantIntegers(string persisted, int expected)
         {
             Assert.True(Descriptor("ScreenWidth").TryParseBoxed(persisted, out var value));
             Assert.Equal(expected, value);
@@ -320,7 +320,7 @@ namespace DTXMania.Test.Config
         [InlineData("1.5")]
         [InlineData("")]
         [InlineData("0x10")]
-        public void IntCodec_RejectsNonIntegers(string persisted)
+        public void IntCodec_ShouldRejectNonIntegers(string persisted)
         {
             Assert.False(Descriptor("ScreenWidth").TryParseBoxed(persisted, out _));
         }
@@ -329,7 +329,7 @@ namespace DTXMania.Test.Config
         [InlineData("low", GaugeDamageLevel.Low)]
         [InlineData("NORMAL", GaugeDamageLevel.Normal)]
         [InlineData("High", GaugeDamageLevel.High)]
-        public void EnumCodec_AcceptsNamesCaseInsensitively(string persisted, GaugeDamageLevel expected)
+        public void EnumCodec_ShouldAcceptNamesCaseInsensitively(string persisted, GaugeDamageLevel expected)
         {
             Assert.True(Descriptor("DamageLevel").TryParseBoxed(persisted, out var value));
             Assert.Equal(expected, value);
@@ -342,14 +342,14 @@ namespace DTXMania.Test.Config
         [InlineData("LANE OFF")]
         [InlineData("garbage")]
         [InlineData("")]
-        public void EnumCodec_RejectsNumericStringsLabelsAndGarbage(string persisted)
+        public void EnumCodec_ShouldRejectNumericStringsLabelsAndGarbage(string persisted)
         {
             Assert.False(Descriptor("DamageLevel").TryParseBoxed(persisted, out _));
             Assert.False(Descriptor("LaneDisplayMode").TryParseBoxed(persisted, out _));
         }
 
         [Fact]
-        public void Formatting_IsCultureInvariant()
+        public void Formatting_ShouldBeCultureInvariant()
         {
             var previousCulture = CultureInfo.CurrentCulture;
             try
@@ -370,7 +370,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void StringCodec_FormatsNullAsEmptyForNotNullStorage()
+        public void StringCodec_ShouldFormatNullAsEmptyForNotNullStorage()
         {
             Assert.Equal(string.Empty, Descriptor("GameApiKey").FormatBoxed(null));
             Assert.Equal("probe", Descriptor("GameApiKey").FormatBoxed("probe"));
@@ -395,7 +395,7 @@ namespace DTXMania.Test.Config
 
         [Theory]
         [MemberData(nameof(AllDescriptorKeys))]
-        public void DefaultValue_CodecRoundTrip(string key)
+        public void DefaultValue_CodecRoundTrip_ShouldPreserveTheDefaultValue(string key)
         {
             var setting = Descriptor(key);
             var config = new ConfigData();
@@ -469,7 +469,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ProbeTable_CoversEveryDescriptor()
+        public void ProbeTable_ShouldCoverEveryDescriptor()
         {
             Assert.Equal(
                 ConfigSettings.All.Select(setting => setting.Key).OrderBy(k => k, StringComparer.Ordinal),
@@ -478,7 +478,7 @@ namespace DTXMania.Test.Config
 
         [Theory]
         [MemberData(nameof(AllDescriptorKeys))]
-        public void ProbeValue_CodecRoundTrip(string key)
+        public void ProbeValue_CodecRoundTrip_ShouldPreserveTheNormalizedValue(string key)
         {
             var setting = Descriptor(key);
             var probe = ResolveProbe(key);
@@ -491,7 +491,7 @@ namespace DTXMania.Test.Config
 
         [Theory]
         [MemberData(nameof(AllDescriptorKeys))]
-        public void ProbeValue_SqliteRoundTrip(string key)
+        public void ProbeValue_SqliteRoundTrip_ShouldPersistAndReloadTheNormalizedValue(string key)
         {
             var setting = Descriptor(key);
             var probe = ResolveProbe(key);
@@ -523,7 +523,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void FirstCreate_SqliteSnapshot_RoundTripsEveryDefaultScalarRow()
+        public void FirstCreate_SqliteSnapshot_ShouldRoundTripEveryDefaultScalarRow()
         {
             // First launch creates the database and persists the default
             // snapshot: every descriptor row must be present, formatted exactly
@@ -581,7 +581,7 @@ namespace DTXMania.Test.Config
         [InlineData("Risky", "Risky", "Fail after this many Poor/Miss judgements. Off uses the life gauge.")]
         [InlineData("DamageLevel", "Damage Level", "Controls Miss damage to the life gauge.")]
         [InlineData("ShareCymbalLanes", "Cymbal Group", "Shared lets CY and RD pads hit each other's notes, like NX's CY Group.")]
-        public void OrdinaryHandle_UiMetadata_MatchesIndependentLiterals(string key, string expectedLabel, string expectedDescription)
+        public void OrdinaryHandle_UiMetadata_ShouldMatchIndependentLiterals(string key, string expectedLabel, string expectedDescription)
         {
             var handle = typeof(ConfigSettings)
                 .GetProperty(key, BindingFlags.Public | BindingFlags.Static)!
@@ -600,7 +600,7 @@ namespace DTXMania.Test.Config
         // The UI remains 0–500 in steps of 10 even though storage accepts any
         // nonnegative value (pinned above by the 700 normalization case).
         [InlineData("AudioLatencyOffsetMs", 0, 500, 10)]
-        public void OrdinaryHandle_IntegerUiSpec_MatchesIndependentBounds(
+        public void OrdinaryHandle_IntegerUiSpec_ShouldMatchIndependentBounds(
             string key, int expectedMin, int expectedMax, int expectedStep)
         {
             var setting = Descriptor(key);
@@ -623,7 +623,7 @@ namespace DTXMania.Test.Config
         [InlineData("Risky", 7, "7")]
         [InlineData("AudioLatencyOffsetMs", 120, "120 ms")]
         [InlineData("AudioLatencyOffsetMs", 0, "0 ms")]
-        public void OrdinaryHandle_IntegerFormatter_MatchesIndependentLiterals(
+        public void OrdinaryHandle_IntegerFormatter_ShouldMatchIndependentLiterals(
             string key, int value, string expected)
         {
             var formatter = Descriptor(key).IntegerUi?.Formatter;
@@ -633,7 +633,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void EnumDropdowns_UseSharedOptionTablesWithIndependentLabels()
+        public void EnumDropdowns_ShouldUseSharedOptionTablesWithIndependentLabels()
         {
             var laneTable = Assert.IsType<EnumOptionTable<DrumsLaneDisplayMode>>(
                 Descriptor("LaneDisplayMode").EnumOptions);
@@ -664,7 +664,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ShareCymbalLanes_BooleanFormatter_UsesSharedSeparateLabels()
+        public void ShareCymbalLanes_BooleanFormatter_ShouldUseSharedSeparateLabels()
         {
             var formatter = Descriptor("ShareCymbalLanes").BooleanFormatter;
 
@@ -674,7 +674,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void OrdinaryHandles_HaveExactlyOneWidgetShape()
+        public void OrdinaryHandles_ShouldHaveExactlyOneWidgetShape()
         {
             foreach (var key in new[]
             {
@@ -721,7 +721,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_WhenChanged_MutatesNormalizesAndMarksDirty()
+        public void Set_WhenChanged_ShouldMutateNormalizeAndMarkDirty()
         {
             var manager = CreateManager();
             manager.LoadConfig();
@@ -733,7 +733,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_WhenEqualAfterNormalization_IsNoOp()
+        public void Set_WhenEqualAfterNormalization_ShouldBeNoOp()
         {
             var manager = CreateManager();
             manager.LoadConfig();
@@ -747,7 +747,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_ScrollSpeed_RaisesChangedEventWithOldAndNew()
+        public void Set_ScrollSpeed_ShouldRaiseChangedEventWithOldAndNew()
         {
             var manager = CreateManager();
             manager.LoadConfig();
@@ -764,7 +764,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_NonScrollScalars_DoNotRaiseAnyEvent()
+        public void Set_NonScrollScalars_ShouldNotRaiseAnyEvent()
         {
             var manager = CreateManager();
             manager.LoadConfig();
@@ -784,7 +784,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_ThrowingSubscriber_DoesNotBreakOtherSubscribersOrRollback()
+        public void Set_ThrowingSubscriber_ShouldNotBreakOtherSubscribersOrRollback()
         {
             var manager = CreateManager();
             var goodFired = false;
@@ -799,7 +799,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_PersistsThroughFlushAndReload()
+        public void Set_ShouldPersistThroughFlushAndReload()
         {
             var manager = CreateManager();
             manager.LoadConfig();
@@ -817,7 +817,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void AdjustScrollSpeed_IsThinTypedSetCall()
+        public void AdjustScrollSpeed_ShouldBeThinTypedSetCall()
         {
             var manager = CreateManager();
             manager.LoadConfig();
@@ -836,7 +836,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void Set_RequiresNonNullHandle()
+        public void Set_ShouldRequireNonNullHandle()
         {
             var manager = CreateManager();
 

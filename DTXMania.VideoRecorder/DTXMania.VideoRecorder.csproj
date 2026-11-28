@@ -17,10 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Read-only access to the authoritative source config database
-         (<source-app-data>/config.db). The recorder never writes or copies
-         the database; it only loads rows to serialize the sandbox bootstrap
-         Config.ini. -->
+    <!-- SQLite access for the authoritative source config database
+         (<source-app-data>/config.db) and the sandbox config.db. The recorder
+         never writes or copies the source database; it reads source rows and
+         transactionally seeds the sandbox database. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
 
