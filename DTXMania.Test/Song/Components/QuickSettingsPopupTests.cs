@@ -123,13 +123,13 @@ public sealed class QuickSettingsPopupTests
     public void PlaySpeedItem_WithoutFfmpeg_KeepsCurrentSpeed()
     {
         var config = new ConfigManager();
-        int before = config.Config.PlaySpeedPercent;
+        config.Config.PlaySpeedPercent = 125;
         var playSpeed = QuickSettingsPopup.CreateItems(config, () => false)
             .First(item => item.Name == "Play Speed");
 
         playSpeed.NextValue();
 
-        Assert.Equal(before, config.Config.PlaySpeedPercent);
+        Assert.Equal(125, config.Config.PlaySpeedPercent);
     }
 
     [Fact]

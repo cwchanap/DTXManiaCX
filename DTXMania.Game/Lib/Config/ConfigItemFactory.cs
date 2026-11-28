@@ -57,19 +57,13 @@ namespace DTXMania.Game.Lib.Config
                 };
             }
 
-            if (typeof(T).IsEnum)
+            if (setting.EnumOptions is { } options)
             {
-                if (scalar.EnumOptions is not IEnumOptionTable options)
-                {
-                    throw new InvalidOperationException(
-                        $"Setting '{scalar.Key}' has no enum option metadata.");
-                }
-
                 return new DropdownConfigItem(
                     label,
-                    () => options.ToLabel(setting.GetValue(manager.Config)!),
+                    () => options.ToLabel(setting.GetValue(manager.Config)),
                     options.Labels.ToArray(),
-                    value => setValue((T)options.FromLabel(value)))
+                    value => setValue(options.FromLabel(value)))
                 {
                     Description = description,
                 };

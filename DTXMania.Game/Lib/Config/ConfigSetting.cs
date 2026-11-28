@@ -241,7 +241,7 @@ namespace DTXMania.Game.Lib.Config
             string? baseDescription = null,
             IntegerUiSpec? integerUi = null,
             Func<bool, string>? booleanFormatter = null,
-            object? enumOptions = null)
+            IEnumOptionTable<T>? enumOptions = null)
         {
             _core = new ScalarSettingCore<T>(key, getter, setter, codec, normalize);
             Label = label;
@@ -255,7 +255,7 @@ namespace DTXMania.Game.Lib.Config
         internal string? BaseDescription { get; }
         internal IntegerUiSpec? IntegerUi { get; }
         internal Func<bool, string>? BooleanFormatter { get; }
-        internal object? EnumOptions { get; }
+        internal IEnumOptionTable<T>? EnumOptions { get; }
 
         internal T GetValue(ConfigData config) => _core.Get(config);
         internal T NormalizeValue(T value) => _core.Normalize(value);

@@ -164,6 +164,22 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
+        public void EnumDescriptors_OptionTables_AreTypedToTheirSettingValues()
+        {
+            IEnumOptionTable<DrumsLaneDisplayMode> laneOptions = ConfigSettings.LaneDisplayMode.EnumOptions!;
+            Assert.Equal("LANE OFF", laneOptions.ToLabel(DrumsLaneDisplayMode.LaneOff));
+            Assert.Equal(DrumsLaneDisplayMode.LaneOff, laneOptions.FromLabel("LANE OFF"));
+
+            IEnumOptionTable<DrumsNoteDisplayStyle> noteOptions = ConfigSettings.NoteDisplayStyle.EnumOptions!;
+            Assert.Equal("TAB", noteOptions.ToLabel(DrumsNoteDisplayStyle.Tab));
+            Assert.Equal(DrumsNoteDisplayStyle.Tab, noteOptions.FromLabel("TAB"));
+
+            IEnumOptionTable<GaugeDamageLevel> damageOptions = ConfigSettings.DamageLevel.EnumOptions!;
+            Assert.Equal("High", damageOptions.ToLabel(GaugeDamageLevel.High));
+            Assert.Equal(GaugeDamageLevel.High, damageOptions.FromLabel("High"));
+        }
+
+        [Fact]
         public void Create_WithViewLocalOverrides_UsesThemWithoutUnifyingScreenPolicy()
         {
             var manager = CreateManager();
