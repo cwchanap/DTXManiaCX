@@ -12,7 +12,9 @@ namespace DTXMania.E2E;
 /// or deleting it. The launch deliberately skips the API health wait because
 /// the default configuration does not enable the Game API: if the stale INI
 /// (which enables it) were ever imported again, the API would come up and the
-/// default-row assertions below would fail first.
+/// default-row assertions below would fail first. With no health endpoint, the
+/// test waits for the Startup→Title transition log so a crash after the early
+/// config write cannot pass.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class NoDatabaseStartupSmokeTests
@@ -75,6 +77,14 @@ public sealed class NoDatabaseStartupSmokeTests
             // game itself created it.
             var rows = await WaitForCompletedSnapshotAsync(
                 databasePath,
+                process,
+                TimeSpan.FromSeconds(120),
+                cancellation.Token);
+
+            // The rows are written early in Initialize, so wait for the
+            // Startup→Title transition (the only readiness signal with the API
+            // disabled) before treating startup as successful.
+            await WaitForTitleAsync(
                 process,
                 TimeSpan.FromSeconds(120),
                 cancellation.Token);
@@ -162,6 +172,34 @@ public sealed class NoDatabaseStartupSmokeTests
 
         throw new TimeoutException(
             $"The game did not create a readable config database at '{databasePath}' within {timeout}." +
+            $"\n--- game stdout ---\n{process.StandardOutput}\n--- game stderr ---\n{process.StandardError}");
+    }
+
+    private static async Task WaitForTitleAsync(
+        GameProcessDriver process,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        const string titleMarker = "Stage transition to Title completed";
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (process.StandardOutput.Contains(titleMarker, StringComparison.Ordinal))
+                return;
+
+            if (process.ExitCode is int exitCode)
+            {
+                throw new InvalidOperationException(
+                    $"The game exited with code {exitCode} before reaching Title." +
+                    $"\n--- game stdout ---\n{process.StandardOutput}\n--- game stderr ---\n{process.StandardError}");
+            }
+
+            await Task.Delay(500, cancellationToken);
+        }
+
+        throw new TimeoutException(
+            $"The game did not reach Title within {timeout}." +
             $"\n--- game stdout ---\n{process.StandardOutput}\n--- game stderr ---\n{process.StandardError}");
     }
 }

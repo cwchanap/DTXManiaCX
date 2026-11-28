@@ -43,9 +43,9 @@ namespace DTXMania.Test.Config
 
         private static void CreateSkin(string directory)
         {
-            var graphics = Path.Combine(directory, "Graphics");
-            Directory.CreateDirectory(graphics);
-            File.WriteAllBytes(Path.Combine(graphics, "1_background.jpg"), new byte[] { 0xFF });
+            var startupBackground = Path.Combine(directory, TexturePath.StartupBackground);
+            Directory.CreateDirectory(Path.GetDirectoryName(startupBackground)!);
+            File.WriteAllBytes(startupBackground, new byte[] { 0xFF });
         }
 
         private (ConfigStage Stage, InputManagerCompat InputManager, ConfigManager ConfigManager, MockResourceManager ResourceManager) CreateStage(
