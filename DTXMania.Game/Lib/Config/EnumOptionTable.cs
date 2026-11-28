@@ -4,6 +4,14 @@ using System.Linq;
 
 namespace DTXMania.Game.Lib.Config
 {
+    /// <summary>Untyped view used when enum option tables travel through scalar metadata.</summary>
+    internal interface IEnumOptionTable
+    {
+        IReadOnlyList<string> Labels { get; }
+        string ToLabel(object value);
+        object FromLabel(string label);
+    }
+
     /// <summary>
     /// Shared label table behind the config-dropdown enum extensions: keeps the
     /// UI-facing (value, label) list in declaration order and owns the lookup in
@@ -12,7 +20,7 @@ namespace DTXMania.Game.Lib.Config
     /// screen. <see cref="FromLabel"/> throws on unknown input because labels only
     /// ever come from <see cref="Labels"/>.
     /// </summary>
-    internal sealed class EnumOptionTable<TEnum> where TEnum : struct, Enum
+    internal sealed class EnumOptionTable<TEnum> : IEnumOptionTable where TEnum : struct, Enum
     {
         private readonly (TEnum Value, string Label)[] _options;
 
@@ -39,5 +47,9 @@ namespace DTXMania.Game.Lib.Config
         public TEnum FromLabel(string label) =>
             _options.First(option => string.Equals(
                 option.Label, label, StringComparison.OrdinalIgnoreCase)).Value;
+
+        string IEnumOptionTable.ToLabel(object value) => ToLabel((TEnum)value);
+
+        object IEnumOptionTable.FromLabel(string label) => FromLabel(label);
     }
 }
