@@ -522,6 +522,43 @@ namespace DTXMania.Test.Config
             Assert.Equal(expectedNormalized, setting.GetBoxed(reloaded.Config));
         }
 
+        [Fact]
+        public void FirstCreate_SqliteSnapshot_RoundTripsEveryDefaultScalarRow()
+        {
+            // First launch creates the database and persists the default
+            // snapshot: every descriptor row must be present, formatted exactly
+            // as the codec writes the fresh default. SkinPath/SystemSkinRoot
+            // rows are asserted for presence only — their raw default strings
+            // and token/relocation behavior are pinned by the dedicated
+            // lifecycle tests (ConfigManagerSkinPathTests), not assumed here.
+            var manager = CreateManager();
+            manager.LoadConfig();
+
+            var rows = ReadRows();
+            var defaults = new ConfigData();
+            foreach (var setting in ConfigSettings.All)
+            {
+                Assert.True(rows.ContainsKey(setting.Key),
+                    $"Row '{setting.Key}' missing from the first-create snapshot.");
+                if (setting.Key is nameof(ConfigData.SkinPath) or nameof(ConfigData.SystemSkinRoot))
+                    continue;
+                Assert.Equal(
+                    setting.FormatBoxed(setting.GetBoxed(defaults)),
+                    rows[setting.Key]);
+            }
+
+            // A fresh manager reloads the snapshot: every non-path scalar comes
+            // back equal to its constructed default.
+            var reloaded = CreateManager();
+            reloaded.LoadConfig();
+            foreach (var setting in ConfigSettings.All)
+            {
+                if (setting.Key is nameof(ConfigData.SkinPath) or nameof(ConfigData.SystemSkinRoot))
+                    continue;
+                Assert.Equal(setting.GetBoxed(defaults), setting.GetBoxed(reloaded.Config));
+            }
+        }
+
         // ── UI metadata ──────────────────────────────────────────────────
 
         [Theory]

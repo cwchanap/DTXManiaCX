@@ -281,6 +281,48 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
+        public void LoadConfig_WhenApiKeyProvisioningSaveFails_ShouldRollbackKeyInMemoryAndLeaveDiskUnchanged()
+        {
+            // Seed a valid store with the API enabled and no key, then arm a
+            // trigger that rejects every insert. Unlike permission bits (which
+            // a privileged test runner bypasses), the trigger blocks writes
+            // deterministically at any privilege level while reads keep working,
+            // which matters here because the load read and the provisioning
+            // write happen inside the same LoadConfig call.
+            new SqliteConfigStore(DbPath).Save(new Dictionary<string, string>
+            {
+                ["EnableGameApi"] = "true",
+            });
+            SqliteTestPools.ClearForFile(DbPath);
+            using (var connection = new SqliteConnection(
+                new SqliteConnectionStringBuilder { DataSource = DbPath, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText =
+                    "CREATE TRIGGER block_config_writes BEFORE INSERT ON ConfigEntries " +
+                    "BEGIN SELECT RAISE(ABORT, 'blocked write'); END;";
+                command.ExecuteNonQuery();
+            }
+            SqliteTestPools.ClearForFile(DbPath);
+
+            var manager = CreateManager();
+            manager.LoadConfig();
+
+            // In-memory key rolled back to the original empty value.
+            Assert.True(manager.Config.EnableGameApi);
+            Assert.True(string.IsNullOrEmpty(manager.Config.GameApiKey),
+                "The generated key must be rolled back when its provisioning save fails.");
+
+            // On disk the snapshot is unchanged: the transactional save failed
+            // as a whole, so no GameApiKey row (or value) was ever written.
+            var rows = ReadRows();
+            Assert.False(rows.ContainsKey("GameApiKey") && rows["GameApiKey"].Length > 0,
+                "No generated key may reach the database when the provisioning save fails.");
+            Assert.Equal("true", rows["EnableGameApi"]);
+        }
+
+        [Fact]
         public void FlushPendingSave_WithDeferredEdit_ShouldUpdateDb()
         {
             var manager = CreateManager();
