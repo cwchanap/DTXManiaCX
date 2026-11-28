@@ -36,13 +36,12 @@ namespace DTXMania.Game.Lib.Config
         private enum SongRootsLoadSource
         {
             Indexed,
-            LegacyDTXPath,
             ManagedDefault,
         }
 
         /// <summary>
-        /// Logical token persisted in the config database (and, before
-        /// HPA-190, the legacy Config.ini) to represent the bundled default
+        /// Logical token persisted in the config database to represent the
+        /// bundled default
         /// skin. Resolved at runtime to the current validating bundled System
         /// root (see <see cref="ResolveSkinPath"/>) so the config survives
         /// application relocations — moving the .app bundle or portable folder
@@ -58,7 +57,6 @@ namespace DTXMania.Game.Lib.Config
         private readonly ILogger<ConfigManager> _logger;
         private readonly SongRootPolicy _songRootPolicy;
         private readonly SqliteConfigStore _store;
-        private readonly string _legacyIniPath;
         private readonly string _baseDir;
         public ConfigData Config { get; private set; }
 
@@ -79,7 +77,6 @@ namespace DTXMania.Game.Lib.Config
         public ConfigManager(ILogger<ConfigManager>? logger = null)
             : this(
                 AppPaths.GetConfigDatabasePath(),
-                AppPaths.GetLegacyConfigFilePath(),
                 songRootPolicy: null,
                 baseDir: null,
                 logger)
@@ -88,20 +85,18 @@ namespace DTXMania.Game.Lib.Config
 
         /// <summary>
         /// Test seam owning the persistence inputs explicitly: the SQLite
-        /// config database path, the legacy Config.ini import path, the song
-        /// root validation policy, and the base directory bundled System skin
-        /// roots resolve from. Required for parallel-safe unit tests that must
-        /// not share the process-wide app-data root paths.
+        /// config database path, the song root validation policy, and the
+        /// base directory bundled System skin roots resolve from. Required
+        /// for parallel-safe unit tests that must not share the process-wide
+        /// app-data root paths.
         /// </summary>
         internal ConfigManager(
             string databasePath,
-            string legacyIniPath,
             SongRootPolicy? songRootPolicy = null,
             string? baseDir = null,
             ILogger<ConfigManager>? logger = null)
         {
             _store = new SqliteConfigStore(databasePath);
-            _legacyIniPath = legacyIniPath;
             _songRootPolicy = songRootPolicy ?? SongRootPolicy.ForCurrentPlatform();
             _baseDir = baseDir ?? AppContext.BaseDirectory;
             _logger = logger ?? NullLogger<ConfigManager>.Instance;
@@ -110,13 +105,10 @@ namespace DTXMania.Game.Lib.Config
 
         /// <summary>
         /// Loads the configuration from the SQLite store (HPA-190). The store
-        /// is authoritative: when the database exists it is loaded and the
-        /// legacy Config.ini is ignored. When the database is absent but a
-        /// legacy Config.ini exists, the INI is imported once into a newly
-        /// created database (the INI file itself is left untouched). When
-        /// neither exists, defaults are persisted to a newly created database.
-        /// An invalid existing database fails loudly — there is no INI
-        /// fallback.
+        /// is the sole live configuration source: when the database exists it
+        /// is loaded; when it is absent, defaults are persisted to a newly
+        /// created database. An invalid existing database fails loudly. A
+        /// legacy Config.ini is never read — stale copies are simply ignored.
         /// </summary>
         public void LoadConfig()
         {
@@ -124,22 +116,16 @@ namespace DTXMania.Game.Lib.Config
             Config.AutoPlayLanes.Clear();
             Config.SongRoots.Clear();
             var indexedSongRoots = new Dictionary<int, string>();
-            string? legacyDtxPath = null;
 
             if (_store.Exists)
             {
-                // Throws on unreadable/unsupported databases: fail loudly, no
-                // INI fallback.
+                // Throws on unreadable/unsupported databases: fail loudly.
                 foreach (var pair in _store.Load())
                 {
-                    ParseConfigLine(pair.Key, pair.Value, indexedSongRoots, ref legacyDtxPath);
+                    ParseConfigLine(pair.Key, pair.Value, indexedSongRoots);
                 }
 
                 _storeLoaded = true;
-            }
-            else if (File.Exists(_legacyIniPath))
-            {
-                ImportLegacyIni(indexedSongRoots, ref legacyDtxPath);
             }
             else
             {
@@ -149,7 +135,7 @@ namespace DTXMania.Game.Lib.Config
                 return;
             }
 
-            var songRootsLoadSource = FinalizeSongRoots(indexedSongRoots, legacyDtxPath);
+            var songRootsLoadSource = FinalizeSongRoots(indexedSongRoots);
             var songRootsMigrated = songRootsLoadSource != SongRootsLoadSource.Indexed;
 
             // Capture the pre-normalization SkinPath so we can detect whether
@@ -168,7 +154,7 @@ namespace DTXMania.Game.Lib.Config
             // relocation-triggered reload.
             var songRootsBeforeNormalization = Config.SongRoots.ToList();
 
-            NormalizeConfigPaths(_baseDir, songRootsLoadSource == SongRootsLoadSource.LegacyDTXPath);
+            NormalizeConfigPaths(_baseDir);
 
             var skinPathMigrated = !string.Equals(
                 skinPathBeforeNormalization, Config.SkinPath,
@@ -177,22 +163,15 @@ namespace DTXMania.Game.Lib.Config
             var songRootsCorrected = !SongRootsSequenceEqual(
                 songRootsBeforeNormalization, Config.SongRoots);
 
-            // An import must always write its snapshot once (first create);
-            // an existing store is only rewritten when a migration/correction
-            // was applied.
-            var mustPersist = !_storeLoaded || skinPathMigrated || songRootsMigrated || songRootsCorrected;
+            // The missing-database first-create path returns early above, so
+            // the store is always loaded here: rewrite it only when a
+            // migration/correction was applied.
+            var mustPersist = skinPathMigrated || songRootsMigrated || songRootsCorrected;
             if (mustPersist)
             {
                 try
                 {
-                    if (_storeLoaded)
-                    {
-                        SaveSnapshotToStore();
-                    }
-                    else
-                    {
-                        CreateStoreSnapshot();
-                    }
+                    SaveSnapshotToStore();
 
                     if (skinPathMigrated)
                     {
@@ -217,21 +196,11 @@ namespace DTXMania.Game.Lib.Config
                 }
                 catch (Exception ex)
                 {
-                    if (!_storeLoaded)
-                    {
-                        // First create/import failed: continuing would run
-                        // the game without its sole live store — MarkDirty
-                        // refuses to schedule saves before a successful
-                        // load/first-create, so every later edit would be
-                        // silently lost. Fail loudly per the spec (same
-                        // contract as an unreadable existing database).
-                        throw;
-                    }
-
                     // The store was already loaded: only this normalization
                     // correction failed. In-memory values are correct; mark
                     // the write pending so the next flush (or the shutdown
-                    // save) retries it.
+                    // save) retries it. (The first-create path cannot reach
+                    // here — it returns early, before normalization.)
                     _hasPendingSave = true;
                     _logger.LogError(ex,
                         "Failed to persist configuration migration. In-memory values are correct; " +
@@ -248,14 +217,7 @@ namespace DTXMania.Game.Lib.Config
 
                 try
                 {
-                    if (_storeLoaded)
-                    {
-                        SaveSnapshotToStore();
-                    }
-                    else
-                    {
-                        CreateStoreSnapshot();
-                    }
+                    SaveSnapshotToStore();
 
                     _logger.LogInformation("Generated a new API key for Game API and saved it to the config database.");
                 }
@@ -265,35 +227,6 @@ namespace DTXMania.Game.Lib.Config
                     _logger.LogError(ex, "Failed to save generated Game API key to the config database: {ErrorMessage}", ex.Message);
                     return;
                 }
-            }
-        }
-
-        /// <summary>
-        /// Parses the legacy Config.ini (read only when the SQLite database is
-        /// absent) into the same parser state the DB load path uses. The INI
-        /// file is never modified — the imported snapshot is persisted to the
-        /// new database by <see cref="LoadConfig"/> after normalization.
-        /// </summary>
-        private void ImportLegacyIni(
-            Dictionary<int, string> indexedSongRoots,
-            ref string? legacyDtxPath)
-        {
-            var lines = File.ReadAllLines(_legacyIniPath, Encoding.UTF8);
-            foreach (var line in lines)
-            {
-                if (string.IsNullOrWhiteSpace(line) || line.StartsWith(';'))
-                    continue;
-
-                // Split on the first '=' only so values containing '='
-                // (e.g. skin paths like "Skins/CX=Neon") survive a round-trip.
-                var parts = line.Split('=', 2);
-                if (parts.Length != 2)
-                    continue;
-
-                var key = parts[0].Trim();
-                var value = parts[1].Trim();
-
-                ParseConfigLine(key, value, indexedSongRoots, ref legacyDtxPath);
             }
         }
 
@@ -498,8 +431,7 @@ namespace DTXMania.Game.Lib.Config
         private void ParseConfigLine(
             string key,
             string value,
-            Dictionary<int, string> indexedSongRoots,
-            ref string? legacyDtxPath)
+            Dictionary<int, string> indexedSongRoots)
         {
             if (TryCaptureIndexedSongRoot(key, value, indexedSongRoots))
                 return;
@@ -511,9 +443,6 @@ namespace DTXMania.Game.Lib.Config
                     break;
                 case "SkinPath":
                     Config.SkinPath = value;
-                    break;
-                case "DTXPath":
-                    legacyDtxPath = value;
                     break;
                 case "UseBoxDefSkin":
                     if (TryParseBool(value, out var useBoxDefSkin))
@@ -564,15 +493,8 @@ namespace DTXMania.Game.Lib.Config
                         Config.Metronome = metronome;
                     break;
                 case "RandomSelectFromSubBox":
-                case "RandomFromSubBox":
                     if (TryParseBool(value, out var randomSelectFromSubBox))
                         Config.RandomSelectFromSubBox = randomSelectFromSubBox;
-                    break;
-                case "AutoPlay":
-                    // Obsolete global flag (HPA-18): recognized only to warn. The
-                    // value is neither translated into lanes nor persisted again.
-                    _logger.LogWarning(
-                        "Ignoring obsolete global AutoPlay setting; configure AutoPlay.0 through AutoPlay.9 instead.");
                     break;
                 case "NoFail":
                     if (TryParseBool(value, out var noFail))
@@ -736,8 +658,7 @@ namespace DTXMania.Game.Lib.Config
         }
 
         private SongRootsLoadSource FinalizeSongRoots(
-            IReadOnlyDictionary<int, string> indexedSongRoots,
-            string? legacyDtxPath)
+            IReadOnlyDictionary<int, string> indexedSongRoots)
         {
             if (indexedSongRoots.Count > 0)
             {
@@ -749,12 +670,6 @@ namespace DTXMania.Game.Lib.Config
                 return SongRootsLoadSource.Indexed;
             }
 
-            if (!string.IsNullOrWhiteSpace(legacyDtxPath))
-            {
-                Config.SongRoots.Add(legacyDtxPath);
-                return SongRootsLoadSource.LegacyDTXPath;
-            }
-
             var defaultSongsPath = AppPaths.GetDefaultSongsPath();
             Config.SongRoots.Add(defaultSongsPath);
             return SongRootsLoadSource.ManagedDefault;
@@ -763,8 +678,8 @@ namespace DTXMania.Game.Lib.Config
         /// <summary>
         /// Builds the logical key/value snapshot persisted to the SQLite
         /// store (formerly the body of the INI <c>SaveConfig</c>). The
-        /// duplicate <c>DTXPath</c> representation is deliberately excluded:
-        /// <c>DTXPath</c> is a legacy INI bootstrap input only, and
+        /// obsolete legacy alias representation is deliberately excluded:
+        /// the legacy alias was an INI-era bootstrap input only, and
         /// <c>SongRoot.0</c> is the persisted form.
         /// </summary>
         private IReadOnlyDictionary<string, string> BuildPersistedEntries()
@@ -1706,22 +1621,7 @@ namespace DTXMania.Game.Lib.Config
             return AppPaths.GetDefaultSystemSkinRoot();
         }
 
-        private static bool IsLegacyDefaultSongsPath(string? path, string defaultSongsPath)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-                return false;
-
-            var normalized = NormalizePathForComparison(path);
-            var legacyDefaultSongsPath = NormalizePathForComparison(
-                Path.Combine(Path.GetDirectoryName(defaultSongsPath) ?? string.Empty, "Songs"));
-
-            // Only match the specific legacy defaults, not every path ending in "Songs".
-            return SongPathIdentity.LegacyAliasComparer.Equals(normalized, legacyDefaultSongsPath)
-                || SongPathIdentity.LegacyAliasComparer.Equals(normalized, "Songs")
-                || SongPathIdentity.LegacyAliasComparer.Equals(normalized, "./Songs");
-        }
-
-        private void NormalizeConfigPaths(string baseDir, bool migrateLegacySongsPath = false)
+        private void NormalizeConfigPaths(string baseDir)
         {
             var defaultSystemSkinRoot = AppPaths.GetDefaultSystemSkinRoot();
             var defaultSongsPath = AppPaths.GetDefaultSongsPath();
@@ -1734,14 +1634,6 @@ namespace DTXMania.Game.Lib.Config
                 Config.SongRoots.Add(defaultSongsPath);
             }
 
-            if (migrateLegacySongsPath && IsLegacyDefaultSongsPath(Config.SongRoots[0], defaultSongsPath))
-            {
-                _logger.LogInformation(
-                    "Migrating legacy DTXPath '{LegacyPath}' to '{DefaultSongsPath}'",
-                    Config.SongRoots[0],
-                    defaultSongsPath);
-                Config.SongRoots[0] = defaultSongsPath;
-            }
 
             // Resolve each persisted root, discarding entries whose stored value
             // is malformed (e.g. contains illegal path characters or a NUL).

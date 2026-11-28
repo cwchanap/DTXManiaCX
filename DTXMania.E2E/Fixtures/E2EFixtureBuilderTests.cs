@@ -92,9 +92,7 @@ public sealed class E2EFixtureBuilderTests
             // through the production ConfigManager (explicit-path constructor,
             // no process-global DTXMANIA_APPDATA_ROOT mutation) round-trips
             // every fixture value.
-            var configManager = new ConfigManager(
-                fixture.ConfigDatabasePath,
-                Path.Combine(fixture.AppDataRoot, "Config.ini"));
+            var configManager = new ConfigManager(fixture.ConfigDatabasePath);
             configManager.LoadConfig();
             Assert.True(File.Exists(fixture.ConfigDatabasePath));
 
@@ -326,9 +324,7 @@ public sealed class E2EFixtureBuilderTests
                 Path.Combine(fixture.AppDataRoot, "System"),
                 bundledRows["SystemSkinRoot"]);
 
-            var configManager = new ConfigManager(
-                fixture.ConfigDatabasePath,
-                Path.Combine(fixture.AppDataRoot, "Config.ini"));
+            var configManager = new ConfigManager(fixture.ConfigDatabasePath);
             configManager.LoadConfig();
 
             Assert.Equal(ConfigManager.DefaultSkinPathToken, configManager.Config.SkinPath);
@@ -363,9 +359,7 @@ public sealed class E2EFixtureBuilderTests
             Assert.False(manualRows.ContainsKey("AutoPlay"));
             Assert.DoesNotContain(manualRows.Keys, key => key.StartsWith("AutoPlay.", StringComparison.Ordinal));
 
-            var configManager = new ConfigManager(
-                fixture.ConfigDatabasePath,
-                Path.Combine(fixture.AppDataRoot, "Config.ini"));
+            var configManager = new ConfigManager(fixture.ConfigDatabasePath);
             configManager.LoadConfig();
 
             Assert.Empty(configManager.Config.AutoPlayLanes);
@@ -396,9 +390,7 @@ public sealed class E2EFixtureBuilderTests
             var tabRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
             Assert.Equal("Tab", tabRows["NoteDisplayStyle"]);
 
-            var configManager = new ConfigManager(
-                fixture.ConfigDatabasePath,
-                Path.Combine(fixture.AppDataRoot, "Config.ini"));
+            var configManager = new ConfigManager(fixture.ConfigDatabasePath);
             configManager.LoadConfig();
 
             Assert.Equal(DrumsNoteDisplayStyle.Tab, configManager.Config.NoteDisplayStyle);

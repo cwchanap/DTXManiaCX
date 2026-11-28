@@ -57,8 +57,11 @@ namespace DTXMania.Test.Config
         private string ConfigPath => Path.Combine(_tempDir, "Config.ini");
         private string DbPath => Path.Combine(_tempDir, "config.db");
 
-        private ConfigManager CreateManager(string? baseDir = null) =>
-            new(DbPath, ConfigPath, baseDir: baseDir);
+        private ConfigManager CreateManager(string? baseDir = null)
+        {
+            IniRowSeed.ConvertIniToStore(ConfigPath, DbPath);
+            return new(DbPath, baseDir: baseDir);
+        }
 
         private static bool HasPendingSave(ConfigManager manager) =>
             ReflectionHelpers.GetPrivateField<bool>(manager, "_hasPendingSave");
@@ -378,7 +381,7 @@ namespace DTXMania.Test.Config
 
             // "Session at location A": create the config database with the token.
             var dbA = Path.Combine(appDataA, "config.db");
-            var managerA = new ConfigManager(dbA, Path.Combine(appDataA, "Config.ini"));
+            var managerA = new ConfigManager(dbA);
             managerA.LoadConfig();
             Assert.Equal(ConfigManager.DefaultSkinPathToken, managerA.Config.SkinPath);
 
@@ -402,7 +405,7 @@ namespace DTXMania.Test.Config
             Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", appDataB);
             try
             {
-                var managerB = new ConfigManager(dbB, Path.Combine(appDataB, "Config.ini"));
+                var managerB = new ConfigManager(dbB);
                 managerB.LoadConfig();
                 // Token survives the relocation.
                 Assert.Equal(ConfigManager.DefaultSkinPathToken, managerB.Config.SkinPath);

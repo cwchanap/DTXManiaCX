@@ -33,9 +33,7 @@ public sealed class RecorderConfigCompatibilityTests
             Directory.CreateDirectory(moreSongsRoot);
             Directory.CreateDirectory(systemSkinRoot);
 
-            var sourceManager = new ConfigManager(
-                sourceDatabasePath,
-                legacyIniPath: Path.Combine(sourceAppData, "Config.ini"));
+            var sourceManager = new ConfigManager(sourceDatabasePath);
             sourceManager.LoadConfig();
             sourceManager.Config.SystemSkinRoot = systemSkinRoot;
             // Persist a DISTINCT absolute custom skin path (created on disk
@@ -66,9 +64,7 @@ public sealed class RecorderConfigCompatibilityTests
 
             // 4. Load the sandbox database through the real ConfigManager:
             //    it is the authoritative store the sandbox game reads.
-            var sandboxManager = new ConfigManager(
-                sandbox.ConfigDatabasePath,
-                legacyIniPath: Path.Combine(sandbox.AppDataRoot, "Config.ini"));
+            var sandboxManager = new ConfigManager(sandbox.ConfigDatabasePath);
             sandboxManager.LoadConfig();
 
             // 5. Source values survived; recorder overrides were applied.
@@ -90,9 +86,7 @@ public sealed class RecorderConfigCompatibilityTests
             // 6. The source database remains unchanged (read-only recorder).
             SqliteConnection.ClearAllPools();
             Assert.Equal(sourceDatabaseBefore, File.ReadAllBytes(sourceDatabasePath));
-            var verifyManager = new ConfigManager(
-                sourceDatabasePath,
-                legacyIniPath: Path.Combine(sourceAppData, "missing.ini"));
+            var verifyManager = new ConfigManager(sourceDatabasePath);
             verifyManager.LoadConfig();
             Assert.Equal(expectedSongRoots, verifyManager.Config.SongRoots);
             Assert.Equal(systemSkinRoot, verifyManager.Config.SystemSkinRoot);
