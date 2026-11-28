@@ -23,15 +23,20 @@ public sealed class DrumMappingStageSmokeTests
     private const int DefaultFocusedLane = 0;
     private const string BindKey = "Z";
     private const string ExpectedBindingId = "Key.Z";
+    // Lane 0 (Left Cymbal) default binding restored by Reset: Key.A.
+    private const string DefaultLaneKeyAfterReset = "A";
+    private const string DefaultLaneButtonIdAfterReset = "Key.A";
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 360_000)]
     public async Task DrumMapping_BindKeyThenBack_PersistsBindingToConfig()
     {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var repoRoot = E2EGameLaunch.ResolveRepoRoot();
         var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-drum-" + Guid.NewGuid().ToString("N"));
         var apiPort = E2EGameLaunch.ResolveApiPort();
-        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort);
+        // Manual-play fixture: no AutoPlay rows, so relaunch gameplay publishes
+        // lane-hit telemetry only for real input instead of automated hits.
+        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
@@ -92,6 +97,31 @@ public sealed class DrumMappingStageSmokeTests
             // Assert the lane too so an entry bound to a different lane can't pass.
             Assert.True(persisted.Config.KeyBindings.TryGetValue(ExpectedBindingId, out var boundLane));
             Assert.Equal(DefaultFocusedLane, boundLane);
+
+            // Section-4 persistence proof: verify the binding after relaunch.
+            // Dispose the first game, then relaunch against the SAME app-data
+            // (no fixture rebuild — the seeded database now carries whatever
+            // the first run actually saved) and drive the bound key in manual
+            // gameplay. The lane-hit telemetry can only report Key.Z on lane 0
+            // if the relaunched game loaded the persisted binding into its
+            // effective configuration.
+            await bundle.DisposeAsync();
+            await using var relaunchBundle = E2EGameLaunch.CreateClientBundle(fixture);
+            await EnterManualGameplayAsync(relaunchBundle, fixture, cancellation.Token);
+            await relaunchBundle.Client.SendKeyAsync(
+                BindKey, TimeSpan.FromMilliseconds(50), cancellation.Token);
+
+            var laneHit = await Eventually.UntilAsync(
+                token => relaunchBundle.Client.GetGameStateAsync(token),
+                state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+                    && state.LastLaneHitLane == DefaultFocusedLane
+                    && string.Equals(state.LastLaneHitButtonId, ExpectedBindingId, StringComparison.Ordinal),
+                TimeSpan.FromSeconds(5),
+                TimeSpan.FromMilliseconds(20),
+                "relaunch lane hit for the persisted binding",
+                cancellation.Token);
+            await E2EArtifactWriter.WriteJsonAsync(fixture, "drum-relaunch-lane-hit.json", laneHit);
+            await E2EArtifactWriter.WriteTextAsync(fixture, "game-relaunch-stdout.log", relaunchBundle.Process.StandardOutput);
         }
         catch (Exception ex)
         {
@@ -115,14 +145,16 @@ public sealed class DrumMappingStageSmokeTests
     /// the flush). Exercises the live focus + Activate-dispatch + reset + flush round-trip the
     /// headless unit suite cannot reach.
     /// </summary>
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 360_000)]
     public async Task DrumMapping_ResetViaKeyboard_WipesCustomBindingOnSave()
     {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(6));
         var repoRoot = E2EGameLaunch.ResolveRepoRoot();
         var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-reset-" + Guid.NewGuid().ToString("N"));
         var apiPort = E2EGameLaunch.ResolveApiPort();
-        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort);
+        // Manual-play fixture: relaunch gameplay publishes lane-hit telemetry
+        // only for real input instead of automated hits.
+        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
 
         // Seed a custom binding row directly: the fixture's seeded config.db
         // is authoritative from the first launch, so the reset must genuinely
@@ -189,6 +221,40 @@ public sealed class DrumMappingStageSmokeTests
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                     .Select(pair => $"{pair.Key}={pair.Value}")));
             Assert.False(rowsAfterExit.ContainsKey(ExpectedBindingId));
+
+            // Section-4 persistence proof: verify the reset binding state after
+            // relaunch against the SAME app-data (no fixture rebuild). The reset
+            // default (Key.A on lane 0) must be effective — the positive control
+            // proving the input pipeline and the loaded default binding — while
+            // the wiped custom key must produce no hit.
+            await bundle.DisposeAsync();
+            await using var relaunchBundle = E2EGameLaunch.CreateClientBundle(fixture);
+            await EnterManualGameplayAsync(relaunchBundle, fixture, cancellation.Token);
+
+            await relaunchBundle.Client.SendKeyAsync(
+                DefaultLaneKeyAfterReset, TimeSpan.FromMilliseconds(50), cancellation.Token);
+            var defaultHit = await Eventually.UntilAsync(
+                token => relaunchBundle.Client.GetGameStateAsync(token),
+                state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+                    && state.LastLaneHitLane == DefaultFocusedLane
+                    && string.Equals(state.LastLaneHitButtonId, DefaultLaneButtonIdAfterReset, StringComparison.Ordinal),
+                TimeSpan.FromSeconds(5),
+                TimeSpan.FromMilliseconds(20),
+                "relaunch lane hit for the reset default binding",
+                cancellation.Token);
+            await E2EArtifactWriter.WriteJsonAsync(fixture, "drum-reset-relaunch-default-hit.json", defaultHit);
+
+            // Negative control: the wiped key is no longer bound, so pressing it
+            // must not produce any lane hit. The positive control above proves
+            // input reaches the lane-hit pipeline, making this absence meaningful.
+            await relaunchBundle.Client.SendKeyAsync(
+                BindKey, TimeSpan.FromMilliseconds(50), cancellation.Token);
+            await Task.Delay(700, cancellation.Token);
+            var afterZ = await relaunchBundle.Client.GetGameStateAsync(cancellation.Token);
+            Assert.False(
+                string.Equals(afterZ.LastLaneHitButtonId, ExpectedBindingId, StringComparison.Ordinal),
+                $"Wiped key {ExpectedBindingId} must not hit any lane after relaunch, but telemetry reported it.");
+            await E2EArtifactWriter.WriteTextAsync(fixture, "game-relaunch-stdout.log", relaunchBundle.Process.StandardOutput);
         }
         catch (Exception ex)
         {
@@ -202,6 +268,48 @@ public sealed class DrumMappingStageSmokeTests
             await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
             await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
         }
+    }
+
+    /// <summary>
+    /// Relaunches the game against the fixture's existing app-data (the fixture
+    /// is NOT rebuilt, so the database exactly as the previous run left it is
+    /// what the new process loads) and drives it into manual gameplay with the
+    /// song clock running, ready for lane-hit input probes.
+    /// </summary>
+    private static async Task EnterManualGameplayAsync(
+        E2EClientBundle bundle,
+        E2EFixture fixture,
+        CancellationToken cancellationToken)
+    {
+        var process = bundle.Process;
+        var client = bundle.Client;
+        process.Start(E2EGameLaunch.CreateOptions(fixture));
+        await process.WaitForStartupAsync(
+            client.GetHealthAsync,
+            TimeSpan.FromSeconds(60),
+            TimeSpan.FromMilliseconds(500),
+            cancellationToken);
+
+        await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellationToken);
+        await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
+        await StartSongViaStatusPanelAsync(client, E2EFixtureBuilder.SongTitle, cancellationToken);
+
+        await Eventually.UntilAsync(
+            token => client.GetGameStateAsync(token),
+            state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+                && state.PerformanceReady,
+            TimeSpan.FromSeconds(60),
+            TimeSpan.FromMilliseconds(250),
+            "Performance ready with prepared audio",
+            cancellationToken);
+        await Eventually.UntilAsync(
+            token => client.GetGameStateAsync(token),
+            state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+                && state.CurrentSongTimeMs > 100,
+            TimeSpan.FromSeconds(15),
+            TimeSpan.FromMilliseconds(50),
+            "song clock running",
+            cancellationToken);
     }
 
     /// <summary>

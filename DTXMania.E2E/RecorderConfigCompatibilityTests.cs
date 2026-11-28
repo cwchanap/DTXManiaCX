@@ -49,7 +49,11 @@ public sealed class RecorderConfigCompatibilityTests
             sourceManager.FlushPendingSave();
             var expectedSongRoots = songRootsResult.CanonicalRoots.ToArray();
 
-            SqliteConnection.ClearAllPools();
+            // No pool clearing here or below: every read/write in this test
+            // flows through the pooling-free shared store, so handles must
+            // already be released by disposal. If pooling ever turns back on,
+            // the sandbox deletion below fails instead of being masked — the
+            // only ClearAllPools left is the safety net in teardown.
             var sourceDatabaseBefore = File.ReadAllBytes(sourceDatabasePath);
 
             // 2. Run the real RecordingSandbox.Create against the source root.
@@ -84,7 +88,6 @@ public sealed class RecorderConfigCompatibilityTests
             Assert.Equal(sandbox.ApiKey, sandboxManager.Config.GameApiKey);
 
             // 6. The source database remains unchanged (read-only recorder).
-            SqliteConnection.ClearAllPools();
             Assert.Equal(sourceDatabaseBefore, File.ReadAllBytes(sourceDatabasePath));
             var verifyManager = new ConfigManager(sourceDatabasePath);
             verifyManager.LoadConfig();
@@ -94,6 +97,10 @@ public sealed class RecorderConfigCompatibilityTests
             Assert.Equal(150, verifyManager.Config.ScrollSpeed);
 
             await sandbox.DeleteOnSuccessAsync();
+            // Explicit immediate-deletion proof after writing AND reading the
+            // same sandbox, before any pool clear: a pooled handle surviving
+            // disposal would lock the files and fail this assertion.
+            Assert.False(Directory.Exists(sandbox.RunRoot));
             sandbox = null;
         }
         finally

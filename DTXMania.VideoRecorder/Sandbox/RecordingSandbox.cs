@@ -191,13 +191,12 @@ internal sealed class RecordingSandbox
         // Recording runs automate every drum lane. The AutoPlay.{lane} keys are
         // generated from the lane index — no textual lane codes, no Game
         // project dependency — matching the game's sparse per-lane rows.
-        // Inherited bare AutoPlay / stale AutoPlay.* rows are stripped first so
-        // the sandbox database carries only canonical rows.
+        // Only the ten owned lanes 0..9 are overwritten; the bare legacy alias
+        // is removed explicitly because the game no longer recognizes it.
+        // Every OTHER AutoPlay.* row (AutoPlay.99, AutoPlay.foo, ...) is a key
+        // the game does not recognize either, and passes through verbatim as
+        // an opaque row like any other unknown setting.
         patched.Remove("AutoPlay");
-        foreach (var staleLaneKey in patched.Keys
-                     .Where(key => key.StartsWith("AutoPlay.", StringComparison.Ordinal))
-                     .ToArray())
-            patched.Remove(staleLaneKey);
         for (var lane = 0; lane < 10; lane++)
             patched[$"AutoPlay.{lane}"] = "True";
         patched["GameApiPort"] = apiPort.ToString(CultureInfo.InvariantCulture);

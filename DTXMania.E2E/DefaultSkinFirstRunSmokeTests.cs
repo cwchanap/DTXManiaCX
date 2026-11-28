@@ -49,6 +49,21 @@ public sealed class DefaultSkinFirstRunSmokeTests
         {
             ArtifactRoot = Path.Combine(fixture.ArtifactRoot, "default-skin")
         };
+        // Persistence-proof seed: replace the builder's SkinPath token row with
+        // the ABSOLUTE app-data default System root. On first load the game's
+        // normalization must rewrite that representation to the "Default"
+        // token and persist the correction immediately — so the post-run
+        // assertion below proves an actual load+save round-trip instead of
+        // merely echoing the fixture's seed (which would pass even if the
+        // game never wrote anything).
+        var seededAbsoluteSkinPath = Path.Combine(fixture.AppDataRoot, "System");
+        E2EConfigPersistence.SeedRows(fixture, new Dictionary<string, string>
+        {
+            ["SkinPath"] = seededAbsoluteSkinPath,
+        });
+        var seedRows = E2EConfigPersistence.LoadRows(fixture);
+        Assert.Equal(seededAbsoluteSkinPath, seedRows["SkinPath"]);
+
         // Only the required tour PNGs go to the shared sibling folder; logs,
         // fixture copies and failure screenshots stay in this test's root.
         var tourRoot = ResolveTourArtifactRoot(fixture);
@@ -158,10 +173,17 @@ public sealed class DefaultSkinFirstRunSmokeTests
             // migrate, so using it here could manufacture the very "Default" row this
             // assertion exists to prove. SqliteConfigStore.Load opens read-only.
             var storedEntries = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            // Genuine persistence proof: the seed written before launch was the
+            // ABSOLUTE app-data System path (asserted above), so finding the
+            // "Default" token here means the game loaded the seed, normalized it
+            // and saved the corrected snapshot — it cannot be seed echo.
             Assert.True(
                 storedEntries.ContainsKey("SkinPath"),
                 "The game did not persist a SkinPath row.");
             Assert.Equal(ConfigManager.DefaultSkinPathToken, storedEntries["SkinPath"]);
+            // SystemSkinRoot, by contrast, is seed RETENTION: the fixture seeded
+            // this exact value and nothing rewrites it. It only proves the row
+            // survived the game's snapshot writes intact.
             Assert.True(
                 storedEntries.ContainsKey("SystemSkinRoot"),
                 "The game did not persist a SystemSkinRoot row.");
