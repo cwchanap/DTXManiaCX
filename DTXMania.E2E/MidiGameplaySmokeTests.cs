@@ -25,8 +25,8 @@ public sealed class MidiGameplaySmokeTests
         var repoRoot = E2EGameLaunch.ResolveRepoRoot();
         var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-midi-" + Guid.NewGuid().ToString("N"));
         var apiPort = E2EGameLaunch.ResolveApiPort();
-        // Manual-play fixture: the bootstrap INI carries no AutoPlay.{lane}
-        // rows, so the game imports an empty automated-lane set.
+        // Manual-play fixture: the seeded config.db carries no AutoPlay.{lane}
+        // rows, so the game loads an empty automated-lane set.
         var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
         ConfigureMidiGameplayFixture(fixture);
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
@@ -104,24 +104,14 @@ public sealed class MidiGameplaySmokeTests
 
     private static void ConfigureMidiGameplayFixture(E2EFixture fixture)
     {
-        // Edits the bootstrap-input INI before launch; the game imports it once
-        // on first launch because the fixture app-data has no config.db yet.
-        // The fixture was built without AutoPlay.{lane} rows, so nothing needs
-        // to be disabled here — manual play comes from the absent rows.
-        var config = File.ReadAllText(fixture.LegacyConfigPath, Encoding.UTF8);
-
-        config += string.Join('\n', new[]
+        // Overlay the MIDI binding rows onto the preseeded config.db before
+        // launch. The fixture was built without AutoPlay.{lane} rows, so
+        // nothing needs to be disabled — manual play comes from absent rows.
+        E2EConfigPersistence.SeedRows(fixture, new Dictionary<string, string>
         {
-            string.Empty,
-            "[KeyBindings]",
-            $"MIDI.{MidiNote}={MidiLane}",
-            string.Empty,
-            "[MidiVelocityThresholds]",
-            $"MidiVelocity.{MidiNote}={MidiVelocityThreshold}",
-            string.Empty
+            [$"MIDI.{MidiNote}"] = MidiLane.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [$"MidiVelocity.{MidiNote}"] = MidiVelocityThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
-
-        File.WriteAllText(fixture.LegacyConfigPath, config, Encoding.UTF8);
         File.WriteAllText(fixture.ChartPath, BuildMidiChart(), Encoding.UTF8);
     }
 

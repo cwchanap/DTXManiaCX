@@ -24,9 +24,6 @@ public sealed class E2EFixtureBuilderTests
             Assert.Equal(Path.Combine(fixture.RunRoot, "DTXFiles"), fixture.DtxRoot);
             Assert.Equal(Path.Combine(fixture.DtxRoot, "AutoPlaySmoke"), fixture.SongDirectory);
             Assert.Equal(
-                Path.Combine(fixture.AppDataRoot, "Config.ini"),
-                fixture.LegacyConfigPath);
-            Assert.Equal(
                 Path.Combine(fixture.AppDataRoot, "config.db"),
                 fixture.ConfigDatabasePath);
             Assert.Equal(Path.Combine(fixture.SongDirectory, "autoplay-smoke.dtx"), fixture.ChartPath);
@@ -43,7 +40,8 @@ public sealed class E2EFixtureBuilderTests
             Assert.True(Directory.Exists(fixture.DtxRoot));
             Assert.True(Directory.Exists(fixture.SongDirectory));
             Assert.True(Directory.Exists(fixture.ArtifactRoot));
-            Assert.True(File.Exists(fixture.LegacyConfigPath));
+            Assert.True(File.Exists(fixture.ConfigDatabasePath));
+            Assert.False(File.Exists(Path.Combine(fixture.AppDataRoot, "Config.ini")));
             Assert.True(File.Exists(fixture.ChartPath));
             Assert.True(File.Exists(fixture.AudioPath));
 
@@ -56,26 +54,26 @@ public sealed class E2EFixtureBuilderTests
                 new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A },
                 hitEffectBytes.Take(8).ToArray());
 
-            var config = File.ReadAllText(fixture.LegacyConfigPath);
-            Assert.Contains("EnableGameApi=True", config);
-            Assert.Contains("GameApiKey=e2e-autoplay-smoke-key", config);
-            Assert.Contains("GameApiPort=18080", config);
+            var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal("True", seededRows["EnableGameApi"]);
+            Assert.Equal("e2e-autoplay-smoke-key", seededRows["GameApiKey"]);
+            Assert.Equal("18080", seededRows["GameApiPort"]);
             for (var lane = 0; lane < 10; lane++)
             {
-                Assert.Contains($"AutoPlay.{lane}=True", config);
+                Assert.Equal("true", seededRows[$"AutoPlay.{lane}"]);
             }
-            Assert.DoesNotContain("AutoPlay=", config);
-            Assert.Contains("NoFail=True", config);
-            Assert.Contains("PlaySpeedPercent=100", config);
-            Assert.Contains("PitchSemitones=0", config);
-            Assert.Contains("ScreenWidth=1280", config);
-            Assert.Contains("ScreenHeight=720", config);
-            Assert.Contains("FullScreen=False", config);
-            Assert.Contains("VSyncWait=False", config);
-            Assert.Contains("AudioLatencyOffsetMs=0", config);
-            Assert.Contains($"DTXPath={fixture.DtxRoot}", config);
-            Assert.Contains($"SkinPath={fixture.SkinRoot}", config);
-            Assert.Contains($"SystemSkinRoot={fixture.SkinRoot}", config);
+            Assert.False(seededRows.ContainsKey("AutoPlay"));
+            Assert.Equal("True", seededRows["NoFail"]);
+            Assert.Equal("100", seededRows["PlaySpeedPercent"]);
+            Assert.Equal("0", seededRows["PitchSemitones"]);
+            Assert.Equal("1280", seededRows["ScreenWidth"]);
+            Assert.Equal("720", seededRows["ScreenHeight"]);
+            Assert.Equal("False", seededRows["FullScreen"]);
+            Assert.Equal("False", seededRows["VSyncWait"]);
+            Assert.Equal("0", seededRows["AudioLatencyOffsetMs"]);
+            Assert.Equal(fixture.DtxRoot, seededRows["SongRoot.0"]);
+            Assert.Equal(fixture.SkinRoot, seededRows["SkinPath"]);
+            Assert.Equal(fixture.SkinRoot, seededRows["SystemSkinRoot"]);
 
             var chart = File.ReadAllText(fixture.ChartPath);
             Assert.Contains("#TITLE: E2E AutoPlay Smoke", chart);
@@ -90,15 +88,13 @@ public sealed class E2EFixtureBuilderTests
             Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(audioBytes, 0, 4));
             Assert.Equal("WAVE", System.Text.Encoding.ASCII.GetString(audioBytes, 8, 4));
 
-            // HPA-190: the fixture writes only the legacy bootstrap INI; the
-            // authoritative store is the SQLite config database the game (or
-            // here, the production ConfigManager through its explicit-path
-            // constructor) creates on first launch by importing that INI. No
-            // process-global DTXMANIA_APPDATA_ROOT mutation is involved.
-            Assert.False(File.Exists(fixture.ConfigDatabasePath));
+            // The fixture preseeds the authoritative config.db; loading it
+            // through the production ConfigManager (explicit-path constructor,
+            // no process-global DTXMANIA_APPDATA_ROOT mutation) round-trips
+            // every fixture value.
             var configManager = new ConfigManager(
                 fixture.ConfigDatabasePath,
-                fixture.LegacyConfigPath);
+                Path.Combine(fixture.AppDataRoot, "Config.ini"));
             configManager.LoadConfig();
             Assert.True(File.Exists(fixture.ConfigDatabasePath));
 
@@ -324,15 +320,15 @@ public sealed class E2EFixtureBuilderTests
 
             Assert.False(Directory.Exists(fixture.SkinRoot));
 
-            var config = File.ReadAllText(fixture.LegacyConfigPath);
-            Assert.Contains($"SkinPath={ConfigManager.DefaultSkinPathToken}", config);
-            Assert.Contains(
-                $"SystemSkinRoot={Path.Combine(fixture.AppDataRoot, "System")}",
-                config);
+            var bundledRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal(ConfigManager.DefaultSkinPathToken, bundledRows["SkinPath"]);
+            Assert.Equal(
+                Path.Combine(fixture.AppDataRoot, "System"),
+                bundledRows["SystemSkinRoot"]);
 
             var configManager = new ConfigManager(
                 fixture.ConfigDatabasePath,
-                fixture.LegacyConfigPath);
+                Path.Combine(fixture.AppDataRoot, "Config.ini"));
             configManager.LoadConfig();
 
             Assert.Equal(ConfigManager.DefaultSkinPathToken, configManager.Config.SkinPath);
@@ -349,13 +345,13 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
-    public void Build_WithoutAutoPlayLanes_ShouldImportEmptyLaneSetThroughConfigManager()
+    public void Build_WithoutAutoPlayLanes_ShouldLoadEmptyLaneSetThroughConfigManager()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
 
         try
         {
-            // The manual-play bootstrap used by the MIDI gameplay smoke: no
+            // The manual-play seed used by the MIDI gameplay smoke: no
             // AutoPlay.{lane} rows at all.
             var fixture = E2EFixtureBuilder.Build(
                 root,
@@ -363,13 +359,13 @@ public sealed class E2EFixtureBuilderTests
                 apiPort: 18080,
                 enableAutoPlayLanes: false);
 
-            var config = File.ReadAllText(fixture.LegacyConfigPath);
-            Assert.DoesNotContain("AutoPlay=", config);
-            Assert.DoesNotContain("AutoPlay.", config);
+            var manualRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.False(manualRows.ContainsKey("AutoPlay"));
+            Assert.DoesNotContain(manualRows.Keys, key => key.StartsWith("AutoPlay.", StringComparison.Ordinal));
 
             var configManager = new ConfigManager(
                 fixture.ConfigDatabasePath,
-                fixture.LegacyConfigPath);
+                Path.Combine(fixture.AppDataRoot, "Config.ini"));
             configManager.LoadConfig();
 
             Assert.Empty(configManager.Config.AutoPlayLanes);
@@ -383,26 +379,26 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
-    public void Build_WithTabNoteDisplayStyle_ShouldImportTabThroughConfigManager()
+    public void Build_WithTabNoteDisplayStyle_ShouldLoadTabThroughConfigManager()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
 
         try
         {
-            // HPA-411 Tab smoke bootstrap: the fresh INI carries the requested style;
-            // the game imports it into the authoritative config.db on first launch.
+            // HPA-411 Tab smoke seed: the preseeded config.db carries the
+            // requested style as a canonical row.
             var fixture = E2EFixtureBuilder.Build(
                 root,
                 Directory.GetCurrentDirectory(),
                 apiPort: 18080,
                 noteDisplayStyle: DrumsNoteDisplayStyle.Tab);
 
-            var config = File.ReadAllText(fixture.LegacyConfigPath);
-            Assert.Contains("NoteDisplayStyle=Tab", config);
+            var tabRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal("Tab", tabRows["NoteDisplayStyle"]);
 
             var configManager = new ConfigManager(
                 fixture.ConfigDatabasePath,
-                fixture.LegacyConfigPath);
+                Path.Combine(fixture.AppDataRoot, "Config.ini"));
             configManager.LoadConfig();
 
             Assert.Equal(DrumsNoteDisplayStyle.Tab, configManager.Config.NoteDisplayStyle);
@@ -436,9 +432,9 @@ public sealed class E2EFixtureBuilderTests
                 playSpeedPercent: 75,
                 pitchSemitones: 3);
 
-            var config = File.ReadAllText(first.LegacyConfigPath);
-            Assert.Contains("PlaySpeedPercent=75", config);
-            Assert.Contains("PitchSemitones=3", config);
+            var profileRows = new SqliteConfigStore(first.ConfigDatabasePath).Load();
+            Assert.Equal("75", profileRows["PlaySpeedPercent"]);
+            Assert.Equal("3", profileRows["PitchSemitones"]);
             Assert.Equal(
                 File.ReadAllBytes(first.AudioPath),
                 File.ReadAllBytes(second.AudioPath));

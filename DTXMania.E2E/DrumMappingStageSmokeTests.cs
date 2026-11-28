@@ -123,6 +123,20 @@ public sealed class DrumMappingStageSmokeTests
         var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-reset-" + Guid.NewGuid().ToString("N"));
         var apiPort = E2EGameLaunch.ResolveApiPort();
         var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort);
+
+        // Seed a custom binding row directly: the fixture's seeded config.db
+        // is authoritative from the first launch, so the reset must genuinely
+        // remove this row. Asserting the raw row exists pre-launch means the
+        // post-reset absence cannot pass vacuously — if reset/flush leaves
+        // the seeded row unchanged, this test fails.
+        E2EConfigPersistence.SeedRows(fixture, new Dictionary<string, string>
+        {
+            [ExpectedBindingId] = DefaultFocusedLane.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+        var seededRows = E2EConfigPersistence.LoadRows(fixture);
+        Assert.True(seededRows.TryGetValue(ExpectedBindingId, out var seededLane));
+        Assert.Equal(DefaultFocusedLane.ToString(System.Globalization.CultureInfo.InvariantCulture), seededLane);
+
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
@@ -145,16 +159,6 @@ public sealed class DrumMappingStageSmokeTests
             // Settle past the fade + OnActivate (focus init) before sending input.
             await Task.Delay(500, cancellation.Token);
 
-            // Focus starts on the first lane row (Left Cymbal, lane 0). Listen there and bind the
-            // non-default key.
-            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellation.Token);
-            await Task.Delay(700, cancellation.Token);
-            await client.SendKeyAsync(BindKey, TimeSpan.FromMilliseconds(50), cancellation.Token);
-            await Task.Delay(700, cancellation.Token);
-            // First Back stops listening; focus stays on lane 0.
-            await client.SendKeyAsync("Escape", TimeSpan.FromMilliseconds(50), cancellation.Token);
-            await Task.Delay(700, cancellation.Token);
-
             // Advance focus through all ten lane rows onto the Reset action (index 10).
             // Tab is read via ConsumePressedButtons, which records every injected press event
             // regardless of a same-frame release, and parses server-side via Enum.TryParse<Keys>.
@@ -172,16 +176,19 @@ public sealed class DrumMappingStageSmokeTests
             await client.SendKeyAsync("Escape", TimeSpan.FromMilliseconds(50), cancellation.Token);
             await WaitForStageAsync(client, "Config", TimeSpan.FromSeconds(45), cancellation.Token);
 
-            // Reset overwrote the custom binding in Config before the flush, so it must not be
-            // in the authoritative config database. The helper asserts the database exists
-            // before loading, so this cannot pass by falling back to the bootstrap INI (which
-            // also lacks the binding).
-            var persisted = E2EConfigPersistence.LoadPersistedConfig(fixture);
+            // Reset overwrote the custom binding in Config before the flush, so the raw
+            // row must be gone from the authoritative config database. Reading the rows
+            // directly proves an actual persisted row was removed, not merely that the
+            // parsed Config lacks the binding (the positive binding smoke covers capture).
+            var rowsAfterExit = E2EConfigPersistence.LoadRows(fixture);
             await E2EArtifactWriter.WriteTextAsync(
                 fixture,
                 "drum-reset-config-bindings.txt",
-                FormatKeyBindings(persisted));
-            Assert.False(persisted.Config.KeyBindings.TryGetValue(ExpectedBindingId, out _));
+                string.Join('\n', rowsAfterExit
+                    .Where(pair => pair.Key.StartsWith("Key.", StringComparison.Ordinal))
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => $"{pair.Key}={pair.Value}")));
+            Assert.False(rowsAfterExit.ContainsKey(ExpectedBindingId));
         }
         catch (Exception ex)
         {

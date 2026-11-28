@@ -6,7 +6,6 @@ public sealed record E2ERunPaths(
     string SkinRoot,
     string DtxRoot,
     string SongDirectory,
-    string LegacyConfigPath,
     string ConfigDatabasePath,
     string ChartPath,
     string ArtifactRoot);
