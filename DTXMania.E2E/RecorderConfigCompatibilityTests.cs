@@ -45,7 +45,7 @@ public sealed class RecorderConfigCompatibilityTests
             sourceManager.SetSkinPath(customSkinPath);
             var songRootsResult = sourceManager.SetSongRoots(new[] { songsRoot, moreSongsRoot });
             Assert.Equal(SongRootUpdateStatus.Updated, songRootsResult.Status);
-            sourceManager.SetScrollSpeed(150);
+            sourceManager.Set(ConfigSettings.ScrollSpeed, 150);
             sourceManager.FlushPendingSave();
             var expectedSongRoots = songRootsResult.CanonicalRoots.ToArray();
 

@@ -57,7 +57,7 @@ namespace DTXMania.Test.Config
         public void SetScrollSpeed_SnapsToNearestStep(int input, int expected)
         {
             var cm = CreateManager();
-            cm.SetScrollSpeed(input);
+            cm.Set(ConfigSettings.ScrollSpeed, input);
             Assert.Equal(expected, cm.Config.ScrollSpeed);
         }
 
@@ -69,7 +69,7 @@ namespace DTXMania.Test.Config
         public void SetScrollSpeed_ClampsToRange(int input, int expected)
         {
             var cm = CreateManager();
-            cm.SetScrollSpeed(input);
+            cm.Set(ConfigSettings.ScrollSpeed, input);
             Assert.Equal(expected, cm.Config.ScrollSpeed);
         }
 
@@ -83,7 +83,7 @@ namespace DTXMania.Test.Config
             ScrollSpeedChangedEventArgs? captured = null;
             cm.ScrollSpeedChanged += (_, e) => captured = e;
 
-            cm.SetScrollSpeed(200);
+            cm.Set(ConfigSettings.ScrollSpeed, 200);
 
             Assert.NotNull(captured);
             Assert.Equal(100, captured!.OldPercent);
@@ -100,7 +100,7 @@ namespace DTXMania.Test.Config
             var raised = false;
             cm.ScrollSpeedChanged += (_, _) => raised = true;
 
-            cm.SetScrollSpeed(150);
+            cm.Set(ConfigSettings.ScrollSpeed, 150);
 
             Assert.False(raised);
         }
@@ -111,7 +111,7 @@ namespace DTXMania.Test.Config
         {
             var cm = CreateManager();
             cm.LoadConfig();
-            cm.SetScrollSpeed(250);
+            cm.Set(ConfigSettings.ScrollSpeed, 250);
             cm.FlushPendingSave();
 
             var roundTrip = CreateManager();
@@ -202,7 +202,7 @@ namespace DTXMania.Test.Config
             cm.ScrollSpeedChanged += (_, e) => captured = e;
 
             // SetScrollSpeed defers the write; event fires immediately
-            cm.SetScrollSpeed(200);
+            cm.Set(ConfigSettings.ScrollSpeed, 200);
 
             // In-memory value should be updated
             Assert.Equal(200, cm.Config.ScrollSpeed);
@@ -232,7 +232,7 @@ namespace DTXMania.Test.Config
             var cm = CreateManager();
             cm.LoadConfig();
             cm.Config.ScrollSpeed = 100;
-            cm.SetScrollSpeed(200);
+            cm.Set(ConfigSettings.ScrollSpeed, 200);
 
             // Break the store's directory: the save's directory creation throws.
             using (var blocker = new ConfigStoreFailureScope(_root))
@@ -254,21 +254,6 @@ namespace DTXMania.Test.Config
             var roundTrip = CreateManager();
             roundTrip.LoadConfig();
             Assert.Equal(200, roundTrip.Config.ScrollSpeed);
-        }
-
-        [Fact]
-        [Trait("Category", "ConfigManager")]
-        public void LoadConfigAndResetToDefaults_WhenScrollSpeedChanges_ShouldRaiseChangedEvent()
-        {
-            File.WriteAllText(IniPath, "ScrollSpeed=250\n");
-            var cm = CreateManager();
-            var events = new List<(int Old, int New)>();
-            cm.ScrollSpeedChanged += (_, e) => events.Add((e.OldPercent, e.NewPercent));
-
-            cm.LoadConfig();
-            cm.ResetToDefaults();
-
-            Assert.Equal(new[] { (100, 250), (250, 100) }, events);
         }
     }
 }

@@ -325,8 +325,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (note == null || string.IsNullOrEmpty(note.Value))
                 return;
 
-            // NOTE: ConfigData.MasterVolume is not yet combined here — this is the
-            // integration point once master-volume routing is wired into Lib/.
             float volume = _chart?.GetVolume(note.Value) ?? 1.0f;
             float pan = _chart?.GetPan(note.Value) ?? 0.0f;
             _chipSoundCache?.Play(
@@ -517,8 +515,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     // Honor the chart's per-WAV #VOLUME/#PAN for backing-track audio;
                     // defaults to full volume, centered when undefined.
-                    // NOTE: ConfigData.MasterVolume is not yet combined here — this is
-                    // the integration point once master-volume routing is wired into Lib/.
                     float volume = _chart?.GetVolume(bgmEvent.WavId) ?? 1.0f;
                     float pan = _chart?.GetPan(bgmEvent.WavId) ?? 0.0f;
                     var instance = sound.Play(

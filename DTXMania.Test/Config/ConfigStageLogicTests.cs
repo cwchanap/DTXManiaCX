@@ -108,8 +108,8 @@ public class ConfigStageLogicTests
         config.FullScreen = false;
         config.Metronome = false;
         mockConfig
-            .Setup(manager => manager.SetRandomSelectFromSubBox(It.IsAny<bool>()))
-            .Callback<bool>(value => config.RandomSelectFromSubBox = value);
+            .Setup(manager => manager.Set(ConfigSettings.RandomSelectFromSubBox, It.IsAny<bool>()))
+            .Callback<ConfigSetting<bool>, bool>((_, value) => config.RandomSelectFromSubBox = value);
 
         InitializeStageMenu(stage, includePanels: false);
         SelectItemForEditing(stage, "Random Select Sub-BOXes");
@@ -121,7 +121,7 @@ public class ConfigStageLogicTests
         Assert.False(config.FullScreen);
         Assert.False(config.Metronome);
         mockConfig.Verify(
-            manager => manager.SetRandomSelectFromSubBox(true),
+            manager => manager.Set(ConfigSettings.RandomSelectFromSubBox, true),
             Moq.Times.Once);
     }
 
@@ -1295,7 +1295,7 @@ public class ConfigStageLogicTests
                 ReflectionHelpers.InvokePrivateMethod(stage, "OnActivate");
 
                 // Dirty edit: live-applied to Config, deferred store write (still false).
-                configManager.SetMetronome(true);
+                configManager.Set(ConfigSettings.Metronome, true);
                 Assert.False(ReadMetronomeFromStore(configDbPath, legacyIniPath));
 
                 // Graphics fields are uninitialized stand-ins (no real GraphicsDevice in headless
@@ -1464,7 +1464,7 @@ public class ConfigStageLogicTests
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
         mockConfig.Verify(
-            manager => manager.SetLaneDisplayMode(expectedMode),
+            manager => manager.Set(ConfigSettings.LaneDisplayMode, expectedMode),
             Times.Once);
     }
 
@@ -1510,7 +1510,7 @@ public class ConfigStageLogicTests
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
         mockConfig.Verify(
-            manager => manager.SetNoteDisplayStyle(expectedStyle),
+            manager => manager.Set(ConfigSettings.NoteDisplayStyle, expectedStyle),
             Times.Once);
     }
 
@@ -1525,7 +1525,7 @@ public class ConfigStageLogicTests
 
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-        mockConfig.Verify(manager => manager.SetShowJudgementLine(false), Times.Once);
+        mockConfig.Verify(manager => manager.Set(ConfigSettings.ShowJudgementLine, false), Times.Once);
     }
 
     [Fact]
@@ -1539,7 +1539,7 @@ public class ConfigStageLogicTests
 
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-        mockConfig.Verify(manager => manager.SetEnableLaneFlush(true), Times.Once);
+        mockConfig.Verify(manager => manager.Set(ConfigSettings.EnableLaneFlush, true), Times.Once);
     }
 
     [Fact]
@@ -1553,7 +1553,7 @@ public class ConfigStageLogicTests
 
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-        mockConfig.Verify(manager => manager.SetShowCombo(false), Times.Once);
+        mockConfig.Verify(manager => manager.Set(ConfigSettings.ShowCombo, false), Times.Once);
     }
 
     [Fact]
@@ -1567,7 +1567,7 @@ public class ConfigStageLogicTests
 
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-        mockConfig.Verify(manager => manager.SetShowHitTimingFeedback(true), Times.Once);
+        mockConfig.Verify(manager => manager.Set(ConfigSettings.ShowHitTimingFeedback, true), Times.Once);
     }
 
     [Fact]
@@ -1585,7 +1585,7 @@ public class ConfigStageLogicTests
         Assert.Equal("Cymbal Group: Separate", item.GetDisplayText());
         ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-        mockConfig.Verify(manager => manager.SetShareCymbalLanes(true), Times.Once);
+        mockConfig.Verify(manager => manager.Set(ConfigSettings.ShareCymbalLanes, true), Times.Once);
     }
 
     [Fact]

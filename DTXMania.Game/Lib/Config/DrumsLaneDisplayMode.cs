@@ -12,7 +12,7 @@ namespace DTXMania.Game.Lib.Config
 
     public static class DrumsLaneDisplayModeExtensions
     {
-        private static readonly EnumOptionTable<DrumsLaneDisplayMode> OptionTable = new(
+        internal static readonly EnumOptionTable<DrumsLaneDisplayMode> OptionTable = new(
             (DrumsLaneDisplayMode.AllOn, "ALL ON"),
             (DrumsLaneDisplayMode.LaneOff, "LANE OFF"),
             (DrumsLaneDisplayMode.LineOff, "LINE OFF"),

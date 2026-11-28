@@ -13,16 +13,12 @@ public class ConfigDataTests
         var config = new ConfigData();
 
         // Assert
-        Assert.Equal("NX1.5.0-MG", config.DTXManiaVersion);
         Assert.Equal("System", GetLastPathSegment(config.SkinPath));
         Assert.Equal("DTXFiles", GetLastPathSegment(config.SongRoots[0]));
         Assert.Equal(1280, config.ScreenWidth);
         Assert.Equal(720, config.ScreenHeight);
         Assert.False(config.FullScreen);
         Assert.True(config.VSyncWait);
-        Assert.Equal(100, config.MasterVolume);
-        Assert.Equal(100, config.BGMVolume);
-        Assert.Equal(100, config.SEVolume);
         Assert.NotNull(config.KeyBindings);
         Assert.NotNull(config.UnboundDrumButtons);
         Assert.Equal(100, config.ScrollSpeed);
@@ -133,25 +129,6 @@ public class ConfigDataTests
         Assert.Equal(vsyncWait, config.VSyncWait);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(50)]
-    [InlineData(100)]
-    public void ConfigData_SetVolumeSettings_ShouldUpdateCorrectly(int volume)
-    {
-        // Arrange
-        var config = new ConfigData();
-
-        // Act
-        config.MasterVolume = volume;
-        config.BGMVolume = volume;
-        config.SEVolume = volume;
-
-        // Assert
-        Assert.Equal(volume, config.MasterVolume);
-        Assert.Equal(volume, config.BGMVolume);
-        Assert.Equal(volume, config.SEVolume);
-    }
 
     [Fact]
     public void ConfigData_KeyBindings_ShouldBeInitialized()
@@ -207,12 +184,10 @@ public class ConfigDataTests
         // Act
         config.UseBoxDefSkin = useBoxDefSkin;
         config.SystemSkinRoot = systemSkinRoot;
-        config.LastUsedSkin = lastUsedSkin;
 
         // Assert
         Assert.Equal(useBoxDefSkin, config.UseBoxDefSkin);
         Assert.Equal(systemSkinRoot, config.SystemSkinRoot);
-        Assert.Equal(lastUsedSkin, config.LastUsedSkin);
     }
 
     [Fact]
@@ -224,7 +199,6 @@ public class ConfigDataTests
         // Assert
         Assert.True(config.UseBoxDefSkin);
         Assert.Equal("System", GetLastPathSegment(config.SystemSkinRoot));
-        Assert.Equal("Default", config.LastUsedSkin);
     }
 
     private static string GetLastPathSegment(string path)

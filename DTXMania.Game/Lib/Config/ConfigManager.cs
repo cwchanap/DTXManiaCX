@@ -436,125 +436,17 @@ namespace DTXMania.Game.Lib.Config
             if (TryCaptureIndexedSongRoot(key, value, indexedSongRoots))
                 return;
 
+            if (ConfigSettings.TryGetByKey(key, out var scalarSetting))
+            {
+                // Declarative scalar path: parse, normalize, assign. Unparseable
+                // input leaves the initialized value unchanged; no edit events
+                // are published during load.
+                scalarSetting!.LoadInto(Config, value);
+                return;
+            }
+
             switch (key)
             {
-                case "DTXManiaVersion":
-                    Config.DTXManiaVersion = value;
-                    break;
-                case "SkinPath":
-                    Config.SkinPath = value;
-                    break;
-                case "UseBoxDefSkin":
-                    if (TryParseBool(value, out var useBoxDefSkin))
-                        Config.UseBoxDefSkin = useBoxDefSkin;
-                    break;
-                case "SystemSkinRoot":
-                    Config.SystemSkinRoot = value;
-                    break;
-                case "LastUsedSkin":
-                    Config.LastUsedSkin = value;
-                    break;
-                case "ScreenWidth":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var width))
-                        Config.ScreenWidth = width;
-                    break;
-                case "ScreenHeight":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var height))
-                        Config.ScreenHeight = height;
-                    break;
-                case "FullScreen":
-                    if (TryParseBool(value, out var fullScreen))
-                        Config.FullScreen = fullScreen;
-                    break;
-                case "VSyncWait":
-                    if (TryParseBool(value, out var vSyncWait))
-                        Config.VSyncWait = vSyncWait;
-                    break;
-                case "ScrollSpeed":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var scrollSpeed))
-                    {
-                        var snapped = ScrollSpeedRange.SnapAndClamp(scrollSpeed);
-                        var old = Config.ScrollSpeed;
-                        Config.ScrollSpeed = snapped;
-                        if (snapped != old)
-                            RaiseEvent(ScrollSpeedChanged, new ScrollSpeedChangedEventArgs(old, snapped));
-                    }
-                    break;
-                case "PlaySpeedPercent":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var playSpeedPercent))
-                        Config.PlaySpeedPercent = PlaySpeedRange.SnapAndClamp(playSpeedPercent);
-                    break;
-                case "PitchSemitones":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pitchSemitones))
-                        Config.PitchSemitones = PitchRange.SnapAndClamp(pitchSemitones);
-                    break;
-                case "Metronome":
-                    if (TryParseBool(value, out var metronome))
-                        Config.Metronome = metronome;
-                    break;
-                case "RandomSelectFromSubBox":
-                    if (TryParseBool(value, out var randomSelectFromSubBox))
-                        Config.RandomSelectFromSubBox = randomSelectFromSubBox;
-                    break;
-                case "NoFail":
-                    if (TryParseBool(value, out var noFail))
-                        Config.NoFail = noFail;
-                    break;
-                case "Risky":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var risky))
-                        Config.Risky = RiskyRange.Clamp(risky);
-                    break;
-                case "DamageLevel":
-                    if (TryParseEnumName(value, out GaugeDamageLevel damageLevel))
-                        Config.DamageLevel = damageLevel;
-                    break;
-                case "LaneDisplayMode":
-                    if (TryParseEnumName(value, out DrumsLaneDisplayMode laneDisplayMode))
-                        Config.LaneDisplayMode = laneDisplayMode;
-                    break;
-                case "NoteDisplayStyle":
-                    if (TryParseEnumName(value, out DrumsNoteDisplayStyle noteDisplayStyle))
-                        Config.NoteDisplayStyle = noteDisplayStyle;
-                    break;
-                case "ShowJudgementLine":
-                    if (TryParseBool(value, out var showJudgementLine))
-                        Config.ShowJudgementLine = showJudgementLine;
-                    break;
-                case "EnableLaneFlush":
-                    if (TryParseBool(value, out var enableLaneFlush))
-                        Config.EnableLaneFlush = enableLaneFlush;
-                    break;
-                case "ShowCombo":
-                    if (TryParseBool(value, out var showCombo))
-                        Config.ShowCombo = showCombo;
-                    break;
-                case "ShowHitTimingFeedback":
-                    if (TryParseBool(value, out var showHitTimingFeedback))
-                        Config.ShowHitTimingFeedback = showHitTimingFeedback;
-                    break;
-                case "ShareCymbalLanes":
-                    if (TryParseBool(value, out var shareCymbalLanes))
-                        Config.ShareCymbalLanes = shareCymbalLanes;
-                    break;
-                case "AutoAddGauge":
-                    if (TryParseBool(value, out var autoAddGauge))
-                        Config.AutoAddGauge = autoAddGauge;
-                    break;
-                case "AudioLatencyOffsetMs":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var audioLatencyOffsetMs))
-                        Config.AudioLatencyOffsetMs = Math.Max(0, audioLatencyOffsetMs);
-                    break;
-                case "EnableGameApi":
-                    if (TryParseBool(value, out var enableGameApi))
-                        Config.EnableGameApi = enableGameApi;
-                    break;
-                case "GameApiPort":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var apiPort))
-                        Config.GameApiPort = apiPort;
-                    break;
-                case "GameApiKey":
-                    Config.GameApiKey = value;
-                    break;
                 // Handle key bindings from config file
                 default:
                     if (TryParseMidiVelocityThresholdKey(key, out var midiNoteNumber))
@@ -688,57 +580,26 @@ namespace DTXMania.Game.Lib.Config
 
             var entries = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            // Defensive coalescing: these five string properties can hold null
-            // at runtime despite their non-nullable annotations (e.g. via
-            // deserialization); null must never reach SqliteConfigStore.Save
-            // (NOT NULL schema).
-            entries["DTXManiaVersion"] = Config.DTXManiaVersion ?? string.Empty;
-            entries["SkinPath"] = Config.SkinPath ?? string.Empty;
+            // Declarative scalar snapshot: every descriptor emits
+            // Format(Normalize(Get(config))) — normalization covers direct
+            // property writes without mutating live values or publishing
+            // events. String codecs coalesce null for the NOT NULL column.
+            foreach (var scalar in ConfigSettings.All)
+            {
+                entries[scalar.Key] = scalar.FormatForSave(Config);
+            }
+
             for (var index = 0; index < songRoots.Length; index++)
             {
                 entries[$"{SongRootPrefix}{index}"] = songRoots[index];
             }
 
-            entries["UseBoxDefSkin"] = Config.UseBoxDefSkin.ToString();
-            entries["SystemSkinRoot"] = Config.SystemSkinRoot ?? string.Empty;
-            entries["LastUsedSkin"] = Config.LastUsedSkin ?? string.Empty;
-
-            entries["ScreenWidth"] = Config.ScreenWidth.ToString(CultureInfo.InvariantCulture);
-            entries["ScreenHeight"] = Config.ScreenHeight.ToString(CultureInfo.InvariantCulture);
-            entries["FullScreen"] = Config.FullScreen.ToString();
-            entries["VSyncWait"] = Config.VSyncWait.ToString();
-
-            entries["ScrollSpeed"] = Config.ScrollSpeed.ToString(CultureInfo.InvariantCulture);
-            entries["PlaySpeedPercent"] = PlaySpeedRange.SnapAndClamp(Config.PlaySpeedPercent)
-                .ToString(CultureInfo.InvariantCulture);
-            entries["PitchSemitones"] = PitchRange.SnapAndClamp(Config.PitchSemitones)
-                .ToString(CultureInfo.InvariantCulture);
-            entries["Metronome"] = Config.Metronome.ToString();
-            entries["RandomSelectFromSubBox"] = Config.RandomSelectFromSubBox.ToString();
             foreach (var lane in Config.AutoPlayLanes
                 .Where(lane => lane >= 0 && lane <= 9)
                 .OrderBy(lane => lane))
             {
                 entries[$"{AutoPlayLanePrefix}{lane}"] = bool.TrueString.ToLowerInvariant();
             }
-            entries["NoFail"] = Config.NoFail.ToString();
-            entries["Risky"] = RiskyRange.Clamp(Config.Risky)
-                .ToString(CultureInfo.InvariantCulture);
-            entries["DamageLevel"] = Config.DamageLevel.ToString();
-            entries["AutoAddGauge"] = Config.AutoAddGauge.ToString();
-            entries["LaneDisplayMode"] = Config.LaneDisplayMode.ToString();
-            entries["NoteDisplayStyle"] = Config.NoteDisplayStyle.ToString();
-            entries["ShowJudgementLine"] = Config.ShowJudgementLine.ToString();
-            entries["EnableLaneFlush"] = Config.EnableLaneFlush.ToString();
-            entries["ShowCombo"] = Config.ShowCombo.ToString();
-            entries["ShowHitTimingFeedback"] = Config.ShowHitTimingFeedback.ToString();
-            entries["ShareCymbalLanes"] = Config.ShareCymbalLanes.ToString();
-            entries["AudioLatencyOffsetMs"] = Config.AudioLatencyOffsetMs.ToString(CultureInfo.InvariantCulture);
-
-            entries["EnableGameApi"] = Config.EnableGameApi.ToString();
-            entries["GameApiPort"] = Config.GameApiPort.ToString(CultureInfo.InvariantCulture);
-            entries["GameApiKey"] = Config.GameApiKey ?? string.Empty;
-
             foreach (var kvp in Config.KeyBindings)
             {
                 entries[kvp.Key] = kvp.Value.ToString(CultureInfo.InvariantCulture);
@@ -797,14 +658,6 @@ namespace DTXMania.Game.Lib.Config
             _store.Save(BuildPersistedEntries());
             _storeLoaded = true;
             _hasPendingSave = false;
-        }
-
-        public void ResetToDefaults()
-        {
-            var oldScrollSpeed = Config.ScrollSpeed;
-            Config = new ConfigData();
-            if (Config.ScrollSpeed != oldScrollSpeed)
-                RaiseEvent(ScrollSpeedChanged, new ScrollSpeedChangedEventArgs(oldScrollSpeed, Config.ScrollSpeed));
         }
 
         public event EventHandler<ScrollSpeedChangedEventArgs>? ScrollSpeedChanged;
@@ -887,174 +740,37 @@ namespace DTXMania.Game.Lib.Config
                 validation.Diagnostics);
         }
 
-        public void SetScrollSpeed(int percent)
+        /// <summary>
+        /// The single typed mutation path for ordinary scalar settings
+        /// (HPA-803): normalizes, compares, assigns only a changed value and
+        /// marks a deferred save dirty. The one explicit scroll-speed case
+        /// dispatches the isolated ScrollSpeedChanged notification with
+        /// old/new values; every other scalar edit is eventless. The eight
+        /// persistence-only descriptors cannot be supplied here because they
+        /// are not <see cref="ConfigSetting{T}"/> instances.
+        /// </summary>
+        public void Set<T>(ConfigSetting<T> setting, T value)
         {
-            var snapped = ScrollSpeedRange.SnapAndClamp(percent);
-            var old = Config.ScrollSpeed;
-            if (snapped == old)
+            ArgumentNullException.ThrowIfNull(setting);
+
+            var normalized = setting.NormalizeValue(value);
+            var oldValue = setting.GetValue(Config);
+            if (EqualityComparer<T>.Default.Equals(normalized, oldValue))
                 return;
 
-            Config.ScrollSpeed = snapped;
-
-            // Defer disk write — mark dirty and flush later via FlushPendingSave.
+            setting.SetValue(Config, normalized);
             MarkDirty();
 
-            RaiseEvent(ScrollSpeedChanged, new ScrollSpeedChangedEventArgs(old, snapped));
+            if (ReferenceEquals(setting, ConfigSettings.ScrollSpeed) &&
+                oldValue is int oldPercent && normalized is int newPercent)
+            {
+                RaiseEvent(ScrollSpeedChanged, new ScrollSpeedChangedEventArgs(oldPercent, newPercent));
+            }
         }
 
         public void AdjustScrollSpeed(int stepDelta)
         {
-            SetScrollSpeed(Config.ScrollSpeed + stepDelta * ScrollSpeedRange.Step);
-        }
-
-        public void SetPlaySpeedPercent(int percent)
-        {
-            var snapped = PlaySpeedRange.SnapAndClamp(percent);
-            if (snapped == Config.PlaySpeedPercent)
-                return;
-
-            Config.PlaySpeedPercent = snapped;
-            MarkDirty();
-        }
-
-        public void SetPitchSemitones(int semitones)
-        {
-            var snapped = PitchRange.SnapAndClamp(semitones);
-            if (snapped == Config.PitchSemitones)
-                return;
-
-            Config.PitchSemitones = snapped;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Metronome and marks a deferred save pending only when the value changes. No event raised.</summary>
-        public void SetMetronome(bool value)
-        {
-            if (value == Config.Metronome)
-                return;
-
-            Config.Metronome = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Random Select descendant-BOX inclusion and marks a deferred save when changed.</summary>
-        public void SetRandomSelectFromSubBox(bool value)
-        {
-            if (value == Config.RandomSelectFromSubBox)
-                return;
-
-            Config.RandomSelectFromSubBox = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Risky, clamped to the supported range, and marks a deferred save when changed.</summary>
-        public void SetRisky(int value)
-        {
-            var clamped = RiskyRange.Clamp(value);
-            if (clamped == Config.Risky)
-                return;
-
-            Config.Risky = clamped;
-            MarkDirty();
-        }
-
-        /// <summary>Sets gauge damage level, normalizing undefined values to Normal, and marks a deferred save when changed.</summary>
-        public void SetDamageLevel(GaugeDamageLevel value)
-        {
-            if (!Enum.IsDefined(value))
-                value = GaugeDamageLevel.Normal;
-
-            if (value == Config.DamageLevel)
-                return;
-
-            Config.DamageLevel = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Auto Add Gauge and marks a deferred save when changed.</summary>
-        public void SetAutoAddGauge(bool value)
-        {
-            if (value == Config.AutoAddGauge)
-                return;
-
-            Config.AutoAddGauge = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets drum lane display mode, normalizing undefined values to AllOn, and marks a deferred save when changed.</summary>
-        public void SetLaneDisplayMode(DrumsLaneDisplayMode value)
-        {
-            if (!Enum.IsDefined(value))
-                value = DrumsLaneDisplayMode.AllOn;
-
-            if (value == Config.LaneDisplayMode)
-                return;
-
-            Config.LaneDisplayMode = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets drum note display style, normalizing undefined values to Lanes, and marks a deferred save when changed.</summary>
-        public void SetNoteDisplayStyle(DrumsNoteDisplayStyle value)
-        {
-            if (!Enum.IsDefined(value))
-                value = DrumsNoteDisplayStyle.Lanes;
-
-            if (value == Config.NoteDisplayStyle)
-                return;
-
-            Config.NoteDisplayStyle = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Judge Line visibility and marks a deferred save when changed.</summary>
-        public void SetShowJudgementLine(bool value)
-        {
-            if (value == Config.ShowJudgementLine)
-                return;
-
-            Config.ShowJudgementLine = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Lane Flush and marks a deferred save when changed.</summary>
-        public void SetEnableLaneFlush(bool value)
-        {
-            if (value == Config.EnableLaneFlush)
-                return;
-
-            Config.EnableLaneFlush = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets Combo visibility and marks a deferred save when changed.</summary>
-        public void SetShowCombo(bool value)
-        {
-            if (value == Config.ShowCombo)
-                return;
-
-            Config.ShowCombo = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets hit timing feedback visibility and marks a deferred save when changed.</summary>
-        public void SetShowHitTimingFeedback(bool value)
-        {
-            if (value == Config.ShowHitTimingFeedback)
-                return;
-
-            Config.ShowHitTimingFeedback = value;
-            MarkDirty();
-        }
-
-        /// <summary>Sets CY/RD lane sharing and marks a deferred save when changed.</summary>
-        public void SetShareCymbalLanes(bool value)
-        {
-            if (value == Config.ShareCymbalLanes)
-                return;
-
-            Config.ShareCymbalLanes = value;
-            MarkDirty();
+            Set(ConfigSettings.ScrollSpeed, Config.ScrollSpeed + stepDelta * ScrollSpeedRange.Step);
         }
 
         /// <summary>
@@ -1187,20 +903,8 @@ namespace DTXMania.Game.Lib.Config
             MarkDirty();
         }
 
-        /// <summary>Sets NoFail and marks a deferred save pending. No event raised.</summary>
-        public void SetNoFail(bool value) { Config.NoFail = value; MarkDirty(); }
-
-        /// <summary>Sets audio latency (<see cref="ConfigData.AudioLatencyOffsetMs"/>, in ms, clamped to &gt;= 0) and marks a deferred save pending. No event raised.</summary>
-        public void SetAudioLatency(int value) { Config.AudioLatencyOffsetMs = Math.Max(0, value); MarkDirty(); }
-
         /// <summary>Sets resolution (width x height) and marks a deferred save pending. No event raised.</summary>
         public void SetResolution(int width, int height) { Config.ScreenWidth = width; Config.ScreenHeight = height; MarkDirty(); }
-
-        /// <summary>Sets fullscreen (<see cref="ConfigData.FullScreen"/>) and marks a deferred save pending. No event raised.</summary>
-        public void SetFullscreen(bool value) { Config.FullScreen = value; MarkDirty(); }
-
-        /// <summary>Sets VSync (<see cref="ConfigData.VSyncWait"/>) and marks a deferred save pending. No event raised.</summary>
-        public void SetVSync(bool value) { Config.VSyncWait = value; MarkDirty(); }
 
         /// <summary>Sets the skin path (<see cref="ConfigData.SkinPath"/>) and marks a deferred save pending. No event raised. No-op when null/whitespace or unchanged.</summary>
         public void SetSkinPath(string skinPath)
@@ -1329,28 +1033,6 @@ namespace DTXMania.Game.Lib.Config
                 return true;
             }
             return false;
-        }
-
-        /// <summary>
-        /// Case-insensitive enum-name parse for config values. Matches declared names
-        /// only — numeric strings never produce a value, so a hand-edited config key
-        /// can only select a member that actually exists.
-        /// </summary>
-        private static bool TryParseEnumName<TEnum>(string value, out TEnum result)
-            where TEnum : struct, Enum
-        {
-            var matchedName = Enum.GetNames<TEnum>()
-                .FirstOrDefault(name =>
-                    string.Equals(name, value, StringComparison.OrdinalIgnoreCase));
-
-            if (matchedName == null)
-            {
-                result = default;
-                return false;
-            }
-
-            result = Enum.Parse<TEnum>(matchedName);
-            return true;
         }
 
         private static void RemoveSystemKeyBinding(InputManager inputManager, InputCommandType command)

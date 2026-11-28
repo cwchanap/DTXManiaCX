@@ -92,12 +92,12 @@ public class ConfigManagerTests : IDisposable
     {
         Assert.NotNull(typeof(IConfigManager).GetMethod("SetAutoPlayLane"));
         Assert.NotNull(typeof(IConfigManager).GetMethod("SetAllAutoPlayLanes"));
-        Assert.NotNull(typeof(IConfigManager).GetMethod("SetLaneDisplayMode"));
-        Assert.NotNull(typeof(IConfigManager).GetMethod("SetNoteDisplayStyle"));
-        Assert.NotNull(typeof(IConfigManager).GetMethod("SetShowJudgementLine"));
-        Assert.NotNull(typeof(IConfigManager).GetMethod("SetEnableLaneFlush"));
-        Assert.NotNull(typeof(IConfigManager).GetMethod("SetShowCombo"));
-        Assert.NotNull(typeof(IConfigManager).GetMethod("SetShowHitTimingFeedback"));
+        // Visual/drum scalars moved to the single typed mutation path (HPA-803):
+        // one generic Set<T>(ConfigSetting<T>, T) covers all of them.
+        var genericSet = typeof(IConfigManager).GetMethods()
+            .SingleOrDefault(m => m.Name == "Set" && m.IsGenericMethodDefinition);
+        Assert.NotNull(genericSet);
+
     }
 
     [Fact]
@@ -170,23 +170,6 @@ public class ConfigManagerTests : IDisposable
 
         // Assert
         Assert.NotNull(manager.Config);
-        Assert.Equal("NX1.5.0-MG", manager.Config.DTXManiaVersion);
-        Assert.Equal(1280, manager.Config.ScreenWidth);
-        Assert.Equal(720, manager.Config.ScreenHeight);
-    }
-
-    [Fact]
-    public void ConfigManager_ResetToDefaults_ShouldCreateNewDefaultConfig()
-    {
-        // Arrange
-        var manager = new ConfigManager();
-        manager.Config.ScreenWidth = 1920;
-        manager.Config.ScreenHeight = 1080;
-
-        // Act
-        manager.ResetToDefaults();
-
-        // Assert
         Assert.Equal(1280, manager.Config.ScreenWidth);
         Assert.Equal(720, manager.Config.ScreenHeight);
     }
@@ -217,8 +200,8 @@ public class ConfigManagerTests : IDisposable
 
         // Act — scalar setters mark the deferred save; flush persists them.
         manager.SetResolution(1920, 1080);
-        manager.SetFullscreen(true);
-        manager.SetVSync(false);
+        manager.Set(ConfigSettings.FullScreen, true);
+        manager.Set(ConfigSettings.VSyncWait, false);
         manager.FlushPendingSave();
 
         // Assert
@@ -343,7 +326,6 @@ AudioLatencyOffsetMs=350
         manager.LoadConfig();
 
         // Assert
-        Assert.Equal("TestVersion", manager.Config.DTXManiaVersion);
         Assert.Equal("TestSkin", GetLastPathSegment(manager.Config.SkinPath));
         Assert.Equal("TestDTX", GetLastPathSegment(manager.Config.SongRoots[0]));
         Assert.Equal(1920, manager.Config.ScreenWidth);
@@ -448,7 +430,7 @@ ScreenHeight=720
         var dir = NewTestDir();
         var manager = CreateManager(dir);
         manager.LoadConfig();
-        manager.SetNoFail(true);
+        manager.Set(ConfigSettings.NoFail, true);
 
         manager.FlushPendingSave();
 
@@ -524,7 +506,7 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetLaneDisplayMode(mode);
+        manager.Set(ConfigSettings.LaneDisplayMode, mode);
         manager.FlushPendingSave();
 
         Assert.Equal(mode, manager.Config.LaneDisplayMode);
@@ -538,19 +520,19 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetLaneDisplayMode((DrumsLaneDisplayMode)99);
+        manager.Set(ConfigSettings.LaneDisplayMode, (DrumsLaneDisplayMode)99);
         Assert.Equal(DrumsLaneDisplayMode.AllOn, manager.Config.LaneDisplayMode);
         Assert.False(HasPendingSave(manager));
 
-        manager.SetLaneDisplayMode(DrumsLaneDisplayMode.AllOn);
+        manager.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayMode.AllOn);
         Assert.False(HasPendingSave(manager));
 
-        manager.SetLaneDisplayMode(DrumsLaneDisplayMode.LaneOff);
+        manager.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayMode.LaneOff);
         Assert.Equal(DrumsLaneDisplayMode.LaneOff, manager.Config.LaneDisplayMode);
         Assert.True(HasPendingSave(manager));
 
         manager.FlushPendingSave();
-        manager.SetLaneDisplayMode(DrumsLaneDisplayMode.LaneOff);
+        manager.Set(ConfigSettings.LaneDisplayMode, DrumsLaneDisplayMode.LaneOff);
         Assert.False(HasPendingSave(manager));
     }
 
@@ -582,7 +564,7 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetNoteDisplayStyle(style);
+        manager.Set(ConfigSettings.NoteDisplayStyle, style);
         manager.FlushPendingSave();
 
         Assert.Equal(style, manager.Config.NoteDisplayStyle);
@@ -596,19 +578,19 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetNoteDisplayStyle((DrumsNoteDisplayStyle)99);
+        manager.Set(ConfigSettings.NoteDisplayStyle, (DrumsNoteDisplayStyle)99);
         Assert.Equal(DrumsNoteDisplayStyle.Lanes, manager.Config.NoteDisplayStyle);
         Assert.False(HasPendingSave(manager));
 
-        manager.SetNoteDisplayStyle(DrumsNoteDisplayStyle.Lanes);
+        manager.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyle.Lanes);
         Assert.False(HasPendingSave(manager));
 
-        manager.SetNoteDisplayStyle(DrumsNoteDisplayStyle.Tab);
+        manager.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyle.Tab);
         Assert.Equal(DrumsNoteDisplayStyle.Tab, manager.Config.NoteDisplayStyle);
         Assert.True(HasPendingSave(manager));
 
         manager.FlushPendingSave();
-        manager.SetNoteDisplayStyle(DrumsNoteDisplayStyle.Tab);
+        manager.Set(ConfigSettings.NoteDisplayStyle, DrumsNoteDisplayStyle.Tab);
         Assert.False(HasPendingSave(manager));
     }
 
@@ -620,7 +602,7 @@ ScreenHeight=720
 
         AssertVisualBooleanSetter(
             manager,
-            manager.SetShowJudgementLine,
+            value => manager.Set(ConfigSettings.ShowJudgementLine, value),
             () => manager.Config.ShowJudgementLine,
             defaultValue: true,
             changedValue: false);
@@ -634,7 +616,7 @@ ScreenHeight=720
 
         AssertVisualBooleanSetter(
             manager,
-            manager.SetEnableLaneFlush,
+            value => manager.Set(ConfigSettings.EnableLaneFlush, value),
             () => manager.Config.EnableLaneFlush,
             defaultValue: false,
             changedValue: true);
@@ -648,7 +630,7 @@ ScreenHeight=720
 
         AssertVisualBooleanSetter(
             manager,
-            manager.SetShowCombo,
+            value => manager.Set(ConfigSettings.ShowCombo, value),
             () => manager.Config.ShowCombo,
             defaultValue: true,
             changedValue: false);
@@ -662,7 +644,7 @@ ScreenHeight=720
 
         AssertVisualBooleanSetter(
             manager,
-            manager.SetShowHitTimingFeedback,
+            value => manager.Set(ConfigSettings.ShowHitTimingFeedback, value),
             () => manager.Config.ShowHitTimingFeedback,
             defaultValue: false,
             changedValue: true);
@@ -676,7 +658,7 @@ ScreenHeight=720
 
         AssertVisualBooleanSetter(
             manager,
-            manager.SetShareCymbalLanes,
+            value => manager.Set(ConfigSettings.ShareCymbalLanes, value),
             () => manager.Config.ShareCymbalLanes,
             defaultValue: false,
             changedValue: true);
@@ -750,7 +732,7 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetRisky(value);
+        manager.Set(ConfigSettings.Risky, value);
 
         Assert.Equal(expectedRisky, manager.Config.Risky);
         manager.FlushPendingSave();
@@ -764,9 +746,9 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetRisky(4);
-        manager.SetDamageLevel(GaugeDamageLevel.High);
-        manager.SetAutoAddGauge(false);
+        manager.Set(ConfigSettings.Risky, 4);
+        manager.Set(ConfigSettings.DamageLevel, GaugeDamageLevel.High);
+        manager.Set(ConfigSettings.AutoAddGauge, false);
         manager.FlushPendingSave();
 
         var reloadedManager = CreateManager(dir);
@@ -830,10 +812,10 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetRandomSelectFromSubBox(false);
+        manager.Set(ConfigSettings.RandomSelectFromSubBox, false);
         Assert.False(HasPendingSave(manager));
 
-        manager.SetRandomSelectFromSubBox(true);
+        manager.Set(ConfigSettings.RandomSelectFromSubBox, true);
 
         Assert.True(manager.Config.RandomSelectFromSubBox);
         Assert.True(HasPendingSave(manager));
@@ -841,7 +823,7 @@ ScreenHeight=720
         manager.FlushPendingSave();
         Assert.Equal("True", ReadRows(dir)["RandomSelectFromSubBox"]);
 
-        manager.SetRandomSelectFromSubBox(true);
+        manager.Set(ConfigSettings.RandomSelectFromSubBox, true);
         Assert.False(HasPendingSave(manager));
     }
 
@@ -851,7 +833,7 @@ ScreenHeight=720
         var dir = NewTestDir();
         var manager = CreateManager(dir);
         manager.LoadConfig();
-        manager.SetMetronome(true);
+        manager.Set(ConfigSettings.Metronome, true);
 
         manager.FlushPendingSave();
 
@@ -867,7 +849,7 @@ ScreenHeight=720
         var dir = NewTestDir();
         var manager = CreateManager(dir);
         manager.LoadConfig();
-        manager.SetMetronome(value);
+        manager.Set(ConfigSettings.Metronome, value);
         manager.FlushPendingSave();
 
         var reloadedManager = CreateManager(dir);
@@ -883,7 +865,7 @@ ScreenHeight=720
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        manager.SetMetronome(true);
+        manager.Set(ConfigSettings.Metronome, true);
 
         Assert.True(manager.Config.Metronome);
         Assert.Equal("False", ReadRows(dir)["Metronome"]); // deferred write not landed yet
@@ -893,7 +875,7 @@ ScreenHeight=720
 
         // Unchanged setter is a no-op: nothing becomes pending again, so a
         // subsequent flush cannot resurrect a stale value.
-        manager.SetMetronome(true);
+        manager.Set(ConfigSettings.Metronome, true);
         manager.FlushPendingSave();
 
         Assert.Equal("True", ReadRows(dir)["Metronome"]);
@@ -1158,7 +1140,7 @@ Key.Bad=abc
     public void SetNoFail_Mutates_AndMarksDirty()
     {
         var cm = new ConfigManager();
-        cm.SetNoFail(true);
+        cm.Set(ConfigSettings.NoFail, true);
         Assert.True(cm.Config.NoFail);
     }
 
@@ -1166,7 +1148,7 @@ Key.Bad=abc
     public void SetAudioLatency_Mutates_AndMarksDirty()
     {
         var cm = new ConfigManager();
-        cm.SetAudioLatency(350);
+        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 350);
         Assert.Equal(350, cm.Config.AudioLatencyOffsetMs);
     }
 
@@ -1174,9 +1156,9 @@ Key.Bad=abc
     public void SetAudioLatency_Negative_ClampsToZero()
     {
         var cm = new ConfigManager();
-        cm.SetAudioLatency(120);
+        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 120);
 
-        cm.SetAudioLatency(-50);
+        cm.Set(ConfigSettings.AudioLatencyOffsetMs, -50);
 
         Assert.Equal(0, cm.Config.AudioLatencyOffsetMs);
     }
@@ -1194,7 +1176,7 @@ Key.Bad=abc
     public void SetFullscreen_Mutates_AndMarksDirty()
     {
         var cm = new ConfigManager();
-        cm.SetFullscreen(true);
+        cm.Set(ConfigSettings.FullScreen, true);
         Assert.True(cm.Config.FullScreen);
     }
 
@@ -1202,7 +1184,7 @@ Key.Bad=abc
     public void SetVSync_Mutates_AndMarksDirty()
     {
         var cm = new ConfigManager();
-        cm.SetVSync(false);
+        cm.Set(ConfigSettings.VSyncWait, false);
         Assert.False(cm.Config.VSyncWait);
     }
 
@@ -1222,11 +1204,11 @@ Key.Bad=abc
         fired = false;
 
         // Now assert scalar setters do NOT fire.
-        cm.SetNoFail(true);
-        cm.SetAudioLatency(100);
+        cm.Set(ConfigSettings.NoFail, true);
+        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 100);
         cm.SetResolution(1920, 1080);
-        cm.SetFullscreen(true);
-        cm.SetVSync(true);
+        cm.Set(ConfigSettings.FullScreen, true);
+        cm.Set(ConfigSettings.VSyncWait, true);
 
         Assert.False(fired);
     }
@@ -1245,11 +1227,11 @@ Key.Bad=abc
         var cm = CreateManager(dir);
         cm.LoadConfig();
 
-        cm.SetNoFail(true);
+        cm.Set(ConfigSettings.NoFail, true);
         cm.FlushPendingSave();
         Assert.Equal("True", ReadRows(dir)["NoFail"]);
 
-        cm.SetAudioLatency(350);
+        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 350);
         cm.FlushPendingSave();
         Assert.Equal("350", ReadRows(dir)["AudioLatencyOffsetMs"]);
 
@@ -1259,12 +1241,12 @@ Key.Bad=abc
         Assert.Equal("1920", rows["ScreenWidth"]);
         Assert.Equal("1080", rows["ScreenHeight"]);
 
-        cm.SetFullscreen(true);
+        cm.Set(ConfigSettings.FullScreen, true);
         cm.FlushPendingSave();
         Assert.Equal("True", ReadRows(dir)["FullScreen"]);
 
         // VSyncWait defaults to True, so flip to False to prove the edit landed.
-        cm.SetVSync(false);
+        cm.Set(ConfigSettings.VSyncWait, false);
         cm.FlushPendingSave();
         Assert.Equal("False", ReadRows(dir)["VSyncWait"]);
     }
@@ -1292,7 +1274,7 @@ Key.Bad=abc
         Assert.Equal("False", ReadRows(dir)["NoFail"]);
 
         // Scalar setter marks dirty.
-        manager.SetNoFail(true);
+        manager.Set(ConfigSettings.NoFail, true);
         Assert.True(manager.Config.NoFail);
 
         // Break the filesystem at <dir>: replace the directory with a
@@ -1334,7 +1316,7 @@ Key.Bad=abc
         var dir = NewTestDir();
         var manager = CreateManager(dir);
         manager.LoadConfig();
-        manager.SetNoFail(true);
+        manager.Set(ConfigSettings.NoFail, true);
         manager.FlushPendingSave();
         Assert.Equal("True", ReadRows(dir)["NoFail"]);
 
@@ -1634,7 +1616,7 @@ Key.Bad=abc
         // least one managed default, so clear it to exercise the guard.
         manager.Config.SongRoots.Clear();
 
-        manager.SetNoFail(true);
+        manager.Set(ConfigSettings.NoFail, true);
         manager.FlushPendingSave();
 
         var rows = ReadRows(dir);

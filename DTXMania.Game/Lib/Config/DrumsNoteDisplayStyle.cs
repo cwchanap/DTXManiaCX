@@ -10,7 +10,7 @@ namespace DTXMania.Game.Lib.Config
 
     public static class DrumsNoteDisplayStyleExtensions
     {
-        private static readonly EnumOptionTable<DrumsNoteDisplayStyle> OptionTable = new(
+        internal static readonly EnumOptionTable<DrumsNoteDisplayStyle> OptionTable = new(
             (DrumsNoteDisplayStyle.Lanes, "LANES"),
             (DrumsNoteDisplayStyle.Tab, "TAB"));
 
