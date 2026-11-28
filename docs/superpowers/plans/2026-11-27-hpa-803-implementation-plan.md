@@ -5,7 +5,7 @@
 **Branch:** `plan/hpa-803-declarative-config`; implement in the same PR.  
 **Baseline:** `e7204eba135e0b1b201135e2a5027b6d94fa0539` (2026-11-27); recheck before coding.  
 **Revision:** addresses [review 6091001518](https://github.com/cwchanap/DTXManiaCX/pull/256#pullrequestreview-6091001518) and [review 6095110317](https://github.com/cwchanap/DTXManiaCX/pull/256#pullrequestreview-6095110317).  
-**Status:** planning only; none of the implementation, test or MCP checkboxes below has been executed.
+**Status:** executed and accepted (2026-11-28). Tasks 0–4 complete; all automated gates green (`DTXMania.Test` 9,940/0/58, VideoRecorder 126/0/0, Automation 66/0/0, MCP.Tests 3/0/0, E2E-Support 41/0/0, graphical Category=E2E 13/13, AudioE2E PreparedChartRecording 1/1) and the recorder-sandbox MCP acceptance scenario passed, including pixel-identical Config captures versus the pre-refactor baseline and Quick-Settings/Config shared-value round trips through a real relaunch. Full evidence: `.superpowers/sdd/2026-11-27-hpa-803-implementation-plan/task-4-report.md`.
 
 ## Agent contract
 
