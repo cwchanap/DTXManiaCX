@@ -33,6 +33,10 @@ namespace DTXMania.Test.Stage
         private readonly Texture2D? _fontTexture;
         private readonly SpriteFont? _spriteFont;
         private readonly List<SongSelectionStage> _createdStages = new();
+        // HPA-804: stages borrow the game-owned shared manager; the fixture
+        // provides a real isolated Compat like production BaseGame does.
+        private readonly DTXMania.Game.Lib.Input.InputManagerCompat _inputManager =
+            new(new ConfigManager(), new DTXMania.Game.Lib.Input.TestMidiDeviceBackend());
         // One test-owned game library per fixture (HPA-801: no singleton).
         private readonly SongLibrary _songLibrary;
 
@@ -50,6 +54,7 @@ namespace DTXMania.Test.Stage
 
                 _mockGame.Setup(g => g.ConfigManager).Returns(_mockConfigManager.Object);
                 _mockGame.Setup(g => g.ResourceManager).Returns(_mockResourceManager.Object);
+                _mockGame.Setup(g => g.InputManager).Returns(_inputManager);
                 // Activation subscribes to library publications, so the game must
                 // expose the test-owned library (HPA-801).
                 _mockGame.Setup(g => g.SongLibrary).Returns(_songLibrary);
@@ -91,6 +96,7 @@ namespace DTXMania.Test.Stage
             _renderTargetManager?.Dispose();
             _fontTexture?.Dispose();
             _graphicsDeviceService.Dispose();
+            _inputManager.Dispose();
         }
 
         private SongSelectionStage CreateStage()

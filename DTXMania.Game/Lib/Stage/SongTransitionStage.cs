@@ -84,7 +84,7 @@ namespace DTXMania.Game.Lib.Stage
 
         public SongTransitionStage(IStageGame game) : base(game)
         {
-            _inputManager = CreateConfiguredInputManager();
+            _inputManager = game.InputManager;
         }
 
         #endregion
@@ -105,15 +105,17 @@ namespace DTXMania.Game.Lib.Stage
                 _selectedDifficulty = request.Difficulty;
             }
 
+            // Borrow the shared game InputManager (updated by BaseGame). Clear
+            // commands queued during the previous stage and suppress held-key
+            // repeats so a key held through the transition cannot skip the
+            // loading delay (same boundary as ResultStage activation).
+            _inputManager = _game.InputManager;
+            _inputManager?.ClearPendingCommands();
+            _inputManager?.ResetKeyRepeatStates();
+
             // Initialize graphics resources
             _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
             _resourceManager = _game.ResourceManager;
-
-            // Ensure InputManager is available (recreate if disposed)
-            if (_inputManager == null)
-            {
-                _inputManager = CreateConfiguredInputManager();
-            }
 
             // HPA-796: acquire the cached white pixel once per activation from the
             // ResourceManager cache; no private 1×1 texture.
@@ -148,12 +150,12 @@ namespace DTXMania.Game.Lib.Stage
                 _uiManager = null;
             }
 
-            // Clean up input manager
-            if (_inputManager != null)
-            {
-                _inputManager?.Dispose();
-                _inputManager = null;
-            }
+            // The shared game InputManager is never owned or disposed here.
+            // Clear commands queued during this stage and suppress held-key
+            // repeats so gameplay or SongSelect cannot inherit stale actions.
+            _inputManager?.ClearPendingCommands();
+            _inputManager?.ResetKeyRepeatStates();
+            _inputManager = null;
 
             // Clean up graphics resources — the raw pixel is borrowed; release the
             // cached reference instead of disposing the texture (HPA-796).
@@ -584,25 +586,9 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Update and Draw
 
-        private InputManager CreateConfiguredInputManager()
-        {
-            if (_game.ConfigManager is ConfigManager concreteConfig)
-            {
-                return concreteConfig.CreateConfiguredInputManager();
-            }
-
-            return new InputManager();
-        }
-
         protected override void OnUpdate(double deltaTime)
         {
             _elapsedTime += deltaTime;
-
-            // Update input manager
-            if (_inputManager != null)
-            {
-                _inputManager.Update(deltaTime);
-            }
 
             // Handle input
             HandleInput();
@@ -1104,11 +1090,14 @@ namespace DTXMania.Game.Lib.Stage
             while (commands.Count > 0)
             {
                 var command = commands.Dequeue();
-                ExecuteInputCommand(command);
+                if (!ExecuteInputCommand(command))
+                    break; // a transition was accepted; discard the rest of the batch
             }
         }
 
-        private void ExecuteInputCommand(InputCommand command)
+        // Returns false once a stage transition has been accepted — the stage is
+        // departing, so remaining queued commands must not be executed.
+        private bool ExecuteInputCommand(InputCommand command)
         {
             switch (command.Type)
             {
@@ -1117,6 +1106,7 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         _game.MarkStageTransition();
                         TransitionToPerformance();
+                        return false;
                     }
                     break;
 
@@ -1125,9 +1115,12 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         _game.MarkStageTransition();
                         TransitionBackToSongSelect();
+                        return false;
                     }
                     break;
             }
+
+            return true;
         }
 
         #endregion

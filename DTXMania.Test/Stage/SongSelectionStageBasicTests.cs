@@ -44,12 +44,23 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Constructor_WhenGameHasNoInputManager_ShouldCreateOwnedFallbackInputManager()
+        public void Constructor_ShouldUseSharedGameInputManager()
+        {
+            var game = CreateUninitializedGame();
+            var shared = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+            SetPrivateField(game, "<InputManager>k__BackingField", shared);
+
+            var stage = new SongSelectionStage(game);
+
+            Assert.Same(shared, GetPrivateField<InputManager>(stage, "_inputManager"));
+        }
+
+        [Fact]
+        public void Constructor_WhenGameHasNoInputManager_ShouldLeaveInputManagerNull()
         {
             var stage = CreateStageWithFakeGraphicsManager();
 
-            Assert.True(GetPrivateField<bool>(stage, "_ownsInputManager"));
-            Assert.NotNull(GetPrivateField<InputManager>(stage, "_inputManager"));
+            Assert.Null(GetPrivateField<InputManager>(stage, "_inputManager"));
         }
 
         #endregion
@@ -113,31 +124,17 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Deactivate_WhenStageOwnsInputManager_ShouldDisposeOwnedInputManager()
+        public void Deactivate_ShouldNotDisposeSharedInputManager()
         {
             var stage = CreateStageWithFakeGraphicsManager();
             var probeInputManager = new ProbeInputManager();
 
             SetPrivateField(stage, "_inputManager", probeInputManager);
-            SetPrivateField(stage, "_ownsInputManager", true);
-
-            stage.Deactivate();
-
-            Assert.True(probeInputManager.WasDisposed);
-        }
-
-        [Fact]
-        public void Deactivate_WhenStageUsesSharedInputManager_ShouldNotDisposeSharedInputManager()
-        {
-            var stage = CreateStageWithFakeGraphicsManager();
-            var probeInputManager = new ProbeInputManager();
-
-            SetPrivateField(stage, "_inputManager", probeInputManager);
-            SetPrivateField(stage, "_ownsInputManager", false);
 
             stage.Deactivate();
 
             Assert.False(probeInputManager.WasDisposed);
+            Assert.Null(GetPrivateField<InputManager>(stage, "_inputManager"));
         }
 
         private static SongSelectionStage CreateStageWithFakeGraphicsManager()

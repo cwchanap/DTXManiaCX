@@ -1,4 +1,8 @@
+using DTXMania.Game;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Stage;
+using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework.Input;
 using System;
 using System.IO;
@@ -61,19 +65,16 @@ public class InputManagerTests
 
     [Trait("Category", "Unit")]
     [Fact]
-    public void SongTransitionStage_ShouldCreateConfiguredLocalInputManager()
+    public void SongTransitionStage_ShouldUseSharedGameInputManager()
     {
-        var repositoryRoot = TryFindRepositoryRoot();
-        Assert.True(repositoryRoot != null,
-            "Could not locate repository root containing DTXMania.sln from AppContext.BaseDirectory.");
+        // HPA-804: the stage borrows the game-owned manager instead of building a
+        // configured local one — the field must be the very instance the game exposes.
+        var game = ReflectionHelpers.CreateGame();
+        var shared = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), shared);
+        var stage = new SongTransitionStage(game);
 
-        var songTransitionStagePath = Path.Combine(repositoryRoot!, "DTXMania.Game", "Lib", "Stage", "SongTransitionStage.cs");
-        Assert.True(File.Exists(songTransitionStagePath), $"Could not locate source file: {songTransitionStagePath}");
-
-        var source = File.ReadAllText(songTransitionStagePath);
-
-        Assert.Contains("_inputManager = CreateConfiguredInputManager();", source, StringComparison.Ordinal);
-        Assert.Contains("return concreteConfig.CreateConfiguredInputManager();", source, StringComparison.Ordinal);
+        Assert.Same(shared, ReflectionHelpers.GetPrivateField<InputManager>(stage, "_inputManager"));
     }
 
     [Trait("Category", "Unit")]

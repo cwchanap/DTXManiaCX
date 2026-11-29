@@ -550,6 +550,7 @@ namespace DTXMania.Test.Stage
             // get a throwaway library over a never-initialized temp database.
             SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(Path.Combine(
                 Path.GetTempPath(), $"songselect_input_{Guid.NewGuid():N}.db"))));
+            SongSelectionStageTestFactory.EnsureSharedInputManager(game);
             return new SongSelectionStage(game);
         }
 

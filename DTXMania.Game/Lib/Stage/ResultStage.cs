@@ -169,9 +169,6 @@ namespace DTXMania.Game.Lib.Stage
             PlayNewRecordSoundIfReady();
             ObservePerformanceSummarySave();
 
-            // Update input manager
-            _inputManager?.Update(deltaTime);
-
             // Handle input
             HandleInput();
 

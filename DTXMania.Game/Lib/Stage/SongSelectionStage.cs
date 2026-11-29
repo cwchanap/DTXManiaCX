@@ -81,9 +81,8 @@ namespace DTXMania.Game.Lib.Stage
         private UILabel _playbackProfileLabel;
         private UIPanel _mainPanel;
 
-        // Input tracking using InputManager
+        // Input tracking using the shared game InputManager (updated by BaseGame)
         private InputManager _inputManager;
-        private bool _ownsInputManager;
         private IConfigManager _configManager;
 
         // Navigation state
@@ -231,7 +230,7 @@ namespace DTXMania.Game.Lib.Stage
                     loadRecentPlaysAsync,
                     loadBookmarkedNodesAsync,
                     setBookmarkAsync);
-            AssignInputManager(game.InputManager);
+            _inputManager = game.InputManager;
         }
 
         #endregion
@@ -246,7 +245,7 @@ namespace DTXMania.Game.Lib.Stage
             base.Activate(payload);
 
             // Use game's shared InputManager (supports MCP key injection)
-            AssignInputManager(_game.InputManager);
+            _inputManager = _game.InputManager;
             _inputManager?.ClearPendingCommands();
             // base.Activate already retired the prior activation's scope, so no queued
             // initializer/publication/tab callback can write into this activation.
@@ -400,14 +399,9 @@ namespace DTXMania.Game.Lib.Stage
 
             UnsubscribePadLaneHits();
 
-            if (_ownsInputManager)
-            {
-                _inputManager?.ClearPendingCommands();
-                _inputManager?.Dispose();
-            }
-
+            // The shared game InputManager is never owned or disposed here;
+            // just drop this stage's reference to it.
             _inputManager = null;
-            _ownsInputManager = false;
 
             // Release font reference loaded in Activate for direct-draw paths
             _font?.RemoveReference();
@@ -464,24 +458,6 @@ namespace DTXMania.Game.Lib.Stage
         #endregion
 
         #region Font Management
-
-        private void AssignInputManager(InputManager? inputManager)
-        {
-            if (_ownsInputManager)
-            {
-                _inputManager?.ClearPendingCommands();
-                _inputManager?.Dispose();
-            }
-
-            _inputManager = inputManager ?? new InputManager();
-            _ownsInputManager = inputManager == null;
-            if (_ownsInputManager)
-            {
-                Logger.LogWarning(
-                    "SongSelectionStage: No shared InputManager available; MCP key injection will not work. " +
-                    "This should not occur in production — IStageGame.InputManager should be provided by the host.");
-            }
-        }
 
         /// <summary>
         /// Create a fallback font when the font factory is not available
@@ -2205,10 +2181,6 @@ namespace DTXMania.Game.Lib.Stage
 
             // Initializer, publication, tab-load and bookmark-rollback completions are
             // applied by BaseStage.Update's scope drain before this method runs (HPA-799).
-
-            // Update owned fallback input manager (shared one is updated by BaseGame)
-            if (_ownsInputManager)
-                _inputManager?.Update(deltaTime);
 
             // Update phase
             UpdatePhase(deltaTime);

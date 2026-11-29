@@ -939,7 +939,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void OnUpdate_WhenOwnedInputManagerHasQueuedMoveDown_ShouldProcessInputAndAdvancePhase()
+        public void OnUpdate_WhenSharedInputManagerHasQueuedMoveDown_ShouldProcessInputWithoutTickingManager()
         {
             var stage = CreateStage();
             var display = new SongListDisplay
@@ -951,7 +951,6 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_inputManager", inputManager);
-            SetPrivateField(stage, "_ownsInputManager", true);
             SetPrivateField(stage, "_uiManager", new DTXMania.Game.Lib.UI.UIManager());
             SetPrivateField(stage, "_selectionPhase", SongSelectionPhase.FadeIn);
             SetPrivateField(stage, "_currentPhase", StagePhase.FadeIn);
@@ -960,7 +959,8 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "OnUpdate", SongSelectionUILayout.Timing.FadeInDuration);
 
-            Assert.True(inputManager.UpdateCalled);
+            // The shared manager is ticked once by BaseGame; the stage must not tick it again.
+            Assert.False(inputManager.UpdateCalled);
             Assert.Equal(SongSelectionPhase.Normal, GetPrivateField<SongSelectionPhase>(stage, "_selectionPhase"));
             Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
             Assert.Equal("Song B", display.SelectedSong.Title);
@@ -2004,17 +2004,6 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void AssignInputManager_WhenNull_ShouldCreateOwnedFallbackManager()
-        {
-            var stage = CreateStage();
-
-            InvokePrivateMethod(stage, "AssignInputManager", new object?[] { null });
-
-            Assert.NotNull(GetPrivateField<InputManager>(stage, "_inputManager"));
-            Assert.True(GetPrivateField<bool>(stage, "_ownsInputManager"));
-        }
-
-        [Fact]
         public void CreateFallbackFont_WhenLoadSucceeds_ShouldReturnLoadedFont()
         {
             var stage = CreateStage();
@@ -2162,36 +2151,17 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void AssignInputManager_WhenReplacingOwnedFallback_ShouldDisposeOwnedManagerAndUseSharedManager()
+        public void Deactivate_WhenNoInitializationTask_ShouldReleaseResourcesAndDetachSharedInputManager()
         {
             var stage = CreateStage();
-            var ownedInputManager = new TrackingInputManager();
             var sharedInputManager = new TrackingInputManager();
-
-            SetPrivateField(stage, "_inputManager", ownedInputManager);
-            SetPrivateField(stage, "_ownsInputManager", true);
-
-            InvokePrivateMethod(stage, "AssignInputManager", sharedInputManager);
-
-            Assert.True(ownedInputManager.ClearPendingCommandsCalled);
-            Assert.True(ownedInputManager.DisposeCalled);
-            Assert.Same(sharedInputManager, GetPrivateField<InputManager>(stage, "_inputManager"));
-            Assert.False(GetPrivateField<bool>(stage, "_ownsInputManager"));
-        }
-
-        [Fact]
-        public void Deactivate_WhenNoInitializationTaskAndOwnedInputManager_ShouldDisposeOwnedResourcesAndResetPhase()
-        {
-            var stage = CreateStage();
-            var ownedInputManager = new TrackingInputManager();
             var headerTexture = new Mock<ITexture>();
             var footerTexture = new Mock<ITexture>();
             var previewSound = new Mock<ISound>();
             var cursorSound = new Mock<ISound>();
             var gameStartSound = new Mock<ISound>();
 
-            SetPrivateField(stage, "_inputManager", ownedInputManager);
-            SetPrivateField(stage, "_ownsInputManager", true);
+            SetPrivateField(stage, "_inputManager", sharedInputManager);
             SetPrivateField(stage, "_headerPanelTexture", headerTexture.Object);
             SetPrivateField(stage, "_footerPanelTexture", footerTexture.Object);
             // Hold a really loaded preview sound (armed ordinary preview) before teardown.
@@ -2216,15 +2186,15 @@ namespace DTXMania.Test.Stage
 
             stage.Deactivate();
 
-            Assert.True(ownedInputManager.ClearPendingCommandsCalled);
-            Assert.True(ownedInputManager.DisposeCalled);
+            // The shared manager is detached, never cleared or disposed by teardown.
+            Assert.False(sharedInputManager.ClearPendingCommandsCalled);
+            Assert.False(sharedInputManager.DisposeCalled);
             headerTexture.Verify(x => x.RemoveReference(), Times.Once);
             footerTexture.Verify(x => x.RemoveReference(), Times.Once);
             previewSound.Verify(x => x.RemoveReference(), Times.Once);
             cursorSound.Verify(x => x.RemoveReference(), Times.Once);
             gameStartSound.Verify(x => x.RemoveReference(), Times.Once);
             Assert.Null(GetPrivateField<InputManager>(stage, "_inputManager"));
-            Assert.False(GetPrivateField<bool>(stage, "_ownsInputManager"));
             Assert.Null(stage.BackgroundWork);
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
             Assert.Equal(SongSelectionPhase.Inactive, GetPrivateField<SongSelectionPhase>(stage, "_selectionPhase"));
@@ -2238,22 +2208,25 @@ namespace DTXMania.Test.Stage
         {
             var stage = CreateStage();
             var teardownLog = new List<string>();
-            var ownedInputManager = new OrderedTrackingInputManager(teardownLog);
+            var headerTexture = new Mock<ITexture>();
+            headerTexture
+                .Setup(x => x.RemoveReference())
+                .Callback(() => teardownLog.Add("texture-release"));
             var scope = stage.InstallTestBackgroundScope();
             var report = scope.Latest<long>(
                 _ => teardownLog.Add("applied"),
                 _ => teardownLog.Add("dropped"));
             report(1);
 
-            SetPrivateField(stage, "_inputManager", ownedInputManager);
-            SetPrivateField(stage, "_ownsInputManager", true);
+            SetPrivateField(stage, "_inputManager", new TrackingInputManager());
+            SetPrivateField(stage, "_headerPanelTexture", headerTexture.Object);
             SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
 
             stage.Deactivate();
 
-            // The queued result was dropped during retirement — before the owned input
-            // manager was cleared and disposed by the teardown below it — and never applied.
-            Assert.Equal(new[] { "dropped", "cleared", "disposed" }, teardownLog);
+            // The queued result was dropped during retirement — before the teardown
+            // released stage resources — and never applied.
+            Assert.Equal(new[] { "dropped", "texture-release" }, teardownLog);
             Assert.Null(stage.BackgroundWork);
         }
 
@@ -2267,7 +2240,6 @@ namespace DTXMania.Test.Stage
             scope.Post(() => applied = true);
 
             SetPrivateField(stage, "_inputManager", sharedInputManager);
-            SetPrivateField(stage, "_ownsInputManager", false);
             SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
 
             stage.Deactivate();
@@ -2672,30 +2644,6 @@ namespace DTXMania.Test.Stage
             protected override void Dispose(bool disposing)
             {
                 DisposeCalled = true;
-                base.Dispose(disposing);
-            }
-        }
-
-        // Records teardown events in order so tests can pin retirement happening before
-        // the Deactivate teardown disposes stage resources.
-        private sealed class OrderedTrackingInputManager : InputManager
-        {
-            private readonly List<string> _log;
-
-            public OrderedTrackingInputManager(List<string> log)
-            {
-                _log = log;
-            }
-
-            public override void ClearPendingCommands()
-            {
-                _log.Add("cleared");
-                base.ClearPendingCommands();
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                _log.Add("disposed");
                 base.Dispose(disposing);
             }
         }

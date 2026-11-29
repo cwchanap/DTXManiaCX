@@ -599,7 +599,9 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "OnUpdate", 0.25);
 
-            Assert.True(inputManager.UpdateCalled);
+            // HPA-804: the shared manager is ticked once by BaseGame; the stage
+            // must not tick it again while still consuming the queued command.
+            Assert.False(inputManager.UpdateCalled);
             stageManager.Verify(
                 manager => manager.ChangeStage(
                     StageType.SongSelect,
@@ -622,7 +624,7 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "OnUpdate", 0.25);
 
-            Assert.True(inputManager.UpdateCalled);
+            Assert.False(inputManager.UpdateCalled);
             Assert.Equal(0.25, GetPrivateField<double>(stage, "_elapsedTime"));
             VerifySongSelectTransition(stage);
         }

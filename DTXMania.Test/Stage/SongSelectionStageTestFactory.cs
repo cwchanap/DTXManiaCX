@@ -24,6 +24,7 @@ namespace DTXMania.Test.Stage
             SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(
                 Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
                     $"{System.Guid.NewGuid():N}.db"))));
+            EnsureSharedInputManager(game);
             return new SongSelectionStage(game);
         }
 
@@ -37,6 +38,7 @@ namespace DTXMania.Test.Stage
             SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(
                 Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
                     $"{System.Guid.NewGuid():N}.db"))));
+            EnsureSharedInputManager(game);
             return new SongSelectionStage(game, createPreviewInstance);
         }
 
@@ -47,6 +49,7 @@ namespace DTXMania.Test.Stage
         {
             var game = CreateGame();
             SetPrivateField(game, "_songLibrary", library);
+            EnsureSharedInputManager(game);
             return new SongSelectionStage(game);
         }
 
@@ -61,6 +64,7 @@ namespace DTXMania.Test.Stage
         {
             var game = CreateGame();
             SetPrivateField(game, "_songLibrary", library);
+            EnsureSharedInputManager(game);
             return new SongSelectionStage(
                 game,
                 createPreviewInstance: null,
@@ -81,6 +85,7 @@ namespace DTXMania.Test.Stage
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
                 $"{System.Guid.NewGuid():N}.db")));
             SetPrivateField(game, "_songLibrary", library);
+            EnsureSharedInputManager(game);
             SongSelectionLibraryIntake? intake = null;
             var stage = new SongSelectionStage(
                 game,
@@ -108,6 +113,7 @@ namespace DTXMania.Test.Stage
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
                 $"{System.Guid.NewGuid():N}.db")));
             SetPrivateField(game, "_songLibrary", library);
+            EnsureSharedInputManager(game);
             SongSelectionTabs? tabs = null;
             var stage = new SongSelectionStage(
                 game,
@@ -135,6 +141,7 @@ namespace DTXMania.Test.Stage
                 Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
                     $"{System.Guid.NewGuid():N}.db")));
             SetPrivateField(game, "_songLibrary", library);
+            EnsureSharedInputManager(game);
             SongSelectionTabs? tabs = null;
             var stage = new SongSelectionStage(
                 game,
@@ -148,6 +155,22 @@ namespace DTXMania.Test.Stage
                     loadBookmarkedNodesAsync,
                     setBookmarkAsync));
             return (stage, tabs!);
+        }
+
+        /// <summary>
+        /// HPA-804: stages borrow the game-owned shared InputManager — test games
+        /// must expose one (production BaseGame always does). Installs an isolated
+        /// real Compat only when the caller has not already provided one.
+        /// </summary>
+        internal static void EnsureSharedInputManager(BaseGame game)
+        {
+            if (game.InputManager == null)
+            {
+                SetProperty(game, nameof(BaseGame.InputManager),
+                    new DTXMania.Game.Lib.Input.InputManagerCompat(
+                        new DTXMania.Game.Lib.Config.ConfigManager(),
+                        new DTXMania.Game.Lib.Input.TestMidiDeviceBackend()));
+            }
         }
 
         /// <summary>
