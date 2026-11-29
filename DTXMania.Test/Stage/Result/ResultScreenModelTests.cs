@@ -678,7 +678,7 @@ public class ResultScreenModelTests
     [InlineData(null, "advanced", "ADVANCED")]
     [InlineData(null, null, "")]
     public void ResolveDifficultyLabelText_ShouldPreferKnownTierNames(
-        string slotLabel, string chartLabel, string expected)
+        string? slotLabel, string? chartLabel, string expected)
     {
         Assert.Equal(expected,
             ResultScreenModel.ResolveDifficultyLabelText(slotLabel, chartLabel));

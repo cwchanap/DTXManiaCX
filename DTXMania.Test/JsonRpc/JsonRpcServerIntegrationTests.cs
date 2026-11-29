@@ -297,7 +297,9 @@ namespace DTXMania.Test.JsonRpc
 
             var request = new
             {
-                jsonrpc = "2.0", id = 1, method = "sendInput",
+                jsonrpc = "2.0",
+                id = 1,
+                method = "sendInput",
                 @params = new { type = 2, data = "Enter" } // KeyPress + string key
             };
             using var response = await client.PostAsync("/jsonrpc", RpcBody(request));
@@ -315,7 +317,9 @@ namespace DTXMania.Test.JsonRpc
 
             var request = new
             {
-                jsonrpc = "2.0", id = 1, method = "sendInput",
+                jsonrpc = "2.0",
+                id = 1,
+                method = "sendInput",
                 @params = new { type = 2, data = new { key = "Down", holdDurationMs = 50, clientId = "default" } }
             };
             using var response = await client.PostAsync("/jsonrpc", RpcBody(request));
@@ -395,7 +399,9 @@ namespace DTXMania.Test.JsonRpc
 
             var request = new
             {
-                jsonrpc = "2.0", id = 1, method = "changeStage",
+                jsonrpc = "2.0",
+                id = 1,
+                method = "changeStage",
                 @params = new { stageName = "SongSelect" }
             };
             using var response = await client.PostAsync("/jsonrpc", RpcBody(request));
@@ -414,7 +420,9 @@ namespace DTXMania.Test.JsonRpc
 
             var request = new
             {
-                jsonrpc = "2.0", id = 1, method = "changeStage",
+                jsonrpc = "2.0",
+                id = 1,
+                method = "changeStage",
                 @params = new { stageName = "NonExistent" }
             };
             using var response = await client.PostAsync("/jsonrpc", RpcBody(request));
@@ -442,7 +450,9 @@ namespace DTXMania.Test.JsonRpc
             using var client = await StartServerAsync(NextPort());
             var request = new
             {
-                jsonrpc = "2.0", id = 1, method = "changeStage",
+                jsonrpc = "2.0",
+                id = 1,
+                method = "changeStage",
                 @params = new { stageName = 123 }
             };
             using var response = await client.PostAsync("/jsonrpc", RpcBody(request));
@@ -459,7 +469,9 @@ namespace DTXMania.Test.JsonRpc
 
             var request = new
             {
-                jsonrpc = "2.0", id = 1, method = "changeStage",
+                jsonrpc = "2.0",
+                id = 1,
+                method = "changeStage",
                 @params = new { stageName = "Title" }
             };
             using var response = await client.PostAsync("/jsonrpc", RpcBody(request));

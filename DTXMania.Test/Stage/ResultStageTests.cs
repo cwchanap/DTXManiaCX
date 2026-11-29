@@ -732,22 +732,22 @@ namespace DTXMania.Test.Stage
         public void OnActivate_WhenSelectedSongHasNoValidChart_ShouldNotPersistScore()
         {
 #pragma warning disable SYSLIB0050
-                var stage = (InspectableResultStage)FormatterServices.GetUninitializedObject(typeof(InspectableResultStage));
+            var stage = (InspectableResultStage)FormatterServices.GetUninitializedObject(typeof(InspectableResultStage));
 #pragma warning restore SYSLIB0050
-                var summary = new PerformanceSummary { Score = 750000 };
-                var song = new SongListNode
-                {
-                    DatabaseSong = new SongEntity { Charts = new List<SongChart>() }
-                };
-                SetPrivateField(stage, "_inputManager", null);
-                SetPrivateField(stage, "_resourceManager", CreateWhitePixelResourceManager().Object);
-                SetPrivateField(stage, "_transitionPayload", new PerformanceResult(summary, song, 0));
+            var summary = new PerformanceSummary { Score = 750000 };
+            var song = new SongListNode
+            {
+                DatabaseSong = new SongEntity { Charts = new List<SongChart>() }
+            };
+            SetPrivateField(stage, "_inputManager", null);
+            SetPrivateField(stage, "_resourceManager", CreateWhitePixelResourceManager().Object);
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(summary, song, 0));
 
-                var exception = Record.Exception(() => InvokePrivateMethod(stage, "OnActivate"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "OnActivate"));
 
-                Assert.Null(exception);
-                Assert.Same(summary, GetPrivateField<PerformanceSummary>(stage, "_performanceSummary"));
-                Assert.Same(song, GetPrivateField<SongListNode>(stage, "_selectedSong"));
+            Assert.Null(exception);
+            Assert.Same(summary, GetPrivateField<PerformanceSummary>(stage, "_performanceSummary"));
+            Assert.Same(song, GetPrivateField<SongListNode>(stage, "_selectedSong"));
         }
 
         [Fact]

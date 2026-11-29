@@ -13,7 +13,7 @@ namespace DTXMania.Game.Lib.Song.Entities
     public class Song
     {
         public int Id { get; set; }
-        
+
         // Metadata (shared across all charts)
         [MaxLength(200)]
         public string Title { get; set; } = "";
@@ -23,7 +23,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         public string Genre { get; set; } = "";
         [MaxLength(1000)]
         public string Comment { get; set; } = "";
-        
+
         // Timestamps
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -34,9 +34,9 @@ namespace DTXMania.Game.Lib.Song.Entities
 
         // Navigation Properties
         public virtual ICollection<SongChart> Charts { get; set; } = new List<SongChart>();
-        
+
         #region Legacy SongMetadata Compatibility Properties
-        
+
         /// <summary>
         /// Gets display title (falls back to filename if title is empty)
         /// </summary>
@@ -47,28 +47,28 @@ namespace DTXMania.Game.Lib.Song.Entities
             {
                 if (!string.IsNullOrEmpty(Title))
                     return Title;
-                
+
                 // Try to get filename from first chart
                 var firstChart = Charts?.FirstOrDefault();
                 if (firstChart != null && !string.IsNullOrEmpty(firstChart.FilePath))
                     return System.IO.Path.GetFileNameWithoutExtension(firstChart.FilePath);
-                
+
                 return "Unknown Song";
             }
         }
-        
+
         /// <summary>
         /// Gets display artist (falls back to "Unknown" if empty)
         /// </summary>
         [NotMapped]
         public string DisplayArtist => string.IsNullOrEmpty(Artist) ? "Unknown Artist" : Artist;
-        
+
         /// <summary>
         /// Gets display genre (falls back to "Unknown" if empty)
         /// </summary>
         [NotMapped]
         public string DisplayGenre => string.IsNullOrEmpty(Genre) ? "Unknown Genre" : Genre;
-        
+
         /// <summary>
         /// Gets the highest difficulty level across all charts
         /// </summary>
@@ -79,7 +79,7 @@ namespace DTXMania.Game.Lib.Song.Entities
             {
                 if (Charts == null || !Charts.Any())
                     return 0;
-                
+
                 var maxLevel = 0;
                 foreach (var chart in Charts)
                 {
@@ -93,7 +93,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                 return maxLevel;
             }
         }
-        
+
         /// <summary>
         /// Gets available instruments based on charts
         /// </summary>
@@ -115,11 +115,11 @@ namespace DTXMania.Game.Lib.Song.Entities
                 return instruments.ToList();
             }
         }
-        
+
         #endregion
-        
+
         #region Legacy SongMetadata Methods
-        
+
         /// <summary>
         /// Creates a copy of this song metadata
         /// </summary>
@@ -141,7 +141,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                 // Note: Charts are not cloned to avoid deep copy complexity
             };
         }
-        
+
         #endregion
     }
 }

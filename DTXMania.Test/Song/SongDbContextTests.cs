@@ -207,11 +207,11 @@ namespace DTXMania.Test.Song
 
             var chart = new SongChart
             {
-                SongId       = song.Id,
-                FilePath     = "/songs/charted/basic.dtx",
-                FileFormat   = "DTX",
-                Bpm          = 145.0,
-                Duration     = 180.0,
+                SongId = song.Id,
+                FilePath = "/songs/charted/basic.dtx",
+                FileFormat = "DTX",
+                Bpm = 145.0,
+                Duration = 180.0,
                 HasDrumChart = true
             };
             _context.SongCharts.Add(chart);
@@ -285,9 +285,9 @@ namespace DTXMania.Test.Song
 
             var score = new SongScore
             {
-                ChartId    = chart.Id,
+                ChartId = chart.Id,
                 Instrument = EInstrumentPart.DRUMS,
-                BestScore  = 950000
+                BestScore = 950000
             };
             _context.SongScores.Add(score);
             _context.SaveChanges();
@@ -345,8 +345,8 @@ namespace DTXMania.Test.Song
         {
             var parent = new SongHierarchy
             {
-                Title        = "Parent Folder",
-                NodeType     = ENodeType.Box,
+                Title = "Parent Folder",
+                NodeType = ENodeType.Box,
                 DisplayOrder = 0
             };
             _context.SongHierarchy.Add(parent);
@@ -354,9 +354,9 @@ namespace DTXMania.Test.Song
 
             var child = new SongHierarchy
             {
-                ParentId     = parent.Id,
-                Title        = "Child Song",
-                NodeType     = ENodeType.Song,
+                ParentId = parent.Id,
+                Title = "Child Song",
+                NodeType = ENodeType.Song,
                 DisplayOrder = 1
             };
             _context.SongHierarchy.Add(child);
@@ -392,9 +392,9 @@ namespace DTXMania.Test.Song
 
             _context.PerformanceHistory.Add(new PerformanceHistory
             {
-                SongId       = song.Id,
+                SongId = song.Id,
                 DisplayOrder = 0,
-                HistoryLine  = "Test run"
+                HistoryLine = "Test run"
             });
             _context.SaveChanges();
 

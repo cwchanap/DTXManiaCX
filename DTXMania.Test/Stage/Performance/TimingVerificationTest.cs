@@ -29,24 +29,24 @@ namespace DTXMania.Test.Stage.Performance
 
             var note = new Note(0, 0, 48, 0x11, "01");
             _output.WriteLine($"Raw note before adding: Bar={note.Bar}, Tick={note.Tick}, TimeMs={note.TimeMs}");
-            
+
             parsedChart.AddNote(note);
-            
+
             _output.WriteLine($"Note after adding to chart: Bar={note.Bar}, Tick={note.Tick}, TimeMs={note.TimeMs}");
-            
+
             parsedChart.FinalizeChart();
-            
+
             _output.WriteLine($"Note after FinalizeChart: Bar={note.Bar}, Tick={note.Tick}, TimeMs={note.TimeMs}");
-            
+
             var chartManager = new ChartManager(parsedChart);
-            
+
             _output.WriteLine($"ChartManager notes count: {chartManager.AllNotes.Count}");
             if (chartManager.AllNotes.Count > 0)
             {
                 var chartNote = chartManager.AllNotes[0];
                 _output.WriteLine($"First note in chartManager: ID={chartNote.Id}, TimeMs={chartNote.TimeMs}, Lane={chartNote.LaneIndex}");
             }
-            
+
             Assert.Single(chartManager.AllNotes);
             Assert.Equal(500.0, chartManager.AllNotes[0].TimeMs, 1);
         }
@@ -60,7 +60,7 @@ namespace DTXMania.Test.Stage.Performance
             var judgementManager = new JudgementManager(mockInputManager, chartManager);
 
             var events = new System.Collections.Generic.List<JudgementEvent>();
-            judgementManager.JudgementMade += (sender, e) => 
+            judgementManager.JudgementMade += (sender, e) =>
             {
                 events.Add(e);
                 _output.WriteLine($"EVENT: {e.Type} - Note {e.NoteRef}, Lane {e.Lane}, Delta {e.DeltaMs:F1}ms");
@@ -77,7 +77,7 @@ namespace DTXMania.Test.Stage.Performance
             judgementManager.Update(1250.0);
 
             _output.WriteLine($"Events generated: {events.Count}");
-            
+
             Assert.True(events.Count > 0, "Should generate miss event");
             Assert.Equal(JudgementType.Miss, events[0].Type);
         }

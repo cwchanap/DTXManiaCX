@@ -284,7 +284,7 @@ namespace DTXMania.Test.UI
         {
             var expected = (int)(SongSelectionUILayout.SongBars.TitleDisplayWidth *
                                  SongSelectionUILayout.SongBars.TitleRenderScale);
-            Assert.Equal(expected, SongSelectionUILayout.SongBars.TitleTextureWidth);
+            Assert.Equal(SongSelectionUILayout.SongBars.TitleTextureWidth, expected);
         }
 
         [Fact]
@@ -292,7 +292,7 @@ namespace DTXMania.Test.UI
         {
             var expected = (int)(SongSelectionUILayout.SongBars.TitleDisplayHeight *
                                  SongSelectionUILayout.SongBars.TitleRenderScale);
-            Assert.Equal(expected, SongSelectionUILayout.SongBars.TitleTextureHeight);
+            Assert.Equal(SongSelectionUILayout.SongBars.TitleTextureHeight, expected);
         }
 
         #endregion

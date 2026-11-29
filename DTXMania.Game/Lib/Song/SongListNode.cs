@@ -221,20 +221,20 @@ namespace DTXMania.Game.Lib.Song
 
                 if (persisted == null) continue;
 
-                score.PlayCount       = persisted.PlayCount;
-                score.BestRank        = persisted.BestRank;
-                score.BestScore       = persisted.BestScore;
-                score.BestSkillPoint  = persisted.BestSkillPoint;
+                score.PlayCount = persisted.PlayCount;
+                score.BestRank = persisted.BestRank;
+                score.BestScore = persisted.BestScore;
+                score.BestSkillPoint = persisted.BestSkillPoint;
                 score.BestAchievementRate = persisted.BestAchievementRate;
-                score.FullCombo       = persisted.FullCombo;
-                score.Excellent       = persisted.Excellent;
-                score.ClearCount      = persisted.ClearCount;
-                score.MaxCombo        = persisted.MaxCombo;
-                score.HighSkill       = persisted.HighSkill;
-                score.SongSkill       = persisted.SongSkill;
-                score.LastPlayedAt    = persisted.LastPlayedAt;
-                score.LastScore       = persisted.LastScore;
-                score.LastSkillPoint  = persisted.LastSkillPoint;
+                score.FullCombo = persisted.FullCombo;
+                score.Excellent = persisted.Excellent;
+                score.ClearCount = persisted.ClearCount;
+                score.MaxCombo = persisted.MaxCombo;
+                score.HighSkill = persisted.HighSkill;
+                score.SongSkill = persisted.SongSkill;
+                score.LastPlayedAt = persisted.LastPlayedAt;
+                score.LastScore = persisted.LastScore;
+                score.LastSkillPoint = persisted.LastSkillPoint;
                 // The PerformanceHistory collection is NOT assumed to be purely scoped to
                 // this SongScore. Legacy/song-wide rows (SongScoreId == null) and rows
                 // belonging to other scores can appear in the collection (e.g. when the

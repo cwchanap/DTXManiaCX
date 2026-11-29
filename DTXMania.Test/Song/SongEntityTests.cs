@@ -18,7 +18,7 @@ namespace DTXMania.Test.Song
         [InlineData("INVALID")]
         [InlineData("")]
         [InlineData(null)]
-        public void SongChart_GetDifficultyLevel_WithInvalidInstrument_ShouldReturnNull(string instrument)
+        public void SongChart_GetDifficultyLevel_WithInvalidInstrument_ShouldReturnNull(string? instrument)
         {
             // Arrange
             var chart = new SongChart
@@ -51,7 +51,7 @@ namespace DTXMania.Test.Song
             {
                 Title = "Test Song"
             };
-            
+
             var chart = new SongChart
             {
                 DrumLevel = 85,
@@ -61,7 +61,7 @@ namespace DTXMania.Test.Song
                 HasGuitarChart = true,
                 HasBassChart = false
             };
-            
+
             song.Charts.Add(chart);
 
             // Act

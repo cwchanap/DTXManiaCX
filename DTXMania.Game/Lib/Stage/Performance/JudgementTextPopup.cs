@@ -178,7 +178,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Get the lane center position
             var lanePosition = GetLaneCenterPosition(judgementEvent.Lane);
-            
+
             // Get the text for this judgement type
             if (JudgementTexts.TryGetValue(judgementEvent.Type, out var text))
             {
@@ -224,7 +224,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     // Get color for the text (determine judgement type from text)
                     var color = GetJudgementColor(popup.Text);
-                    
+
                     // Apply alpha fade
                     color = color * popup.Alpha;
 
@@ -267,7 +267,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Get lane center X position
             var laneX = PerformanceUILayout.GetLaneX(laneIndex);
-            
+
             // Position text slightly above the judgement line
             var textY = PerformanceUILayout.JudgelineY - 50;
 

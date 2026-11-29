@@ -31,7 +31,7 @@ namespace DTXMania.Test.Song
                 Artist = "Test Artist",
                 Genre = "Rock"
             };
-            
+
             var chart = new SongChart
             {
                 DrumLevel = 85,
@@ -214,10 +214,10 @@ namespace DTXMania.Test.Song
         }
 
         [Theory]
-        [InlineData(2, new[] { 2, 3, 4, 1, 0 })] // Start from index 2
-        [InlineData(0, new[] { 0, 1, 2, 3, 4 })] // Start from index 0
-        [InlineData(4, new[] { 4, 3, 2, 1, 0 })] // Start from index 4
-        public void GetClosestDifficultyIndex_ShouldReturnCorrectOrder(int anchorIndex, int[] searchOrder)
+        [InlineData(2)] // Start from index 2
+        [InlineData(0)] // Start from index 0
+        [InlineData(4)] // Start from index 4
+        public void GetClosestDifficultyIndex_ShouldReturnCorrectOrder(int anchorIndex)
         {
             // Arrange
             var node = new SongListNode();
@@ -293,13 +293,13 @@ namespace DTXMania.Test.Song
             var song1 = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Z Song" };
             var chart1 = new SongChart();
             var child1 = SongListNode.CreateSongNode(song1, chart1);
-            
+
             var song2 = new DTXMania.Game.Lib.Song.Entities.Song { Title = "A Song" };
             var chart2 = new SongChart();
             var child2 = SongListNode.CreateSongNode(song2, chart2);
-            
+
             var child3 = SongListNode.CreateBoxNode("M Folder", @"C:\Songs\M");
-            
+
             parent.AddChild(child1);
             parent.AddChild(child2);
             parent.AddChild(child3);
@@ -318,15 +318,15 @@ namespace DTXMania.Test.Song
         {
             // Arrange
             var parent = SongListNode.CreateBoxNode("Parent", @"C:\Songs");
-            
+
             var song1 = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Easy Song" };
             var chart1 = new SongChart { DrumLevel = 30, HasDrumChart = true };
             var child1 = SongListNode.CreateSongNode(song1, chart1);
-            
+
             var song2 = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Hard Song" };
             var chart2 = new SongChart { DrumLevel = 90, HasDrumChart = true };
             var child2 = SongListNode.CreateSongNode(song2, chart2);
-            
+
             parent.AddChild(child1);
             parent.AddChild(child2);
 

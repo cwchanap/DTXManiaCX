@@ -518,7 +518,7 @@ namespace DTXMania.Test.Config
             manager.FlushPendingSave();
 
             var rows = ReadRows();
-            Assert.Empty(rows.Keys.Where(key => key.StartsWith("AutoPlay.", StringComparison.Ordinal)));
+            Assert.DoesNotContain(rows.Keys, key => key.StartsWith("AutoPlay.", StringComparison.Ordinal));
             Assert.DoesNotContain("AutoPlayLaneDefinitions", rows.Keys);
             Assert.DoesNotContain("AutoPlayLanes", rows.Keys);
 
@@ -538,7 +538,7 @@ namespace DTXMania.Test.Config
 
             var rows = ReadRows();
             Assert.Equal("true", rows["AutoPlay.0"]);
-            Assert.Single(rows.Keys.Where(key => key.StartsWith("AutoPlay.", StringComparison.Ordinal)));
+            Assert.Single(rows.Keys, key => key.StartsWith("AutoPlay.", StringComparison.Ordinal));
             Assert.DoesNotContain("AutoPlayLaneDefinitions", rows.Keys);
             Assert.DoesNotContain("AutoPlayLanes", rows.Keys);
 

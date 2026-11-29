@@ -41,28 +41,28 @@ namespace DTXMania.Test.UI
             float maximumWidth = 0;
             int combinations = 0;
             for (int speed = PlaySpeedRange.Min; speed <= PlaySpeedRange.Max; speed += PlaySpeedRange.Step)
-            for (int pitch = PitchRange.Min; pitch <= PitchRange.Max; pitch += PitchRange.Step)
-            {
-                var text = PlaybackProfileFormatter.Format(speed, pitch);
-                var size = font.MeasureString(text) * SongSelectionUILayout.UILabels.PlaybackProfile.TextScale;
-                maximumWidth = Math.Max(maximumWidth, size.X);
-                Assert.True(size.X <= 224, $"{assetName}: '{text}' width {size.X} exceeds profile band");
-                Assert.True(SongSelectionUILayout.UILabels.PlaybackProfile.X + size.X
-                        <= SongSelectionUILayout.StatusPanel.X + SongSelectionUILayout.StatusPanel.Width,
-                    $"'{text}' overflows the status panel's width column");
-                // DrawString uses cropping offsets for ink; MeasureString.Y includes unused line spacing.
-                foreach (char character in text)
+                for (int pitch = PitchRange.Min; pitch <= PitchRange.Max; pitch += PitchRange.Step)
                 {
-                    if (char.IsWhiteSpace(character))
-                        continue;
-                    var glyph = glyphs.TryGetValue(character, out var mappedGlyph)
-                        ? mappedGlyph : glyphs[font.DefaultCharacter!.Value];
-                    float inkBottom = (glyph.Cropping.Y + glyph.BoundsInTexture.Height)
-                        * SongSelectionUILayout.UILabels.PlaybackProfile.TextScale + 2; // shadow
-                    Assert.True(inkBottom <= 24, $"'{character}' ink plus shadow exceeds band: {inkBottom}");
+                    var text = PlaybackProfileFormatter.Format(speed, pitch);
+                    var size = font.MeasureString(text) * SongSelectionUILayout.UILabels.PlaybackProfile.TextScale;
+                    maximumWidth = Math.Max(maximumWidth, size.X);
+                    Assert.True(size.X <= 224, $"{assetName}: '{text}' width {size.X} exceeds profile band");
+                    Assert.True(SongSelectionUILayout.UILabels.PlaybackProfile.X + size.X
+                            <= SongSelectionUILayout.StatusPanel.X + SongSelectionUILayout.StatusPanel.Width,
+                        $"'{text}' overflows the status panel's width column");
+                    // DrawString uses cropping offsets for ink; MeasureString.Y includes unused line spacing.
+                    foreach (char character in text)
+                    {
+                        if (char.IsWhiteSpace(character))
+                            continue;
+                        var glyph = glyphs.TryGetValue(character, out var mappedGlyph)
+                            ? mappedGlyph : glyphs[font.DefaultCharacter!.Value];
+                        float inkBottom = (glyph.Cropping.Y + glyph.BoundsInTexture.Height)
+                            * SongSelectionUILayout.UILabels.PlaybackProfile.TextScale + 2; // shadow
+                        Assert.True(inkBottom <= 24, $"'{character}' ink plus shadow exceeds band: {inkBottom}");
+                    }
+                    combinations++;
                 }
-                combinations++;
-            }
             Assert.Equal(525, combinations);
             Assert.True(maximumWidth > 200, "Real font metrics must be loaded, not a zero-width mock");
         }

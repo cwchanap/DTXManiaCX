@@ -37,13 +37,13 @@ public class JsonRpcClient : IDisposable
             Timeout = DefaultRequestTimeout
         };
         _serverUrl = serverUrl.TrimEnd('/'); // Remove trailing slash if present
-        
+
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             WriteIndented = false
         };
-        
+
         _requestId = 0;
     }
 
@@ -53,7 +53,7 @@ public class JsonRpcClient : IDisposable
     public async Task<JsonRpcResponse> SendRequestAsync(string method, object? parameters = null)
     {
         var requestId = Interlocked.Increment(ref _requestId);
-        
+
         var request = new JsonRpcRequest
         {
             Id = requestId,
@@ -131,7 +131,7 @@ public class JsonRpcClient : IDisposable
             // IMPORTANT: If the game server is configured to require an API key, the X-Api-Key header must be set on this request
             // (see the header assignment above). Otherwise the server will return HTTP 401 before the JSON-RPC payload is processed.
             var httpResponse = await _httpClient.SendAsync(httpRequest, cancellationToken);
-            
+
             if (!httpResponse.IsSuccessStatusCode)
             {
                 var errorContent = await httpResponse.Content.ReadAsStringAsync();
@@ -139,7 +139,7 @@ public class JsonRpcClient : IDisposable
             }
 
             var responseJson = await httpResponse.Content.ReadAsStringAsync();
-            
+
             // For notifications, there might be no response body
             if (request.IsNotification && string.IsNullOrEmpty(responseJson))
             {
@@ -147,7 +147,7 @@ public class JsonRpcClient : IDisposable
             }
 
             var response = JsonSerializer.Deserialize<JsonRpcResponse>(responseJson, _jsonOptions);
-            
+
             if (response == null)
             {
                 throw new JsonRpcException("Invalid JSON-RPC response format");
@@ -155,7 +155,7 @@ public class JsonRpcClient : IDisposable
 
             if (response.IsError)
             {
-                throw new JsonRpcException($"JSON-RPC Error {response.Error!.Code}: {response.Error.Message}", 
+                throw new JsonRpcException($"JSON-RPC Error {response.Error!.Code}: {response.Error.Message}",
                     response.Error.Code, response.Error.Data);
             }
 

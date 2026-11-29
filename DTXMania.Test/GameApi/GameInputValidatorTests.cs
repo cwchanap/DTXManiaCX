@@ -57,7 +57,7 @@ public class GameInputValidatorTests
     #region Key input — whitespace handling (the drift fix)
 
     [Theory]
-    [InlineData("\"  \"",  true,  "String key data that is whitespace-only must be rejected.")]
+    [InlineData("\"  \"", true, "String key data that is whitespace-only must be rejected.")]
     [InlineData("\"Down\"", false, "Non-empty string key data must be accepted.")]
     public void Validate_KeyPress_StringData_WhitespaceHandling(
         string json, bool expectInvalid, string reason)

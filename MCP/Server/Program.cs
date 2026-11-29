@@ -13,7 +13,7 @@ class Program
     {
         // Check if we should run in test mode
         bool testMode = args.Length > 0 && args[0] == "--test";
-        
+
         if (testMode)
         {
             await RunTestModeAsync();
@@ -23,11 +23,11 @@ class Program
             await RunServerModeAsync(args);
         }
     }
-    
+
     static async Task RunTestModeAsync()
     {
         System.Console.WriteLine("Running in test mode...");
-        
+
         var services = new ServiceCollection();
         ConfigureServices(services);
         using (var serviceProvider = services.BuildServiceProvider())
@@ -36,7 +36,7 @@ class Program
             var testConsole = scope.ServiceProvider.GetRequiredService<GameInteractionTestConsole>();
             await testConsole.RunTestsAsync();
         }
-        
+
         if (!Environment.UserInteractive || System.Console.IsInputRedirected)
         {
             System.Console.WriteLine("Test run complete.");
@@ -54,7 +54,7 @@ class Program
             // Non-interactive environments throw when no console is attached; ignore.
         }
     }
-    
+
     static async Task RunServerModeAsync(string[] args)
     {
         var services = new ServiceCollection();
@@ -72,7 +72,7 @@ class Program
             logger?.LogCritical(ex, "Application terminated unexpectedly");
         }
     }
-    
+
     static void ConfigureServices(IServiceCollection services)
     {
         // Configure game interaction options from environment variables

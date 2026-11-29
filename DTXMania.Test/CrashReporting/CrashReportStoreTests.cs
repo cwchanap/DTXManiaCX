@@ -471,9 +471,9 @@ public sealed class CrashReportStoreTests
         Assert.Equal(5, discovered.Count);
         // Physical retention (the old policy) would have deleted ids[1] because the ack twin
         // sorts before its pending sibling. Logical retention keeps it.
-        Assert.False(discovered.Any(item => item.Summary.ReportId == ids[0]));
-        Assert.True(discovered.Any(item => item.Summary.ReportId == ids[1]));
-        Assert.True(discovered.Any(item => item.Summary.ReportId == ids[5]));
+        Assert.DoesNotContain(discovered, item => item.Summary.ReportId == ids[0]);
+        Assert.Contains(discovered, item => item.Summary.ReportId == ids[1]);
+        Assert.Contains(discovered, item => item.Summary.ReportId == ids[5]);
         Assert.True(File.Exists(newestPending));
         Assert.True(File.Exists(newestAck));
     }
@@ -843,12 +843,12 @@ public sealed class CrashReportStoreTests
         Assert.Equal(5, discovered.Count);
         // Oldest logical id is pruned; the mixed-case pair counts as ONE so the second-oldest
         // survives (a case-sensitive count would have pruned two logical ids instead).
-        Assert.False(discovered.Any(item => string.Equals(
-            item.Summary.ReportId, ids[0], StringComparison.OrdinalIgnoreCase)));
-        Assert.True(discovered.Any(item => string.Equals(
-            item.Summary.ReportId, ids[1], StringComparison.OrdinalIgnoreCase)));
-        Assert.True(discovered.Any(item => string.Equals(
-            item.Summary.ReportId, ids[5], StringComparison.OrdinalIgnoreCase)));
+        Assert.DoesNotContain(discovered, item => string.Equals(
+            item.Summary.ReportId, ids[0], StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(discovered, item => string.Equals(
+            item.Summary.ReportId, ids[1], StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(discovered, item => string.Equals(
+            item.Summary.ReportId, ids[5], StringComparison.OrdinalIgnoreCase));
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -100,7 +100,7 @@ namespace DTXMania.Test.Config
             Assert.Equal(27, scalarProperties.Length);
             foreach (var name in scalarProperties)
             {
-                Assert.Single(ConfigSettings.All.Where(setting => setting.Key == name));
+                Assert.Single(ConfigSettings.All, setting => setting.Key == name);
             }
         }
 

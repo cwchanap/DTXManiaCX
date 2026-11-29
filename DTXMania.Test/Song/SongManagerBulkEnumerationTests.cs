@@ -397,7 +397,7 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
         var result = await _manager.EnumerateAndImportSongsAsync(
             new[] { _songsRoot }, null, CancellationToken.None);
 
-        Assert.Equal(0, result.Batch.Candidates.Count);
+        Assert.Empty(result.Batch.Candidates);
         Assert.True(result.Batch.IsComplete);
         Assert.Empty(_manager.RootSongs);
         Assert.Equal(0, _manager.DiscoveredScoreCount);
@@ -2277,23 +2277,23 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
     }
 
     [Fact]
-        public async Task BuildEnumerationBatchAsync_ShouldUseRootPolicyToDeduplicateActiveRoots()
-        {
-            var root = Path.Combine(_testRoot, "PolicyRoot");
-            Directory.CreateDirectory(root);
-            _manager = CreateManager(rootPolicy: new SongRootPolicy(
-                SongRootPolicy.CreateComparer(ignoreCase: true)));
+    public async Task BuildEnumerationBatchAsync_ShouldUseRootPolicyToDeduplicateActiveRoots()
+    {
+        var root = Path.Combine(_testRoot, "PolicyRoot");
+        Directory.CreateDirectory(root);
+        _manager = CreateManager(rootPolicy: new SongRootPolicy(
+            SongRootPolicy.CreateComparer(ignoreCase: true)));
 
-            var batch = await _manager.BuildEnumerationBatchAsync(
-                new[] { root, root.ToUpperInvariant() },
-                null,
-                CancellationToken.None);
+        var batch = await _manager.BuildEnumerationBatchAsync(
+            new[] { root, root.ToUpperInvariant() },
+            null,
+            CancellationToken.None);
 
-            Assert.Equal([Path.GetFullPath(root)], batch.ActiveRoots);
-            Assert.Contains(batch.Errors, error =>
-                error.IsRootFailure &&
-                error.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase));
-        }
+        Assert.Equal([Path.GetFullPath(root)], batch.ActiveRoots);
+        Assert.Contains(batch.Errors, error =>
+            error.IsRootFailure &&
+            error.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase));
+    }
 
     [Fact]
     public async Task EnumerateAndImportSongsAsync_WhenBatchIsIncomplete_ShouldThrowInvalidOperationException()

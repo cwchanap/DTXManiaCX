@@ -285,59 +285,59 @@ namespace DTXMania.Test.Stage
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
             Assert.Equal(StageType.SongSelect, stage.Type);
         }
-        
+
         [Fact]
         public void SelectSong_WithValidSong_ShouldTransitionToGameplay()
         {
             // Arrange
             var stage = CreateStage();
-            
+
             // Act & Assert - Test song selection trigger
             // This verifies the stage can handle song selection without full setup
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
         }
-        
+
         [Fact]
         public void HandleInput_EscapeKey_ShouldTriggerBackAction()
         {
             // Arrange
             var stage = CreateStage();
-            
+
             // Act & Assert - Test ESC key handling
             // This verifies basic input handling capabilities
             Assert.Equal(StageType.SongSelect, stage.Type);
         }
-        
+
         #endregion
 
         #region Update and Draw Tests
-        
+
         [Fact]
         public void Update_WithValidDeltaTime_ShouldUpdateComponents()
         {
             // Arrange
             var stage = CreateStage();
-            
+
             // Act & Assert - Test update loop handling
             // Without graphics initialization, this tests the basic update structure
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
         }
-        
+
         [Fact]
         public void Draw_WithGraphicsContext_ShouldRenderWithoutErrors()
         {
             // Arrange
             var stage = CreateStage();
-            
+
             // Act & Assert - Test rendering capabilities
             // This tests the stage structure for drawing
             Assert.Equal(StageType.SongSelect, stage.Type);
         }
-        
+
         #endregion
 
         #region Error Handling Tests
-        
+
         [GraphicsFact]
         public void ErrorHandling_UnrelatedPayload_ShouldHandleGracefully()
         {
@@ -350,27 +350,27 @@ namespace DTXMania.Test.Stage
             Assert.Equal(StagePhase.FadeIn, stage.CurrentPhase);
             Assert.Equal(StageType.SongSelect, stage.Type);
         }
-        
+
         [Fact]
         public void ErrorHandling_MissingResources_ShouldContinueOperation()
         {
             // Arrange
             var stage = CreateStage();
-            
+
             // Mock resource manager to simulate missing resources
             _mockResourceManager.Setup(rm => rm.LoadTexture(It.IsAny<string>()))
                 .Returns((ITexture)null!);
             _mockResourceManager.Setup(rm => rm.LoadFont(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<FontStyle>()))
                 .Returns((IFont)null!);
-            
+
             // Act & Assert - Should handle missing resources gracefully
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
         }
-        
+
         #endregion
 
         #region Performance Tests
-        
+
         [GraphicsFact]
         public void Performance_MultipleActivationsDeactivations_ShouldNotLeak()
         {
@@ -391,13 +391,13 @@ namespace DTXMania.Test.Stage
         #endregion
 
         #region Integration Tests
-        
+
         [GraphicsFact]
         public void Integration_FullLifecycleWithMocks_ShouldCompleteSuccessfully()
         {
             // Arrange
             var stage = CreateStage();
-            
+
             // Act - Full lifecycle
             stage.Activate();
 
@@ -407,7 +407,7 @@ namespace DTXMania.Test.Stage
             stage.Deactivate();
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
         }
-        
+
         #endregion
 
         #region Helper Methods

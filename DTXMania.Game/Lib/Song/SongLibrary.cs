@@ -189,26 +189,26 @@ namespace DTXMania.Game.Lib.Song
             IProgress<SongBulkImportProgress>?,
             CancellationToken,
             Task<SongBulkImportResult>> ImportSongsCoreAsync
-            { get; }
+        { get; }
 
         internal Func<
             string[],
             IProgress<EnumerationProgress>?,
             CancellationToken,
             Task<SongEnumerationBatch>> BuildEnumerationBatchCoreAsync
-            { get; }
+        { get; }
 
         internal Action<
             SongEnumerationBatch,
             IReadOnlyDictionary<string, SongChart>> FinalizePendingNodesCore
-            { get; }
+        { get; }
 
         internal Action<SongEnumerationBatch> PublishEnumerationCore
-            { get; }
+        { get; }
 
         internal Func<string[], Task<SongDatabaseHierarchy?>>
             PrepareHierarchyFromDatabaseOnceCoreAsync
-            { get; }
+        { get; }
 
         // Initialization state tracking
         private bool _isInitialized = false;

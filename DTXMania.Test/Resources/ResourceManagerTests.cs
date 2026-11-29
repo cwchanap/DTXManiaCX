@@ -119,7 +119,7 @@ namespace DTXMania.Test.Resources
         [GraphicsTheory]
         [InlineData("")]
         [InlineData(null)]
-        public void SetBoxDefSkinPath_WithEmptyOrNullPath_ShouldClearPath(string path)
+        public void SetBoxDefSkinPath_WithEmptyOrNullPath_ShouldClearPath(string? path)
         {
             // Arrange
             using var graphicsDeviceService = new TestGraphicsDeviceService();

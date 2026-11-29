@@ -176,7 +176,7 @@ public class GameApiServer : IDisposable, IAsyncDisposable
                                     }
 
                                     var input = await context.Request.ReadFromJsonAsync<GameInput>();
-                                    
+
                                     // Check if input is null first
                                     if (input == null)
                                     {
@@ -185,7 +185,7 @@ public class GameApiServer : IDisposable, IAsyncDisposable
                                         await context.Response.WriteAsJsonAsync(error);
                                         return;
                                     }
-                                    
+
                                     // Validate input
                                     var (isValid, errorMessage) = ValidateGameInput(input);
                                     if (!isValid)

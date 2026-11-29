@@ -90,10 +90,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _position = PerformanceUILayout.Gauge.FramePosition;
             _size = new Vector2(PerformanceUILayout.Gauge.FillWidth, PerformanceUILayout.Gauge.FillHeight);
-            
+
             // Initialize with default value (50% life)
             SetValue(0.5f);
-            
+
             // Create white texture for drawing
             CreateWhiteTexture();
         }
@@ -109,7 +109,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void SetValue(float value)
         {
             Value = value;
-            
+
             // Update fill color based on value (DTXMania-style)
             UpdateFillColor();
         }

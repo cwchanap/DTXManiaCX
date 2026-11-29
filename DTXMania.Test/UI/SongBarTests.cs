@@ -32,14 +32,14 @@ namespace DTXMania.Test.UI
                 Artist = "Test Artist",
                 Genre = "Test Genre"
             };
-            
+
             var testChart = new SongChart
             {
                 FilePath = "test.dtx",
                 Bpm = 120.0,
                 DrumLevel = 85
             };
-            
+
             // Create test song node
             _testSongNode = new SongListNode
             {

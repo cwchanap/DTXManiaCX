@@ -53,7 +53,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
         _port = port;
         _apiKey = apiKey;
         _logger = logger;
-        
+
         _jsonOptions = new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -97,7 +97,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
                             app.UseEndpoints(endpoints =>
                             {
                                 endpoints.MapPost("/jsonrpc", HandleJsonRpcRequest);
-                                
+
                                 endpoints.MapGet("/health", async context =>
                                 {
                                     var response = new
@@ -190,7 +190,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
                 if (string.IsNullOrEmpty(providedKey) || !ConstantTimeEquals(providedKey, _apiKey))
                 {
                     context.Response.StatusCode = 401;
-                    response = CreateErrorResponse(null, JsonRpcErrorCodes.InvalidRequest, 
+                    response = CreateErrorResponse(null, JsonRpcErrorCodes.InvalidRequest,
                         "Unauthorized: Invalid or missing API key");
                     await SendJsonRpcResponse(context, response);
                     return;
@@ -201,7 +201,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
             if (context.Request.ContentLength.HasValue && context.Request.ContentLength.Value > GameConstants.JsonRpc.MaxRequestBodyBytes)
             {
                 context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-                response = CreateErrorResponse(null, JsonRpcErrorCodes.InvalidRequest, 
+                response = CreateErrorResponse(null, JsonRpcErrorCodes.InvalidRequest,
                     "Request payload too large");
                 await SendJsonRpcResponse(context, response);
                 return;
@@ -221,7 +221,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
             }
             catch (JsonException)
             {
-                response = CreateErrorResponse(null, JsonRpcErrorCodes.ParseError, 
+                response = CreateErrorResponse(null, JsonRpcErrorCodes.ParseError,
                     "Invalid JSON format");
                 await SendJsonRpcResponse(context, response);
                 return;
@@ -229,7 +229,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
 
             if (request == null)
             {
-                response = CreateErrorResponse(null, JsonRpcErrorCodes.InvalidRequest, 
+                response = CreateErrorResponse(null, JsonRpcErrorCodes.InvalidRequest,
                     "Request is null");
                 await SendJsonRpcResponse(context, response);
                 return;
@@ -242,7 +242,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
             // Validate JSON-RPC format
             if (request.JsonRpc != "2.0" || string.IsNullOrEmpty(request.Method))
             {
-                response = CreateErrorResponse(requestId, JsonRpcErrorCodes.InvalidRequest, 
+                response = CreateErrorResponse(requestId, JsonRpcErrorCodes.InvalidRequest,
                     "Invalid JSON-RPC 2.0 request format");
                 await SendJsonRpcResponse(context, response);
                 return;
@@ -267,7 +267,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
         catch (Exception ex)
         {
             _logger?.LogError(ex, "Error handling JSON-RPC request");
-            response = CreateErrorResponse(requestId, JsonRpcErrorCodes.InternalError, 
+            response = CreateErrorResponse(requestId, JsonRpcErrorCodes.InternalError,
                 "Internal server error");
             await SendJsonRpcResponse(context, response);
         }
@@ -294,13 +294,13 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
             {
                 case "getGameState":
                     return await HandleGetGameState(request);
-                
+
                 case "getWindowInfo":
                     return await HandleGetWindowInfo(request);
-                
+
                 case "sendInput":
                     return await HandleSendInput(request);
-                
+
                 case "takeScreenshot":
                     return await HandleTakeScreenshot(request);
 
@@ -353,7 +353,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
     {
         if (!_gameApi.IsRunning)
         {
-            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning, 
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning,
                 "Game is not running");
         }
 
@@ -368,7 +368,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
     {
         if (!_gameApi.IsRunning)
         {
-            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning, 
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning,
                 "Game is not running");
         }
 
@@ -383,13 +383,13 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
     {
         if (!_gameApi.IsRunning)
         {
-            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning, 
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning,
                 "Game is not running");
         }
 
         if (request.Params == null)
         {
-            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, 
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams,
                 "Input parameters are required");
         }
 
@@ -406,7 +406,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
 
             if (gameInput == null)
             {
-                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, 
+                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams,
                     "Invalid input format");
             }
 
@@ -414,7 +414,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
             var (isValid, errorMessage) = ValidateGameInput(gameInput);
             if (!isValid)
             {
-                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidInput, 
+                return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidInput,
                     errorMessage);
             }
 
@@ -423,7 +423,7 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
         }
         catch (JsonException ex)
         {
-            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams, 
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.InvalidParams,
                 $"Invalid input format: {ex.Message}");
         }
     }

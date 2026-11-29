@@ -83,10 +83,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Get lane rectangle and color
             var laneRect = PerformanceUILayout.GetLaneRectangle(laneIndex);
             var laneColor = PerformanceUILayout.GetLaneColor(laneIndex);
-            
+
             // Draw with transparency for placeholder effect
             var transparentColor = laneColor * 0.3f;
-            
+
             spriteBatch.Draw(_whiteTexture.Texture, laneRect, null, transparentColor, 0f, Vector2.Zero, SpriteEffects.None, 0.9f);
         }
 
@@ -128,35 +128,35 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Get lane rectangle and color
             var laneRect = PerformanceUILayout.GetLaneRectangle(laneIndex);
             var laneColor = PerformanceUILayout.GetLaneColor(laneIndex);
-            
+
             // Apply custom alpha
             var colorWithAlpha = laneColor * alpha;
-            
+
             spriteBatch.Draw(_whiteTexture.Texture, laneRect, null, colorWithAlpha, 0f, Vector2.Zero, SpriteEffects.None, 0.9f);
         }
- 
-         #endregion
- 
-         #region IDisposable Implementation
- 
-         public void Dispose()
-         {
-             Dispose(true);
-             GC.SuppressFinalize(this);
-         }
- 
-         protected virtual void Dispose(bool disposing)
-         {
-             if (!_disposed)
-             {
-                 if (disposing)
-                 {
+
+        #endregion
+
+        #region IDisposable Implementation
+
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!_disposed)
+            {
+                if (disposing)
+                {
                     _whiteTexture?.RemoveReference();
-                 }
- 
-                 _disposed = true;
-             }
-         }
+                }
+
+                _disposed = true;
+            }
+        }
 
         #endregion
     }

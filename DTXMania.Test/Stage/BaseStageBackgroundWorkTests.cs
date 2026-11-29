@@ -303,7 +303,7 @@ namespace DTXMania.Test.Stage
             stage.Update(0.016);
 
             Assert.Equal(before, gameQueue.Count);
-            Assert.Equal(0, gameQueue.Count);
+            Assert.Empty(gameQueue);
         }
 
         [Fact]

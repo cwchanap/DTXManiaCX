@@ -377,7 +377,7 @@ namespace DTXMania.Game.Lib.Input
         {
             var currentPressed = _keyStates.TryGetValue(keyCode, out var current) && current;
             var previousPressed = _previousKeyStates.TryGetValue(keyCode, out var previous) && previous;
-            
+
             return !currentPressed && previousPressed;
         }
 
@@ -390,7 +390,7 @@ namespace DTXMania.Game.Lib.Input
         public bool IsKeyTriggered(int keyCode)
         {
             var key = (Keys)keyCode;
-            
+
             // Special handling for ESC key with manual debouncing
             if (key == Keys.Escape)
             {
@@ -400,11 +400,11 @@ namespace DTXMania.Game.Lib.Input
                 _escapeLastState = currentEscapeState;
                 return triggered;
             }
-            
+
             // For other keys, use standard edge detection
             var currentPressed = _keyStates.TryGetValue(keyCode, out var current) && current;
             var previousPressed = _previousKeyStates.TryGetValue(keyCode, out var previous) && previous;
-            
+
             return currentPressed && !previousPressed;
         }
 
@@ -418,10 +418,10 @@ namespace DTXMania.Game.Lib.Input
         {
             // Check for ESC key using debounced trigger (already handled in IsKeyTriggered)
             bool escTriggered = IsKeyTriggered((int)Keys.Escape);
-            
+
             // TODO: Add controller Back button support when gamepad input source is implemented
             // For now, only ESC key is supported in ModularInputManager
-            
+
             return escTriggered;
         }
 

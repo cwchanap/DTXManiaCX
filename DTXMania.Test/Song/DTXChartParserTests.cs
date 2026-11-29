@@ -471,7 +471,7 @@ namespace DTXMania.Test.Song
 
             var bgm = Assert.Single(chart.BGMEvents);
             var note = Assert.Single(chart.Notes);
-            var barOne = Assert.Single(chart.MeasureLines.Where(line => line.Bar == 1));
+            var barOne = Assert.Single(chart.MeasureLines, line => line.Bar == 1);
 
             Assert.Equal(1000.0, bgm.TimeMs, precision: 3);
             Assert.Equal(1500.0, note.TimeMs, precision: 3);
@@ -551,7 +551,7 @@ namespace DTXMania.Test.Song
             var note = Assert.Single(chart.Notes);
             Assert.Equal(3000.0, note.TimeMs, precision: 3);
             Assert.Equal(note.TimeMs,
-                Assert.Single(chart.MeasureLines.Where(line => line.Bar == 2)).TimeMs,
+                Assert.Single(chart.MeasureLines, line => line.Bar == 2).TimeMs,
                 precision: 3);
         }
 
@@ -572,7 +572,7 @@ namespace DTXMania.Test.Song
             var note = Assert.Single(chart.Notes);
             Assert.Equal(3500.0, note.TimeMs, precision: 3);
             Assert.Equal(note.TimeMs,
-                Assert.Single(chart.MeasureLines.Where(line => line.Bar == 2)).TimeMs,
+                Assert.Single(chart.MeasureLines, line => line.Bar == 2).TimeMs,
                 precision: 3);
         }
 
@@ -821,7 +821,7 @@ namespace DTXMania.Test.Song
 
             foreach (var (channel, defaultKey) in channelToDefaultKey)
             {
-                var note = Assert.Single(chart.Notes.Where(n => n.Channel == channel));
+                var note = Assert.Single(chart.Notes, n => n.Channel == channel);
                 var boundLane = bindings.GetLane(defaultKey);
                 Assert.True(boundLane >= 0,
                     $"Default key '{defaultKey}' should be bound to a lane");

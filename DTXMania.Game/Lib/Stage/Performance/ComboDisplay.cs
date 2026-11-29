@@ -67,16 +67,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 // Check if combo is increasing
                 bool isIncreasing = value > _currentCombo;
-                
+
                 // Update combo value
                 _currentCombo = Math.Max(0, value);
-                
+
                 // Update combo text
                 _comboText = _currentCombo.ToString();
-                
+
                 // Update visibility
                 _visible = _currentCombo > 0;
-                
+
                 // Trigger animation when combo increases
                 if (isIncreasing && _visible)
                 {
@@ -148,14 +148,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Animate scale with spring physics
             float dt = (float)deltaTime;
-            
+
             // Spring animation toward target scale
             float scaleDiff = _targetScale - _scale;
             _scaleVelocity += scaleDiff * 8.0f * dt;
             _scaleVelocity *= (1.0f - ScaleDamping);
-            
+
             _scale += _scaleVelocity * dt;
-            
+
             // Reset target scale gradually
             _targetScale = MathHelper.Lerp(_targetScale, 1.0f, dt * 5.0f);
         }
@@ -202,14 +202,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Measure text sizes for centering
             Vector2 comboSize = _comboFont.MeasureString(_comboText);
             Vector2 labelSize = _labelFont.MeasureString(_labelText);
-            
+
             // Calculate positions for centered text
-            
+
             Vector2 labelPos = new Vector2(
                 _position.X - (labelSize.X / 2),
                 _position.Y
             );
-            
+
             // Draw combo number with shadow and scaling
             // Apply scale to the combo text
             Vector2 origin = comboSize / 2;
@@ -240,7 +240,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 SpriteEffects.None,
                 0f
             );
-            
+
             // Draw "COMBO" label with shadow
             _labelFont.DrawStringWithShadow(
                 spriteBatch,
@@ -329,7 +329,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     20,
                     FontStyle.Regular
                 );
-                
+
             }
             catch (Exception)
             {

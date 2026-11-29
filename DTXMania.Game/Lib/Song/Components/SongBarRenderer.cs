@@ -195,7 +195,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // Use EF Core entities
             var chart = songNode?.DatabaseChart;
             var previewImage = chart?.PreviewImage;
-            
+
             if (string.IsNullOrEmpty(previewImage))
                 return null;
 
@@ -413,9 +413,9 @@ namespace DTXMania.Game.Lib.Song.Components
                     texture?.RemoveReference();
             }
         }        /// <summary>
-        /// Priority texture generation method for immediate processing of selected items
-        /// Generates texture immediately with performance metrics
-        /// </summary>
+                 /// Priority texture generation method for immediate processing of selected items
+                 /// Generates texture immediately with performance metrics
+                 /// </summary>
         public SongBarInfo GenerateBarInfoWithPriority(SongListNode songNode, int difficulty, bool isSelected = false)
         {
             return GenerateBarInfoWithPriority(
@@ -450,13 +450,13 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Generate textures immediately (safety checks removed)
             barInfo.TitleTexture = GenerateTitleTexture(songNode);
-            
+
             // Only generate preview image for selected items or if not in fast scroll mode
             if (isSelected || !_isFastScrollMode)
             {
                 barInfo.PreviewImage = GeneratePreviewImageTexture(songNode);
             }
-            
+
             barInfo.ClearLamp = GenerateClearLampTexture(
                 songNode,
                 difficulty,
@@ -471,7 +471,7 @@ namespace DTXMania.Game.Lib.Song.Components
         public void SetFont(SpriteFont font)
         {
             _font = font;
-            
+
             // Clear title cache since font changed
             _titleTextureCache.Clear();
             _titleTextureCacheOrder.Clear();
@@ -901,7 +901,8 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 NodeType.Score => BarType.Score,
                 NodeType.Box => BarType.Box,
-                NodeType.BackBox => BarType.Other,                NodeType.Random => BarType.Other,
+                NodeType.BackBox => BarType.Other,
+                NodeType.Random => BarType.Other,
                 _ => BarType.Other
             };
         }
@@ -1051,52 +1052,53 @@ namespace DTXMania.Game.Lib.Song.Components
     /// <summary>
     /// Clear status for songs
     /// </summary>
-        public enum ClearStatus
-        {
-            NotPlayed,
-            Failed,
-            Clear,
-            FullCombo
-        }
-
-        /// <summary>
-        /// Bar type for different content types
-        /// Equivalent to DTXManiaNX EBarType
-        /// </summary>
-        public enum BarType
-        {
-            Score,      // Regular songs
-            Box,        // Folders/directories
-            Other       // Random, back navigation, etc.
-        }
-
-        /// <summary>
-        /// Complete bar information structure
-        /// Equivalent to DTXManiaNX STBarInformation
-        /// </summary>
-        public class SongBarInfo : IDisposable
-        {
-            public SongListNode SongNode { get; set; }
-            public BarType BarType { get; set; }
-            public string TitleString { get; set; }
-            public ITexture TitleTexture { get; set; }
-            public Color TextColor { get; set; }
-            public ITexture PreviewImage { get; set; }
-            public ITexture ClearLamp { get; set; }
-            public int DifficultyLevel { get; set; }
-            public int PlaySpeedPercent { get; set; } = PlaySpeedRange.Default;
-            public bool IsSelected { get; set; }
-            
-            public void Dispose()
-            {
-                // Release reference-counted textures - don't call Dispose() directly.
-                // The ResourceManager handles actual disposal via reference counting.
-                TitleTexture?.RemoveReference();
-                PreviewImage?.RemoveReference();
-                ClearLamp?.RemoveReference();
-
-                TitleTexture = null;
-                PreviewImage = null;
-                ClearLamp = null;
-            }        }
+    public enum ClearStatus
+    {
+        NotPlayed,
+        Failed,
+        Clear,
+        FullCombo
     }
+
+    /// <summary>
+    /// Bar type for different content types
+    /// Equivalent to DTXManiaNX EBarType
+    /// </summary>
+    public enum BarType
+    {
+        Score,      // Regular songs
+        Box,        // Folders/directories
+        Other       // Random, back navigation, etc.
+    }
+
+    /// <summary>
+    /// Complete bar information structure
+    /// Equivalent to DTXManiaNX STBarInformation
+    /// </summary>
+    public class SongBarInfo : IDisposable
+    {
+        public SongListNode SongNode { get; set; }
+        public BarType BarType { get; set; }
+        public string TitleString { get; set; }
+        public ITexture TitleTexture { get; set; }
+        public Color TextColor { get; set; }
+        public ITexture PreviewImage { get; set; }
+        public ITexture ClearLamp { get; set; }
+        public int DifficultyLevel { get; set; }
+        public int PlaySpeedPercent { get; set; } = PlaySpeedRange.Default;
+        public bool IsSelected { get; set; }
+
+        public void Dispose()
+        {
+            // Release reference-counted textures - don't call Dispose() directly.
+            // The ResourceManager handles actual disposal via reference counting.
+            TitleTexture?.RemoveReference();
+            PreviewImage?.RemoveReference();
+            ClearLamp?.RemoveReference();
+
+            TitleTexture = null;
+            PreviewImage = null;
+            ClearLamp = null;
+        }
+    }
+}

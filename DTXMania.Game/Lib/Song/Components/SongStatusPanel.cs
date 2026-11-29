@@ -198,13 +198,13 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         public void InitializeGraphicsGenerator(GraphicsDevice graphicsDevice, RenderTarget2D renderTarget)
         {
-            
+
             // Cache GraphicsDevice for later use
             _cachedGraphicsDevice = graphicsDevice;
-            
+
             _graphicsGenerator?.Dispose();
             _graphicsGenerator = null;
-            
+
             if (renderTarget != null)
             {
                 // HPA-796: the generator borrows the stage-owned WhitePixel; it never owns it.
@@ -214,7 +214,7 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 _graphicsGenerator = null;
             }
-            
+
             // Pre-generate panel background and BPM fallback so draw-time never switches render targets
             if (_graphicsGenerator != null)
             {
@@ -233,7 +233,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         public void InitializeAuthenticGraphics(IResourceManager resourceManager)
         {
-            
+
             _resourceManager = resourceManager;
 
             LoadStatusPanelGraphics();
@@ -245,7 +245,7 @@ namespace DTXMania.Game.Lib.Song.Components
             LoadSkillIconTexture();
             LoadNumberFontTextures();
             // Level number font will be loaded when graphics generator is initialized
-            
+
         }
 
         private void LoadStatusPanelGraphics()
@@ -585,19 +585,19 @@ namespace DTXMania.Game.Lib.Song.Components
             SongListNode currentSong;
             int currentDifficulty;
             int playSpeedPercent;
-            
+
             lock (_updateLock)
             {
                 currentSong = _currentSong;
                 currentDifficulty = _currentDifficulty;
                 playSpeedPercent = _playSpeedPercent;
             }
-            
+
             // Check for songs (including those with database metadata) 
             var songType = currentSong?.Type ?? NodeType.BackBox;
             var scoresLength = currentSong?.Scores?.Length ?? 0;
             var hasDatabase = currentSong?.DatabaseSong != null;
-            
+
             if (songType == NodeType.Score && (scoresLength > 0 || hasDatabase))
             {
                 // Draw DTXManiaNX authentic layout
@@ -725,7 +725,7 @@ namespace DTXMania.Game.Lib.Song.Components
             float lineH = font?.LineSpacing ?? 16f;
             float lengthY = bpmOrigin.Y + SongSelectionUILayout.BPMSection.LengthBoxTop
                             + (SongSelectionUILayout.BPMSection.DarkBoxHeight - lineH) / 2f;
-            float bpmY    = bpmOrigin.Y + SongSelectionUILayout.BPMSection.BPMBoxTop
+            float bpmY = bpmOrigin.Y + SongSelectionUILayout.BPMSection.BPMBoxTop
                             + (SongSelectionUILayout.BPMSection.DarkBoxHeight - lineH) / 2f;
 
             // When using authentic 5_BPM.png, don't draw redundant labels
@@ -802,7 +802,7 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 var rect = new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
                 spriteBatch.Draw(_whitePixel, rect, Color.DarkBlue * 0.7f);
-                
+
                 // Draw border
                 var borderThickness = SongSelectionUILayout.Spacing.BorderThickness;
                 var borderColor = Color.Blue;
@@ -836,7 +836,7 @@ namespace DTXMania.Game.Lib.Song.Components
                         _graphPanelDrumsTexture = null;
                     else
                         _graphPanelGuitarBassTexture = null;
-                    
+
                     DrawFallbackGraphPanelBackground(spriteBatch, position, size);
                 }
             }
@@ -858,7 +858,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 var rect = new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
                 // Use a more subtle background instead of black
                 spriteBatch.Draw(_whitePixel, rect, Color.DarkGray * 0.3f);
-                
+
                 // Draw border
                 var borderThickness = SongSelectionUILayout.Spacing.BorderThickness;
                 var borderColor = Color.Gray;
@@ -957,13 +957,13 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 // Calculate grid row from SET.def chart level: L1 → row 0, L2 → row 1, L3 → row 2, L5 → row 4, etc.
                 int gridRow = chart.Chart.DifficultyLevel - 1;
-                
+
                 // Clamp to valid grid range (0-4) 
                 int clampedGridRow = Math.Clamp(gridRow, 0, 4);
-                
+
                 // Column is determined by instrument: 0=Drums, 1=Bass, 2=Guitar (NX order)
                 int gridColumn = chart.InstrumentColumn;
-                
+
                 // Place chart at this grid position (if valid)
                 if (clampedGridRow >= 0 && clampedGridRow < 5 && gridColumn >= 0 && gridColumn < 3)
                 {
@@ -987,7 +987,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 {
                     // Get the chart that belongs at this grid position (or null if none)
                     var chartForThisPosition = gridCharts[i, j];
-                    
+
                     // Only draw cells that have chart data (skip empty "--" cells for performance)
                     if (chartForThisPosition != null)
                     {
@@ -1050,7 +1050,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // Find the chart info for the current chart
             var availableCharts = GetAvailableChartsWithLevels();
             var currentChartInfo = availableCharts.FirstOrDefault(chart => chart.Chart == currentChart);
-            
+
             if (currentChartInfo == null)
                 return;
 
@@ -1058,7 +1058,7 @@ namespace DTXMania.Game.Lib.Song.Components
             int selectedColumn = currentChartInfo.InstrumentColumn; // Use the chart's instrument column
             int selectedRow = currentChartInfo.Chart.DifficultyLevel - 1; // L1 → row 0, L2 → row 1, L3 → row 2, L5 → row 4, etc.
             selectedRow = Math.Clamp(selectedRow, 0, 4); // Clamp to valid grid range
-            
+
             // Frame must align with the panel cell background, not content (which is +20px offset)
             var selectedCellPosition = SongSelectionUILayout.DifficultyGrid.GetCellPosition(selectedRow, selectedColumn);
 
@@ -1387,11 +1387,11 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Get note count statistics
             var (total, drums, guitar, bass) = chart.GetNoteCountStats();
-            
+
             // Determine which instrument is currently selected to highlight relevant count
             var currentInstrument = GetInstrumentFromDifficulty(_currentDifficulty);
             var currentInstrumentCount = chart.GetInstrumentNoteCount(currentInstrument);
-            
+
             // The count to display: current instrument when it has notes, otherwise the chart total.
             int displayCount = currentInstrumentCount > 0 ? currentInstrumentCount : total;
 
@@ -1677,7 +1677,7 @@ namespace DTXMania.Game.Lib.Song.Components
         internal static string FormatDuration(double durationInSeconds)
         {
             var duration = TimeSpan.FromSeconds(durationInSeconds);
-            return duration.TotalHours >= 1 
+            return duration.TotalHours >= 1
                 ? $"{(int)duration.TotalHours}:{duration.Minutes:D2}:{duration.Seconds:D2}"
                 : $"{duration.Minutes}:{duration.Seconds:D2}";
         }
@@ -1692,13 +1692,13 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 return null;
             }
-            
+
             // Prefer the chart set the node's slots were built from: the warm
             // rebuild drops charts whose files no longer exist, which the
             // entity's navigation collection still carries.
             var allCharts = currentSong.ExistingCharts?.ToList()
                 ?? currentSong.DatabaseSong.Charts?.ToList();
-            
+
             if (allCharts == null || allCharts.Count == 0)
             {
                 var fallbackChart = currentSong.DatabaseChart;
@@ -1713,7 +1713,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // For now, assume difficulty 0-2 are for drums (basic, advanced, extreme)
             // Later difficulties (3-4) could be for other instruments
             var currentInstrument = GetInstrumentFromDifficulty(_currentDifficulty);
-            
+
             // Get charts for the current instrument
             var instrumentCharts = allCharts.Where(chart =>
             {

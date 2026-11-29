@@ -65,7 +65,9 @@ namespace DTXMania.Test.Song
             var chart = new SongChart
             {
                 Song = new SongEntity { Title = title },
-                FilePath = dtxPath, HasDrumChart = true, DrumLevel = 50
+                FilePath = dtxPath,
+                HasDrumChart = true,
+                DrumLevel = 50
             };
             ctx.SongCharts.Add(chart);
             await ctx.SaveChangesAsync();
@@ -139,7 +141,9 @@ namespace DTXMania.Test.Song
             var chart = new SongChart
             {
                 Song = new SongEntity { Title = "Ghost" },
-                FilePath = "", HasDrumChart = true, DrumLevel = 50
+                FilePath = "",
+                HasDrumChart = true,
+                DrumLevel = 50
             };
             ctx.SongCharts.Add(chart);
             await ctx.SaveChangesAsync();

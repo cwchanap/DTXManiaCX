@@ -287,7 +287,7 @@ namespace DTXMania.Game.Lib.UI.Components
         private void LayoutVertical(Rectangle contentArea)
         {
             float currentY = contentArea.Y;
-            
+
             foreach (var child in Children)
             {
                 if (!child.Visible)
@@ -305,7 +305,7 @@ namespace DTXMania.Game.Lib.UI.Components
         private void LayoutHorizontal(Rectangle contentArea)
         {
             float currentX = contentArea.X;
-            
+
             foreach (var child in Children)
             {
                 if (!child.Visible)
@@ -328,9 +328,9 @@ namespace DTXMania.Game.Lib.UI.Components
 
             var firstChild = Children[0];
             int columns = Math.Max(1, (int)(contentArea.Width / (firstChild.Size.X + _spacing)));
-            
+
             int row = 0, col = 0;
-            
+
             foreach (var child in Children)
             {
                 if (!child.Visible)
@@ -338,9 +338,9 @@ namespace DTXMania.Game.Lib.UI.Components
 
                 float x = contentArea.X + col * (firstChild.Size.X + _spacing);
                 float y = contentArea.Y + row * (firstChild.Size.Y + _spacing);
-                
+
                 child.Position = new Vector2(x, y);
-                
+
                 col++;
                 if (col >= columns)
                 {

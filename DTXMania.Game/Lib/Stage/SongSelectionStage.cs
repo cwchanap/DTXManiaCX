@@ -114,7 +114,7 @@ namespace DTXMania.Game.Lib.Stage
         private SongSelectionPhase _selectionPhase = SongSelectionPhase.FadeIn;
         private double _phaseStartTime;        // Performance optimization: Input debouncing
         private double _lastNavigationTime = 0;
-        
+
         // Note: Using global stage transition debouncing from BaseGame
 
         // Constants for DTXMania-style display - using values from SongSelectionUILayout
@@ -146,7 +146,7 @@ namespace DTXMania.Game.Lib.Stage
         // library lazily; the stage keeps input/overlay policy, navigation and the
         // visible-list projection.
         private readonly SongSelectionTabs _tabs;
-        
+
         // Navigation sound functionality (same as TitleStage)
         private ISound _cursorMoveSound;
         private ISound _gameStartSound;
@@ -239,9 +239,9 @@ namespace DTXMania.Game.Lib.Stage
         #region Stage Lifecycle
 
         // Payload contract is nullability-annotated; the rest of this legacy file stays in its original (oblivious) nullable context.
-        #nullable enable
+#nullable enable
         public override void Activate(StageTransitionPayload? payload = null)
-        #nullable restore
+#nullable restore
         {
             base.Activate(payload);
 
@@ -273,7 +273,7 @@ namespace DTXMania.Game.Lib.Stage
             IFont uiFont = null;
             try
             {
-                uiFont = _resourceManager.LoadFont(SongSelectionUILayout.Background.DefaultFontName, 
+                uiFont = _resourceManager.LoadFont(SongSelectionUILayout.Background.DefaultFontName,
                     SongSelectionUILayout.Background.DefaultFontSize, FontStyle.Regular);
             }
             catch (Exception)
@@ -426,7 +426,7 @@ namespace DTXMania.Game.Lib.Stage
 
             // Clean up navigation sound (same as TitleStage)
             ReleaseManagedSound(ref _cursorMoveSound);
-            
+
             // Clean up game start sound
             ReleaseManagedSound(ref _gameStartSound);
 
@@ -491,7 +491,7 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 // Try to create a simple fallback using the resource manager's fallback mechanism
-                return _resourceManager.LoadFont(SongSelectionUILayout.Background.DefaultFontName, 
+                return _resourceManager.LoadFont(SongSelectionUILayout.Background.DefaultFontName,
                     SongSelectionUILayout.Background.DefaultFontSize, FontStyle.Regular);
             }
             catch (Exception)
@@ -700,8 +700,8 @@ namespace DTXMania.Game.Lib.Stage
                     _searchFilterModal.WhitePixel = _whitePixel;
                     _searchFilterModal.Font = _statusPanel?.Font;
                     _searchFilterModal.FilterApplied += OnFilterApplied;
-                    _searchFilterModal.FilterReset   += OnFilterReset;
-                    _searchFilterModal.Cancelled     += OnFilterCancelled;
+                    _searchFilterModal.FilterReset += OnFilterReset;
+                    _searchFilterModal.Cancelled += OnFilterCancelled;
                     _mainPanel.AddChild(_searchFilterModal);
                 }
             }
@@ -1804,7 +1804,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // During scrolling - only update lightweight UI
                 UpdateBreadcrumb();
-                
+
                 // Always update status panel content even during scrolling (critical for song display)
                 if (e.SelectedSong != null && e.SelectedSong.Type == NodeType.Score)
                 {
@@ -1813,7 +1813,7 @@ namespace DTXMania.Game.Lib.Stage
                         e.CurrentDifficulty,
                         playSpeedPercent);
                 }
-                
+
                 // Every exit of this handler is a stable boundary, including the
                 // scroll-incomplete early return.
                 RepairPreparedSelectionStatePairing();
@@ -2535,7 +2535,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (_inputManager == null)
                 return;
-                
+
             var commands = _inputManager.GetInputCommands();
             while (commands.Count > 0)
             {
@@ -3014,10 +3014,10 @@ namespace DTXMania.Game.Lib.Stage
                 string chartPath = selectedNode.DatabaseChart.FilePath;
                 string chartDirectory = Path.GetDirectoryName(chartPath);
                 string previewPath = Path.Combine(chartDirectory, selectedNode.DatabaseChart.PreviewFile);
-                
+
                 // Convert to absolute path to avoid ResourceManager's skin-based path resolution
                 string absolutePreviewPath = Path.GetFullPath(previewPath);
-                
+
                 if (File.Exists(absolutePreviewPath))
                 {
                     _previewController.LoadDelayed(absolutePreviewPath);
@@ -3044,7 +3044,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Cursor sound failed, continue
             }
         }
-        
+
         /// <summary>
         /// Play game start sound when selecting a song (same as TitleStage)
         /// </summary>

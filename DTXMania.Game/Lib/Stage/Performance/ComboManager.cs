@@ -87,12 +87,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 case JudgementType.Good:
                     // Increment combo on successful hits
                     _currentCombo++;
-                    
+
                     // Update max combo if needed
                     if (_currentCombo > _maxCombo)
                     {
                         _maxCombo = _currentCombo;
-                        
+
                         // Raise max combo changed event
                         MaxComboChanged?.Invoke(this, new MaxComboChangedEventArgs
                         {
@@ -132,7 +132,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var previousCombo = _currentCombo;
             var previousMaxCombo = _maxCombo;
-            
+
             _currentCombo = 0;
             _maxCombo = 0;
 
@@ -196,7 +196,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 // Clear all event subscribers to prevent memory leaks
                 ComboChanged = null;
                 MaxComboChanged = null;
-                
+
                 _disposed = true;
             }
         }

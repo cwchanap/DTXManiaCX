@@ -15,27 +15,27 @@ namespace DTXMania.Game.Lib.Song.Entities
     public class SongChart
     {
         public int Id { get; set; }
-        
+
         public int SongId { get; set; }
         public virtual Song Song { get; set; } = null!;
-        
+
         // File Information (DTX file specific)
         [Required, MaxLength(500)]
         public string FilePath { get; set; } = "";
         public string FileHash { get; set; } = ""; // MD5 hash for integrity
         public long FileSize { get; set; }
         public DateTime LastModified { get; set; }
-        
+
         // Chart Properties
         public int DifficultyLevel { get; set; } // 0-4 (Basic to Master)
         [MaxLength(50)]
         public string DifficultyLabel { get; set; } = "";
-        
+
         // Game Information (DTX file specific)
         public double Bpm { get; set; }
         public double Duration { get; set; } // In seconds
         public int BGMAdjust { get; set; }
-        
+
         // Level Information
         public int DrumLevel { get; set; }
         public int DrumLevelDec { get; set; } // Decimal part (0-99)
@@ -43,7 +43,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         public int GuitarLevelDec { get; set; }
         public int BassLevel { get; set; }
         public int BassLevelDec { get; set; }
-        
+
         // Chart Information
         public bool HasDrumChart { get; set; }
         public bool HasGuitarChart { get; set; }
@@ -51,12 +51,12 @@ namespace DTXMania.Game.Lib.Song.Entities
         public bool IsClassicDrums { get; set; }
         public bool IsClassicGuitar { get; set; }
         public bool IsClassicBass { get; set; }
-        
+
         // Note Counts
         public int DrumNoteCount { get; set; }
         public int GuitarNoteCount { get; set; }
         public int BassNoteCount { get; set; }
-        
+
         // Resources (chart specific)
         [MaxLength(200)]
         public string PreviewFile { get; set; } = "";
@@ -64,16 +64,16 @@ namespace DTXMania.Game.Lib.Song.Entities
         public string PreviewImage { get; set; } = "";
         [MaxLength(200)]
         public string BackgroundFile { get; set; } = "";
-        
+
         // Additional media files from SongMetadata
         [MaxLength(200)]
         public string StageFile { get; set; } = "";
         [MaxLength(100)]
         public string FileFormat { get; set; } = "";
-        
+
         // Navigation Properties
         public virtual ICollection<SongScore> Scores { get; set; } = new List<SongScore>();
-        
+
         #region Legacy SongMetadata Compatibility Properties
 
         /// <summary>
@@ -113,9 +113,9 @@ namespace DTXMania.Game.Lib.Song.Entities
         }
 
         #endregion
-        
+
         #region Note Count Calculation Methods
-        
+
         /// <summary>
         /// Gets the total note count for a specific instrument
         /// Consolidates note count logic for UI components
@@ -126,7 +126,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         {
             if (string.IsNullOrEmpty(instrument))
                 return 0;
-                
+
             return instrument.ToUpperInvariant() switch
             {
                 "DRUMS" => DrumNoteCount,
@@ -135,7 +135,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                 _ => 0
             };
         }
-        
+
         /// <summary>
         /// Gets the total note count for a specific instrument part enum
         /// </summary>
@@ -151,7 +151,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                 _ => 0
             };
         }
-        
+
         /// <summary>
         /// Gets note count statistics for display purposes
         /// </summary>
@@ -160,7 +160,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         {
             return (TotalNoteCount, DrumNoteCount, GuitarNoteCount, BassNoteCount);
         }
-        
+
         /// <summary>
         /// Checks if the chart has any notes for any instrument
         /// </summary>
@@ -169,7 +169,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         {
             return TotalNoteCount > 0;
         }
-        
+
         /// <summary>
         /// Gets formatted note count string for display
         /// </summary>
@@ -179,20 +179,20 @@ namespace DTXMania.Game.Lib.Song.Entities
         {
             if (!HasAnyNotes())
                 return "No notes";
-                
+
             if (!includeBreakdown)
                 return $"{TotalNoteCount:N0} notes";
-                
+
             var parts = new List<string>();
             if (DrumNoteCount > 0) parts.Add($"D:{DrumNoteCount:N0}");
             if (GuitarNoteCount > 0) parts.Add($"G:{GuitarNoteCount:N0}");
             if (BassNoteCount > 0) parts.Add($"B:{BassNoteCount:N0}");
-            
-            return parts.Count > 0 
+
+            return parts.Count > 0
                 ? $"{TotalNoteCount:N0} total ({string.Join(", ", parts)})"
                 : $"{TotalNoteCount:N0} notes";
         }
-        
+
         #endregion
     }
 }

@@ -49,15 +49,27 @@ namespace DTXMania.Game.Lib.Song.Import
         /// <summary>General MIDI drum note to DTX drum channel.</summary>
         private static readonly Dictionary<int, int> GmNoteToChannel = new()
         {
-            [35] = 0x13, [36] = 0x13,                           // acoustic / electric bass drum
-            [37] = 0x12, [38] = 0x12, [40] = 0x12,              // side stick, snares
-            [42] = 0x11, [46] = 0x18, [44] = 0x1B,              // hi-hat closed, open, pedal
+            [35] = 0x13,
+            [36] = 0x13,                           // acoustic / electric bass drum
+            [37] = 0x12,
+            [38] = 0x12,
+            [40] = 0x12,              // side stick, snares
+            [42] = 0x11,
+            [46] = 0x18,
+            [44] = 0x1B,              // hi-hat closed, open, pedal
             [49] = 0x16,                                        // crash 1
-            [57] = 0x1A, [52] = 0x1A, [55] = 0x1A,              // crash 2, china, splash -> left cymbal
-            [51] = 0x19, [53] = 0x19, [59] = 0x19,              // ride, ride bell, ride 2
-            [48] = 0x14, [50] = 0x14,                           // high toms
-            [45] = 0x15, [47] = 0x15,                           // low / mid toms
-            [41] = 0x17, [43] = 0x17,                           // floor toms
+            [57] = 0x1A,
+            [52] = 0x1A,
+            [55] = 0x1A,              // crash 2, china, splash -> left cymbal
+            [51] = 0x19,
+            [53] = 0x19,
+            [59] = 0x19,              // ride, ride bell, ride 2
+            [48] = 0x14,
+            [50] = 0x14,                           // high toms
+            [45] = 0x15,
+            [47] = 0x15,                           // low / mid toms
+            [41] = 0x17,
+            [43] = 0x17,                           // floor toms
         };
 
         /// <summary>Tab file extensions this converter reads, with the leading dot.</summary>

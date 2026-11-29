@@ -21,12 +21,12 @@ namespace DTXMania.Test.Stage.Performance
     public class SkillMeterDisplayLogicTests
     {
         [Theory]
-        [InlineData(  0.0,   0)]
-        [InlineData( 50.0, 217)]
+        [InlineData(0.0, 0)]
+        [InlineData(50.0, 217)]
         [InlineData(100.0, 434)]
         [InlineData(150.0, 434)]   // clamped
-        [InlineData( -5.0,   0)]   // clamped low
-        [InlineData( 33.33, 144)]  // 434 * 33.33 / 100 = 144.6522 -> truncates to 144
+        [InlineData(-5.0, 0)]   // clamped low
+        [InlineData(33.33, 144)]  // 434 * 33.33 / 100 = 144.6522 -> truncates to 144
         public void ComputeGaugeHeight_ReturnsExpected(double skill, int expected)
         {
             Assert.Equal(expected, SkillMeterDisplay.ComputeGaugeHeight(skill));

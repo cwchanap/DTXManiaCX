@@ -51,11 +51,21 @@ namespace DTXMania.Test.Song
 
         private static NxScoreData Mas() => new()
         {
-            BestScore = 958247, BestPerfect = 2293, BestGreat = 271, BestGood = 11,
-            BestMaxCombo = 2575, TotalChips = 2575, BestAchievementRate = 94.37,
-            HighSkill = 154.77, PlayCount = 79, ClearCount = 72, BestRankOrdinal = 1,
-            LastScore = 958247, LastSkill = 154.77,
-            LastPlayedAt = new DateTime(2026, 5, 15, 17, 54, 24), LastProgress = "2222",
+            BestScore = 958247,
+            BestPerfect = 2293,
+            BestGreat = 271,
+            BestGood = 11,
+            BestMaxCombo = 2575,
+            TotalChips = 2575,
+            BestAchievementRate = 94.37,
+            HighSkill = 154.77,
+            PlayCount = 79,
+            ClearCount = 72,
+            BestRankOrdinal = 1,
+            LastScore = 958247,
+            LastSkill = 154.77,
+            LastPlayedAt = new DateTime(2026, 5, 15, 17, 54, 24),
+            LastProgress = "2222",
             UsedMidi = true,
         };
 
@@ -67,9 +77,17 @@ namespace DTXMania.Test.Song
         /// </summary>
         private static NxScoreData PartialPlay() => new()
         {
-            BestScore = 500000, BestPerfect = 500, BestGreat = 0, BestGood = 0,
-            BestPoor = 0, BestMiss = 0, BestMaxCombo = 500, TotalChips = 1000,
-            BestAchievementRate = 50.0, PlayCount = 1, ClearCount = 0,
+            BestScore = 500000,
+            BestPerfect = 500,
+            BestGreat = 0,
+            BestGood = 0,
+            BestPoor = 0,
+            BestMiss = 0,
+            BestMaxCombo = 500,
+            TotalChips = 1000,
+            BestAchievementRate = 50.0,
+            PlayCount = 1,
+            ClearCount = 0,
         };
 
         private async Task Merge(SongChart chart, NxScoreData data)
@@ -219,8 +237,12 @@ namespace DTXMania.Test.Song
             {
                 ctx.SongScores.Add(new SongScore
                 {
-                    ChartId = chart.Id, Instrument = EInstrumentPart.DRUMS,
-                    BestScore = 999999, BestPerfect = 9, PlayCount = 4, ClearCount = 4,
+                    ChartId = chart.Id,
+                    Instrument = EInstrumentPart.DRUMS,
+                    BestScore = 999999,
+                    BestPerfect = 9,
+                    PlayCount = 4,
+                    ClearCount = 4,
                     HighSkill = 200.0
                 });
                 ctx.SaveChanges();
@@ -273,8 +295,10 @@ namespace DTXMania.Test.Song
             {
                 ctx.SongScores.Add(new SongScore
                 {
-                    ChartId = chart.Id, Instrument = EInstrumentPart.DRUMS,
-                    LastScore = 123, LastPlayedAt = new DateTime(2030, 1, 1)
+                    ChartId = chart.Id,
+                    Instrument = EInstrumentPart.DRUMS,
+                    LastScore = 123,
+                    LastPlayedAt = new DateTime(2030, 1, 1)
                 });
                 ctx.SaveChanges();
             }
@@ -501,8 +525,10 @@ namespace DTXMania.Test.Song
             {
                 ctx.SongScores.Add(new SongScore
                 {
-                    ChartId = chart.Id, Instrument = EInstrumentPart.DRUMS,
-                    LastScore = 500, LastPlayedAt = cxUtc
+                    ChartId = chart.Id,
+                    Instrument = EInstrumentPart.DRUMS,
+                    LastScore = 500,
+                    LastPlayedAt = cxUtc
                 });
                 ctx.SaveChanges();
             }
@@ -621,8 +647,11 @@ namespace DTXMania.Test.Song
             {
                 ctx.SongScores.Add(new SongScore
                 {
-                    ChartId = chart.Id, Instrument = EInstrumentPart.DRUMS,
-                    BestScore = 999999, BestPerfect = 9, BestAchievementRate = 50.0,
+                    ChartId = chart.Id,
+                    Instrument = EInstrumentPart.DRUMS,
+                    BestScore = 999999,
+                    BestPerfect = 9,
+                    BestAchievementRate = 50.0,
                 });
                 ctx.SaveChanges();
             }
@@ -649,8 +678,10 @@ namespace DTXMania.Test.Song
             {
                 ctx.SongScores.Add(new SongScore
                 {
-                    ChartId = chart.Id, Instrument = EInstrumentPart.DRUMS,
-                    BestScore = 100, BestAchievementRate = 99.0,
+                    ChartId = chart.Id,
+                    Instrument = EInstrumentPart.DRUMS,
+                    BestScore = 100,
+                    BestAchievementRate = 99.0,
                 });
                 ctx.SaveChanges();
             }

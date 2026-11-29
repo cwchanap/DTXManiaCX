@@ -43,7 +43,7 @@ namespace DTXMania.Game.Lib.Graphics
         /// <param name="config">Configuration to update</param>
         /// <param name="settings">Settings to apply</param>
         /// <returns>True if settings were applied successfully</returns>
-        public static bool ApplySettingsAndUpdateConfig(this IGraphicsManager graphicsManager, 
+        public static bool ApplySettingsAndUpdateConfig(this IGraphicsManager graphicsManager,
             ConfigData config, GraphicsSettings settings)
         {
             if (graphicsManager.ApplySettings(settings))

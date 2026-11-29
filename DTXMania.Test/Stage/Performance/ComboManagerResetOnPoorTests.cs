@@ -16,16 +16,16 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up a combo first
             var justEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             var greatEvent = new JudgementEvent(1, 0, 40.0, JudgementType.Great);
             var goodEvent = new JudgementEvent(2, 0, 80.0, JudgementType.Good);
-            
+
             comboManager.ProcessJudgement(justEvent);
             comboManager.ProcessJudgement(greatEvent);
             comboManager.ProcessJudgement(goodEvent);
-            
+
             Assert.Equal(3, comboManager.CurrentCombo);
 
             // Act - Poor judgement should reset combo
@@ -42,14 +42,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up a combo first
             var justEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             var greatEvent = new JudgementEvent(1, 0, 40.0, JudgementType.Great);
-            
+
             comboManager.ProcessJudgement(justEvent);
             comboManager.ProcessJudgement(greatEvent);
-            
+
             Assert.Equal(2, comboManager.CurrentCombo);
 
             // Act - Miss judgement should reset combo
@@ -71,7 +71,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up initial combo
             var initialEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             comboManager.ProcessJudgement(initialEvent);
@@ -99,14 +99,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up a long combo (50 hits)
             for (int i = 0; i < 50; i++)
             {
                 var event1 = new JudgementEvent(i, 0, 0.0, JudgementType.Perfect);
                 comboManager.ProcessJudgement(event1);
             }
-            
+
             Assert.Equal(50, comboManager.CurrentCombo);
             Assert.Equal(50, comboManager.MaxCombo);
 
@@ -125,14 +125,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             ComboChangedEventArgs? capturedEventArgs = null;
             comboManager.ComboChanged += (sender, e) => capturedEventArgs = e;
-            
+
             // Build up combo
             var justEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             comboManager.ProcessJudgement(justEvent);
-            
+
             // Reset captured event
             capturedEventArgs = null;
 
@@ -153,7 +153,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up combo
             var justEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             comboManager.ProcessJudgement(justEvent);
@@ -163,7 +163,7 @@ namespace DTXMania.Test.Stage.Performance
             var poorEvent1 = new JudgementEvent(1, 0, 120.0, JudgementType.Poor);
             var missEvent = new JudgementEvent(2, 0, 200.0, JudgementType.Miss);
             var poorEvent2 = new JudgementEvent(3, 0, 130.0, JudgementType.Poor);
-            
+
             comboManager.ProcessJudgement(poorEvent1);
             comboManager.ProcessJudgement(missEvent);
             comboManager.ProcessJudgement(poorEvent2);
@@ -178,7 +178,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up combo
             var justEvent1 = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             var greatEvent = new JudgementEvent(1, 0, 40.0, JudgementType.Great);
@@ -207,14 +207,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build up to high combo
             for (int i = 0; i < 25; i++)
             {
                 var justEvent = new JudgementEvent(i, 0, 0.0, JudgementType.Perfect);
                 comboManager.ProcessJudgement(justEvent);
             }
-            
+
             Assert.Equal(25, comboManager.CurrentCombo);
             Assert.Equal(25, comboManager.MaxCombo);
 
@@ -238,10 +238,10 @@ namespace DTXMania.Test.Stage.Performance
             {
                 var goodEvent = new JudgementEvent(i * 2, 0, 80.0, JudgementType.Good);
                 var poorEvent = new JudgementEvent(i * 2 + 1, 0, 120.0, JudgementType.Poor);
-                
+
                 comboManager.ProcessJudgement(goodEvent);
                 Assert.Equal(1, comboManager.CurrentCombo); // Should increment to 1
-                
+
                 comboManager.ProcessJudgement(poorEvent);
                 Assert.Equal(0, comboManager.CurrentCombo); // Should reset to 0
             }
@@ -257,13 +257,13 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build combo, reset with Poor, build again
             var justEvent1 = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             var justEvent2 = new JudgementEvent(1, 0, 0.0, JudgementType.Perfect);
             var poorEvent = new JudgementEvent(2, 0, 120.0, JudgementType.Poor);
             var justEvent3 = new JudgementEvent(3, 0, 0.0, JudgementType.Perfect);
-            
+
             comboManager.ProcessJudgement(justEvent1);
             comboManager.ProcessJudgement(justEvent2);
             comboManager.ProcessJudgement(poorEvent);
@@ -283,7 +283,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             // Build combo
             var justEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             comboManager.ProcessJudgement(justEvent);
@@ -303,14 +303,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var comboManager = new ComboManager();
-            
+
             bool maxComboChangedFired = false;
             comboManager.MaxComboChanged += (sender, e) => maxComboChangedFired = true;
-            
+
             // Build combo to establish max
             var justEvent = new JudgementEvent(0, 0, 0.0, JudgementType.Perfect);
             comboManager.ProcessJudgement(justEvent);
-            
+
             // Reset flag after initial max combo established
             maxComboChangedFired = false;
 

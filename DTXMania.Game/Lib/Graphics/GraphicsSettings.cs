@@ -32,13 +32,13 @@ namespace DTXMania.Game.Lib.Graphics
         /// <summary>
         /// Preferred back buffer format
         /// </summary>
-        public Microsoft.Xna.Framework.Graphics.SurfaceFormat BackBufferFormat { get; set; } = 
+        public Microsoft.Xna.Framework.Graphics.SurfaceFormat BackBufferFormat { get; set; } =
             Microsoft.Xna.Framework.Graphics.SurfaceFormat.Color;
 
         /// <summary>
         /// Preferred depth stencil format
         /// </summary>
-        public Microsoft.Xna.Framework.Graphics.DepthFormat DepthStencilFormat { get; set; } = 
+        public Microsoft.Xna.Framework.Graphics.DepthFormat DepthStencilFormat { get; set; } =
             Microsoft.Xna.Framework.Graphics.DepthFormat.Depth24;
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace DTXMania.Game.Lib.Graphics
         /// <returns>True if settings are valid</returns>
         public bool IsValid()
         {
-            return Width > 0 && Height > 0 && 
+            return Width > 0 && Height > 0 &&
                    Width <= 7680 && Height <= 4320 && // 8K max
                    MultiSampleCount >= 0;
         }
@@ -100,7 +100,7 @@ namespace DTXMania.Game.Lib.Graphics
         public bool Equals(GraphicsSettings other)
         {
             if (other == null) return false;
-            
+
             return Width == other.Width &&
                    Height == other.Height &&
                    IsFullscreen == other.IsFullscreen &&
@@ -117,7 +117,7 @@ namespace DTXMania.Game.Lib.Graphics
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(Width, Height, IsFullscreen, VSync, 
+            return HashCode.Combine(Width, Height, IsFullscreen, VSync,
                                   BackBufferFormat, DepthStencilFormat, MultiSampleCount);
         }
 

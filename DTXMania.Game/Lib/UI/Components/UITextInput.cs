@@ -18,8 +18,8 @@ namespace DTXMania.Game.Lib.UI.Components
         public UITextInput(ITextInputSource source)
         {
             _source = source ?? throw new ArgumentNullException(nameof(source));
-            OnFocus  += (_, _) => Subscribe();
-            OnBlur   += (_, _) => Unsubscribe();
+            OnFocus += (_, _) => Subscribe();
+            OnBlur += (_, _) => Unsubscribe();
         }
 
         public string Text

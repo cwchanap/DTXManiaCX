@@ -604,7 +604,7 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Equal(1, GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Count);
+            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
             var currentSongList = GetPrivateField<List<SongListNode>>(stage, "_currentSongList");
             Assert.NotNull(currentSongList);
             Assert.Single(currentSongList!);
@@ -654,7 +654,7 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
             Assert.Equal("Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Equal(1, GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Count);
+            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(childSong, display.CurrentList[1]);
         }
@@ -1174,11 +1174,11 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-    public void HandleActivateInput_WhenSongSelected_ShouldEnterStatusPanel()
-    {
-        var stage = CreateStage();
-        var statusPanel = new SongStatusPanel { Visible = false };
-        var selectedSong = CreateScoreNode("Song");
+        public void HandleActivateInput_WhenSongSelected_ShouldEnterStatusPanel()
+        {
+            var stage = CreateStage();
+            var statusPanel = new SongStatusPanel { Visible = false };
+            var selectedSong = CreateScoreNode("Song");
 
             AttachCoreUi(stage, statusPanel: statusPanel);
             SetPrivateField(stage, "_selectedSong", selectedSong);
@@ -3857,7 +3857,7 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Equal(1, GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Count);
+            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
             var currentList = GetPrivateField<List<SongListNode>>(stage, "_currentSongList");
             Assert.NotNull(currentList);
             Assert.Single(currentList!);
@@ -4556,7 +4556,7 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "PopulateSongListForCurrentMode");
 
-            Assert.Equal(1, display.CurrentList.Count);
+            Assert.Single(display.CurrentList);
             Assert.Same(song, display.CurrentList[0]);
         }
 

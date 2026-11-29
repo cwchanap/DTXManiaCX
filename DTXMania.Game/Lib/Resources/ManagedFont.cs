@@ -656,11 +656,13 @@ namespace DTXMania.Game.Lib.Resources
         {
             var options = new TextRenderOptions { TextColor = color };
             return CreateTextTexture(graphicsDevice, text, options);
-        }        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options)
+        }
+        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options)
         {
             // This method should not be used anymore - require a shared RenderTarget
             throw new InvalidOperationException("CreateTextTexture must be called with a shared RenderTarget. Use the overload that accepts RenderTarget2D.");
-        }        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
+        }
+        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
         {
             if (_disposed || _spriteFont == null || string.IsNullOrEmpty(text))
                 return null;
@@ -685,14 +687,15 @@ namespace DTXMania.Game.Lib.Resources
             }
 
             return texture;
-        }        private ITexture CreateTextTextureInternal(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
+        }
+        private ITexture CreateTextTextureInternal(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
         {
             var textSize = MeasureString(text);
             var width = (int)Math.Ceiling(textSize.X);
             var height = (int)Math.Ceiling(textSize.Y);
 
             if (width <= 0 || height <= 0)
-                return null;            var spriteBatch = new SpriteBatch(graphicsDevice);
+                return null; var spriteBatch = new SpriteBatch(graphicsDevice);
             bool begun = false;
 
             try

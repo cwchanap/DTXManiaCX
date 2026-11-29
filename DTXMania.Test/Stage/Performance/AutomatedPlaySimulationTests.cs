@@ -33,7 +33,7 @@ namespace DTXMania.Test.Stage.Performance
             var testChart = CreateTestChart(totalNotes: 100);
             var scoreManager = new ScoreManager(testChart.Count);
             var gaugeManager = new GaugeManager(startingLife: 50.0f);
-            
+
             var simulationResults = new SimulationResults();
             var random = new Random(42); // Fixed seed for reproducible tests
 
@@ -62,7 +62,7 @@ namespace DTXMania.Test.Stage.Performance
                 simulationResults.ProcessedNotes++;
 
                 // Verify no failure occurred during perfect play
-                Assert.False(gaugeManager.HasFailed, 
+                Assert.False(gaugeManager.HasFailed,
                     $"Player should never fail during perfect play. Failed at note {simulationResults.ProcessedNotes}");
             }
 
@@ -87,13 +87,13 @@ namespace DTXMania.Test.Stage.Performance
 
             // Verify perfect score achieved
             Assert.Equal(scoreManager.TheoreticalMaxScore, simulationResults.TotalScore);
-            Assert.True(scoreStats.ScorePercentage >= 99.9, 
+            Assert.True(scoreStats.ScorePercentage >= 99.9,
                 $"Perfect play should achieve nearly 100% score. Got: {scoreStats.ScorePercentage:F2}%");
 
             // Verify life is at 100% (or very close due to starting at 50% + perfect play bonuses)
-            Assert.True(simulationResults.FinalLife >= 100.0f, 
+            Assert.True(simulationResults.FinalLife >= 100.0f,
                 $"Perfect play should result in 100% life. Got: {simulationResults.FinalLife:F1}%");
-            
+
             // Verify no failure occurred
             Assert.False(gaugeStats.HasFailed, "Player should never fail during perfect play");
 
@@ -143,7 +143,7 @@ namespace DTXMania.Test.Stage.Performance
             var testChart = CreateTestChart(totalNotes: 200);
             var scoreManager = new ScoreManager(testChart.Count);
             var gaugeManager = new GaugeManager();
-            
+
             var simulationResults = new SimulationResults();
             var random = new Random(123); // Fixed seed for reproducible tests
             const double maxVarianceMs = 80.0; // ±80ms as specified
@@ -160,7 +160,7 @@ namespace DTXMania.Test.Stage.Performance
                 {
                     // Generate random timing delta within ±80ms
                     var timingDelta = (random.NextDouble() - 0.5) * 2.0 * maxVarianceMs; // Range: -80 to +80
-                    
+
                     // Create judgement event with calculated timing
                     var judgementEvent = new JudgementEvent(
                         noteRef: note.Id,
@@ -201,11 +201,11 @@ namespace DTXMania.Test.Stage.Performance
             _output.WriteLine($"Notes Processed: {simulationResults.ProcessedNotes}");
             _output.WriteLine($"Average Timing Deviation: ±{simulationResults.AverageTimingDeviation:F1}ms");
             _output.WriteLine($"Judgement Distribution:");
-            _output.WriteLine($"  Perfect:  {simulationResults.JudgementCounts[JudgementType.Perfect]} ({(double)simulationResults.JudgementCounts[JudgementType.Perfect]/simulationResults.ProcessedNotes*100:F1}%)");
-            _output.WriteLine($"  Great: {simulationResults.JudgementCounts[JudgementType.Great]} ({(double)simulationResults.JudgementCounts[JudgementType.Great]/simulationResults.ProcessedNotes*100:F1}%)");
-            _output.WriteLine($"  Good:  {simulationResults.JudgementCounts[JudgementType.Good]} ({(double)simulationResults.JudgementCounts[JudgementType.Good]/simulationResults.ProcessedNotes*100:F1}%)");
-            _output.WriteLine($"  Poor:  {simulationResults.JudgementCounts[JudgementType.Poor]} ({(double)simulationResults.JudgementCounts[JudgementType.Poor]/simulationResults.ProcessedNotes*100:F1}%)");
-            _output.WriteLine($"  Miss:  {simulationResults.JudgementCounts[JudgementType.Miss]} ({(double)simulationResults.JudgementCounts[JudgementType.Miss]/simulationResults.ProcessedNotes*100:F1}%)");
+            _output.WriteLine($"  Perfect:  {simulationResults.JudgementCounts[JudgementType.Perfect]} ({(double)simulationResults.JudgementCounts[JudgementType.Perfect] / simulationResults.ProcessedNotes * 100:F1}%)");
+            _output.WriteLine($"  Great: {simulationResults.JudgementCounts[JudgementType.Great]} ({(double)simulationResults.JudgementCounts[JudgementType.Great] / simulationResults.ProcessedNotes * 100:F1}%)");
+            _output.WriteLine($"  Good:  {simulationResults.JudgementCounts[JudgementType.Good]} ({(double)simulationResults.JudgementCounts[JudgementType.Good] / simulationResults.ProcessedNotes * 100:F1}%)");
+            _output.WriteLine($"  Poor:  {simulationResults.JudgementCounts[JudgementType.Poor]} ({(double)simulationResults.JudgementCounts[JudgementType.Poor] / simulationResults.ProcessedNotes * 100:F1}%)");
+            _output.WriteLine($"  Miss:  {simulationResults.JudgementCounts[JudgementType.Miss]} ({(double)simulationResults.JudgementCounts[JudgementType.Miss] / simulationResults.ProcessedNotes * 100:F1}%)");
             _output.WriteLine($"Final Score: {simulationResults.TotalScore:N0} ({scoreStats.ScorePercentage:F1}%)");
             _output.WriteLine($"Final Life: {simulationResults.FinalLife:F1}%");
             _output.WriteLine($"Player Failed: {gaugeStats.HasFailed}");
@@ -215,9 +215,9 @@ namespace DTXMania.Test.Stage.Performance
 
             // Verify reasonable score distribution (with ±80ms variance, we should see mixed results)
             Assert.True(simulationResults.TotalScore > 0, "Should have achieved some score");
-            Assert.True(scoreStats.ScorePercentage >= 10.0, 
+            Assert.True(scoreStats.ScorePercentage >= 10.0,
                 $"With ±80ms variance, should achieve at least 10% score. Got: {scoreStats.ScorePercentage:F1}%");
-            Assert.True(scoreStats.ScorePercentage <= 90.0, 
+            Assert.True(scoreStats.ScorePercentage <= 90.0,
                 $"With ±80ms variance, shouldn't achieve more than 90% score. Got: {scoreStats.ScorePercentage:F1}%");
 
             // Verify reasonable judgement distribution
@@ -251,15 +251,15 @@ namespace DTXMania.Test.Stage.Performance
 
             // Act
             var results = new SimulationResults();
-            
+
             foreach (var note in testChart.OrderBy(n => n.TimeMs))
             {
                 var timingDelta = (random.NextDouble() - 0.5) * 2.0 * maxVarianceMs;
                 var judgementEvent = new JudgementEvent(note.Id, note.LaneIndex, timingDelta);
-                
+
                 scoreManager.ProcessJudgement(judgementEvent);
                 gaugeManager.ProcessJudgement(judgementEvent);
-                
+
                 results.JudgementCounts[judgementEvent.Type]++;
                 results.ProcessedNotes++;
             }
@@ -294,7 +294,7 @@ namespace DTXMania.Test.Stage.Performance
             var testChart = CreateTestChart(totalNotes: 50);
             var scoreManager = new ScoreManager(testChart.Count);
             var gaugeManager = new GaugeManager();
-            
+
             _output.WriteLine("Testing extreme input variance (±200ms - all misses expected)");
 
             // Act - All inputs way outside timing windows
@@ -311,7 +311,7 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(testChart.Count, results.JudgementCounts[JudgementType.Miss]);
             Assert.Equal(0, scoreManager.CurrentScore);
             Assert.True(gaugeManager.HasFailed, "Should fail with all misses");
-            
+
             _output.WriteLine($"✓ Extreme variance test: All {testChart.Count} notes missed as expected");
         }
 
@@ -352,11 +352,11 @@ namespace DTXMania.Test.Stage.Performance
             // Assert
             var scoreStats = scoreManager.GetStatistics();
             _output.WriteLine($"Mixed timing results: Score={scoreStats.ScorePercentage:F1}%, Life={gaugeManager.CurrentLife:F1}%");
-            
+
             // Should see reasonable distribution across all judgement types
             Assert.True(results.JudgementCounts[JudgementType.Perfect] > 0, "Should have some Perfect hits");
             Assert.True(results.JudgementCounts.Count(kvp => kvp.Value > 0) >= 4, "Should have variety in judgements");
-            Assert.True(scoreStats.ScorePercentage >= 30.0 && scoreStats.ScorePercentage <= 80.0, 
+            Assert.True(scoreStats.ScorePercentage >= 30.0 && scoreStats.ScorePercentage <= 80.0,
                 $"Mixed play should yield 30-80% score: {scoreStats.ScorePercentage:F1}%");
 
             _output.WriteLine("✓ Mixed timing precision test passed");

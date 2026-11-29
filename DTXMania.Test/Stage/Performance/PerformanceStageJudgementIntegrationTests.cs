@@ -28,7 +28,7 @@ namespace DTXMania.Test.Stage.Performance
             judgementManager.IsActive = false;
 
             JudgementEvent? missEvent = null;
-            judgementManager.JudgementMade += (sender, e) => 
+            judgementManager.JudgementMade += (sender, e) =>
             {
                 if (e.Type == JudgementType.Miss)
                     missEvent = e;
@@ -109,7 +109,7 @@ namespace DTXMania.Test.Stage.Performance
             judgementManager.IsActive = true;
 
             JudgementEvent? hitEvent = null;
-            judgementManager.JudgementMade += (sender, e) => 
+            judgementManager.JudgementMade += (sender, e) =>
             {
                 if (e.Type != JudgementType.Miss)
                     hitEvent = e;
@@ -139,7 +139,7 @@ namespace DTXMania.Test.Stage.Performance
 
             int missCount = 0;
             int hitCount = 0;
-            judgementManager.JudgementMade += (sender, e) => 
+            judgementManager.JudgementMade += (sender, e) =>
             {
                 if (e.Type == JudgementType.Miss) missCount++;
                 else hitCount++;

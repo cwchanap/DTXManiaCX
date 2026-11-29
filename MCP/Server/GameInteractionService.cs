@@ -112,7 +112,7 @@ public class GameInteractionService : IDisposable
             return (false, $"Error: {ex.Message}");
         }
     }
-    
+
     /// <summary>
     /// Click at a specific position in a game window via JSON-RPC
     /// </summary>
@@ -141,12 +141,12 @@ public class GameInteractionService : IDisposable
             };
 
             var response = await _jsonRpcClient.SendRequestAsync("sendInput", inputParams, cancellationToken);
-            
+
             if (response.Result != null)
             {
                 var resultElement = (JsonElement)response.Result;
                 var success = resultElement.GetProperty("success").GetBoolean();
-                
+
                 if (success)
                 {
                     _logger.LogInformation("Successfully sent click input to game");
@@ -157,7 +157,7 @@ public class GameInteractionService : IDisposable
                     return (false, "Game rejected the input");
                 }
             }
-            
+
             return (false, "No result returned from game");
         }
         catch (JsonRpcException ex)
@@ -171,7 +171,7 @@ public class GameInteractionService : IDisposable
             return (false, $"Error: {ex.Message}");
         }
     }
-    
+
     /// <summary>
     /// Drag from one position to another in the game window via JSON-RPC
     /// </summary>
@@ -205,7 +205,7 @@ public class GameInteractionService : IDisposable
 
         return await SendInputAsync("sendInput", inputParams, clientId, $"Successfully dragged from ({startX}, {startY}) to ({endX}, {endY})", cancellationToken);
     }
-    
+
     /// <summary>
     /// Get the current game state via JSON-RPC.
     /// </summary>
@@ -224,14 +224,14 @@ public class GameInteractionService : IDisposable
             _logger.LogInformation("Retrieving game state for client {ClientId}", clientId);
 
             var response = await _jsonRpcClient.SendRequestAsync("getGameState", null, cancellationToken);
-            
+
             if (response.Result != null)
             {
                 var gameState = DeserializeResult<GameState>(response.Result);
                 _logger.LogInformation("Successfully retrieved game state for client {ClientId}", clientId);
                 return (true, "Game state retrieved successfully", gameState);
             }
-            
+
             return (false, "No game state returned", null);
         }
         catch (JsonRpcException ex)
@@ -245,7 +245,7 @@ public class GameInteractionService : IDisposable
             return (false, $"Error: {ex.Message}", null);
         }
     }
-    
+
     /// <summary>
     /// Get window information for a game client via JSON-RPC
     /// </summary>
@@ -259,14 +259,14 @@ public class GameInteractionService : IDisposable
             _logger.LogInformation("Retrieving window info for client {ClientId}", clientId);
 
             var response = await _jsonRpcClient.SendRequestAsync("getWindowInfo", null, cancellationToken);
-            
+
             if (response.Result != null)
             {
                 var windowInfo = DeserializeResult<WindowInfo>(response.Result);
                 _logger.LogInformation("Successfully retrieved window info for client {ClientId}", clientId);
                 return (true, "Window info retrieved successfully", windowInfo);
             }
-            
+
             return (false, "No window info returned", null);
         }
         catch (JsonRpcException ex)
@@ -280,7 +280,7 @@ public class GameInteractionService : IDisposable
             return (false, $"Error: {ex.Message}", null);
         }
     }
-    
+
     /// <summary>
     /// Get the default (single) client's game state via JSON-RPC.
     /// </summary>
@@ -297,7 +297,7 @@ public class GameInteractionService : IDisposable
             _logger.LogInformation("Retrieving active clients list");
 
             var response = await _jsonRpcClient.SendRequestAsync("getGameState");
-            
+
             if (response.Result != null)
             {
                 var gameState = DeserializeResult<GameState>(response.Result) ?? new GameState();
@@ -309,7 +309,7 @@ public class GameInteractionService : IDisposable
                 _logger.LogInformation("Retrieved game client information");
                 return (true, $"Found {gameStates.Count} active clients", gameStates);
             }
-            
+
             return (false, "No game state returned", null);
         }
         catch (JsonRpcException ex)
@@ -323,7 +323,7 @@ public class GameInteractionService : IDisposable
             return (false, $"Error: {ex.Message}", null);
         }
     }
-    
+
     private static T? DeserializeResult<T>(object? result)
     {
         if (result is null)
@@ -339,7 +339,7 @@ public class GameInteractionService : IDisposable
         var json = JsonSerializer.Serialize(result);
         return JsonSerializer.Deserialize<T>(json, ResponseDeserializationOptions);
     }
-    
+
     /// <summary>
     /// Simulate keyboard input to the game via JSON-RPC
     /// </summary>
@@ -412,7 +412,7 @@ public class GameInteractionService : IDisposable
             Data = key
         };
     }
-    
+
     /// <summary>
     /// Take a screenshot of the current game frame.
     /// Returns base64-encoded PNG data.

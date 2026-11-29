@@ -120,11 +120,11 @@ namespace DTXMania.Game.Lib.UI
         {
             return button switch
             {
-                MouseButton.Left => _currentMouseState.LeftButton == ButtonState.Pressed && 
+                MouseButton.Left => _currentMouseState.LeftButton == ButtonState.Pressed &&
                                    _previousMouseState.LeftButton == ButtonState.Released,
-                MouseButton.Right => _currentMouseState.RightButton == ButtonState.Pressed && 
+                MouseButton.Right => _currentMouseState.RightButton == ButtonState.Pressed &&
                                     _previousMouseState.RightButton == ButtonState.Released,
-                MouseButton.Middle => _currentMouseState.MiddleButton == ButtonState.Pressed && 
+                MouseButton.Middle => _currentMouseState.MiddleButton == ButtonState.Pressed &&
                                      _previousMouseState.MiddleButton == ButtonState.Released,
                 _ => false
             };
@@ -134,11 +134,11 @@ namespace DTXMania.Game.Lib.UI
         {
             return button switch
             {
-                MouseButton.Left => _currentMouseState.LeftButton == ButtonState.Released && 
+                MouseButton.Left => _currentMouseState.LeftButton == ButtonState.Released &&
                                    _previousMouseState.LeftButton == ButtonState.Pressed,
-                MouseButton.Right => _currentMouseState.RightButton == ButtonState.Released && 
+                MouseButton.Right => _currentMouseState.RightButton == ButtonState.Released &&
                                     _previousMouseState.RightButton == ButtonState.Pressed,
-                MouseButton.Middle => _currentMouseState.MiddleButton == ButtonState.Released && 
+                MouseButton.Middle => _currentMouseState.MiddleButton == ButtonState.Released &&
                                      _previousMouseState.MiddleButton == ButtonState.Pressed,
                 _ => false
             };
@@ -150,7 +150,7 @@ namespace DTXMania.Game.Lib.UI
 
         public bool IsGamepadButtonDown(PlayerIndex playerIndex, Buttons button)
         {
-            return _currentGamepadStates.TryGetValue(playerIndex, out var state) && 
+            return _currentGamepadStates.TryGetValue(playerIndex, out var state) &&
                    state.IsButtonDown(button);
         }
 

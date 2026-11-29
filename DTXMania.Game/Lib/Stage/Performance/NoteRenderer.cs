@@ -23,18 +23,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         private const int DrumChipsSpriteColumns = 12;
         private const int DrumChipsSpriteHeight = 64;
-        
+
         /// <summary>
         /// Base animation frames (rows 2-9, 8 frames total)
         /// </summary>
         private const int BaseAnimationStartRow = 2;
         private const int BaseAnimationFrameCount = 8;
-        
+
         /// <summary>
         /// Overlay animation frames (rows 0, 1, 10 - 3 frames total)
         /// </summary>
         private static readonly int[] OverlayAnimationRows = { 0, 1, 10 };
-        
+
         /// <summary>
         /// Default note size for fallback rendering
         /// </summary>
@@ -66,7 +66,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         // Scroll speed calculation
         private double _scrollPixelsPerMs;
-        
+
         // Animation timing
         private double _animationTimeMs = 0.0;
         private const double AnimationFrameDurationMs = 100.0; // 100ms per frame
@@ -133,7 +133,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Initialize white texture for drawing rectangles
             CreateWhiteTexture();
-            
+
             // Load drum chips sprite texture
             LoadDrumChipsTexture();
 
@@ -298,18 +298,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 // Map note channel to sprite column (use channel-based mapping for shared lanes)
                 var spriteColumn = GetSpriteColumnForChannel(note.Channel);
-                
-                
+
+
                 if (spriteColumn >= 0)
                 {
                     // Calculate sprite position centered on the lane
                     var spriteWidth = GetSpriteWidthForColumn(spriteColumn);
                     var centeredX = noteRect.X + (DefaultNoteSize.X - spriteWidth) / 2;
                     var spritePosition = new Vector2(centeredX, GetCenteredTopY(noteY, DrumChipsSpriteHeight));
-                    
+
                     // Get custom source rectangle for variable-width sprites
                     var sourceRect = GetCustomSpriteSourceRectangleForColumn(spriteColumn);
-                    
+
                     // Check if this is a snare/tom note that uses overlay frames
                     // Use both channel-based AND lane-based detection for maximum compatibility
                     if (IsSnareOrTomChannel(note.Channel) || IsSnareOrTomLane(note.LaneIndex))
@@ -329,8 +329,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         var baseRow = BaseAnimationStartRow + baseAnimationFrame;
                         var baseSourceRect = new Rectangle(sourceRect.X, baseRow * DrumChipsSpriteHeight, sourceRect.Width, sourceRect.Height);
                         spriteBatch.Draw(_drumChipsTexture.Texture, spritePosition, baseSourceRect, Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
-                        
-                        
+
+
                         // TODO: Add overlay rendering for hit effects when needed
                         // This would be called separately for hit feedback effects
                     }
@@ -342,7 +342,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         spriteBatch.Draw(_whiteTexture, noteRect, null, noteColor, 0f, Vector2.Zero, SpriteEffects.None, 0.70f);
                 }
             }
-            else 
+            else
             {
                 // Fallback to colored rectangles
                 if (_whiteTexture != null)
@@ -485,10 +485,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             // Check if resources need to be reloaded (e.g., after device lost/reset)
             CheckAndReloadResources();
-            
+
             // Update animation timing
             _animationTimeMs += deltaTime * 1000.0; // Convert to milliseconds
-            
+
             // Update lane flash effects - exponential decay
             const float flashDecayRate = 8.0f; // Decay rate per second
             for (int i = 0; i < _laneFlashAlpha.Length; i++)
@@ -496,7 +496,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (_laneFlashAlpha[i] > 0.0f)
                 {
                     _laneFlashAlpha[i] *= (float)Math.Exp(-flashDecayRate * deltaTime);
-                    
+
                     // Clamp to 0 when very small to avoid floating point precision issues
                     if (_laneFlashAlpha[i] < 0.01f)
                     {
@@ -559,10 +559,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     // Get lane rectangle (full height)
                     var laneRect = PerformanceUILayout.GetLaneRectangle(i);
-                    
+
                     // Create semi-transparent white color based on flash alpha
                     var flashColor = Color.White * _laneFlashAlpha[i];
-                    
+
                     // Draw the flash effect with layer depth 0.69f (above background, below notes)
                     spriteBatch.Draw(_whiteTexture, laneRect, null, flashColor, 0f, Vector2.Zero, SpriteEffects.None, 0.69f);
                 }
@@ -581,7 +581,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     _drumChipsTexture = null;
                 }
-                
+
                 if (_drumChipsTexture != null)
                 {
                     _drumChipsTexture.RemoveReference();
@@ -604,11 +604,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
                             spriteWidth,
                             DrumChipsSpriteHeight
                         );
-                        
+
                         // Release the original reference after creating ManagedSpriteTexture
                         baseTexture.RemoveReference();
                         baseTexture = null;
-                            
+
                     }
                     catch (Exception)
                     {
@@ -762,7 +762,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <returns>Source rectangle for the sprite</returns>
         private Rectangle GetCustomSpriteSourceRectangleForColumn(int columnIndex)
         {
-            if (columnIndex < 0 || columnIndex >= 12) 
+            if (columnIndex < 0 || columnIndex >= 12)
                 return new Rectangle(0, 0, 64, DrumChipsSpriteHeight); // Default
 
             // Calculate X position dynamically based on accumulated widths from GetSpriteWidthForColumn
@@ -772,13 +772,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 xPosition += GetSpriteWidthForColumn(i);
             }
-            
+
             var spriteWidth = GetSpriteWidthForColumn(columnIndex);
 
             return new Rectangle(
-                xPosition, 
+                xPosition,
                 0, // Y will be set by animation frame
-                spriteWidth, 
+                spriteWidth,
                 DrumChipsSpriteHeight
             );
         }

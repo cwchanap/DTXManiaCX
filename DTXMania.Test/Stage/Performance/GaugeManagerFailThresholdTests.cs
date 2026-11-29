@@ -24,10 +24,10 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(10.0f); // Start with low life
-            
+
             bool failureTriggered = false;
             FailureEventArgs? capturedFailureArgs = null;
-            
+
             gaugeManager.Failed += (sender, e) =>
             {
                 failureTriggered = true;
@@ -39,7 +39,7 @@ namespace DTXMania.Test.Stage.Performance
             var missEvent1 = new JudgementEvent(0, 0, 200.0, JudgementType.Miss);
             var missEvent2 = new JudgementEvent(1, 0, 200.0, JudgementType.Miss);
             var missEvent3 = new JudgementEvent(2, 0, 200.0, JudgementType.Miss);
-            
+
             gaugeManager.ProcessJudgement(missEvent1); // 10% - 3% = 7%
             gaugeManager.ProcessJudgement(missEvent2); // 7% - 3% = 4%
             gaugeManager.ProcessJudgement(missEvent3); // 4% - 3% = 1% (below 2% threshold)
@@ -57,7 +57,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(5.0f); // Start with 5% life
-            
+
             bool failureTriggered = false;
             gaugeManager.Failed += (sender, e) => failureTriggered = true;
 
@@ -76,16 +76,16 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(4.0f); // Start with 4% life
-            
+
             bool failureTriggered = false;
             gaugeManager.Failed += (sender, e) => failureTriggered = true;
 
             // Act - Drop life to just below 2%
             var poorEvent = new JudgementEvent(0, 0, 120.0, JudgementType.Poor); // -1.5% life
             gaugeManager.ProcessJudgement(poorEvent); // 4% - 1.5% = 2.5% (still above)
-            
+
             Assert.False(failureTriggered); // Should not fail yet
-            
+
             var anotherPoorEvent = new JudgementEvent(1, 0, 120.0, JudgementType.Poor); // -1.5% life
             gaugeManager.ProcessJudgement(anotherPoorEvent); // 2.5% - 1.5% = 1.0% (below threshold)
 
@@ -108,10 +108,10 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Test approach: Start with a safe life value, then bring it to the exact target life value
             // through a single event, and check if failure is triggered correctly
-            
+
             float startingLife;
             JudgementEvent triggerEvent;
-            
+
             if (shouldFail)
             {
                 // For values that should trigger failure:
@@ -126,10 +126,10 @@ namespace DTXMania.Test.Stage.Performance
                 startingLife = Math.Max(1.0f, lifeValue - 1.0f); // Start 1% below target (min 1%)
                 triggerEvent = new JudgementEvent(0, 0, 50.0, JudgementType.Good); // +1% life
             }
-            
+
             // Arrange
             var gaugeManager = new GaugeManager(startingLife);
-            
+
             bool failureTriggered = false;
             gaugeManager.Failed += (sender, e) => failureTriggered = true;
 
@@ -154,14 +154,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(5.0f);
-            
+
             FailureEventArgs? capturedArgs = null;
             gaugeManager.Failed += (sender, e) => capturedArgs = e;
 
             // Act - Trigger failure with a Miss event
             var missEvent = new JudgementEvent(0, 0, 200.0, JudgementType.Miss);
             gaugeManager.ProcessJudgement(missEvent); // 5% - 3% = 2%
-            
+
             var anotherMissEvent = new JudgementEvent(1, 0, 200.0, JudgementType.Miss);
             gaugeManager.ProcessJudgement(anotherMissEvent); // 2% - 3% = -1% (clamped to 0%, triggers failure)
 
@@ -176,11 +176,11 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(3.0f);
-            
+
             // Trigger failure
             var missEvent = new JudgementEvent(0, 0, 200.0, JudgementType.Miss);
             gaugeManager.ProcessJudgement(missEvent); // 3% - 3% = 0% (triggers failure)
-            
+
             Assert.True(gaugeManager.HasFailed);
             float lifeAfterFailure = gaugeManager.CurrentLife;
 
@@ -198,7 +198,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(3.0f);
-            
+
             GaugeChangedEventArgs? capturedArgs = null;
             gaugeManager.GaugeChanged += (sender, e) => capturedArgs = e;
 
@@ -218,20 +218,20 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Test the IsInDanger property (below 20% but not failed)
             var gaugeManager = new GaugeManager(25.0f);
-            
+
             Assert.False(gaugeManager.IsInDanger); // 25% is not in danger
-            
+
             // Drop to danger zone (below 20%)
             for (int i = 0; i < 3; i++) // 3 * -1.5% = -4.5%, so 25% - 4.5% = 20.5%
             {
                 var poorEvent = new JudgementEvent(i, 0, 120.0, JudgementType.Poor);
                 gaugeManager.ProcessJudgement(poorEvent);
             }
-            
+
             // Should be in danger now (around 20.5%)
             var finalPoorEvent = new JudgementEvent(3, 0, 120.0, JudgementType.Poor);
             gaugeManager.ProcessJudgement(finalPoorEvent); // Should be around 19%
-            
+
             Assert.True(gaugeManager.IsInDanger);
             Assert.False(gaugeManager.HasFailed);
         }
@@ -241,11 +241,11 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(3.0f);
-            
+
             // Trigger failure
             var missEvent = new JudgementEvent(0, 0, 200.0, JudgementType.Miss);
             gaugeManager.ProcessJudgement(missEvent);
-            
+
             Assert.True(gaugeManager.HasFailed);
 
             // Act - Reset the gauge
@@ -276,7 +276,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(3.0f);
-            
+
             // Trigger failure
             var missEvent = new JudgementEvent(0, 0, 200.0, JudgementType.Miss);
             gaugeManager.ProcessJudgement(missEvent);
@@ -295,7 +295,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Test default starting life
             var gaugeManager = new GaugeManager();
-            
+
             Assert.Equal(GaugeManager.StartingLife, gaugeManager.CurrentLife);
             Assert.Equal(50.0f, gaugeManager.CurrentLife); // StartingLife constant should be 50%
         }
@@ -305,14 +305,14 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             var gaugeManager = new GaugeManager(4.0f);
-            
+
             int failureEventCount = 0;
             gaugeManager.Failed += (sender, e) => failureEventCount++;
 
             // Act - Multiple events that would trigger failure
             var missEvent1 = new JudgementEvent(0, 0, 200.0, JudgementType.Miss); // 4% - 3% = 1% (triggers failure)
             var missEvent2 = new JudgementEvent(1, 0, 200.0, JudgementType.Miss); // Should not process (already failed)
-            
+
             gaugeManager.ProcessJudgement(missEvent1);
             gaugeManager.ProcessJudgement(missEvent2);
 

@@ -46,7 +46,7 @@ namespace DTXMania.Game.Lib.Graphics
             _deviceManager = deviceManager ?? throw new ArgumentNullException(nameof(deviceManager));
             _logger = logger ?? NullLogger<GraphicsManager>.Instance;
             _loggerFactory = loggerFactory;
-            
+
             // Initialize with current device manager settings
             _currentSettings = new GraphicsSettings
             {
@@ -118,7 +118,7 @@ namespace DTXMania.Game.Lib.Graphics
             {
                 SetDeviceManagerSettings(settings);
                 ApplyDeviceChanges();
-                
+
                 // Ensure current settings reflect the revert
                 _currentSettings = settings.Clone();
             }
@@ -126,7 +126,7 @@ namespace DTXMania.Game.Lib.Graphics
             {
                 // Unable to revert - graphics device in invalid state
                 _logger.LogError(ex, "Failed to revert graphics settings. The graphics device may be in an inconsistent state.");
-                
+
                 // Mark current settings as potentially inconsistent by not updating them,
                 // or we could set them to null if we want to force a re-sync later.
                 // For now, we keep the previous current settings which ApplySettings was trying to change FROM.

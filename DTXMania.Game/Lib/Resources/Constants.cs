@@ -16,7 +16,7 @@ namespace DTXMania.Game.Lib.Resources
             /// Primary directory containing DTX song files
             /// </summary>
             public const string DTXFiles = "DTXFiles";
-            
+
             /// <summary>
             /// Default song paths array for initialization
             /// </summary>

@@ -217,8 +217,8 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-                 /// Whether the list is currently scrolling
-                 /// </summary>
+        /// Whether the list is currently scrolling
+        /// </summary>
         public bool IsScrolling => _targetScrollCounter != 0 || _currentScrollCounter != 0;
 
         /// <summary>
@@ -1232,7 +1232,7 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_font != null)
             {
                 spriteBatch.DrawString(_font, text, textPos, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
-                
+
                 // Draw artist name for center (selected) song
                 if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
                 {
@@ -1243,7 +1243,7 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 // Use managed font's drawing method with scaling (if supported)
                 _managedFont.DrawString(spriteBatch, text, textPos, textColor);
-                
+
                 // Draw artist name for center (selected) song
                 if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
                 {
@@ -1432,7 +1432,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // Draw comment bar background texture - using original DTXManiaNX coordinates
             // The texture has built-in padding to align with the selected song bar
             var commentBarPosition = SongSelectionUILayout.CommentBar.Position;
-            
+
             if (_commentBarTexture != null)
             {
                 _commentBarTexture.Draw(spriteBatch, commentBarPosition);

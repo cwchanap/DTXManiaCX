@@ -314,7 +314,7 @@ namespace DTXMania.Test.Input
             // Since we can't directly trigger events in unit tests without complex mocking,
             // we verify that the event system is properly initialized
             Assert.NotNull(_inputManager.InputRouter);
-            
+
             // Verify that unsubscribing also works
             _inputManager.OnLaneHit -= (sender, e) => capturedEvent = e;
         }
@@ -457,7 +457,7 @@ namespace DTXMania.Test.Input
         {
             // Arrange
             var buttonId = "Key.A"; // Maps to lane 0 by default
-            
+
             // Act
             _inputManager.InjectButton(buttonId, true, 1.0f);
             _inputManager.Update();
@@ -472,7 +472,7 @@ namespace DTXMania.Test.Input
         {
             // Arrange
             var buttonId = "Key.Q";
-            
+
             // Act
             _inputManager.InjectButton(buttonId, true, 1.0f);
             _inputManager.Update();
@@ -489,7 +489,7 @@ namespace DTXMania.Test.Input
             var buttonId = "Key.Q";
             _inputManager.InjectButton(buttonId, true, 1.0f);
             _inputManager.Update();
-            
+
             // Act - Release the button
             _inputManager.InjectButton(buttonId, false, 0.0f);
             _inputManager.Update();

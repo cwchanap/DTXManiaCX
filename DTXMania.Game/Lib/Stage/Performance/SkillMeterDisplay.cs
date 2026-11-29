@@ -111,7 +111,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // 2-4. Filling bar
             int gaugeHeight = ComputeGaugeHeight(clampedSkill);
-            int barTopY     = ComputeBarTopY(clampedSkill);
+            int barTopY = ComputeBarTopY(clampedSkill);
             if (ShouldDrawBar(clampedSkill) && _gaugeTexture != null)
             {
                 var barPos = new Vector2(

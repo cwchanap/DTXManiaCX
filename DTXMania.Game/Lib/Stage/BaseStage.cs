@@ -23,9 +23,9 @@ namespace DTXMania.Game.Lib.Stage
         protected bool _disposed = false;
         protected bool _isFirstUpdate = true;
         // Payload contract is nullability-annotated; the rest of this legacy file stays in its original (oblivious) nullable context.
-        #nullable enable
+#nullable enable
         protected StageTransitionPayload? _transitionPayload;
-        #nullable restore
+#nullable restore
 
         private ILogger _logger;
 
@@ -35,9 +35,9 @@ namespace DTXMania.Game.Lib.Stage
 
         // Stage-local background work (HPA-799): fresh scope per activation,
         // drained at the start of Update, retired synchronously before OnDeactivate.
-        #nullable enable
+#nullable enable
         private StageBackgroundWorkScope? _backgroundWork;
-        #nullable restore
+#nullable restore
 
         #endregion
 
@@ -66,9 +66,9 @@ namespace DTXMania.Game.Lib.Stage
         /// Internal because the scope type is internal; all stage subclasses and
         /// test fixtures live inside this assembly (plus InternalsVisibleTo).
         /// </summary>
-        #nullable enable
+#nullable enable
         internal StageBackgroundWorkScope? BackgroundWork => _backgroundWork;
-        #nullable restore
+#nullable restore
 
         #endregion
 
@@ -88,9 +88,9 @@ namespace DTXMania.Game.Lib.Stage
             Activate(null);
         }
 
-        #nullable enable
+#nullable enable
         public virtual void Activate(StageTransitionPayload? payload)
-        #nullable restore
+#nullable restore
         {
             if (_currentPhase != StagePhase.Inactive)
             {
@@ -191,14 +191,14 @@ namespace DTXMania.Game.Lib.Stage
 
         public virtual void OnTransitionIn(IStageTransition transition)
         {
-            
+
             _currentPhase = StagePhase.FadeIn;
             OnTransitionInStarted(transition);
         }
 
         public virtual void OnTransitionOut(IStageTransition transition)
         {
-            
+
             _currentPhase = StagePhase.FadeOut;
             OnTransitionOutStarted(transition);
         }
@@ -269,9 +269,9 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Change to another stage with a typed transition payload
         /// </summary>
-        #nullable enable
+#nullable enable
         protected void ChangeStage(StageType stageType, IStageTransition transition, StageTransitionPayload? payload)
-        #nullable restore
+#nullable restore
         {
             StageManager?.ChangeStage(stageType, transition ?? new InstantTransition(), payload);
         }
@@ -429,11 +429,11 @@ namespace DTXMania.Game.Lib.Stage
                     // Transition to normal after fade in completes
                     // This will be handled by the transition system
                     break;
-                    
+
                 case StagePhase.Normal:
                     // Normal operation
                     break;
-                    
+
                 case StagePhase.FadeOut:
                     // Transition out in progress
                     break;

@@ -205,9 +205,9 @@ namespace DTXMania.Test.UI
         {
             // Arrange
             var display = new SongListDisplay();
-            var song = new SongListNode 
-            { 
-                Type = NodeType.Score, 
+            var song = new SongListNode
+            {
+                Type = NodeType.Score,
                 Title = "Test Song",
                 Scores = new SongScore[]
                 {

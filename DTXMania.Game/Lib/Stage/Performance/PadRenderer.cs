@@ -58,7 +58,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly GraphicsDevice _graphicsDevice;
         private readonly IResourceManager _resourceManager;
         private readonly PadVisual[] _padVisuals;
-        
+
         private ITexture _padSpriteSheet;
         private int _cellWidth;
         private int _cellHeight;
@@ -87,7 +87,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
-            
+
             // Initialize pad visuals for all lanes
             _padVisuals = new PadVisual[PerformanceUILayout.LaneCount];
             for (int i = 0; i < _padVisuals.Length; i++)
@@ -187,7 +187,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             try
             {
                 // Try to load pad sprite sheet texture - use existing pad textures
-                string[] padTexturePaths = 
+                string[] padTexturePaths =
                 {
                     TexturePath.PadCaps,                           // Primary: TexturePath constant
                     "Graphics/ScreenPlayDrums/7_PadCaps.png",      // DTXManiaNX path
@@ -237,13 +237,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var texW = _padSpriteSheet.Width;
             var texH = _padSpriteSheet.Height;
-            
+
 
             // Use defined sprite sheet dimensions
             _spriteColumns = SpriteSheetColumns;
             _cellWidth = texW / SpriteSheetColumns;
             _cellHeight = texH / SpriteSheetRows;
-            
+
         }
 
         /// <summary>
@@ -258,7 +258,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var pad = _padVisuals[laneIndex];
             var destRect = PerformanceUILayout.DrumPads.GetDestinationRect(laneIndex);
-            
+
             // Try sprite sheet rendering first
             if (_padSpriteSheet != null && TryDrawSpriteSheetPad(spriteBatch, pad, laneIndex, destRect))
             {
@@ -277,9 +277,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Check if cell dimensions are valid
             if (_cellWidth <= 0 || _cellHeight <= 0)
                 return false;
-            
+
             var (columnIndex, rowIndex) = GetSpritePositionForLane(laneIndex);
-            
+
             // Skip if we don't have a valid position mapping
             if (columnIndex < 0 || columnIndex >= _spriteColumns || rowIndex < 0 || rowIndex >= SpriteSheetRows)
                 return false;
@@ -294,7 +294,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Use color tinting to show pressed state (brighter when pressed)
             Color tint = pad.State == PadState.Pressed ? Color.White * 1.5f : Color.White;
-            
+
             // Draw with point sampling and alpha blending at configured depth
             DrawPadSpriteCore(_padSpriteSheet, spriteBatch, destRect, sourceRect, tint);
             return true;
@@ -378,7 +378,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _fallbackTextureResource?.RemoveReference();
                 _fallbackTextureResource = null;
                 _fallbackTexture = null;
-                
+
                 _disposed = true;
             }
         }

@@ -4699,7 +4699,7 @@ public class PerformanceStageDeterministicTests
         resources.Setup(r => r.TryLoadTexture(TexturePath.PerformanceBackgroundTexture, out texture)).Returns(true);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: resources))
-            { VideoPlayer = player };
+        { VideoPlayer = player };
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + "-missing.avi");
         var chart = CreateVideoChart(VideoEvent(100, missing));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Missing video" }, 0, chart));
@@ -4759,7 +4759,7 @@ public class PerformanceStageDeterministicTests
             .Callback(() => order.Add("playfield"));
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: resources))
-            { VideoPlayer = player, Playfield = playfield.Object };
+        { VideoPlayer = player, Playfield = playfield.Object };
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Order" }, 0, CreateVideoChart()));
         stage.LoadPerformanceUIAssets();
         stage.DrawBasePass(new Rectangle(0, 0, 1920, 1080));
@@ -4778,7 +4778,7 @@ public class PerformanceStageDeterministicTests
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData { PlaySpeedPercent = 50 }, input);
         Mock.Get(game).Setup(g => g.CanPerformStageTransition()).Returns(true);
         var stage = new HeadlessPerformanceStage(game)
-            { VideoPlayer = player };
+        { VideoPlayer = player };
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Video" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1);
@@ -4940,7 +4940,8 @@ public class PerformanceStageDeterministicTests
         using var tabHud = TabPlayfieldTests.CreateUnreadyHud();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab },
-            input, CreateNotationResourceManager(true))) { MakeHud = () => tabHud };
+            input, CreateNotationResourceManager(true)))
+        { MakeHud = () => tabHud };
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Fallback" }, 0, CreateTabFeedbackChart()));
         UpdateUntil(stage, () => stage.AudioSession != null);
         input.ModularInputManager.KeyBindings.BindButton("Test.Tab", 3);

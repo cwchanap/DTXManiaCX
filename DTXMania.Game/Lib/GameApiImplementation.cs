@@ -265,41 +265,41 @@ public class GameApiImplementation : IGameApi, IDisposable
             {
                 case InputType.KeyPress:
                 case InputType.KeyRelease:
-                {
-                    var buttonId = ParseButtonId(input.Data);
-                    if (string.IsNullOrWhiteSpace(buttonId))
                     {
-                        _logger?.LogWarning("Game API: Missing or invalid key data for MCP input");
-                        return false;
-                    }
+                        var buttonId = ParseButtonId(input.Data);
+                        if (string.IsNullOrWhiteSpace(buttonId))
+                        {
+                            _logger?.LogWarning("Game API: Missing or invalid key data for MCP input");
+                            return false;
+                        }
 
-                    var pressed = input.Type == InputType.KeyPress;
-                    return modularInput.InjectButton(buttonId, pressed);
-                }
+                        var pressed = input.Type == InputType.KeyPress;
+                        return modularInput.InjectButton(buttonId, pressed);
+                    }
 
                 case InputType.MidiNoteOn:
                 case InputType.MidiNoteOff:
-                {
-                    var midi = ParseMidiNoteInput(input.Data);
-                    if (midi == null)
                     {
-                        _logger?.LogWarning("Game API: Missing or invalid MIDI note data for MCP input");
-                        return false;
-                    }
+                        var midi = ParseMidiNoteInput(input.Data);
+                        if (midi == null)
+                        {
+                            _logger?.LogWarning("Game API: Missing or invalid MIDI note data for MCP input");
+                            return false;
+                        }
 
-                    var pressed = input.Type == InputType.MidiNoteOn;
-                    var injected = modularInput.InjectMidiNote(midi.Value.NoteNumber, midi.Value.Velocity, pressed);
-                    if (!injected)
-                    {
-                        _logger?.LogWarning(
-                            "Game API: MIDI note injection rejected for note {NoteNumber} velocity {Velocity} pressed {Pressed}. " +
-                            "This usually means the active MIDI backend is not an IMidiNoteInjector " +
-                            "(production DryWetMidi backend does not support injection; set {EnvVar}=1 to enable the simulated backend).",
-                            midi.Value.NoteNumber, midi.Value.Velocity, pressed,
-                            "DTXMANIA_ENABLE_SIMULATED_MIDI");
+                        var pressed = input.Type == InputType.MidiNoteOn;
+                        var injected = modularInput.InjectMidiNote(midi.Value.NoteNumber, midi.Value.Velocity, pressed);
+                        if (!injected)
+                        {
+                            _logger?.LogWarning(
+                                "Game API: MIDI note injection rejected for note {NoteNumber} velocity {Velocity} pressed {Pressed}. " +
+                                "This usually means the active MIDI backend is not an IMidiNoteInjector " +
+                                "(production DryWetMidi backend does not support injection; set {EnvVar}=1 to enable the simulated backend).",
+                                midi.Value.NoteNumber, midi.Value.Velocity, pressed,
+                                "DTXMANIA_ENABLE_SIMULATED_MIDI");
+                        }
+                        return injected;
                     }
-                    return injected;
-                }
 
                 case InputType.MouseClick:
                 case InputType.MouseMove:

@@ -183,7 +183,7 @@ namespace DTXMania.Test.Stage.Performance
             // Act
             await audioLoader.LoadBackgroundMusicAsync(firstFile);
             var firstLoadedPath = audioLoader.LoadedAudioPath;
-            
+
             await audioLoader.LoadBackgroundMusicAsync(secondFile);
 
             // Assert

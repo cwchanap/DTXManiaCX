@@ -569,7 +569,7 @@ namespace DTXMania.Test.UI
             container.AddChild(child);
             container.AddChild(child); // Duplicate
 
-            Assert.Equal(1, container.Children.Count);
+            Assert.Single(container.Children);
         }
 
         [Fact]

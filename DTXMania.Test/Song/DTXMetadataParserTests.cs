@@ -29,7 +29,7 @@ namespace DTXMania.Test.Song
         [Theory]
         [InlineData("")]
         [InlineData(null)]
-        public async Task ParseSongEntitiesAsync_WithInvalidPath_ShouldThrowFileNotFoundException(string filePath)
+        public async Task ParseSongEntitiesAsync_WithInvalidPath_ShouldThrowFileNotFoundException(string? filePath)
         {
             // Act & Assert
             await Assert.ThrowsAsync<FileNotFoundException>(() =>
@@ -42,7 +42,7 @@ namespace DTXMania.Test.Song
             // Arrange
             var tempFile = Path.GetTempFileName();
             var dtxFile = Path.ChangeExtension(tempFile, ".dtx");
-            
+
             var dtxContent = @"#TITLE: Test Song
 #ARTIST: Test Artist
 #GENRE: Test Genre
@@ -92,7 +92,7 @@ namespace DTXMania.Test.Song
 
             var tempFile = Path.GetTempFileName();
             var dtxFile = Path.ChangeExtension(tempFile, ".dtx");
-            
+
             var dtxContent = @"#TITLE: Level Format Test
 #LEVEL: DRUMS:90,GUITAR:85,BASS:70
 ";

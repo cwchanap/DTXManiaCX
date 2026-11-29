@@ -363,7 +363,11 @@ namespace DTXMania.Test.Song.Import
 
         private static readonly Dictionary<string, int> Durations = new()
         {
-            ["whole"] = 192, ["half"] = 96, ["quarter"] = 48, ["eighth"] = 24, ["16th"] = 12,
+            ["whole"] = 192,
+            ["half"] = 96,
+            ["quarter"] = 48,
+            ["eighth"] = 24,
+            ["16th"] = 12,
         };
 
         private static string DrumScore(params string[] measures) => Document("Groove", "Tester", DrumPart(measures));

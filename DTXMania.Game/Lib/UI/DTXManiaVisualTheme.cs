@@ -96,7 +96,7 @@ namespace DTXMania.Game.Lib.UI
             public static readonly TimeSpan SelectionFadeTime = TimeSpan.FromMilliseconds(200);
             public static readonly TimeSpan ScrollAnimationTime = TimeSpan.FromMilliseconds(300);
             public static readonly TimeSpan DifficultyChangeTime = TimeSpan.FromMilliseconds(150);
-            
+
             // Easing functions
             public static float EaseOutQuad(float t) => 1 - (1 - t) * (1 - t);
             public static float EaseInOutQuad(float t) => t < 0.5f ? 2 * t * t : 1 - (float)Math.Pow(-2 * t + 2, 2) / 2;

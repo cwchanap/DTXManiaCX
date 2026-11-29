@@ -139,5 +139,5 @@ namespace DTXMania.Test.Stage
                 ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleDisplayFont"));
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistDisplayFont"));
         }
-}
+    }
 }

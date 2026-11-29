@@ -248,19 +248,19 @@ namespace DTXMania.Game.Lib.Resources
                 // First, probe the file to get audio information
                 var mediaInfo = FFProbe.Analyse(filePath);
                 var audioStream = mediaInfo.PrimaryAudioStream;
-                
+
                 if (audioStream == null)
                 {
                     throw new InvalidOperationException($"No audio stream found in file: {filePath}");
                 }
-                
+
                 // Detect original channel count and preserve it
                 var originalChannels = audioStream.Channels;
                 var targetChannels = originalChannels > 0 ? originalChannels : 2; // Default to stereo if unknown
-                
+
                 // Use FFMpegCore to convert MP3 to raw PCM data
                 using var outputStream = new MemoryStream();
-                
+
                 // Convert MP3 to raw PCM data (no WAV header, just samples)
                 // Preserve original channel count instead of forcing stereo output
                 // Note: MonoGame only supports Mono/Stereo, so 3+ channels will be downmixed to stereo
@@ -278,7 +278,7 @@ namespace DTXMania.Game.Lib.Resources
                 {
                     throw new InvalidOperationException("FFMpeg produced empty output stream");
                 }
-                
+
                 // Get the raw PCM data
                 var pcmData = outputStream.ToArray();
 
@@ -286,7 +286,7 @@ namespace DTXMania.Game.Lib.Resources
                 const int sampleRate = 44100;
                 // Map channel count to MonoGame's AudioChannels enum (only supports Mono/Stereo)
                 var audioChannels = targetChannels == 1 ? AudioChannels.Mono : AudioChannels.Stereo;
-                
+
                 _soundEffect = new SoundEffect(pcmData, sampleRate, audioChannels);
             }
             catch (SoundLoadException)
@@ -295,14 +295,14 @@ namespace DTXMania.Game.Lib.Resources
             }
             catch (FileNotFoundException ex) when (ex.Message.Contains("ffmpeg"))
             {
-                throw new SoundLoadException(_sourcePath, 
+                throw new SoundLoadException(_sourcePath,
                     $"FFMpeg binary not found. The bundled platform FFmpeg runtime is missing or unusable. " +
                     $"Rebuild or reinstall CX to restore it.\n" +
                     $"Alternatively, convert {Path.GetFileName(filePath)} to WAV or OGG format.", ex);
             }
             catch (Exception ex)
             {
-                throw new SoundLoadException(_sourcePath, 
+                throw new SoundLoadException(_sourcePath,
                     $"Failed to convert MP3 file using bundled FFMpeg: {filePath}. " +
                     $"Error: {ex.Message}. Consider converting the file to WAV or OGG format for better compatibility.", ex);
             }
