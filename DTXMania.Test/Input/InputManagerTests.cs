@@ -15,10 +15,20 @@ public class InputManagerTests
         manager.QueueCommand(InputCommandType.MoveDown, 0.1);
         manager.QueueCommand(InputCommandType.Activate, 0.2, isRepeat: true);
 
-        Assert.Equal(InputCommandType.MoveDown, manager.GetNextCommand()?.Type);
+        // Verify both commands are pending, then restore them so the clear under
+        // test runs against a full two-command queue — a clear that drops only
+        // one command must fail.
+        var first = manager.GetNextCommand();
+        var second = manager.GetNextCommand();
+        Assert.Equal(InputCommandType.MoveDown, first?.Type);
+        Assert.Equal(InputCommandType.Activate, second?.Type);
+        Assert.True(second.Value.IsRepeat);
+        manager.QueueCommand(first.Value.Type, first.Value.Timestamp, first.Value.IsRepeat);
+        manager.QueueCommand(second.Value.Type, second.Value.Timestamp, second.Value.IsRepeat);
 
         manager.ClearPendingCommands();
 
+        Assert.Null(manager.GetNextCommand());
         Assert.Empty(manager.GetInputCommands());
     }
 

@@ -37,6 +37,10 @@ internal sealed class TestMidiInputDevice : IMidiInputDevice
 
     public string StableId { get; }
 
+    public int StopCount { get; private set; }
+
+    public int DisposeCount { get; private set; }
+
     public event EventHandler<MidiNoteEventArgs>? NoteReceived;
 
     public void Start()
@@ -45,9 +49,11 @@ internal sealed class TestMidiInputDevice : IMidiInputDevice
 
     public void Stop()
     {
+        StopCount++;
     }
 
     public void Dispose()
     {
+        DisposeCount++;
     }
 }
