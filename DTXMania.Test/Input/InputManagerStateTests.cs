@@ -9,49 +9,12 @@ namespace DTXMania.Test.Input;
 public class InputManagerStateTests
 {
     [Fact]
-    public void IsCommandDown_WhenMappedKeyIsHeld_ReturnsTrue()
-    {
-        var manager = new InputManager();
-        SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState());
-
-        Assert.True(manager.IsCommandDown(InputCommandType.MoveUp));
-        Assert.False(manager.IsCommandDown(InputCommandType.Back));
-    }
-
-    [Fact]
     public void IsKeyPressed_WhenKeyTransitionsDown_ReturnsTrue()
     {
         var manager = new InputManager();
         SetKeyboardStates(manager, new KeyboardState(Keys.Enter), new KeyboardState());
 
         Assert.True(manager.IsKeyPressed((int)Keys.Enter));
-    }
-
-    [Fact]
-    public void IsKeyTriggered_WhenKeyTransitionsDown_ReturnsTrue()
-    {
-        var manager = new InputManager();
-        SetKeyboardStates(manager, new KeyboardState(Keys.Left), new KeyboardState());
-
-        Assert.True(manager.IsKeyTriggered((int)Keys.Left));
-    }
-
-    [Fact]
-    public void IsKeyReleased_WhenKeyTransitionsUp_ReturnsTrue()
-    {
-        var manager = new InputManager();
-        SetKeyboardStates(manager, new KeyboardState(), new KeyboardState(Keys.Right));
-
-        Assert.True(manager.IsKeyReleased((int)Keys.Right));
-    }
-
-    [Fact]
-    public void IsKeyDown_WhenKeyIsHeld_ReturnsTrue()
-    {
-        var manager = new InputManager();
-        SetKeyboardStates(manager, new KeyboardState(Keys.Down), new KeyboardState(Keys.Down));
-
-        Assert.True(manager.IsKeyDown((int)Keys.Down));
     }
 
     [Fact]

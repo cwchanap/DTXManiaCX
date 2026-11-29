@@ -164,21 +164,6 @@ namespace DTXMania.Game.Lib.Input
         }
 
         /// <summary>
-        /// Check if a specific InputCommandType is currently held down
-        /// </summary>
-        public bool IsCommandDown(InputCommandType command)
-        {
-            foreach (var kvp in _keyMapping)
-            {
-                if (kvp.Value == command && _currentKeyboardState.IsKeyDown(kvp.Key))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        /// <summary>
         /// Get all queued input commands and clear the queue
         /// </summary>
         public Queue<InputCommand> GetInputCommands()
@@ -236,24 +221,8 @@ namespace DTXMania.Game.Lib.Input
             return _inputCommandQueue.Count > 0 ? _inputCommandQueue.Dequeue() : null;
         }
 
-        /// <summary>
-        /// Check if there are any pending input commands
-        /// </summary>
-        public bool HasPendingCommands => _inputCommandQueue.Count > 0;
-
         // Legacy methods for backward compatibility
         public virtual bool IsKeyPressed(int keyCode)
-        {
-            var key = (Keys)keyCode;
-            return _currentKeyboardState.IsKeyDown(key) &&
-                   !_previousKeyboardState.IsKeyDown(key);
-        }
-
-        /// <summary>
-        /// Check if a key was just triggered (edge-trigger)
-        /// Uses standard edge detection for all keys
-        /// </summary>
-        public virtual bool IsKeyTriggered(int keyCode)
         {
             var key = (Keys)keyCode;
             return _currentKeyboardState.IsKeyDown(key) &&
@@ -268,18 +237,6 @@ namespace DTXMania.Game.Lib.Input
         public virtual bool IsBackActionTriggered()
         {
             return IsCommandPressed(InputCommandType.Back);
-        }
-
-        public virtual bool IsKeyDown(int keyCode)
-        {
-            return _currentKeyboardState.IsKeyDown((Keys)keyCode);
-        }
-
-        public virtual bool IsKeyReleased(int keyCode)
-        {
-            var key = (Keys)keyCode;
-            return !_currentKeyboardState.IsKeyDown(key) &&
-                   _previousKeyboardState.IsKeyDown(key);
         }
 
         public void SetKeyMapping(Keys key, InputCommandType command)

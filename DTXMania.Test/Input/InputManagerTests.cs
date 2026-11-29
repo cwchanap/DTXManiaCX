@@ -15,11 +15,10 @@ public class InputManagerTests
         manager.QueueCommand(InputCommandType.MoveDown, 0.1);
         manager.QueueCommand(InputCommandType.Activate, 0.2, isRepeat: true);
 
-        Assert.True(manager.HasPendingCommands);
+        Assert.Equal(InputCommandType.MoveDown, manager.GetNextCommand()?.Type);
 
         manager.ClearPendingCommands();
 
-        Assert.False(manager.HasPendingCommands);
         Assert.Empty(manager.GetInputCommands());
     }
 
@@ -76,7 +75,7 @@ public class InputManagerTests
         // Should not throw even when no keys have been pressed
         manager.ResetKeyRepeatStates();
 
-        Assert.False(manager.HasPendingCommands);
+        Assert.Null(manager.GetNextCommand());
     }
 
     [Trait("Category", "Unit")]
@@ -180,12 +179,14 @@ public class InputManagerTests
 
     [Trait("Category", "Unit")]
     [Fact]
-    public void Dispose_WhenCalled_ShouldClearState()
+    public void Dispose_WhenCalled_ShouldClearQueuedCommands()
     {
-        var manager = new InputManager();
+        var manager = new TestableInputManager();
+        manager.QueueCommand(InputCommandType.MoveDown, 0.1);
+
         manager.Dispose();
 
-        Assert.False(manager.HasPendingCommands);
+        Assert.Empty(manager.GetInputCommands());
     }
 
     [Trait("Category", "Unit")]
@@ -204,30 +205,6 @@ public class InputManagerTests
     {
         var manager = new InputManager();
         Assert.Null(manager.GetNextCommand());
-    }
-
-    [Trait("Category", "Unit")]
-    [Fact]
-    public void IsCommandDown_WhenNoKeyHeld_ShouldReturnFalse()
-    {
-        var manager = new InputManager();
-        Assert.False(manager.IsCommandDown(InputCommandType.Activate));
-    }
-
-    [Trait("Category", "Unit")]
-    [Fact]
-    public void IsKeyReleased_WhenInitiallyQueried_ShouldReturnFalse()
-    {
-        var manager = new InputManager();
-        Assert.False(manager.IsKeyReleased((int)Keys.Enter));
-    }
-
-    [Trait("Category", "Unit")]
-    [Fact]
-    public void IsKeyDown_WhenInitiallyQueried_ShouldReturnFalse()
-    {
-        var manager = new InputManager();
-        Assert.False(manager.IsKeyDown((int)Keys.Enter));
     }
 
     [Trait("Category", "Unit")]

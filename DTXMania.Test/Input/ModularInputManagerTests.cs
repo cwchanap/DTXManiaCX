@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Input.Midi;
@@ -31,21 +30,14 @@ namespace DTXMania.Test.Input
         {
             // Assert
             Assert.NotNull(_inputManager.KeyBindings);
-            Assert.NotNull(_inputManager.InputRouter);
             Assert.Equal(10, _inputManager.KeyBindings.ButtonToLane.Count); // Default bindings (10-lane layout)
         }
 
         [Fact]
-        public void Constructor_ShouldRegisterKeyboardAndMidiSources()
+        public void Constructor_ShouldInitializeMidiInputSource()
         {
-            // Act
-            var diagnostics = _inputManager.GetDiagnosticsInfo();
-
-            // Assert
-            Assert.Equal(2, _inputManager.InputRouter.GetSourceCount());
-            Assert.Contains("Input Sources: 2", diagnostics);
-            Assert.Contains("Keyboard", diagnostics);
-            Assert.Contains("MIDI", diagnostics);
+            // The MIDI source is created during construction and initialized through
+            // InputRouter.Initialize(), which enumerates the backend's input devices once.
             Assert.Equal(1, _midiBackend.GetInputDevicesCallCount);
         }
 
@@ -225,63 +217,7 @@ namespace DTXMania.Test.Input
         }
 
         [Fact]
-        public void GetDiagnosticsInfo_ReturnsValidInfo()
-        {
-            // Act
-            var diagnostics = _inputManager.GetDiagnosticsInfo();
-
-            // Assert
-            Assert.Contains("ModularInputManager Diagnostics", diagnostics);
-            Assert.Contains("Input Sources:", diagnostics);
-            Assert.Contains("Key Bindings:", diagnostics);
-            Assert.Contains("Keyboard", diagnostics);
-        }
-
-        [Fact]
-        public void AddInputSource_ShouldInitializeSourceExactlyOnce()
-        {
-            // Arrange
-            var source = new CountingInputSource("Counting");
-
-            // Act
-            _inputManager.AddInputSource(source);
-
-            // Assert
-            Assert.Equal(1, source.InitializeCount);
-        }
-
-        [Fact]
-        public void Dispose_WithAddedInputSource_ShouldDisposeSourceExactlyOnce()
-        {
-            // Arrange
-            var source = new CountingInputSource("Counting");
-            _inputManager.AddInputSource(source);
-
-            // Act
-            _inputManager.Dispose();
-
-            // Assert
-            Assert.Equal(1, source.DisposeCount);
-        }
-
-        [Fact]
-        public void AddInputSource_WhenInitializeThrows_ShouldNotRegisterSource()
-        {
-            // AddInputSource must initialize BEFORE registering (or roll back), so a thrown
-            // Initialize() cannot leave the source half-registered in _inputSources/_inputRouter.
-            var sourceBeforeCount = _inputManager.InputRouter.GetSourceCount();
-            var throwingSource = new ThrowingInputSource("ThrowsOnInit");
-
-            Assert.Throws<InvalidOperationException>(() => _inputManager.AddInputSource(throwingSource));
-
-            // The source count must be unchanged — the failed source was never registered.
-            Assert.Equal(sourceBeforeCount, _inputManager.InputRouter.GetSourceCount());
-            // Initialize WAS attempted (and is what threw).
-            Assert.Equal(1, throwingSource.InitializeCount);
-        }
-
-        [Fact]
-        public void Update_WhenMidiDevicesChangePastScanInterval_ShouldRefreshDiagnostics()
+        public void Update_WhenMidiDevicesChangePastScanInterval_ShouldRefreshConnectedDeviceNames()
         {
             // Arrange
             var midiBackend = new TestMidiDeviceBackend(new TestMidiInputDevice("legacy", "Legacy Module"));
@@ -293,30 +229,29 @@ namespace DTXMania.Test.Input
 
             // Act
             inputManager.Update(GameConstants.Input.DeviceScanIntervalMs / 1000.0);
-            var diagnostics = inputManager.GetDiagnosticsInfo();
 
             // Assert
-            Assert.Contains("MIDI Devices: 2", diagnostics);
-            Assert.Contains("Alesis Nitro", diagnostics);
-            Assert.Contains("Yamaha DTX", diagnostics);
-            Assert.DoesNotContain("Legacy Module", diagnostics);
+            Assert.Equal(
+                new[] { "Alesis Nitro", "Yamaha DTX" },
+                inputManager.ConnectedMidiDeviceNames);
             Assert.Equal(2, midiBackend.GetInputDevicesCallCount);
         }
 
         [Fact]
-        public void OnLaneHit_EventCanBeSubscribed_WithoutErrors()
+        public void OnLaneHit_WhenLaneBoundButtonPressed_ShouldRaiseEvent()
         {
-            // Arrange & Act
+            // Arrange
             LaneHitEventArgs? capturedEvent = null;
             _inputManager.OnLaneHit += (sender, e) => capturedEvent = e;
 
-            // Assert - Event subscription should work without errors
-            // Since we can't directly trigger events in unit tests without complex mocking,
-            // we verify that the event system is properly initialized
-            Assert.NotNull(_inputManager.InputRouter);
+            // Act — "Key.A" is bound to lane 0 by the default bindings.
+            _inputManager.InjectButton("Key.A", isPressed: true);
+            _inputManager.Update();
 
-            // Verify that unsubscribing also works
-            _inputManager.OnLaneHit -= (sender, e) => capturedEvent = e;
+            // Assert
+            Assert.NotNull(capturedEvent);
+            Assert.Equal(0, capturedEvent!.Lane);
+            Assert.Equal("Key.A", capturedEvent.Button.Id);
         }
 
         [Theory]
@@ -337,23 +272,6 @@ namespace DTXMania.Test.Input
 
             // Assert
             Assert.Equal(expectedLane, actualLane);
-        }
-
-        [Fact]
-        public void RuntimeRebind_ModifyBindings_EffectiveImmediately()
-        {
-            // Arrange
-            var buttonId = "Key.Q";
-            var lane = 2;
-            bool bindingsChangedEventFired = false;
-            _inputManager.OnBindingsChanged += (sender, e) => bindingsChangedEventFired = true;
-
-            // Act
-            _inputManager.KeyBindings.BindButton(buttonId, lane);
-
-            // Assert
-            Assert.Equal(lane, _inputManager.KeyBindings.GetLane(buttonId));
-            Assert.True(bindingsChangedEventFired);
         }
 
         [Fact]
@@ -511,70 +429,6 @@ namespace DTXMania.Test.Input
             return new ModularInputManager(configManager, new TestMidiDeviceBackend());
         }
 
-        private sealed class CountingInputSource : IInputSource
-        {
-            public CountingInputSource(string name)
-            {
-                Name = name;
-            }
-
-            public string Name { get; }
-
-            public bool IsAvailable => true;
-
-            public int InitializeCount { get; private set; }
-
-            public int DisposeCount { get; private set; }
-
-            public void Initialize()
-            {
-                InitializeCount++;
-            }
-
-            public IEnumerable<DTXMania.Game.Lib.Input.ButtonState> Update()
-            {
-                return Array.Empty<DTXMania.Game.Lib.Input.ButtonState>();
-            }
-
-            public IEnumerable<DTXMania.Game.Lib.Input.ButtonState> GetPressedButtons()
-            {
-                return Array.Empty<DTXMania.Game.Lib.Input.ButtonState>();
-            }
-
-            public void Dispose()
-            {
-                DisposeCount++;
-            }
-        }
-
-        private sealed class ThrowingInputSource : IInputSource
-        {
-            public ThrowingInputSource(string name)
-            {
-                Name = name;
-            }
-
-            public string Name { get; }
-
-            public bool IsAvailable => true;
-
-            public int InitializeCount { get; private set; }
-
-            public void Initialize()
-            {
-                InitializeCount++;
-                throw new InvalidOperationException("Initialize failed.");
-            }
-
-            public IEnumerable<DTXMania.Game.Lib.Input.ButtonState> Update()
-                => Array.Empty<DTXMania.Game.Lib.Input.ButtonState>();
-
-            public IEnumerable<DTXMania.Game.Lib.Input.ButtonState> GetPressedButtons()
-                => Array.Empty<DTXMania.Game.Lib.Input.ButtonState>();
-
-            public void Dispose() { }
-        }
-
         // The shared TestMidiDeviceBackend / TestMidiInputDevice helpers (TestMidiDeviceBackend.cs)
         // are used instead of per-class duplicates so backend fake behavior stays in one place.
     }
@@ -619,16 +473,16 @@ namespace DTXMania.Test.Input
         {
             // Arrange - Run multiple update cycles
             var iterations = 1000;
-            var totalTime = 0.0;
 
             // Act
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < iterations; i++)
             {
                 _inputManager.Update(16.67); // ~60 FPS
-                totalTime += _inputManager.LastUpdateTimeMs;
             }
+            stopwatch.Stop();
 
-            var averageTime = totalTime / iterations;
+            var averageTime = stopwatch.Elapsed.TotalMilliseconds / iterations;
 
             // Assert - Should average well under 1ms
             Assert.True(averageTime < 1.0, $"Average update time {averageTime:F2}ms exceeds 1ms target");
@@ -648,11 +502,13 @@ namespace DTXMania.Test.Input
             _inputManager.Update();
 
             // Act
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             _inputManager.Update();
+            stopwatch.Stop();
 
             // Assert - Should handle many bindings without issues
             Assert.True(_inputManager.KeyBindings.ButtonToLane.Count >= 100);
-            Assert.True(_inputManager.LastUpdateTimeMs < 10.0); // Should still be reasonably fast
+            Assert.True(stopwatch.Elapsed.TotalMilliseconds < 10.0, "Update should still be reasonably fast");
         }
 
         [Fact]

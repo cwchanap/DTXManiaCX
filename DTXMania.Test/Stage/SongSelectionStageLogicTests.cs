@@ -1329,7 +1329,7 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "ProcessInputCommands");
 
             Assert.Equal("B", display.SelectedSong!.Title);
-            Assert.False(inputManager.HasPendingCommands);
+            Assert.Null(inputManager.GetNextCommand());
         }
 
         [Fact]
@@ -1351,7 +1351,7 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "ProcessInputCommands");
 
             Assert.Equal("B", display.SelectedSong!.Title);
-            Assert.False(inputManager.HasPendingCommands);
+            Assert.Null(inputManager.GetNextCommand());
         }
 
         [Fact]
@@ -2758,7 +2758,7 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "ProcessInputCommands");
 
             Assert.Equal("C", display.SelectedSong!.Title);
-            Assert.False(inputManager.HasPendingCommands);
+            Assert.Null(inputManager.GetNextCommand());
         }
 
         [Fact]
@@ -2995,7 +2995,7 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "OnQuickSettingsClosed", null!, EventArgs.Empty);
 
             config.Verify(x => x.FlushPendingSave(), Times.Once);
-            Assert.False(inputManager.HasPendingCommands);
+            Assert.Null(inputManager.GetNextCommand());
         }
 
         [Fact]

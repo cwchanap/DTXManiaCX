@@ -1111,8 +1111,6 @@ namespace DTXMania.Test.Stage
             private readonly HashSet<int> _pressedKeys = new();
             private readonly HashSet<InputCommandType> _pressedCommands = new();
 
-            public bool HasPendingCommands => false;
-
             public void Dispose()
             {
             }
@@ -1123,13 +1121,7 @@ namespace DTXMania.Test.Stage
 
             public bool IsCommandPressed(InputCommandType commandType) => _pressedCommands.Contains(commandType);
 
-            public bool IsKeyDown(int keyCode) => false;
-
             public bool IsKeyPressed(int keyCode) => _pressedKeys.Contains(keyCode);
-
-            public bool IsKeyReleased(int keyCode) => false;
-
-            public bool IsKeyTriggered(int keyCode) => IsKeyPressed(keyCode);
 
             public void SetPressedCommand(InputCommandType commandType)
             {

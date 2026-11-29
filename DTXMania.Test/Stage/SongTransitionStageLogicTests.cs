@@ -949,7 +949,7 @@ namespace DTXMania.Test.Stage
                     It.IsAny<IStageTransition>(),
                     It.IsAny<StageTransitionPayload>()),
                 Times.Once);
-            Assert.False(inputManager.HasPendingCommands);
+            Assert.Null(inputManager.GetNextCommand());
         }
 
         [Fact]

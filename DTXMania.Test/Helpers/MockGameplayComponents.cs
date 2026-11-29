@@ -113,26 +113,6 @@ namespace DTXMania.Test.Helpers
             var prevPressed = _previousKeyStates.TryGetValue(key, out var wasPrevPressed) && wasPrevPressed;
             return currentPressed && !prevPressed;
         }
-
-        /// <summary>
-        /// Override to use injected state instead of actual keyboard
-        /// </summary>
-        public new bool IsKeyDown(int keyCode)
-        {
-            var key = (Keys)keyCode;
-            return _currentKeyStates.TryGetValue(key, out var isPressed) && isPressed;
-        }
-
-        /// <summary>
-        /// Override to use injected state instead of actual keyboard
-        /// </summary>
-        public new bool IsKeyReleased(int keyCode)
-        {
-            var key = (Keys)keyCode;
-            var currentPressed = _currentKeyStates.TryGetValue(key, out var isPressed) && isPressed;
-            var prevPressed = _previousKeyStates.TryGetValue(key, out var wasPrevPressed) && wasPrevPressed;
-            return !currentPressed && prevPressed;
-        }
     }
 
     /// <summary>
@@ -249,26 +229,12 @@ namespace DTXMania.Test.Helpers
             }
         }
 
-        public override bool IsKeyDown(int keyCode)
-        {
-            var key = (Keys)keyCode;
-            return _currentKeyStates.TryGetValue(key, out var isPressed) && isPressed;
-        }
-
         public override bool IsKeyPressed(int keyCode)
         {
             var key = (Keys)keyCode;
             var currentPressed = _currentKeyStates.TryGetValue(key, out var isPressed) && isPressed;
             var prevPressed = _previousKeyStates.TryGetValue(key, out var wasPrevPressed) && wasPrevPressed;
             return currentPressed && !prevPressed;
-        }
-
-        public override bool IsKeyReleased(int keyCode)
-        {
-            var key = (Keys)keyCode;
-            var currentPressed = _currentKeyStates.TryGetValue(key, out var isPressed) && isPressed;
-            var prevPressed = _previousKeyStates.TryGetValue(key, out var wasPrevPressed) && wasPrevPressed;
-            return !currentPressed && prevPressed;
         }
     }
 
