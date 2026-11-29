@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Input.Midi;
+using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
 
@@ -39,6 +41,26 @@ namespace DTXMania.Test.Input
             // The MIDI source is created during construction and initialized through
             // InputRouter.Initialize(), which enumerates the backend's input devices once.
             Assert.Equal(1, _midiBackend.GetInputDevicesCallCount);
+        }
+
+        [Fact]
+        public void Constructor_ShouldRegisterKeyboardAndMidiSourcesWithRouter()
+        {
+            // Test-only inspection of the owned router's private source list — no public
+            // accessor exists. Both real sources must be registered so router.Update()
+            // dispatches keyboard and MIDI ButtonStates.
+            var router = ReflectionHelpers.GetPrivateField<InputRouter>(_inputManager, "_inputRouter");
+            Assert.NotNull(router);
+            var sources = ReflectionHelpers.GetPrivateField<List<IInputSource>>(router!, "_inputSources");
+            Assert.NotNull(sources);
+
+            Assert.Equal(2, sources!.Count);
+            var keyboardSource = Assert.Single(sources, source => source is KeyboardInputSource);
+            Assert.Single(sources, source => source is MidiInputSource);
+
+            // The typed field consumed by UpdateLegacyKeyStates must be the registered instance.
+            var typedKeyboardSource = ReflectionHelpers.GetPrivateField<KeyboardInputSource>(_inputManager, "_keyboardInputSource");
+            Assert.Same(keyboardSource, typedKeyboardSource);
         }
 
         [Fact]
@@ -235,6 +257,26 @@ namespace DTXMania.Test.Input
                 new[] { "Alesis Nitro", "Yamaha DTX" },
                 inputManager.ConnectedMidiDeviceNames);
             Assert.Equal(2, midiBackend.GetInputDevicesCallCount);
+        }
+
+        [Fact]
+        public void Dispose_WithConnectedMidiDevice_ShouldDisposeDeviceExactlyOnce()
+        {
+            // Arrange — the backend reports the device during construction-time
+            // Initialize(), so MidiInputSource tracks it before any Update().
+            var device = new TestMidiInputDevice("midi-1", "Test Kit");
+            var backend = new TestMidiDeviceBackend(device);
+            using var manager = new ModularInputManager(new ConfigManager(), backend);
+            Assert.Equal(1, manager.ConnectedMidiDeviceCount);
+
+            // Act — disposing twice proves the manager → router → source → device
+            // chain runs exactly once (later calls are no-ops).
+            manager.Dispose();
+            manager.Dispose();
+
+            // Assert
+            Assert.Equal(1, device.StopCount);
+            Assert.Equal(1, device.DisposeCount);
         }
 
         [Fact]
