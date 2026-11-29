@@ -102,28 +102,48 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void ConfigManager_RoundTrip_SystemKeyBindings_ShouldPreserveValues()
+    public void Constructor_RoundTrip_SystemKeyBindings_ShouldRestorePersistedMap()
     {
         var manager = CreateManager();
         manager.LoadConfig();
-        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
-        // Set custom system binding: W -> MoveUp
-        inputMgr.AddKeyMapping(Keys.W, InputCommandType.MoveUp);
-        inputMgr.RemoveKeyMapping(Keys.Up); // remove default Up -> MoveUp
-        manager.SetSystemKeyBindings(inputMgr.GetKeyMappingSnapshot());
+        // Persist a full working map with a remap, two keys for one command, a drum-key
+        // conflict, and no Back entry. The required Back command must therefore fall back
+        // during save/load rather than being captured from an unrelated manager instance.
+        var drumBindings = new KeyBindings();
+        drumBindings.BindButton("Key.PageUp", 4);
+        manager.SetKeyBindings(drumBindings);
+        manager.SetSystemKeyBindings(new Dictionary<Keys, InputCommandType>
+        {
+            [Keys.W] = InputCommandType.MoveUp,
+            [Keys.Down] = InputCommandType.MoveDown,
+            [Keys.Left] = InputCommandType.MoveLeft,
+            [Keys.Right] = InputCommandType.MoveRight,
+            [Keys.Enter] = InputCommandType.Activate,
+            [Keys.F1] = InputCommandType.Activate,
+            [Keys.PageUp] = InputCommandType.IncreaseScrollSpeed,
+            [Keys.PageDown] = InputCommandType.DecreaseScrollSpeed,
+        });
         manager.FlushPendingSave();
 
-        // Load into a fresh manager and apply
         var manager2 = CreateManager();
         manager2.LoadConfig();
-        var inputMgr2 = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        manager2.LoadSystemKeyBindings(inputMgr2);
 
-        var snapshot = inputMgr2.GetKeyMappingSnapshot();
+        // Constructor restoration is the production startup path under test: do not call
+        // LoadSystemKeyBindings manually here.
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateRealInputManager(
+            manager2,
+            new TestMidiDeviceBackend());
+
+        var snapshot = inputManager.GetKeyMappingSnapshot();
         Assert.Equal(InputCommandType.MoveUp, snapshot[Keys.W]);
-        // The default Keys.Up -> MoveUp binding must have been replaced, not duplicated.
         Assert.False(snapshot.TryGetValue(Keys.Up, out var upCommand) && upCommand == InputCommandType.MoveUp);
+        Assert.Equal(InputCommandType.Activate, snapshot[Keys.Enter]);
+        Assert.Equal(InputCommandType.Activate, snapshot[Keys.F1]);
+        Assert.Equal(InputCommandType.Back, snapshot[Keys.Escape]);
+        Assert.False(snapshot.TryGetValue(Keys.PageUp, out var pageUpCommand)
+            && pageUpCommand == InputCommandType.IncreaseScrollSpeed);
+        Assert.Equal(InputCommandType.DecreaseScrollSpeed, snapshot[Keys.PageDown]);
     }
 
     [Fact]

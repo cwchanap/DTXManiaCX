@@ -16,19 +16,15 @@ public class InputManagerTests
     public void ClearPendingCommands_WhenCommandsAreQueued_ShouldEmptyQueue()
     {
         var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        manager.EnqueueCommand(InputCommandType.MoveDown, 0.1);
-        manager.EnqueueCommand(InputCommandType.Activate, 0.2, isRepeat: true);
+        InjectKeyPresses(manager, Keys.Down, Keys.Enter);
 
-        // Verify both commands are pending, then restore them so the clear under
-        // test runs against a full two-command queue — a clear that drops only
-        // one command must fail.
-        var first = manager.GetNextCommand();
-        var second = manager.GetNextCommand();
-        Assert.Equal(InputCommandType.MoveDown, first?.Type);
-        Assert.Equal(InputCommandType.Activate, second?.Type);
-        Assert.True(second.Value.IsRepeat);
-        manager.EnqueueCommand(first.Value.Type, first.Value.Timestamp, first.Value.IsRepeat);
-        manager.EnqueueCommand(second.Value.Type, second.Value.Timestamp, second.Value.IsRepeat);
+        // Verify the real injection path produced a full two-command queue, then
+        // inject the same batch again so the clear under test runs against it.
+        var seeded = manager.GetInputCommands();
+        Assert.Equal(2, seeded.Count);
+        Assert.Equal(InputCommandType.MoveDown, seeded.Dequeue().Type);
+        Assert.Equal(InputCommandType.Activate, seeded.Dequeue().Type);
+        InjectKeyPresses(manager, Keys.Down, Keys.Enter);
 
         manager.ClearPendingCommands();
 
@@ -181,7 +177,7 @@ public class InputManagerTests
     public void Dispose_WhenCalled_ShouldClearQueuedCommands()
     {
         var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        manager.EnqueueCommand(InputCommandType.MoveDown, 0.1);
+        InjectKeyPresses(manager, Keys.Down);
 
         manager.Dispose();
 
@@ -246,4 +242,12 @@ public class InputManagerTests
 
         return null;
     }
+
+    private static void InjectKeyPresses(InputManager manager, params Keys[] keys)
+    {
+        foreach (var key in keys)
+            Assert.True(manager.InjectButton($"Key.{key}", isPressed: true));
+        manager.Update(0.016);
+    }
+
 }

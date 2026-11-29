@@ -485,20 +485,6 @@ namespace DTXMania.Game.Lib.Input
             _keyRepeatStates[key] = state;
         }
 
-        /// <summary>
-        /// Enqueues a command directly. Intended for lifecycle tests that need to seed
-        /// stale cross-stage input without synthesizing a hardware frame.
-        /// </summary>
-        internal void EnqueueCommand(InputCommand command)
-        {
-            _inputCommandQueue.Enqueue(command);
-        }
-
-        internal void EnqueueCommand(InputCommandType commandType, double timestamp = 0.0, bool isRepeat = false)
-        {
-            EnqueueCommand(new InputCommand(commandType, timestamp, isRepeat));
-        }
-
         public IReadOnlyDictionary<Keys, InputCommandType> GetKeyMappingSnapshot()
         {
             return new Dictionary<Keys, InputCommandType>(_keyMapping);
