@@ -277,9 +277,11 @@ namespace DTXMania.Test.Stage
             artistFont.Verify(x => x.RemoveReference(), Times.Once);
             nowLoadingSound.Verify(x => x.RemoveReference(), Times.Once);
             // The shared game manager is borrowed, never disposed; departure only
-            // clears stale commands and suppresses held-key repeats.
+            // suppresses held-key repeats. The queued command was enqueued after
+            // the stage's final drain, so it is destination-frame input and must
+            // survive — departure must not erase the shared queue wholesale.
             Assert.False(inputManager.WasDisposed);
-            Assert.Empty(inputManager.GetInputCommands());
+            Assert.Equal(InputCommandType.Activate, inputManager.GetNextCommand()?.Type);
             Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
             Assert.Null(ReflectionHelpers.GetPrivateField<object>(stage, "_uiManager"));
@@ -1251,41 +1253,143 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Deactivate_ShouldClearStaleCommandsAndSuppressHeldKeyRepeats()
+        public void Deactivate_ShouldPreservePostDrainCommands_AndSuppressHeldRepeats()
         {
-            var game = ReflectionHelpers.CreateGame();
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var inputManager = CreateSharedInputManager(game);
             var stage = CreateStage(game);
-
-            inputManager.QueueCommand(InputCommandType.Activate);
-            SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
             ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+
+            // Stale transition input: enqueued before the stage's final drain, so
+            // HandleInput owns and drops it — it must not leak to the destination.
+            inputManager.QueueCommand(InputCommandType.MoveUp);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            // A command enqueued after that final drain is destination-frame input.
+            inputManager.QueueCommand(InputCommandType.Back);
+            SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
 
             stage.Deactivate();
 
             Assert.False(inputManager.WasDisposed);
-            Assert.Empty(inputManager.GetInputCommands());
-            Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
+            Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Escape)!.Suppressed);
+            Assert.Null(ReflectionHelpers.GetPrivateField<InputManager>(stage, "_inputManager"));
 
-            // Actions enqueued after departure belong to the destination stage.
-            inputManager.QueueCommand(InputCommandType.Back);
-            Assert.Equal(InputCommandType.Back, inputManager.GetNextCommand()?.Type);
+            // Exactly the post-drain command survives; the drained MoveUp is gone.
+            // Inspect the queue without consuming it — the destination drains it next.
+            var queued = ReflectionHelpers.GetPrivateField<Queue<InputCommand>>(inputManager, "_inputCommandQueue")!;
+            var command = Assert.Single(queued);
+            Assert.Equal(InputCommandType.Back, command.Type);
+
+            // The destination stage consumes the surviving command on its first
+            // update — the shared queue was not erased at departure.
+            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 3.0);
+            var destinationManager = new Mock<IStageManager>();
+            var destination = CreateStage(game);
+            destination.StageManager = destinationManager.Object;
+
+            InvokePrivateMethod(destination, "HandleInput");
+
+            destinationManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+            destinationManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+            Assert.Empty(inputManager.GetInputCommands());
         }
 
         [Fact]
-        public void Reactivation_ShouldReapplyInputBoundary()
+        public void BackCancellation_FullLifecycle_RejectsStaleInput_AndRestartsAutoDelayOnReentry()
         {
-            var game = ReflectionHelpers.CreateGame();
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var inputManager = CreateSharedInputManager(game);
+            var stageManager = new Mock<IStageManager>();
             var stage = CreateStage(game);
+            stage.StageManager = stageManager.Object;
 
-            Record.Exception(() => stage.Activate());
-            stage.Deactivate();
+            // Activation applies the input boundary, then fails at headless
+            // graphics init (the uninitialized game's GraphicsDevice getter
+            // throws) — pin the failure point instead of swallowing it.
+            var activateFailure = Record.Exception(() => stage.Activate());
+            Assert.IsType<NullReferenceException>(activateFailure);
+            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime"));
+            Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
 
+            // Back cancels the transition; the Activate queued in the same batch
+            // is deliberately discarded and must not reach the destination.
+            SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
+            inputManager.QueueCommand(InputCommandType.Back);
             inputManager.QueueCommand(InputCommandType.Activate);
-            Record.Exception(() => stage.Activate());
+            InvokePrivateMethod(stage, "HandleInput");
 
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+
+            // Departure suppresses the held Activate key's repeats but leaves the
+            // shared queue alone — it is already empty because HandleInput drained it.
+            stage.Deactivate();
+            Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
+            Assert.False(inputManager.WasDisposed);
             Assert.Empty(inputManager.GetInputCommands());
+
+            // Next frame the shared manager produces a fresh Back for the
+            // destination; the destination consumes it (debounce allows after the
+            // marked transition plus elapsed game time).
+            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 3.0);
+            inputManager.QueueCommand(InputCommandType.Back);
+            var destinationManager = new Mock<IStageManager>();
+            var destination = CreateStage(game);
+            destination.StageManager = destinationManager.Object;
+            InvokePrivateMethod(destination, "HandleInput");
+
+            destinationManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+            destinationManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+            Assert.Empty(inputManager.GetInputCommands());
+
+            // Re-entry (StageManager caches stage instances): the same stage
+            // activates again and the automatic delay restarts from zero.
+            var reentryFailure = Record.Exception(() => stage.Activate());
+            Assert.IsType<NullReferenceException>(reentryFailure);
+            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime"));
+            Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+
+            // Before AutoTransitionDelay elapses from this activation, the stage
+            // must not auto-transition even though the debounce window has passed.
+            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 4.0);
+            InvokePrivateMethod(stage, "OnUpdate", SongTransitionUILayout.Timing.AutoTransitionDelay - 0.5);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+
+            // Once the restarted delay elapses, auto-transition fires once.
+            InvokePrivateMethod(stage, "OnUpdate", 0.6);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Once);
         }
 
         [Fact]
@@ -1312,7 +1416,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleInput_WithPadSystemCommand_ShouldTransitionToPerformance()
+        public void HandleInput_WithCymbalPadActivate_ShouldTransitionToPerformance()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var inputManager = CreateSharedInputManager(game);
@@ -1321,8 +1425,11 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             Record.Exception(() => stage.Activate());
 
-            inputManager.PadCommandResolver = _ => InputCommandType.Activate;
-            InvokeLaneHit(inputManager, 4, "MIDI.48");
+            // Production resolver: on SongTransition the cymbal/ride lanes map to
+            // Activate (DrumPadSystemKeys), not a forced per-lane stub.
+            inputManager.PadCommandResolver = lane => DrumPadSystemKeys.GetCommand(StageType.SongTransition, lane);
+            InvokeLaneHit(inputManager, 8, "MIDI.49"); // CY lane
+
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
@@ -1331,6 +1438,146 @@ namespace DTXMania.Test.Stage
                     It.IsAny<IStageTransition>(),
                     It.IsAny<StageTransitionPayload>()),
                 Times.Once);
+        }
+
+        [Fact]
+        public void HandleInput_WithLeftCymbalPadBack_ShouldTransitionToSongSelect()
+        {
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var inputManager = CreateSharedInputManager(game);
+            var stageManager = new Mock<IStageManager>();
+            var stage = CreateStage(game);
+            stage.StageManager = stageManager.Object;
+            Record.Exception(() => stage.Activate());
+
+            // Production resolver: the left-cymbal lane maps to Back everywhere
+            // except Title.
+            inputManager.PadCommandResolver = lane => DrumPadSystemKeys.GetCommand(StageType.SongTransition, lane);
+            InvokeLaneHit(inputManager, 0, "MIDI.48"); // LC lane
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void HandleInput_WithFreshMappedBackKeyPress_ShouldTransitionToSongSelect()
+        {
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var inputManager = CreateSharedInputManager(game);
+            var stageManager = new Mock<IStageManager>();
+            var stage = CreateStage(game);
+            stage.StageManager = stageManager.Object;
+            Record.Exception(() => stage.Activate());
+
+            // Escape is the default Back binding; a fresh physical press queues Back.
+            SetKeyboardStates(
+                inputManager,
+                new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Escape),
+                new Microsoft.Xna.Framework.Input.KeyboardState());
+            ReflectionHelpers.SetPrivateField(inputManager, "_currentTime", 3.0);
+            ReflectionHelpers.InvokePrivateMethod(inputManager, "UpdateKeyRepeatStates");
+            InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void HeldBackKey_AfterActivation_ShouldNotCancelUntilReleasedAndPressed()
+        {
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var inputManager = CreateSharedInputManager(game);
+            var stageManager = new Mock<IStageManager>();
+            var stage = CreateStage(game);
+            stage.StageManager = stageManager.Object;
+
+            SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
+            ReflectionHelpers.SetPrivateField(inputManager, "_currentTime", 5.0);
+            Record.Exception(() => stage.Activate());
+
+            // Held through activation: suppression means no Back command, no cancel.
+            ReflectionHelpers.InvokePrivateMethod(inputManager, "UpdateKeyRepeatStates");
+            Assert.Empty(inputManager.GetInputCommands());
+            stageManager.Verify(
+                x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()),
+                Times.Never);
+            stageManager.Verify(
+                x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()),
+                Times.Never);
+
+            // Release clears suppression; a fresh press queues a new Back command.
+            SetKeyboardStates(
+                inputManager,
+                new Microsoft.Xna.Framework.Input.KeyboardState(),
+                new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Escape));
+            ReflectionHelpers.InvokePrivateMethod(inputManager, "UpdateKeyRepeatStates");
+            SetKeyboardStates(
+                inputManager,
+                new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Escape),
+                new Microsoft.Xna.Framework.Input.KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(inputManager, "UpdateKeyRepeatStates");
+
+            var queued = ReflectionHelpers.GetPrivateField<Queue<InputCommand>>(inputManager, "_inputCommandQueue")!;
+            var command = Assert.Single(queued);
+            Assert.Equal(InputCommandType.Back, command.Type);
+            Assert.False(command.IsRepeat);
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public void HandleInput_WithInjectedBack_RejectedDuringDebounce_ThenAcceptedAfterDebounce()
+        {
+            // Last stage transition was only 0.4s ago — inside the 0.5s debounce.
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 0.4, lastStageTransitionTime: 0.0);
+            var inputManager = CreateSharedInputManager(game);
+            var stageManager = new Mock<IStageManager>();
+            var stage = CreateStage(game);
+            stage.StageManager = stageManager.Object;
+            Record.Exception(() => stage.Activate());
+
+            // Injected Escape becomes a queued Back during the manager tick; the
+            // debounce rejects it — the command is consumed without transitioning.
+            inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+            inputManager.Update(0.016);
+            InvokePrivateMethod(stage, "HandleInput");
+            Assert.Empty(stageManager.Invocations);
+
+            // After the debounce window a fresh injected Back is accepted.
+            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 1.0);
+            inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+            inputManager.Update(0.016);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                Times.Once);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.Performance,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Never);
         }
 
         [Fact]
