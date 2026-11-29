@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Linq;
 using Microsoft.Xna.Framework.Input;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input.Midi;
@@ -15,8 +13,8 @@ namespace DTXMania.Game.Lib.Input
     /// Supports hot-swappable key bindings and multiple input sources.
     /// </summary>
     /// <remarks>
-    /// Nullable reference types are disabled. Event handlers (OnLaneHit, OnBindingsChanged)
-    /// may be null if no subscribers are attached; invocations use null-conditional operators.
+    /// Nullable reference types are disabled. The OnLaneHit event handler may be null
+    /// if no subscribers are attached; invocations use null-conditional operators.
     /// Device scan interval is configured via GameConstants.Input.DeviceScanIntervalMs.
     /// </remarks>
     public class ModularInputManager : IDisposable
@@ -26,11 +24,11 @@ namespace DTXMania.Game.Lib.Input
         private readonly ConfigManager _configManager;
         private readonly KeyBindings _keyBindings;
         private readonly InputRouter _inputRouter;
-        private readonly List<IInputSource> _inputSources;
 #nullable enable annotations
-        // These fields are genuinely nullable: _midiInputSource is null until
-        // InitializeInputSources() runs; _midiNoteInjector is null when the MIDI
+        // These fields are genuinely nullable: _keyboardInputSource/_midiInputSource are null
+        // until InitializeInputSources() runs; _midiNoteInjector is null when the MIDI
         // backend does not implement IMidiNoteInjector (e.g. production DryWetMIDI).
+        private KeyboardInputSource? _keyboardInputSource;
         private MidiInputSource? _midiInputSource;
         private readonly IMidiNoteInjector? _midiNoteInjector;
 #nullable restore annotations
@@ -54,13 +52,6 @@ namespace DTXMania.Game.Lib.Input
         private readonly Dictionary<int, bool> _previousKeyStates;
         private readonly Keys[] _pressedKeysBuffer = new Keys[256]; // Reused each frame to avoid GetPressedKeys() allocation
 
-        // ESC key debouncing state
-        private bool _escapeLastState = false;
-
-        // Performance diagnostics
-        private readonly Stopwatch _updateStopwatch;
-        private double _lastUpdateTimeMs = 0.0;
-
         // Hot-plug detection
         private double _lastDeviceScanTime = 0.0;
 
@@ -73,11 +64,6 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public event EventHandler<LaneHitEventArgs> OnLaneHit;
 
-        /// <summary>
-        /// Raised when key bindings are changed. May be null if no handler is attached.
-        /// </summary>
-        public event EventHandler OnBindingsChanged;
-
         #endregion
 
         #region Properties
@@ -86,16 +72,6 @@ namespace DTXMania.Game.Lib.Input
         /// Gets the current key bindings
         /// </summary>
         public KeyBindings KeyBindings => _keyBindings;
-
-        /// <summary>
-        /// Gets the input router
-        /// </summary>
-        public InputRouter InputRouter => _inputRouter;
-
-        /// <summary>
-        /// Gets performance statistics for the last update cycle
-        /// </summary>
-        public double LastUpdateTimeMs => _lastUpdateTimeMs;
 
         #endregion
 
@@ -113,19 +89,16 @@ namespace DTXMania.Game.Lib.Input
 
             _keyBindings = new KeyBindings();
             _inputRouter = new InputRouter(_keyBindings);
-            _inputSources = new List<IInputSource>();
             _injectedButtonQueue = new ConcurrentQueue<ButtonState>();
             _injectedKeyStates = new Dictionary<int, bool>();
             _injectedPressEvents = new ConcurrentQueue<int>();
             _keyStates = new Dictionary<int, bool>();
             _previousKeyStates = new Dictionary<int, bool>();
-            _updateStopwatch = new Stopwatch();
             _midiNoteInjector = midiDeviceBackend as IMidiNoteInjector;
 
             _configManager.LoadKeyBindings(_keyBindings);
 
             // Set up event handlers
-            _keyBindings.BindingsChanged += OnKeyBindingsChanged;
             _inputRouter.OnLaneHit += OnInputRouterLaneHit;
             _inputRouter.OnButtonPressed += OnInputRouterButtonPressed;
 
@@ -142,38 +115,17 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         private void InitializeInputSources(IMidiDeviceBackend midiDeviceBackend)
         {
-            var keyboardSource = new KeyboardInputSource();
-            RegisterInputSource(keyboardSource);
+            _keyboardInputSource = new KeyboardInputSource();
+            _inputRouter.AddInputSource(_keyboardInputSource);
 
             _midiInputSource = new MidiInputSource(
                 midiDeviceBackend,
                 noteNumber => _configManager.GetMidiVelocityThreshold(noteNumber));
-            RegisterInputSource(_midiInputSource);
+            _inputRouter.AddInputSource(_midiInputSource);
 
             // TODO: Phase 3: Add gamepad input source
 
             _inputRouter.Initialize();
-        }
-
-        private void RegisterInputSource(IInputSource source)
-        {
-            if (source is null) throw new ArgumentNullException(nameof(source));
-
-            _inputSources.Add(source);
-            _inputRouter.AddInputSource(source);
-        }
-
-        /// <summary>
-        /// Adds an input source to the system
-        /// </summary>
-        /// <param name="source">Input source to add</param>
-        public void AddInputSource(IInputSource source)
-        {
-            // Initialize BEFORE registering so a thrown Initialize() cannot leave _inputSources
-            // and _inputRouter in a half-registered state. Registration only happens once init
-            // has succeeded.
-            source.Initialize();
-            RegisterInputSource(source);
         }
 
         #endregion
@@ -188,9 +140,6 @@ namespace DTXMania.Game.Lib.Input
         public void Update(double deltaTime = 0.0)
         {
             if (_disposed) return;
-
-            // Start performance measurement
-            _updateStopwatch.Restart();
 
             // Reset the per-frame pressed-buttons buffer before the router/injected processing
             // below (re)populate it, so synchronously-raised OnButtonPressed events this frame
@@ -211,16 +160,6 @@ namespace DTXMania.Game.Lib.Input
             {
                 CheckForDeviceChanges(deltaTime);
             }
-
-            // Record performance
-            _updateStopwatch.Stop();
-            _lastUpdateTimeMs = _updateStopwatch.Elapsed.TotalMilliseconds;
-
-            // Performance warning if update takes too long
-            if (_lastUpdateTimeMs > 1.0) // Target: ≤1ms
-            {
-                // Update took longer than target
-            }
         }
 
         /// <summary>
@@ -239,8 +178,7 @@ namespace DTXMania.Game.Lib.Input
             _keyStates.Clear();
 
             // Get current keyboard state directly from keyboard input source
-            var keyboardSource = GetKeyboardSource();
-            if (keyboardSource != null)
+            if (_keyboardInputSource != null)
             {
                 // Get currently pressed keys from MonoGame
                 var currentState = Keyboard.GetState();
@@ -288,16 +226,8 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public void ReloadKeyBindings()
         {
-            _keyBindings.BindingsChanged -= OnKeyBindingsChanged;
-            try
-            {
-                _keyBindings.LoadDefaultBindings();
-                _configManager.LoadKeyBindings(_keyBindings);
-            }
-            finally
-            {
-                _keyBindings.BindingsChanged += OnKeyBindingsChanged;
-            }
+            _keyBindings.LoadDefaultBindings();
+            _configManager.LoadKeyBindings(_keyBindings);
         }
 
         #endregion
@@ -358,87 +288,9 @@ namespace DTXMania.Game.Lib.Input
             return snapshot;
         }
 
-        /// <summary>
-        /// Legacy method: Checks if a key is currently down
-        /// </summary>
-        /// <param name="keyCode">Key code (cast from Keys enum)</param>
-        /// <returns>True if key is currently pressed</returns>
-        public bool IsKeyDown(int keyCode)
-        {
-            return _keyStates.TryGetValue(keyCode, out var pressed) && pressed;
-        }
-
-        /// <summary>
-        /// Legacy method: Checks if a key was just released (falling edge)
-        /// </summary>
-        /// <param name="keyCode">Key code (cast from Keys enum)</param>
-        /// <returns>True if key was just released</returns>
-        public bool IsKeyReleased(int keyCode)
-        {
-            var currentPressed = _keyStates.TryGetValue(keyCode, out var current) && current;
-            var previousPressed = _previousKeyStates.TryGetValue(keyCode, out var previous) && previous;
-
-            return !currentPressed && previousPressed;
-        }
-
-        /// <summary>
-        /// Check if a key was just triggered (edge-trigger)
-        /// For ESC key, uses manual debouncing to prevent repeat issues
-        /// </summary>
-        /// <param name="keyCode">Key code (cast from Keys enum)</param>
-        /// <returns>True if key was just triggered</returns>
-        public bool IsKeyTriggered(int keyCode)
-        {
-            var key = (Keys)keyCode;
-
-            // Special handling for ESC key with manual debouncing
-            if (key == Keys.Escape)
-            {
-                var currentState = Keyboard.GetState();
-                bool currentEscapeState = currentState.IsKeyDown(Keys.Escape);
-                bool triggered = currentEscapeState && !_escapeLastState;
-                _escapeLastState = currentEscapeState;
-                return triggered;
-            }
-
-            // For other keys, use standard edge detection
-            var currentPressed = _keyStates.TryGetValue(keyCode, out var current) && current;
-            var previousPressed = _previousKeyStates.TryGetValue(keyCode, out var previous) && previous;
-
-            return currentPressed && !previousPressed;
-        }
-
-        /// <summary>
-        /// Consolidated method to detect "back" action from both ESC key and controller Back button
-        /// Uses proper debouncing for ESC key to prevent repeat triggers
-        /// This method should be used by all stages instead of duplicating the logic
-        /// </summary>
-        /// <returns>True if back action was triggered</returns>
-        public bool IsBackActionTriggered()
-        {
-            // Check for ESC key using debounced trigger (already handled in IsKeyTriggered)
-            bool escTriggered = IsKeyTriggered((int)Keys.Escape);
-
-            // TODO: Add controller Back button support when gamepad input source is implemented
-            // For now, only ESC key is supported in ModularInputManager
-
-            return escTriggered;
-        }
-
         #endregion
 
         #region Event Handlers
-
-        /// <summary>
-        /// Handles key bindings changes
-        /// </summary>
-        private void OnKeyBindingsChanged(object sender, EventArgs e)
-        {
-            // Config is the single source of truth. Runtime binding mutations no longer
-            // write back to Config; edits flow Config -> runtime via the event subscription
-            // in InputManagerCompat. This handler only forwards the notification.
-            OnBindingsChanged?.Invoke(this, EventArgs.Empty);
-        }
 
         /// <summary>
         /// Forwards lane hit events from InputRouter
@@ -537,51 +389,6 @@ namespace DTXMania.Game.Lib.Input
         }
 
         /// <summary>
-        /// Gets the keyboard input source
-        /// </summary>
-        /// <returns>Keyboard input source or null if not found</returns>
-        private KeyboardInputSource GetKeyboardSource()
-        {
-            foreach (var source in _inputSources)
-            {
-                if (source is KeyboardInputSource keyboardSource)
-                    return keyboardSource;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Gets diagnostics information about the input system
-        /// </summary>
-        /// <returns>Diagnostics string</returns>
-        public string GetDiagnosticsInfo()
-        {
-            var info = $"ModularInputManager Diagnostics:\n";
-            info += $"  Input Sources: {_inputSources.Count}\n";
-            info += $"  Key Bindings: {_keyBindings.ButtonToLane.Count}\n";
-            info += $"  Last Update Time: {_lastUpdateTimeMs:F2}ms\n";
-            info += $"  Active Keys: {_keyStates.Count(kvp => kvp.Value)}\n";
-
-            foreach (var source in _inputSources)
-            {
-                info += $"  Source '{source.Name}': {(source.IsAvailable ? "Available" : "Unavailable")}\n";
-            }
-
-            if (_midiInputSource != null)
-            {
-                var deviceNames = _midiInputSource.DeviceNames;
-                info += $"  MIDI Devices: {deviceNames.Count}\n";
-
-                foreach (var deviceName in deviceNames)
-                {
-                    info += $"    - {deviceName}\n";
-                }
-            }
-
-            return info;
-        }
-
-        /// <summary>
         /// Processes any externally injected button events, updating legacy key state and raising lane hits on the main thread.
         /// </summary>
         private void ProcessInjectedInputs()
@@ -663,13 +470,11 @@ namespace DTXMania.Game.Lib.Input
                 if (disposing)
                 {
                     // Unsubscribe from events
-                    _keyBindings.BindingsChanged -= OnKeyBindingsChanged;
                     _inputRouter.OnLaneHit -= OnInputRouterLaneHit;
                     _inputRouter.OnButtonPressed -= OnInputRouterButtonPressed;
 
                     // InputRouter owns disposal of registered input sources.
                     _inputRouter?.Dispose();
-                    _inputSources.Clear();
 
                     // Clear collections
                     _keyStates?.Clear();

@@ -137,8 +137,6 @@ namespace DTXMania.Test.Stage
 
             public bool ActivatePressed { get; set; }
 
-            public bool HasPendingCommands => false;
-
             public void Dispose()
             {
             }
@@ -151,13 +149,7 @@ namespace DTXMania.Test.Stage
                 => (commandType == InputCommandType.Activate && ActivatePressed)
                     || _pressedCommands.Contains(commandType);
 
-            public bool IsKeyDown(int keyCode) => false;
-
             public bool IsKeyPressed(int keyCode) => _pressedKeys.Contains(keyCode);
-
-            public bool IsKeyReleased(int keyCode) => false;
-
-            public bool IsKeyTriggered(int keyCode) => IsKeyPressed(keyCode);
 
             public void SetPressedKey(Keys key)
             {

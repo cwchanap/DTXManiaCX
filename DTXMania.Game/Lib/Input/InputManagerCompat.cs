@@ -40,8 +40,8 @@ namespace DTXMania.Game.Lib.Input
                 _modularInputManager.OnLaneHit += OnModularLaneHit;
 
                 // Live-apply: Config → runtime (unidirectional). When Config edits fire these
-                // events, rebuild the runtime binding maps from Config. ReloadKeyBindings()
-                // suppresses its internal BindingsChanged during reload, so no feedback loop.
+                // events, rebuild the runtime binding maps from Config. LoadKeyBindings() does
+                // not re-raise KeyBindingsChanged, so there is no feedback loop.
                 _configManager.KeyBindingsChanged += OnConfigKeyBindingsChanged;
                 _configManager.SystemKeyBindingsChanged += OnConfigSystemKeyBindingsChanged;
             }
@@ -141,28 +141,6 @@ namespace DTXMania.Game.Lib.Input
         {
             // Use the modular input manager's logic
             return _modularInputManager?.IsKeyPressed(keyCode) ?? base.IsKeyPressed(keyCode);
-        }
-
-        public override bool IsKeyDown(int keyCode)
-        {
-            // Use the modular input manager's logic
-            return _modularInputManager?.IsKeyDown(keyCode) ?? base.IsKeyDown(keyCode);
-        }
-
-        public override bool IsKeyReleased(int keyCode)
-        {
-            // Use the modular input manager's logic
-            return _modularInputManager?.IsKeyReleased(keyCode) ?? base.IsKeyReleased(keyCode);
-        }
-
-        /// <summary>
-        /// Check if a key was just triggered (edge-trigger)
-        /// Uses the modular input manager's debounced logic
-        /// </summary>
-        public override bool IsKeyTriggered(int keyCode)
-        {
-            // Use the modular input manager's logic if available
-            return _modularInputManager?.IsKeyTriggered(keyCode) ?? base.IsKeyPressed(keyCode);
         }
 
         /// <summary>
