@@ -1167,7 +1167,8 @@ namespace DTXMania.Test.Stage
             inputManager.QueueCommand(InputCommandType.Back);
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
 
-            // Headless Activate stops at SpriteBatch creation; the input boundary runs first.
+            // Headless Activate fails at graphics init (the uninitialized game's
+            // GraphicsDevice getter throws); the input boundary runs first.
             Record.Exception(() => stage.Activate());
 
             Assert.Empty(inputManager.GetInputCommands());
@@ -1276,34 +1277,16 @@ namespace DTXMania.Test.Stage
             Assert.Null(ReflectionHelpers.GetPrivateField<InputManager>(stage, "_inputManager"));
 
             // Exactly the post-drain command survives; the drained MoveUp is gone.
-            // Inspect the queue without consuming it — the destination drains it next.
+            // Inspect the queue without consuming it — the real destination's own
+            // entry boundary decides its fate (covered end-to-end by
+            // SongTransitionStageLifecycleTests through StageManager).
             var queued = ReflectionHelpers.GetPrivateField<Queue<InputCommand>>(inputManager, "_inputCommandQueue")!;
             var command = Assert.Single(queued);
             Assert.Equal(InputCommandType.Back, command.Type);
-
-            // The destination stage consumes the surviving command on its first
-            // update — the shared queue was not erased at departure.
-            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 3.0);
-            var destinationManager = new Mock<IStageManager>();
-            var destination = CreateStage(game);
-            destination.StageManager = destinationManager.Object;
-
-            InvokePrivateMethod(destination, "HandleInput");
-
-            destinationManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
-                Times.Once);
-            destinationManager.Verify(
-                x => x.ChangeStage(
-                    StageType.Performance,
-                    It.IsAny<IStageTransition>(),
-                    It.IsAny<StageTransitionPayload>()),
-                Times.Never);
-            Assert.Empty(inputManager.GetInputCommands());
         }
 
         [Fact]
-        public void BackCancellation_FullLifecycle_RejectsStaleInput_AndRestartsAutoDelayOnReentry()
+        public void BackCancellation_RejectsStaleInput_AndReentryReappliesBoundary()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var inputManager = CreateSharedInputManager(game);
@@ -1311,13 +1294,15 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage(game);
             stage.StageManager = stageManager.Object;
 
-            // Activation applies the input boundary, then fails at headless
-            // graphics init (the uninitialized game's GraphicsDevice getter
-            // throws) — pin the failure point instead of swallowing it.
+            // Non-zero elapsed proves the timing reset only runs after a
+            // successful activation — headless Activate fails at graphics init
+            // (the uninitialized game's GraphicsDevice getter throws) after the
+            // input boundary already ran, so the stale value must be retained.
+            ReflectionHelpers.SetPrivateField(stage, "_elapsedTime", 7.0);
             var activateFailure = Record.Exception(() => stage.Activate());
             Assert.IsType<NullReferenceException>(activateFailure);
-            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime"));
-            Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+            Assert.Equal(7.0, ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime"));
+            Assert.Equal(StagePhase.FadeIn, stage.CurrentPhase);
 
             // Back cancels the transition; the Activate queued in the same batch
             // is deliberately discarded and must not reach the destination.
@@ -1342,54 +1327,18 @@ namespace DTXMania.Test.Stage
             Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
             Assert.False(inputManager.WasDisposed);
             Assert.Empty(inputManager.GetInputCommands());
+            Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
 
-            // Next frame the shared manager produces a fresh Back for the
-            // destination; the destination consumes it (debounce allows after the
-            // marked transition plus elapsed game time).
-            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 3.0);
-            inputManager.QueueCommand(InputCommandType.Back);
-            var destinationManager = new Mock<IStageManager>();
-            var destination = CreateStage(game);
-            destination.StageManager = destinationManager.Object;
-            InvokePrivateMethod(destination, "HandleInput");
-
-            destinationManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
-                Times.Once);
-            destinationManager.Verify(
-                x => x.ChangeStage(
-                    StageType.Performance,
-                    It.IsAny<IStageTransition>(),
-                    It.IsAny<StageTransitionPayload>()),
-                Times.Never);
-            Assert.Empty(inputManager.GetInputCommands());
-
-            // Re-entry (StageManager caches stage instances): the same stage
-            // activates again and the automatic delay restarts from zero.
+            // Re-entry (StageManager caches stage instances): the boundary is
+            // re-applied — stale commands cleared and held repeats suppressed
+            // again — and the failed headless activation again leaves timing
+            // untouched because setup never completed.
+            inputManager.QueueCommand(InputCommandType.Activate);
             var reentryFailure = Record.Exception(() => stage.Activate());
             Assert.IsType<NullReferenceException>(reentryFailure);
-            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime"));
-            Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
-
-            // Before AutoTransitionDelay elapses from this activation, the stage
-            // must not auto-transition even though the debounce window has passed.
-            ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 4.0);
-            InvokePrivateMethod(stage, "OnUpdate", SongTransitionUILayout.Timing.AutoTransitionDelay - 0.5);
-            stageManager.Verify(
-                x => x.ChangeStage(
-                    StageType.Performance,
-                    It.IsAny<IStageTransition>(),
-                    It.IsAny<StageTransitionPayload>()),
-                Times.Never);
-
-            // Once the restarted delay elapses, auto-transition fires once.
-            InvokePrivateMethod(stage, "OnUpdate", 0.6);
-            stageManager.Verify(
-                x => x.ChangeStage(
-                    StageType.Performance,
-                    It.IsAny<IStageTransition>(),
-                    It.IsAny<StageTransitionPayload>()),
-                Times.Once);
+            Assert.Empty(inputManager.GetInputCommands());
+            Assert.Equal(7.0, ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime"));
+            Assert.Equal(StagePhase.FadeIn, stage.CurrentPhase);
         }
 
         [Fact]

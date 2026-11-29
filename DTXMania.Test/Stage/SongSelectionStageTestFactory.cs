@@ -19,16 +19,19 @@ namespace DTXMania.Test.Stage
     {
         // HPA-804 review: Compat instances this factory installs are
         // factory-owned (stages borrow, never dispose, the shared manager).
-        // Caller-provided managers are never tracked or disposed. The queue is
-        // drained at process exit since factory call sites have no teardown hook.
-        private static readonly ConcurrentQueue<InputManagerCompat> _factoryOwnedManagers = new();
+        // Caller-provided managers are never tracked or disposed. Entries are
+        // weak so managers stay collectible with their test game; ProcessExit
+        // disposes only the survivors (best-effort — Compat holds no OS handles).
+        private static readonly ConcurrentQueue<WeakReference<InputManagerCompat>> _factoryOwnedManagers = new();
 
         static SongSelectionStageTestFactory()
         {
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
             {
-                while (_factoryOwnedManagers.TryDequeue(out var manager))
+                while (_factoryOwnedManagers.TryDequeue(out var reference))
                 {
+                    if (!reference.TryGetTarget(out var manager))
+                        continue;
                     try { manager.Dispose(); }
                     catch { /* best-effort test cleanup */ }
                 }
@@ -192,7 +195,7 @@ namespace DTXMania.Test.Stage
                     new DTXMania.Game.Lib.Config.ConfigManager(),
                     new TestMidiDeviceBackend());
                 SetProperty(game, nameof(BaseGame.InputManager), created);
-                _factoryOwnedManagers.Enqueue(created);
+                _factoryOwnedManagers.Enqueue(new WeakReference<InputManagerCompat>(created));
             }
         }
 
