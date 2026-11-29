@@ -103,7 +103,7 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture _backgroundTexture = null!;
         private ITexture _shutterTexture = null!; // Single shutter texture
         private ITexture _dangerOverlayTexture = null!;
-        
+
         // Gameplay state
         private bool _isLoading = true;
         private bool _isReady = false;
@@ -120,14 +120,14 @@ namespace DTXMania.Game.Lib.Stage
         // HPA-796: the stage's cached white pixel (ITexture) acquired once per activation;
         // _fallbackWhiteTexture above is its borrowed raw texture.
         private ITexture? _fallbackWhiteTextureResource;
-        
+
         // UI state tracking
         private bool _isDanger = false;
         private float _currentGaugeValue = 0.5f; // 0.0 to 1.0
         private float _currentProgressValue = 0.0f; // 0.0 to 1.0
 
         private bool _inputPaused = false;
-        
+
         private static readonly GameplayRules EmptyRules = new(null);
         internal GameplayRules? Rules { get; private set; }
         private IReadOnlySet<int> FrozenAutoPlayLanes =>
@@ -559,7 +559,7 @@ namespace DTXMania.Game.Lib.Stage
             // Initialize UX components
             InitializeReadyFont();
             if (!ReferenceEquals(scope, BackgroundWork)) return false;
-            
+
             // Load performance UI assets using DTXManiaNX layout
             LoadPerformanceUIAssets();
             if (!ReferenceEquals(scope, BackgroundWork)) return false;
@@ -1146,7 +1146,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Only run timing logic when the song is actually playing
                 var currentTimeMs = _audioSession.GetCurrentMs(_currentGameTime);
-                
+
                 // Process BGM events during song playback
                 _audioSession.Advance(currentTimeMs);
 
@@ -1165,10 +1165,10 @@ namespace DTXMania.Game.Lib.Stage
                 UpdateGameplayManagers(currentTimeMs, playerJudgementTimeMs);
                 if (!ReferenceEquals(scope, BackgroundWork))
                     return;
-                
+
                 // Update song progress
                 UpdateSongProgress(currentTimeMs);
-                
+
                 // Check for stage completion conditions
                 var completion = Rules?.CheckCompletion(currentTimeMs, _parsedChart?.DurationMs, _totalTime);
                 if (completion is { } reason)
@@ -1318,7 +1318,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
             }
         }
-        
+
         /// <summary>
         /// Loads all performance UI assets (7_* files). Each load is best-effort:
         /// TryLoadTexture swallows per-asset failures and returns null, so a missing
@@ -1366,7 +1366,7 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         internal static int ResolveStateFontSize(ISkinTheme theme) =>
             theme.GetInt("Performance.StateFontSize", 24);
-        
+
         /// <summary>
         /// Safely tries to load a texture, returning null on failure
         /// </summary>
@@ -1387,7 +1387,7 @@ namespace DTXMania.Game.Lib.Stage
                 return null;
             }
         }
-        
+
         /// <summary>
         /// Cleans up all performance UI assets
         /// </summary>
@@ -1673,7 +1673,7 @@ namespace DTXMania.Game.Lib.Stage
             // whenever the user configures a manual latency offset.
             Rules?.UpdateJudgement(pendingHitTimeMs);
         }
-        
+
         /// <summary>
         /// Updates song progress value for progress bar rendering
         /// </summary>
@@ -1795,7 +1795,7 @@ namespace DTXMania.Game.Lib.Stage
                 _shutterTexture.Draw(_spriteBatch, shutterRect, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.2f);
             }
         }
-        
+
         internal virtual void DrawFallbackRectangle(Rectangle destinationRectangle, Color color, float layerDepth)
         {
             if (_fallbackWhiteTextureResource != null)
@@ -1811,7 +1811,7 @@ namespace DTXMania.Game.Lib.Stage
             if (rawTexture != null)
                 _spriteBatch.Draw(rawTexture, destinationRectangle, null, color, 0f, Vector2.Zero, SpriteEffects.None, layerDepth);
         }
-        
+
         /// <summary>
         /// Draws the danger overlay when appropriate.
         /// </summary>
@@ -1823,7 +1823,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Tile the danger texture across the screen if needed
                 var tileSize = PerformanceUILayout.Danger.TileSize;
                 var alpha = 0.3f + 0.2f * (float)Math.Sin(_totalTime * 4.0);
-                
+
                 // Simple fullscreen draw for now - tiling could be added later
                 // Draw danger tint overlay with pulsing effect at topmost depth
                 var dangerRect = new Rectangle(0, 0, _dangerOverlayTexture.Width, _dangerOverlayTexture.Height);

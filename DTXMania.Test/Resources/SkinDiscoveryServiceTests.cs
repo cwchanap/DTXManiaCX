@@ -270,13 +270,13 @@ Version=2.0");
         {
             var skinPath = Path.Combine(_testSkinRoot, skinName);
             var graphicsPath = Path.Combine(skinPath, "Graphics");
-            
+
             Directory.CreateDirectory(graphicsPath);
-            
+
             // Create required validation files
             File.WriteAllText(Path.Combine(graphicsPath, "1_background.jpg"), "test content");
             File.WriteAllText(Path.Combine(graphicsPath, "2_background.jpg"), "test content");
-            
+
             return skinPath;
         }
 
@@ -303,16 +303,16 @@ Description=Test skin for unit testing
             var skinPath = CreateTestSkin(skinName);
             var graphicsPath = Path.Combine(skinPath, "Graphics");
             var soundsPath = Path.Combine(skinPath, "Sounds");
-            
+
             Directory.CreateDirectory(soundsPath);
-            
+
             // Create additional common files
             File.WriteAllText(Path.Combine(graphicsPath, "7_background.jpg"), "test");
             File.WriteAllText(Path.Combine(graphicsPath, "5_background.jpg"), "test");
             File.WriteAllText(Path.Combine(soundsPath, "Decide.ogg"), "test");
             File.WriteAllText(Path.Combine(soundsPath, "Cancel.ogg"), "test");
             File.WriteAllText(Path.Combine(soundsPath, "Move.ogg"), "test");
-            
+
             return skinPath;
         }
 
@@ -320,7 +320,7 @@ Description=Test skin for unit testing
         {
             var skinPath = Path.Combine(_testSkinRoot, skinName);
             Directory.CreateDirectory(skinPath);
-            
+
             // Don't create required files - this makes it invalid
             return skinPath;
         }

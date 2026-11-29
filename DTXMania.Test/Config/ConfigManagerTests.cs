@@ -1410,7 +1410,7 @@ Key.Bad=abc
         }));
 
         var logger = new Mock<ILogger<ConfigManager>>();
-        var manager = new ConfigManager(Path.Combine(dir, "config.db"),logger: logger.Object);
+        var manager = new ConfigManager(Path.Combine(dir, "config.db"), logger: logger.Object);
         manager.LoadConfig();
 
         // Valid entry still loads.
@@ -1541,7 +1541,7 @@ Key.Bad=abc
     [InlineData("MIDI.036", "leading zero in note number")]
     [InlineData("MIDI.128", "note number out of range")]
     [InlineData("MIDI.abc", "non-numeric note number")]
-    [InlineData("MIDI.",   "missing note number")]
+    [InlineData("MIDI.", "missing note number")]
     [InlineData("MIDI.-1", "negative note number")]
     public void ConfigManager_LoadConfig_MalformedMidiButtonId_ShouldBeRejected(
         string malformedKey, string description)
@@ -1602,8 +1602,8 @@ Key.Bad=abc
         var manager = CreateManager(dir);
         manager.LoadConfig();
 
-        Assert.False(manager.Config.UnboundDrumButtons.Contains("MIDI.036"));
-        Assert.True(manager.Config.UnboundDrumButtons.Contains("MIDI.36"));
+        Assert.DoesNotContain("MIDI.036", manager.Config.UnboundDrumButtons);
+        Assert.Contains("MIDI.36", manager.Config.UnboundDrumButtons);
     }
 
     [Fact]

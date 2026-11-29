@@ -16,25 +16,25 @@ namespace DTXMania.Game.Lib.UI.Layout
     public static class PerformanceUILayout
     {
         #region Screen Configuration
-        
+
         /// <summary>
         /// DTXManiaNX screen resolution - 1280×720 letterboxed 16:9
         /// </summary>
         public static readonly Vector2 ScreenResolution = new(GameConstants.Display.VirtualWidth, GameConstants.Display.VirtualHeight);
-        
+
         /// <summary>
         /// Screen width in pixels
         /// </summary>
         public const int ScreenWidth = GameConstants.Display.VirtualWidth;
-        
+
         /// <summary>
         /// Screen height in pixels
         /// </summary>
         public const int ScreenHeight = GameConstants.Display.VirtualHeight;
-        
+
         public static Vector2 ScreenCenter => new Vector2(ScreenWidth / 2, ScreenHeight / 2);
         public static Vector2 ScreenSize => new Vector2(ScreenWidth, ScreenHeight);
-        
+
         /// <summary>
         /// Judgeline Y position (non-reverse layout), matching NX default drums judge line.
         /// </summary>
@@ -46,16 +46,16 @@ namespace DTXMania.Game.Lib.UI.Layout
         public const double ReadyPulseFrequency = 2.0;
 
         public const double AudioPreparationProgressDelaySeconds = 0.25;
-        
+
         #endregion
-        
+
         #region Drum Lane System Configuration
-        
+
         /// <summary>
         /// Number of drum lanes (classic DTXMania drum layout)
         /// </summary>
         public const int LaneCount = 10;
-        
+
         /// <summary>
         /// Lane types in corrected DTXMania order: LC, HH, LP, SN, HT, DB, LT, FT, CY
         /// </summary>
@@ -72,7 +72,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             CY = 8,  // Cymbal (Right Cymbal)
             RD = 9   // Right Pedal (Ride)
         }
-        
+
         /// <summary>
         /// Lane names for display purposes - corrected order: LC, HH, LP, SN, HT, DB, LT, FT, CY
         /// </summary>
@@ -80,7 +80,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             "LC", "HH", "LP", "SN", "HT", "DB", "LT", "FT", "CY", "RD"
         };
-        
+
         /// <summary>
         /// Lane center X positions based on DTXManiaNX layout specifications
         /// Reordered for gameplay order: LC, HH, LP, SN, HT, DB, LT, FT, CY
@@ -99,7 +99,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             745 + 35,  // Lane 8: RC - X=745, width=70, center=745+35=780
             815 + 19   // Lane 9: RD - X=815, width=38, center=815+19=834
         };
-        
+
         /// <summary>
         /// Lane widths based on 7_Paret.png sprite sheet
         /// Reordered for gameplay order: LC, HH, LP, SN, HT, DB, LT, FT, CY
@@ -117,7 +117,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             70, // Lane 8: RC - Width matches source rectangle (70)
             38  // Lane 9: RD - Width matches source rectangle (38)
         };
-        
+
         /// <summary>
         /// Lane left X positions based on 7_Paret.png sprite sheet  
         /// Corrected order: LC, HH, SD, LP, HT, LT, FT, RC, RD
@@ -152,16 +152,16 @@ namespace DTXMania.Game.Lib.UI.Layout
             new Color(0xFF, 0x64, 0xC8), // Lane 8: RC - Pink
             new Color(0xFF, 0x64, 0xC8)  // Lane 9: RD - Pink
         };
-        
+
         /// <summary>
         /// Lane height - NX draws the drum lane panel through the full virtual-height playfield.
         /// </summary>
         public const int LaneHeight = ScreenHeight;
-        
+
         #endregion
-        
+
         #region Lane Position Calculations
-        
+
         /// <summary>
         /// Get the center X position of a lane by index
         /// </summary>
@@ -170,12 +170,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static int GetLaneX(int laneIndex)
         {
             if (laneIndex < 0 || laneIndex >= LaneCount)
-                throw new ArgumentOutOfRangeException(nameof(laneIndex), 
+                throw new ArgumentOutOfRangeException(nameof(laneIndex),
                     $"Lane index must be between 0 and {LaneCount - 1}");
-            
+
             return LaneCenterX[laneIndex];
         }
-        
+
         /// <summary>
         /// Get the left edge X position of a lane by index
         /// </summary>
@@ -184,12 +184,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static int GetLaneLeftX(int laneIndex)
         {
             if (laneIndex < 0 || laneIndex >= LaneCount)
-                throw new ArgumentOutOfRangeException(nameof(laneIndex), 
+                throw new ArgumentOutOfRangeException(nameof(laneIndex),
                     $"Lane index must be between 0 and {LaneCount - 1}");
-            
+
             return LaneLeftX[laneIndex];
         }
-        
+
         /// <summary>
         /// Get the width of a lane by index
         /// </summary>
@@ -198,12 +198,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static int GetLaneWidth(int laneIndex)
         {
             if (laneIndex < 0 || laneIndex >= LaneCount)
-                throw new ArgumentOutOfRangeException(nameof(laneIndex), 
+                throw new ArgumentOutOfRangeException(nameof(laneIndex),
                     $"Lane index must be between 0 and {LaneCount - 1}");
-            
+
             return LaneWidths[laneIndex];
         }
-        
+
         /// <summary>
         /// Calculate the right edge X position of a lane by index
         /// </summary>
@@ -213,7 +213,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             return GetLaneLeftX(laneIndex) + GetLaneWidth(laneIndex);
         }
-        
+
         /// <summary>
         /// Get the center X position of a specific lane (0-indexed)
         /// </summary>
@@ -221,7 +221,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             return GetLaneX(laneIndex);
         }
-        
+
         /// <summary>
         /// Get the rectangle bounds for a lane
         /// </summary>
@@ -245,11 +245,11 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             return LaneColors[laneIndex];
         }
-        
+
         #endregion
-        
+
         #region Score Display (7_score numbersGD.png)
-        
+
         /// <summary>
         /// Score display configuration (top-left)
         /// </summary>
@@ -262,11 +262,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int DigitSpacing = 34; // with -2px overlap
             public const int MaxDigits = 7;
         }
-        
+
         #endregion
-        
+
         #region Combo Display (ScreenPlayDrums combo.png)
-        
+
         /// <summary>
         /// Combo display configuration (top-right)
         /// </summary>
@@ -275,11 +275,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 BasePosition = new Vector2(1245, 60); // anchor top-right
             public static readonly Vector2 CombobombSize = new Vector2(360, 340);
         }
-        
+
         #endregion
-        
+
         #region Gauge Display (7_Gauge.png, 7_gauge_bar.png)
-        
+
         /// <summary>
         /// Life gauge configuration
         /// </summary>
@@ -289,7 +289,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 FillOrigin = new Vector2(314, 635); // FramePos + (20,9)
             public const int FillWidth = 200;
             public const int FillHeight = 31;
-            
+
             /// <summary>
             /// Hi-Speed badge configuration (position calculated dynamically based on actual gauge width)
             /// </summary>
@@ -311,11 +311,11 @@ namespace DTXMania.Game.Lib.UI.Layout
                 }
             }
         }
-        
+
         #endregion
-        
+
         #region Song Progress Bar (7_Drum_Progress_bg.png)
-        
+
         /// <summary>
         /// Song progress bar configuration (right side)
         /// </summary>
@@ -325,18 +325,18 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Rectangle BarBounds = new Rectangle(855, 15, 20, 540);
             public static readonly Rectangle MarkerBounds = new Rectangle(877, 15, 8, 540);
         }
-        
+
         #endregion
-        
+
         #region Skill Panel (7_SkillPanel.png)
-        
+
         /// <summary>
         /// Skill/Status panel configuration (left side)
         /// </summary>
         public static class SkillPanel
         {
             public static readonly Vector2 PanelPosition = new Vector2(22, 250);
-            
+
             /// <summary>
             /// Difficulty icon configuration
             /// </summary>
@@ -345,7 +345,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 public static readonly Rectangle Bounds = new Rectangle(36, 516, 60, 60);
                 public static readonly Vector2 CellSize = new Vector2(60, 60);
             }
-            
+
             /// <summary>
             /// Difficulty level number configuration
             /// </summary>
@@ -355,7 +355,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 public static readonly Vector2 DigitSize = new Vector2(16, 19); // estimated
                 public const int DigitSpacing = 16;
             }
-            
+
             /// <summary>
             /// Large skill percentage display (達成率 / achievement rate)
             /// </summary>
@@ -375,7 +375,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 public static readonly Vector2 NumbersPosition = new Vector2(110, 613);
             }
-            
+
             /// <summary>
             /// Small judgement counts and percentages
             /// </summary>
@@ -387,18 +387,18 @@ namespace DTXMania.Game.Lib.UI.Layout
                 public static readonly Vector2 PoorCountPos = new Vector2(102, 412);
                 public static readonly Vector2 MissCountPos = new Vector2(102, 442);
                 public static readonly Vector2 MaxComboCountPos = new Vector2(102, 472);
-                
+
                 public static readonly Vector2 PerfectPercentPos = new Vector2(189, 322);
                 public static readonly Vector2 GreatPercentPos = new Vector2(189, 352);
                 public static readonly Vector2 GoodPercentPos = new Vector2(189, 382);
                 public static readonly Vector2 PoorPercentPos = new Vector2(189, 412);
                 public static readonly Vector2 MissPercentPos = new Vector2(189, 442);
                 public static readonly Vector2 MaxComboPercentPos = new Vector2(189, 472);
-                
+
                 public static readonly Vector2 DigitSize = new Vector2(20, 26);
                 public const int MaxDigits = 4;
             }
-            
+
             /// <summary>
             /// Timing offset displays (Early/Late)
             /// </summary>
@@ -462,31 +462,31 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Color FallbackBackgroundColor = new Color(0x10, 0x10, 0x10);
 
         #endregion
-        
+
         #region Ready Display Constants
-        
+
         /// <summary>
         /// Ready countdown display settings
         /// </summary>
         public const double ReadyCountdownSeconds = 1.0;
-        
+
         // Fallback text rendering settings
         public const int ReadyFallbackCharacterWidth = 12;
         public const int ReadyFallbackTextHeight = 20;
-        
+
         #endregion
-        
+
         #region BGM Events Constants
-        
+
         /// <summary>
         /// BGM event timing settings
         /// </summary>
         public const double BGMTimingToleranceMs = 50.0; // 50ms tolerance for BGM triggering
-        
+
         #endregion
-        
+
         #region Note Rendering Constants
-        
+
         /// <summary>
         /// Base drum-note velocity at x1.0, matching NX CChip.ComputeDistanceFromBar.
         /// </summary>
@@ -730,7 +730,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         #endregion
 
         #region Performance Component Constants
-        
+
         /// <summary>
         /// Animation timing constants
         /// </summary>
@@ -742,7 +742,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float TargetScaleLerpRate = 5.0f;
             public const float ScaleDamping = 0.2f;
         }
-        
+
         /// <summary>
         /// Visual effects constants
         /// </summary>
@@ -754,7 +754,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float ComboHitScale = 1.5f;
             public const float FlashCleanupThreshold = 0.01f;
         }
-        
+
         /// <summary>
         /// Typography constants
         /// </summary>
@@ -765,7 +765,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int ScoreFontSize = 32;
             public const int JudgementFontSize = 20;
         }
-        
+
         /// <summary>
         /// Visual styling constants
         /// </summary>
@@ -775,7 +775,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 StandardShadowOffset = new Vector2(2, 2);
             public const int StandardFrameThickness = 2;
         }
-        
+
         /// <summary>
         /// Timing constants
         /// </summary>
@@ -787,7 +787,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float JudgementTextRiseDistance = 30f;
             public const int JudgementTextYOffset = 50;
         }
-        
+
         /// <summary>
         /// Note constants
         /// </summary>
@@ -796,7 +796,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 DefaultSize = new Vector2(32, 16);
             public const int DropGracePeriod = 20;
         }
-        
+
         /// <summary>
         /// Combo display constants
         /// </summary>
@@ -805,7 +805,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Color ShadowColor = new Color(0, 0, 0, 128);
             public static readonly Vector2 ShadowOffset = new Vector2(2, 2);
         }
-        
+
         /// <summary>
         /// Gauge display constants
         /// </summary>
@@ -817,7 +817,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float MediumLifeThreshold = 0.5f;
             public const float LowLifeThreshold = 0.2f;
         }
-        
+
         /// <summary>
         /// Gauge system constants
         /// </summary>
@@ -826,7 +826,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float FailureThreshold = 2.0f;
             public const float StartingLife = 50.0f;
             public const float DangerThreshold = 20.0f;
-            
+
             public static class LifeAdjustment
             {
                 public const float Perfect = 2.0f;
@@ -836,7 +836,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 public const float Miss = -3.0f;
             }
         }
-        
+
         /// <summary>
         /// Judgement line constants
         /// </summary>
@@ -844,7 +844,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public const int DefaultThickness = HitBar.Height;
         }
-        
+
         /// <summary>
         /// Score display constants
         /// </summary>
@@ -853,7 +853,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 ShadowOffset = new Vector2(2, 2);
             public const int MaxScore = 9999999;
         }
-        
+
         /// <summary>
         /// Pooled effects constants
         /// </summary>
@@ -862,11 +862,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int InitialPoolSize = 100;
             public const int MaxPoolSize = 500;
         }
-        
+
         #endregion
-        
+
         #region DTXManiaNX Performance Assets Layout
-        
+
         /// <summary>
         /// Background configuration - fullscreen
         /// </summary>
@@ -894,7 +894,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return new Vector2((ScreenWidth - textureWidth) / 2, (ScreenHeight - textureHeight) / 2);
             }
         }
-        
+
         /// <summary>
         /// Danger tint overlay (tiling)
         /// </summary>
@@ -902,12 +902,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public static readonly Vector2 TileSize = new Vector2(32, 64); // estimated tile size
         }
-        
+
         /// <summary>
         /// Lane strips configuration based on 7_Paret.png sprite sheet
         /// </summary>
         public static class LaneStrips
-        {            
+        {
             public static readonly Rectangle[] SourceRects = new Rectangle[]
             {
                 // All 10 lanes from 7_Paret.png texture in sequential order:
@@ -922,13 +922,13 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new Rectangle(450, 0, 70, 720),  // Lane 8: RC -> Src: (450,0,70,720) 
                 new Rectangle(520, 0, 38, 720),  // Lane 9: RD -> Src: (520,0,38,720)
             };
-            
+
             public static Rectangle GetDestinationRect(int laneIndex)
             {
                 return new Rectangle(LaneLeftX[laneIndex], 0, LaneWidths[laneIndex], LaneHeight);
             }
         }
-        
+
         /// <summary>
         /// Lane covers configuration based on 7_lanes_Cover_cls.png
         /// </summary>
@@ -948,7 +948,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new Rectangle(178, 0, 38, 720)   // RD cover
             };
         }
-        
+
         /// <summary>
         /// Shutter animation configuration
         /// </summary>
@@ -956,7 +956,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public static readonly Vector2 StartPosition = new Vector2(295, 0); // aligned with lane area left
         }
-        
+
         /// <summary>
         /// Hit-bar configuration
         /// </summary>
@@ -1032,7 +1032,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return DestinationRects[laneIndex];
             }
         }
-        
+
         /// <summary>
         /// Drum notes configuration based on 7_chips_drums.png
         /// </summary>
@@ -1040,7 +1040,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             // Sprite sheet with one cell per pad type
         }
-        
+
         /// <summary>
         /// Hit spark effects - colored per pad
         /// </summary>
@@ -1088,7 +1088,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return new Vector2(GetLaneX(laneIndex), JudgelineY);
             }
         }
-        
+
         /// <summary>
         /// Lane flush effects configuration
         /// </summary>
@@ -1099,7 +1099,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int FrameAdvance = 42; // pixels per frame
             public const string FlushReverseAssetPathSuffix = " reverse.png";
         }
-        
+
         /// <summary>
         /// Wailing and bonus effects
         /// </summary>
@@ -1107,7 +1107,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             // Asset paths are handled by TexturePath constants
         }
-        
+
         #endregion
 
         #region Legacy Asset Layouts (for backwards compatibility)
@@ -1241,11 +1241,11 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return rectangles.Max(r => r.Bottom);
             }
         }
-        
+
         #endregion
-        
+
         #region Utility Extensions
-        
+
         /// <summary>
         /// Extension method to convert Vector2 to Rectangle with zero size
         /// </summary>
@@ -1253,7 +1253,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             return new Rectangle((int)position.X, (int)position.Y, 0, 0);
         }
-        
+
         /// <summary>
         /// Extension method to convert Vector2 to Rectangle with specified size
         /// </summary>
@@ -1261,7 +1261,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             return new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
         }
-        
+
         #endregion
     }
 }

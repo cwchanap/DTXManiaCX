@@ -514,5 +514,5 @@ namespace DTXMania.Test.Stage
                 return StatusFallbackFont;
             }
         }
-}
+    }
 }

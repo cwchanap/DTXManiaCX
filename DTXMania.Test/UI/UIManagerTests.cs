@@ -23,7 +23,7 @@ namespace DTXMania.Test.UI
 
             manager.AddRootContainer(container);
 
-            Assert.Equal(1, manager.RootContainers.Count);
+            Assert.Single(manager.RootContainers);
             Assert.True(container.IsActive);
         }
 
@@ -68,7 +68,7 @@ namespace DTXMania.Test.UI
             manager.AddRootContainer(container);
             manager.AddRootContainer(container);
 
-            Assert.Equal(1, manager.RootContainers.Count);
+            Assert.Single(manager.RootContainers);
         }
 
         #endregion

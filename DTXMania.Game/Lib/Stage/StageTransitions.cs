@@ -83,7 +83,7 @@ namespace DTXMania.Game.Lib.Stage
         private readonly double _fadeOutDuration;
         private readonly double _fadeInDuration;
 
-        public FadeTransition(double fadeOutDuration = 0.5, double fadeInDuration = 0.5) 
+        public FadeTransition(double fadeOutDuration = 0.5, double fadeInDuration = 0.5)
             : base(fadeOutDuration + fadeInDuration)
         {
             _fadeOutDuration = fadeOutDuration;

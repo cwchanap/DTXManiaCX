@@ -22,9 +22,9 @@ public class NavigationConfigItemTests
         var item = new NavigationConfigItem("Test", () => invoked = true);
         switch (method)
         {
-            case "Toggle":   item.ToggleValue();   break;
+            case "Toggle": item.ToggleValue(); break;
             case "Previous": item.PreviousValue(); break;
-            case "Next":     item.NextValue();     break;
+            case "Next": item.NextValue(); break;
         }
         Assert.True(invoked);
     }

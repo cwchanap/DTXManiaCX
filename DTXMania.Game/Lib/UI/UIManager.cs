@@ -111,7 +111,7 @@ namespace DTXMania.Game.Lib.UI
             // Clear focus if this container was focused
             if (_focusedContainer == container)
             {
-                FocusedContainer = _rootContainers.Count > 1 ? 
+                FocusedContainer = _rootContainers.Count > 1 ?
                     _rootContainers.Find(c => c != container) : null;
             }
 
@@ -166,7 +166,7 @@ namespace DTXMania.Game.Lib.UI
             for (int i = _rootContainers.Count - 1; i >= 0; i--)
             {
                 var container = _rootContainers[i];
-                if (container.IsActive && container.Enabled && 
+                if (container.IsActive && container.Enabled &&
                     container.HandleInput(_inputStateManager))
                 {
                     // Container handled the input, stop processing
@@ -206,7 +206,7 @@ namespace DTXMania.Game.Lib.UI
             if (_rootContainers.Count <= 1)
                 return;
 
-            int currentIndex = _focusedContainer != null ? 
+            int currentIndex = _focusedContainer != null ?
                 _rootContainers.IndexOf(_focusedContainer) : -1;
             int nextIndex = (currentIndex + 1) % _rootContainers.Count;
             FocusedContainer = _rootContainers[nextIndex];
@@ -220,7 +220,7 @@ namespace DTXMania.Game.Lib.UI
             if (_rootContainers.Count <= 1)
                 return;
 
-            int currentIndex = _focusedContainer != null ? 
+            int currentIndex = _focusedContainer != null ?
                 _rootContainers.IndexOf(_focusedContainer) : 0;
             int previousIndex = (currentIndex - 1 + _rootContainers.Count) % _rootContainers.Count;
             FocusedContainer = _rootContainers[previousIndex];

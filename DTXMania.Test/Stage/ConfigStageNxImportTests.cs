@@ -608,7 +608,9 @@ public class ConfigStageNxImportTests : IDisposable
             ctx.SongCharts.Add(new SongChart
             {
                 Song = new SongEntity { Title = "Refresh Test" },
-                FilePath = dtxPath, HasDrumChart = true, DrumLevel = 50
+                FilePath = dtxPath,
+                HasDrumChart = true,
+                DrumLevel = 50
             });
             await ctx.SaveChangesAsync();
         }

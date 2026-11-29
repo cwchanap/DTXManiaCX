@@ -163,7 +163,9 @@ namespace DTXMania.Test.Song.Entities
                 BestScore = 500000,
                 DifficultyLevel = 78,
                 TotalNotes = 100,
-                BestPerfect = 50, BestGreat = 0, MaxCombo = 50,
+                BestPerfect = 50,
+                BestGreat = 0,
+                MaxCombo = 50,
                 HighSkill = 90.0
             };
             score.CalculateSkill();

@@ -25,11 +25,11 @@ namespace DTXMania.Test.Stage.Performance
         private Mock<IResourceManager> CreateMockResourceManager()
         {
             var mockResourceManager = new Mock<IResourceManager>();
-            
+
             // Mock texture loading to return null (testing fallback behavior)
             mockResourceManager.Setup(rm => rm.LoadTexture(It.IsAny<string>()))
                               .Returns((ITexture)null);
-            
+
             return mockResourceManager;
         }
 
@@ -108,7 +108,7 @@ namespace DTXMania.Test.Stage.Performance
             // Act - Step through animation until completion
             double totalTime = 0;
             const double maxTime = 1.0; // Safety limit to prevent infinite loops
-            
+
             while (stillActive && totalTime < maxTime)
             {
                 stillActive = popup.Update(smallTimeStep);
@@ -147,9 +147,9 @@ namespace DTXMania.Test.Stage.Performance
         public void JudgementTextPopupManager_Constructor_RequiresParameters()
         {
             // Arrange & Act & Assert
-            Assert.Throws<ArgumentNullException>(() => 
+            Assert.Throws<ArgumentNullException>(() =>
                 new JudgementTextPopupManager(null, CreateMockResourceManager().Object));
-            
+
             // Note: GraphicsDevice parameter test would require a proper mock setup
         }
 
@@ -253,10 +253,10 @@ namespace DTXMania.Test.Stage.Performance
             // This test would verify lane center position calculations
             // It would test various lane indices (0-8) and verify the positions
             // are calculated correctly according to PerformanceUILayout
-            
+
             // Arrange - test different lane indices
             var testLanes = new[] { 0, 4, 8 }; // Left, center, right lanes
-            
+
             // Act & Assert would involve creating popups for each lane
             // and verifying the X positions match the expected lane centers
         }

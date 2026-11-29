@@ -32,7 +32,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly int[] _statusCounts = new int[5];
         private HashSet<int> _ignoredPlayerInputLanes = new();
         private bool _disposed = false;
-        
+
         // Miss detection optimization: Track the next note index to check for misses
         private int _missDetectionIndex = 0;
 
@@ -98,7 +98,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Initialize note runtime data for all notes in the chart
             InitializeNoteRuntimeData();
-            
+
         }
 
         #endregion
@@ -166,7 +166,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public JudgementStatistics GetStatistics()
         {
             var stats = new JudgementStatistics();
-            
+
             foreach (var data in _noteRuntimeData.Values)
             {
                 switch (data.Status)
@@ -200,7 +200,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public int GetJudgementCount(JudgementType judgementType)
         {
             int count = 0;
-            
+
             foreach (var data in _noteRuntimeData.Values)
             {
                 if (judgementType == JudgementType.Miss)
@@ -294,7 +294,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private void InitializeNoteRuntimeData()
         {
             var allNotes = _chartManager.AllNotes;
-            
+
             foreach (var note in allNotes)
             {
                 _noteRuntimeData[note.Id] = new NoteRuntimeData
@@ -462,7 +462,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             while (_missDetectionIndex < allNotes.Count)
             {
                 var note = allNotes[_missDetectionIndex];
-                
+
                 // Safety check: ensure runtime data exists for this note
                 if (!_noteRuntimeData.TryGetValue(note.Id, out var noteData))
                 {
@@ -476,17 +476,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     };
                     _noteRuntimeData[note.Id] = noteData;
                 }
-                
+
                 // Calculate time difference to check if note is missed
                 var timeSinceNote = currentSongTimeMs - note.TimeMs;
-                
+
                 if (timeSinceNote < 0)
                 {
                     // Note is in the future, can't be missed yet
                     // Since notes are time-sorted, all subsequent notes will also be in the future
                     break;
                 }
-                
+
                 // If note is already processed, just advance the index
                 if (noteData.Status != NoteStatus.Pending)
                 {
@@ -515,7 +515,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     JudgementMade?.Invoke(this, missEvent);
                     if (_disposed)
                         return;
-                    
+
                     // Advance the index only when note is missed (fully processed)
                     _missDetectionIndex++;
                     processedThisFrame++;
@@ -526,7 +526,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     // We'll check this note again in future updates
                     break;
                 }
-                
+
                 // Limit processing per frame to avoid frame drops with large charts
                 if (processedThisFrame >= 100)
                 {
@@ -557,13 +557,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (!_disposed && disposing)
             {
                 IsActive = false;
-                
+
                 // Unsubscribe from lane hit events
                 if (_inputManager?.ModularInputManager != null)
                 {
                     _inputManager.ModularInputManager.OnLaneHit -= OnLaneHit;
                 }
-                
+
                 _noteRuntimeData.Clear();
                 Array.Clear(_statusCounts);
                 _disposed = true;

@@ -420,72 +420,72 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             switch (tab)
             {
                 case SongSelectionTab.RecentPlays:
-                {
-                    // Monotonic per-load id, assigned on the update thread: an older load
-                    // whose completion lands after a newer request must reject its stale
-                    // result AND its stale error.
-                    int capturedLoadVersion = Interlocked.Increment(ref _recentPlaysLoadVersion);
-                    var loadRecentPlaysAsync = _loadRecentPlaysAsync;
-                    return RunTabLoad(
-                        scope,
-                        loadRecentPlaysAsync,
-                        capturedLoadVersion,
-                        () => Volatile.Read(ref _recentPlaysLoadVersion),
-                        applySuccess: nodes =>
-                        {
-                            var recentNodes = nodes.ToList();
-                            ApplyCurrentBookmarkStates(recentNodes);
-                            _recentPlaysLoadFailed = false;
-                            _recentPlayNodes = recentNodes;
-                            if (_activeTab == SongSelectionTab.RecentPlays)
-                                RequestAsyncTabListRefresh();
-                        },
-                        applyError: () =>
-                        {
-                            _recentPlaysLoadFailed = true;
-                            if (_activeTab == SongSelectionTab.RecentPlays)
-                                RequestAsyncTabListRefresh();
-                        },
-                        // Recent owns no deferred refresh intent, so a stale completion
-                        // has nothing to retry.
-                        onStaleCompletion: null);
-                }
+                    {
+                        // Monotonic per-load id, assigned on the update thread: an older load
+                        // whose completion lands after a newer request must reject its stale
+                        // result AND its stale error.
+                        int capturedLoadVersion = Interlocked.Increment(ref _recentPlaysLoadVersion);
+                        var loadRecentPlaysAsync = _loadRecentPlaysAsync;
+                        return RunTabLoad(
+                            scope,
+                            loadRecentPlaysAsync,
+                            capturedLoadVersion,
+                            () => Volatile.Read(ref _recentPlaysLoadVersion),
+                            applySuccess: nodes =>
+                            {
+                                var recentNodes = nodes.ToList();
+                                ApplyCurrentBookmarkStates(recentNodes);
+                                _recentPlaysLoadFailed = false;
+                                _recentPlayNodes = recentNodes;
+                                if (_activeTab == SongSelectionTab.RecentPlays)
+                                    RequestAsyncTabListRefresh();
+                            },
+                            applyError: () =>
+                            {
+                                _recentPlaysLoadFailed = true;
+                                if (_activeTab == SongSelectionTab.RecentPlays)
+                                    RequestAsyncTabListRefresh();
+                            },
+                            // Recent owns no deferred refresh intent, so a stale completion
+                            // has nothing to retry.
+                            onStaleCompletion: null);
+                    }
                 case SongSelectionTab.Bookmarks:
-                {
-                    // The launch does NOT create a new refresh intent: it captures the
-                    // current request id so a stale completion can tell a toggle
-                    // invalidation (id still current → retry) from a newer request (id
-                    // superseded → drop). The query generation below is what makes the
-                    // launch "fresh".
-                    int capturedRequestId = Volatile.Read(ref _deferredBookmarksRequestId);
-                    // Monotonic per-load id, assigned on the update thread so an older
-                    // same-activation load can discard its stale result.
-                    int capturedLoadVersion = Interlocked.Increment(ref _bookmarksLoadVersion);
-                    Volatile.Write(ref _bookmarksLaunchedLoadVersion, capturedLoadVersion);
-                    var loadBookmarkedNodesAsync = _loadBookmarkedNodesAsync;
-                    return RunTabLoad(
-                        scope,
-                        loadBookmarkedNodesAsync,
-                        capturedLoadVersion,
-                        () => Volatile.Read(ref _bookmarksLoadVersion),
-                        applySuccess: nodes =>
-                        {
-                            _bookmarksLoadFailed = false;
-                            _bookmarkNodes = nodes.ToList();
-                            if (_activeTab == SongSelectionTab.Bookmarks)
-                                RequestAsyncTabListRefresh();
-                        },
-                        applyError: () =>
-                        {
-                            _bookmarksLoadFailed = true;
-                            if (_activeTab == SongSelectionTab.Bookmarks)
-                                RequestAsyncTabListRefresh();
-                        },
-                        // Retry only for Bookmarks: only a toggle invalidation leaves the
-                        // request id current, and the owed refresh then re-enters the wait
-                        // path without applying these rows.
-                        onStaleCompletion: () => RetryBookmarksRefreshIfCurrent(scope, capturedRequestId));
-                }
+                    {
+                        // The launch does NOT create a new refresh intent: it captures the
+                        // current request id so a stale completion can tell a toggle
+                        // invalidation (id still current → retry) from a newer request (id
+                        // superseded → drop). The query generation below is what makes the
+                        // launch "fresh".
+                        int capturedRequestId = Volatile.Read(ref _deferredBookmarksRequestId);
+                        // Monotonic per-load id, assigned on the update thread so an older
+                        // same-activation load can discard its stale result.
+                        int capturedLoadVersion = Interlocked.Increment(ref _bookmarksLoadVersion);
+                        Volatile.Write(ref _bookmarksLaunchedLoadVersion, capturedLoadVersion);
+                        var loadBookmarkedNodesAsync = _loadBookmarkedNodesAsync;
+                        return RunTabLoad(
+                            scope,
+                            loadBookmarkedNodesAsync,
+                            capturedLoadVersion,
+                            () => Volatile.Read(ref _bookmarksLoadVersion),
+                            applySuccess: nodes =>
+                            {
+                                _bookmarksLoadFailed = false;
+                                _bookmarkNodes = nodes.ToList();
+                                if (_activeTab == SongSelectionTab.Bookmarks)
+                                    RequestAsyncTabListRefresh();
+                            },
+                            applyError: () =>
+                            {
+                                _bookmarksLoadFailed = true;
+                                if (_activeTab == SongSelectionTab.Bookmarks)
+                                    RequestAsyncTabListRefresh();
+                            },
+                            // Retry only for Bookmarks: only a toggle invalidation leaves the
+                            // request id current, and the owed refresh then re-enters the wait
+                            // path without applying these rows.
+                            onStaleCompletion: () => RetryBookmarksRefreshIfCurrent(scope, capturedRequestId));
+                    }
             }
 
             throw new ArgumentOutOfRangeException(nameof(tab), tab, "flat tab has no query path");

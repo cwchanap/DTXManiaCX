@@ -36,8 +36,10 @@ namespace DTXMania.Test.Song
                 chartId = chart.Id;
                 ctx.SongScores.Add(new SongScore
                 {
-                    ChartId = chartId, Instrument = EInstrumentPart.DRUMS,
-                    NxImportedPlayCount = 79, NxImportedClearCount = 72
+                    ChartId = chartId,
+                    Instrument = EInstrumentPart.DRUMS,
+                    NxImportedPlayCount = 79,
+                    NxImportedClearCount = 72
                 });
                 await ctx.SaveChangesAsync();
             }

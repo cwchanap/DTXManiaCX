@@ -32,16 +32,16 @@ namespace DTXMania.Test.Utilities
         {
             var samples = (int)(sampleRate * durationSeconds);
             var dataSize = samples * channels * 2; // 16-bit = 2 bytes per sample per channel
-            
+
             // Ensure directory exists
             var directory = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrEmpty(directory))
             {
                 Directory.CreateDirectory(directory);
             }
-            
+
             using var writer = new BinaryWriter(File.Create(outputPath));
-            
+
             // WAV header
             writer.Write("RIFF".ToCharArray());
             writer.Write(36 + dataSize); // ChunkSize
@@ -56,13 +56,13 @@ namespace DTXMania.Test.Utilities
             writer.Write((short)16); // BitsPerSample
             writer.Write("data".ToCharArray());
             writer.Write(dataSize); // Subchunk2Size
-            
+
             // Silent audio data
             for (int i = 0; i < samples * channels; i++)
             {
                 writer.Write((short)0);
             }
-            
+
             return outputPath;
         }
 
@@ -146,7 +146,7 @@ namespace DTXMania.Test.Utilities
             {
                 Directory.CreateDirectory(directory);
             }
-            
+
             File.WriteAllText(outputPath, content);
             return outputPath;
         }
@@ -178,7 +178,7 @@ namespace DTXMania.Test.Utilities
             {
                 Directory.CreateDirectory(directory);
             }
-            
+
             File.WriteAllText(outputPath, content);
             return outputPath;
         }

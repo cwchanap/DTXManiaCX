@@ -151,7 +151,7 @@ namespace DTXMania.Test.Song
             var result = await _manager.EnumerateAndImportSongsAsync(paths);
 
             // Assert
-            Assert.Equal(0, result.Batch.Candidates.Count);
+            Assert.Empty(result.Batch.Candidates);
             Assert.Equal(0, _manager.DiscoveredScoreCount);
             Assert.Empty(_manager.RootSongs);
         }
@@ -167,7 +167,7 @@ namespace DTXMania.Test.Song
             var result = await _manager.EnumerateAndImportSongsAsync(paths);
 
             // Assert
-            Assert.Equal(0, result.Batch.Candidates.Count);
+            Assert.Empty(result.Batch.Candidates);
             Assert.Equal(0, _manager.DiscoveredScoreCount);
         }
 
@@ -182,7 +182,7 @@ namespace DTXMania.Test.Song
             var result = await _manager.EnumerateAndImportSongsAsync(paths);
 
             // Assert
-            Assert.Equal(0, result.Batch.Candidates.Count);
+            Assert.Empty(result.Batch.Candidates);
             Assert.Equal(0, _manager.DiscoveredScoreCount);
         }
 
@@ -208,7 +208,7 @@ namespace DTXMania.Test.Song
                 var result = await _manager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
                 // Assert
-                Assert.Equal(1, result.Batch.Candidates.Count);
+                Assert.Single(result.Batch.Candidates);
                 Assert.Equal(1, _manager.DiscoveredScoreCount);
                 Assert.True(_manager.RootSongs.Count > 0);
             }
@@ -242,7 +242,7 @@ namespace DTXMania.Test.Song
                 var result = await _manager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
                 // Assert
-                Assert.Equal(1, result.Batch.Candidates.Count);
+                Assert.Single(result.Batch.Candidates);
                 Assert.Contains(_manager.RootSongs, n => n.Type == NodeType.Box);
 
                 var boxNode = _manager.RootSongs.First(n => n.Type == NodeType.Box);
@@ -1431,7 +1431,7 @@ namespace DTXMania.Test.Song
 
             var result = await _manager.EnumerateAndImportSongsAsync(new[] { songsRoot });
 
-            Assert.Equal(0, result.Batch.Candidates.Count);
+            Assert.Empty(result.Batch.Candidates);
             Assert.Equal(0, _manager.DiscoveredScoreCount);
             Assert.Empty(_manager.RootSongs);
         }
@@ -1464,7 +1464,7 @@ namespace DTXMania.Test.Song
 
             var result = await _manager.EnumerateAndImportSongsAsync(new[] { songsRoot });
 
-            Assert.Equal(0, result.Batch.Candidates.Count);
+            Assert.Empty(result.Batch.Candidates);
             Assert.Empty(_manager.RootSongs);
         }
 

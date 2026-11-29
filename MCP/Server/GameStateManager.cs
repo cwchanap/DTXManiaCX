@@ -14,12 +14,12 @@ public class GameStateManager
     private readonly ILogger<GameStateManager> _logger;
     private readonly Dictionary<string, GameState> _gameStates = new();
     private readonly object _lock = new();
-    
+
     public GameStateManager(ILogger<GameStateManager> logger)
     {
         _logger = logger;
     }
-    
+
     /// <summary>
     /// Update game state for a specific client
     /// </summary>
@@ -48,7 +48,7 @@ public class GameStateManager
             _logger.LogDebug("Updated game state for client {ClientId}", clientId);
         }
     }
-    
+
     /// <summary>
     /// Get game state for a specific client
     /// </summary>
@@ -71,7 +71,7 @@ public class GameStateManager
             return _gameStates.TryGetValue(clientId, out var state) ? CloneGameState(state) : null;
         }
     }
-    
+
     /// <summary>
     /// Get all active game states
     /// </summary>
@@ -130,7 +130,7 @@ public class GameStateManager
 
         return clone;
     }
-    
+
     private static (bool isSupported, object? value) CloneValue(object? value)
     {
         if (value is null)
@@ -184,35 +184,35 @@ public class GameStateManager
 
             // Lists/arrays
             case IList list:
-            {
-                var clonedList = new List<object?>(list.Count);
-                foreach (var item in list)
                 {
-                    var clonedItem = CloneValue(item);
-                    if (clonedItem.isSupported)
+                    var clonedList = new List<object?>(list.Count);
+                    foreach (var item in list)
                     {
-                        clonedList.Add(clonedItem.value);
+                        var clonedItem = CloneValue(item);
+                        if (clonedItem.isSupported)
+                        {
+                            clonedList.Add(clonedItem.value);
+                        }
+                        else
+                        {
+                            System.Diagnostics.Debug.WriteLine($"GameStateManager: Skipping unsupported list item (type {item?.GetType().FullName ?? "null"}).");
+                        }
                     }
-                    else
-                    {
-                        System.Diagnostics.Debug.WriteLine($"GameStateManager: Skipping unsupported list item (type {item?.GetType().FullName ?? "null"}).");
-                    }
+                    return (true, clonedList);
                 }
-                return (true, clonedList);
-            }
 
             default:
                 return (false, null);
         }
     }
-    
+
     /// <summary>
     /// Process pending game state updates
     /// </summary>
     public Task ProcessUpdatesAsync(CancellationToken cancellationToken)
     {
         var states = GetAllGameStates();
-        
+
         foreach (var (clientId, gameState) in states)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -221,7 +221,7 @@ public class GameStateManager
             {
                 _logger.LogDebug("Processing game state for client {ClientId}: Position=({X}, {Y}), Score={Score}",
                     clientId, gameState.PlayerPositionX, gameState.PlayerPositionY, gameState.Score);
-                
+
                 // TODO: Implement actual processing logic
                 // This could include AI analysis, game recommendations, etc.
             }
@@ -237,7 +237,7 @@ public class GameStateManager
 
         return Task.CompletedTask;
     }
-    
+
     /// <summary>
     /// Remove a client's game state
     /// </summary>

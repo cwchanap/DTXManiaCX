@@ -15,31 +15,31 @@ namespace DTXMania.Game.Lib.Song.Entities
     public class SongScore
     {
         #region EF Core Properties
-        
+
         public int Id { get; set; }
-        
+
         public int ChartId { get; set; }
         public virtual SongChart Chart { get; set; } = null!;
-        
+
         public EInstrumentPart Instrument { get; set; }
 
         public int PlaySpeedPercent { get; set; } = 100;
 
         public virtual ICollection<PerformanceHistory> PerformanceHistory { get; set; } = new List<PerformanceHistory>();
-        
+
         #endregion
-        
+
         #region Legacy Compatibility Properties
-        
+
         // Legacy Metadata property removed - use Chart relationship instead
-        
+
         /// <summary>
         /// Difficulty level (0-100) - derived from chart or metadata
         /// </summary>
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-        public int DifficultyLevel 
-        { 
-            get 
+        public int DifficultyLevel
+        {
+            get
             {
                 if (Chart != null)
                 {
@@ -56,7 +56,7 @@ namespace DTXMania.Game.Lib.Song.Entities
             set => _difficultyLevel = value;
         }
         private int _difficultyLevel;
-        
+
         /// <summary>
         /// Difficulty label (e.g., "BASIC", "ADVANCED", "EXTREME")
         /// </summary>
@@ -65,20 +65,20 @@ namespace DTXMania.Game.Lib.Song.Entities
 
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public List<string> PlayHistoryLines { get; set; } = new();
-        
+
         #endregion
-        
+
         #region Performance Data
-        
+
         public int BestScore { get; set; }
         public int BestRank { get; set; } // Canonical rank bucket on the 0-100 scale.
         public double BestSkillPoint { get; set; }
         public double BestAchievementRate { get; set; }
-        
+
         #endregion
-        
+
         #region Statistics
-        
+
         public bool FullCombo { get; set; }
         public bool Excellent { get; set; }
         public int PlayCount { get; set; }
@@ -96,83 +96,83 @@ namespace DTXMania.Game.Lib.Song.Entities
         public int NxImportedClearCount { get; set; }
 
         #endregion
-        
+
         #region Skill Calculation (Legacy)
-        
+
         /// <summary>
         /// Highest skill value achieved
         /// </summary>
         public double HighSkill { get; set; }
-        
+
         /// <summary>
         /// Current song skill value
         /// </summary>
         public double SongSkill { get; set; }
-        
+
         #endregion
-        
+
         #region Note Statistics (Legacy)
-        
+
         /// <summary>
         /// Total number of notes in the song
         /// </summary>
         public int TotalNotes { get; set; }
-        
+
         /// <summary>
         /// Best perfect hit count
         /// </summary>
         public int BestPerfect { get; set; }
-        
+
         /// <summary>
         /// Best great hit count
         /// </summary>
         public int BestGreat { get; set; }
-        
+
         /// <summary>
         /// Best good hit count
         /// </summary>
         public int BestGood { get; set; }
-        
+
         /// <summary>
         /// Best poor hit count
         /// </summary>
         public int BestPoor { get; set; }
-        
+
         /// <summary>
         /// Best miss count
         /// </summary>
         public int BestMiss { get; set; }
-        
+
         #endregion
-        
+
         #region Progress Tracking
-        
+
         [MaxLength(50)]
         public string ProgressBar { get; set; } = ""; // Visual progress representation
-        
+
         #endregion
-        
+
         #region Last Play Information
-        
+
         public DateTime? LastPlayedAt { get; set; }
-        
+
         public int LastScore { get; set; }
         public double LastSkillPoint { get; set; }
-        
+
         #endregion
-        
+
         #region Input Method Tracking
-        
+
         public bool UsedDrumPad { get; set; }
         public bool UsedKeyboard { get; set; }
         public bool UsedMidi { get; set; }
         public bool UsedJoypad { get; set; }
         public bool UsedMouse { get; set; }
-        
+
         #endregion
-        
+
         #region Calculated Properties (Legacy Compatibility)
-        
+
         /// <summary>
         /// Gets the rank name for display
         /// </summary>
@@ -184,27 +184,27 @@ namespace DTXMania.Game.Lib.Song.Entities
                 return HasBeenPlayed ? RankString(NormalizeRankPercentage(BestRank)) : "---";
             }
         }
-        
+
         /// <summary>
         /// Gets whether this score has been played
         /// </summary>
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public bool HasBeenPlayed => PlayCount > 0;
-        
+
         /// <summary>
         /// Gets whether this is a new record
         /// </summary>
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public bool IsNewRecord { get; set; }
-        
+
         #endregion
-        
+
         #region Methods (Legacy Functionality)
-        
+
         /// <summary>
         /// Updates the score with new performance data
         /// </summary>
-        public bool UpdateScore(int score, int rank, bool fullCombo, 
+        public bool UpdateScore(int score, int rank, bool fullCombo,
             int perfect, int great, int good, int poor, int miss)
         {
             bool isNewBest = false;
@@ -215,7 +215,7 @@ namespace DTXMania.Game.Lib.Song.Entities
             LastPlayedAt = DateTime.UtcNow;
             int normalizedRank = NormalizeRankPercentage(rank);
             int currentBestRank = hadPreviousPlays ? NormalizeRankPercentage(BestRank) : 0;
-            
+
             // Normalize any stored percentage to its canonical bucket
             if (hadPreviousPlays)
                 BestRank = currentBestRank;
@@ -233,14 +233,14 @@ namespace DTXMania.Game.Lib.Song.Entities
                 BestRank = normalizedRank;
                 isNewBest = true;
             }
-            
+
             // Update full combo status
             if (fullCombo && !FullCombo)
             {
                 FullCombo = true;
                 isNewBest = true;
             }
-            
+
             // Update best note statistics if this is a better performance
             if (isNewBest || score == BestScore)
             {
@@ -250,11 +250,11 @@ namespace DTXMania.Game.Lib.Song.Entities
                 BestPoor = poor;
                 BestMiss = miss;
             }
-            
+
             IsNewRecord = isNewBest;
             return isNewBest;
         }
-        
+
         /// <summary>
         /// Recomputes SongSkill using the DTXManiaNX Game Skill formula.
         /// Note: this only knows DifficultyLevel (whole part), so it is a coarser
@@ -336,9 +336,9 @@ namespace DTXMania.Game.Lib.Song.Entities
         public static double CalculatePlayingSkill(int totalNotes, int perfect, int great, int maxCombo)
         {
             if (totalNotes <= 0) return 0.0;
-            double perfectRate = 100.0 * perfect  / totalNotes;
-            double greatRate   = 100.0 * great    / totalNotes;
-            double comboRate   = 100.0 * maxCombo / totalNotes;
+            double perfectRate = 100.0 * perfect / totalNotes;
+            double greatRate = 100.0 * great / totalNotes;
+            double comboRate = 100.0 * maxCombo / totalNotes;
             return perfectRate * 0.85 + greatRate * 0.35 + comboRate * 0.15;
         }
 
@@ -385,7 +385,7 @@ namespace DTXMania.Game.Lib.Song.Entities
             var displayedSkill = SkillValueFormatter.Format(Math.Clamp(playingSkill, 0.0, 100.0));
             return NormalizeRankPercentage((int)decimal.Parse(displayedSkill, CultureInfo.InvariantCulture));
         }
-        
+
         /// <summary>
         /// Creates a copy of this score (legacy compatibility)
         /// </summary>
@@ -458,7 +458,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                     .ToList(),
             };
         }
-        
+
         #endregion
     }
 }

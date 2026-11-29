@@ -12,26 +12,27 @@ namespace DTXMania.Test.Helpers
     /// </summary>
     public class MockResourceManager : IResourceManager, IDisposable
     {
-        private readonly GraphicsDevice _graphicsDevice;        private readonly CacheManager<string, ITexture> _textureCache;
+        private readonly GraphicsDevice _graphicsDevice; private readonly CacheManager<string, ITexture> _textureCache;
         private readonly CacheManager<string, IFont> _fontCache;
         private readonly CacheManager<string, ISound> _soundCache;
         private readonly object _lockObject = new object();
         private string _skinPath = "System/";
         private string _boxDefSkinPath = "";
-        private bool _useBoxDefSkin = false;        public event EventHandler<ResourceLoadFailedEventArgs>? ResourceLoadFailed;
-        public event EventHandler<SkinChangedEventArgs>? SkinChanged;        public MockResourceManager(GraphicsDevice? graphicsDevice = null)
+        private bool _useBoxDefSkin = false; public event EventHandler<ResourceLoadFailedEventArgs>? ResourceLoadFailed;
+        public event EventHandler<SkinChangedEventArgs>? SkinChanged; public MockResourceManager(GraphicsDevice? graphicsDevice = null)
         {
             _graphicsDevice = graphicsDevice!;
             _textureCache = new CacheManager<string, ITexture>();
             _fontCache = new CacheManager<string, IFont>();
             _soundCache = new CacheManager<string, ISound>();
-        }        public ITexture LoadTexture(string path, bool enableTransparency = true)
+        }
+        public ITexture LoadTexture(string path, bool enableTransparency = true)
         {
             if (string.IsNullOrEmpty(path))
                 return null!;
 
             var cacheKey = $"{path}|{enableTransparency}";
-            
+
             if (_textureCache.TryGet(cacheKey, out var cachedTexture))
                 return cachedTexture;
 
@@ -59,7 +60,7 @@ namespace DTXMania.Test.Helpers
         public ITexture CreateTextureFromColor(Color color)
         {
             var cacheKey = $"ColorTexture_{color.R}_{color.G}_{color.B}_{color.A}";
-            
+
             if (_textureCache.TryGet(cacheKey, out var cachedTexture))
                 return cachedTexture;
 
@@ -82,19 +83,21 @@ namespace DTXMania.Test.Helpers
             }
 
             return null!;
-        }        public IFont LoadFont(string path, int size, FontStyle style = FontStyle.Regular)
+        }
+        public IFont LoadFont(string path, int size, FontStyle style = FontStyle.Regular)
         {
             if (string.IsNullOrEmpty(path))
                 return null!;
 
             var cacheKey = $"{path}|{size}|{style}";
-            
+
             if (_fontCache.TryGet(cacheKey, out var cachedFont))
                 return cachedFont;
 
             // For tests, we don't need real fonts
             return null!;
-        }        public ISound LoadSound(string path)
+        }
+        public ISound LoadSound(string path)
         {
             if (string.IsNullOrEmpty(path))
                 return null!;
@@ -104,7 +107,8 @@ namespace DTXMania.Test.Helpers
 
             // For tests, we don't need real sounds
             return null!;
-        }        public void UnloadTexture(string path)
+        }
+        public void UnloadTexture(string path)
         {
             _textureCache.RemoveByPattern(key => key.StartsWith(path));
         }
@@ -117,7 +121,8 @@ namespace DTXMania.Test.Helpers
         public void UnloadSound(string path)
         {
             _soundCache.Remove(path);
-        }        public void ClearCache()
+        }
+        public void ClearCache()
         {
             _textureCache.Clear();
             _fontCache.Clear();
@@ -245,16 +250,18 @@ namespace DTXMania.Test.Helpers
         public void UnloadAll()
         {
             ClearCache();
-        }        public void UnloadByPattern(string pathPattern)
+        }
+        public void UnloadByPattern(string pathPattern)
         {
             // Simple pattern matching for tests
             _textureCache.RemoveByPattern(key => key.Contains(pathPattern));
-        }        public ResourceUsageInfo GetUsageInfo()
+        }
+        public ResourceUsageInfo GetUsageInfo()
         {
             var textureStats = _textureCache.GetStats();
             var fontStats = _fontCache.GetStats();
             var soundStats = _soundCache.GetStats();
-            
+
             return new ResourceUsageInfo
             {
                 LoadedTextures = textureStats.ItemCount,

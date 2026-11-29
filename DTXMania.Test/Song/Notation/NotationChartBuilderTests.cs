@@ -182,7 +182,7 @@ namespace DTXMania.Test.Song.Notation
                 .Zip(measure.Entries.Skip(1), (a, b) => a.TimeMs <= b.TimeMs)
                 .All(ok => ok));
 
-            NotationEntry rest = Assert.Single(measure.Entries.Where(e => e.IsRest && e.StartTick == 271));
+            NotationEntry rest = Assert.Single(measure.Entries, e => e.IsRest && e.StartTick == 271);
             NotationEntry snare = measure.Entries.Single(e => !e.IsRest && e.StartTick == 274);
             Assert.Equal(2812.5, rest.TimeMs, 6);
             Assert.Equal(snare.TimeMs, rest.TimeMs, 6);

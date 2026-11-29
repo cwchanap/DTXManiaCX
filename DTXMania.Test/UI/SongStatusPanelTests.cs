@@ -36,7 +36,7 @@ namespace DTXMania.Test.UI
                 Genre = "Test Genre",
                 Comment = "Test comment"
             };
-            
+
             _testChart = new SongChart
             {
                 Bpm = 120.0,
@@ -142,10 +142,10 @@ namespace DTXMania.Test.UI
             _statusPanel.UpdateSongInfo(songNode, 0);
             // Note: We can't directly test GetCurrentDifficultyChart as it's private,
             // but we can verify the behavior through UpdateSongInfo calls
-            
+
             _statusPanel.UpdateSongInfo(songNode, 1);
             _statusPanel.UpdateSongInfo(songNode, 2);
-            
+
             // The method should not throw and should handle all difficulty levels
             Assert.Equal(3, song.Charts.Count); // Verify test setup is correct
         }

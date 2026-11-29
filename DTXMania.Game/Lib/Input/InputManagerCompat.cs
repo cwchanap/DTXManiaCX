@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Input
             {
                 _configManager = cm;
                 _modularInputManager = new ModularInputManager(cm, midiDeviceBackend);
-                
+
                 // Wire up debugging for lane hits
                 _modularInputManager.OnLaneHit += OnModularLaneHit;
 

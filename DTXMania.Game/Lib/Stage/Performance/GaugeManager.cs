@@ -125,10 +125,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var previousLife = _currentLife;
             var adjustment = GetLifeAdjustment(judgementEvent.Type);
-            
+
             // Apply life adjustment
             _currentLife += adjustment;
-            
+
             // Clamp to valid range
             _currentLife = Math.Clamp(_currentLife, MinLife, MaxLife);
 
@@ -150,7 +150,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 _hasFailed = true;
                 justFailed = true;
-                
+
                 // Raise failure event
                 Failed?.Invoke(this, new FailureEventArgs
                 {
@@ -211,7 +211,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var previousLife = _currentLife;
             var previousFailed = _hasFailed;
-            
+
             _currentLife = Math.Clamp(startingLife, MinLife, MaxLife);
             _hasFailed = false;
             _remainingRisky = _initialRiskyLimit;

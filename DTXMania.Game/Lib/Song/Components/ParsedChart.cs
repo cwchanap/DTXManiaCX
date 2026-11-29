@@ -376,7 +376,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         public override string ToString()
         {
-            return $"ParsedChart[{System.IO.Path.GetFileName(FilePath)}] BPM:{Bpm} Notes:{TotalNotes} Duration:{DurationMs/1000:F1}s";
+            return $"ParsedChart[{System.IO.Path.GetFileName(FilePath)}] BPM:{Bpm} Notes:{TotalNotes} Duration:{DurationMs / 1000:F1}s";
         }
 
         #endregion

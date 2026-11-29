@@ -111,7 +111,7 @@ namespace DTXMania.Test.GameApi
             inputManager.ModularInputManager.Update();
 
             var pressed = inputManager.ModularInputManager.ConsumePressedButtons();
-            var button = Assert.Single(pressed.Where(state => state.Id == "MIDI.36"));
+            var button = Assert.Single(pressed, state => state.Id == "MIDI.36");
             Assert.True(button.IsPressed);
             Assert.Equal(100f / 127f, button.Velocity, precision: 4);
             Assert.NotNull(capturedLaneHit);

@@ -282,7 +282,7 @@ namespace DTXMania.Test.Utilities
         {
             var requiredFiles = new[] { "file1.txt" };
             var missing = PathValidator.GetMissingSkinFiles(null, requiredFiles);
-            Assert.Equal(1, missing.Length);
+            Assert.Single(missing);
         }
 
         #endregion

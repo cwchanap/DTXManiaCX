@@ -415,8 +415,8 @@ public sealed class SongFolderPanelTests
                 font.Object.MeasureString(line.Text).X <= 720f,
                 $"Status line exceeds the panel width: {line.Text}"));
 
-            var instruction = Assert.Single(drawCalls.Where(call =>
-                call.Text == "UP/DOWN: Navigate | ENTER: Select | ESC: Cancel"));
+            var instruction = Assert.Single(drawCalls, call =>
+                call.Text == "UP/DOWN: Navigate | ENTER: Select | ESC: Cancel");
             var statusBottom = statusLines.Max(line =>
                 line.Position.Y + font.Object.MeasureString(line.Text).Y);
             Assert.True(statusBottom <= instruction.Position.Y,

@@ -37,12 +37,12 @@ namespace DTXMania.Test.Song
                 Artist = artist,
                 Genre = "Test Genre"
             };
-            
+
             var chart = new SongChart
             {
                 FilePath = $"test_{title.ToLower().Replace(" ", "_")}.dtx"
             };
-            
+
             return SongListNode.CreateSongNode(song, chart);
         }
 
@@ -74,7 +74,7 @@ namespace DTXMania.Test.Song
                 Artist = "Test Artist",
                 Genre = "Test Genre"
             };
-            
+
             var chart = new SongChart
             {
                 FilePath = "test.dtx"
@@ -119,7 +119,7 @@ namespace DTXMania.Test.Song
         [InlineData("")]
         [InlineData("   ")]
         [InlineData(null)]
-        public void CreateBoxNode_WithInvalidTitle_CreatesNodeAnyway(string title)
+        public void CreateBoxNode_WithInvalidTitle_CreatesNodeAnyway(string? title)
         {
             // Arrange, Act & Assert
             // The actual implementation doesn't validate titles, it creates nodes anyway
@@ -291,8 +291,8 @@ namespace DTXMania.Test.Song
         public void NodeType_SetAndGet_WorksCorrectly(NodeType nodeType)
         {
             // Arrange
-            var node = nodeType == NodeType.Score 
-                ? CreateTestSongNode("Test") 
+            var node = nodeType == NodeType.Score
+                ? CreateTestSongNode("Test")
                 : CreateTestBoxNode("Test");
 
             // Act
@@ -392,7 +392,7 @@ namespace DTXMania.Test.Song
         private List<SongListNode> GetAllSongsRecursive(SongListNode node)
         {
             var songs = new List<SongListNode>();
-            
+
             if (node.Type == NodeType.Score)
             {
                 songs.Add(node);
@@ -404,7 +404,7 @@ namespace DTXMania.Test.Song
                     songs.AddRange(GetAllSongsRecursive(child));
                 }
             }
-            
+
             return songs;
         }
 
@@ -422,7 +422,7 @@ namespace DTXMania.Test.Song
                 Artist = "",
                 Genre = ""
             };
-            
+
             var chart = new SongChart
             {
                 FilePath = ""

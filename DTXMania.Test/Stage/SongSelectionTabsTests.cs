@@ -1882,7 +1882,7 @@ namespace DTXMania.Test.Stage
                 "the fresh bookmarks result was never applied");
             lock (recordGate)
             {
-                Assert.Equal(1, settledAtInvocation.Count); // no rollback-triggered replacement query
+                Assert.Single(settledAtInvocation); // no rollback-triggered replacement query
                 Assert.True(settledAtInvocation[0],
                     "a bookmarks query ran while the write was still pending (immediate launch bypassing the wait)");
             }
@@ -1953,7 +1953,7 @@ namespace DTXMania.Test.Stage
                 "the fresh bookmarks result was never applied");
             lock (recordGate)
             {
-                Assert.Equal(1, settledAtInvocation.Count); // no rollback-triggered replacement query
+                Assert.Single(settledAtInvocation); // no rollback-triggered replacement query
                 Assert.True(settledAtInvocation[0],
                     "a bookmarks query ran while the write was still pending (immediate launch bypassing the wait)");
             }

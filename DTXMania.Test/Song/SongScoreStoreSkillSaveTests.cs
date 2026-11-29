@@ -88,11 +88,16 @@ namespace DTXMania.Test.Song
                 Score = 800000,
                 MaxCombo = 100,
                 ClearFlag = true,
-                PerfectCount = 100, GreatCount = 0, GoodCount = 0, PoorCount = 0, MissCount = 0,
+                PerfectCount = 100,
+                GreatCount = 0,
+                GoodCount = 0,
+                PoorCount = 0,
+                MissCount = 0,
                 TotalNotes = 100,
                 PlayingSkill = 100.0,
                 GameSkill = 162.6,
-                ChartLevel = 78, ChartLevelDec = 33
+                ChartLevel = 78,
+                ChartLevelDec = 33
             };
 
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
@@ -114,16 +119,25 @@ namespace DTXMania.Test.Song
             var chart = await SeedChartAsync();
             await SeedScoreAsync(chart.Id, new SongScore
             {
-                BestScore = 900000, BestPerfect = 95, MaxCombo = 90,
-                HighSkill = 170.0, SongSkill = 170.0, PlayCount = 5
+                BestScore = 900000,
+                BestPerfect = 95,
+                MaxCombo = 90,
+                HighSkill = 170.0,
+                SongSkill = 170.0,
+                PlayCount = 5
             });
 
             var lowerSummary = new PerformanceSummary
             {
-                Score = 500000, MaxCombo = 50, TotalNotes = 100,
-                PerfectCount = 50, MissCount = 50,
-                PlayingSkill = 50.0, GameSkill = 78.0,
-                ChartLevel = 78, ChartLevelDec = 33
+                Score = 500000,
+                MaxCombo = 50,
+                TotalNotes = 100,
+                PerfectCount = 50,
+                MissCount = 50,
+                PlayingSkill = 50.0,
+                GameSkill = 78.0,
+                ChartLevel = 78,
+                ChartLevelDec = 33
             };
 
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, lowerSummary);
@@ -206,10 +220,16 @@ namespace DTXMania.Test.Song
 
             var summary = new PerformanceSummary
             {
-                Score = 600000, MaxCombo = 80, ClearFlag = true, TotalNotes = 100,
-                PerfectCount = 80, GreatCount = 20,
-                PlayingSkill = 87.0, GameSkill = 141.31,
-                ChartLevel = 78, ChartLevelDec = 33
+                Score = 600000,
+                MaxCombo = 80,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 80,
+                GreatCount = 20,
+                PlayingSkill = 87.0,
+                GameSkill = 141.31,
+                ChartLevel = 78,
+                ChartLevelDec = 33
             };
 
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
@@ -239,10 +259,16 @@ namespace DTXMania.Test.Song
 
             var summary = new PerformanceSummary
             {
-                Score = 100000, MaxCombo = 10, ClearFlag = false, TotalNotes = 100,
-                PerfectCount = 5, MissCount = 95,
-                PlayingSkill = 5.75, GameSkill = 9.35,
-                ChartLevel = 78, ChartLevelDec = 33
+                Score = 100000,
+                MaxCombo = 10,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 5,
+                MissCount = 95,
+                PlayingSkill = 5.75,
+                GameSkill = 9.35,
+                ChartLevel = 78,
+                ChartLevelDec = 33
             };
 
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
@@ -260,10 +286,17 @@ namespace DTXMania.Test.Song
 
             var summary = new PerformanceSummary
             {
-                Score = 700000, MaxCombo = 90, ClearFlag = true, TotalNotes = 100,
-                PerfectCount = 80, GreatCount = 15, MissCount = 5,
-                PlayingSkill = 80.0, GameSkill = 130.08,
-                ChartLevel = 78, ChartLevelDec = 33
+                Score = 700000,
+                MaxCombo = 90,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 80,
+                GreatCount = 15,
+                MissCount = 5,
+                PlayingSkill = 80.0,
+                GameSkill = 130.08,
+                ChartLevel = 78,
+                ChartLevelDec = 33
             };
 
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
@@ -304,10 +337,16 @@ namespace DTXMania.Test.Song
 
             var summary = new PerformanceSummary
             {
-                Score = 950000, MaxCombo = 100, ClearFlag = true, TotalNotes = 100,
-                PerfectCount = 95, GreatCount = 5,
-                PlayingSkill = 95.0, GameSkill = 155.0,
-                ChartLevel = 78, ChartLevelDec = 33
+                Score = 950000,
+                MaxCombo = 100,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 95,
+                GreatCount = 5,
+                PlayingSkill = 95.0,
+                GameSkill = 155.0,
+                ChartLevel = 78,
+                ChartLevelDec = 33
             };
 
             // The MergeAsync call should throw due to the dangling SongId FK.

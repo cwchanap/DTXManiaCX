@@ -14,13 +14,13 @@ public class GameInteractionTools
     private readonly GameInteractionService _gameInteractionService;
     private readonly List<ToolDefinition> _toolDefinitions = new();
     private bool _initialized;
-    
+
     public GameInteractionTools(ILogger<GameInteractionTools> logger, GameInteractionService gameInteractionService)
     {
         _logger = logger;
         _gameInteractionService = gameInteractionService;
     }
-    
+
     /// <summary>
     /// Initialize and register all game interaction capabilities
     /// This method sets up the available tool definitions for MCP clients
@@ -33,7 +33,7 @@ public class GameInteractionTools
         }
 
         _logger.LogInformation("Initializing game interaction tools");
-        
+
         // Define available tools for MCP clients
         _toolDefinitions.Clear();
         _toolDefinitions.AddRange(new[]
@@ -73,7 +73,7 @@ public class GameInteractionTools
                     ["required"] = new[] { "client_id", "x", "y" }
                 }
             },
-            
+
             new ToolDefinition
             {
                 Name = "game_drag",
@@ -118,7 +118,7 @@ public class GameInteractionTools
                     ["required"] = new[] { "client_id", "start_x", "start_y", "end_x", "end_y" }
                 }
             },
-            
+
             new ToolDefinition
             {
                 Name = "game_get_state",
@@ -137,7 +137,7 @@ public class GameInteractionTools
                     ["required"] = new[] { "client_id" }
                 }
             },
-            
+
             new ToolDefinition
             {
                 Name = "game_get_window_info",
@@ -156,7 +156,7 @@ public class GameInteractionTools
                     ["required"] = new[] { "client_id" }
                 }
             },
-            
+
             new ToolDefinition
             {
                 Name = "game_list_clients",
@@ -167,7 +167,7 @@ public class GameInteractionTools
                     ["properties"] = new Dictionary<string, object>()
                 }
             },
-            
+
             new ToolDefinition
             {
                 Name = "game_send_key",
@@ -198,17 +198,17 @@ public class GameInteractionTools
                 }
             }
         });
-        
+
         _initialized = true;
         _logger.LogInformation("Initialized {Count} game interaction tools", _toolDefinitions.Count);
     }
-    
+
     /// <summary>
     /// Get all available tool definitions
     /// </summary>
     /// <returns>List of tool definitions</returns>
     public IReadOnlyList<ToolDefinition> GetToolDefinitions() => _toolDefinitions;
-    
+
     /// <summary>
     /// Execute a tool call with the given name and arguments
     /// </summary>
@@ -244,7 +244,7 @@ public class GameInteractionTools
             };
         }
     }
-    
+
     private async Task<ToolExecutionResult> HandleGameClickAsync(JsonElement arguments)
     {
         try
@@ -253,10 +253,10 @@ public class GameInteractionTools
                 ?? throw new ArgumentException("client_id cannot be null");
             var x = arguments.GetProperty("x").GetInt32();
             var y = arguments.GetProperty("y").GetInt32();
-            var button = arguments.TryGetProperty("button", out var buttonProp) ? 
-                buttonProp.GetString() ?? "left" : "left";            
+            var button = arguments.TryGetProperty("button", out var buttonProp) ?
+                buttonProp.GetString() ?? "left" : "left";
             var (success, message) = await _gameInteractionService.ClickAsync(clientId, x, y, button);
-            
+
             return new ToolExecutionResult
             {
                 IsError = !success,
@@ -281,7 +281,7 @@ public class GameInteractionTools
             };
         }
     }
-    
+
     private async Task<ToolExecutionResult> HandleGameDragAsync(JsonElement arguments)
     {
         try
@@ -292,11 +292,11 @@ public class GameInteractionTools
             var startY = arguments.GetProperty("start_y").GetInt32();
             var endX = arguments.GetProperty("end_x").GetInt32();
             var endY = arguments.GetProperty("end_y").GetInt32();
-            var durationMs = arguments.TryGetProperty("duration_ms", out var durationProp) ? 
+            var durationMs = arguments.TryGetProperty("duration_ms", out var durationProp) ?
                 durationProp.GetInt32() : 500;
-            
+
             var (success, message) = await _gameInteractionService.DragAsync(clientId, startX, startY, endX, endY, durationMs);
-            
+
             return new ToolExecutionResult
             {
                 IsError = !success,
@@ -322,7 +322,7 @@ public class GameInteractionTools
             };
         }
     }
-    
+
     private async Task<ToolExecutionResult> HandleGetGameStateAsync(JsonElement arguments)
     {
         try
@@ -330,7 +330,7 @@ public class GameInteractionTools
             var clientId = arguments.GetProperty("client_id").GetString()
                 ?? throw new ArgumentException("client_id cannot be null");
             var (success, message, gameState) = await _gameInteractionService.GetGameStateAsync(clientId);
-            
+
             return new ToolExecutionResult
             {
                 IsError = !success,
@@ -359,7 +359,7 @@ public class GameInteractionTools
             };
         }
     }
-    
+
     private async Task<ToolExecutionResult> HandleGetWindowInfoAsync(JsonElement arguments)
     {
         try
@@ -367,7 +367,7 @@ public class GameInteractionTools
             var clientId = arguments.GetProperty("client_id").GetString()
                 ?? throw new ArgumentException("client_id cannot be null");
             var (success, message, windowRect) = await _gameInteractionService.GetWindowInfoAsync(clientId);
-            
+
             return new ToolExecutionResult
             {
                 IsError = !success,
@@ -398,7 +398,7 @@ public class GameInteractionTools
             };
         }
     }
-    
+
     private async Task<ToolExecutionResult> HandleListActiveClientsAsync(JsonElement arguments)
     {
         try
@@ -406,7 +406,7 @@ public class GameInteractionTools
             // Note: This currently returns a single default client's state.
             // Multi-client support would require game API enhancements.
             var (success, message, gameStates) = await _gameInteractionService.GetDefaultClientStateAsync();
-            
+
             return new ToolExecutionResult
             {
                 IsError = !success,
@@ -438,7 +438,7 @@ public class GameInteractionTools
             };
         }
     }
-    
+
     private async Task<ToolExecutionResult> HandleSendKeyAsync(JsonElement arguments)
     {
         try
@@ -447,11 +447,11 @@ public class GameInteractionTools
                 ?? throw new ArgumentException("client_id cannot be null");
             var key = arguments.GetProperty("key").GetString()
                 ?? throw new ArgumentException("key cannot be null");
-            var holdDurationMs = arguments.TryGetProperty("hold_duration_ms", out var durationProp) ? 
+            var holdDurationMs = arguments.TryGetProperty("hold_duration_ms", out var durationProp) ?
                 durationProp.GetInt32() : 50;
-            
+
             var (success, message) = await _gameInteractionService.SendKeyAsync(clientId, key, holdDurationMs);
-            
+
             return new ToolExecutionResult
             {
                 IsError = !success,

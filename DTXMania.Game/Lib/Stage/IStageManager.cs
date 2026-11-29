@@ -20,8 +20,8 @@ namespace DTXMania.Game.Lib.Stage
         void Update(double deltaTime);
         void Draw(double deltaTime);
     }    /// <summary>
-    /// Stage types available in DTXManiaCX
-    /// </summary>
+         /// Stage types available in DTXManiaCX
+         /// </summary>
     public enum StageType
     {
         Startup,

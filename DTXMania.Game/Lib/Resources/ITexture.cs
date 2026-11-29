@@ -124,7 +124,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="origin">Origin point for rotation</param>
         /// <param name="effects">Sprite effects</param>
         /// <param name="layerDepth">Layer depth (0.0f to 1.0f)</param>
-        void Draw(SpriteBatch spriteBatch, Rectangle destinationRectangle, Rectangle? sourceRectangle, 
+        void Draw(SpriteBatch spriteBatch, Rectangle destinationRectangle, Rectangle? sourceRectangle,
                  Color color, float rotation, Vector2 origin, SpriteEffects effects, float layerDepth);
 
         /// <summary>
@@ -197,7 +197,7 @@ namespace DTXMania.Game.Lib.Resources
             TexturePath = texturePath;
         }
 
-        public TextureLoadException(string texturePath, string message, Exception innerException) 
+        public TextureLoadException(string texturePath, string message, Exception innerException)
             : base(message, innerException)
         {
             TexturePath = texturePath;

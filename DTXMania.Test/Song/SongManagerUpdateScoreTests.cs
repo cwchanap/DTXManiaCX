@@ -205,10 +205,19 @@ public class SongManagerUpdateScoreTests : IDisposable
 
         var summary1 = new PerformanceSummary
         {
-            Score = 800_000, MaxCombo = 80, ClearFlag = true,
-            PerfectCount = 80, GreatCount = 20, GoodCount = 0, PoorCount = 0, MissCount = 0,
-            TotalNotes = 100, PlayingSkill = 80.0, GameSkill = 120.0,
-            ChartLevel = 50, ChartLevelDec = 0
+            Score = 800_000,
+            MaxCombo = 80,
+            ClearFlag = true,
+            PerfectCount = 80,
+            GreatCount = 20,
+            GoodCount = 0,
+            PoorCount = 0,
+            MissCount = 0,
+            TotalNotes = 100,
+            PlayingSkill = 80.0,
+            GameSkill = 120.0,
+            ChartLevel = 50,
+            ChartLevelDec = 0
         };
         await _manager.Scores.UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary1);
 
@@ -219,10 +228,19 @@ public class SongManagerUpdateScoreTests : IDisposable
 
         var summary2 = new PerformanceSummary
         {
-            Score = 900_000, MaxCombo = 90, ClearFlag = false,
-            PerfectCount = 90, GreatCount = 10, GoodCount = 0, PoorCount = 0, MissCount = 0,
-            TotalNotes = 100, PlayingSkill = 90.0, GameSkill = 135.0,
-            ChartLevel = 50, ChartLevelDec = 0
+            Score = 900_000,
+            MaxCombo = 90,
+            ClearFlag = false,
+            PerfectCount = 90,
+            GreatCount = 10,
+            GoodCount = 0,
+            PoorCount = 0,
+            MissCount = 0,
+            TotalNotes = 100,
+            PlayingSkill = 90.0,
+            GameSkill = 135.0,
+            ChartLevel = 50,
+            ChartLevelDec = 0
         };
         await _manager.Scores.UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary2);
 
@@ -254,8 +272,8 @@ public class SongManagerUpdateScoreTests : IDisposable
         var secondNode = FindScoreNodeByTitle(_manager.RootSongs, "Second SetDef Song");
         Assert.NotNull(firstNode);
         Assert.NotNull(secondNode);
-        var firstScore = Assert.Single(firstNode!.Scores.Where(s => s != null && s.Instrument == EInstrumentPart.DRUMS))!;
-        var secondScore = Assert.Single(secondNode!.Scores.Where(s => s != null && s.Instrument == EInstrumentPart.DRUMS))!;
+        var firstScore = Assert.Single(firstNode!.Scores, s => s != null && s.Instrument == EInstrumentPart.DRUMS)!;
+        var secondScore = Assert.Single(secondNode!.Scores, s => s != null && s.Instrument == EInstrumentPart.DRUMS)!;
         var firstDifficultyIndex = Array.IndexOf(firstNode.Scores, firstScore);
         var secondDifficultyIndex = Array.IndexOf(secondNode.Scores, secondScore);
 
@@ -273,10 +291,19 @@ public class SongManagerUpdateScoreTests : IDisposable
 
         var summary = new PerformanceSummary
         {
-            Score = 910_000, MaxCombo = 90, ClearFlag = true,
-            PerfectCount = 90, GreatCount = 10, GoodCount = 0, PoorCount = 0, MissCount = 0,
-            TotalNotes = 100, PlayingSkill = 90.0, GameSkill = 140.0,
-            ChartLevel = 50, ChartLevelDec = 0
+            Score = 910_000,
+            MaxCombo = 90,
+            ClearFlag = true,
+            PerfectCount = 90,
+            GreatCount = 10,
+            GoodCount = 0,
+            PoorCount = 0,
+            MissCount = 0,
+            TotalNotes = 100,
+            PlayingSkill = 90.0,
+            GameSkill = 140.0,
+            ChartLevel = 50,
+            ChartLevelDec = 0
         };
         var result = await _manager.Scores.UpdateScoreAsync(secondChart.Id, EInstrumentPart.DRUMS, summary);
         Assert.True(result.IsSuccess);
@@ -626,19 +653,41 @@ public class SongManagerUpdateScoreTests : IDisposable
         // This is the state the winning concurrent caller would have published.
         var summary1 = new PerformanceSummary
         {
-            RunId = Guid.NewGuid(), PlaySpeedPercent = 100,
-            Score = 800_000, MaxCombo = 80, ClearFlag = true,
-            PerfectCount = 80, GreatCount = 20, GoodCount = 0, PoorCount = 0, MissCount = 0,
-            TotalNotes = 100, PlayingSkill = 80.0, GameSkill = 120.0,
-            ChartLevel = 50, ChartLevelDec = 0, CompletionReason = CompletionReason.SongComplete,
+            RunId = Guid.NewGuid(),
+            PlaySpeedPercent = 100,
+            Score = 800_000,
+            MaxCombo = 80,
+            ClearFlag = true,
+            PerfectCount = 80,
+            GreatCount = 20,
+            GoodCount = 0,
+            PoorCount = 0,
+            MissCount = 0,
+            TotalNotes = 100,
+            PlayingSkill = 80.0,
+            GameSkill = 120.0,
+            ChartLevel = 50,
+            ChartLevelDec = 0,
+            CompletionReason = CompletionReason.SongComplete,
         };
         var summary2 = new PerformanceSummary
         {
-            RunId = Guid.NewGuid(), PlaySpeedPercent = 100,
-            Score = 900_000, MaxCombo = 90, ClearFlag = true,
-            PerfectCount = 90, GreatCount = 10, GoodCount = 0, PoorCount = 0, MissCount = 0,
-            TotalNotes = 100, PlayingSkill = 90.0, GameSkill = 135.0,
-            ChartLevel = 50, ChartLevelDec = 0, CompletionReason = CompletionReason.SongComplete,
+            RunId = Guid.NewGuid(),
+            PlaySpeedPercent = 100,
+            Score = 900_000,
+            MaxCombo = 90,
+            ClearFlag = true,
+            PerfectCount = 90,
+            GreatCount = 10,
+            GoodCount = 0,
+            PoorCount = 0,
+            MissCount = 0,
+            TotalNotes = 100,
+            PlayingSkill = 90.0,
+            GameSkill = 135.0,
+            ChartLevel = 50,
+            ChartLevelDec = 0,
+            CompletionReason = CompletionReason.SongComplete,
         };
         await _manager.Scores.UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary1);
         await _manager.Scores.UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary2);
@@ -714,11 +763,22 @@ public class SongManagerUpdateScoreTests : IDisposable
 
         PerformanceSummary MakeSummary(int score, int skill) => new()
         {
-            RunId = Guid.NewGuid(), PlaySpeedPercent = 100,
-            Score = score, MaxCombo = 90, ClearFlag = true,
-            PerfectCount = 90, GreatCount = 10, GoodCount = 0, PoorCount = 0, MissCount = 0,
-            TotalNotes = 100, PlayingSkill = skill, GameSkill = skill * 1.5,
-            ChartLevel = 50, ChartLevelDec = 0, CompletionReason = CompletionReason.SongComplete,
+            RunId = Guid.NewGuid(),
+            PlaySpeedPercent = 100,
+            Score = score,
+            MaxCombo = 90,
+            ClearFlag = true,
+            PerfectCount = 90,
+            GreatCount = 10,
+            GoodCount = 0,
+            PoorCount = 0,
+            MissCount = 0,
+            TotalNotes = 100,
+            PlayingSkill = skill,
+            GameSkill = skill * 1.5,
+            ChartLevel = 50,
+            ChartLevelDec = 0,
+            CompletionReason = CompletionReason.SongComplete,
         };
 
         var callerA = Task.Run(async () =>

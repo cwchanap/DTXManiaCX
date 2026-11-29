@@ -10,7 +10,7 @@ namespace DTXMania.Game.Lib.UI.Layout
     public static class ResultUILayout
     {
         #region Background
-        
+
         /// <summary>
         /// Background display settings
         /// </summary>
@@ -18,11 +18,11 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public static readonly Color BackgroundColor = Color.DarkBlue * 0.8f;
         }
-        
+
         #endregion
-        
+
         #region Result Display Layout
-        
+
         /// <summary>
         /// Main result display positioning
         /// </summary>
@@ -31,7 +31,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int StartY = 100;
             public const int LineHeight = 40;
             public const int ExtraSpacing = 20; // LineHeight / 2
-            
+
             // Colors for different result elements
             public static readonly Color TitleColor = Color.Yellow;
             public static readonly Color ClearedColor = Color.Green;
@@ -40,7 +40,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Color SectionHeaderColor = Color.Cyan;
             public static readonly Color InstructionTextColor = Color.Gray;
         }
-        
+
         #endregion
 
         #region NX Result Layout
@@ -158,9 +158,9 @@ namespace DTXMania.Game.Lib.UI.Layout
         }
 
         #endregion
-        
+
         #region Fallback Text Rendering
-        
+
         /// <summary>
         /// Fallback text rendering settings when the font fails to load
         /// </summary>
@@ -169,7 +169,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int CharacterWidth = 8;
             public const int RectHeight = 20;
         }
-        
+
         #endregion
     }
 }

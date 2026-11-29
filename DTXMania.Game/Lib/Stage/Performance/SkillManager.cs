@@ -110,10 +110,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             switch (judgementEvent.Type)
             {
                 case JudgementType.Perfect: _perfect++; break;
-                case JudgementType.Great:   _great++;   break;
-                case JudgementType.Good:    _good++;    break;
-                case JudgementType.Poor:    _poor++;    break;
-                case JudgementType.Miss:    _miss++;    break;
+                case JudgementType.Great: _great++; break;
+                case JudgementType.Good: _good++; break;
+                case JudgementType.Poor: _poor++; break;
+                case JudgementType.Miss: _miss++; break;
             }
 
             double previous = _currentSkill;

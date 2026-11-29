@@ -410,7 +410,7 @@ namespace DTXMania.Test.Stage
             Assert.Empty(applied);
             scope.Drain();
             Assert.Empty(applied);
-            Assert.Equal(1, dropped.Count);
+            Assert.Single(dropped);
         }
 
         [Fact]

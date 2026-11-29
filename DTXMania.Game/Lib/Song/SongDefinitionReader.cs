@@ -62,14 +62,14 @@ namespace DTXMania.Game.Lib.Song
         internal string NormalizeSetDefLine(string line)
         {
             if (string.IsNullOrWhiteSpace(line)) return "";
-            
+
             try
             {
                 // Step 1: Remove BOMs and null bytes using compiled regex (faster than multiple Replace calls)
                 string processedLine = BomPattern.Replace(line, "");
                 processedLine = NullBytePattern.Replace(processedLine, "");
                 processedLine = processedLine.Trim();
-                
+
                 // Quick check: if it's already a proper command line, return it.
                 // A space right after '#' means the command itself is spaced out
                 // ("# L 5 F I L E x.dtx"), which is NOT intact and must go
@@ -104,38 +104,38 @@ namespace DTXMania.Game.Lib.Song
                         var value = simpleMatch.Groups[2].Value;
                         return $"#{command} {value}";
                     }
-                    
+
                     // Handle complex spaced patterns: "# T I T L E My Song" 
                     var complexMatch = SpacedCommandPattern.Match(processedLine);
                     if (complexMatch.Success)
                     {
                         var spacedCommand = complexMatch.Groups[1].Value;
                         var value = complexMatch.Groups[2].Value;
-                        
+
                         // Remove spaces from command part using compiled regex
                         var command = ExcessiveSpacesPattern.Replace(spacedCommand, "");
-                        
+
                         // Handle special patterns efficiently
                         var upperCommand = command.ToUpperInvariant();
                         if (IsKnownCommand(upperCommand))
                         {
                             return $"#{upperCommand} {value}";
                         }
-                        
+
                         // Handle L#LABEL and L#FILE patterns
                         if (upperCommand.Length > 1 && char.IsDigit(upperCommand[1]) &&
                             (upperCommand.EndsWith("LABEL") || upperCommand.EndsWith("FILE")))
                         {
                             return $"#{upperCommand} {value}";
                         }
-                        
+
                         return $"#{command} {value}";
                     }
-                    
+
                     // Fallback: try to reconstruct manually for very corrupted lines
                     return ReconstructCorruptedLine(processedLine);
                 }
-                
+
                 return processedLine;
             }
             catch (Exception ex)
@@ -144,7 +144,7 @@ namespace DTXMania.Game.Lib.Song
                 return "";
             }
         }
-        
+
         /// <summary>
         /// Fast lookup for known SET.def commands to avoid string processing
         /// </summary>
@@ -158,7 +158,7 @@ namespace DTXMania.Game.Lib.Song
                 _ => false
             };
         }
-        
+
         /// <summary>
         /// Fallback method for heavily corrupted lines using StringBuilder
         /// </summary>
@@ -166,28 +166,28 @@ namespace DTXMania.Game.Lib.Song
         {
             var hashIndex = line.IndexOf('#');
             if (hashIndex < 0) return line;
-            
+
             var afterHash = line.Substring(hashIndex + 1).Trim();
             if (string.IsNullOrEmpty(afterHash)) return line;
-            
+
             var parts = afterHash.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            
+
             if (parts.Length < 2) return line;
-            
+
             // Build command efficiently
             var commandBuilder = new StringBuilder(parts.Length * 2);
             var valueBuilder = new StringBuilder(afterHash.Length);
             var commandComplete = false;
-            
+
             foreach (var part in parts)
             {
                 if (!commandComplete)
                 {
                     commandBuilder.Append(part);
                     var accumulated = commandBuilder.ToString().ToUpperInvariant();
-                    
+
                     // Check if we've completed a known command
-                    if (IsKnownCommand(accumulated) || 
+                    if (IsKnownCommand(accumulated) ||
                         (accumulated.Length > 2 && accumulated.EndsWith("LABEL")) ||
                         (accumulated.Length > 2 && accumulated.EndsWith("FILE")))
                     {
@@ -201,12 +201,12 @@ namespace DTXMania.Game.Lib.Song
                     valueBuilder.Append(part);
                 }
             }
-            
+
             if (commandComplete && valueBuilder.Length > 0)
             {
                 return $"#{commandBuilder} {valueBuilder}";
             }
-            
+
             // Final fallback
             return $"#{parts[0]} {string.Join(" ", parts.Skip(1))}";
         }

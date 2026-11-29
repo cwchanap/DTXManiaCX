@@ -382,12 +382,12 @@ namespace DTXMania.Test.Stage
             // transition constructors have only default parameters, not truly parameterless ones.
             IStageTransition transition = typeName switch
             {
-                nameof(InstantTransition)        => new InstantTransition(),
-                nameof(FadeTransition)           => new FadeTransition(),
-                nameof(CrossfadeTransition)      => new CrossfadeTransition(),
-                nameof(DTXManiaFadeTransition)   => new DTXManiaFadeTransition(),
+                nameof(InstantTransition) => new InstantTransition(),
+                nameof(FadeTransition) => new FadeTransition(),
+                nameof(CrossfadeTransition) => new CrossfadeTransition(),
+                nameof(DTXManiaFadeTransition) => new DTXManiaFadeTransition(),
                 nameof(StartupToTitleTransition) => new StartupToTitleTransition(),
-                _                                => throw new System.ArgumentOutOfRangeException(nameof(typeName))
+                _ => throw new System.ArgumentOutOfRangeException(nameof(typeName))
             };
             Assert.Equal(1.0f, transition.GetFadeOutAlpha());
             Assert.Equal(0.0f, transition.GetFadeInAlpha());

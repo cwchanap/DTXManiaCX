@@ -81,7 +81,7 @@ namespace DTXMania.Game.Lib.Input
         private void ProcessButtonState(ButtonState buttonState)
         {
             var lane = _keyBindings.GetLane(buttonState.Id);
-            
+
             if (lane >= 0)
             {
                 OnLaneHit?.Invoke(this, new LaneHitEventArgs(lane, buttonState));

@@ -40,15 +40,15 @@ namespace DTXMania.Game.Lib.Song.Entities
             modelBuilder.Entity<Song>()
                 .Property(s => s.Title)
                 .HasColumnType("TEXT");
-            
+
             modelBuilder.Entity<Song>()
                 .Property(s => s.Artist)
                 .HasColumnType("TEXT");
-            
+
             modelBuilder.Entity<Song>()
                 .Property(s => s.Genre)
                 .HasColumnType("TEXT");
-            
+
             modelBuilder.Entity<Song>()
                 .Property(s => s.Comment)
                 .HasColumnType("TEXT");
@@ -67,7 +67,7 @@ namespace DTXMania.Game.Lib.Song.Entities
             modelBuilder.Entity<SongChart>()
                 .Property(sc => sc.FilePath)
                 .HasColumnType("TEXT");
-            
+
             modelBuilder.Entity<SongChart>()
                 .Property(sc => sc.FileFormat)
                 .HasColumnType("TEXT");

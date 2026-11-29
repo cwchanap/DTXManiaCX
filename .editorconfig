@@ -9,7 +9,13 @@ indent_size = 4
 end_of_line = lf
 charset = utf-8
 trim_trailing_whitespace = false
-insert_final_newline = false
+insert_final_newline = true
 
 [*.{csproj,yml,spritefont,json}]
 indent_size = 2
+
+[*.cs]
+# Theory labels (e.g. "API key empty") are unused on purpose: they show up in test
+# display names. The xUnit1026 fixer removes the parameter but not the InlineData
+# values, which breaks the build (xUnit1011), so `dotnet format` must not apply it.
+dotnet_diagnostic.xUnit1026.severity = none

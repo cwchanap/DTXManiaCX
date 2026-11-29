@@ -94,10 +94,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Calculate judgement line rectangle
             var lineRect = GetJudgementLineRectangle();
-            
+
             // Apply alpha to line color
             var colorWithAlpha = _lineColor * _alpha;
-            
+
             spriteBatch.Draw(_whiteTexture, lineRect, null, colorWithAlpha, 0f, Vector2.Zero, SpriteEffects.None, 0.6f);
         }
 
@@ -113,10 +113,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Calculate judgement line rectangle
             var lineRect = GetJudgementLineRectangle();
-            
+
             // Apply alpha to custom color
             var colorWithAlpha = color * _alpha;
-            
+
             spriteBatch.Draw(_whiteTexture, lineRect, null, colorWithAlpha, 0f, Vector2.Zero, SpriteEffects.None, 0.6f);
         }
 
@@ -135,10 +135,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Calculate judgement line rectangle
             var lineRect = GetJudgementLineRectangle();
-            
+
             // Apply custom alpha to color
             var colorWithAlpha = color * alpha;
-            
+
             spriteBatch.Draw(_whiteTexture, lineRect, null, colorWithAlpha, 0f, Vector2.Zero, SpriteEffects.None, 0.6f);
         }
 
@@ -149,7 +149,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private Rectangle GetJudgementLineRectangle()
         {
             var hitBarBounds = PerformanceUILayout.HitBar.Bounds;
-            
+
             return new Rectangle(
                 hitBarBounds.X,
                 hitBarBounds.Y,

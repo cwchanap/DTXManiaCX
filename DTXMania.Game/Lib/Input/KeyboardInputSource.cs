@@ -56,9 +56,9 @@ namespace DTXMania.Game.Lib.Input
                     // Key was just pressed
                     var buttonId = KeyBindings.CreateKeyButtonId(key);
                     _pressedKeys[key] = true;
-                    
+
                     // DEBUG: Log key press detection
-                    
+
                     yield return new ButtonState(buttonId, true, 1.0f);
                 }
             }

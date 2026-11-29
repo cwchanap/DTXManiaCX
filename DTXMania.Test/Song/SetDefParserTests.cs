@@ -62,7 +62,7 @@ namespace DTXMania.Test.Song
                     // Ignore errors during cleanup
                 }
             }
-            
+
             // Clean up the test-owned library
             _songManager?.Dispose();
         }
@@ -117,7 +117,7 @@ namespace DTXMania.Test.Song
             var basPath = Path.Combine(tempDir, "bas.dtx");
             var advPath = Path.Combine(tempDir, "adv.dtx");
             var extPath = Path.Combine(tempDir, "ext.dtx");
-            
+
             File.WriteAllText(basPath, "#TITLE: Test Song\n#ARTIST: Test Artist\n#BPM: 120\n#DLEVEL: 30", Encoding.UTF8);
             File.WriteAllText(advPath, "#TITLE: Test Song\n#ARTIST: Test Artist\n#BPM: 120\n#DLEVEL: 60", Encoding.UTF8);
             File.WriteAllText(extPath, "#TITLE: Test Song\n#ARTIST: Test Artist\n#BPM: 120\n#DLEVEL: 90", Encoding.UTF8);
@@ -126,19 +126,19 @@ namespace DTXMania.Test.Song
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
                 // Assert
                 var discoveredCount = _songManager.DiscoveredScoreCount;
                 var rootSongs = _songManager.RootSongs;
-                
+
 #if DEBUG
                 // Debug output
                 System.Console.WriteLine($"DiscoveredScoreCount: {discoveredCount}, RootSongs: {rootSongs.Count}");
 #endif
-                
+
                 Assert.True(discoveredCount > 0, $"DiscoveredScoreCount was {discoveredCount}");
                 Assert.NotEmpty(rootSongs);
 
@@ -174,7 +174,7 @@ namespace DTXMania.Test.Song
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
@@ -222,7 +222,7 @@ namespace DTXMania.Test.Song
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
@@ -272,7 +272,7 @@ namespace DTXMania.Test.Song
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
@@ -351,7 +351,7 @@ namespace DTXMania.Test.Song
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
@@ -420,7 +420,7 @@ INVALID LINE WITHOUT HASH
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
@@ -464,7 +464,7 @@ INVALID LINE WITHOUT HASH
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 
@@ -506,7 +506,7 @@ INVALID LINE WITHOUT HASH
             {
                 // Initialize database service first
                 await _songManager.InitializeAsync();
-                
+
                 // Act
                 await _songManager.EnumerateAndImportSongsAsync(new[] { tempDir });
 

@@ -657,7 +657,8 @@ namespace DTXMania.Test.Stage.Performance
             manager.IsActive = false;
 
             int eventCount = 0;
-            manager.JudgementMade += (s, e) => {
+            manager.JudgementMade += (s, e) =>
+            {
                 if (e.Type != JudgementType.Miss)
                     eventCount++;
             };

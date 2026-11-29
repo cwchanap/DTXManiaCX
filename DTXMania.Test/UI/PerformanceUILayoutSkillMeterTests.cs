@@ -71,8 +71,8 @@ namespace DTXMania.Test.UI
         public void SkillMeter_GaugeBaselineY_ShouldEqualBackgroundPositionY_Plus477()
         {
             Assert.Equal(
-                PerformanceUILayout.SkillMeter.BackgroundPosition.Y + 477,
-                PerformanceUILayout.SkillMeter.GaugeBaselineY);
+                PerformanceUILayout.SkillMeter.GaugeBaselineY,
+                PerformanceUILayout.SkillMeter.BackgroundPosition.Y + 477);
         }
 
         [Fact]

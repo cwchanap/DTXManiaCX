@@ -256,7 +256,7 @@ namespace DTXMania.Test.UI
             var panel = new UIPanel();
             var child = new ConcreteUIElement();
             panel.AddChild(child);
-            Assert.Equal(1, panel.Children.Count);
+            Assert.Single(panel.Children);
         }
 
         [Fact]
@@ -267,7 +267,7 @@ namespace DTXMania.Test.UI
             panel.AddChild(child);
             var result = panel.RemoveChild(child);
             Assert.True(result);
-            Assert.Equal(0, panel.Children.Count);
+            Assert.Empty(panel.Children);
         }
 
         [Fact]

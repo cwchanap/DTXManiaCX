@@ -130,14 +130,14 @@ namespace DTXMania.Game.Lib.Song.Components
             var baseColor = DTXManiaVisualTheme.SongSelection.SongBarBackground;
             _backgroundColor = DTXManiaVisualTheme.ApplySelectionHighlight(baseColor, _isSelected, _isCenter);
         }        /// <summary>
-        /// Initialize graphics generator for fallback rendering
-        /// </summary>
-        /// <param name="whitePixel">Borrowed stage-owned white pixel; the generator never owns it.</param>
+                 /// Initialize graphics generator for fallback rendering
+                 /// </summary>
+                 /// <param name="whitePixel">Borrowed stage-owned white pixel; the generator never owns it.</param>
         public void InitializeGraphicsGenerator(GraphicsDevice graphicsDevice, RenderTarget2D renderTarget, Texture2D whitePixel)
         {
             _graphicsGenerator?.Dispose();
             _graphicsGenerator = null;
-            
+
             if (renderTarget != null)
             {
                 _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, renderTarget, whitePixel);

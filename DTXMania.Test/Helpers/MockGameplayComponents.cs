@@ -71,10 +71,10 @@ namespace DTXMania.Test.Helpers
         {
             // Frame 1: Key press
             SetKeyPressed(key, true);
-            
+
             // Frame 2: Key held (previous = true, current = true)
             UpdateKeyStates();
-            
+
             // Frame 3: Key release
             SetKeyPressed(key, false);
         }
@@ -145,7 +145,7 @@ namespace DTXMania.Test.Helpers
         private readonly Dictionary<Keys, bool> _previousKeyStates = new();
 
         public event EventHandler<LaneHitEventArgs>? OnLaneHit;
-        
+
         public MockInputManagerCompat() : base(new ConfigManager(), new TestMidiDeviceBackend())
         {
         }
@@ -213,16 +213,16 @@ namespace DTXMania.Test.Helpers
         {
             var buttonState = new DTXMania.Game.Lib.Input.ButtonState($"MockButton{lane}", true, 1.0f);
             var hitArgs = new LaneHitEventArgs(lane, buttonState);
-            
+
             // Simple approach: Manually invoke the OnLaneHit event from ModularInputManager
             // This simulates what InputRouter would do when it detects input
-            
+
             // Get the OnLaneHit event field using reflection
             // Note: C# compiler generates a private field for public events named with the event name
             var eventInfo = typeof(ModularInputManager).GetEvent("OnLaneHit");
-            var fieldInfo = typeof(ModularInputManager).GetField("OnLaneHit", 
+            var fieldInfo = typeof(ModularInputManager).GetField("OnLaneHit",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            
+
             if (fieldInfo != null)
             {
                 var eventDelegate = (EventHandler<LaneHitEventArgs>)fieldInfo.GetValue(ModularInputManager);
@@ -233,11 +233,11 @@ namespace DTXMania.Test.Helpers
                     return;
                 }
             }
-            
+
             // Fallback: Try to find and invoke the OnInputRouterLaneHit method
             var onInputRouterLaneHitMethod = typeof(ModularInputManager)
                 .GetMethod("OnInputRouterLaneHit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                
+
             if (onInputRouterLaneHitMethod != null)
             {
                 onInputRouterLaneHitMethod.Invoke(ModularInputManager, new object[] { this, hitArgs });
@@ -527,7 +527,7 @@ namespace DTXMania.Test.Helpers
         {
             var events = new List<JudgementEvent>();
             var judgements = new[] { JudgementType.Perfect, JudgementType.Great, JudgementType.Good, JudgementType.Poor, JudgementType.Miss };
-            
+
             for (int i = 0; i < noteCount; i++)
             {
                 var judgement = judgements[i % judgements.Length];
@@ -540,7 +540,7 @@ namespace DTXMania.Test.Helpers
                     JudgementType.Miss => 200.0,
                     _ => 0.0
                 };
-                
+
                 events.Add(new JudgementEvent(i, i % 9, delta, judgement));
             }
             return events;
@@ -553,7 +553,7 @@ namespace DTXMania.Test.Helpers
         {
             var events = new List<JudgementEvent>();
             var badJudgements = new[] { JudgementType.Poor, JudgementType.Miss };
-            
+
             for (int i = 0; i < noteCount; i++)
             {
                 var judgement = badJudgements[i % badJudgements.Length];

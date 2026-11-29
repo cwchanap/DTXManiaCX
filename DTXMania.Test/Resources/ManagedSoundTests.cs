@@ -64,13 +64,13 @@ namespace DTXMania.Test.Resources
                 ValidWavFile = AudioTestUtils.CreateTestWavFile(TempDir, "valid.wav");
                 EmptyMp3File = Path.Combine(TempDir, "empty.mp3");
                 File.WriteAllText(EmptyMp3File, ""); // Empty file
-                
+
                 InvalidMp3File = Path.Combine(TempDir, "invalid.mp3");
                 File.WriteAllText(InvalidMp3File, "This is not valid MP3 content at all");
-                
+
                 UnsupportedFile = AudioTestUtils.CreateTestFile(TempDir, "unsupported.txt", "This is not an audio file");
                 ValidXaFile = AudioTestUtils.CreateTestXaFile(Path.Combine(TempDir, "valid.xa"));
-                
+
                 // Files for extension detection tests
                 Mp3File = AudioTestUtils.CreateTestFile(TempDir, "test.mp3", "fake audio content");
                 Mp3FileUppercase = AudioTestUtils.CreateTestFile(TempDir, "TEST.MP3", "fake audio content");
@@ -240,7 +240,7 @@ namespace DTXMania.Test.Resources
             try
             {
                 var sound = new ManagedSound(filePath);
-                
+
                 if (shouldAttemptMp3Loading)
                 {
                     // If it's an MP3, we expect it to fail with FFmpeg-related error (since we have fake content)
@@ -533,7 +533,7 @@ namespace DTXMania.Test.Resources
             // Assert
             Assert.NotNull(instance);
             Assert.False(instance.IsLooped); // Default behavior
-            
+
             sound.Dispose();
         }
 
@@ -564,7 +564,7 @@ namespace DTXMania.Test.Resources
             Assert.NotNull(instance);
             Assert.Equal(0.6f, instance.Volume, 0.01f);
             Assert.False(instance.IsLooped); // Default behavior
-            
+
             sound.Dispose();
         }
 
@@ -579,7 +579,7 @@ namespace DTXMania.Test.Resources
             Assert.Equal(_fixture.ValidWavFile, sound.SourcePath);
             Assert.True(sound.Duration > TimeSpan.Zero);
             Assert.False(sound.IsDisposed);
-            
+
             sound.Dispose();
             Assert.True(sound.IsDisposed);
         }
@@ -674,14 +674,14 @@ namespace DTXMania.Test.Resources
             // Verify mono file is smaller than stereo file (half the channels)
             var monoSize = new FileInfo(monoFile).Length;
             var stereoSize = new FileInfo(stereoFile).Length;
-            
+
             // Stereo should be roughly twice the size of mono (same duration, double channels)
             Assert.True(stereoSize > monoSize);
-            
+
             // Verify both can be loaded as sounds
             using var monoSound = new ManagedSound(monoFile);
             using var stereoSound = new ManagedSound(stereoFile);
-            
+
             Assert.NotNull(monoSound.SoundEffect);
             Assert.NotNull(stereoSound.SoundEffect);
         }

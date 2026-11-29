@@ -46,10 +46,10 @@ namespace DTXMania.Test.Stage.Performance
 
             // Act - Trigger lane hit at note time + deltaMs
             double hitTime = 1000.0 + deltaMs;
-            
+
             // Trigger a hit on lane 0 directly using test method
             judgementManager.EnqueueLaneHit(0);
-            
+
             judgementManager.Update(hitTime);
 
             // Assert
@@ -247,7 +247,7 @@ namespace DTXMania.Test.Stage.Performance
 
             parsedChart.AddNote(new Note(0, bar, tick, 0x11, "01")); // Lane 0
             parsedChart.FinalizeChart();
-            
+
             return new ChartManager(parsedChart);
         }
 
@@ -264,7 +264,7 @@ namespace DTXMania.Test.Stage.Performance
             var (secondBar, secondTick) = ToPositionAt120Bpm(1050.0);
             parsedChart.AddNote(new Note(0, firstBar, firstTick, 0x11, "01"));
             parsedChart.AddNote(new Note(0, secondBar, secondTick, 0x11, "01"));
-            
+
             parsedChart.FinalizeChart();
             return new ChartManager(parsedChart);
         }

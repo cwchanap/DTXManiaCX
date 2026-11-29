@@ -137,7 +137,7 @@ public sealed class GameApiPreparedChartCommandTests
     }
 
     [Fact]
-    public async Task         Dispose_ShouldCompletePendingPreparedCommandAndLeaveQueuedDelegateAsNoOp()
+    public async Task Dispose_ShouldCompletePendingPreparedCommandAndLeaveQueuedDelegateAsNoOp()
     {
         var stage = SongSelectionStageTestFactory.CreateStage();
         var stageManager = new Mock<IStageManager>();
@@ -171,7 +171,7 @@ public sealed class GameApiPreparedChartCommandTests
     }
 
     [Fact]
-    public async Task         PreparedCommand_WhenRequestCancellationIsSignaled_ShouldCompleteAndLeaveQueuedDelegateAsNoOp()
+    public async Task PreparedCommand_WhenRequestCancellationIsSignaled_ShouldCompleteAndLeaveQueuedDelegateAsNoOp()
     {
         var stage = SongSelectionStageTestFactory.CreateStage();
         var stageManager = new Mock<IStageManager>();

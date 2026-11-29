@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using DTXMania.Game;
 using DTXMania.Game.Lib.Diagnostics.CrashReporting;
 

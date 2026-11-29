@@ -51,7 +51,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 // Clamp score to valid range
                 _currentScore = Math.Clamp(value, 0, MaxScore);
-                
+
                 // Update score text with proper formatting
                 _scoreText = _currentScore.ToString(ScoreFormat);
             }

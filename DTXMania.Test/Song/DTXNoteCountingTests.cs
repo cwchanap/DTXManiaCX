@@ -36,10 +36,10 @@ namespace DTXMania.Test.Song
 #000A0: 01010101  ; Open hi-hat (should be ignored for note counting)
 #000A1: 01010101  ; Bass pedal (should be ignored for note counting)
 ";
-            
+
             var tempFile = Path.GetTempFileName();
             var dtxFile = Path.ChangeExtension(tempFile, ".dtx");
-            
+
             try
             {
                 await File.WriteAllTextAsync(dtxFile, dtxContent);
@@ -58,13 +58,13 @@ namespace DTXMania.Test.Song
                 Assert.True(chart.DrumNoteCount > 0, "Drum note count should be greater than 0");
                 Assert.Equal(0, chart.GuitarNoteCount); // Should be 0 for drum-only charts
                 Assert.Equal(0, chart.BassNoteCount);   // Should be 0 for drum-only charts
-                
+
 #if DEBUG
                 // Log actual counts for debugging
                 System.Console.WriteLine($"Note counts - Drums: {chart.DrumNoteCount}, Guitar: {chart.GuitarNoteCount}, Bass: {chart.BassNoteCount}");
                 System.Console.WriteLine($"Duration: {chart.Duration:F2} seconds, BPM: {chart.Bpm}");
 #endif
-                
+
                 // Expected: DTX parser counts pairs of characters as notes
                 // Line 1 (#00111): "01010101010101010101010101010101" = 16 pairs = 16 notes
                 // Line 2 (#00112): "00010001000100010001000100010001" = 16 pairs, 8 non-zero = 8 notes
@@ -74,7 +74,7 @@ namespace DTXMania.Test.Song
                 // Total: 16 + 8 + 8 + 4 + 2 = 38 notes
                 // But the parser is returning 84, so let's verify the actual count
                 Assert.True(chart.DrumNoteCount > 0, $"Expected > 0 drum notes, got {chart.DrumNoteCount}");
-                
+
                 // Verify totals are reasonable
                 Assert.True(chart.TotalNoteCount > 0, "Total note count should be greater than 0");
                 Assert.True(chart.HasAnyNotes(), "Chart should have notes");
@@ -117,10 +117,10 @@ namespace DTXMania.Test.Song
 #00121: 01010101010101010101010101010101  ; Guitar (should be ignored)
 #000A0: 01010101010101010101010101010101  ; Open hi-hat (should be ignored for note counting)
 ";
-            
+
             var tempFile = Path.GetTempFileName();
             var dtxFile = Path.ChangeExtension(tempFile, ".dtx");
-            
+
             try
             {
                 await File.WriteAllTextAsync(dtxFile, complexDtxContent);
@@ -140,13 +140,13 @@ namespace DTXMania.Test.Song
                 Assert.True(chart.DrumNoteCount > 0, "Should have drum notes");
                 Assert.Equal(0, chart.GuitarNoteCount); // Should be 0 for drum-only charts
                 Assert.Equal(0, chart.BassNoteCount);   // Should be 0 for drum-only charts
-                
+
 #if DEBUG
                 // Log actual counts for debugging
                 System.Console.WriteLine($"Complex DTX Note counts - Drums: {chart.DrumNoteCount}, Guitar: {chart.GuitarNoteCount}, Bass: {chart.BassNoteCount}");
                 System.Console.WriteLine($"Duration: {chart.Duration:F2} seconds, BPM: {chart.Bpm}");
 #endif
-                
+
                 // Expected: DTX parser counts pairs of characters as notes
                 // All lines have full measure data (32 characters = 16 pairs each)
                 // Measure 1: All pairs are non-zero = 16 + 16 + 16 = 48 notes
@@ -155,7 +155,7 @@ namespace DTXMania.Test.Song
                 // Total: 48 + 48 + 48 = 144+ notes (actual count may include other valid drum channels)
                 // But the parser is returning 211, so let's verify the actual count
                 Assert.True(chart.DrumNoteCount > 100, $"Expected > 100 drum notes, got {chart.DrumNoteCount}");
-                
+
                 // Verify chart properties
                 Assert.True(chart.TotalNoteCount > 0, "Total note count should be greater than 0");
                 Assert.True(chart.HasAnyNotes(), "Chart should have notes");
@@ -180,7 +180,7 @@ namespace DTXMania.Test.Song
 
             var tempFile = Path.GetTempFileName();
             var dtxFile = Path.ChangeExtension(tempFile, ".dtx");
-            
+
             try
             {
                 // Create minimal DTX file with no notes

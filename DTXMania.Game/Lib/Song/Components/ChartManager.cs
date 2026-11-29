@@ -158,7 +158,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Find the first note after the given time using binary search
             var startIndex = BinarySearchStartIndex(songTimeMs + 0.001); // Add small epsilon to ensure we get notes AFTER songTimeMs
-            
+
             return startIndex < _notes.Count ? _notes[startIndex] : null;
         }
 
@@ -175,7 +175,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Find the first note after the given time using binary search
             var startIndex = BinarySearchStartIndex(songTimeMs + 0.001); // Add small epsilon to ensure we get notes AFTER songTimeMs
-            
+
             // Search forward from the start index for a note in the specified lane
             for (int i = startIndex; i < _notes.Count; i++)
             {
@@ -346,7 +346,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
         public override string ToString()
         {
-            return $"Chart Stats: {TotalNotes} notes, {DurationMs/1000:F1}s, {Bpm} BPM, {NoteDensity:F1} notes/sec";
+            return $"Chart Stats: {TotalNotes} notes, {DurationMs / 1000:F1}s, {Bpm} BPM, {NoteDensity:F1} notes/sec";
         }
     }
 }

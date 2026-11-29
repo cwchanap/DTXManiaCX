@@ -29,15 +29,26 @@ internal sealed class MidiDrummer : IDisposable
     internal static readonly IReadOnlyDictionary<int, int> NxStyleKit = new Dictionary<int, int>
     {
         [49] = 0,                                // LC: crash
-        [42] = 1, [46] = 1, [23] = 1,            // HH: closed, open, half-open
+        [42] = 1,
+        [46] = 1,
+        [23] = 1,            // HH: closed, open, half-open
         [44] = 2,                                // LP: hi-hat pedal
-        [38] = 3, [40] = 3, [37] = 3,            // SN: head, rim, cross-stick
-        [48] = 4, [50] = 4,                      // HT: head, rim
+        [38] = 3,
+        [40] = 3,
+        [37] = 3,            // SN: head, rim, cross-stick
+        [48] = 4,
+        [50] = 4,                      // HT: head, rim
         [36] = 5,                                // BD
-        [45] = 6, [47] = 6,                      // LT: head, rim
-        [43] = 7, [58] = 7,                      // FT: head, rim
-        [51] = 8, [52] = 8, [55] = 8, [57] = 8,  // CY: ride bow and other right cymbals
-        [53] = 9, [59] = 9,                      // RD: ride bell, ride edge
+        [45] = 6,
+        [47] = 6,                      // LT: head, rim
+        [43] = 7,
+        [58] = 7,                      // FT: head, rim
+        [51] = 8,
+        [52] = 8,
+        [55] = 8,
+        [57] = 8,  // CY: ride bow and other right cymbals
+        [53] = 9,
+        [59] = 9,                      // RD: ride bell, ride edge
     };
 
     private readonly SimulatedMidiDeviceBackend _midi = new();

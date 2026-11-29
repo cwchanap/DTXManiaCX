@@ -37,9 +37,9 @@ namespace DTXMania.Game.Lib.Stage
         private bool _isTransitioning = false;
         private StageType _targetStageType;
         // Payload contract is nullability-annotated; the rest of this legacy file stays in its original (oblivious) nullable context.
-        #nullable enable
+#nullable enable
         private StageTransitionPayload? _pendingPayload;
-        #nullable restore
+#nullable restore
 
         public IStage CurrentStage => _currentStage;
         public StagePhase CurrentPhase => _currentStage?.CurrentPhase ?? StagePhase.Inactive;
@@ -99,9 +99,9 @@ namespace DTXMania.Game.Lib.Stage
             ChangeStage(stageType, transition, null);
         }
 
-        #nullable enable
+#nullable enable
         public void ChangeStage(StageType stageType, IStageTransition transition, StageTransitionPayload? payload)
-        #nullable restore
+#nullable restore
         {
             if (_disposed)
             {
@@ -121,7 +121,7 @@ namespace DTXMania.Game.Lib.Stage
             _ = GetOrCreateStage(stageType);
 
             var previousStageType = _currentStage?.Type;
-            
+
             // Store transition information
             _targetStageType = stageType;
             _pendingPayload = payload;
@@ -351,7 +351,7 @@ namespace DTXMania.Game.Lib.Stage
                     var currentStageType = _currentStage?.Type;
                     var isCurrentlyTransitioning = _isTransitioning;
                     var currentTransitionType = _currentTransition?.GetType().Name;
-                    
+
                     _logger.LogDebug("StageManager.Dispose: CurrentStage={CurrentStage}, IsTransitioning={IsTransitioning}, Transition={TransitionType}",
                         currentStageType, isCurrentlyTransitioning, currentTransitionType);
                     _logger.LogDebug("Disposing {StageCount} total stages", _stages.Count);
@@ -395,7 +395,7 @@ namespace DTXMania.Game.Lib.Stage
                         }
                     }
                     _stages.Clear();
-                    
+
                     _logger.LogDebug("StageManager disposal completed");
                 }
                 _disposed = true;

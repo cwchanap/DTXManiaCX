@@ -34,7 +34,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create texture from file path
         /// </summary>
-        public ManagedTexture(GraphicsDevice graphicsDevice, string filePath, string sourcePath, 
+        public ManagedTexture(GraphicsDevice graphicsDevice, string filePath, string sourcePath,
                              TextureCreationParams creationParams = null)
         {
             if (graphicsDevice == null)
@@ -160,7 +160,7 @@ namespace DTXMania.Game.Lib.Resources
             get
             {
                 if (_texture == null) return 0;
-                
+
                 // Estimate memory usage: width * height * bytes per pixel
                 // Assuming 4 bytes per pixel for Color format
                 return Width * Height * 4;
@@ -369,7 +369,7 @@ namespace DTXMania.Game.Lib.Resources
         private void ApplyTransparency(Color transparencyColor)
         {
             var colorData = GetColorData();
-            
+
             for (int i = 0; i < colorData.Length; i++)
             {
                 if (colorData[i].R == transparencyColor.R &&
@@ -386,12 +386,12 @@ namespace DTXMania.Game.Lib.Resources
         private void ApplyPremultipliedAlpha()
         {
             var colorData = GetColorData();
-            
+
             for (int i = 0; i < colorData.Length; i++)
             {
                 var color = colorData[i];
                 var alpha = color.A / 255f;
-                
+
                 colorData[i] = new Color(
                     (byte)(color.R * alpha),
                     (byte)(color.G * alpha),

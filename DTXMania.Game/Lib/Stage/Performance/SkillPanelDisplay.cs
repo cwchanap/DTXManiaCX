@@ -40,8 +40,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public SkillPanelDisplay(IResourceManager resourceManager, GraphicsDevice graphicsDevice, SongChart? chart, string? difficultyLabel = null)
         {
             if (resourceManager == null) throw new ArgumentNullException(nameof(resourceManager));
-            _graphicsDevice  = graphicsDevice  ?? throw new ArgumentNullException(nameof(graphicsDevice));
-            _chart           = chart;
+            _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
+            _chart = chart;
             // The per-level badge name (BASIC/ADVANCED/EXTREME/...) lives on the song-select slot
             // — SongListNode.DifficultyLabels[index], a slot-keyed string[5] — not on the chart
             // entity. SongChart.DifficultyLabels is a *different*, instrument-keyed dict that is
@@ -93,7 +93,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             if (_disposed || spriteBatch == null) return;
 
-            int level    = _chart?.DrumLevel    ?? 0;
+            int level = _chart?.DrumLevel ?? 0;
             int levelDec = _chart?.DrumLevelDec ?? 0;
 
             // Difficulty badge (7_Difficulty.png). NX draws the 60x60 cell for the chart's difficulty

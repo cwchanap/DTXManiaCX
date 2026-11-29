@@ -72,7 +72,7 @@ namespace DTXMania.Test.UI
             // Bars 0-4: Should curve inward (decreasing X toward center)
             for (int i = 0; i < 4; i++)
             {
-                Assert.True(coordinates[i].X > coordinates[i + 1].X, 
+                Assert.True(coordinates[i].X > coordinates[i + 1].X,
                     $"Bar {i} X coordinate should be greater than Bar {i + 1}");
             }
 

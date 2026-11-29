@@ -38,7 +38,7 @@ namespace DTXMania.Game.Lib.Song.Filtering
                 Flatten(root, parentPath: "", flat);
 
             var afterSearch = ApplySearch(flat, criteria.SearchQuery);
-            var afterLevel  = ApplyLevel(afterSearch, criteria.MinLevel, criteria.MaxLevel);
+            var afterLevel = ApplyLevel(afterSearch, criteria.MinLevel, criteria.MaxLevel);
             var afterPlayed = ApplyPlayedStatus(
                 afterLevel,
                 criteria.PlayedStatus,
@@ -124,8 +124,8 @@ namespace DTXMania.Game.Lib.Song.Filtering
             return status switch
             {
                 PlayedStatus.Unplayed => !anyPlayed,
-                PlayedStatus.Played   => anyPlayed,
-                PlayedStatus.Cleared  => anyCleared,
+                PlayedStatus.Played => anyPlayed,
+                PlayedStatus.Cleared => anyCleared,
                 _ => true
             };
         }

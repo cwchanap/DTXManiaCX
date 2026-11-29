@@ -72,7 +72,7 @@ namespace DTXMania.Test.Graphics
 
                 // Save snapshot
                 var snapshotPath = await SaveRenderTargetSnapshot(renderTarget, testName);
-                
+
                 // Assert - Verify pixel data
                 var pixelData = GetRenderTargetPixels(renderTarget);
                 var allBlack = true;
@@ -135,11 +135,11 @@ namespace DTXMania.Test.Graphics
 
                     // Allow small tolerance for GPU precision
                     const int tolerance = 2;
-                    Assert.True(Math.Abs(centerPixel.R - testColor.R) <= tolerance, 
+                    Assert.True(Math.Abs(centerPixel.R - testColor.R) <= tolerance,
                         $"Red channel mismatch for {testColor}: expected {testColor.R}, got {centerPixel.R}");
-                    Assert.True(Math.Abs(centerPixel.G - testColor.G) <= tolerance, 
+                    Assert.True(Math.Abs(centerPixel.G - testColor.G) <= tolerance,
                         $"Green channel mismatch for {testColor}: expected {testColor.G}, got {centerPixel.G}");
-                    Assert.True(Math.Abs(centerPixel.B - testColor.B) <= tolerance, 
+                    Assert.True(Math.Abs(centerPixel.B - testColor.B) <= tolerance,
                         $"Blue channel mismatch for {testColor}: expected {testColor.B}, got {centerPixel.B}");
 
                     _output.WriteLine($"✓ Color {testColor} rendered correctly - {Path.GetFileName(snapshotPath)}");
@@ -176,7 +176,7 @@ namespace DTXMania.Test.Graphics
                 _graphicsDevice.Clear(Color.Black);
 
                 _spriteBatch.Begin();
-                
+
                 // Render sprites at corners and center
                 _spriteBatch.Draw(testTexture, new Vector2(0, 0), Color.Red);           // Top-left, red tint
                 _spriteBatch.Draw(testTexture, new Vector2(width - 64, 0), Color.Green); // Top-right, green tint
@@ -203,7 +203,7 @@ namespace DTXMania.Test.Graphics
 
                 // Check center (should be white-ish)
                 var center = pixelData[(height / 2) * width + (width / 2)];
-                Assert.True(center.R > 200 && center.G > 200 && center.B > 200, 
+                Assert.True(center.R > 200 && center.G > 200 && center.B > 200,
                     $"Center sprite should be white-ish. Got: R={center.R}, G={center.G}, B={center.B}");
 
                 _output.WriteLine($"✓ Sprite rendering test passed - {snapshotPath}");
@@ -321,7 +321,7 @@ namespace DTXMania.Test.Graphics
                 var snapshotPath = await SaveRenderTargetSnapshot(renderTarget, testName);
 
                 // Assert - Performance and correctness checks
-                Assert.True(renderTime.TotalMilliseconds < 5000, 
+                Assert.True(renderTime.TotalMilliseconds < 5000,
                     $"Batch rendering {spriteCount} sprites should complete within 5 seconds. Took: {renderTime.TotalMilliseconds}ms");
 
                 // Verify that sprites were actually rendered
@@ -447,12 +447,12 @@ namespace DTXMania.Test.Graphics
                 _graphicsDevice.Clear(Color.DarkGray);
 
                 _spriteBatch.Begin();
-                
+
                 // Create a specific pattern for regression testing
                 _spriteBatch.Draw(testTexture, new Vector2(50, 50), Color.Red);
                 _spriteBatch.Draw(testTexture, new Vector2(150, 100), Color.Green);
                 _spriteBatch.Draw(testTexture, new Vector2(250, 150), Color.Blue);
-                
+
                 // Draw some overlapping sprites
                 _spriteBatch.Draw(testTexture, new Vector2(100, 75), Color.Yellow * 0.7f);
                 _spriteBatch.Draw(testTexture, new Vector2(200, 125), Color.Magenta * 0.5f);
@@ -516,12 +516,12 @@ namespace DTXMania.Test.Graphics
         {
             var texture = new Texture2D(_graphicsDevice, width, height);
             var colorData = new Color[width * height];
-            
+
             for (int i = 0; i < colorData.Length; i++)
             {
                 colorData[i] = color;
             }
-            
+
             texture.SetData(colorData);
             return texture;
         }
@@ -550,7 +550,7 @@ namespace DTXMania.Test.Graphics
                 using var fileStream = File.Create(filePath);
                 renderTarget.SaveAsPng(fileStream, renderTarget.Width, renderTarget.Height);
                 await fileStream.FlushAsync();
-                
+
                 _output.WriteLine($"Snapshot saved: {fileName} ({renderTarget.Width}x{renderTarget.Height})");
                 return filePath;
             }
@@ -567,7 +567,7 @@ namespace DTXMania.Test.Graphics
         private uint ComputePixelHash(Color[] pixelData)
         {
             uint hash = 2166136261u; // FNV-1a initial value
-            
+
             foreach (var pixel in pixelData)
             {
                 hash ^= (uint)pixel.R;
@@ -579,7 +579,7 @@ namespace DTXMania.Test.Graphics
                 hash ^= (uint)pixel.A;
                 hash *= 16777619u;
             }
-            
+
             return hash;
         }
 

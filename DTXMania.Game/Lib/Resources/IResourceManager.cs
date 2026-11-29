@@ -84,9 +84,9 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="color">The color of the texture.</param>
         /// <returns>A managed texture instance.</returns>
         ITexture CreateTextureFromColor(Color color);
- 
+
         #endregion
- 
+
         #region Path Management
 
         /// <summary>

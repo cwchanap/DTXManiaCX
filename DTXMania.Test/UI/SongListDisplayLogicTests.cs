@@ -1900,50 +1900,50 @@ public class SongListDisplayLogicTests
         switch (format)
         {
             case "png":
-            {
-                var bytes = new byte[33];
-                bytes[0] = 0x89; bytes[1] = 0x50; bytes[2] = 0x4E; bytes[3] = 0x47;
-                bytes[4] = 0x0D; bytes[5] = 0x0A; bytes[6] = 0x1A; bytes[7] = 0x0A;
-                bytes[12] = (byte)'I'; bytes[13] = (byte)'H'; bytes[14] = (byte)'D'; bytes[15] = (byte)'R';
-                WriteBigEndian(bytes, 16, width);
-                WriteBigEndian(bytes, 20, height);
-                return bytes;
-            }
+                {
+                    var bytes = new byte[33];
+                    bytes[0] = 0x89; bytes[1] = 0x50; bytes[2] = 0x4E; bytes[3] = 0x47;
+                    bytes[4] = 0x0D; bytes[5] = 0x0A; bytes[6] = 0x1A; bytes[7] = 0x0A;
+                    bytes[12] = (byte)'I'; bytes[13] = (byte)'H'; bytes[14] = (byte)'D'; bytes[15] = (byte)'R';
+                    WriteBigEndian(bytes, 16, width);
+                    WriteBigEndian(bytes, 20, height);
+                    return bytes;
+                }
             case "jpeg":
-            {
-                var bytes = new List<byte>
+                {
+                    var bytes = new List<byte>
                 {
                     0xFF, 0xD8,             // SOI
                     0xFF, 0xE0, 0x00, 0x10  // APP0, 16-byte segment
                 };
-                bytes.AddRange(new byte[14]);
-                bytes.AddRange(new byte[]
-                {
+                    bytes.AddRange(new byte[14]);
+                    bytes.AddRange(new byte[]
+                    {
                     0xFF, 0xC0,             // SOF0
                     0x00, 0x11,             // 17-byte segment
                     0x08,                   // sample precision
                     (byte)(height >> 8), (byte)height,
                     (byte)(width >> 8), (byte)width
-                });
-                return bytes.ToArray();
-            }
+                    });
+                    return bytes.ToArray();
+                }
             case "gif":
-            {
-                var bytes = new byte[13];
-                bytes[0] = (byte)'G'; bytes[1] = (byte)'I'; bytes[2] = (byte)'F';
-                bytes[3] = (byte)'8'; bytes[4] = (byte)'9'; bytes[5] = (byte)'a';
-                bytes[6] = (byte)width; bytes[7] = (byte)(width >> 8);
-                bytes[8] = (byte)height; bytes[9] = (byte)(height >> 8);
-                return bytes;
-            }
+                {
+                    var bytes = new byte[13];
+                    bytes[0] = (byte)'G'; bytes[1] = (byte)'I'; bytes[2] = (byte)'F';
+                    bytes[3] = (byte)'8'; bytes[4] = (byte)'9'; bytes[5] = (byte)'a';
+                    bytes[6] = (byte)width; bytes[7] = (byte)(width >> 8);
+                    bytes[8] = (byte)height; bytes[9] = (byte)(height >> 8);
+                    return bytes;
+                }
             case "bmp":
-            {
-                var bytes = new byte[30];
-                bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
-                WriteLittleEndian(bytes, 18, width);
-                WriteLittleEndian(bytes, 22, height);
-                return bytes;
-            }
+                {
+                    var bytes = new byte[30];
+                    bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+                    WriteLittleEndian(bytes, 18, width);
+                    WriteLittleEndian(bytes, 22, height);
+                    return bytes;
+                }
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, null);
         }

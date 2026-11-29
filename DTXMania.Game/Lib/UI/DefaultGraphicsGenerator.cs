@@ -544,13 +544,13 @@ namespace DTXMania.Game.Lib.UI
                 {
                     // Note: We would need a font system to draw text labels
                     // For now, we'll create placeholder areas where text would go
-                    
+
                     // Length label area (top portion)
                     var labelWidth = Math.Max(0, width - 10);
                     var labelHeight = Math.Max(0, height / 2 - 5);
                     var lengthLabelRect = new Rectangle(5, 5, labelWidth, labelHeight);
                     DrawSolidRectangle(lengthLabelRect, Color.Black * 0.2f);
-                    
+
                     // BPM label area (bottom portion)
                     var bpmLabelRect = new Rectangle(5, height / 2, labelWidth, labelHeight);
                     DrawSolidRectangle(bpmLabelRect, Color.Black * 0.2f);

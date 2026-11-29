@@ -34,8 +34,8 @@ namespace DTXMania.Game.Lib.Graphics
         /// <param name="depthFormat">Depth format</param>
         /// <param name="multiSampleCount">Multi-sample count</param>
         /// <returns>The render target</returns>
-        public RenderTarget2D GetOrCreateRenderTarget(string name, int width, int height, 
-            SurfaceFormat format = SurfaceFormat.Color, 
+        public RenderTarget2D GetOrCreateRenderTarget(string name, int width, int height,
+            SurfaceFormat format = SurfaceFormat.Color,
             DepthFormat depthFormat = DepthFormat.None,
             int multiSampleCount = 0)
         {
@@ -45,7 +45,7 @@ namespace DTXMania.Game.Lib.Graphics
             if (_renderTargets.TryGetValue(name, out var existingInfo))
             {
                 // Check if parameters match
-                if (existingInfo.Width == width && 
+                if (existingInfo.Width == width &&
                     existingInfo.Height == height &&
                     existingInfo.Format == format &&
                     existingInfo.DepthFormat == depthFormat &&
@@ -111,7 +111,7 @@ namespace DTXMania.Game.Lib.Graphics
         public void RecreateAllRenderTargets()
         {
             var recreateList = new List<(string name, RenderTargetInfo info)>();
-            
+
             // Collect all render targets that need recreation
             foreach (var kvp in _renderTargets)
             {

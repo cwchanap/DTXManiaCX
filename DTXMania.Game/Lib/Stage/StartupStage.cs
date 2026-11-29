@@ -468,7 +468,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             // Draw background
             DrawStageBackground(_spriteBatch);
-            
+
             // Draw fallback if no background loaded
             if (!IsBackgroundReady && _whitePixel != null)
             {

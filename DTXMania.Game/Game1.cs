@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
@@ -88,7 +88,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     // Global stage transition debouncing
     private double _totalGameTime = 0.0;
     private double _lastStageTransitionTime = 0.0;
-    
+
     // Logger for debugging and diagnostics
     private readonly ILogger<BaseGame> _logger = null!;
 
@@ -105,7 +105,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     // Screenshot capture: set by a background thread, fulfilled during Draw()
     private TaskCompletionSource<byte[]?>? _pendingScreenshot;
-    
+
     /// <summary>
     /// Checks if enough time has passed since the last stage transition to allow a new one
     /// </summary>
@@ -113,7 +113,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     {
         return _totalGameTime - _lastStageTransitionTime >= GameConstants.StageTransition.DebounceDelaySeconds;
     }
-    
+
     /// <summary>
     /// Marks that a stage transition is occurring, updating the debounce timer
     /// </summary>
@@ -448,7 +448,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
         var config = ConfigManager.Config;
         var cancellationToken = _gameApiCancellation.Token;
-        
+
         try
         {
             // Pass cancellation token to allow graceful shutdown
@@ -475,7 +475,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
         // Update total game time for global debouncing
         _totalGameTime += gameTime.ElapsedGameTime.TotalSeconds;
-        
+
         // Handle gamepad back button (but let stages handle ESC key)
         if (GamePad.GetState(PlayerIndex.One).Buttons.Back == Microsoft.Xna.Framework.Input.ButtonState.Pressed)
             Exit();

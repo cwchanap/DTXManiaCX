@@ -126,7 +126,7 @@ namespace DTXMania.Test.Song
 
             // Assert
             Assert.NotEmpty(activeNotes);
-            
+
             // All returned notes should be within the time range [1000, 1500]
             foreach (var note in activeNotes)
             {
@@ -147,7 +147,7 @@ namespace DTXMania.Test.Song
 
             // Assert
             Assert.NotEmpty(laneNotes);
-            
+
             // All returned notes should be in lane 2
             foreach (var note in laneNotes)
             {
@@ -228,7 +228,7 @@ namespace DTXMania.Test.Song
             Assert.Equal(parsedChart.Bpm, stats.Bpm);
             Assert.Equal(parsedChart.DurationMs, stats.DurationMs);
             Assert.True(stats.NoteDensity > 0, "Note density should be positive");
-            
+
             // Check that lane statistics add up to total
             var totalLaneNotes = stats.NotesPerLane.Sum();
             Assert.Equal(stats.TotalNotes, totalLaneNotes);
@@ -268,11 +268,11 @@ namespace DTXMania.Test.Song
             chart.AddNote(new Note(3, 0, 48, 0x14, "01"));   // Snare at 500ms
             chart.AddNote(new Note(2, 0, 96, 0x13, "01"));   // Hi-hat at 1000ms
             chart.AddNote(new Note(4, 0, 144, 0x15, "01"));  // Bass at 1500ms
-            
+
             // Measure 1 (2000-4000ms at 120 BPM)
             chart.AddNote(new Note(2, 1, 0, 0x13, "01"));    // Hi-hat at 2000ms
             chart.AddNote(new Note(3, 1, 96, 0x14, "01"));   // Snare at 3000ms
-            
+
             // Measure 2 (4000-6000ms at 120 BPM)
             chart.AddNote(new Note(0, 2, 0, 0x11, "01"));    // Left Cymbal at 4000ms
             chart.AddNote(new Note(8, 2, 96, 0x16, "01"));   // Crash/CY at 5000ms
