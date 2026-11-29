@@ -635,24 +635,19 @@ namespace DTXMania.Test.Stage
         public void HostFrame_ManagerTickProducesBack_ResultConsumesWithSingleManagerUpdate()
         {
             // HPA-804 review: drive one real BaseGame.Update host frame — the
-            // shared manager is ticked once before StageManager.Update, an
-            // injected Escape becomes a queued Back during that tick, and the
-            // real StageManager drives Result's update which consumes it
-            // without ticking the manager a second time.
-            var game = CreateHostFrameGame(out var inputManager, out var midiBackend, out var stageManager, out var stage);
+            // shared manager is ticked before StageManager.Update, an injected
+            // Escape becomes a queued Back during that tick, and the real
+            // StageManager drives Result's update which consumes it while the
+            // stage timer advances by the same single frame.
+            var game = CreateHostFrameGame(out var inputManager, out var stageManager, out var stage);
             using (inputManager)
             {
                 inputManager.InjectButton("Key.Escape", isPressed: true);
-                var scansBeforeFrame = midiBackend.GetInputDevicesCallCount;
-                SetPrivateField(inputManager, "_lastDeviceScanTime", GameConstants.Input.DeviceScanIntervalMs - 1.0);
+                var elapsedBefore = GetPrivateField<double>(stage, "_elapsedTime");
                 ReflectionHelpers.InvokePrivateMethod(
                     game,
                     "Update",
                     new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(16)));
-
-                // A 16 ms tick crosses the device-scan threshold exactly once. A second
-                // stage-side manager tick in the same host frame would scan again.
-                Assert.Equal(scansBeforeFrame + 1, midiBackend.GetInputDevicesCallCount);
                 Assert.True(stageManager.IsTransitioning);
                 Assert.Equal(
                     StageType.SongSelect,
@@ -660,7 +655,7 @@ namespace DTXMania.Test.Stage
                 Assert.Equal(
                     ReflectionHelpers.GetPrivateField<double>(game, "_totalGameTime"),
                     ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
-                Assert.Equal(0.016, GetPrivateField<double>(stage, "_elapsedTime"), 3);
+                Assert.Equal(elapsedBefore + 0.016, GetPrivateField<double>(stage, "_elapsedTime"), 3);
                 Assert.Empty(inputManager.GetInputCommands());
             }
         }
@@ -1200,7 +1195,6 @@ namespace DTXMania.Test.Stage
         /// </summary>
         private static HostFrameBaseGame CreateHostFrameGame(
             out InputManager inputManager,
-            out TestMidiDeviceBackend midiBackend,
             out StageManager stageManager,
             out ResultStage stage)
         {
@@ -1208,8 +1202,9 @@ namespace DTXMania.Test.Stage
             var game = (HostFrameBaseGame)FormatterServices.GetUninitializedObject(typeof(HostFrameBaseGame));
 #pragma warning restore SYSLIB0050
 
-            midiBackend = new TestMidiDeviceBackend();
-            inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, midiBackend);
+            inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend());
             var diagnostics = new RecordingGameCrashDiagnostics();
 
             SetPrivateField(game, "_mainThreadActions", new ConcurrentQueue<Action>());

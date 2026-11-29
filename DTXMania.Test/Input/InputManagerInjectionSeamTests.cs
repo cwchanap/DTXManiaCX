@@ -181,11 +181,17 @@ public class InputManagerInjectionSeamTests : IDisposable
     }
 
     [Fact]
-    public void InjectMidiNote_AfterDispose_ReturnsFalse()
+    public void InjectMidiNote_AfterDispose_ReturnsFalseWithoutCallingBackend()
     {
-        _manager.Dispose();
+        var backend = new RecordingMidiNoteInjectorBackend();
+        using var manager = InputManagerTestFactory.CreateRealInputManager(_configManager, backend);
 
-        Assert.False(_manager.InjectMidiNote(36, 100, isPressed: true));
+        Assert.True(manager.InjectMidiNote(36, 100, isPressed: true));
+        Assert.Equal(1, backend.InjectCallCount);
+        manager.Dispose();
+
+        Assert.False(manager.InjectMidiNote(36, 100, isPressed: true));
+        Assert.Equal(1, backend.InjectCallCount);
     }
 
     [Fact]
@@ -293,5 +299,18 @@ public class InputManagerInjectionSeamTests : IDisposable
 
         Assert.Empty(_manager.InjectedKeysPressedThisFrame);
         Assert.Empty(_manager.InjectedKeysDown);
+    }
+
+    private sealed class RecordingMidiNoteInjectorBackend : IMidiDeviceBackend, IMidiNoteInjector
+    {
+        public int InjectCallCount { get; private set; }
+
+        public IReadOnlyList<IMidiInputDevice> GetInputDevices() => Array.Empty<IMidiInputDevice>();
+
+        public bool TryInjectNote(int noteNumber, int velocity, bool isPressed)
+        {
+            InjectCallCount++;
+            return true;
+        }
     }
 }

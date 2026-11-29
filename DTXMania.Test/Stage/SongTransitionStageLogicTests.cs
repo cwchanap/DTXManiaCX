@@ -252,7 +252,7 @@ namespace DTXMania.Test.Stage
                 out _,
                 new TestMidiDeviceBackend(midiDevice));
 
-            inputManager.EnqueueCommand(new InputCommand(InputCommandType.Activate, 0.0));
+            InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
             inputManager.SeedKeyRepeatState(
                 Microsoft.Xna.Framework.Input.Keys.Enter,
                 new KeyRepeatState
@@ -1166,8 +1166,10 @@ namespace DTXMania.Test.Stage
 
             // Commands queued by the previous stage and Activate/Back keys held
             // across the transition must not reach the loading-delay logic.
-            inputManager.EnqueueCommand(InputCommandType.Activate);
-            inputManager.EnqueueCommand(InputCommandType.Back);
+            InjectKeyPresses(
+                inputManager,
+                Microsoft.Xna.Framework.Input.Keys.Enter,
+                Microsoft.Xna.Framework.Input.Keys.Escape);
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
 
             // Headless Activate fails at graphics init (the uninitialized game's
@@ -1266,11 +1268,11 @@ namespace DTXMania.Test.Stage
 
             // Stale transition input: enqueued before the stage's final drain, so
             // HandleInput owns and drops it — it must not leak to the destination.
-            inputManager.EnqueueCommand(InputCommandType.MoveUp);
+            InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Up);
             InvokePrivateMethod(stage, "HandleInput");
 
             // A command enqueued after that final drain is destination-frame input.
-            inputManager.EnqueueCommand(InputCommandType.Back);
+            InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
 
             stage.Deactivate();
@@ -1310,8 +1312,8 @@ namespace DTXMania.Test.Stage
             // Back cancels the transition; the Activate queued in the same batch
             // is deliberately discarded and must not reach the destination.
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
-            inputManager.EnqueueCommand(InputCommandType.Back);
-            inputManager.EnqueueCommand(InputCommandType.Activate);
+            InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
+            InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
@@ -1336,7 +1338,7 @@ namespace DTXMania.Test.Stage
             // re-applied — stale commands cleared and held repeats suppressed
             // again — and the failed headless activation again leaves timing
             // untouched because setup never completed.
-            inputManager.EnqueueCommand(InputCommandType.Activate);
+            InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
             var reentryFailure = Record.Exception(() => stage.Activate());
             Assert.IsType<NullReferenceException>(reentryFailure);
             Assert.Empty(inputManager.GetInputCommands());
@@ -1580,6 +1582,13 @@ namespace DTXMania.Test.Stage
                 new TestMidiDeviceBackend(midiDevice));
             ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
             return inputManager;
+        }
+
+        private static void InjectKeyPresses(InputManager manager, params Microsoft.Xna.Framework.Input.Keys[] keys)
+        {
+            foreach (var key in keys)
+                Assert.True(manager.InjectButton($"Key.{key}", isPressed: true));
+            manager.Update(0.016);
         }
 
         private static void SeedHeldKeys(InputManager manager, params Microsoft.Xna.Framework.Input.Keys[] keys)

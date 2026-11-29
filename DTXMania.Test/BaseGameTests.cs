@@ -646,6 +646,25 @@ namespace DTXMania.Test
             mockConfig.Verify(c => c.FlushPendingSave(), Times.Never);
         }
 
+        [Theory]
+        [InlineData(false, "ignored", "API disabled")]
+        [InlineData(true, null, "API key null")]
+        [InlineData(true, "", "API key empty")]
+        [InlineData(true, "   ", "API key whitespace")]
+        public void TryInitializeGameApi_WhenConfigurationIsInvalid_ShouldLeaveServerStateUnset(
+            bool enableGameApi, string? gameApiKey, string testCase)
+        {
+            var config = new ConfigData { EnableGameApi = enableGameApi, GameApiKey = gameApiKey!, GameApiPort = 12345 };
+            var game = CreateGameForLifecycle(config);
+
+            var initialized = Assert.IsType<bool>(ReflectionHelpers.InvokePrivateMethod(game, "TryInitializeGameApi", config));
+
+            Assert.False(initialized, testCase);
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_gameApiImplementation"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_jsonRpcServer"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_gameApiCancellation"));
+        }
+
         [Fact]
         public void TryInitializeGameApi_WhenConfigurationIsValid_ShouldInitializeServerState()
         {
@@ -716,34 +735,6 @@ namespace DTXMania.Test
 
             Assert.Equal(0, game.QueueGameApiStartupCallCount);
             Assert.Null(ReflectionHelpers.GetPrivateField<Task>(game, "_gameApiStartTask"));
-        }
-
-        [Fact]
-        public void Initialize_ShouldInitializeGraphicsRenderTargetAndInputManager()
-        {
-            var resourceManager = new Mock<IResourceManager>();
-            var stageManager = new Mock<IStageManager>();
-            var renderTarget = ReflectionHelpers.CreateUninitialized<RenderTarget2D>();
-            var renderTargetManager = new RecordingRenderTargetManager(renderTarget);
-            var graphicsManager = new StubGraphicsManager(
-                isDeviceAvailable: true,
-                renderTargetManager);
-            var game = CreateGameForInitialization(
-                resourceManager.Object,
-                stageManager.Object,
-                graphicsManager);
-
-            game.InvokeLoadContent();
-            ReflectionHelpers.InvokePrivateMethod(game, "InitializeAfterBase");
-
-            Assert.Equal(1, game.CreateLoadContentServicesCallCount);
-            stageManager.Verify(value => value.ChangeStage(StageType.Startup), Times.Once);
-            Assert.Equal(1, graphicsManager.InitializeCallCount);
-            Assert.Equal(
-                ("MainRenderTarget", GameConstants.Display.VirtualWidth, GameConstants.Display.VirtualHeight),
-                renderTargetManager.LastRequest);
-            Assert.Same(renderTarget, ReflectionHelpers.GetPrivateField<RenderTarget2D>(game, "_renderTarget"));
-            Assert.IsType<InputManager>(game.InputManager);
         }
 
         [Fact]
@@ -1311,7 +1302,7 @@ namespace DTXMania.Test
         private static SongLibrary NullSongLibrary() => new(new SongDatabase(Path.Combine(
             Path.GetTempPath(), "DTXManiaCX_Tests", "BaseGameTests", $"basegame_tests_{Guid.NewGuid():N}.db")));
 
-        private static LoadContentTestableBaseGame CreateGameForInitialization(
+        internal static LoadContentTestableBaseGame CreateGameForInitialization(
             IResourceManager resourceManager,
             IStageManager stageManager,
             StubGraphicsManager graphicsManager)
@@ -1709,7 +1700,7 @@ namespace DTXMania.Test
             return new RenderTargetManager(graphicsDevice);
         }
 
-        private sealed class RecordingRenderTargetManager : RenderTargetManager
+        internal sealed class RecordingRenderTargetManager : RenderTargetManager
         {
             private readonly RenderTarget2D _renderTarget;
 
@@ -1751,7 +1742,7 @@ namespace DTXMania.Test
                 _renderTarget!;
         }
 
-        private sealed class StubGraphicsManager : IGraphicsManager
+        internal sealed class StubGraphicsManager : IGraphicsManager
         {
             public StubGraphicsManager(bool isDeviceAvailable, RenderTargetManager renderTargetManager)
             {
@@ -1871,7 +1862,7 @@ namespace DTXMania.Test
             }
         }
 
-        private sealed class LoadContentTestableBaseGame : BaseGame
+        internal sealed class LoadContentTestableBaseGame : BaseGame
         {
             private LoadContentTestableBaseGame(
                 IGameCrashDiagnostics crashDiagnostics)
@@ -2075,4 +2066,55 @@ namespace DTXMania.Test
             public ICrashSensitiveDataSink SensitiveData => EmptyCrashSensitiveDataSink.Instance;
         }
     }
+
+    [Collection("SimulatedMidiEnv")]
+    [Trait("Category", "Unit")]
+    public class BaseGameSimulatedMidiInitializationTests
+    {
+        [Fact]
+        public void Initialize_ShouldInitializeGraphicsRenderTargetAndInputManager()
+        {
+            var previousSimulatedMidi = Environment.GetEnvironmentVariable(
+                MidiDeviceBackendFactory.EnableSimulatedMidiEnvironmentVariable);
+            Environment.SetEnvironmentVariable(
+                MidiDeviceBackendFactory.EnableSimulatedMidiEnvironmentVariable,
+                "1");
+            InputManager? inputManager = null;
+            try
+            {
+                var resourceManager = new Mock<IResourceManager>();
+                var stageManager = new Mock<IStageManager>();
+                var renderTarget = ReflectionHelpers.CreateUninitialized<RenderTarget2D>();
+                var renderTargetManager = new BaseGameTests.RecordingRenderTargetManager(renderTarget);
+                var graphicsManager = new BaseGameTests.StubGraphicsManager(
+                    isDeviceAvailable: true,
+                    renderTargetManager);
+                var game = BaseGameTests.CreateGameForInitialization(
+                    resourceManager.Object,
+                    stageManager.Object,
+                    graphicsManager);
+
+                game.InvokeLoadContent();
+                ReflectionHelpers.InvokePrivateMethod(game, "InitializeAfterBase");
+                inputManager = game.InputManager;
+
+                Assert.Equal(1, game.CreateLoadContentServicesCallCount);
+                stageManager.Verify(value => value.ChangeStage(StageType.Startup), Times.Once);
+                Assert.Equal(1, graphicsManager.InitializeCallCount);
+                Assert.Equal(
+                    ("MainRenderTarget", GameConstants.Display.VirtualWidth, GameConstants.Display.VirtualHeight),
+                    renderTargetManager.LastRequest);
+                Assert.Same(renderTarget, ReflectionHelpers.GetPrivateField<RenderTarget2D>(game, "_renderTarget"));
+                Assert.IsType<InputManager>(inputManager);
+            }
+            finally
+            {
+                inputManager?.Dispose();
+                Environment.SetEnvironmentVariable(
+                    MidiDeviceBackendFactory.EnableSimulatedMidiEnvironmentVariable,
+                    previousSimulatedMidi);
+            }
+        }
+    }
+
 }

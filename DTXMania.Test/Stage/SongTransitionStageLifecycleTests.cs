@@ -137,7 +137,8 @@ namespace DTXMania.Test.Stage
             // SongTransition and activates SongSelection synchronously
             // (InstantTransition), so SongSelect's own entry clear runs.
             _debounceOpen = true;
-            _inputManager.EnqueueCommand(InputCommandType.Back);
+            Assert.True(_inputManager.InjectButton("Key.Escape", isPressed: true));
+            _inputManager.Update(0.016);
             stageManager.Update(0.016);
 
             Assert.Equal(StageType.SongSelect, stageManager.CurrentStage.Type);

@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.DrumConfig;
 using DTXMania.Game.Lib.Utilities;
+using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -22,8 +23,9 @@ namespace DTXMania.Test.Stage.DrumConfig
 {
     [Trait("Category", "Unit")]
     [Collection("AppPaths")]
-    public class DrumConfigStageTests
+    public class DrumConfigStageTests : IDisposable
     {
+        private readonly List<InputManager> _realInputManagers = new();
         private const int ResetFocus = 10;
 
         // ---- Harness ----
@@ -33,9 +35,25 @@ namespace DTXMania.Test.Stage.DrumConfig
         /// whose runtime bindings mirror Config through the change events. Commands come from
         /// <see cref="FakeInput"/>; pressed buttons are passed straight to the step methods.
         /// </summary>
-        private static (DrumConfigStage stage, ConfigManager cm, FakeInput input) CreateStage()
+        private (DrumConfigStage stage, ConfigManager cm, InputManager input) CreateStage()
         {
-            var cm = new ConfigManager();
+            var cm = InputManagerTestFactory.CreateIsolatedConfigManager();
+            var input = InputManagerTestFactory.CreateRealInputManager(cm, new TestMidiDeviceBackend());
+            _realInputManagers.Add(input);
+            var game = new Mock<IStageGame>();
+            game.SetupGet(g => g.ConfigManager).Returns(cm);
+            game.SetupGet(g => g.InputManager).Returns(input);
+            game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns((Point p) => p);
+            var stage = new DrumConfigStage(game.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_input", input);
+            ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
+            ReflectionHelpers.InvokePrivateMethod(stage, "RebuildRows");
+            return (stage, cm, input);
+        }
+
+        private static (DrumConfigStage stage, ConfigManager cm, FakeInput input) CreateCannedStage()
+        {
+            var cm = InputManagerTestFactory.CreateIsolatedConfigManager();
             var input = new FakeInput(cm);
             var game = new Mock<IStageGame>();
             game.SetupGet(g => g.ConfigManager).Returns(cm);
@@ -46,6 +64,12 @@ namespace DTXMania.Test.Stage.DrumConfig
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
             ReflectionHelpers.InvokePrivateMethod(stage, "RebuildRows");
             return (stage, cm, input);
+        }
+
+        public void Dispose()
+        {
+            foreach (var input in _realInputManagers)
+                input.Dispose();
         }
 
         private static void Browse(DrumConfigStage stage, params string[] pressed) =>
@@ -88,6 +112,12 @@ namespace DTXMania.Test.Stage.DrumConfig
         private static string?[] FlashTexts(DrumConfigStage stage) =>
             ReflectionHelpers.GetPrivateField<string?[]>(stage, "_flashTexts")!;
 
+        private static void InjectKeyPress(InputManager input, Keys key)
+        {
+            Assert.True(input.InjectButton($"Key.{key}", isPressed: true));
+            input.Update(0.016);
+        }
+
         private static void StartListening(DrumConfigStage stage, int lane)
         {
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", lane, 0);
@@ -99,7 +129,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         [Fact]
         public void MoveDown_FollowsLaneOrder_AndFocusesTheFirstChip()
         {
-            var (stage, _, input) = CreateStage();
+            var (stage, _, input) = CreateCannedStage();
             input.ActiveCommand = InputCommandType.MoveDown;
 
             Browse(stage);
@@ -111,7 +141,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         [Fact]
         public void MoveUp_FromTheFirstLane_WrapsToReset()
         {
-            var (stage, _, input) = CreateStage();
+            var (stage, _, input) = CreateCannedStage();
             input.ActiveCommand = InputCommandType.MoveUp;
 
             Browse(stage);
@@ -148,7 +178,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         [Fact]
         public void LeftRight_MoveTheChipFocusWithinTheLane()
         {
-            var (stage, _, input) = CreateStage();
+            var (stage, _, input) = CreateCannedStage();
             ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "MIDI.49", 0);
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
 
@@ -166,7 +196,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         [Fact]
         public void Activate_OnALane_StartsListeningThere()
         {
-            var (stage, _, input) = CreateStage();
+            var (stage, _, input) = CreateCannedStage();
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 4, 0);
             input.ActiveCommand = InputCommandType.Activate;
 
@@ -182,7 +212,7 @@ namespace DTXMania.Test.Stage.DrumConfig
             var (stage, cm, input) = CreateStage();
             ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Z", 3);
             ReflectionHelpers.SetPrivateField(stage, "_focusIndex", ResetFocus);
-            input.ActiveCommand = InputCommandType.Activate;
+            InjectKeyPress(input, Keys.Enter);
 
             Browse(stage);
 
@@ -194,7 +224,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         [Fact]
         public void Back_WhileBrowsing_ReturnsToConfig()
         {
-            var (stage, _, input) = CreateStage();
+            var (stage, _, input) = CreateCannedStage();
             var stageManager = new Mock<IStageManager>();
             stage.StageManager = stageManager.Object;
             input.BackTriggered = true;
@@ -318,7 +348,7 @@ namespace DTXMania.Test.Stage.DrumConfig
             Assert.Equal(2, Chip(stage)); // KEY J, MIDI 42, [MIDI 46]
             Assert.Contains("Added MIDI 46 to Hi-Hat", Notice(stage));
 
-            input.BackTriggered = true;
+            InjectKeyPress(input, Keys.Escape);
             Listen(stage);
 
             Assert.False(Capture(stage).IsListening);
@@ -357,9 +387,8 @@ namespace DTXMania.Test.Stage.DrumConfig
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 2, 0);
 
             // The activating Enter is spent by the browsing update that starts listening...
-            input.ActiveCommand = InputCommandType.Activate;
+            InjectKeyPress(input, Keys.Enter);
             Browse(stage, "Key.Enter");
-            input.ActiveCommand = null;
             Assert.True(Capture(stage).IsListening);
             Assert.False(cm.Config.KeyBindings.ContainsKey("Key.Enter"));
 
@@ -547,17 +576,20 @@ namespace DTXMania.Test.Stage.DrumConfig
             Directory.CreateDirectory(tempDir);
             var previousRoot = Environment.GetEnvironmentVariable("DTXMANIA_APPDATA_ROOT");
             Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", tempDir);
+            var databasePath = string.Empty;
             try
             {
                 var (stage, cm, _) = CreateStage();
+                var store = ReflectionHelpers.GetPrivateField<SqliteConfigStore>(cm, "_store");
+                databasePath = store!.DatabasePath;
                 cm.LoadConfig();
                 ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Q", 5); // marks dirty
-                Assert.True(ReflectionHelpers.GetPrivateField<bool>(cm, "_hasPendingSave"));
+                Assert.True(ReflectionHelpers.GetPrivateField<bool>(cm, "_hasPendingSave"), "capture should mark the loaded config dirty");
 
                 ReflectionHelpers.InvokePrivateMethod(stage, "ExitStage");
 
                 Assert.False(ReflectionHelpers.GetPrivateField<bool>(cm, "_hasPendingSave"));
-                Assert.True(File.Exists(AppPaths.GetConfigDatabasePath()));
+                Assert.True(File.Exists(databasePath), $"config database should exist at {databasePath}");
             }
             finally
             {
@@ -565,6 +597,7 @@ namespace DTXMania.Test.Stage.DrumConfig
                 // Release pooled config.db handles before deleting the temp directory (Windows
                 // keeps the file locked otherwise). Clears by directory: after the env restore
                 // AppPaths.GetConfigDatabasePath() would point at the wrong root.
+                SqliteTestPools.ClearForFile(databasePath);
                 SqliteTestPools.ClearForDirectory(tempDir);
                 Directory.Delete(tempDir, recursive: true);
             }

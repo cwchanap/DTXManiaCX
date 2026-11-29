@@ -571,16 +571,23 @@ namespace DTXMania.Test.Input
 
 
         [Fact]
-        public void ClearPendingCommands_WithUndrainedInjectedPress_RemovesItFromPressedFeed()
+        public void InjectMidiNote_ThroughRealMidiSourceAndRouter_ProducesPressedButtonAndLaneHit()
         {
-            _inputManager.InjectButton("Key.A", isPressed: true);
-            _inputManager.Update(0.016);
+            using var manager = InputManagerTestFactory.CreateRealInputManager(
+                _configManager,
+                new SimulatedMidiDeviceBackend());
+            manager.KeyBindings.BindButton("MIDI.36", 4);
+            LaneHitEventArgs? laneHit = null;
+            manager.OnLaneHit += (_, args) => laneHit = args;
 
-            _inputManager.ClearPendingCommands();
+            Assert.True(manager.InjectMidiNote(36, 100, isPressed: true));
+            manager.Update(0.016);
 
-            Assert.Empty(_inputManager.ConsumePressedButtons());
-            Assert.Empty(_inputManager.InjectedKeysDown);
-            Assert.Empty(_inputManager.InjectedKeysPressedThisFrame);
+            var pressed = manager.ConsumePressedButtons();
+            var button = Assert.Single(pressed, state => state.Id == "MIDI.36");
+            Assert.Equal(100f / 127f, button.Velocity, precision: 4);
+            Assert.NotNull(laneHit);
+            Assert.Equal(4, laneHit!.Lane);
         }
 
         public void Dispose()
