@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using DTXMania.Game;
 using DTXMania.Game.Lib;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
@@ -627,6 +628,45 @@ namespace DTXMania.Test.Stage
             Assert.False(inputManager.UpdateCalled);
             Assert.Equal(0.25, GetPrivateField<double>(stage, "_elapsedTime"));
             VerifySongSelectTransition(stage);
+        }
+
+        [Fact]
+        public void HostFrame_ManagerTickProducesBack_ResultConsumesWithSingleManagerUpdate()
+        {
+            // HPA-804 review: drive one real host frame — the shared manager is
+            // ticked once (as BaseGame.Update does), an injected Escape press
+            // becomes a queued Back during that tick, and Result consumes it
+            // without ticking the manager a second time.
+            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var inputManager = new CountingInputManagerCompat();
+            SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var stageManager = new Mock<IStageManager>();
+
+            // Same instance the game exposes — the stage borrows the shared manager.
+            SetPrivateField(stage, "_game", game);
+            stage.StageManager = stageManager.Object;
+            SetPrivateField(stage, "_inputManager", inputManager);
+            SetPrivateField(stage, "_uiManager", null);
+            SetPrivateField(stage, "_elapsedTime", 0.0);
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            SetPrivateField(stage, "_isFirstUpdate", false);
+            CompleteReveal(stage);
+
+            inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+            inputManager.Update(0.016); // the single BaseGame-frame manager tick
+            stage.Update(0.25);         // StageManager.Update → stage.Update
+
+            Assert.Equal(1, inputManager.UpdateCallCount);
+            stageManager.Verify(
+                manager => manager.ChangeStage(
+                    StageType.SongSelect,
+                    It.Is<IStageTransition>(transition => transition is DTXManiaFadeTransition)),
+                Times.Once);
+            Assert.Equal(0.25, GetPrivateField<double>(stage, "_elapsedTime"));
+            Assert.Equal(2.0, GetPrivateField<double>(game, "_lastStageTransitionTime"));
         }
 
         [Fact]
@@ -1276,6 +1316,24 @@ namespace DTXMania.Test.Stage
                     if (logLevel == LogLevel.Warning)
                         _owner.WarningCount++;
                 }
+            }
+        }
+
+        // Counts Update calls on the real shared-manager stand-in so host-frame
+        // tests can prove the stage never ticks the manager a second time.
+        private sealed class CountingInputManagerCompat : InputManagerCompat
+        {
+            public int UpdateCallCount { get; private set; }
+
+            public CountingInputManagerCompat()
+                : base(new ConfigManager(), new TestMidiDeviceBackend())
+            {
+            }
+
+            public override void Update(double deltaTime)
+            {
+                UpdateCallCount++;
+                base.Update(deltaTime);
             }
         }
 

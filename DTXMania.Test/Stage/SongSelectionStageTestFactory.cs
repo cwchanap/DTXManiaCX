@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using DTXMania.Game;
+using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.SongSelection;
@@ -14,6 +17,24 @@ namespace DTXMania.Test.Stage
 {
     internal static class SongSelectionStageTestFactory
     {
+        // HPA-804 review: Compat instances this factory installs are
+        // factory-owned (stages borrow, never dispose, the shared manager).
+        // Caller-provided managers are never tracked or disposed. The queue is
+        // drained at process exit since factory call sites have no teardown hook.
+        private static readonly ConcurrentQueue<InputManagerCompat> _factoryOwnedManagers = new();
+
+        static SongSelectionStageTestFactory()
+        {
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                while (_factoryOwnedManagers.TryDequeue(out var manager))
+                {
+                    try { manager.Dispose(); }
+                    catch { /* best-effort test cleanup */ }
+                }
+            };
+        }
+
         public static SongSelectionStage CreateStage(BaseGame? game = null)
         {
             game ??= CreateGame();
@@ -160,16 +181,18 @@ namespace DTXMania.Test.Stage
         /// <summary>
         /// HPA-804: stages borrow the game-owned shared InputManager — test games
         /// must expose one (production BaseGame always does). Installs an isolated
-        /// real Compat only when the caller has not already provided one.
+        /// real Compat only when the caller has not already provided one; created
+        /// instances are factory-owned and disposed at process exit.
         /// </summary>
         internal static void EnsureSharedInputManager(BaseGame game)
         {
             if (game.InputManager == null)
             {
-                SetProperty(game, nameof(BaseGame.InputManager),
-                    new DTXMania.Game.Lib.Input.InputManagerCompat(
-                        new DTXMania.Game.Lib.Config.ConfigManager(),
-                        new DTXMania.Game.Lib.Input.TestMidiDeviceBackend()));
+                var created = new InputManagerCompat(
+                    new DTXMania.Game.Lib.Config.ConfigManager(),
+                    new TestMidiDeviceBackend());
+                SetProperty(game, nameof(BaseGame.InputManager), created);
+                _factoryOwnedManagers.Enqueue(created);
             }
         }
 

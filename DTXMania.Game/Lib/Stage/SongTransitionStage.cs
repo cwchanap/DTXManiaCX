@@ -113,6 +113,12 @@ namespace DTXMania.Game.Lib.Stage
             _inputManager?.ClearPendingCommands();
             _inputManager?.ResetKeyRepeatStates();
 
+            // Reset timing and start in normal phase (no fade). This runs before
+            // graphics initialization so the activation boundary is observable
+            // even if resource setup fails partway.
+            _elapsedTime = 0;
+            _currentPhase = StagePhase.Normal;
+
             // Initialize graphics resources
             _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
             _resourceManager = _game.ResourceManager;
@@ -134,10 +140,6 @@ namespace DTXMania.Game.Lib.Stage
             // Play the now loading sound
             PlayNowLoadingSound();
 
-            // Reset timing and start in normal phase (no fade)
-            _elapsedTime = 0;
-            _currentPhase = StagePhase.Normal;
-
         }
 
         public override void Deactivate()
@@ -151,9 +153,11 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // The shared game InputManager is never owned or disposed here.
-            // Clear commands queued during this stage and suppress held-key
-            // repeats so gameplay or SongSelect cannot inherit stale actions.
-            _inputManager?.ClearPendingCommands();
+            // HandleInput drains and owns each batch, so commands still queued at
+            // departure were enqueued after the final drain — they are
+            // destination-frame input and must survive. Only held-key repeats
+            // are suppressed so a key held through the transition cannot leak
+            // into the destination stage.
             _inputManager?.ResetKeyRepeatStates();
             _inputManager = null;
 
