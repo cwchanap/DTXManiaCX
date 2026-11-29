@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -633,40 +634,31 @@ namespace DTXMania.Test.Stage
         [Fact]
         public void HostFrame_ManagerTickProducesBack_ResultConsumesWithSingleManagerUpdate()
         {
-            // HPA-804 review: drive one real host frame — the shared manager is
-            // ticked once (as BaseGame.Update does), an injected Escape press
-            // becomes a queued Back during that tick, and Result consumes it
+            // HPA-804 review: drive one real BaseGame.Update host frame — the
+            // shared manager is ticked once before StageManager.Update, an
+            // injected Escape becomes a queued Back during that tick, and the
+            // real StageManager drives Result's update which consumes it
             // without ticking the manager a second time.
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = new CountingInputManagerCompat();
-            SetProperty(game, nameof(BaseGame.InputManager), inputManager);
-#pragma warning disable SYSLIB0050
-            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
-#pragma warning restore SYSLIB0050
-            var stageManager = new Mock<IStageManager>();
+            var game = CreateHostFrameGame(out var inputManager, out var stageManager, out var stage);
+            using (inputManager)
+            {
+                inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+                ReflectionHelpers.InvokePrivateMethod(
+                    game,
+                    "Update",
+                    new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(16)));
 
-            // Same instance the game exposes — the stage borrows the shared manager.
-            SetPrivateField(stage, "_game", game);
-            stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_inputManager", inputManager);
-            SetPrivateField(stage, "_uiManager", null);
-            SetPrivateField(stage, "_elapsedTime", 0.0);
-            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
-            SetPrivateField(stage, "_isFirstUpdate", false);
-            CompleteReveal(stage);
-
-            inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
-            inputManager.Update(0.016); // the single BaseGame-frame manager tick
-            stage.Update(0.25);         // StageManager.Update → stage.Update
-
-            Assert.Equal(1, inputManager.UpdateCallCount);
-            stageManager.Verify(
-                manager => manager.ChangeStage(
+                Assert.Equal(1, inputManager.UpdateCallCount);
+                Assert.True(stageManager.IsTransitioning);
+                Assert.Equal(
                     StageType.SongSelect,
-                    It.Is<IStageTransition>(transition => transition is DTXManiaFadeTransition)),
-                Times.Once);
-            Assert.Equal(0.25, GetPrivateField<double>(stage, "_elapsedTime"));
-            Assert.Equal(2.0, GetPrivateField<double>(game, "_lastStageTransitionTime"));
+                    ReflectionHelpers.GetPrivateField<StageType>(stageManager, "_targetStageType"));
+                Assert.Equal(
+                    ReflectionHelpers.GetPrivateField<double>(game, "_totalGameTime"),
+                    ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+                Assert.Equal(0.016, GetPrivateField<double>(stage, "_elapsedTime"), 3);
+                Assert.Empty(inputManager.GetInputCommands());
+            }
         }
 
         [Fact]
@@ -1195,6 +1187,59 @@ namespace DTXMania.Test.Stage
             return stage;
         }
 
+        /// <summary>
+        /// Wires one real host frame: an uninitialized <see cref="HostFrameBaseGame"/>
+        /// whose private <c>Update(GameTime)</c> ticks the shared
+        /// <see cref="CountingInputManagerCompat"/> once and then runs a real
+        /// <see cref="StageManager"/> whose current stage is an uninitialized
+        /// <see cref="ResultStage"/> bound to the same game and manager.
+        /// </summary>
+        private static HostFrameBaseGame CreateHostFrameGame(
+            out CountingInputManagerCompat inputManager,
+            out StageManager stageManager,
+            out ResultStage stage)
+        {
+#pragma warning disable SYSLIB0050
+            var game = (HostFrameBaseGame)FormatterServices.GetUninitializedObject(typeof(HostFrameBaseGame));
+#pragma warning restore SYSLIB0050
+
+            inputManager = new CountingInputManagerCompat();
+            var diagnostics = new RecordingGameCrashDiagnostics();
+
+            SetPrivateField(game, "_mainThreadActions", new ConcurrentQueue<Action>());
+            SetPrivateField(game, "_pendingScreenshot", null);
+            SetPrivateField(game, "_totalGameTime", 1.0);
+            SetPrivateField(game, "_lastStageTransitionTime", 0.0);
+            SetPrivateField(game, "_lastKnownMidiDeviceCount", 0);
+            SetPrivateField(game, "_gameCrashDiagnostics", diagnostics);
+            SetPrivateField(game, "_loggerFactory", diagnostics.LoggerFactory);
+            SetPrivateField(game, "_logger", diagnostics.LoggerFactory.CreateLogger<BaseGame>());
+            SetPrivateField(game, "<ConfigManager>k__BackingField", new ConfigManager());
+            SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+
+#pragma warning disable SYSLIB0050
+            stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+
+            // Same instances the host exposes — the stage borrows the shared manager.
+            SetPrivateField(stage, "_game", game);
+            SetPrivateField(stage, "_inputManager", inputManager);
+            SetPrivateField(stage, "_uiManager", null);
+            SetPrivateField(stage, "_elapsedTime", 0.0);
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            SetPrivateField(stage, "_isFirstUpdate", false);
+            CompleteReveal(stage);
+
+            stageManager = new StageManager(game);
+            stage.StageManager = stageManager;
+            var stages = GetPrivateField<Dictionary<StageType, IStage>>(stageManager, "_stages")!;
+            stages[StageType.Result] = stage;
+            SetPrivateField(stageManager, "_currentStage", stage);
+            SetProperty(game, nameof(BaseGame.StageManager), stageManager);
+
+            return game;
+        }
+
         private static Mock<IStageManager> GetStageManagerMock(ResultStage stage)
         {
             return Mock.Get(stage.StageManager!);
@@ -1316,6 +1361,22 @@ namespace DTXMania.Test.Stage
                     if (logLevel == LogLevel.Warning)
                         _owner.WarningCount++;
                 }
+            }
+        }
+
+        // Minimal BaseGame whose Update(GameTime) host frame can run headless:
+        // CompleteBaseUpdate is the only XNA Game.Update call in the path, so it
+        // is stubbed out while everything above it (time, input tick, stage
+        // dispatch, action drain) executes for real.
+        private sealed class HostFrameBaseGame : BaseGame
+        {
+            private HostFrameBaseGame()
+                : base(new RecordingGameCrashDiagnostics())
+            {
+            }
+
+            internal override void CompleteBaseUpdate(GameTime gameTime)
+            {
             }
         }
 
