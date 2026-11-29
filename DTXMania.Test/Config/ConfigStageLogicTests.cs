@@ -28,6 +28,7 @@ using static DTXMania.Test.TestData.ReflectionHelpers;
 namespace DTXMania.Test.Config;
 
 [Trait("Category", "Unit")]
+[Collection("AppPaths")]
 public class ConfigStageLogicTests
 {
     [Fact]
@@ -102,7 +103,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void ActivatePressedOnRandomSelectFromSubBox_ShouldUseManagerSetterAndChangeOnlyThisValue()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         var config = mockConfig.Object.Config;
         config.FullScreen = false;
@@ -190,7 +191,7 @@ public class ConfigStageLogicTests
         var configManager = new Mock<IConfigManager>();
         configManager.SetupGet(manager => manager.Config).Returns(configData);
 
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager.Object);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
@@ -245,10 +246,10 @@ public class ConfigStageLogicTests
         {
             var panel = OpenSongFoldersPanel(stage, configManager);
 
-            Assert.True(inputManager.ModularInputManager.InjectButton("Key.Down", isPressed: true));
+            Assert.True(inputManager.InjectButton("Key.Down", isPressed: true));
             for (var frame = 0; frame < 3; frame++)
                 RunInputAndStageFrame(stage, inputManager);
-            Assert.True(inputManager.ModularInputManager.InjectButton("Key.Down", isPressed: false));
+            Assert.True(inputManager.InjectButton("Key.Down", isPressed: false));
             RunInputAndStageFrame(stage, inputManager);
 
             Assert.Equal(1, panel.SelectedRowIndex);
@@ -282,7 +283,7 @@ public class ConfigStageLogicTests
         {
             var panel = OpenSongFoldersPanel(stage, configManager);
 
-            Assert.True(inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true));
+            Assert.True(inputManager.InjectButton("Key.Escape", isPressed: true));
             RunInputAndStageFrame(stage, inputManager);
 
             Assert.False(panel.IsActive);
@@ -291,7 +292,7 @@ public class ConfigStageLogicTests
             // Later frames run stage input again; the still-held Escape the panel consumed must not
             // also back the stage out of the item list.
             RunInputAndStageFrame(stage, inputManager);
-            Assert.True(inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: false));
+            Assert.True(inputManager.InjectButton("Key.Escape", isPressed: false));
             RunInputAndStageFrame(stage, inputManager);
             Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
         }
@@ -530,8 +531,10 @@ public class ConfigStageLogicTests
     [Fact]
     public void InputManagerReportsPressed_ShouldReturnTrueForConfigNavigationCommand()
     {
-        var configManager = new ConfigManager();
-        using var inputManager = new ForcedCommandInputManager(configManager, InputCommandType.MoveUp);
+        var configManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateRealInputManager(configManager, new TestMidiDeviceBackend());
+        Assert.True(inputManager.InjectButton("Key.Up", isPressed: true));
+        inputManager.Update(0.016);
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
@@ -631,8 +634,10 @@ public class ConfigStageLogicTests
     [Fact]
     public void OnUpdate_WithoutActivePanel_ShouldHandleMenuInput()
     {
-        var configManager = new ConfigManager();
-        using var inputManager = new ForcedCommandInputManager(configManager, InputCommandType.MoveDown);
+        var configManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateRealInputManager(configManager, new TestMidiDeviceBackend());
+        Assert.True(inputManager.InjectButton("Key.Down", isPressed: true));
+        inputManager.Update(0.016);
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
@@ -1280,6 +1285,8 @@ public class ConfigStageLogicTests
         Directory.CreateDirectory(tempDir);
         var configDbPath = Path.Combine(tempDir, "config.db");
         var legacyIniPath = Path.Combine(tempDir, "Config.ini");
+        var previousAppDataRoot = Environment.GetEnvironmentVariable("DTXMANIA_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", tempDir);
         try
         {
             var configManager = new ConfigManager(configDbPath);
@@ -1317,6 +1324,7 @@ public class ConfigStageLogicTests
             // directory (Windows keeps the file locked otherwise). LoadConfig
             // and ReadMetronomeFromStore above both opened pooled connections.
             SqliteTestPools.ClearForFile(configDbPath);
+            Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", previousAppDataRoot);
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
     }
@@ -1454,7 +1462,7 @@ public class ConfigStageLogicTests
         Keys key,
         DrumsLaneDisplayMode expectedMode)
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         mockConfig.Object.Config.LaneDisplayMode = startingMode;
         InitializeStageMenu(stage, includePanels: false);
@@ -1500,7 +1508,7 @@ public class ConfigStageLogicTests
         Keys key,
         DrumsNoteDisplayStyle expectedStyle)
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         mockConfig.Object.Config.NoteDisplayStyle = startingStyle;
         InitializeStageMenu(stage, includePanels: false);
@@ -1517,7 +1525,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void JudgeLineItem_WhenActivated_ShouldDispatchToSetter()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         InitializeStageMenu(stage, includePanels: false);
         SelectItemForEditing(stage, "Judge Line");
@@ -1531,7 +1539,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void LaneFlushItem_WhenActivated_ShouldDispatchToSetter()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         InitializeStageMenu(stage, includePanels: false);
         SelectItemForEditing(stage, "Lane Flush");
@@ -1545,7 +1553,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void ComboItem_WhenActivated_ShouldDispatchToSetter()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         InitializeStageMenu(stage, includePanels: false);
         SelectItemForEditing(stage, "Combo");
@@ -1559,7 +1567,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void HitTimingFeedbackItem_WhenActivated_ShouldDispatchToSetter()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         InitializeStageMenu(stage, includePanels: false);
         SelectItemForEditing(stage, "Hit Timing Feedback");
@@ -1573,7 +1581,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void CymbalGroupItem_WhenActivated_ShouldDispatchToSetterAndShowSeparate()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         InitializeStageMenu(stage, includePanels: false);
         SelectItemForEditing(stage, "Cymbal Group");
@@ -1732,7 +1740,7 @@ public class ConfigStageLogicTests
     [Fact]
     public void MenuActivateOnExitCategory_ShouldFlushAndTransitionToTitle()
     {
-        using var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
         InitializeStageMenu(stage, includePanels: false);
         var stageManager = new Moq.Mock<IStageManager>();
@@ -2817,12 +2825,12 @@ public class ConfigStageLogicTests
         return tex;
     }
 
-    private static (ConfigStage Stage, ConfigManager ConfigManager, InputManagerCompat InputManager) CreateStageWithConfig(
+    private static (ConfigStage Stage, ConfigManager ConfigManager, InputManager InputManager) CreateStageWithConfig(
         ConfigManager? configManager = null,
         bool ffmpegAvailable = true)
     {
         configManager ??= new ConfigManager();
-        var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
@@ -2833,20 +2841,20 @@ public class ConfigStageLogicTests
         return (new ConfigStage(game, () => availability), configManager, inputManager);
     }
 
-    private static (RenderSpyConfigStage Stage, InputManagerCompat InputManager) CreateRenderSpyStageWithGraphicsDevice(ConfigManager? configManager = null)
+    private static (RenderSpyConfigStage Stage, InputManager InputManager) CreateRenderSpyStageWithGraphicsDevice(ConfigManager? configManager = null)
     {
         configManager ??= new ConfigManager();
-        var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
         return (new RenderSpyConfigStage(game), inputManager);
     }
 
-    private static (ConfigStage Stage, InputManagerCompat InputManager) CreateLifecycleStage(ConfigManager? configManager = null)
+    private static (ConfigStage Stage, InputManager InputManager) CreateLifecycleStage(ConfigManager? configManager = null)
     {
         configManager ??= new ConfigManager();
-        var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
@@ -2856,11 +2864,11 @@ public class ConfigStageLogicTests
     /// <summary>
     /// Wires a <see cref="Moq.Mock{IConfigManager}"/> spy onto the game's ConfigManager (so
     /// <see cref="ConfigStage"/> flush/exit calls can be verified) while keeping a real
-    /// InputManagerCompat for navigation. The two are intentionally independent: ConfigStage's
-    /// _configManager is the spy; the InputManagerCompat owns its own ConfigManager for the
+    /// InputManager for navigation. The two are intentionally independent: ConfigStage's
+    /// _configManager is the spy; the InputManager owns its own ConfigManager for the
     /// runtime input map.
     /// </summary>
-    private static (ConfigStage Stage, Moq.Mock<IConfigManager> MockConfig) CreateStageWithMockConfig(InputManagerCompat inputManager)
+    private static (ConfigStage Stage, Moq.Mock<IConfigManager> MockConfig) CreateStageWithMockConfig(InputManager inputManager)
     {
         var mockConfig = new Moq.Mock<IConfigManager>();
         mockConfig.SetupGet(c => c.Config).Returns(new ConfigData());
@@ -2889,14 +2897,14 @@ public class ConfigStageLogicTests
 
     /// <summary>
     /// Writes the given system bindings into Config via the typed setter, which live-applies them
-    /// to the runtime InputManagerCompat map (the source that the command readers query). Mirrors
+    /// to the runtime InputManager map (the source that the command readers query). Mirrors
     /// how a real edit propagates in the Phase 2 event architecture.
     /// </summary>
-    private static void SetupRuntimeSystemBindings(InputManagerCompat inputManager, Dictionary<Keys, InputCommandType> bindings)
+    private static void SetupRuntimeSystemBindings(InputManager inputManager, Dictionary<Keys, InputCommandType> bindings)
     {
-        // InputManagerCompat is wired to its ConfigManager via the Phase 2 events; reach the
+        // InputManager is wired to its ConfigManager via the Phase 2 events; reach the
         // ConfigManager through the binding's owner via reflection of the private field.
-        var cmField = typeof(InputManagerCompat).GetField("_configManager",
+        var cmField = typeof(InputManager).GetField("_configManager",
             BindingFlags.Instance | BindingFlags.NonPublic);
         var cm = (ConfigManager)cmField!.GetValue(inputManager)!;
         cm.SetSystemKeyBindings(bindings);
@@ -2962,36 +2970,20 @@ public class ConfigStageLogicTests
     }
 
     /// <summary>
-    /// Injects a press and release through the GameApi path (ModularInputManager.InjectButton),
+    /// Injects a press and release through the GameApi path (InputManager.InjectButton),
     /// then runs one input update and one stage update, so both edges drain in the same frame.
     /// </summary>
-    private static void TapInjectedKey(ConfigStage stage, InputManagerCompat inputManager, Keys key)
+    private static void TapInjectedKey(ConfigStage stage, InputManager inputManager, Keys key)
     {
-        Assert.True(inputManager.ModularInputManager.InjectButton($"Key.{key}", isPressed: true));
-        Assert.True(inputManager.ModularInputManager.InjectButton($"Key.{key}", isPressed: false));
+        Assert.True(inputManager.InjectButton($"Key.{key}", isPressed: true));
+        Assert.True(inputManager.InjectButton($"Key.{key}", isPressed: false));
         RunInputAndStageFrame(stage, inputManager);
     }
 
-    private static void RunInputAndStageFrame(ConfigStage stage, InputManagerCompat inputManager)
+    private static void RunInputAndStageFrame(ConfigStage stage, InputManager inputManager)
     {
         inputManager.Update(0.016);
         ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
-    }
-
-    private sealed class ForcedCommandInputManager : InputManagerCompat
-    {
-        private readonly InputCommandType _pressedCommand;
-
-        public ForcedCommandInputManager(ConfigManager configManager, InputCommandType pressedCommand)
-            : base(configManager, new TestMidiDeviceBackend())
-        {
-            _pressedCommand = pressedCommand;
-        }
-
-        public override bool IsCommandPressed(InputCommandType command)
-        {
-            return command == _pressedCommand;
-        }
     }
 
     private sealed class TrackingKeyAssignPanel : IKeyAssignPanel

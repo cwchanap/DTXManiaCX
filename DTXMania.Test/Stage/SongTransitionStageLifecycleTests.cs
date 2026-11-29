@@ -40,12 +40,16 @@ namespace DTXMania.Test.Stage
         private readonly Texture2D? _fontTexture;
         private readonly SpriteFont? _spriteFont;
         private readonly SongLibrary _songLibrary;
-        private readonly LifecycleInputManagerCompat _inputManager = new();
+        private readonly TestMidiInputDevice _midiDevice = new("test-midi", "Test MIDI");
+        private readonly InputManager _inputManager;
         private bool _debounceOpen = true;
         private int _stageTransitionMarks;
 
         public SongTransitionStageLifecycleTests()
         {
+            _inputManager = InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(_midiDevice));
             _songLibrary = new SongLibrary(new SongDatabase(Path.Combine(
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongTransitionStageLifecycleTests",
                     $"{Guid.NewGuid():N}.db")));
@@ -106,8 +110,8 @@ namespace DTXMania.Test.Stage
             // Stale previous-stage input and held transition keys must not reach
             // the loading-delay logic: activation clears the queue and suppresses
             // held-key repeats on the shared manager.
-            _inputManager.ModularInputManager.InjectButton("Key.Enter", isPressed: true);
-            _inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+            _inputManager.InjectButton("Key.Enter", isPressed: true);
+            _inputManager.InjectButton("Key.Escape", isPressed: true);
             _inputManager.Update(0.016); // host-style tick: queues Activate + Back
             SeedHeldKeys(_inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
 
@@ -133,7 +137,7 @@ namespace DTXMania.Test.Stage
             // SongTransition and activates SongSelection synchronously
             // (InstantTransition), so SongSelect's own entry clear runs.
             _debounceOpen = true;
-            _inputManager.QueueCommand(InputCommandType.Back);
+            _inputManager.EnqueueCommand(InputCommandType.Back);
             stageManager.Update(0.016);
 
             Assert.Equal(StageType.SongSelect, stageManager.CurrentStage.Type);
@@ -141,7 +145,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(1, _stageTransitionMarks);
             Assert.Equal(StagePhase.Inactive, transitionStage.CurrentPhase);
             Assert.Null(ReflectionHelpers.GetPrivateField<InputManager>(transitionStage, "_inputManager"));
-            Assert.False(_inputManager.WasDisposed);
+            Assert.Equal(0, _midiDevice.DisposeCount);
             // The held Enter key's repeats stay suppressed across departure.
             Assert.True(_inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
 
@@ -194,7 +198,7 @@ namespace DTXMania.Test.Stage
             _resourceManager.Setup(rm => rm.CurrentTheme).Returns(SkinTheme.Empty);
         }
 
-        private static void SeedHeldKeys(InputManagerCompat manager, params Microsoft.Xna.Framework.Input.Keys[] keys)
+        private static void SeedHeldKeys(InputManager manager, params Microsoft.Xna.Framework.Input.Keys[] keys)
         {
             var held = new Microsoft.Xna.Framework.Input.KeyboardState(keys);
             ReflectionHelpers.SetPrivateField(manager, "_currentKeyboardState", held);
@@ -211,7 +215,7 @@ namespace DTXMania.Test.Stage
             }
         }
 
-        private static Queue<InputCommand> CommandQueue(InputManagerCompat manager)
+        private static Queue<InputCommand> CommandQueue(InputManager manager)
         {
             return ReflectionHelpers.GetPrivateField<Queue<InputCommand>>(manager, "_inputCommandQueue")!;
         }
@@ -221,27 +225,5 @@ namespace DTXMania.Test.Stage
             return ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime");
         }
 
-        // Real shared-manager stand-in: exposes direct command enqueueing and
-        // disposal tracking while exercising the production Compat paths.
-        private sealed class LifecycleInputManagerCompat : InputManagerCompat
-        {
-            public bool WasDisposed { get; private set; }
-
-            public LifecycleInputManagerCompat()
-                : base(new ConfigManager(), new TestMidiDeviceBackend())
-            {
-            }
-
-            public void QueueCommand(InputCommandType type)
-            {
-                EnqueueCommand(new InputCommand(type, 0.0));
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                WasDisposed = true;
-                base.Dispose(disposing);
-            }
-        }
     }
 }

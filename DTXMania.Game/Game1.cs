@@ -37,7 +37,7 @@ namespace DTXMania.Game;
 /// This class coordinates:
 /// - Graphics management via IGraphicsManager
 /// - Stage management via IStageManager with debounced transitions
-/// - Input handling via InputManagerCompat
+/// - Input handling via one game-owned InputManager
 /// - Resource management via IResourceManager
 /// - Configuration via IConfigManager
 /// - Optional JSON-RPC server for MCP communication
@@ -64,8 +64,9 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     public IStageManager StageManager { get; protected set; } = null!;
     public IConfigManager ConfigManager { get; protected set; } = null!;
-    public InputManagerCompat InputManager { get; protected set; } = null!;
-    IInputManagerCompat? IGameContext.InputManager => InputManager;
+    public InputManager InputManager { get; protected set; } = null!;
+    IInputManager? IGameContext.InputManager => InputManager;
+    IInputManager IStageGame.InputManager => InputManager;
     public IGraphicsManager GraphicsManager => _graphicsManager;
     IGraphicsManager? IGameContext.GraphicsManager => _graphicsManager;
     public IResourceManager ResourceManager { get; protected set; } = null!;
@@ -301,16 +302,16 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     {
         // Initialize managers that are needed after base.Initialize() calls LoadContent()
         // InputManager must be created before StageManager since stages need InputManager in their constructors
-        InputManager = new InputManagerCompat(ConfigManager);
+        if (ConfigManager is not ConfigManager concreteConfig)
+            throw new InvalidOperationException("InputManager requires the concrete ConfigManager created during initialization.");
+
+        InputManager = new InputManager(concreteConfig);
         InputManager.PadCommandResolver = lane =>
             DrumPadSystemKeys.GetCommand(StageManager?.CurrentStage?.Type, lane);
-        _lastKnownMidiDeviceCount = InputManager.ModularInputManager.ConnectedMidiDeviceCount;
+        _lastKnownMidiDeviceCount = InputManager.ConnectedMidiDeviceCount;
         CrashContextPublisher.PublishInput(
             _gameCrashDiagnostics,
             _lastKnownMidiDeviceCount);
-
-        // Apply saved system key bindings on top of defaults
-        ApplySavedSystemKeyBindings();
 
         // Initialize graphics manager after base initialization
         _graphicsManager.Initialize();
@@ -412,12 +413,6 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     internal virtual Task StopJsonRpcServerAsync(JsonRpcServer server)
     {
         return server.StopAsync();
-    }
-
-    private void ApplySavedSystemKeyBindings()
-    {
-        if (ConfigManager is ConfigManager concreteConfig)
-            concreteConfig.LoadSystemKeyBindings(InputManager);
     }
 
     private bool TryInitializeGameApi(ConfigData config)
@@ -907,7 +902,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     private void PublishMidiDeviceCountIfChanged()
     {
-        var midiDeviceCount = InputManager.ModularInputManager.ConnectedMidiDeviceCount;
+        var midiDeviceCount = InputManager.ConnectedMidiDeviceCount;
         if (midiDeviceCount == _lastKnownMidiDeviceCount)
         {
             return;
@@ -1019,6 +1014,17 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
                 jsonRpcServer.Dispose();
                 _jsonRpcServer = null;
             }
+        }
+
+        // The API server is stopped now, so SendInputAsync/GetGameStateSafe can no longer
+        // legitimately reach the shared input manager. Dispose it exactly once here rather
+        // than during stage teardown, and make the shutdown safe for API-disabled or
+        // partially initialized games.
+        if (InputManager != null)
+        {
+            InputManager.PadCommandResolver = null;
+            InputManager.Dispose();
+            InputManager = null!;
         }
 
         // Complete any pending screenshot task to prevent callers from blocking indefinitely

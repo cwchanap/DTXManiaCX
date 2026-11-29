@@ -368,12 +368,6 @@ namespace DTXMania.Game.Lib.Config
             }
         }
 
-        public void SaveSystemKeyBindings(InputManager inputManager)
-        {
-            var snapshot = inputManager.GetKeyMappingSnapshot();
-            ApplySystemKeyBindings(snapshot);
-        }
-
         private void ApplySystemKeyBindings(IReadOnlyDictionary<Keys, InputCommandType> workingBindings)
         {
             var existingBindings = new Dictionary<string, string>(Config.SystemKeyBindings);

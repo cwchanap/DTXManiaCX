@@ -332,7 +332,7 @@ namespace DTXMania.Game.Lib.Stage
             // Baseline includes keys still held by injected input, so a key held across the
             // transition into Config doesn't read as a fresh press on the first update.
             _currentKeyboardState = InjectedKeyboardState.Merge(
-                Keyboard.GetState(), default, _game.InputManager?.ModularInputManager).Current;
+                Keyboard.GetState(), default, _game.InputManager).Current;
             _previousKeyboardState = _currentKeyboardState;
         }
 
@@ -342,9 +342,9 @@ namespace DTXMania.Game.Lib.Stage
             // BaseStage scope drain before this method runs (HPA-799).
 
             // Overlay panels edge-detect on these raw states, and GameApi/MCP keys are injected
-            // into ModularInputManager rather than the hardware keyboard, so fold them in here.
+            // into the shared input manager rather than the hardware keyboard, so fold them in here.
             (_currentKeyboardState, _previousKeyboardState) = InjectedKeyboardState.Merge(
-                Keyboard.GetState(), _currentKeyboardState, _game.InputManager?.ModularInputManager);
+                Keyboard.GetState(), _currentKeyboardState, _game.InputManager);
 
             if (_activePanel?.IsActive == true)
             {
@@ -1087,16 +1087,16 @@ namespace DTXMania.Game.Lib.Stage
 
         private void InitializePanels()
         {
-            var inputManagerCompat = _game.InputManager
+            var inputManager = _game.InputManager
                 ?? throw new InvalidOperationException("InputManager not available");
 
-            _systemPanel = new SystemKeyAssignPanel(inputManagerCompat);
+            _systemPanel = new SystemKeyAssignPanel(inputManager);
             _systemPanel._workingMappingProvider =
-                () => new Dictionary<Keys, InputCommandType>(inputManagerCompat.GetKeyMappingSnapshot());
+                () => new Dictionary<Keys, InputCommandType>(inputManager.GetKeyMappingSnapshot());
             _systemPanel._liveDrumBindingsProvider =
-                () => new Dictionary<string, int>(inputManagerCompat.ModularInputManager.KeyBindings.ButtonToLane);
+                () => new Dictionary<string, int>(inputManager.KeyBindings.ButtonToLane);
             _systemPanel._navigationMappingProvider =
-                () => new Dictionary<Keys, InputCommandType>(inputManagerCompat.GetKeyMappingSnapshot());
+                () => new Dictionary<Keys, InputCommandType>(inputManager.GetKeyMappingSnapshot());
             _systemPanel._commandPressedProvider = IsPanelCommandPressed;
             _systemPanel.Saved += OnPanelSaved;
             _systemPanel.Closed += OnPanelClosed;

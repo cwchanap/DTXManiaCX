@@ -37,14 +37,11 @@ namespace DTXMania.Test.Stage.DrumConfig
         {
             var cm = new ConfigManager();
             var input = new FakeInput(cm);
-            var game = ReflectionHelpers.CreateGame();
-            var device = ReflectionHelpers.CreateUninitialized<GraphicsDevice>();
-            ReflectionHelpers.SetPrivateField(device, "_viewport", new Viewport(0, 0, 1280, 720));
-            GC.SuppressFinalize(device);
-            ReflectionHelpers.SetPrivateField(game, "_graphicsDeviceService", new StubGraphicsDeviceService(device));
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), cm);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), input);
-            var stage = new DrumConfigStage(game);
+            var game = new Mock<IStageGame>();
+            game.SetupGet(g => g.ConfigManager).Returns(cm);
+            game.SetupGet(g => g.InputManager).Returns(input);
+            game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns((Point p) => p);
+            var stage = new DrumConfigStage(game.Object);
             ReflectionHelpers.SetPrivateField(stage, "_input", input);
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
             ReflectionHelpers.InvokePrivateMethod(stage, "RebuildRows");
@@ -139,9 +136,9 @@ namespace DTXMania.Test.Stage.DrumConfig
         public void TabFromTheDrainedFeed_AdvancesFocus()
         {
             var (stage, _, input) = CreateStage();
-            input.ModularInputManager.InjectButton("Key.Tab", isPressed: true);
-            input.ModularInputManager.InjectButton("Key.Tab", isPressed: false);
-            input.ModularInputManager.Update(); // press and release drain in one frame
+            input.InjectButton("Key.Tab", isPressed: true);
+            input.InjectButton("Key.Tab", isPressed: false);
+            input.Update(); // press and release drain in one frame
 
             ReflectionHelpers.InvokePrivateMethod(stage, "Step", 0.016, MouseAt(0, 0, false));
 
@@ -478,7 +475,7 @@ namespace DTXMania.Test.Stage.DrumConfig
             ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Q", 5);
 
             Assert.Equal(5, cm.Config.KeyBindings["Key.Q"]);
-            Assert.Equal(5, input.ModularInputManager.KeyBindings.GetLane("Key.Q"));
+            Assert.Equal(5, input.KeyBindings.GetLane("Key.Q"));
         }
 
         [Fact]
@@ -512,7 +509,7 @@ namespace DTXMania.Test.Stage.DrumConfig
             ReflectionHelpers.InvokePrivateMethod(stage, "RemoveBindingFromConfig", "MIDI.36");
 
             Assert.False(cm.Config.KeyBindings.ContainsKey("MIDI.36"));
-            Assert.Equal(-1, input.ModularInputManager.KeyBindings.GetLane("MIDI.36"));
+            Assert.Equal(-1, input.KeyBindings.GetLane("MIDI.36"));
             Assert.Equal(0, cm.GetMidiVelocityThreshold(36));
         }
 
@@ -603,14 +600,39 @@ namespace DTXMania.Test.Stage.DrumConfig
             public event EventHandler<EventArgs>? DeviceResetting;
         }
 
-        /// <summary>InputManagerCompat with canned command answers (no live keyboard).</summary>
-        private sealed class FakeInput : InputManagerCompat
+        /// <summary>InputManager with canned command answers (no live keyboard).</summary>
+        private sealed class FakeInput : DTXMania.Test.Helpers.FakeInputManager
         {
             public bool BackTriggered;
             public InputCommandType? ActiveCommand;
-            public FakeInput(ConfigManager config) : base(config, new TestMidiDeviceBackend()) { }
+            public FakeInput(ConfigManager config)
+            {
+                config.KeyBindingsChanged += (_, _) =>
+                {
+                    KeyBindings.LoadDefaultBindings();
+                    config.LoadKeyBindings(KeyBindings);
+                };
+                config.SystemKeyBindingsChanged += (_, _) => ApplySystemKeyBindings(config);
+                ApplySystemKeyBindings(config);
+            }
             public override bool IsBackActionTriggered() => BackTriggered;
             public override bool IsCommandPressed(InputCommandType command) => command == ActiveCommand;
+
+            private void ApplySystemKeyBindings(ConfigManager config)
+            {
+                ResetKeyMappingToDefaults();
+                foreach (var entry in config.Config.SystemKeyBindings)
+                {
+                    if (!entry.Key.StartsWith("SystemKey.", StringComparison.Ordinal) ||
+                        !Enum.TryParse<InputCommandType>(entry.Key["SystemKey.".Length..], true, out var command))
+                        continue;
+                    foreach (var keyName in entry.Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (Enum.TryParse<Keys>(keyName, true, out var key))
+                            SetKeyMapping(key, command);
+                    }
+                }
+            }
         }
     }
 }

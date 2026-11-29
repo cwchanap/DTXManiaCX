@@ -15,9 +15,9 @@ public class InputManagerTests
     [Fact]
     public void ClearPendingCommands_WhenCommandsAreQueued_ShouldEmptyQueue()
     {
-        var manager = new TestableInputManager();
-        manager.QueueCommand(InputCommandType.MoveDown, 0.1);
-        manager.QueueCommand(InputCommandType.Activate, 0.2, isRepeat: true);
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        manager.EnqueueCommand(InputCommandType.MoveDown, 0.1);
+        manager.EnqueueCommand(InputCommandType.Activate, 0.2, isRepeat: true);
 
         // Verify both commands are pending, then restore them so the clear under
         // test runs against a full two-command queue — a clear that drops only
@@ -27,8 +27,8 @@ public class InputManagerTests
         Assert.Equal(InputCommandType.MoveDown, first?.Type);
         Assert.Equal(InputCommandType.Activate, second?.Type);
         Assert.True(second.Value.IsRepeat);
-        manager.QueueCommand(first.Value.Type, first.Value.Timestamp, first.Value.IsRepeat);
-        manager.QueueCommand(second.Value.Type, second.Value.Timestamp, second.Value.IsRepeat);
+        manager.EnqueueCommand(first.Value.Type, first.Value.Timestamp, first.Value.IsRepeat);
+        manager.EnqueueCommand(second.Value.Type, second.Value.Timestamp, second.Value.IsRepeat);
 
         manager.ClearPendingCommands();
 
@@ -40,7 +40,7 @@ public class InputManagerTests
     [Fact]
     public void Constructor_ShouldNotMapSpaceToActivateByDefault()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
         var snapshot = manager.GetKeyMappingSnapshot();
         Assert.Equal(InputCommandType.Activate, snapshot[Keys.Enter]);
@@ -70,18 +70,18 @@ public class InputManagerTests
         // HPA-804: the stage borrows the game-owned manager instead of building a
         // configured local one — the field must be the very instance the game exposes.
         var game = ReflectionHelpers.CreateGame();
-        var shared = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        var shared = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), shared);
         var stage = new SongTransitionStage(game);
 
-        Assert.Same(shared, ReflectionHelpers.GetPrivateField<InputManager>(stage, "_inputManager"));
+        Assert.Same(shared, ReflectionHelpers.GetPrivateField<IInputManager>(stage, "_inputManager"));
     }
 
     [Trait("Category", "Unit")]
     [Fact]
     public void ResetKeyRepeatStates_ShouldNotThrow_WhenNoRepeatStates()
     {
-        var manager = new TestableInputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
         // Should not throw even when no keys have been pressed
         manager.ResetKeyRepeatStates();
@@ -123,18 +123,19 @@ public class InputManagerTests
     [Fact]
     public void ResetKeyRepeatStates_ShouldSuppressRatherThanReset()
     {
-        var manager = new TestableInputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
         // Simulate that Escape was pressed — seed a KeyRepeatState so
         // ResetKeyRepeatStates has something to suppress.
-        manager.SimulateKeyRepeatState(Keys.Escape);
+        manager.AddKeyMapping(Keys.Escape, InputCommandType.Back);
+        manager.SeedKeyRepeatState(Keys.Escape, new KeyRepeatState());
 
         // Now suppress via ResetKeyRepeatStates (e.g. modal closed while Escape held).
         manager.ResetKeyRepeatStates();
 
         // The state should be suppressed, not just reset — this means if the key is
         // still held on the next frame, no phantom repeat will fire.
-        var state = manager.GetKeyRepeatState(Keys.Escape);
+        var state = manager.TryGetKeyRepeatState(Keys.Escape);
         Assert.NotNull(state);
         Assert.True(state.Suppressed);
     }
@@ -143,31 +144,18 @@ public class InputManagerTests
     [Fact]
     public void TryGetKeyRepeatState_WhenStateMissing_ShouldReturnNull()
     {
-        var manager = new TestableInputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
-        var state = manager.GetKeyRepeatState(Keys.Escape);
+        var state = manager.TryGetKeyRepeatState(Keys.Escape);
 
         Assert.Null(state);
     }
 
     [Trait("Category", "Unit")]
     [Fact]
-    public void SetKeyMapping_WhenSettingNewKeyForSameCommand_ShouldEvictPreviousKey()
-    {
-        var manager = new InputManager();
-        manager.SetKeyMapping(Keys.Enter, InputCommandType.Activate);
-        manager.SetKeyMapping(Keys.Space, InputCommandType.Activate);
-
-        var snapshot = manager.GetKeyMappingSnapshot();
-        Assert.DoesNotContain(Keys.Enter, snapshot.Keys);
-        Assert.Equal(InputCommandType.Activate, snapshot[Keys.Space]);
-    }
-
-    [Trait("Category", "Unit")]
-    [Fact]
     public void RemoveKeyMapping_WhenCalled_ShouldRemoveMapping()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         Assert.Contains(Keys.Enter, manager.GetKeyMappingSnapshot().Keys);
 
         manager.RemoveKeyMapping(Keys.Enter);
@@ -179,7 +167,7 @@ public class InputManagerTests
     [Fact]
     public void GetKeyMappingSnapshot_WhenCalledAfterMutation_ShouldReturnCopy()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var snap1 = manager.GetKeyMappingSnapshot();
         manager.RemoveKeyMapping(Keys.Enter);
         var snap2 = manager.GetKeyMappingSnapshot();
@@ -192,8 +180,8 @@ public class InputManagerTests
     [Fact]
     public void Dispose_WhenCalled_ShouldClearQueuedCommands()
     {
-        var manager = new TestableInputManager();
-        manager.QueueCommand(InputCommandType.MoveDown, 0.1);
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        manager.EnqueueCommand(InputCommandType.MoveDown, 0.1);
 
         manager.Dispose();
 
@@ -204,9 +192,9 @@ public class InputManagerTests
     [Fact]
     public void SetKeyMapping_WhenSameKeySameCommand_ShouldBeNoOp()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var countBefore = manager.GetKeyMappingSnapshot().Count;
-        manager.SetKeyMapping(Keys.Enter, InputCommandType.Activate);
+        manager.AddKeyMapping(Keys.Enter, InputCommandType.Activate);
         Assert.Equal(countBefore, manager.GetKeyMappingSnapshot().Count);
     }
 
@@ -214,7 +202,7 @@ public class InputManagerTests
     [Fact]
     public void GetNextCommand_WhenNoCommandsQueued_ShouldReturnNull()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         Assert.Null(manager.GetNextCommand());
     }
 
@@ -240,26 +228,6 @@ public class InputManagerTests
 
         Assert.False(state.Suppressed);
         Assert.True(state.IsPressed);
-    }
-
-    private sealed class TestableInputManager : InputManager
-    {
-        public void QueueCommand(InputCommandType commandType, double timestamp, bool isRepeat = false)
-        {
-            EnqueueCommand(new InputCommand(commandType, timestamp, isRepeat));
-        }
-
-        public void SimulateKeyRepeatState(Keys key)
-        {
-            // Add mapping and seed a repeat state so ResetKeyRepeatStates has something to suppress.
-            AddKeyMapping(key, InputCommandType.Back);
-            SeedKeyRepeatState(key, new KeyRepeatState());
-        }
-
-        public KeyRepeatState? GetKeyRepeatState(Keys key)
-        {
-            return TryGetKeyRepeatState(key);
-        }
     }
 
     private static string? TryFindRepositoryRoot()

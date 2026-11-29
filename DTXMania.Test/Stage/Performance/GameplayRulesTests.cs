@@ -18,7 +18,7 @@ public class GameplayRulesTests
     [Fact]
     public void FrameState_ShouldUseManagersAndTimeOutNotesAfterEmptyHits()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("hud.dtx") { DurationMs = 10000 };
         for (int i = 0; i < 6; i++)
             chart.Notes.Add(new Note { LaneIndex = i, TimeMs = 1000 * (i + 1) });
@@ -112,7 +112,7 @@ public class GameplayRulesTests
     [Fact]
     public void FrameStateMaxSkillDangerAndEmptyDuration_ShouldFollowManagers()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("max-hud.dtx");
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(null, chart, input);
@@ -140,7 +140,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("timings.dtx") { DurationMs = 12000 };
         double[] deltas = { -160, -120, -40, -0.5, -0.4, 0, 0.4, 0.5, 80, 120, 160 };
         for (int i = 0; i < deltas.Length; i++)
@@ -182,7 +182,7 @@ public class GameplayRulesTests
     [Fact]
     public void FrameStateDuringSynchronousFailure_ShouldSeePreSkillCountsAndNoFastSlowAfterCleanup()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("failure-hud.dtx") { DurationMs = 2000 };
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(new ConfigData { Risky = 1 }, chart, input);
@@ -213,7 +213,7 @@ public class GameplayRulesTests
     [Fact]
     public void FrameStateFailureRebinding_ShouldNotSendOldJudgementToNewManagers()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("old-run.dtx");
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(new ConfigData { Risky = 1 }, chart, input);
@@ -249,7 +249,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("old-auto.dtx");
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(config, chart, input);
@@ -313,7 +313,7 @@ public class GameplayRulesTests
     [Fact]
     public void CompletionSongEnd_ShouldTakePriorityOverAlreadyFailedGauge()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("completion-priority.dtx") { DurationMs = 1000 };
         var rules = CreatePlayingRules(null, chart, input);
         Assert.Null(rules.CheckCompletion(1000, chart.DurationMs, 10));
@@ -333,7 +333,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(9);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("summary.dtx");
         for (int i = 0; i < 6; i++)
             chart.Notes.Add(new Note { LaneIndex = i, TimeMs = 1000 * (i + 1) });
@@ -407,7 +407,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData { Risky = 1 };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("synchronous-failure.dtx");
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 100 });
         chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 1000 });
@@ -452,7 +452,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("autoplay.dtx");
         var manual = new Note { LaneIndex = 0, TimeMs = 900 };
         var first = new Note { LaneIndex = 1, TimeMs = 1000 };
@@ -497,7 +497,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("processed.dtx");
         var hit = new Note { LaneIndex = 1, TimeMs = 100 };
         var missed = new Note { LaneIndex = 1, TimeMs = 200 };
@@ -524,7 +524,7 @@ public class GameplayRulesTests
     [Fact]
     public void AutoPlayWithoutAutomatedLanesOrManagers_ShouldLeaveNotesPending()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("manual.dtx");
         var note = new Note { LaneIndex = 0, TimeMs = 100 };
         chart.Notes.Add(note);
@@ -546,7 +546,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("cleanup.dtx");
         var first = new Note { LaneIndex = 1, TimeMs = 100 };
         var second = new Note { LaneIndex = 1, TimeMs = 200 };
@@ -576,7 +576,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("callback-failure.dtx");
         var first = new Note { LaneIndex = 1, TimeMs = 100 };
         var second = new Note { LaneIndex = 1, TimeMs = 200 };
@@ -606,7 +606,7 @@ public class GameplayRulesTests
     [Fact]
     public void Judgement_ShouldUseCompensatedTimeForPendingHitsAndMissScanning()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("latency.dtx");
         var hit = new Note { LaneIndex = 0, TimeMs = 1000 };
         var missed = new Note { LaneIndex = 1, TimeMs = 1000 };
@@ -642,7 +642,7 @@ public class GameplayRulesTests
     [Fact]
     public void ChipForHit_ShouldPlayJudgedNoteOrLaneNearestNoteForEmptyHit()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("chips.dtx");
         var early = new Note { LaneIndex = 3, TimeMs = 500 };
         var otherLane = new Note { LaneIndex = 4, TimeMs = 1000 };
@@ -687,7 +687,7 @@ public class GameplayRulesTests
     public void CymbalEmptyHit_WithNoNotesOnItsLane_ShouldSoundOtherCymbalOnlyWhenShared(
         int hitLane, int noteLane, bool shared, bool expectSound)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("one-cymbal.dtx");
         var note = new Note { LaneIndex = noteLane, TimeMs = 1000 };
         chart.Notes.Add(note);
@@ -711,7 +711,7 @@ public class GameplayRulesTests
     [Fact]
     public void SharedCymbalChord_ShouldGiveEachQueuedHitItsOwnNoteAndSound()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("cymbal-chord.dtx");
         var crash = new Note { LaneIndex = 8, TimeMs = 1000 };
         var ride = new Note { LaneIndex = 9, TimeMs = 1000 };
@@ -745,7 +745,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData { AutoAddGauge = autoAddGauge };
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("fanout.dtx");
         chart.Notes.Add(new Note { LaneIndex = automated ? 1 : 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(config, chart, input);
@@ -784,7 +784,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData { AutoAddGauge = false };
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("automated-great.dtx");
         chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 1000 });
         var rules = CreatePlayingRules(config, chart, input);
@@ -806,7 +806,7 @@ public class GameplayRulesTests
     [InlineData(840)]
     public void HitOutsidePoorWindow_ShouldNotJudgeScoreOrDamageAndLeaveNoteForLaterHit(int hitTime)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("empty-hit.dtx");
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(new ConfigData { Risky = 1 }, chart, input);
@@ -839,7 +839,7 @@ public class GameplayRulesTests
     public void ShareCymbalLanes_ShouldLetCymbalHitJudgeRideNoteAndChipOnlyWhenShared(
         bool share, int expectedLane, JudgementType? expectedType)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("cymbal-group.dtx");
         var ride = new Note { LaneIndex = 9, TimeMs = 1000 };
         chart.Notes.Add(ride);
@@ -874,7 +874,7 @@ public class GameplayRulesTests
     {
         var config = new ConfigData { ShareCymbalLanes = true };
         config.AutoPlayLanes.Add(9);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("cymbal-group-autoplay.dtx");
         var autoRide = new Note { LaneIndex = 9, TimeMs = 1000 };
         var leftCymbal = new Note { LaneIndex = 0, TimeMs = 1000 };
@@ -896,7 +896,7 @@ public class GameplayRulesTests
     [Fact]
     public void ClearJudgement_ShouldUnsubscribeRulesAndKeepOtherObserversAcrossRuns()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         var chart = new ParsedChart("lifetime.dtx");
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         var rules = CreatePlayingRules(null, chart, input);
@@ -919,7 +919,7 @@ public class GameplayRulesTests
         rules.ClearGaugeAndSkill();
     }
 
-    private static GameplayRules CreatePlayingRules(ConfigData? config, ParsedChart chart, MockInputManagerCompat input)
+    private static GameplayRules CreatePlayingRules(ConfigData? config, ParsedChart chart, FakeInputManager input)
     {
         var rules = new GameplayRules(config);
         rules.BindChart(chart);
@@ -1082,7 +1082,7 @@ public class GameplayRulesTests
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 1000 });
         rules.BindChart(chart);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
 
         rules.InitializeJudgement(input);
         var manager = Assert.IsType<JudgementManager>(rules.JudgementManager);
@@ -1109,7 +1109,7 @@ public class GameplayRulesTests
         var first = new ParsedChart("first.dtx");
         first.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         rules.BindChart(first);
-        using var input = new MockInputManagerCompat();
+        using var input = new FakeInputManager();
         rules.InitializeJudgement(input);
         var oldManager = Assert.IsType<JudgementManager>(rules.JudgementManager);
         oldManager.IsActive = true;

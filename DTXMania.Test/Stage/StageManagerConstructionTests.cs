@@ -51,7 +51,7 @@ namespace DTXMania.Test.Stage
             public GraphicsDevice GraphicsDevice => null!;
             public IStageManager StageManager => null!;
             public IConfigManager ConfigManager { get; }
-            public InputManagerCompat InputManager => null!;
+            public IInputManager InputManager => null!;
             public IGraphicsManager GraphicsManager => null!;
             public IResourceManager ResourceManager { get; }
             public ILoggerFactory LoggerFactory => NullLoggerFactory.Instance;

@@ -59,7 +59,7 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         private static readonly Color ConflictColor = new(255, 96, 96);
         private static readonly Color InstructionColor = new(170, 180, 205);
 
-        private readonly InputManager _inputManager;
+        private readonly IInputManager _inputManager;
 
         // Working copy: action -> key (one-to-one)
         private Dictionary<Keys, InputCommandType> _workingMapping = new();
@@ -73,7 +73,7 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         public event EventHandler? Closed;
         public event EventHandler? Saved;
 
-        public SystemKeyAssignPanel(InputManager inputManager)
+        public SystemKeyAssignPanel(IInputManager inputManager)
         {
             _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
         }

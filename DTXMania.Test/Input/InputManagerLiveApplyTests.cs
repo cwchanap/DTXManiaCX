@@ -5,13 +5,13 @@ using Microsoft.Xna.Framework.Input;
 namespace DTXMania.Test.Input;
 
 [Trait("Category", "Unit")]
-public sealed class InputManagerCompatLiveApplyTests
+public sealed class InputManagerLiveApplyTests
 {
     [Fact]
     public void KeyBindingsChanged_ShouldReloadRuntimeDrumBindingsFromConfig()
     {
         var cm = new ConfigManager();
-        var input = new InputManagerCompat(cm, new TestMidiDeviceBackend());
+        var input = new InputManager(cm, new TestMidiDeviceBackend());
 
         try
         {
@@ -20,7 +20,7 @@ public sealed class InputManagerCompatLiveApplyTests
             cm.SetKeyBindings(kb);
 
             // Runtime should reflect it WITHOUT manual reload
-            Assert.Equal(5, input.ModularInputManager.KeyBindings.ButtonToLane["Key.Z"]);
+            Assert.Equal(5, input.KeyBindings.ButtonToLane["Key.Z"]);
 
             // Unidirectional invariant: the reload must NOT write back to Config.
             // Config still holds EXACTLY what SetKeyBindings wrote -- no mutation and no
@@ -32,8 +32,8 @@ public sealed class InputManagerCompatLiveApplyTests
 
             // The reload runs LoadDefaultBindings() before re-applying config; a default
             // binding unrelated to our edit should survive at its default lane (Key.A -> 0).
-            Assert.True(input.ModularInputManager.KeyBindings.ButtonToLane.ContainsKey("Key.A"));
-            Assert.Equal(0, input.ModularInputManager.KeyBindings.ButtonToLane["Key.A"]);
+            Assert.True(input.KeyBindings.ButtonToLane.ContainsKey("Key.A"));
+            Assert.Equal(0, input.KeyBindings.ButtonToLane["Key.A"]);
         }
         finally
         {
@@ -45,7 +45,7 @@ public sealed class InputManagerCompatLiveApplyTests
     public void SystemKeyBindingsChanged_ShouldRebuildSystemMapFromConfig()
     {
         var cm = new ConfigManager();
-        var input = new InputManagerCompat(cm, new TestMidiDeviceBackend());
+        var input = new InputManager(cm, new TestMidiDeviceBackend());
 
         try
         {
@@ -65,10 +65,10 @@ public sealed class InputManagerCompatLiveApplyTests
     {
         // Unidirectional invariant: Config is the single source of truth. Mutating the
         // RUNTIME KeyBindings directly must NOT persist back into Config (the old reverse
-        // auto-save in ModularInputManager.OnKeyBindingsChanged is gone). Config is written
+        // auto-save in InputManager.OnKeyBindingsChanged is gone). Config is written
         // only through ConfigManager.SetKeyBindings / explicit SaveKeyBindings calls.
         var cm = new ConfigManager();
-        var input = new InputManagerCompat(cm, new TestMidiDeviceBackend());
+        var input = new InputManager(cm, new TestMidiDeviceBackend());
 
         try
         {
@@ -76,10 +76,10 @@ public sealed class InputManagerCompatLiveApplyTests
             var configCountBefore = cm.Config.KeyBindings.Count;
 
             // Mutate the RUNTIME key bindings directly (not via ConfigManager.SetKeyBindings)
-            input.ModularInputManager.KeyBindings.BindButton("Key.Z", 5);
+            input.KeyBindings.BindButton("Key.Z", 5);
 
             // Prove the runtime mutation actually happened (so "Config unchanged" is meaningful)
-            Assert.Equal(5, input.ModularInputManager.KeyBindings.ButtonToLane["Key.Z"]);
+            Assert.Equal(5, input.KeyBindings.ButtonToLane["Key.Z"]);
 
             // The reverse auto-save must NOT have fired -- Config is unchanged
             Assert.Equal(configCountBefore, cm.Config.KeyBindings.Count);

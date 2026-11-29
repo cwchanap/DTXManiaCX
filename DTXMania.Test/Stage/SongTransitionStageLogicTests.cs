@@ -247,9 +247,12 @@ namespace DTXMania.Test.Stage
             var titleFont = new Mock<IFont>();
             var artistFont = new Mock<IFont>();
             var nowLoadingSound = new Mock<ISound>();
-            var inputManager = new ProbeInputManager();
+            var midiDevice = new TestMidiInputDevice("transition-test", "Transition Test MIDI");
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(midiDevice));
 
-            inputManager.QueueCommand(new InputCommand(InputCommandType.Activate, 0.0));
+            inputManager.EnqueueCommand(new InputCommand(InputCommandType.Activate, 0.0));
             inputManager.SeedKeyRepeatState(
                 Microsoft.Xna.Framework.Input.Keys.Enter,
                 new KeyRepeatState
@@ -280,7 +283,7 @@ namespace DTXMania.Test.Stage
             // suppresses held-key repeats. The queued command was enqueued after
             // the stage's final drain, so it is destination-frame input and must
             // survive — departure must not erase the shared queue wholesale.
-            Assert.False(inputManager.WasDisposed);
+            Assert.Equal(0, midiDevice.DisposeCount);
             Assert.Equal(InputCommandType.Activate, inputManager.GetNextCommand()?.Type);
             Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
@@ -952,7 +955,7 @@ namespace DTXMania.Test.Stage
             var stageManager = new Mock<IStageManager>();
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var stage = CreateStage(game);
-            var inputManager = new ProbeInputManager();
+            var inputManager = new DTXMania.Test.Helpers.FakeInputManager();
 
             stage.StageManager = stageManager.Object;
             inputManager.QueueCommand(new InputCommand(InputCommandType.Activate, 0.0));
@@ -1163,8 +1166,8 @@ namespace DTXMania.Test.Stage
 
             // Commands queued by the previous stage and Activate/Back keys held
             // across the transition must not reach the loading-delay logic.
-            inputManager.QueueCommand(InputCommandType.Activate);
-            inputManager.QueueCommand(InputCommandType.Back);
+            inputManager.EnqueueCommand(InputCommandType.Activate);
+            inputManager.EnqueueCommand(InputCommandType.Back);
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
 
             // Headless Activate fails at graphics init (the uninitialized game's
@@ -1226,7 +1229,7 @@ namespace DTXMania.Test.Stage
         [Fact]
         public void HandleInput_WhenTransitionAccepted_ShouldDiscardRestOfQueuedBatch()
         {
-            var inputManager = new QueueableInputManagerCompat();
+            var inputManager = new DTXMania.Test.Helpers.FakeInputManager();
             var mockGame = new Mock<IStageGame>();
             var marks = 0;
             mockGame.Setup(g => g.InputManager).Returns(inputManager);
@@ -1257,22 +1260,22 @@ namespace DTXMania.Test.Stage
         public void Deactivate_ShouldPreservePostDrainCommands_AndSuppressHeldRepeats()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = CreateSharedInputManager(game);
+            var inputManager = CreateSharedInputManager(game, out var midiDevice);
             var stage = CreateStage(game);
             ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
 
             // Stale transition input: enqueued before the stage's final drain, so
             // HandleInput owns and drops it — it must not leak to the destination.
-            inputManager.QueueCommand(InputCommandType.MoveUp);
+            inputManager.EnqueueCommand(InputCommandType.MoveUp);
             InvokePrivateMethod(stage, "HandleInput");
 
             // A command enqueued after that final drain is destination-frame input.
-            inputManager.QueueCommand(InputCommandType.Back);
+            inputManager.EnqueueCommand(InputCommandType.Back);
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
 
             stage.Deactivate();
 
-            Assert.False(inputManager.WasDisposed);
+            Assert.Equal(0, midiDevice.DisposeCount);
             Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Escape)!.Suppressed);
             Assert.Null(ReflectionHelpers.GetPrivateField<InputManager>(stage, "_inputManager"));
 
@@ -1289,7 +1292,7 @@ namespace DTXMania.Test.Stage
         public void BackCancellation_RejectsStaleInput_AndReentryReappliesBoundary()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = CreateSharedInputManager(game);
+            var inputManager = CreateSharedInputManager(game, out var midiDevice);
             var stageManager = new Mock<IStageManager>();
             var stage = CreateStage(game);
             stage.StageManager = stageManager.Object;
@@ -1307,8 +1310,8 @@ namespace DTXMania.Test.Stage
             // Back cancels the transition; the Activate queued in the same batch
             // is deliberately discarded and must not reach the destination.
             SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
-            inputManager.QueueCommand(InputCommandType.Back);
-            inputManager.QueueCommand(InputCommandType.Activate);
+            inputManager.EnqueueCommand(InputCommandType.Back);
+            inputManager.EnqueueCommand(InputCommandType.Activate);
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
@@ -1325,7 +1328,7 @@ namespace DTXMania.Test.Stage
             // shared queue alone — it is already empty because HandleInput drained it.
             stage.Deactivate();
             Assert.True(inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
-            Assert.False(inputManager.WasDisposed);
+            Assert.Equal(0, midiDevice.DisposeCount);
             Assert.Empty(inputManager.GetInputCommands());
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
 
@@ -1333,7 +1336,7 @@ namespace DTXMania.Test.Stage
             // re-applied — stale commands cleared and held repeats suppressed
             // again — and the failed headless activation again leaves timing
             // untouched because setup never completed.
-            inputManager.QueueCommand(InputCommandType.Activate);
+            inputManager.EnqueueCommand(InputCommandType.Activate);
             var reentryFailure = Record.Exception(() => stage.Activate());
             Assert.IsType<NullReferenceException>(reentryFailure);
             Assert.Empty(inputManager.GetInputCommands());
@@ -1352,7 +1355,7 @@ namespace DTXMania.Test.Stage
             Record.Exception(() => stage.Activate());
 
             // MCP/GameApi path: an injected key press becomes a queued command.
-            inputManager.ModularInputManager.InjectButton("Key.Enter", isPressed: true);
+            inputManager.InjectButton("Key.Enter", isPressed: true);
             inputManager.Update(0.016);
             InvokePrivateMethod(stage, "HandleInput");
 
@@ -1507,14 +1510,14 @@ namespace DTXMania.Test.Stage
 
             // Injected Escape becomes a queued Back during the manager tick; the
             // debounce rejects it — the command is consumed without transitioning.
-            inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+            inputManager.InjectButton("Key.Escape", isPressed: true);
             inputManager.Update(0.016);
             InvokePrivateMethod(stage, "HandleInput");
             Assert.Empty(stageManager.Invocations);
 
             // After the debounce window a fresh injected Back is accepted.
             ReflectionHelpers.SetPrivateField(game, "_totalGameTime", 1.0);
-            inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+            inputManager.InjectButton("Key.Escape", isPressed: true);
             inputManager.Update(0.016);
             InvokePrivateMethod(stage, "HandleInput");
 
@@ -1539,7 +1542,7 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             Record.Exception(() => stage.Activate());
 
-            inputManager.SetKeyMapping(Microsoft.Xna.Framework.Input.Keys.Q, InputCommandType.Activate);
+            inputManager.AddKeyMapping(Microsoft.Xna.Framework.Input.Keys.Q, InputCommandType.Activate);
             SetKeyboardStates(
                 inputManager,
                 new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Q),
@@ -1564,9 +1567,17 @@ namespace DTXMania.Test.Stage
             return new SongTransitionStage(game);
         }
 
-        private static QueueableInputManagerCompat CreateSharedInputManager(BaseGame game)
+        private static InputManager CreateSharedInputManager(BaseGame game)
         {
-            var inputManager = new QueueableInputManagerCompat();
+            return CreateSharedInputManager(game, out _);
+        }
+
+        private static InputManager CreateSharedInputManager(BaseGame game, out TestMidiInputDevice midiDevice)
+        {
+            midiDevice = new TestMidiInputDevice("transition-test", "Transition Test MIDI");
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(midiDevice));
             ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
             return inputManager;
         }
@@ -1594,11 +1605,11 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(manager, "_previousKeyboardState", previous);
         }
 
-        private static void InvokeLaneHit(InputManagerCompat manager, int lane, string buttonId)
+        private static void InvokeLaneHit(InputManager manager, int lane, string buttonId)
         {
-            typeof(InputManagerCompat)
-                .GetMethod("OnModularLaneHit", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .Invoke(manager, new object?[] { null, new LaneHitEventArgs(lane, new ButtonState(buttonId, true)) });
+            manager.KeyBindings.BindButton(buttonId, lane);
+            Assert.True(manager.InjectButton(buttonId, isPressed: true));
+            manager.Update(0.016);
         }
 
         private static SongListNode CreateSongNode(SongChart chart)
@@ -1634,46 +1645,6 @@ namespace DTXMania.Test.Stage
             }
 
             return (T)result;
-        }
-
-        private sealed class ProbeInputManager : DTXMania.Game.Lib.Input.InputManager
-        {
-            public bool WasDisposed { get; private set; }
-
-            public void QueueCommand(InputCommand command)
-            {
-                EnqueueCommand(command);
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                WasDisposed = true;
-                base.Dispose(disposing);
-            }
-        }
-
-        // A real shared-manager stand-in: exercises the Compat queue, pad resolver,
-        // injected-command and repeat-suppression paths while allowing tests to
-        // enqueue commands directly.
-        private sealed class QueueableInputManagerCompat : InputManagerCompat
-        {
-            public bool WasDisposed { get; private set; }
-
-            public QueueableInputManagerCompat()
-                : base(new ConfigManager(), new TestMidiDeviceBackend())
-            {
-            }
-
-            public void QueueCommand(InputCommandType type)
-            {
-                EnqueueCommand(new InputCommand(type, 0.0));
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                WasDisposed = true;
-                base.Dispose(disposing);
-            }
         }
 
         private sealed class StubGraphicsDeviceService : IGraphicsDeviceService

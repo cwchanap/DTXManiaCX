@@ -68,7 +68,7 @@ public sealed class TitleStageUpdateIntegrationTests
     public void OnUpdate_WithClosedBannerAndActivatePressed_ShouldStillSelectGameStart()
     {
         var service = MockService(Snap(GameUpdateState.Available));
-        var input = new StubInputManagerCompat();
+        var input = new StubInputManager();
         input.SetPressedCommand(InputCommandType.Activate);
         var stageManager = new Mock<IStageManager>();
         var stage = CreateStage(new StubStageGame { GameUpdateService = service.Object, InputManager = input });
@@ -88,7 +88,7 @@ public sealed class TitleStageUpdateIntegrationTests
     public void OnUpdate_WhenDownloading_ShouldPreventStartAndConfigActivation()
     {
         var service = MockService(Snap(GameUpdateState.Downloading, percent: 43));
-        var input = new StubInputManagerCompat();
+        var input = new StubInputManager();
         input.SetPressedCommand(InputCommandType.Activate);
         input.SetPressedCommand(InputCommandType.MoveDown);
         var stageManager = new Mock<IStageManager>();
@@ -110,7 +110,7 @@ public sealed class TitleStageUpdateIntegrationTests
     public void OnUpdate_WhenDownloading_ShouldStillAllowBackToExit()
     {
         var service = MockService(Snap(GameUpdateState.Downloading, percent: 43));
-        var input = new StubInputManagerCompat();
+        var input = new StubInputManager();
         input.SetBackTriggered(true);
         var stage = CreateStage(new StubStageGame { GameUpdateService = service.Object, InputManager = input });
         InjectUpdateNotification(stage, service.Object);
@@ -228,7 +228,7 @@ public sealed class TitleStageUpdateIntegrationTests
     private sealed class StubStageGame : IStageGame
     {
         public IGameUpdateService GameUpdateService { get; set; } = DisabledGameUpdateService.Instance;
-        public InputManagerCompat InputManager { get; set; } = null!;
+        public IInputManager InputManager { get; set; } = null!;
 
         public int ExitRequests { get; private set; }
 
@@ -250,14 +250,14 @@ public sealed class TitleStageUpdateIntegrationTests
     }
 
     /// <summary>
-    /// Headless <see cref="InputManagerCompat"/> stub (same pattern as TitleStageLogicTests).
+    /// Headless <see cref="InputManager"/> stub (same pattern as TitleStageLogicTests).
     /// </summary>
-    private sealed class StubInputManagerCompat : InputManagerCompat
+    private sealed class StubInputManager : DTXMania.Test.Helpers.FakeInputManager
     {
         private readonly HashSet<InputCommandType> _pressedCommands = new();
         private bool _backTriggered;
 
-        public StubInputManagerCompat() : base(new ConfigManager(), new TestMidiDeviceBackend())
+        public StubInputManager()
         {
         }
 

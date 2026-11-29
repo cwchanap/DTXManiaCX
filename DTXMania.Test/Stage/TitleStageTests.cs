@@ -130,40 +130,8 @@ namespace DTXMania.Test.Stage
             Assert.False(TitleStage.IsMenuSelectTriggered(null));
         }
 
-        private sealed class TestInputManager : IInputManager
+        private sealed class TestInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
-            private readonly HashSet<int> _pressedKeys = new();
-            private readonly HashSet<InputCommandType> _pressedCommands = new();
-
-            public bool ActivatePressed { get; set; }
-
-            public void Dispose()
-            {
-            }
-
-            public InputCommand? GetNextCommand() => null;
-
-            public bool IsBackActionTriggered() => false;
-
-            public bool IsCommandPressed(InputCommandType commandType)
-                => (commandType == InputCommandType.Activate && ActivatePressed)
-                    || _pressedCommands.Contains(commandType);
-
-            public bool IsKeyPressed(int keyCode) => _pressedKeys.Contains(keyCode);
-
-            public void SetPressedKey(Keys key)
-            {
-                _pressedKeys.Add((int)key);
-            }
-
-            public void SetPressedCommand(InputCommandType commandType)
-            {
-                _pressedCommands.Add(commandType);
-            }
-
-            public void Update(double deltaTime)
-            {
-            }
         }
 
         // -----------------------------------------------------------------------------------------
@@ -181,11 +149,10 @@ namespace DTXMania.Test.Stage
             // Panel open + Activate (the entry into GAME START / CONFIG / EXIT). Because the
             // notification consumes, the title's HandleInput() must never run, so no stage
             // transition is requested.
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var stage = CreateTitleStageWithOpenNotification(game, out var stageManager);
-            var input = new StubInputManagerCompat();
+            var input = new StubInputManager();
             input.SetPressedCommand(InputCommandType.Activate);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), input);
+            var game = new InputOnlyStageGame(input);
+            var stage = CreateTitleStageWithOpenNotification(game, out var stageManager);
             ReflectionHelpers.SetPrivateField(stage, "_currentMenuIndex", 0); // GAME START
 
             stage.InvokeOnUpdate(0.016);
@@ -194,7 +161,7 @@ namespace DTXMania.Test.Stage
                 x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()),
                 Times.Never);
             // No MarkStageTransition -> exit/select path was not entered either.
-            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+            Assert.Equal(0, game.MarkStageTransitionCount);
         }
 
         [Fact]
@@ -205,15 +172,14 @@ namespace DTXMania.Test.Stage
             // advances _lastStageTransitionTime to _totalGameTime; if it stays unchanged the exit
             // path was unreachable. (RequestExit on the uninitialized test BaseGame is a no-op, so
             // _lastStageTransitionTime is the observable proof.)
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var stage = CreateTitleStageWithOpenNotification(game, out _);
-            var input = new StubInputManagerCompat();
+            var input = new StubInputManager();
             input.SetBackTriggered(true);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), input);
+            var game = new InputOnlyStageGame(input);
+            var stage = CreateTitleStageWithOpenNotification(game, out _);
 
             stage.InvokeOnUpdate(0.016);
 
-            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+            Assert.Equal(0, game.MarkStageTransitionCount);
         }
 
         [Fact]
@@ -221,7 +187,8 @@ namespace DTXMania.Test.Stage
         {
             // Empty inbox -> no banner, nothing to consume -> the existing title menu path still
             // runs. Activate on CONFIG requests the Config stage transition as before.
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var input0 = new StubInputManager();
+            var game = new InputOnlyStageGame(input0);
             var stageManager = new Mock<IStageManager>();
             var stage = new TestableTitleStage(game)
             {
@@ -233,9 +200,7 @@ namespace DTXMania.Test.Stage
                 "_crashReportNotification",
                 new CrashReportNotification(EmptyCrashReportInbox.Instance));
 
-            var input = new StubInputManagerCompat();
-            input.SetPressedCommand(InputCommandType.Activate);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), input);
+            input0.SetPressedCommand(InputCommandType.Activate);
             ReflectionHelpers.SetPrivateField(stage, "_currentMenuIndex", 1); // CONFIG
 
             stage.InvokeOnUpdate(0.016);
@@ -248,7 +213,7 @@ namespace DTXMania.Test.Stage
         }
 
         private static TestableTitleStage CreateTitleStageWithOpenNotification(
-            BaseGame game,
+            IStageGame game,
             out Mock<IStageManager> stageManager)
         {
             stageManager = new Mock<IStageManager>();
@@ -297,6 +262,23 @@ namespace DTXMania.Test.Stage
         /// leakage regression, mirroring the ControlledTitleStage seam already used by the title
         /// critical-path tests.
         /// </summary>
+
+        private sealed class InputOnlyStageGame : IStageGame
+        {
+            public InputOnlyStageGame(IInputManager inputManager) => InputManager = inputManager;
+            public int MarkStageTransitionCount { get; private set; }
+            public IInputManager InputManager { get; }
+            public Microsoft.Xna.Framework.Graphics.GraphicsDevice GraphicsDevice => null!; public IStageManager StageManager => null!;
+            public IConfigManager ConfigManager { get; } = new ConfigManager();
+            public DTXMania.Game.Lib.Graphics.IGraphicsManager GraphicsManager => null!; public DTXMania.Game.Lib.Resources.IResourceManager ResourceManager => null!;
+            public Microsoft.Extensions.Logging.ILoggerFactory LoggerFactory => Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
+            public bool CanPerformStageTransition() => true;
+            public void MarkStageTransition() => MarkStageTransitionCount++;
+            public Point? MapMouseToVirtual(Point windowPoint) => windowPoint;
+            public DTXMania.Game.Lib.UI.Components.ITextInputSource? GetTextInputSource() => null;
+            public void RequestExit() { }
+        }
+
         private sealed class TestableTitleStage : TitleStage
         {
             public TestableTitleStage(IStageGame game) : base(game)
@@ -307,27 +289,12 @@ namespace DTXMania.Test.Stage
         }
 
         /// <summary>
-        /// InputManagerCompat stub whose Back-action and command presses are controllable, so the
+        /// InputManager stub whose Back-action and command presses are controllable, so the
         /// notification guard and the title HandleInput path can be driven deterministically without
-        /// hardware. Matches the StubInputManagerCompat already used by TitleStageLogicTests.
+        /// hardware. Matches the StubInputManager already used by TitleStageLogicTests.
         /// </summary>
-        private sealed class StubInputManagerCompat : InputManagerCompat
+        private sealed class StubInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
-            private readonly HashSet<InputCommandType> _pressedCommands = new();
-            private bool _backTriggered;
-
-            public StubInputManagerCompat() : base(new ConfigManager(), new TestMidiDeviceBackend())
-            {
-            }
-
-            public override bool IsBackActionTriggered() => _backTriggered;
-
-            public override bool IsCommandPressed(InputCommandType command) =>
-                _pressedCommands.Contains(command);
-
-            public void SetBackTriggered(bool value) => _backTriggered = value;
-
-            public void SetPressedCommand(InputCommandType command) => _pressedCommands.Add(command);
         }
 
         /// <summary>

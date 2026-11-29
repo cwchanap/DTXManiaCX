@@ -18,7 +18,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_Save_ShouldLeaveLiveStateUntouched()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var systemPanel = new SystemKeyAssignPanel(inputManager);
 
         systemPanel.Activate();
@@ -41,7 +41,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_CommitAndClose_ShouldRaiseSavedThenClosed()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
@@ -68,7 +68,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_CancelAndClose_ShouldRaiseOnlyClosedNotSaved()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel.Activate();
 
@@ -90,7 +90,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_AwaitingKey_EscapeShouldBindNotCancel()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
@@ -109,7 +109,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_AwaitingKey_BackspaceShouldCancelCapture()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
@@ -127,7 +127,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_DeleteOnActivate_ShouldKeepActivateBound()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
@@ -154,7 +154,7 @@ public class KeyAssignPanelWorkingCopyTests
     [InlineData(5, Keys.Escape, InputCommandType.Back)]
     public void SystemPanel_DeleteOnRequiredAction_ShouldKeepBinding(int selectedIndex, Keys expectedKey, InputCommandType command)
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
@@ -174,7 +174,7 @@ public class KeyAssignPanelWorkingCopyTests
     [InlineData(8, Keys.PageDown, InputCommandType.DecreaseScrollSpeed)]
     public void SystemPanel_DeleteOnOptionalAction_ShouldClearBinding(int selectedIndex, Keys expectedKey, InputCommandType command)
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
@@ -196,7 +196,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_SaveWithoutEditingAction_ShouldPreserveSecondaryBindingForDisplayedAction()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel._workingMappingProvider = () => new System.Collections.Generic.Dictionary<Keys, InputCommandType>(inputManager.GetKeyMappingSnapshot())
@@ -219,7 +219,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_RebindingToExistingKey_ShouldPreserveSecondaryBindingForAction()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel._workingMappingProvider = () => new System.Collections.Generic.Dictionary<Keys, InputCommandType>(inputManager.GetKeyMappingSnapshot())
@@ -242,7 +242,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_RemappedNavigation_ShouldKeepRequiredMoveLeftBindingAndSave()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel._navigationMappingProvider = CreateNavigationMapping;
@@ -275,7 +275,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_RemappedBack_ShouldCancelPanel()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel._navigationMappingProvider = CreateNavigationMapping;
@@ -293,7 +293,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_RemappedBack_ShouldExposeFooterAndInstructionLabelsFromNavigationMapping()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel._navigationMappingProvider = CreateNavigationMapping;
@@ -307,7 +307,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_WithoutBackBinding_ShouldExposeGenericCancelLabels()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel._navigationMappingProvider = () => new System.Collections.Generic.Dictionary<Keys, InputCommandType>
@@ -326,7 +326,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_CommandProvider_ShouldNavigateAndSaveWithoutKeyboardState()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
 
@@ -401,7 +401,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_MoveUpFromTop_ShouldWrapToFooterCancel()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel.Activate();
 
@@ -413,7 +413,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_ActivateFooterCancel_ShouldCloseWithoutSaving()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         bool saved = false;
         bool closed = false;
@@ -437,7 +437,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_HeldKeyDuringCapture_ShouldRemainAwaitingKey()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
@@ -451,7 +451,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_DisplayLabels_ShouldHandleJoinedAndUnboundMappings()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._workingMappingProvider = () => new Dictionary<Keys, InputCommandType>
         {
@@ -476,7 +476,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_RebindingAction_ShouldReplacePreviousKey()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
@@ -493,7 +493,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_Draw_WithFont_ShouldCallDrawString()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel.Activate();
         ReflectionHelpers.SetPrivateField(panel, "_selectedIndex", 0);
@@ -515,7 +515,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_Draw_WhenInactive_ShouldNotDraw()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel.Activate();
         panel.Deactivate();
@@ -536,7 +536,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_ConflictTimeoutAndDraw_ShouldRecoverWithoutResources()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel.Activate();
 
@@ -572,7 +572,7 @@ public class KeyAssignPanelWorkingCopyTests
         // (border + fill), and the selected row's selection bar — all via the DrawWhitePixel seam.
         // The spy overrides DrawWhitePixel to record calls instead of hitting the uninitialized
         // SpriteBatch.
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SpySystemKeyAssignPanel(inputManager);
         panel.Activate();
         ReflectionHelpers.SetPrivateField(panel, "_selectedIndex", 0); // first action row (selected)
@@ -601,7 +601,7 @@ public class KeyAssignPanelWorkingCopyTests
     {
         // DrawFooterButton draws a border rect and a fill rect (selected or unselected) via the
         // DrawWhitePixel seam when whitePixel is non-null.
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SpySystemKeyAssignPanel(inputManager);
         panel.Activate();
         // Select the SAVE footer button so its fill uses SelectionBarColor.
@@ -632,7 +632,7 @@ public class KeyAssignPanelWorkingCopyTests
     {
         // When _conflictMessage is set and a font is provided, the conflict message is drawn
         // centered on the board with ConflictColor. This covers the conflict-message drawing path.
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SpySystemKeyAssignPanel(inputManager);
         panel.Activate();
         ReflectionHelpers.InvokePrivateMethod(panel, "ShowConflict", "System conflict");
@@ -718,7 +718,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_Update_WhenShowingConflict_ShouldCountDownTimer()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
@@ -737,7 +737,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_Update_WhenAwaitingKeyAndCancelKeyPressed_ShouldReturnToBrowsing()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
@@ -755,7 +755,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_AssignKey_WhenSameKeyAlreadyBoundToSameAction_ShouldReturnToBrowsing()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
@@ -774,7 +774,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_TryUnbindSelectedAction_WhenRequiredCommand_ShouldShowConflict()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
@@ -788,7 +788,7 @@ public class KeyAssignPanelWorkingCopyTests
     [Fact]
     public void SystemPanel_Update_WhenMoveLeftCommandPressed_ShouldUnbindOptionalAction()
     {
-        using var inputManager = new InputManager();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel._navigationMappingProvider = () => new Dictionary<Keys, InputCommandType>

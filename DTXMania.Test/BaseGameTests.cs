@@ -30,6 +30,7 @@ using Moq;
 namespace DTXMania.Test
 {
     [Trait("Category", "Unit")]
+    [Collection("AppPaths")]
     public class BaseGameTests
     {
         [Fact]
@@ -184,7 +185,7 @@ namespace DTXMania.Test
         public void GameContextAccessors_ShouldExposeAssignedManagers()
         {
             var configManager = CreateConfigManager(new ConfigData());
-            var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
             var graphicsManager = new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager());
             var game = ReflectionHelpers.CreateGame();
             var context = (IGameContext)game;
@@ -596,6 +597,8 @@ namespace DTXMania.Test
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             var configDbPath = Path.Combine(tempDir, "config.db");
+            var previousAppDataRoot = Environment.GetEnvironmentVariable("DTXMANIA_APPDATA_ROOT");
+            Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", tempDir);
             try
             {
                 var configManager = new ConfigManager(configDbPath);
@@ -615,6 +618,7 @@ namespace DTXMania.Test
                 // Release pooled config.db handles before deleting the temp
                 // directory (Windows keeps the file locked otherwise).
                 SqliteTestPools.ClearForFile(configDbPath);
+                Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", previousAppDataRoot);
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
             }
 
@@ -640,54 +644,6 @@ namespace DTXMania.Test
 
             Assert.Null(ex);
             mockConfig.Verify(c => c.FlushPendingSave(), Times.Never);
-        }
-
-        [Fact]
-        public void ApplySavedSystemKeyBindings_WhenConfigManagerIsConcrete_ShouldLoadPersistedBindings()
-        {
-            var configManager = new ConfigManager();
-            configManager.Config.SystemKeyBindings["SystemKey.Activate"] = Keys.F1.ToString();
-            var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
-            var game = ReflectionHelpers.CreateGame();
-
-            SetCrashDiagnostics(game, new TestGameCrashDiagnostics());
-            ReflectionHelpers.SetPrivateField(game, "<ConfigManager>k__BackingField", configManager);
-            ReflectionHelpers.SetPrivateField(game, "<InputManager>k__BackingField", inputManager);
-
-            ReflectionHelpers.InvokePrivateMethod(game, "ApplySavedSystemKeyBindings");
-
-            var snapshot = inputManager.GetKeyMappingSnapshot();
-            Assert.Equal(InputCommandType.Activate, snapshot[Keys.F1]);
-            Assert.DoesNotContain(Keys.Enter, snapshot.Keys);
-        }
-
-        [Fact]
-        public void ApplySavedSystemKeyBindings_WhenConfigManagerIsInterfaceOnly_ShouldDoNothing()
-        {
-            var game = CreateGameForLifecycle();
-
-            var exception = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(game, "ApplySavedSystemKeyBindings"));
-
-            Assert.Null(exception);
-        }
-
-        [Theory]
-        [InlineData(false, "ignored", "API disabled")]
-        [InlineData(true, null, "API key null")]
-        [InlineData(true, "", "API key empty")]
-        [InlineData(true, "   ", "API key whitespace")]
-        public void TryInitializeGameApi_WhenConfigurationIsInvalid_ShouldLeaveServerStateUnset(
-            bool enableGameApi, string? gameApiKey, string testCase)
-        {
-            var config = new ConfigData { EnableGameApi = enableGameApi, GameApiKey = gameApiKey!, GameApiPort = 12345 };
-            var game = CreateGameForLifecycle(config);
-
-            var initialized = Assert.IsType<bool>(ReflectionHelpers.InvokePrivateMethod(game, "TryInitializeGameApi", config));
-
-            Assert.False(initialized);
-            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_gameApiImplementation"));
-            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_jsonRpcServer"));
-            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_gameApiCancellation"));
         }
 
         [Fact]
@@ -787,21 +743,27 @@ namespace DTXMania.Test
                 ("MainRenderTarget", GameConstants.Display.VirtualWidth, GameConstants.Display.VirtualHeight),
                 renderTargetManager.LastRequest);
             Assert.Same(renderTarget, ReflectionHelpers.GetPrivateField<RenderTarget2D>(game, "_renderTarget"));
-            Assert.IsType<InputManagerCompat>(game.InputManager);
+            Assert.IsType<InputManager>(game.InputManager);
         }
 
         [Fact]
         public void Update_WhenFullscreenToggleRequested_ShouldToggleFullscreenUpdateStageAndDrainQueuedActions()
         {
             var stageManager = new Mock<IStageManager>();
-            var inputManager = new TrackingInputManager();
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var graphicsManager = new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager());
             var game = CreateGameForUpdate(inputManager, stageManager.Object, graphicsManager);
             var context = (IGameContext)game;
             var callOrder = new List<string>();
 
             game.ShouldToggleFullscreenResult = true;
-            inputManager.OnUpdate = _ => callOrder.Add("input");
+            inputManager.KeyBindings.BindButton("MIDI.99", 0);
+            inputManager.PadCommandResolver = _ =>
+            {
+                callOrder.Add("input");
+                return null;
+            };
+            Assert.True(inputManager.InjectButton("MIDI.99", isPressed: true));
             graphicsManager.OnToggleFullscreen = () => callOrder.Add("toggle");
             stageManager.Setup(value => value.Update(It.IsAny<double>()))
                 .Callback<double>(_ => callOrder.Add("stage"));
@@ -814,7 +776,6 @@ namespace DTXMania.Test
 
             Assert.True(game.ShouldToggleFullscreenCalled);
             Assert.Equal(1, game.CompleteBaseUpdateCallCount);
-            Assert.Equal(1, inputManager.UpdateCallCount);
             Assert.Equal(1, graphicsManager.ToggleFullscreenCallCount);
             stageManager.Verify(value => value.Update(0.016), Times.Once);
             Assert.Equal(new[] { "input", "toggle", "stage", "action" }, callOrder);
@@ -826,8 +787,9 @@ namespace DTXMania.Test
         public void Update_WhenMidiDeviceCountChanges_ShouldPublishOnlyTheCount()
         {
             var stageManager = new Mock<IStageManager>();
-            var inputManager = new TrackingInputManager { UpdateBaseInputManager = true };
-            inputManager.SetMidiDevices(new TestMidiInputDevice("midi-1", "Secret MIDI Device"));
+            var midiBackend = new TestMidiDeviceBackend();
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, midiBackend);
+            midiBackend.SetDevices(new TestMidiInputDevice("midi-1", "Secret MIDI Device"));
             var graphicsManager = new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager());
             var game = CreateGameForUpdate(inputManager, stageManager.Object, graphicsManager);
             var diagnostics = new RecordingGameCrashDiagnostics();
@@ -1205,6 +1167,67 @@ namespace DTXMania.Test
             Assert.Equal(1, game.CompleteBaseUpdateCallCount);
         }
 
+
+        [Fact]
+        public void DisposeManagedResources_AfterJsonRpcShutdown_DisposesInputSourcesExactlyOnce()
+        {
+            var game = CreateGameForLifecycle();
+            var host = new Mock<IHost>();
+            var midiDevice = new TestMidiInputDevice("shutdown-midi", "Shutdown MIDI");
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(midiDevice));
+            var deviceDisposedBeforeServerStop = false;
+            host.Setup(value => value.StopAsync(It.IsAny<CancellationToken>()))
+                .Callback(() => deviceDisposedBeforeServerStop = midiDevice.DisposeCount > 0)
+                .Returns(Task.CompletedTask);
+            var cancellation = new CancellationTokenSource();
+            var server = CreateRunningJsonRpcServer(host, cancellation);
+
+            ReflectionHelpers.SetPrivateField(game, "<InputManager>k__BackingField", inputManager);
+            ReflectionHelpers.SetPrivateField(game, "_graphicsManager", new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));
+            ReflectionHelpers.SetPrivateField(game, "_jsonRpcServer", server);
+            ReflectionHelpers.SetPrivateField(game, "_gameApiCancellation", cancellation);
+
+            ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources");
+            ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources");
+
+            host.Verify(value => value.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
+            Assert.False(deviceDisposedBeforeServerStop);
+            Assert.Equal(1, midiDevice.DisposeCount);
+            Assert.Null(inputManager.PadCommandResolver);
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "<InputManager>k__BackingField"));
+        }
+
+        [Fact]
+        public void DisposeManagedResources_WhenGameApiDisabled_StillDisposesInputManagerOnce()
+        {
+            var game = CreateGameForLifecycle(new ConfigData { EnableGameApi = false });
+            var midiDevice = new TestMidiInputDevice("shutdown-midi", "Shutdown MIDI");
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(midiDevice));
+            ReflectionHelpers.SetPrivateField(game, "<InputManager>k__BackingField", inputManager);
+            ReflectionHelpers.SetPrivateField(game, "_graphicsManager", new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));
+
+            ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources");
+            ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources");
+
+            Assert.Equal(1, midiDevice.DisposeCount);
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "<InputManager>k__BackingField"));
+        }
+
+        [Fact]
+        public void DisposeManagedResources_WhenInputManagerMissing_IsNullSafe()
+        {
+            var game = CreateGameForLifecycle(new ConfigData { EnableGameApi = false });
+            ReflectionHelpers.SetPrivateField(game, "_graphicsManager", new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));
+
+            var exception = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources"));
+
+            Assert.Null(exception);
+        }
+
         private static BaseGame CreateGameForLifecycle(
             ConfigData? config = null,
             ILoggerFactory? loggerFactory = null)
@@ -1245,7 +1268,7 @@ namespace DTXMania.Test
         }
 
         private static TestableBaseGame CreateGameForUpdate(
-            TrackingInputManager inputManager,
+            InputManager inputManager,
             IStageManager stageManager,
             StubGraphicsManager graphicsManager)
         {
@@ -1804,43 +1827,6 @@ namespace DTXMania.Test
             public void Dispose()
             {
                 DisposeCalled = true;
-            }
-        }
-
-        private sealed class TrackingInputManager : InputManagerCompat
-        {
-            private readonly TestMidiDeviceBackend _midiBackend;
-
-            public TrackingInputManager()
-                : this(new TestMidiDeviceBackend())
-            {
-            }
-
-            private TrackingInputManager(TestMidiDeviceBackend midiBackend)
-                : base(new ConfigManager(), midiBackend)
-            {
-                _midiBackend = midiBackend;
-            }
-
-            public int UpdateCallCount { get; private set; }
-
-            public Action<double>? OnUpdate { get; set; }
-
-            public bool UpdateBaseInputManager { get; set; }
-
-            public void SetMidiDevices(params IMidiInputDevice[] devices)
-            {
-                _midiBackend.SetDevices(devices);
-            }
-
-            public override void Update(double deltaTime)
-            {
-                UpdateCallCount++;
-                if (UpdateBaseInputManager)
-                {
-                    base.Update(deltaTime);
-                }
-                OnUpdate?.Invoke(deltaTime);
             }
         }
 

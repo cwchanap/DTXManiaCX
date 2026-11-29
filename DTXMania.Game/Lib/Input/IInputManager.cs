@@ -1,43 +1,54 @@
+#nullable enable
+
 using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.Input
 {
     /// <summary>
-    /// Interface for input management functionality
-    /// Enables proper mocking and dependency injection for testing
+    /// Live input management surface exposed to stages, gameplay and the external Game API.
     /// </summary>
     public interface IInputManager : IDisposable
     {
-        /// <summary>
-        /// Updates the input state with the given delta time
-        /// </summary>
-        /// <param name="deltaTime">Time since last update in seconds</param>
         void Update(double deltaTime);
 
-        /// <summary>
-        /// Checks if a key was just pressed (edge-triggered)
-        /// </summary>
-        /// <param name="keyCode">The key code to check</param>
-        /// <returns>True if the key was just pressed this frame</returns>
         bool IsKeyPressed(int keyCode);
 
-        /// <summary>
-        /// Checks if the "back" action was just triggered
-        /// </summary>
-        /// <returns>True if the back action was just triggered</returns>
+        bool IsCommandPressed(InputCommandType commandType);
+
+        bool IsPadCommandPressed(InputCommandType commandType);
+
         bool IsBackActionTriggered();
 
-        /// <summary>
-        /// Gets the next input command from the queue, if any
-        /// </summary>
-        /// <returns>The next input command, or null if none available</returns>
         InputCommand? GetNextCommand();
 
-        /// <summary>
-        /// Checks if a specific input command type was just pressed
-        /// </summary>
-        /// <param name="commandType">The command type to check</param>
-        /// <returns>True if the command was just pressed</returns>
-        bool IsCommandPressed(InputCommandType commandType);
+        Queue<InputCommand> GetInputCommands();
+
+        void ClearPendingCommands();
+
+        void ResetKeyRepeatStates();
+
+        IReadOnlyDictionary<Keys, InputCommandType> GetKeyMappingSnapshot();
+
+        event EventHandler<LaneHitEventArgs>? OnLaneHit;
+
+        KeyBindings KeyBindings { get; }
+
+        IReadOnlyList<ButtonState> ConsumePressedButtons();
+
+        IReadOnlyCollection<int> InjectedKeysDown { get; }
+
+        IReadOnlyCollection<int> InjectedKeysPressedThisFrame { get; }
+
+        bool InjectButton(string buttonId, bool isPressed, float velocity = 1.0f);
+
+        bool InjectMidiNote(int noteNumber, int velocity, bool isPressed);
+
+        bool MidiAvailable { get; }
+
+        int ConnectedMidiDeviceCount { get; }
+
+        IReadOnlyList<string> ConnectedMidiDeviceNames { get; }
     }
 }

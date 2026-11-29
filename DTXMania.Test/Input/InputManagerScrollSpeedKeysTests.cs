@@ -12,7 +12,7 @@ namespace DTXMania.Test.Input
         [Trait("Category", "Unit")]
         public void DefaultMapping_Key_WhenQueried_ShouldMapToExpectedScrollCommand(Keys key, InputCommandType expected)
         {
-            var im = new InputManager();
+            var im = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var snapshot = im.GetKeyMappingSnapshot();
             Assert.True(snapshot.TryGetValue(key, out var cmd));
             Assert.Equal(expected, cmd);

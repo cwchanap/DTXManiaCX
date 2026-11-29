@@ -1,3 +1,4 @@
+using DTXMania.Game.Lib.Input;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,7 +30,7 @@ public class LanesPlayfieldStageIntegrationTests
     public async Task HeadlessLanesStageNonDefaultProfile_ShouldUseIsolatedActualCacheFactory()
     {
         var config = new ConfigData { PlaySpeedPercent = 150 };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object);
         using var stage = new HeadlessLanesStage(CreateGame(config, input, resources.Object), config, resources.Object, visuals);
@@ -58,23 +59,23 @@ public class LanesPlayfieldStageIntegrationTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object);
         using var stage = new HeadlessLanesStage(CreateGame(config, input, resources.Object), config, resources.Object, visuals);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Auto", 1);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Manual", 3);
-        input.ModularInputManager.KeyBindings.BindButton("Test.After", 4);
+        input.KeyBindings.BindButton("Test.Auto", 1);
+        input.KeyBindings.BindButton("Test.Manual", 3);
+        input.KeyBindings.BindButton("Test.After", 4);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Loading" }, 0, new ParsedChart("loading.dtx")));
 
-        Assert.True(input.ModularInputManager.InjectButton("Test.Auto", true));
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Auto", true));
+        Assert.True(input.InjectButton("Test.Manual", true));
+        input.Update(0.016);
 
         Assert.Equal(new[] { (3, false) }, visuals.Pads.Presses);
         stage.Deactivate();
-        Assert.True(input.ModularInputManager.InjectButton("Test.After", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.After", true));
+        input.Update(0.016);
         Assert.Equal(new[] { (3, false) }, visuals.Pads.Presses);
     }
 
@@ -82,7 +83,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void ChartPublicationAndLiveSpeed_ShouldReachConcreteLanesNoteRenderer()
     {
         var config = new ConfigData { ScrollSpeed = 100 };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object);
         var game = CreateGame(config, input, resources.Object);
@@ -109,7 +110,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void Judgements_ShouldReachRealPlayfieldAfterRulesWithHitMissAndFlush()
     {
         var config = new ConfigData { EnableLaneFlush = true, NoFail = true };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object);
         using var stage = new HeadlessLanesStage(CreateGame(config, input, resources.Object), config, resources.Object, visuals);
@@ -139,7 +140,7 @@ public class LanesPlayfieldStageIntegrationTests
     {
         var config = new ConfigData { EnableLaneFlush = true, ShowHitTimingFeedback = true };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var timingTexture = new Mock<ITexture>();
         var spriteTexture = new Mock<ITexture>();
@@ -231,7 +232,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void Miss_ShouldDrawSpriteWithoutHitFeedbackOrScore(bool strayHitFirst)
     {
         var config = new ConfigData { EnableLaneFlush = true, NoFail = true };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(
             resources.Object, new Mock<ITexture>().Object, new Mock<ITexture>().Object);
@@ -269,7 +270,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void StageUpdateWhenSongPlays_ShouldAdvanceRealLanesTimingFeedback()
     {
         var config = new ConfigData { ShowHitTimingFeedback = true };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(
             resources.Object, new Mock<ITexture>().Object, new Mock<ITexture>().Object);
@@ -297,7 +298,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void Deactivate_ShouldDisposeConcreteLanesBorrowersBeforeStagePixel()
     {
         var config = new ConfigData();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object);
         var pixel = new Mock<ITexture>();
@@ -325,7 +326,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void DeactivateWhenLanesChildAndPixelReleaseThrow_ShouldFinishTeardownAndPreserveFirstFailure()
     {
         var config = new ConfigData();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object) { ThrowOnScoreDispose = true };
         var pixel = new Mock<ITexture>();
@@ -374,7 +375,7 @@ public class LanesPlayfieldStageIntegrationTests
             ShowHitTimingFeedback = true,
             EnableLaneFlush = true
         };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var font = new Mock<IFont>();
         font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
@@ -420,7 +421,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void TabWithReadyHud_ShouldPublishAtomicallyAndRouteHitAndMissToRealHud()
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, ShowHitTimingFeedback = true, NoFail = true };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var font = new Mock<IFont>();
         font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
@@ -468,7 +469,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void DeactivateFromTab_ShouldClearStripBeforeDisposalAndReleaseHudBeforePixel()
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var font = new Mock<IFont>();
         font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
@@ -525,7 +526,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void UiPass_ShouldDrawRealLanesHudAndUiManager()
     {
         var config = new ConfigData();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var panel = Texture(resources, TexturePath.SkillPanel, 180, 96);
         var gaugeBase = Texture(resources, TexturePath.GaugeFrame, 120, 24);
@@ -551,7 +552,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void UiPass_ShouldDrawStageShutterAndDangerWithConcreteLanes()
     {
         var config = new ConfigData { NoFail = true };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var shutter = Texture(resources, TexturePath.Shutter, 96, 512);
         var danger = Texture(resources, TexturePath.Danger, 1280, 720);
@@ -616,7 +617,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void UiPassTab_ShouldDrawShutterHudUiAndDangerInOrder()
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, NoFail = true };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var shutter = Texture(resources, TexturePath.Shutter, 96, 512);
         var danger = Texture(resources, TexturePath.Danger, 1280, 720);
@@ -662,7 +663,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void StageAssets_ShouldReleaseEveryLoadedOverlayOnDeactivate()
     {
         var config = new ConfigData();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var background = Texture(resources, TexturePath.PerformanceBackgroundTexture, 1280, 720);
         var shutter = Texture(resources, TexturePath.Shutter, 96, 512);
@@ -683,7 +684,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void StageAssetsWhenShutterReleaseThrows_ShouldReleaseDangerAndPixelOnce()
     {
         var config = new ConfigData();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var shutter = Texture(resources, TexturePath.Shutter, 96, 512);
         var danger = Texture(resources, TexturePath.Danger, 1280, 720);
@@ -711,7 +712,7 @@ public class LanesPlayfieldStageIntegrationTests
     public void PassBodies_ShouldForwardLiveAndPausedSongClockToRealPlayfield()
     {
         var config = new ConfigData { PlaySpeedPercent = 150 };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateResources();
         var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(resources.Object);
         using var stage = new HeadlessLanesStage(CreateGame(config, input, resources.Object), config, resources.Object, visuals);
@@ -745,12 +746,12 @@ public class LanesPlayfieldStageIntegrationTests
         Assert.Equal(1, visuals.Score.DrawCount);
     }
 
-    private static void InjectLaneHit(MockInputManagerCompat input, int lane)
+    private static void InjectLaneHit(IInputManager input, int lane)
     {
         var button = $"Test.Lane{lane}";
-        input.ModularInputManager.KeyBindings.BindButton(button, lane);
-        Assert.True(input.ModularInputManager.InjectButton(button, true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton(button, lane);
+        Assert.True(input.InjectButton(button, true));
+        input.Update(0.016);
     }
 
     private static Mock<IResourceManager> CreateResources()
@@ -785,7 +786,7 @@ public class LanesPlayfieldStageIntegrationTests
         }
     }
 
-    private static IStageGame CreateGame(ConfigData config, MockInputManagerCompat input, IResourceManager resources)
+    private static IStageGame CreateGame(ConfigData config, IInputManager input, IResourceManager resources)
     {
         var configManager = new Mock<IConfigManager>();
         configManager.SetupGet(x => x.Config).Returns(config);

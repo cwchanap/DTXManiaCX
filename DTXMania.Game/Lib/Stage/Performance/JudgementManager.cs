@@ -12,7 +12,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 {
     /// <summary>
     /// Manages hit detection, timing judgements, and note state tracking during gameplay.
-    /// Subscribes to lane hit events from the modular input system.
+    /// Subscribes to lane hit events from the input manager.
     /// Each Update tick:
     /// 1. Process any pending lane hit events from the input system.
     /// 2. For each lane hit, find the nearest pending note the lane may judge within the Poor
@@ -25,7 +25,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
     {
         #region Private Fields
 
-        private readonly IInputManagerCompat _inputManager;
+        private readonly IInputManager _inputManager;
         private readonly ChartManager _chartManager;
         private readonly Dictionary<int, NoteRuntimeData> _noteRuntimeData;
         private readonly List<LaneHitEventArgs> _pendingLaneHits;
@@ -86,15 +86,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="inputManager">Input manager for receiving lane hit events</param>
         /// <param name="chartManager">Chart manager containing note data</param>
-        public JudgementManager(IInputManagerCompat inputManager, ChartManager chartManager)
+        public JudgementManager(IInputManager inputManager, ChartManager chartManager)
         {
             _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
             _chartManager = chartManager ?? throw new ArgumentNullException(nameof(chartManager));
             _noteRuntimeData = new Dictionary<int, NoteRuntimeData>();
             _pendingLaneHits = new List<LaneHitEventArgs>();
 
-            // Subscribe to lane hit events from the modular input system
-            _inputManager.ModularInputManager.OnLaneHit += OnLaneHit;
+            // Subscribe to lane hit events from the input manager
+            _inputManager.OnLaneHit += OnLaneHit;
 
             // Initialize note runtime data for all notes in the chart
             InitializeNoteRuntimeData();
@@ -308,7 +308,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Handles lane hit events from the modular input system
+        /// Handles lane hit events from the input manager
         /// </summary>
         /// <param name="sender">Event sender</param>
         /// <param name="args">Lane hit event arguments</param>
@@ -559,9 +559,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 IsActive = false;
 
                 // Unsubscribe from lane hit events
-                if (_inputManager?.ModularInputManager != null)
+                if (_inputManager != null)
                 {
-                    _inputManager.ModularInputManager.OnLaneHit -= OnLaneHit;
+                    _inputManager.OnLaneHit -= OnLaneHit;
                 }
 
                 _noteRuntimeData.Clear();

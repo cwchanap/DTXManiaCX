@@ -250,7 +250,7 @@ public sealed class SongLibraryReloadServiceTests : IDisposable
         public Microsoft.Xna.Framework.Graphics.GraphicsDevice GraphicsDevice => throw new NotSupportedException();
         public DTXMania.Game.Lib.Stage.IStageManager StageManager => throw new NotSupportedException();
         public DTXMania.Game.Lib.Config.IConfigManager ConfigManager => throw new NotSupportedException();
-        public DTXMania.Game.Lib.Input.InputManagerCompat InputManager => throw new NotSupportedException();
+        public DTXMania.Game.Lib.Input.IInputManager InputManager => throw new NotSupportedException();
         public DTXMania.Game.Lib.Graphics.IGraphicsManager GraphicsManager => throw new NotSupportedException();
         public DTXMania.Game.Lib.Resources.IResourceManager ResourceManager => throw new NotSupportedException();
         public Microsoft.Extensions.Logging.ILoggerFactory LoggerFactory => throw new NotSupportedException();

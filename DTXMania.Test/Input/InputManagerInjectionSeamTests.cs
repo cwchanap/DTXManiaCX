@@ -2,21 +2,22 @@ using System;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Input.Midi;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
 
 namespace DTXMania.Test.Input;
 
 [Trait("Category", "Unit")]
-public class ModularInputManagerInjectionTests : IDisposable
+public class InputManagerInjectionSeamTests : IDisposable
 {
     private readonly ConfigManager _configManager;
-    private readonly ModularInputManager _manager;
+    private readonly InputManager _manager;
 
-    public ModularInputManagerInjectionTests()
+    public InputManagerInjectionSeamTests()
     {
-        _configManager = new ConfigManager();
-        _manager = new ModularInputManager(
+        _configManager = InputManagerTestFactory.CreateIsolatedConfigManager();
+        _manager = InputManagerTestFactory.CreateRealInputManager(
             _configManager,
             new TestMidiDeviceBackend());
     }
@@ -42,53 +43,51 @@ public class ModularInputManagerInjectionTests : IDisposable
     }
 
     [Fact]
-    public void DrainInjectedPressEvents_AfterInjectAndUpdate_ShouldReturnPressedKey()
+    public void InjectedKeyPress_AfterUpdate_ShouldQueueExactlyOneCommand()
     {
         _manager.InjectButton("Key.Up", isPressed: true);
         _manager.Update(0.016);
 
-        var events = _manager.DrainInjectedPressEvents();
+        var command = _manager.GetNextCommand();
 
-        Assert.Single(events);
+        Assert.Equal(InputCommandType.MoveUp, command?.Type);
+        Assert.Null(_manager.GetNextCommand());
     }
 
     [Fact]
-    public void DrainInjectedPressEvents_CalledTwice_ShouldReturnEmptyOnSecondCall()
+    public void GetNextCommand_CalledTwice_ShouldReturnEmptyOnSecondCall()
     {
         _manager.InjectButton("Key.Down", isPressed: true);
         _manager.Update(0.016);
-        _manager.DrainInjectedPressEvents(); // first drain
+        Assert.NotNull(_manager.GetNextCommand()); // first drain
 
-        var secondDrain = _manager.DrainInjectedPressEvents();
-
-        Assert.Empty(secondDrain);
+        Assert.Null(_manager.GetNextCommand());
     }
 
     [Fact]
-    public void ClearInjectedState_BeforeUpdate_ShouldPreventPressEventsFromAppearing()
+    public void ClearPendingCommands_BeforeUpdate_ShouldPreventInjectedCommandFromAppearing()
     {
         _manager.InjectButton("Key.Up", isPressed: true);
         // Do NOT call Update — the button is still in the queue
 
-        _manager.ClearInjectedState();
+        _manager.ClearPendingCommands();
         _manager.Update(0.016);
 
-        var events = _manager.DrainInjectedPressEvents();
-        Assert.Empty(events);
+        Assert.Null(_manager.GetNextCommand());
     }
 
     [Fact]
-    public void ClearInjectedState_AfterUpdate_ShouldClearPressEvents()
+    public void ClearPendingCommands_AfterUpdate_ShouldClearInjectedState()
     {
         // Inject a press and process it so it populates _injectedKeyStates
         _manager.InjectButton("Key.Up", isPressed: true);
         _manager.Update(0.016);
 
-        _manager.ClearInjectedState();
+        _manager.ClearPendingCommands();
 
-        // After clearing, drain should be empty (press events cleared)
-        var events = _manager.DrainInjectedPressEvents();
-        Assert.Empty(events);
+        Assert.Null(_manager.GetNextCommand());
+        Assert.Empty(_manager.InjectedKeysDown);
+        Assert.Empty(_manager.InjectedKeysPressedThisFrame);
     }
 
     [Fact]
@@ -137,6 +136,29 @@ public class ModularInputManagerInjectionTests : IDisposable
         Assert.Empty(second);
     }
 
+
+    [Fact]
+    public void InjectButton_AfterDispose_ReturnsFalse()
+    {
+        _manager.Dispose();
+
+        Assert.False(_manager.InjectButton("Key.Up", isPressed: true));
+    }
+
+    [Fact]
+    public void Dispose_ThenConfigKeyBindingsChanged_DoesNotReloadRuntimeBindings()
+    {
+        var originalLane = _manager.KeyBindings.GetLane("Key.S");
+        var replacement = new KeyBindings();
+        replacement.BindButton("Key.Q", 0);
+        _manager.Dispose();
+
+        _configManager.SetKeyBindings(replacement);
+
+        Assert.Equal(originalLane, _manager.KeyBindings.GetLane("Key.S"));
+        Assert.Equal(-1, _manager.KeyBindings.GetLane("Key.Q"));
+    }
+
     [Fact]
     public void InjectMidiNote_WithNonInjectorBackend_ReturnsFalse()
     {
@@ -150,7 +172,7 @@ public class ModularInputManagerInjectionTests : IDisposable
         // Recreate the manager with a SimulatedMidiDeviceBackend (which implements IMidiNoteInjector).
         _manager.Dispose();
         var simulatedBackend = new SimulatedMidiDeviceBackend();
-        var manager = new ModularInputManager(_configManager, simulatedBackend);
+        var manager = InputManagerTestFactory.CreateRealInputManager(_configManager, simulatedBackend);
 
         var result = manager.InjectMidiNote(36, 100, isPressed: true);
 
@@ -199,20 +221,20 @@ public class ModularInputManagerInjectionTests : IDisposable
     }
 
     [Fact]
-    public void ClearInjectedState_AfterMidiInjection_DropsPendingNote()
+    public void ClearPendingCommands_AfterMidiInjection_DropsPendingNote()
     {
         // Injected MIDI notes flow through MidiInputSource's pending/accepted-press state, which is
         // separate from the injected-button queue. ClearInjectedState must reset it too so injected
         // notes cannot leak across stage transitions.
         _manager.Dispose();
         var simulatedBackend = new SimulatedMidiDeviceBackend();
-        var manager = new ModularInputManager(_configManager, simulatedBackend);
+        var manager = InputManagerTestFactory.CreateRealInputManager(_configManager, simulatedBackend);
         try
         {
             Assert.True(manager.InjectMidiNote(36, 100, isPressed: true));
             // Note is now queued in the MIDI source; do NOT Update yet.
 
-            manager.ClearInjectedState();
+            manager.ClearPendingCommands();
             manager.Update(0.016);
 
             Assert.Empty(manager.ConsumePressedButtons());
@@ -251,23 +273,23 @@ public class ModularInputManagerInjectionTests : IDisposable
     }
 
     [Fact]
-    public void InjectedKeysPressedThisFrame_ShouldNotBeConsumedByCompatPressEventDrain()
+    public void InjectedKeysPressedThisFrame_ShouldRemainVisibleAfterCommandDispatch()
     {
         Assert.True(_manager.InjectButton("Key.Up", isPressed: true));
         _manager.Update(0.016);
 
-        Assert.Single(_manager.DrainInjectedPressEvents());
+        Assert.Equal(InputCommandType.MoveUp, _manager.GetNextCommand()?.Type);
 
         Assert.Contains((int)Keys.Up, _manager.InjectedKeysPressedThisFrame);
     }
 
     [Fact]
-    public void ClearInjectedState_ShouldClearInjectedKeyViews()
+    public void ClearPendingCommands_ShouldClearInjectedKeyViews()
     {
         Assert.True(_manager.InjectButton("Key.Escape", isPressed: true));
         _manager.Update(0.016);
 
-        _manager.ClearInjectedState();
+        _manager.ClearPendingCommands();
 
         Assert.Empty(_manager.InjectedKeysPressedThisFrame);
         Assert.Empty(_manager.InjectedKeysDown);

@@ -73,7 +73,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager.Config.SystemKeyBindings.TryGetValue("SystemKey.MoveUp", out var val);
         Assert.Equal("NotAValidKey", val);
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         // Should not throw – invalid values are skipped
         manager.LoadSystemKeyBindings(inputMgr);
         // Default Up->MoveUp should still be in place
@@ -106,10 +106,10 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     {
         var manager = CreateManager();
         manager.LoadConfig();
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
         // Set custom system binding: W -> MoveUp
-        inputMgr.SetKeyMapping(Keys.W, InputCommandType.MoveUp);
+        inputMgr.AddKeyMapping(Keys.W, InputCommandType.MoveUp);
         inputMgr.RemoveKeyMapping(Keys.Up); // remove default Up -> MoveUp
         manager.SetSystemKeyBindings(inputMgr.GetKeyMappingSnapshot());
         manager.FlushPendingSave();
@@ -117,7 +117,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         // Load into a fresh manager and apply
         var manager2 = CreateManager();
         manager2.LoadConfig();
-        var inputMgr2 = new InputManager();
+        var inputMgr2 = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager2.LoadSystemKeyBindings(inputMgr2);
 
         var snapshot = inputMgr2.GetKeyMappingSnapshot();
@@ -135,7 +135,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = CreateManager();
         manager.LoadConfig();
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
         var fullSnapshot = new Dictionary<Keys, InputCommandType>(inputMgr.GetKeyMappingSnapshot())
         {
@@ -149,7 +149,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager2.LoadConfig();
         Assert.Equal("F1", manager2.Config.SystemKeyBindings["SystemKey.OpenSearch"]);
 
-        var inputMgr2 = new InputManager();
+        var inputMgr2 = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager2.LoadSystemKeyBindings(inputMgr2);
         Assert.Equal(InputCommandType.OpenSearch, inputMgr2.GetKeyMappingSnapshot()[Keys.F1]);
     }
@@ -157,13 +157,14 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     // ─── SaveSystemKeyBindings / LoadSystemKeyBindings ────────────────────────
 
     [Fact]
-    public void ConfigManager_SaveSystemKeyBindings_ShouldPopulateConfigDict()
+    public void ConfigManager_SetSystemKeyBindings_ShouldPopulateConfigDict()
     {
-        var manager = new ConfigManager();
-        var inputMgr = new InputManager();
-        inputMgr.SetKeyMapping(Keys.W, InputCommandType.MoveUp);
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
 
-        manager.SaveSystemKeyBindings(inputMgr);
+        manager.SetSystemKeyBindings(new Dictionary<Keys, InputCommandType>
+        {
+            [Keys.W] = InputCommandType.MoveUp,
+        });
 
         Assert.Contains("SystemKey.MoveUp", manager.Config.SystemKeyBindings.Keys);
         Assert.Equal("W", manager.Config.SystemKeyBindings["SystemKey.MoveUp"]);
@@ -189,7 +190,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.MoveUp"] = "W";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -203,7 +204,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.Activate"] = "Tab";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -218,7 +219,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.Activate"] = "Tab,Q";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -234,7 +235,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.Back"] = string.Empty;
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -248,7 +249,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.MoveLeft"] = string.Empty;
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -263,7 +264,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager.Config.SystemKeyBindings["SystemKey.MoveUp"] = "Tab";
         manager.Config.SystemKeyBindings["SystemKey.Activate"] = "Tab";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -277,7 +278,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.MoveLeft"] = "Right";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -292,7 +293,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager.Config.SystemKeyBindings["SystemKey.MoveRight"] = "Q";
         manager.Config.SystemKeyBindings["SystemKey.MoveLeft"] = "Right";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -307,7 +308,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.Back"] = "Space";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -322,7 +323,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager.Config.UnboundDrumLanes.Add(5);
         manager.Config.SystemKeyBindings["SystemKey.Back"] = "Space";
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -331,13 +332,11 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void ConfigManager_SaveSystemKeyBindings_UnboundRequiredCommand_ShouldPersistFallbackEntry()
+    public void ConfigManager_SetSystemKeyBindings_UnboundRequiredCommand_ShouldPersistFallbackEntry()
     {
-        var manager = new ConfigManager();
-        var inputMgr = new InputManager();
-        inputMgr.RemoveKeyMapping(Keys.Escape);
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
 
-        manager.SaveSystemKeyBindings(inputMgr);
+        manager.SetSystemKeyBindings(new Dictionary<Keys, InputCommandType>());
 
         Assert.True(manager.Config.SystemKeyBindings.ContainsKey("SystemKey.Back"));
         Assert.Equal("Escape", manager.Config.SystemKeyBindings["SystemKey.Back"]);
@@ -397,15 +396,15 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     [Fact]
     public void InputManager_SetKeyMapping_ShouldAddEntry()
     {
-        var mgr = new InputManager();
-        mgr.SetKeyMapping(Keys.W, InputCommandType.MoveUp);
+        var mgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        mgr.AddKeyMapping(Keys.W, InputCommandType.MoveUp);
         Assert.Equal(InputCommandType.MoveUp, mgr.GetKeyMappingSnapshot()[Keys.W]);
     }
 
     [Fact]
     public void InputManager_RemoveKeyMapping_ShouldRemoveEntry()
     {
-        var mgr = new InputManager();
+        var mgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         mgr.RemoveKeyMapping(Keys.Up);
         Assert.False(mgr.GetKeyMappingSnapshot().ContainsKey(Keys.Up));
     }
@@ -413,9 +412,9 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     [Fact]
     public void InputManager_GetKeyMappingSnapshot_ShouldReturnCopy()
     {
-        var mgr = new InputManager();
+        var mgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var snap1 = mgr.GetKeyMappingSnapshot();
-        mgr.SetKeyMapping(Keys.F1, InputCommandType.MoveUp);
+        mgr.AddKeyMapping(Keys.F1, InputCommandType.MoveUp);
         var snap2 = mgr.GetKeyMappingSnapshot();
 
         // snap1 must not be modified
@@ -433,7 +432,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.KeyBindings["Key.PageUp"] = 4; // bind PageUp to a drum lane
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -449,7 +448,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.KeyBindings["Key.PageUp"] = 4; // only PageUp is a drum key
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -463,7 +462,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         manager.Config.KeyBindings["Key.Escape"] = 0; // bind Escape to a drum lane
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -478,7 +477,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = new ConfigManager();
         // No custom drum bindings — only defaults (A, S, D, F, G, J, K, L, Space, ;)
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
@@ -496,7 +495,7 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager.Config.SystemKeyBindings["SystemKey.IncreaseScrollSpeed"] = "F1";
         manager.Config.KeyBindings["Key.F1"] = 4; // F1 mapped to a drum lane
 
-        var inputMgr = new InputManager();
+        var inputMgr = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();

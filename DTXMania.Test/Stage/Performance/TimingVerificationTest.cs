@@ -55,7 +55,7 @@ namespace DTXMania.Test.Stage.Performance
         public void VerifyMissDetectionWithExactTiming()
         {
             // Use the exact same chart creation as the working test
-            var mockInputManager = new MockInputManagerCompat();
+            var mockInputManager = new FakeInputManager();
             var chartManager = CreateExactTestChart();
             var judgementManager = new JudgementManager(mockInputManager, chartManager);
 
@@ -90,7 +90,7 @@ namespace DTXMania.Test.Stage.Performance
             // mechanic; production passes the same compensated clock for both.
             var chartManager = CreateExactTestChart();
             var judgementManager = new JudgementManager(
-                new MockInputManagerCompat(),
+                new FakeInputManager(),
                 chartManager);
             JudgementEvent? missEvent = null;
             judgementManager.JudgementMade += (_, e) =>

@@ -48,7 +48,7 @@ namespace DTXMania.Test.Config
             File.WriteAllBytes(startupBackground, new byte[] { 0xFF });
         }
 
-        private (ConfigStage Stage, InputManagerCompat InputManager, ConfigManager ConfigManager, MockResourceManager ResourceManager) CreateStage(
+        private (ConfigStage Stage, InputManager InputManager, ConfigManager ConfigManager, MockResourceManager ResourceManager) CreateStage(
             bool ffmpegAvailable,
             Action<ConfigData>? configure = null)
         {

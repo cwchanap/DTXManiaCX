@@ -639,16 +639,20 @@ namespace DTXMania.Test.Stage
             // injected Escape becomes a queued Back during that tick, and the
             // real StageManager drives Result's update which consumes it
             // without ticking the manager a second time.
-            var game = CreateHostFrameGame(out var inputManager, out var stageManager, out var stage);
+            var game = CreateHostFrameGame(out var inputManager, out var midiBackend, out var stageManager, out var stage);
             using (inputManager)
             {
-                inputManager.ModularInputManager.InjectButton("Key.Escape", isPressed: true);
+                inputManager.InjectButton("Key.Escape", isPressed: true);
+                var scansBeforeFrame = midiBackend.GetInputDevicesCallCount;
+                SetPrivateField(inputManager, "_lastDeviceScanTime", GameConstants.Input.DeviceScanIntervalMs - 1.0);
                 ReflectionHelpers.InvokePrivateMethod(
                     game,
                     "Update",
                     new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(16)));
 
-                Assert.Equal(1, inputManager.UpdateCallCount);
+                // A 16 ms tick crosses the device-scan threshold exactly once. A second
+                // stage-side manager tick in the same host frame would scan again.
+                Assert.Equal(scansBeforeFrame + 1, midiBackend.GetInputDevicesCallCount);
                 Assert.True(stageManager.IsTransitioning);
                 Assert.Equal(
                     StageType.SongSelect,
@@ -1190,12 +1194,13 @@ namespace DTXMania.Test.Stage
         /// <summary>
         /// Wires one real host frame: an uninitialized <see cref="HostFrameBaseGame"/>
         /// whose private <c>Update(GameTime)</c> ticks the shared
-        /// <see cref="CountingInputManagerCompat"/> once and then runs a real
+        /// real shared input manager once and then runs a real
         /// <see cref="StageManager"/> whose current stage is an uninitialized
         /// <see cref="ResultStage"/> bound to the same game and manager.
         /// </summary>
         private static HostFrameBaseGame CreateHostFrameGame(
-            out CountingInputManagerCompat inputManager,
+            out InputManager inputManager,
+            out TestMidiDeviceBackend midiBackend,
             out StageManager stageManager,
             out ResultStage stage)
         {
@@ -1203,7 +1208,8 @@ namespace DTXMania.Test.Stage
             var game = (HostFrameBaseGame)FormatterServices.GetUninitializedObject(typeof(HostFrameBaseGame));
 #pragma warning restore SYSLIB0050
 
-            inputManager = new CountingInputManagerCompat();
+            midiBackend = new TestMidiDeviceBackend();
+            inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, midiBackend);
             var diagnostics = new RecordingGameCrashDiagnostics();
 
             SetPrivateField(game, "_mainThreadActions", new ConcurrentQueue<Action>());
@@ -1380,25 +1386,7 @@ namespace DTXMania.Test.Stage
             }
         }
 
-        // Counts Update calls on the real shared-manager stand-in so host-frame
-        // tests can prove the stage never ticks the manager a second time.
-        private sealed class CountingInputManagerCompat : InputManagerCompat
-        {
-            public int UpdateCallCount { get; private set; }
-
-            public CountingInputManagerCompat()
-                : base(new ConfigManager(), new TestMidiDeviceBackend())
-            {
-            }
-
-            public override void Update(double deltaTime)
-            {
-                UpdateCallCount++;
-                base.Update(deltaTime);
-            }
-        }
-
-        private sealed class TrackingInputManager : InputManager
+        private sealed class TrackingInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public bool UpdateCalled { get; private set; }
             public bool ClearPendingCommandsCalled { get; private set; }

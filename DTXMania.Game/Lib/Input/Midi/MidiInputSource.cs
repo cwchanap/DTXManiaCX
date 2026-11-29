@@ -123,7 +123,7 @@ public sealed class MidiInputSource : IInputSource
     /// <summary>
     /// Clears any pending injected note events and accepted-press state so they cannot leak
     /// across stage transitions (e.g. a note injected near the end of one song replaying in the
-    /// next). Called from <see cref="ModularInputManager.ClearInjectedState"/> alongside the
+    /// next). Called from the owning input manager's injected-state cleanup alongside the
     /// keyboard/injected-button cleanup so all injected input types are reset consistently.
     /// </summary>
     /// <remarks>

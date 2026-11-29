@@ -29,7 +29,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private SpriteBatch _spriteBatch;
         private IResourceManager _resourceManager;
-        private InputManager _inputManager;
+        private IInputManager _inputManager;
 
         // Song information
         private SongListNode _selectedSong;

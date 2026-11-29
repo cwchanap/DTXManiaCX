@@ -161,7 +161,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             // compat.TriggerLaneHit validates the OnLaneHit subscription wiring:
-            // JudgementManager must have subscribed to ModularInputManager.OnLaneHit so
+            // JudgementManager must have subscribed to InputManager.OnLaneHit so
             // that queued hits drive judgement, unlike the direct hit helper used in HitWindowTests.
             var compat = CreateMockInputManagerWithEvents();
             var chartManager = CreateTestChartManager();
@@ -191,7 +191,7 @@ namespace DTXMania.Test.Stage.Performance
         {
             // Arrange
             // compat.TriggerLaneHit validates the OnLaneHit subscription wiring:
-            // JudgementManager must have subscribed to ModularInputManager.OnLaneHit so
+            // JudgementManager must have subscribed to InputManager.OnLaneHit so
             // that queued hits drive judgement, unlike the direct hit helper used in HitWindowTests.
             var compat = CreateMockInputManagerWithEvents();
             var chartManager = CreateTestChartManager();
@@ -309,19 +309,19 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         /// <summary>
-        /// Creates a simple mock IInputManagerCompat for basic tests
+        /// Creates a simple mock IInputManager for basic tests
         /// </summary>
-        private static IInputManagerCompat CreateMockInputManager()
+        private static IInputManager CreateMockInputManager()
         {
-            return new DTXMania.Test.Helpers.MockInputManagerCompat();
+            return new DTXMania.Test.Helpers.FakeInputManager();
         }
 
         /// <summary>
-        /// Creates a mock IInputManagerCompat with event simulation capabilities
+        /// Creates a mock IInputManager with event simulation capabilities
         /// </summary>
-        private static DTXMania.Test.Helpers.MockInputManagerCompat CreateMockInputManagerWithEvents()
+        private static DTXMania.Test.Helpers.FakeInputManager CreateMockInputManagerWithEvents()
         {
-            return new DTXMania.Test.Helpers.MockInputManagerCompat();
+            return new DTXMania.Test.Helpers.FakeInputManager();
         }
 
         [Fact]
@@ -429,7 +429,7 @@ namespace DTXMania.Test.Stage.Performance
             Assert.False(result);
         }
 
-        private static MockInputManagerCompat CreateMockInput() => new MockInputManagerCompat();
+        private static InputManager CreateMockInput() => DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
 
         private static ChartManager CreateTestChart(double noteTimeMs = 1000.0)
         {
@@ -544,16 +544,16 @@ namespace DTXMania.Test.Stage.Performance
             using var manager = new JudgementManager(input, chart);
             var judgements = new List<JudgementEvent>();
             manager.JudgementMade += (_, judgement) => judgements.Add(judgement);
-            input.ModularInputManager.KeyBindings.BindButton("Test.Lane0", 0);
+            input.KeyBindings.BindButton("Test.Lane0", 0);
 
             // A crosstalk/flam hit 170 ms early used to eat the note as a Miss.
-            Assert.True(input.ModularInputManager.InjectButton("Test.Lane0", true));
-            input.ModularInputManager.Update();
+            Assert.True(input.InjectButton("Test.Lane0", true));
+            input.Update();
             manager.Update(830.0);
             Assert.Empty(judgements);
 
-            Assert.True(input.ModularInputManager.InjectButton("Test.Lane0", true));
-            input.ModularInputManager.Update();
+            Assert.True(input.InjectButton("Test.Lane0", true));
+            input.Update();
             manager.Update(1000.0);
 
             Assert.Equal(JudgementType.Perfect, Assert.Single(judgements).Type);
