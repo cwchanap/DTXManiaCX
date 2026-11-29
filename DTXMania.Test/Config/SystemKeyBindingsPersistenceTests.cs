@@ -135,7 +135,8 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         var manager = CreateManager();
         manager.LoadConfig();
 
-        var inputMgr = manager.CreateConfiguredInputManager();
+        var inputMgr = new InputManager();
+        manager.LoadSystemKeyBindings(inputMgr);
         var fullSnapshot = new Dictionary<Keys, InputCommandType>(inputMgr.GetKeyMappingSnapshot())
         {
             [Keys.F1] = InputCommandType.OpenSearch,
@@ -148,7 +149,8 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
         manager2.LoadConfig();
         Assert.Equal("F1", manager2.Config.SystemKeyBindings["SystemKey.OpenSearch"]);
 
-        var inputMgr2 = manager2.CreateConfiguredInputManager();
+        var inputMgr2 = new InputManager();
+        manager2.LoadSystemKeyBindings(inputMgr2);
         Assert.Equal(InputCommandType.OpenSearch, inputMgr2.GetKeyMappingSnapshot()[Keys.F1]);
     }
 
@@ -196,12 +198,13 @@ public class SystemKeyBindingsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void ConfigManager_CreateConfiguredInputManager_ShouldApplySavedActivateBinding()
+    public void ConfigManager_LoadSystemKeyBindings_ShouldApplySavedActivateBinding()
     {
         var manager = new ConfigManager();
         manager.Config.SystemKeyBindings["SystemKey.Activate"] = "Tab";
 
-        var inputMgr = manager.CreateConfiguredInputManager();
+        var inputMgr = new InputManager();
+        manager.LoadSystemKeyBindings(inputMgr);
 
         var snapshot = inputMgr.GetKeyMappingSnapshot();
         Assert.Equal(InputCommandType.Activate, snapshot[Keys.Tab]);
