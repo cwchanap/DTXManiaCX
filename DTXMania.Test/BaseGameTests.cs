@@ -2079,7 +2079,7 @@ namespace DTXMania.Test
             Environment.SetEnvironmentVariable(
                 MidiDeviceBackendFactory.EnableSimulatedMidiEnvironmentVariable,
                 "1");
-            InputManager? inputManager = null;
+            BaseGameTests.LoadContentTestableBaseGame? game = null;
             try
             {
                 var resourceManager = new Mock<IResourceManager>();
@@ -2089,14 +2089,13 @@ namespace DTXMania.Test
                 var graphicsManager = new BaseGameTests.StubGraphicsManager(
                     isDeviceAvailable: true,
                     renderTargetManager);
-                var game = BaseGameTests.CreateGameForInitialization(
+                game = BaseGameTests.CreateGameForInitialization(
                     resourceManager.Object,
                     stageManager.Object,
                     graphicsManager);
 
                 game.InvokeLoadContent();
                 ReflectionHelpers.InvokePrivateMethod(game, "InitializeAfterBase");
-                inputManager = game.InputManager;
 
                 Assert.Equal(1, game.CreateLoadContentServicesCallCount);
                 stageManager.Verify(value => value.ChangeStage(StageType.Startup), Times.Once);
@@ -2105,11 +2104,13 @@ namespace DTXMania.Test
                     ("MainRenderTarget", GameConstants.Display.VirtualWidth, GameConstants.Display.VirtualHeight),
                     renderTargetManager.LastRequest);
                 Assert.Same(renderTarget, ReflectionHelpers.GetPrivateField<RenderTarget2D>(game, "_renderTarget"));
-                Assert.IsType<InputManager>(inputManager);
+                Assert.IsType<InputManager>(game.InputManager);
             }
             finally
             {
-                inputManager?.Dispose();
+                // Dispose via the game: InitializeAfterBase may have assigned the
+                // manager before throwing, so a local captured afterwards would leak it.
+                game?.InputManager?.Dispose();
                 Environment.SetEnvironmentVariable(
                     MidiDeviceBackendFactory.EnableSimulatedMidiEnvironmentVariable,
                     previousSimulatedMidi);

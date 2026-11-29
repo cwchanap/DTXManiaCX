@@ -1311,9 +1311,12 @@ namespace DTXMania.Test.Stage
 
             // Back cancels the transition; the Activate queued in the same batch
             // is deliberately discarded and must not reach the destination.
-            SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
+            // Inject first: each InjectKeyPresses Update resamples the physical
+            // keyboard, so the held-key seed must come last to survive until
+            // HandleInput/Deactivate consumes it.
             InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Escape);
             InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
+            SeedHeldKeys(inputManager, Microsoft.Xna.Framework.Input.Keys.Enter);
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(

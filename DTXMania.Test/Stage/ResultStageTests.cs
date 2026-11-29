@@ -8,6 +8,7 @@ using DTXMania.Game;
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Input.Midi;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
@@ -656,6 +657,9 @@ namespace DTXMania.Test.Stage
                     ReflectionHelpers.GetPrivateField<double>(game, "_totalGameTime"),
                     ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
                 Assert.Equal(elapsedBefore + 0.016, GetPrivateField<double>(stage, "_elapsedTime"), 3);
+                // Exactly one manager tick for the whole host frame — a stage-side
+                // Update would resample sources and dispatch a second command batch.
+                Assert.Equal(1, inputManager.UpdateCallCount);
                 Assert.Empty(inputManager.GetInputCommands());
             }
         }
@@ -1194,7 +1198,7 @@ namespace DTXMania.Test.Stage
         /// <see cref="ResultStage"/> bound to the same game and manager.
         /// </summary>
         private static HostFrameBaseGame CreateHostFrameGame(
-            out InputManager inputManager,
+            out TickCountingInputManager inputManager,
             out StageManager stageManager,
             out ResultStage stage)
         {
@@ -1202,8 +1206,8 @@ namespace DTXMania.Test.Stage
             var game = (HostFrameBaseGame)FormatterServices.GetUninitializedObject(typeof(HostFrameBaseGame));
 #pragma warning restore SYSLIB0050
 
-            inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
-                out _,
+            inputManager = new TickCountingInputManager(
+                DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager(),
                 new TestMidiDeviceBackend());
             var diagnostics = new RecordingGameCrashDiagnostics();
 
@@ -1378,6 +1382,26 @@ namespace DTXMania.Test.Stage
 
             internal override void CompleteBaseUpdate(GameTime gameTime)
             {
+            }
+        }
+
+        /// <summary>
+        /// Real <see cref="InputManager"/> that counts <see cref="Update"/> calls so
+        /// host-frame tests can prove the shared manager is ticked exactly once.
+        /// </summary>
+        private sealed class TickCountingInputManager : InputManager
+        {
+            public TickCountingInputManager(ConfigManager configManager, IMidiDeviceBackend midiDeviceBackend)
+                : base(configManager, midiDeviceBackend)
+            {
+            }
+
+            public int UpdateCallCount { get; private set; }
+
+            public override void Update(double deltaTime = 0)
+            {
+                UpdateCallCount++;
+                base.Update(deltaTime);
             }
         }
 

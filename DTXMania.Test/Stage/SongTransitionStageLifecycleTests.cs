@@ -139,6 +139,10 @@ namespace DTXMania.Test.Stage
             _debounceOpen = true;
             Assert.True(_inputManager.InjectButton("Key.Escape", isPressed: true));
             _inputManager.Update(0.016);
+            // The tick above resampled the physical keyboard and reset the
+            // held-key repeat states; re-seed so departure still sees the
+            // held keys the activation boundary suppressed.
+            SeedHeldKeys(_inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
             stageManager.Update(0.016);
 
             Assert.Equal(StageType.SongSelect, stageManager.CurrentStage.Type);

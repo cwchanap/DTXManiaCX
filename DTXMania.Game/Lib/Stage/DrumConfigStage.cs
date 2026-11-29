@@ -63,6 +63,8 @@ namespace DTXMania.Game.Lib.Stage
         public DrumConfigStage(IStageGame game) : base(game)
         {
             _configManager = game.ConfigManager ?? throw new InvalidOperationException("ConfigManager not found");
+            // Borrow the shared manager like the other stages do; OnActivate re-reads it.
+            _input = game.InputManager;
             // The capture checks reserved keys against the RUNTIME system map, which always
             // mirrors Config (ConfigManager.SystemKeyBindingsChanged -> InputManager reload).
             _capture = new DrumCaptureSession(() =>
