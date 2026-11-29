@@ -34,10 +34,11 @@ namespace DTXMania.Test.Stage.DrumConfig
         /// Stage wired like OnActivate (minus graphics): a real ConfigManager and an input manager
         /// whose runtime bindings mirror Config through the change events. Commands come from
         /// <see cref="FakeInput"/>; pressed buttons are passed straight to the step methods.
+        /// The stage picks up <c>game.InputManager</c> in its constructor, same as production.
         /// </summary>
-        private (DrumConfigStage stage, ConfigManager cm, InputManager input) CreateStage()
+        private (DrumConfigStage stage, ConfigManager cm, InputManager input) CreateStage(string? databasePath = null)
         {
-            var cm = InputManagerTestFactory.CreateIsolatedConfigManager();
+            var cm = InputManagerTestFactory.CreateIsolatedConfigManager(databasePath);
             var input = InputManagerTestFactory.CreateRealInputManager(cm, new TestMidiDeviceBackend());
             _realInputManagers.Add(input);
             var game = new Mock<IStageGame>();
@@ -45,7 +46,6 @@ namespace DTXMania.Test.Stage.DrumConfig
             game.SetupGet(g => g.InputManager).Returns(input);
             game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns((Point p) => p);
             var stage = new DrumConfigStage(game.Object);
-            ReflectionHelpers.SetPrivateField(stage, "_input", input);
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
             ReflectionHelpers.InvokePrivateMethod(stage, "RebuildRows");
             return (stage, cm, input);
@@ -60,7 +60,6 @@ namespace DTXMania.Test.Stage.DrumConfig
             game.SetupGet(g => g.InputManager).Returns(input);
             game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns((Point p) => p);
             var stage = new DrumConfigStage(game.Object);
-            ReflectionHelpers.SetPrivateField(stage, "_input", input);
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
             ReflectionHelpers.InvokePrivateMethod(stage, "RebuildRows");
             return (stage, cm, input);
@@ -576,12 +575,10 @@ namespace DTXMania.Test.Stage.DrumConfig
             Directory.CreateDirectory(tempDir);
             var previousRoot = Environment.GetEnvironmentVariable("DTXMANIA_APPDATA_ROOT");
             Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", tempDir);
-            var databasePath = string.Empty;
             try
             {
-                var (stage, cm, _) = CreateStage();
-                var store = ReflectionHelpers.GetPrivateField<SqliteConfigStore>(cm, "_store");
-                databasePath = store!.DatabasePath;
+                var databasePath = Path.Combine(tempDir, "config.db");
+                var (stage, cm, _) = CreateStage(databasePath);
                 cm.LoadConfig();
                 ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Q", 5); // marks dirty
                 Assert.True(ReflectionHelpers.GetPrivateField<bool>(cm, "_hasPendingSave"), "capture should mark the loaded config dirty");
@@ -597,7 +594,6 @@ namespace DTXMania.Test.Stage.DrumConfig
                 // Release pooled config.db handles before deleting the temp directory (Windows
                 // keeps the file locked otherwise). Clears by directory: after the env restore
                 // AppPaths.GetConfigDatabasePath() would point at the wrong root.
-                SqliteTestPools.ClearForFile(databasePath);
                 SqliteTestPools.ClearForDirectory(tempDir);
                 Directory.Delete(tempDir, recursive: true);
             }
