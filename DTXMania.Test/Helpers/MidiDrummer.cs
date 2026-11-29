@@ -52,7 +52,7 @@ internal sealed class MidiDrummer : IDisposable
     };
 
     private readonly SimulatedMidiDeviceBackend _midi = new();
-    private readonly InputManagerCompat _input;
+    private readonly InputManager _input;
     private readonly ConfigData _config;
     private readonly List<PadStrike> _strikes = new();
     private readonly List<(double FromMs, double ToMs)> _stalls = new();
@@ -66,7 +66,7 @@ internal sealed class MidiDrummer : IDisposable
             _config.KeyBindings[KeyBindings.CreateMidiButtonId(pad)] = lane;
         configure?.Invoke(_config);
 
-        _input = new InputManagerCompat(configManager, _midi);
+        _input = new InputManager(configManager, _midi);
         Chart = chart;
         Rules = new GameplayRules(_config);
         Rules.BindChart(chart);

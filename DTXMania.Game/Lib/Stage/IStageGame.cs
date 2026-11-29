@@ -18,7 +18,7 @@ namespace DTXMania.Game.Lib.Stage
         GraphicsDevice GraphicsDevice { get; }
         IStageManager StageManager { get; }
         IConfigManager ConfigManager { get; }
-        InputManagerCompat InputManager { get; }
+        IInputManager InputManager { get; }
         IGraphicsManager GraphicsManager { get; }
         IResourceManager ResourceManager { get; }
         ILoggerFactory LoggerFactory { get; }

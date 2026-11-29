@@ -39,10 +39,10 @@ public class ConfigStageNxImportTests : IDisposable
         try { File.Delete(_dbPath); } catch { }
     }
 
-    private (ConfigStage Stage, ConfigManager ConfigManager, InputManagerCompat InputManager, SongLibrary Library) CreateStage(ConfigManager? configManager = null, bool wireLibrary = true)
+    private (ConfigStage Stage, ConfigManager ConfigManager, InputManager InputManager, SongLibrary Library) CreateStage(ConfigManager? configManager = null, bool wireLibrary = true)
     {
         configManager ??= new ConfigManager();
-        var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
@@ -63,7 +63,7 @@ public class ConfigStageNxImportTests : IDisposable
     }
 
 
-    private static (ConfigStage Stage, InputManagerCompat InputManager) CreateStage(
+    private static (ConfigStage Stage, InputManager InputManager) CreateStage(
         IConfigManager configManager,
         ISongLibraryReloadService reloadService,
         Func<IProgress<NxImportProgress>?, CancellationToken, Task<NxImportResult>> nxImportAsync,
@@ -72,7 +72,7 @@ public class ConfigStageNxImportTests : IDisposable
         Func<Task, Action<Task>, Task>? continuationRegistrar = null,
         Func<CancellationTokenSource>? cancellationTokenSourceFactory = null)
     {
-        var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);

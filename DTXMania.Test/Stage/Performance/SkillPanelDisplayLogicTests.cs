@@ -330,7 +330,7 @@ namespace DTXMania.Test.Stage.Performance
         [Fact]
         public void Draw_UsesRulesSnapshotForCountsPercentSkillAndMaxBadge()
         {
-            using var input = new MockInputManagerCompat();
+            using var input = new FakeInputManager();
             var chart = new ParsedChart("panel-snapshot.dtx");
             chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
             var rules = new GameplayRules(null);

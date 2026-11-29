@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework.Input;
 namespace DTXMania.Game.Lib.Input
 {
     /// <summary>
-    /// Folds keys injected through <see cref="ModularInputManager.InjectButton"/> (the GameApi
+    /// Folds keys injected through <see cref="IInputManager.InjectButton"/> (the GameApi
     /// <c>sendInput</c> / MCP <c>game_send_key</c> path) into a hardware <see cref="KeyboardState"/>
     /// pair, so UI that edge-detects on raw keyboard state (the Config overlay panels) also responds
     /// to automation. Injected input never appears in <see cref="Keyboard.GetState()"/>.
@@ -20,7 +20,7 @@ namespace DTXMania.Game.Lib.Input
         public static (KeyboardState Current, KeyboardState Previous) Merge(
             KeyboardState hardwareCurrent,
             KeyboardState previous,
-            ModularInputManager? input)
+            IInputManager? input)
         {
             if (input == null)
                 return (hardwareCurrent, previous);
@@ -33,7 +33,7 @@ namespace DTXMania.Game.Lib.Input
         /// injected key that is held or was pressed this frame — a press and release drained in the
         /// same frame still counts. Previous drops each key freshly pressed by injection this frame,
         /// so the press reads as a rising edge even when an earlier injected tap left it down last
-        /// frame; a key physically held is left alone, mirroring <see cref="InputManagerCompat"/>,
+        /// frame; a key physically held is left alone, mirroring <see cref="InputManager"/>,
         /// which ignores an injected press of a key the hardware already holds. With no injected
         /// keys the hardware states are returned as-is, so real keyboard behaviour is unchanged.
         /// </summary>

@@ -22,7 +22,7 @@ namespace DTXMania.Test.Stage
         // Caller-provided managers are never tracked or disposed. Entries are
         // weak so managers stay collectible with their test game; ProcessExit
         // disposes only the survivors (best-effort — Compat holds no OS handles).
-        private static readonly ConcurrentQueue<WeakReference<InputManagerCompat>> _factoryOwnedManagers = new();
+        private static readonly ConcurrentQueue<WeakReference<InputManager>> _factoryOwnedManagers = new();
 
         static SongSelectionStageTestFactory()
         {
@@ -191,11 +191,11 @@ namespace DTXMania.Test.Stage
         {
             if (game.InputManager == null)
             {
-                var created = new InputManagerCompat(
+                var created = new InputManager(
                     new DTXMania.Game.Lib.Config.ConfigManager(),
                     new TestMidiDeviceBackend());
                 SetProperty(game, nameof(BaseGame.InputManager), created);
-                _factoryOwnedManagers.Enqueue(new WeakReference<InputManagerCompat>(created));
+                _factoryOwnedManagers.Enqueue(new WeakReference<InputManager>(created));
             }
         }
 

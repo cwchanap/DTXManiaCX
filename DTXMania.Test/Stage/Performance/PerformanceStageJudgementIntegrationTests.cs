@@ -20,7 +20,7 @@ namespace DTXMania.Test.Stage.Performance
         public void JudgementManager_WithInactiveState_StillDetectsMissedNotes()
         {
             // Arrange - Create a realistic scenario where JudgementManager starts inactive
-            var mockInputManager = new MockInputManagerCompat();
+            var mockInputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var chartManager = CreateSimpleTestChart();
             var judgementManager = new JudgementManager(mockInputManager, chartManager);
 
@@ -50,7 +50,7 @@ namespace DTXMania.Test.Stage.Performance
         [Fact]
         public void JudgementManager_MissScanClockIndependentOfHitClock_UsesSecondArgument()
         {
-            var mockInputManager = new MockInputManagerCompat();
+            var mockInputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var chartManager = CreateSimpleTestChart();
             var judgementManager = new JudgementManager(
                 mockInputManager,
@@ -79,7 +79,7 @@ namespace DTXMania.Test.Stage.Performance
         public void JudgementManager_InputProcessingDisabled_WhenInactive()
         {
             // Arrange
-            var mockInputManager = new MockInputManagerCompat();
+            var mockInputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var chartManager = CreateSimpleTestChart();
             var judgementManager = new JudgementManager(mockInputManager, chartManager);
 
@@ -101,7 +101,7 @@ namespace DTXMania.Test.Stage.Performance
         public void JudgementManager_InputProcessingEnabled_WhenActive()
         {
             // Arrange
-            var mockInputManager = new MockInputManagerCompat();
+            var mockInputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var chartManager = CreateSimpleTestChart();
             var judgementManager = new JudgementManager(mockInputManager, chartManager);
 
@@ -130,7 +130,7 @@ namespace DTXMania.Test.Stage.Performance
         public void JudgementManager_StateTransition_PreservesNoteTracking()
         {
             // Arrange - Simulate the PerformanceStage lifecycle
-            var mockInputManager = new MockInputManagerCompat();
+            var mockInputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var chartManager = CreateMultiNoteTestChart();
             var judgementManager = new JudgementManager(mockInputManager, chartManager);
 
@@ -167,12 +167,12 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1, hitCount); // Still one hit
         }
 
-        private static void InjectLaneHit(MockInputManagerCompat input, int lane)
+        private static void InjectLaneHit(IInputManager input, int lane)
         {
             var button = $"Test.Lane{lane}";
-            input.ModularInputManager.KeyBindings.BindButton(button, lane);
-            Assert.True(input.ModularInputManager.InjectButton(button, true));
-            input.ModularInputManager.Update();
+            input.KeyBindings.BindButton(button, lane);
+            Assert.True(input.InjectButton(button, true));
+            input.Update(0.016);
         }
 
         /// <summary>

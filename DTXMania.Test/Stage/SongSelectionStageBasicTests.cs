@@ -47,7 +47,7 @@ namespace DTXMania.Test.Stage
         public void Constructor_ShouldUseSharedGameInputManager()
         {
             var game = CreateUninitializedGame();
-            var shared = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+            var shared = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
             SetPrivateField(game, "<InputManager>k__BackingField", shared);
 
             var stage = new SongSelectionStage(game);
@@ -177,7 +177,7 @@ namespace DTXMania.Test.Stage
             method!.Invoke(target, args);
         }
 
-        private sealed class ProbeInputManager : InputManager
+        private sealed class ProbeInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public bool WasDisposed { get; private set; }
 

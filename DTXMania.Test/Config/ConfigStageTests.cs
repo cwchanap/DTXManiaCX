@@ -205,7 +205,7 @@ public class ConfigStageTests
     public void ConfigStage_RemappedWorkingBack_ShouldShowUpdatedCancelLabelInSystemPanel()
     {
         var configManager = new ConfigManager();
-        using var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        using var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var stage = CreateConfigStage(inputManager, configManager);
 
         // Remap Back to Q in the runtime system map (= Config truth, mirrored via Phase 2 events).
@@ -242,7 +242,7 @@ public class ConfigStageTests
     public void ConfigStage_SystemPanel_ShouldNavigateAndSaveFromInjectedCommandsWithoutKeyboardStateChange()
     {
         var configManager = new ConfigManager();
-        using var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        using var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var stage = CreateConfigStage(inputManager, configManager);
 
         stage.InstallTestBackgroundScope();
@@ -274,7 +274,7 @@ public class ConfigStageTests
     public void ConfigStage_SystemPanel_RemappedWorkingBack_ShouldIgnoreInjectedOldBackKeyFromLiveMapping()
     {
         var configManager = new ConfigManager();
-        using var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+        using var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var stage = CreateConfigStage(inputManager, configManager);
 
         // Remap Back to Q in the runtime system map; Escape is no longer a navigation key.
@@ -308,7 +308,7 @@ public class ConfigStageTests
         Assert.True(panel.IsActive);
     }
 
-    private static ConfigStage CreateConfigStage(InputManagerCompat inputManager, ConfigManager configManager)
+    private static ConfigStage CreateConfigStage(InputManager inputManager, ConfigManager configManager)
     {
 #pragma warning disable SYSLIB0050
         var game = (BaseGame)FormatterServices.GetUninitializedObject(typeof(BaseGame));
@@ -324,27 +324,27 @@ public class ConfigStageTests
 
     private static void DispatchInjectedPanelCommand(
         ConfigStage stage,
-        InputManagerCompat inputManager,
+        InputManager inputManager,
         IKeyAssignPanel panel,
         string buttonId)
     {
         SetPrivateField(stage, "_previousKeyboardState", new Microsoft.Xna.Framework.Input.KeyboardState());
         SetPrivateField(stage, "_currentKeyboardState", new Microsoft.Xna.Framework.Input.KeyboardState());
 
-        Assert.True(inputManager.ModularInputManager.InjectButton(buttonId, isPressed: true));
+        Assert.True(inputManager.InjectButton(buttonId, isPressed: true));
         inputManager.Update(0.016);
         panel.Update(0.0,
             new Microsoft.Xna.Framework.Input.KeyboardState(),
             new Microsoft.Xna.Framework.Input.KeyboardState());
 
-        Assert.True(inputManager.ModularInputManager.InjectButton(buttonId, isPressed: false));
+        Assert.True(inputManager.InjectButton(buttonId, isPressed: false));
         inputManager.Update(0.016);
         inputManager.ClearPendingCommands();
     }
 
     private static void DispatchInjectedPanelInput(
         ConfigStage stage,
-        InputManagerCompat inputManager,
+        InputManager inputManager,
         IKeyAssignPanel panel,
         Microsoft.Xna.Framework.Input.Keys key)
     {
@@ -354,11 +354,11 @@ public class ConfigStageTests
         SetPrivateField(stage, "_previousKeyboardState", previousKeyboardState);
         SetPrivateField(stage, "_currentKeyboardState", currentKeyboardState);
 
-        Assert.True(inputManager.ModularInputManager.InjectButton($"Key.{key}", isPressed: true));
+        Assert.True(inputManager.InjectButton($"Key.{key}", isPressed: true));
         inputManager.Update(0.016);
         panel.Update(0.0, currentKeyboardState, previousKeyboardState);
 
-        Assert.True(inputManager.ModularInputManager.InjectButton($"Key.{key}", isPressed: false));
+        Assert.True(inputManager.InjectButton($"Key.{key}", isPressed: false));
         inputManager.Update(0.016);
         inputManager.ClearPendingCommands();
     }

@@ -196,7 +196,7 @@ namespace DTXMania.Test.Stage
             public GraphicsDevice GraphicsDevice => null!;
             public IStageManager StageManager => null!;
             public IConfigManager ConfigManager => null!;
-            public InputManagerCompat InputManager => null!;
+            public IInputManager InputManager => null!;
             public IGraphicsManager GraphicsManager => null!;
             public IResourceManager ResourceManager => null!;
             public ILoggerFactory LoggerFactory => null!;

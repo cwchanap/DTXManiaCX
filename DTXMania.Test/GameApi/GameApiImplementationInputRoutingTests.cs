@@ -16,26 +16,19 @@ namespace DTXMania.Test.GameApi
     [Trait("Category", "Unit")]
     public class GameApiImplementationInputRoutingTests
     {
-        private static (GameApiImplementation Api, MockInputManagerCompat InputManager) CreateSut()
+        private static (GameApiImplementation Api, FakeInputManager InputManager) CreateSut()
         {
-            var inputManager = new MockInputManagerCompat();
+            var inputManager = new FakeInputManager();
             var gameContext = new Mock<IGameContext>();
             gameContext.SetupGet(g => g.InputManager).Returns(inputManager);
 
             return (new GameApiImplementation(gameContext.Object), inputManager);
         }
 
-        private static ButtonState AssertSingleInjectedButton(MockInputManagerCompat inputManager)
+        private static ButtonState AssertSingleInjectedButton(FakeInputManager inputManager)
         {
-            var queue = ReflectionHelpers.GetPrivateField<ConcurrentQueue<ButtonState>>(
-                inputManager.ModularInputManager,
-                "_injectedButtonQueue");
-
-            Assert.NotNull(queue);
-            Assert.True(queue!.TryDequeue(out var buttonState));
-            Assert.NotNull(buttonState);
-            Assert.False(queue.TryDequeue(out _));
-            return buttonState!;
+            var call = Assert.Single(inputManager.InjectedButtonCalls);
+            return new ButtonState(call.ButtonId, call.IsPressed, call.Velocity);
         }
 
         [Theory]
@@ -94,12 +87,12 @@ namespace DTXMania.Test.GameApi
             configManager.SetMidiVelocityThreshold(36, 20);
             configManager.Config.KeyBindings["MIDI.36"] = 5;
             var midiBackend = new SimulatedMidiDeviceBackend();
-            using var inputManager = new InputManagerCompat(configManager, midiBackend);
+            using var inputManager = new InputManager(configManager, midiBackend);
             var gameContext = new Mock<IGameContext>();
             gameContext.SetupGet(g => g.InputManager).Returns(inputManager);
             var api = new GameApiImplementation(gameContext.Object);
             LaneHitEventArgs? capturedLaneHit = null;
-            inputManager.ModularInputManager.OnLaneHit += (_, args) => capturedLaneHit = args;
+            inputManager.OnLaneHit += (_, args) => capturedLaneHit = args;
 
             var result = await api.SendInputAsync(new GameInput
             {
@@ -108,9 +101,9 @@ namespace DTXMania.Test.GameApi
             });
 
             Assert.True(result);
-            inputManager.ModularInputManager.Update();
+            inputManager.Update();
 
-            var pressed = inputManager.ModularInputManager.ConsumePressedButtons();
+            var pressed = inputManager.ConsumePressedButtons();
             var button = Assert.Single(pressed, state => state.Id == "MIDI.36");
             Assert.True(button.IsPressed);
             Assert.Equal(100f / 127f, button.Velocity, precision: 4);
@@ -129,10 +122,10 @@ namespace DTXMania.Test.GameApi
             var midiBackend = new Mock<IMidiDeviceBackend>();
             midiBackend.Setup(b => b.GetInputDevices())
                 .Returns(System.Array.Empty<IMidiInputDevice>());
-            using var inputManager = new InputManagerCompat(configManager, midiBackend.Object);
+            using var inputManager = new InputManager(configManager, midiBackend.Object);
 
             // Direct manager-level assertion: no injector configured.
-            Assert.False(inputManager.ModularInputManager.InjectMidiNote(36, 100, true));
+            Assert.False(inputManager.InjectMidiNote(36, 100, true));
 
             var logger = new Mock<Microsoft.Extensions.Logging.ILogger<GameApiImplementation>>();
             var gameContext = new Mock<IGameContext>();
@@ -226,7 +219,7 @@ namespace DTXMania.Test.GameApi
             var configManager = new ConfigManager();
             configManager.Config.KeyBindings["MIDI.36"] = 5;
             var midiBackend = new SimulatedMidiDeviceBackend();
-            using var inputManager = new InputManagerCompat(configManager, midiBackend);
+            using var inputManager = new InputManager(configManager, midiBackend);
             var gameContext = new Mock<IGameContext>();
             gameContext.SetupGet(g => g.InputManager).Returns(inputManager);
             var api = new GameApiImplementation(gameContext.Object);
@@ -238,7 +231,7 @@ namespace DTXMania.Test.GameApi
                 Data = JsonSerializer.SerializeToElement(new { noteNumber = 36, velocity = 100 })
             });
             Assert.True(pressResult);
-            inputManager.ModularInputManager.Update();
+            inputManager.Update();
 
             // Now send the note-off — should also return true (simulated backend accepts it).
             var result = await api.SendInputAsync(new GameInput
@@ -325,11 +318,11 @@ namespace DTXMania.Test.GameApi
         }
 
         [Fact]
-        public async Task SendInputAsync_WhenModularInputManagerIsNull_ReturnsFalse()
+        public async Task SendInputAsync_WhenInputManagerIsNull_ReturnsFalse()
         {
             // Simulate a game context where InputManager is null.
             var gameContext = new Mock<IGameContext>();
-            gameContext.SetupGet(g => g.InputManager).Returns((InputManagerCompat?)null);
+            gameContext.SetupGet(g => g.InputManager).Returns((InputManager?)null);
             var api = new GameApiImplementation(gameContext.Object);
 
             var result = await api.SendInputAsync(new GameInput

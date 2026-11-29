@@ -177,7 +177,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.UnionWith(Enumerable.Range(0, PerformanceUILayout.LaneCount));
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("telemetry.dtx");
         chart.Notes.Add(new Note { Id = 1, LaneIndex = 0, TimeMs = 100 });
@@ -206,7 +206,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.UnionWith(new[] { 0, 1 });
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("partial-autoplay-telemetry.dtx");
         chart.Notes.Add(new Note { Id = 1, LaneIndex = 0, TimeMs = 100 });
@@ -224,7 +224,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void PopulateTelemetryWhenNotationStripReady_ShouldReportTabStyle()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateNotationResourceManager(completeBravura: true);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab }, input, resources));
@@ -242,7 +242,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void PopulateTelemetryWhenNotationStripMissing_ShouldReportLanesStyle()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = CreateNotationResourceManager(completeBravura: false);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab }, input, resources));
@@ -373,7 +373,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void StartGameplayInitializationWhenChartHasNoBackgroundAudio_ShouldCreateSpeedAwareSilentSongTimer()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { PlaySpeedPercent = 50 };
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = CreateSingleNoteChart();
@@ -441,7 +441,7 @@ public class PerformanceStageDeterministicTests
         // A playfield publication failure precedes audio binding; the queued real
         // audio must be disposed rather than retained by a failed activation.
         var directory = CreateTempDirectory();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var logger = new StageTestLogger();
         var playfield = new Mock<IPerformancePlayfield>();
         playfield.Setup(p => p.OnChartPublished(0, It.IsAny<int>()))
@@ -799,7 +799,7 @@ public class PerformanceStageDeterministicTests
     {
         var directory = CreateTempDirectory();
         var logger = new BlockingLoadFailureLogger(gates: 2);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         playfield.Setup(p => p.OnChartPublished(0, It.IsAny<int>()))
             .Throws(new ArgumentException("stale chart must never be applied"));
@@ -871,7 +871,7 @@ public class PerformanceStageDeterministicTests
     public void PlayfieldUpdate_ShouldContinueDuringLoadingAndCountdownButGateGameplayEffects()
     {
         var directory = CreateTempDirectory();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new GatedVariantStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { PlaySpeedPercent = 50 }, input))
@@ -910,7 +910,7 @@ public class PerformanceStageDeterministicTests
     {
         var directory = CreateTempDirectory();
         var config = new ConfigData { ScrollSpeed = 100, PlaySpeedPercent = 50 };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new GatedVariantStage(CreateHeadlessGame(new StageTestLogger(), config, input))
         {
@@ -942,32 +942,32 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void WireUpInputEventHandlersWhenCalledRepeatedly_ShouldSubscribeExactlyOnce()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input))
         {
             Playfield = playfield.Object
         };
-        input.ModularInputManager.KeyBindings.BindButton("Test.Pad", 3);
+        input.KeyBindings.BindButton("Test.Pad", 3);
         var request = new SongPlayRequest(new SongListNode { Title = "Pad" }, 0, CreateSingleNoteChart());
         stage.Activate(request);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Pad", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Pad", true));
+        input.Update();
         playfield.Verify(p => p.OnLaneInput(3), Times.Once);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Pad", false));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Pad", false));
+        input.Update();
         UpdateUntil(stage, () => stage.AudioSession != null);
         playfield.Invocations.Clear();
-        Assert.True(input.ModularInputManager.InjectButton("Test.Pad", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Pad", true));
+        input.Update();
         playfield.Verify(p => p.OnLaneInput(3), Times.Once);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Pad", false));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Pad", false));
+        input.Update();
         stage.Deactivate();
         stage.Activate(request);
         playfield.Invocations.Clear();
-        Assert.True(input.ModularInputManager.InjectButton("Test.Pad", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Pad", true));
+        input.Update();
         playfield.Verify(p => p.OnLaneInput(3), Times.Once);
     }
 
@@ -975,7 +975,7 @@ public class PerformanceStageDeterministicTests
     public void StartGameplayInitializationWhenPreparationFails_ShouldKeepPadFeedbackWired()
     {
         var logger = new StageTestLogger();
-        using var inputManager = new MockInputManagerCompat();
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         var config = new ConfigData { PlaySpeedPercent = 50, PitchSemitones = 3 };
         using var stage = new ThrowingAudioVariantStage(CreateHeadlessGame(logger, config, inputManager))
@@ -985,11 +985,11 @@ public class PerformanceStageDeterministicTests
         var chart = new ParsedChart("failed-prep-pads.dtx");
         chart.AddNote(new Note(0, 0, 96, 0x11, "01"));
         chart.FinalizeChart();
-        inputManager.ModularInputManager.KeyBindings.BindButton("Test.Pad", 3);
+        inputManager.KeyBindings.BindButton("Test.Pad", 3);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Failure" }, 0, chart));
         UpdateUntil(stage, () => logger.Errors.Any(e => e.Message.Contains("Audio preparation failed")));
-        Assert.True(inputManager.ModularInputManager.InjectButton("Test.Pad", true));
-        inputManager.ModularInputManager.Update();
+        Assert.True(inputManager.InjectButton("Test.Pad", true));
+        inputManager.Update();
         playfield.Verify(x => x.OnLaneInput(3), Times.Once);
     }
 
@@ -1149,7 +1149,7 @@ public class PerformanceStageDeterministicTests
             ShowHitTimingFeedback = true
         };
         config.AutoPlayLanes.UnionWith(new[] { 1, 8 });
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var font = new Mock<IFont>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), config, input, CreateNotationResourceManager(true)))
@@ -1206,7 +1206,7 @@ public class PerformanceStageDeterministicTests
     public void FreezeRunConfigurationWhenTabRequested_ShouldFreezeStyleWhileEffectiveModeStaysLanesUntilStripPublish()
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), config, input, CreateNotationResourceManager(true)));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Tab" }, 0, CreateFinalizedTabChart()));
@@ -1222,7 +1222,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void StartGameplayInitializationWhenLanesRequested_ShouldKeepLanesWithoutNotation()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData(), input, CreateNotationResourceManager(true)));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Lanes" }, 0, CreateFinalizedTabChart()));
@@ -1242,7 +1242,7 @@ public class PerformanceStageDeterministicTests
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, PlaySpeedPercent = 50 };
         var resources = CreateNotationResourceManager(completeBravura: true);
         var logger = new StageTestLogger();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var game = CreateHeadlessGame(logger, config, input, resources);
         using var stage = new GatedVariantStage(game);
         try
@@ -1272,9 +1272,9 @@ public class PerformanceStageDeterministicTests
             Assert.False(judgement.IsActive);
             Assert.NotNull(judgement.GetNoteRuntimeData(chart.Notes[0].Id));
             Assert.Null(stage.AudioSession);
-            input.ModularInputManager.KeyBindings.BindButton("Test.LoadingTab", 3);
-            Assert.True(input.ModularInputManager.InjectButton("Test.LoadingTab", true));
-            input.ModularInputManager.Update();
+            input.KeyBindings.BindButton("Test.LoadingTab", 3);
+            Assert.True(input.InjectButton("Test.LoadingTab", true));
+            input.Update();
             Assert.Equal(1f, stage.LastHud!.FlashTimersForTesting[3]);
             Assert.Equal(PerformanceUILayout.GetLaneColor(3), stage.LastHud.FlashColorsForTesting[3]);
 
@@ -1295,7 +1295,7 @@ public class PerformanceStageDeterministicTests
     public void StartGameplayInitializationWhenTabAudioIsPreparing_ShouldForwardCurrentAndLiveScrollSpeed()
     {
         var directory = CreateTempDirectory();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, PlaySpeedPercent = 50 };
         var game = CreateHeadlessGame(new StageTestLogger(), config, input);
         var manager = Mock.Get(game.ConfigManager);
@@ -1373,7 +1373,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void StartGameplayInitializationWhenNotationBuildFails_ShouldStayInLanesAndRemainReady()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab }, input));
         var chart = new ParsedChart("tab-invalid-channel.dtx");
@@ -1391,7 +1391,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void TryConstructNotationStripWhenBravuraIsIncomplete_ShouldFallBackToLanesForTheSong()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab },
             input, CreateNotationResourceManager(false)));
@@ -1783,7 +1783,7 @@ public class PerformanceStageDeterministicTests
     public void StartGameplayInitializationWithHiddenCombo_ShouldFreezeTabComboGate()
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, ShowCombo = false };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var font = new Mock<IFont>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), config, input, CreateNotationResourceManager(true)))
@@ -1808,7 +1808,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void Judgement_ShouldForwardScoreComboAndSkillInTheSameFrame()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input))
         {
@@ -1831,7 +1831,7 @@ public class PerformanceStageDeterministicTests
     [InlineData(15f, 0.15f, true)]
     public void GaugeChanges_ShouldBePublishedToFrameAndTelemetry(float life, float normalized, bool danger)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Gauge" }, 0, CreateSingleNoteChart()));
         UpdateUntil(stage, () => stage.AudioSession != null);
@@ -1851,7 +1851,7 @@ public class PerformanceStageDeterministicTests
     [InlineData(2.5, 1.0f)]
     public void UpdateSongProgressWhenChartDurationExists_ShouldClampProgress(double elapsedSeconds, float expectedProgress)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var parsedChart = new ParsedChart("duration-test.dtx") { DurationMs = 2000.0 };
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Progress" }, 0, parsedChart));
@@ -1864,7 +1864,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void UpdateSongProgressZeroDurationAndAfterDeactivation_ShouldRemainZero()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Zero" }, 0,
             new ParsedChart("zero-duration.dtx") { DurationMs = 0 }));
@@ -1938,12 +1938,12 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void FrameAndTelemetry_ShouldSeeSameCompletedPublicationDuringJudgement()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = new ParsedChart("frame-publication.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.Frame", 0);
+        input.KeyBindings.BindButton("Test.Frame", 0);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Frame" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
@@ -1955,8 +1955,8 @@ public class PerformanceStageDeterministicTests
             stage.PopulateTelemetry(duringTelemetry);
         };
 
-        Assert.True(input.ModularInputManager.InjectButton("Test.Frame", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Frame", true));
+        input.Update();
         stage.Update(0.1);
 
         Assert.Equal(0, duringTelemetry.Score);
@@ -1973,17 +1973,17 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public async Task TelemetryConcurrentPollDuringJudgement_ShouldSeeLastCompletePublication()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = new ParsedChart("telemetry-atomic.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.Atomic", 0);
+        input.KeyBindings.BindButton("Test.Atomic", 0);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Atomic" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Atomic", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Atomic", true));
+        input.Update();
 
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
@@ -2024,7 +2024,7 @@ public class PerformanceStageDeterministicTests
     [InlineData(1)] // timeout Miss
     public async Task TelemetryFailure_ShouldPublishStatusBeforeReentrantTransitionAndReactivation(int failureKind)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData { Risky = 1 }, input));
         var chart = new ParsedChart("failure-snapshot.dtx") { DurationMs = 10000 };
@@ -2032,15 +2032,15 @@ public class PerformanceStageDeterministicTests
         chart.Notes.Add(new Note { Id = 1, LaneIndex = 1, TimeMs = 1000 });
         var nextChart = new ParsedChart("new-snapshot.dtx") { DurationMs = 10000 };
         nextChart.Notes.Add(new Note { Id = 0, LaneIndex = 2, TimeMs = 1000 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.First", 0);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Fail", 1);
+        input.KeyBindings.BindButton("Test.First", 0);
+        input.KeyBindings.BindButton("Test.Fail", 1);
         var manager = new Mock<IStageManager>();
         stage.StageManager = manager.Object;
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Failed" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.First", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.First", true));
+        input.Update();
         stage.Update(0.1);
         var judgement = stage.Rules!.JudgementManager!;
         var preEventSkill = stage.Rules.SkillManager!.CurrentSkill;
@@ -2066,8 +2066,8 @@ public class PerformanceStageDeterministicTests
             });
         if (failureKind != 1)
         {
-            Assert.True(input.ModularInputManager.InjectButton("Test.Fail", true));
-            input.ModularInputManager.Update();
+            Assert.True(input.InjectButton("Test.Fail", true));
+            input.Update();
         }
         var update = Task.Run(() => stage.Update(failureKind == 0 ? 1.02 : 1.101));
         try
@@ -2132,12 +2132,12 @@ public class PerformanceStageDeterministicTests
     {
         var directory = CreateTempDirectory();
         var config = new ConfigData { PlaySpeedPercent = 50 };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new GatedVariantStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         try
         {
-            input.ModularInputManager.KeyBindings.BindButton("Test.Left", 0);
-            input.ModularInputManager.KeyBindings.BindButton("Test.Right", 1);
+            input.KeyBindings.BindButton("Test.Left", 0);
+            input.KeyBindings.BindButton("Test.Right", 1);
             var first = new ParsedChart("gated-snapshot.dtx") { DurationMs = 100000 };
             first.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 90000 });
             first.BackgroundAudioPath = CreatePlaceholderSource(directory, "gated.wav");
@@ -2185,10 +2185,10 @@ public class PerformanceStageDeterministicTests
                 {
                     stage.Update(0.1);
                     string button = i % 2 == 1 ? "Test.Left" : "Test.Right";
-                    Assert.True(input.ModularInputManager.InjectButton(button, true));
-                    input.ModularInputManager.Update();
-                    Assert.True(input.ModularInputManager.InjectButton(button, false));
-                    input.ModularInputManager.Update();
+                    Assert.True(input.InjectButton(button, true));
+                    input.Update();
+                    Assert.True(input.InjectButton(button, false));
+                    input.Update();
                     stage.Update(0);
                     int expectedTime = i * 100;
                     Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref hitSeen) == expectedTime,
@@ -2235,7 +2235,7 @@ public class PerformanceStageDeterministicTests
                 Assert.True(release.Wait(TimeSpan.FromSeconds(5)));
             }
         });
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input, resources));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Tab" }, 0, CreateFinalizedTabChart()));
@@ -2269,14 +2269,14 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void TelemetryStatusCounts_ShouldMatchChartScansAfterEmptyHit()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData { NoFail = true }, input));
         var chart = new ParsedChart("status-telemetry.dtx") { DurationMs = 10000 };
         for (int i = 0; i < 6; i++)
         {
             chart.Notes.Add(new Note { Id = i, LaneIndex = i, TimeMs = 1000 * (i + 1) });
-            input.ModularInputManager.KeyBindings.BindButton($"Test.Status{i}", i);
+            input.KeyBindings.BindButton($"Test.Status{i}", i);
         }
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Statuses" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
@@ -2304,8 +2304,8 @@ public class PerformanceStageDeterministicTests
         double[] hitTimes = { 1000, 2040, 3080, 4120, 5160 };
         for (int lane = 0; lane < hitTimes.Length; lane++)
         {
-            Assert.True(input.ModularInputManager.InjectButton($"Test.Status{lane}", true));
-            input.ModularInputManager.Update();
+            Assert.True(input.InjectButton($"Test.Status{lane}", true));
+            input.Update();
             stage.Update((hitTimes[lane] - previousTime) / 1000.0);
             previousTime = hitTimes[lane];
             CheckCounts();
@@ -2329,12 +2329,12 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void ChartPublication_ShouldInitializeGameplayAndIgnoreCountdownInput()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = new ParsedChart("countdown-input.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.Countdown", 0);
+        input.KeyBindings.BindButton("Test.Countdown", 0);
 
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
@@ -2346,18 +2346,18 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(0, telemetry.CurrentCombo);
         Assert.Equal(GaugeManager.StartingLife, telemetry.Gauge);
 
-        Assert.True(input.ModularInputManager.InjectButton("Test.Countdown", true));
-        input.ModularInputManager.Update();
-        Assert.True(input.ModularInputManager.InjectButton("Test.Countdown", false));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Countdown", true));
+        input.Update();
+        Assert.True(input.InjectButton("Test.Countdown", false));
+        input.Update();
         stage.Update(1.1);
         stage.Update(0.1);
         stage.PopulateTelemetry(telemetry);
         Assert.Equal(0, telemetry.PerfectCount);
         Assert.Equal(0, telemetry.Score);
 
-        Assert.True(input.ModularInputManager.InjectButton("Test.Countdown", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Countdown", true));
+        input.Update();
         stage.Update(0);
         stage.PopulateTelemetry(telemetry);
         Assert.Equal(1, telemetry.PerfectCount);
@@ -2372,14 +2372,14 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("mixed-input.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 950 });
         chart.Notes.Add(new Note { Id = 1, LaneIndex = 1, TimeMs = 1000 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.Manual", 0);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Auto", 1);
+        input.KeyBindings.BindButton("Test.Manual", 0);
+        input.KeyBindings.BindButton("Test.Auto", 1);
 
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
         config.AutoPlayLanes.Clear();
@@ -2414,9 +2414,9 @@ public class PerformanceStageDeterministicTests
             callbacks.Add((judgement.Lane, snapshot.Score, snapshot.CurrentCombo));
         };
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Auto", true));
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Auto", true));
+        Assert.True(input.InjectButton("Test.Manual", true));
+        input.Update();
         stage.Update(0.95);
 
         var telemetry = new GameTelemetrySnapshot();
@@ -2448,7 +2448,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void Deactivation_ShouldClearGameplayStateAndReactivationShouldStartFresh()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var firstChart = new ParsedChart("first-lifetime.dtx") { DurationMs = 10000 };
@@ -2456,7 +2456,7 @@ public class PerformanceStageDeterministicTests
         var secondChart = new ParsedChart("second-lifetime.dtx") { DurationMs = 10000 };
         secondChart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
         secondChart.Notes.Add(new Note { Id = 1, LaneIndex = 1, TimeMs = 1000 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.Lifetime", 0);
+        input.KeyBindings.BindButton("Test.Lifetime", 0);
 
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "First" }, 0, firstChart));
         var firstRules = Assert.IsType<GameplayRules>(stage.Rules);
@@ -2479,8 +2479,8 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(0f, stage.CurrentFrame.Progress);
         Assert.False(stage.CurrentFrame.IsDanger);
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Lifetime", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Lifetime", true));
+        input.Update();
         stage.Update(0.1);
         var telemetry = new GameTelemetrySnapshot();
         stage.PopulateTelemetry(telemetry);
@@ -2513,8 +2513,8 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(0, telemetry.PerfectCount);
         Assert.Equal(0f, telemetry.Gauge);
 
-        Assert.True(input.ModularInputManager.InjectButton("Test.Lifetime", false));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Lifetime", false));
+        input.Update();
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Second" }, 0, secondChart));
         var secondRules = Assert.IsType<GameplayRules>(stage.Rules);
         Assert.NotSame(firstRules, secondRules);
@@ -2541,8 +2541,8 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(0, telemetry.PerfectCount);
         Assert.Equal(GaugeManager.StartingLife, telemetry.Gauge);
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Lifetime", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Lifetime", true));
+        input.Update();
         stage.Update(0.1);
         stage.PopulateTelemetry(telemetry);
         Assert.Equal(500000, telemetry.Score);
@@ -2689,7 +2689,7 @@ public class PerformanceStageDeterministicTests
         var directory = CreateTempDirectory();
         var config = new ConfigData();
         config.AutoPlayLanes.Add(3);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         try
         {
@@ -2752,7 +2752,7 @@ public class PerformanceStageDeterministicTests
         var directory = CreateTempDirectory();
         var config = new ConfigData();
         config.AutoPlayLanes.Add(3);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         try
         {
@@ -2782,7 +2782,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { Metronome = true, AudioLatencyOffsetMs = 250 };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("frame-order.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 750 });
@@ -2795,9 +2795,9 @@ public class PerformanceStageDeterministicTests
         stage.OnMetronomeClick = _ => order.Add("metronome");
         stage.Rules!.JudgementManager!.JudgementMade += (_, e) =>
             order.Add($"{e.Lane}:{e.Type}:{e.DeltaMs}");
-        input.ModularInputManager.KeyBindings.BindButton("Test.Manual", 1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Manual", 1);
+        Assert.True(input.InjectButton("Test.Manual", true));
+        input.Update();
 
         stage.Update(1.0);
 
@@ -2810,7 +2810,7 @@ public class PerformanceStageDeterministicTests
         var directory = CreateTempDirectory();
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         try
         {
@@ -2832,9 +2832,9 @@ public class PerformanceStageDeterministicTests
             Assert.Equal(NoteStatus.Hit, judgement.GetNoteRuntimeData(automatic.Id)!.Status);
             Assert.Equal(NoteStatus.Pending, judgement.GetNoteRuntimeData(manual.Id)!.Status);
             Assert.Equal(NoteStatus.Pending, judgement.GetNoteRuntimeData(missed.Id)!.Status);
-            input.ModularInputManager.KeyBindings.BindButton("Test.Manual", 1);
-            Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-            input.ModularInputManager.Update();
+            input.KeyBindings.BindButton("Test.Manual", 1);
+            Assert.True(input.InjectButton("Test.Manual", true));
+            input.Update();
             stage.Update(0);
             Assert.Single(sound.Instances);
             Assert.Equal(JudgementType.Perfect, judgement.GetNoteRuntimeData(manual.Id)!.JudgementEvent!.Type);
@@ -2852,7 +2852,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input))
         {
@@ -2905,7 +2905,7 @@ public class PerformanceStageDeterministicTests
         var config = new ConfigData { AudioLatencyOffsetMs = latencyMs };
         if (scenario == "auto")
             config.AutoPlayLanes.Add(3);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input))
         {
@@ -2920,7 +2920,7 @@ public class PerformanceStageDeterministicTests
             chart.Notes.Add(note);
             chart.Notes.Add(new Note { LaneIndex = 3, TimeMs = noteMs + 120, Value = "08" });
             chart.SetWavDefinitions(new Dictionary<string, string> { ["07"] = wav, ["08"] = fartherWav });
-            input.ModularInputManager.KeyBindings.BindButton("Test.Chip", 3);
+            input.KeyBindings.BindButton("Test.Chip", 3);
             stage.Activate(new SongPlayRequest(new SongListNode { Title = "Chip" }, 0, chart));
             UpdateUntil(stage, () => stage.AudioSession != null);
             var observed = await RebindObservedAudio(stage, chart);
@@ -2937,8 +2937,8 @@ public class PerformanceStageDeterministicTests
             }
             if (scenario == "paused")
                 stage.AudioSession!.Timer!.Pause(new GameTime(TimeSpan.FromSeconds(2), TimeSpan.Zero));
-            Assert.True(input.ModularInputManager.InjectButton("Test.Chip", true));
-            input.ModularInputManager.Update();
+            Assert.True(input.InjectButton("Test.Chip", true));
+            input.Update();
 
             // The pad lights on input; the chip plays once judgement resolves the hit.
             Assert.Equal(scenario == "auto" ? Array.Empty<string>() : new[] { "pad" }, order);
@@ -2976,7 +2976,7 @@ public class PerformanceStageDeterministicTests
     public void LastHit_ShouldUseFrozenRawClockOnlyWhilePlayingAndResetOnDeactivation(int speed, double rawMs)
     {
         var config = new ConfigData { PlaySpeedPercent = speed, AudioLatencyOffsetMs = 200 };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input))
         {
@@ -2985,12 +2985,12 @@ public class PerformanceStageDeterministicTests
         var chart = new ParsedChart("hit-lifetime.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { LaneIndex = 3, TimeMs = 9000 });
         var request = new SongPlayRequest(new SongListNode { Title = "Hit" }, 0, chart);
-        input.ModularInputManager.KeyBindings.BindButton("Key.L", 3);
+        input.KeyBindings.BindButton("Key.L", 3);
         stage.Activate(request);
         config.PlaySpeedPercent = speed == 100 ? 150 : 100;
         UpdateUntil(stage, () => stage.AudioSession != null);
-        Assert.True(input.ModularInputManager.InjectButton("Key.L", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Key.L", true));
+        input.Update();
         stage.Update(0);
         var telemetry = new GameTelemetrySnapshot();
         stage.PopulateTelemetry(telemetry);
@@ -2998,22 +2998,22 @@ public class PerformanceStageDeterministicTests
         Assert.Null(telemetry.LastLaneHitButtonId);
         Assert.Null(telemetry.LastLaneHitSongTimeMs);
         playfield.Verify(p => p.OnLaneInput(3), Times.Once);
-        Assert.True(input.ModularInputManager.InjectButton("Key.L", false));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Key.L", false));
+        input.Update();
         stage.Update(1);
         stage.Update(1);
-        Assert.True(input.ModularInputManager.InjectButton("Key.L", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Key.L", true));
+        input.Update();
         stage.Update(0);
         stage.PopulateTelemetry(telemetry);
         Assert.Equal(3, telemetry.LastLaneHitLane);
         Assert.Equal("Key.L", telemetry.LastLaneHitButtonId);
         Assert.Equal(rawMs, telemetry.LastLaneHitSongTimeMs);
         stage.AudioSession!.StopAll();
-        Assert.True(input.ModularInputManager.InjectButton("Key.L", false));
-        input.ModularInputManager.Update();
-        Assert.True(input.ModularInputManager.InjectButton("Key.L", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Key.L", false));
+        input.Update();
+        Assert.True(input.InjectButton("Key.L", true));
+        input.Update();
         stage.Update(0);
         stage.PopulateTelemetry(telemetry);
         Assert.Equal(rawMs, telemetry.LastLaneHitSongTimeMs);
@@ -3032,17 +3032,17 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void PopulateTelemetryLastHitRecorded_ShouldDeconstructConsistently()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = new ParsedChart("last-hit.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 7, TimeMs = 9000 });
-        input.ModularInputManager.KeyBindings.BindButton("MIDI.42", 7);
+        input.KeyBindings.BindButton("MIDI.42", 7);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Hit" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
         stage.Update(1.5);
-        Assert.True(input.ModularInputManager.InjectButton("MIDI.42", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("MIDI.42", true));
+        input.Update();
         stage.Update(0);
 
         var telemetry = new GameTelemetrySnapshot();
@@ -3159,7 +3159,7 @@ public class PerformanceStageDeterministicTests
     public void DeactivationWithScheduledAudio_ShouldDisposeAndResetForReactivation()
     {
         var directory = CreateTempDirectory();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         try
         {
@@ -3203,7 +3203,7 @@ public class PerformanceStageDeterministicTests
     public async Task ReturnToSongSelect_ShouldPauseInputStopTimerAndChangeStage()
     {
         var directory = CreateTempDirectory();
-        using var input = new SwitchableBackInputManager();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
         Mock.Get(game).Setup(g => g.CanPerformStageTransition()).Returns(true);
         using var stage = new HeadlessPerformanceStage(game);
@@ -3215,7 +3215,7 @@ public class PerformanceStageDeterministicTests
             chart.AddBGMEvent(new BGMEvent { WavId = "01", TimeMs = 100, AudioFilePath = bgmPath });
             chart.Notes.Add(new Note { LaneIndex = 3, TimeMs = 1000, Value = "07" });
             chart.SetWavDefinitions(new Dictionary<string, string> { ["07"] = chipPath });
-            input.ModularInputManager.KeyBindings.BindButton("Test.BackChip", 3);
+            input.KeyBindings.BindButton("Test.BackChip", 3);
             var manager = new Mock<IStageManager>();
             stage.StageManager = manager.Object;
             stage.Activate(new SongPlayRequest(new SongListNode { Title = "Back" }, 0, chart));
@@ -3226,8 +3226,8 @@ public class PerformanceStageDeterministicTests
             stage.Update(1);
             stage.Update(0.9);
             var bgmInstance = Assert.Single(session.ActiveBgmInstances);
-            Assert.True(input.ModularInputManager.InjectButton("Test.BackChip", true));
-            input.ModularInputManager.Update();
+            Assert.True(input.InjectButton("Test.BackChip", true));
+            input.Update();
             stage.Update(0);
             var chipInstance = Assert.Single(sounds[Path.GetFullPath(chipPath)].Instances);
             Assert.Equal(SoundState.Playing, bgmInstance.State);
@@ -3242,7 +3242,8 @@ public class PerformanceStageDeterministicTests
                     Assert.False(bgmInstance.IsDisposed);
                     Assert.False(chipInstance.IsDisposed);
                 });
-            input.BackTriggered = true;
+            Assert.True(input.InjectButton("Key.Escape", true));
+            input.Update(0.016);
             stage.Update(0);
             manager.Verify(x => x.ChangeStage(StageType.SongSelect,
                 It.Is<IStageTransition>(transition => transition is DTXManiaFadeTransition)), Times.Once);
@@ -3327,7 +3328,7 @@ public class PerformanceStageDeterministicTests
         int playSpeedPercent)
     {
         var config = new ConfigData { PlaySpeedPercent = playSpeedPercent };
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Countdown" }, 0, CreateSingleNoteChart()));
         config.PlaySpeedPercent = playSpeedPercent == 100 ? 150 : 100;
@@ -3352,7 +3353,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void UpdateGameplayWhenSongIsPlaying_ShouldAdvanceManagersAndProgress()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = new ParsedChart("progress-test.dtx") { DurationMs = 2000.0 };
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
@@ -3761,7 +3762,7 @@ public class PerformanceStageDeterministicTests
             .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
                 (_, _, _, color, _, _, _, _) => actualDangerColor = color);
 
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = CreateVisualStage(TexturePath.Danger, dangerOverlayTexture.Object, input);
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Rules!.GaugeManager!.Reset(15);
@@ -3922,7 +3923,7 @@ public class PerformanceStageDeterministicTests
         if (autoPlayLane >= 0)
             config.AutoPlayLanes.Add(autoPlayLane);
 
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input))
         {
@@ -3957,7 +3958,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { EnableLaneFlush = true };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         var order = new List<string>();
         playfield.Setup(p => p.OnJudgement(It.IsAny<JudgementEvent>(), It.IsAny<PerformanceFrameState>(), It.IsAny<bool>()))
@@ -4052,7 +4053,7 @@ public class PerformanceStageDeterministicTests
     public void StartSongWhenSessionCannotStartPlayback_ShouldDisableReadyAndActivateJudgementManager()
     {
         var logger = new StageTestLogger();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(logger, new ConfigData(), input));
         var chart = new ParsedChart("start-failure.dtx");
         chart.Notes.Add(new Note { Id = 1, LaneIndex = 0, TimeMs = 0 });
@@ -4075,9 +4076,9 @@ public class PerformanceStageDeterministicTests
             entry.Message == "PerformanceStage: Failed to start song playback - audio may be unavailable");
 
         // A hit queued after failure must survive once a test-supplied clock runs.
-        input.ModularInputManager.KeyBindings.BindButton("Test.Lane0", 0);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Lane0", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Lane0", 0);
+        Assert.True(input.InjectButton("Test.Lane0", true));
+        input.Update();
         session.Dispose();
         session.Bind(chart, CreateEmptyPreparedSet());
         Assert.True(session.Start(new GameTime(TimeSpan.FromSeconds(1), TimeSpan.Zero), chart));
@@ -4158,7 +4159,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void WithoutPlayfieldDrawPassesAndJudgement_ShouldRemainSafe()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData { ShowHitTimingFeedback = true }, input));
         var chart = new ParsedChart("no-playfield.dtx") { DurationMs = 10000 };
@@ -4324,7 +4325,7 @@ public class PerformanceStageDeterministicTests
     [InlineData(true)]
     public void VideoFactoryDeactivation_ShouldRetireCandidateAndNotContinueActivation(bool returnNull)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
         var config = Mock.Get(game.ConfigManager);
         var oldPlayfield = new Mock<IPerformancePlayfield>();
@@ -4369,8 +4370,8 @@ public class PerformanceStageDeterministicTests
     [InlineData(true)]
     public void VideoFactoryReactivation_ShouldKeepFreshOwnerSchedulePreparationAndHandlers(bool returnNull)
     {
-        using var input = new MockInputManagerCompat();
-        input.ModularInputManager.KeyBindings.BindButton("Test.VideoFactory", 3);
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        input.KeyBindings.BindButton("Test.VideoFactory", 3);
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
         var config = Mock.Get(game.ConfigManager);
         var oldPlayfield = new Mock<IPerformancePlayfield>();
@@ -4394,7 +4395,7 @@ public class PerformanceStageDeterministicTests
             stage.Update(1);
             stage.Update(0.2);
             Assert.Equal(new[] { "fresh.avi" }, freshPlayer.StartedPaths);
-            input.ModularInputManager.OnLaneHit += (_, _) => order.Add("observer");
+            input.OnLaneHit += (_, _) => order.Add("observer");
             return returnNull ? null : oldPlayer;
         };
 
@@ -4414,8 +4415,8 @@ public class PerformanceStageDeterministicTests
         config.VerifyAdd(m => m.ScrollSpeedChanged += It.IsAny<EventHandler<ScrollSpeedChangedEventArgs>>(), Times.Once);
         config.Raise(m => m.ScrollSpeedChanged += null, new ScrollSpeedChangedEventArgs(100, 200));
         freshPlayfield.Verify(p => p.OnScrollSpeedChanged(200), Times.Once);
-        Assert.True(input.ModularInputManager.InjectButton("Test.VideoFactory", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.VideoFactory", true));
+        input.Update();
         Assert.Equal(new[] { "stage", "observer" }, order);
         stage.Update(0.1);
         Assert.Equal(new[] { "fresh.avi" }, freshPlayer.StartedPaths);
@@ -4432,10 +4433,10 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(returnNull ? 0 : 1, oldPlayer.DisposeCount);
         config.Raise(m => m.ScrollSpeedChanged += null, new ScrollSpeedChangedEventArgs(200, 225));
         freshPlayfield.Verify(p => p.OnScrollSpeedChanged(225), Times.Never);
-        Assert.True(input.ModularInputManager.InjectButton("Test.VideoFactory", false));
-        input.ModularInputManager.Update();
-        Assert.True(input.ModularInputManager.InjectButton("Test.VideoFactory", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.VideoFactory", false));
+        input.Update();
+        Assert.True(input.InjectButton("Test.VideoFactory", true));
+        input.Update();
         freshPlayfield.Verify(p => p.OnLaneInput(3), Times.Once);
     }
 
@@ -4772,7 +4773,7 @@ public class PerformanceStageDeterministicTests
     #endregion
 
     private static HeadlessPerformanceStage CreateVideoStage(out RecordingChartVideoPlayer player, ParsedChart chart,
-        MockInputManagerCompat? input = null)
+        IInputManager? input = null)
     {
         player = new RecordingChartVideoPlayer();
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData { PlaySpeedPercent = 50 }, input);
@@ -4848,7 +4849,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void OnJudgementMadeWhenTabAndTimingFeedbackHidden_ShouldOmitPerHitTimingLineOnly()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, ShowHitTimingFeedback = false };
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), config, input, CreateNotationResourceManager(true)));
@@ -4872,7 +4873,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, ShowHitTimingFeedback = true };
         config.AutoPlayLanes.Add(3);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), config, input, CreateNotationResourceManager(true)));
         var chart = CreateTabFeedbackChart();
@@ -4899,7 +4900,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, ShowHitTimingFeedback = true };
         config.AutoPlayLanes.UnionWith(Enumerable.Range(0, PerformanceUILayout.LaneCount));
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), config, input, CreateNotationResourceManager(true)));
         var chart = CreateTabFeedbackChart();
@@ -4918,16 +4919,16 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void OnLaneHitForPadFeedbackWhenNotationStripActive_ShouldFlashTabHudLane()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab },
             input, CreateNotationResourceManager(true)));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Tab" }, 0, CreateTabFeedbackChart()));
         UpdateUntil(stage, () => stage.AudioSession != null);
         var tabHud = stage.LastHud!;
-        input.ModularInputManager.KeyBindings.BindButton("Test.Tab", 3);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Tab", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Tab", 3);
+        Assert.True(input.InjectButton("Test.Tab", true));
+        input.Update();
 
         Assert.Equal(1f, tabHud.FlashTimersForTesting[3]);
         Assert.Equal(PerformanceUILayout.GetLaneColor(3), tabHud.FlashColorsForTesting[3]);
@@ -4936,7 +4937,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void OnLaneHitForPadFeedbackWhenNotationStripMissing_ShouldNotFlashTabHudLane()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var tabHud = TabPlayfieldTests.CreateUnreadyHud();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab },
@@ -4944,9 +4945,9 @@ public class PerformanceStageDeterministicTests
         { MakeHud = () => tabHud };
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Fallback" }, 0, CreateTabFeedbackChart()));
         UpdateUntil(stage, () => stage.AudioSession != null);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Tab", 3);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Tab", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Tab", 3);
+        Assert.True(input.InjectButton("Test.Tab", true));
+        input.Update();
 
         Assert.Equal(0f, tabHud.FlashTimersForTesting[3]);
     }
@@ -5025,7 +5026,7 @@ public class PerformanceStageDeterministicTests
     }
 
     private static HeadlessPerformanceStage CreateVisualStage(string path, ITexture? texture,
-        MockInputManagerCompat? input = null)
+        IInputManager? input = null)
     {
         var resources = new Mock<IResourceManager>();
         resources.Setup(r => r.TryLoadTexture(path, out texture!)).Returns(texture != null);
@@ -5391,11 +5392,11 @@ public class PerformanceStageDeterministicTests
         }
     }
 
-    private sealed class BackActionInputManagerCompat : MockInputManagerCompat
+    private sealed class BackActionInputManager : FakeInputManager
     {
         private readonly bool _backTriggered;
 
-        public BackActionInputManagerCompat(bool backTriggered)
+        public BackActionInputManager(bool backTriggered)
         {
             _backTriggered = backTriggered;
         }
@@ -5406,7 +5407,7 @@ public class PerformanceStageDeterministicTests
         }
     }
 
-    private sealed class SwitchableBackInputManager : MockInputManagerCompat
+    private sealed class SwitchableBackInputManager : FakeInputManager
     {
         public bool BackTriggered { get; set; }
         public override bool IsBackActionTriggered() => BackTriggered;
@@ -5490,7 +5491,7 @@ public class PerformanceStageDeterministicTests
     [InlineData(InputCommandType.DecreaseScrollSpeed, -1)]
     public void HandleInputScrollSpeedHotkeys_ShouldWorkDuringCountdown(InputCommandType command, int adjustment)
     {
-        using var input = new ScrollSpeedInputManagerCompat(command);
+        using var input = new ScrollSpeedInputManager(command);
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
         using var stage = new HeadlessPerformanceStage(game);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Scroll" }, 0, CreateSingleNoteChart()));
@@ -5506,7 +5507,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void HandleInputWhenNoConfigManager_ShouldNotThrowOnScrollSpeed()
     {
-        using var input = new ScrollSpeedInputManagerCompat(InputCommandType.IncreaseScrollSpeed);
+        using var input = new ScrollSpeedInputManager(InputCommandType.IncreaseScrollSpeed);
         var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
         using var stage = new HeadlessPerformanceStage(game);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Scroll" }, 0, CreateSingleNoteChart()));
@@ -5557,7 +5558,7 @@ public class PerformanceStageDeterministicTests
     private static void AssertStartSongAudio(ParsedChart chart, float volume, float pan)
     {
         var directory = CreateTempDirectory();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         try
         {
@@ -5590,7 +5591,7 @@ public class PerformanceStageDeterministicTests
     public void StartSongWhileAudioIsPreparing_ShouldNotStartOrConsumeCountdown()
     {
         var directory = CreateTempDirectory();
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new GatedVariantStage(CreateHeadlessGame(
             new StageTestLogger(), new ConfigData { PlaySpeedPercent = 50 }, input));
         try
@@ -5632,7 +5633,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void ConstructorWithIStageGame_ShouldInitializeCoreSystems()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         Assert.Equal(StageType.Performance, stage.Type);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Constructor" }, 0, CreateSingleNoteChart()));
@@ -5662,7 +5663,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.UnionWith(Enumerable.Range(0, PerformanceUILayout.LaneCount));
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("before-chart-publication.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
@@ -5686,13 +5687,13 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("loading-lanes.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
         chart.Notes.Add(new Note { Id = 1, LaneIndex = 1, TimeMs = 100 });
-        input.ModularInputManager.KeyBindings.BindButton("Test.Auto", 0);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Manual", 1);
+        input.KeyBindings.BindButton("Test.Auto", 0);
+        input.KeyBindings.BindButton("Test.Manual", 1);
 
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Loading" }, 0, chart));
         config.AutoPlayLanes.Clear();
@@ -5703,25 +5704,25 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(0, loading.TotalNotes);
         Assert.Null(stage.AudioSession);
 
-        Assert.True(input.ModularInputManager.InjectButton("Test.Auto", true));
-        input.ModularInputManager.Update();
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Auto", true));
+        input.Update();
+        Assert.True(input.InjectButton("Test.Manual", true));
+        input.Update();
         stage.PopulateTelemetry(loading);
         Assert.Null(loading.LastLaneHitLane);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Auto", false));
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", false));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Auto", false));
+        Assert.True(input.InjectButton("Test.Manual", false));
+        input.Update();
 
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Auto", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Auto", true));
+        input.Update();
         var gameplay = new GameTelemetrySnapshot();
         stage.PopulateTelemetry(gameplay);
         Assert.Null(gameplay.LastLaneHitLane);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.Manual", true));
+        input.Update();
         stage.PopulateTelemetry(gameplay);
         Assert.Null(gameplay.LastLaneHitLane);
         stage.Update(0.1);
@@ -5737,7 +5738,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var firstChart = new ParsedChart("first-run.dtx") { DurationMs = 10000 };
         firstChart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 100 });
@@ -5781,7 +5782,7 @@ public class PerformanceStageDeterministicTests
             NoFail = noFail
         };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var configManager = new Mock<IConfigManager>();
         configManager.SetupGet(manager => manager.Config).Returns(config);
         bool configAvailable = true;
@@ -5826,7 +5827,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { Risky = 1 };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var manager = new Mock<IStageManager>();
         PerformanceResult? result = null;
@@ -5862,7 +5863,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { Risky = 1 };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var manager = new Mock<IStageManager>();
         PerformanceResult? result = null;
@@ -5887,9 +5888,9 @@ public class PerformanceStageDeterministicTests
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
         stage.Update(0.1);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Lane1", 1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Lane1", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Lane1", 1);
+        Assert.True(input.InjectButton("Test.Lane1", true));
+        input.Update();
         stage.Update(1.02);
 
         Assert.NotNull(result);
@@ -5921,7 +5922,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { Risky = 1 };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var manager = new Mock<IStageManager>();
         PerformanceResult? result = null;
@@ -5969,7 +5970,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void RiskyLateStrayHit_ShouldNotFailUntilTheNoteTimesOut()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData { Risky = 1 }, input));
         var manager = new Mock<IStageManager>();
@@ -5983,9 +5984,9 @@ public class PerformanceStageDeterministicTests
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.1);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Lane0", 0);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Lane0", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Lane0", 0);
+        Assert.True(input.InjectButton("Test.Lane0", true));
+        input.Update();
         stage.Update(1.16);
 
         // 160 ms late is outside the Poor window, so the hit judges nothing and Risky holds.
@@ -6013,7 +6014,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { PlaySpeedPercent = speed, PitchSemitones = -4 };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var firstChart = new SongChart { DrumLevel = 20, DrumLevelDec = 7, HasDrumChart = true };
         var selectedChart = new SongChart { DrumLevel = 78, DrumLevelDec = 33, HasDrumChart = true };
@@ -6080,7 +6081,7 @@ public class PerformanceStageDeterministicTests
     {
         var config = new Mock<IConfigManager>();
         config.SetupGet(c => c.Config).Returns(new ConfigData { Risky = 1 });
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var game = new Mock<IStageGame>();
         game.SetupGet(g => g.ConfigManager).Returns(config.Object);
         game.SetupGet(g => g.InputManager).Returns(input);
@@ -6109,7 +6110,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void SongCompletionWithoutStageManager_ShouldStillStopAndComplete()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "No manager" }, 0,
             new ParsedChart("no-manager.dtx") { DurationMs = 1000 }));
@@ -6124,7 +6125,7 @@ public class PerformanceStageDeterministicTests
 
     private static void AssertAudioStoppedAtResult(bool fail)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData { Risky = 1 }, input));
         using var bgm = PlayingSoundInstance.Create();
@@ -6243,7 +6244,7 @@ public class PerformanceStageDeterministicTests
     }
 
     private static IStageGame CreateHeadlessGame(
-        ILogger logger, ConfigData config, MockInputManagerCompat? input = null,
+        ILogger logger, ConfigData config, IInputManager? input = null,
         Mock<IResourceManager>? resources = null)
     {
         var configManager = new Mock<IConfigManager>();
@@ -6285,11 +6286,11 @@ public class PerformanceStageDeterministicTests
         }
     }
 
-    private sealed class ScrollSpeedInputManagerCompat : MockInputManagerCompat
+    private sealed class ScrollSpeedInputManager : FakeInputManager
     {
         private readonly InputCommandType _activeCommand;
 
-        public ScrollSpeedInputManagerCompat(InputCommandType activeCommand)
+        public ScrollSpeedInputManager(InputCommandType activeCommand)
         {
             _activeCommand = activeCommand;
         }
@@ -6308,7 +6309,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void JudgementWithNoPlayfield_ShouldStillUpdateSkill()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = CreateSingleNoteChart();
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
@@ -6327,8 +6328,8 @@ public class PerformanceStageDeterministicTests
     {
         var config = new ConfigData { AutoAddGauge = autoAddGauge };
         config.AutoPlayLanes.Add(1);
-        using var input = new MockInputManagerCompat();
-        input.ModularInputManager.KeyBindings.BindButton("Test.MixedManual", 0);
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        input.KeyBindings.BindButton("Test.MixedManual", 0);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = CreateMixedChart();
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Mixed" }, 0, chart));
@@ -6337,8 +6338,8 @@ public class PerformanceStageDeterministicTests
         var judgementManager = stage.Rules!.JudgementManager!;
         var gaugeManager = stage.Rules.GaugeManager!;
         stage.Update(1.1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.MixedManual", true));
-        input.ModularInputManager.Update();
+        Assert.True(input.InjectButton("Test.MixedManual", true));
+        input.Update();
         stage.Update(1.0);
         Assert.Equal(52.0f, gaugeManager.CurrentLife);
 
@@ -6353,7 +6354,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void CleanupGameplayManagers_ShouldUnsubscribeStageAndRetainThirdPartyObservers()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var (stageRef, rulesRef, judgement, score, gauge, observers) = CreateRetiredStageWithManagers(input);
         for (var i = 0; i < 3 && (stageRef.IsAlive || rulesRef.IsAlive); i++)
         {
@@ -6374,7 +6375,7 @@ public class PerformanceStageDeterministicTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference Stage, WeakReference Rules, JudgementManager Judgement, ScoreManager Score,
         GaugeManager Gauge, WeakReference[] Observers)
-        CreateRetiredStageWithManagers(MockInputManagerCompat input)
+        CreateRetiredStageWithManagers(IInputManager input)
     {
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input));
         var chart = CreateSingleNoteChart();

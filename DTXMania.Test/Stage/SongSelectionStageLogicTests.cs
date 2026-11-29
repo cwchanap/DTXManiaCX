@@ -2605,7 +2605,7 @@ namespace DTXMania.Test.Stage
             return path;
         }
 
-        private sealed class QueuedInputManager : InputManager
+        private sealed class QueuedInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public void Enqueue(InputCommand command)
             {
@@ -2613,7 +2613,7 @@ namespace DTXMania.Test.Stage
             }
         }
 
-        private sealed class UpdatingQueuedInputManager : InputManager
+        private sealed class UpdatingQueuedInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public bool UpdateCalled { get; private set; }
 
@@ -2629,7 +2629,7 @@ namespace DTXMania.Test.Stage
             }
         }
 
-        private sealed class TrackingInputManager : InputManager
+        private sealed class TrackingInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public bool ClearPendingCommandsCalled { get; private set; }
 
@@ -2997,9 +2997,9 @@ namespace DTXMania.Test.Stage
         public void SubscribePadLaneHits_AttachesAndDetachesFromModularInput()
         {
             var stage = CreateStage();
-            using var input = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+            using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
             SetPrivateField(stage, "_inputManager", input);
-            int StageHandlers() => (GetPrivateField<EventHandler<LaneHitEventArgs>>(input.ModularInputManager, "OnLaneHit")
+            int StageHandlers() => (GetPrivateField<EventHandler<LaneHitEventArgs>>(input, "OnLaneHit")
                 ?.GetInvocationList() ?? Array.Empty<Delegate>()).Count(d => ReferenceEquals(d.Target, stage));
 
             InvokePrivateMethod(stage, "SubscribePadLaneHits");
@@ -4625,7 +4625,7 @@ namespace DTXMania.Test.Stage
         /// InputManager subclass that supports both command enqueuing and simulated
         /// Backspace key press. Used to test the modal-open-frame race condition.
         /// </summary>
-        private sealed class BackspaceInputManager : InputManager
+        private sealed class BackspaceInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             private bool _backspacePressed;
 
@@ -4687,7 +4687,7 @@ namespace DTXMania.Test.Stage
         /// <summary>
         /// InputManager stub that lets tests specify which commands appear as pressed.
         /// </summary>
-        private sealed class CommandSimulatingInputManager : InputManager
+        private sealed class CommandSimulatingInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             private readonly HashSet<InputCommandType> _pressedCommands = new();
 
@@ -4699,7 +4699,7 @@ namespace DTXMania.Test.Stage
         /// <summary>
         /// InputManager stub that lets tests specify which raw keys appear as pressed.
         /// </summary>
-        private sealed class KeySimulatingInputManager : InputManager
+        private sealed class KeySimulatingInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             private readonly HashSet<int> _pressedKeys = new();
 

@@ -45,11 +45,11 @@ namespace DTXMania.Test.Config
             File.WriteAllBytes(Path.Combine(graphics, "1_background.jpg"), new byte[] { 0xFF });
         }
 
-        private (ConfigStage Stage, ConfigManager ConfigManager, MockResourceManager ResourceManager, InputManagerCompat InputManager) CreateStage()
+        private (ConfigStage Stage, ConfigManager ConfigManager, MockResourceManager ResourceManager, InputManager InputManager) CreateStage()
         {
             var configManager = new ConfigManager();
             configManager.Config.SystemSkinRoot = _skinRoot;
-            var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+            var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
             var resourceManager = new MockResourceManager();
             // Simulate the real ResourceManager's initialized state: the
             // effective skin path is the absolute default root, not the
@@ -208,7 +208,7 @@ namespace DTXMania.Test.Config
             // Skin dropdown is skipped entirely — the skinItem != null false branch.
             var configManager = new ConfigManager();
             configManager.Config.SystemSkinRoot = _skinRoot;
-            var inputManager = new InputManagerCompat(configManager, new TestMidiDeviceBackend());
+            var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
             var game = ReflectionHelpers.CreateGame();
             ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
             ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);

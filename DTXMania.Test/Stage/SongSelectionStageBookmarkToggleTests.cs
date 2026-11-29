@@ -261,7 +261,7 @@ namespace DTXMania.Test.Stage
         }
 
         // Reports the B key as pressed exactly once.
-        private sealed class BookmarkKeyInputManager : DTXMania.Game.Lib.Input.InputManager
+        private sealed class BookmarkKeyInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             private bool _consumed;
             public override bool IsKeyPressed(int keyCode)

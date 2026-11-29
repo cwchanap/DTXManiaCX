@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Input.Midi;
+using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
@@ -10,21 +11,21 @@ using Xunit;
 namespace DTXMania.Test.Input
 {
     /// <summary>
-    /// Unit tests for the ModularInputManager
+    /// Unit tests for the InputManager
     /// Tests keyboard input, key bindings, and runtime reconfiguration
     /// </summary>
     [Trait("Category", "Unit")]
-    public class ModularInputManagerTests : IDisposable
+    public class InputManagerBehaviorTests : IDisposable
     {
         private readonly ConfigManager _configManager;
         private readonly TestMidiDeviceBackend _midiBackend;
-        private readonly ModularInputManager _inputManager;
+        private readonly InputManager _inputManager;
 
-        public ModularInputManagerTests()
+        public InputManagerBehaviorTests()
         {
-            _configManager = new ConfigManager();
+            _configManager = InputManagerTestFactory.CreateIsolatedConfigManager();
             _midiBackend = new TestMidiDeviceBackend();
-            _inputManager = new ModularInputManager(_configManager, _midiBackend);
+            _inputManager = InputManagerTestFactory.CreateRealInputManager(_configManager, _midiBackend);
         }
 
         [Fact]
@@ -120,7 +121,7 @@ namespace DTXMania.Test.Input
         public void Constructor_NullConfigManager_ThrowsArgumentNullException()
         {
             // Act & Assert
-            Assert.Throws<ArgumentNullException>(() => new ModularInputManager(null, new TestMidiDeviceBackend()));
+            Assert.Throws<ArgumentNullException>(() => new InputManager(null, new TestMidiDeviceBackend()));
         }
 
         [Fact]
@@ -163,7 +164,7 @@ namespace DTXMania.Test.Input
             keyBindings.UnbindLane(3);
             configManager.SaveKeyBindings(keyBindings);
 
-            using var configuredInputManager = new ModularInputManager(configManager, new TestMidiDeviceBackend());
+            using var configuredInputManager = new InputManager(configManager, new TestMidiDeviceBackend());
 
             // Assert
             Assert.Equal(-1, configuredInputManager.KeyBindings.GetLane("Key.S"));
@@ -186,47 +187,31 @@ namespace DTXMania.Test.Input
         }
 
         [Fact]
-        public void ReloadKeyBindings_AfterModification_RestoresFromConfig()
+        public void SetKeyBindings_AfterModification_LiveAppliesToRuntimeBindings()
         {
-            // Arrange
-            // Runtime mutations no longer auto-save back to Config (unidirectional
-            // Config -> runtime flow). Persist explicitly via ConfigManager, then
-            // verify ReloadKeyBindings restores from Config.
-            _inputManager.KeyBindings.BindButton("Key.Q", 5);
-            _inputManager.KeyBindings.BindButton("Key.W", 3);
-            _configManager.SaveKeyBindings(_inputManager.KeyBindings);
+            var persistedBindings = new KeyBindings();
+            persistedBindings.BindButton("Key.Q", 5);
+            persistedBindings.BindButton("Key.W", 3);
 
-            // Verify both bindings are persisted to Config
-            Assert.True(_configManager.Config.KeyBindings.ContainsKey("Key.Q"));
+            _configManager.SetKeyBindings(persistedBindings);
+
+            Assert.Equal(5, _inputManager.KeyBindings.GetLane("Key.Q"));
+            Assert.Equal(3, _inputManager.KeyBindings.GetLane("Key.W"));
             Assert.Equal(5, _configManager.Config.KeyBindings["Key.Q"]);
-            Assert.True(_configManager.Config.KeyBindings.ContainsKey("Key.W"));
             Assert.Equal(3, _configManager.Config.KeyBindings["Key.W"]);
-
-            // Verify the pre-conditions
-            Assert.Equal(3, _inputManager.KeyBindings.GetLane("Key.W")); // Should be bound locally
-            Assert.Equal(5, _inputManager.KeyBindings.GetLane("Key.Q")); // Should be bound locally
-
-            // Act
-            _inputManager.ReloadKeyBindings(); // Should restore from config
-
-            // Assert - Both bindings should be restored since they were persisted
-            Assert.Equal(5, _inputManager.KeyBindings.GetLane("Key.Q")); // Should be restored from config
-            Assert.Equal(3, _inputManager.KeyBindings.GetLane("Key.W")); // Should also be restored (persisted)
         }
 
         [Fact]
-        public void ReloadKeyBindings_RemappedDefaultDrumKey_ShouldNotRestoreRemovedDefaultButton()
+        public void SetKeyBindings_RemappedDefaultDrumKey_LiveAppliesRemovedDefaultButton()
         {
             var persistedBindings = new KeyBindings();
             persistedBindings.UnbindButton("Key.Space");
             persistedBindings.BindButton("Key.B", 5);
-            _configManager.SaveKeyBindings(persistedBindings);
+
+            _configManager.SetKeyBindings(persistedBindings);
 
             Assert.Contains("Key.Space", _configManager.Config.UnboundDrumButtons);
             Assert.Equal(5, _configManager.Config.KeyBindings["Key.B"]);
-
-            _inputManager.ReloadKeyBindings();
-
             Assert.Equal(-1, _inputManager.KeyBindings.GetLane("Key.Space"));
             Assert.Equal(5, _inputManager.KeyBindings.GetLane("Key.B"));
         }
@@ -243,7 +228,7 @@ namespace DTXMania.Test.Input
         {
             // Arrange
             var midiBackend = new TestMidiDeviceBackend(new TestMidiInputDevice("legacy", "Legacy Module"));
-            using var inputManager = new ModularInputManager(new ConfigManager(), midiBackend);
+            using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, midiBackend);
 
             midiBackend.SetDevices(
                 new TestMidiInputDevice("nitro", "Alesis Nitro"),
@@ -266,7 +251,7 @@ namespace DTXMania.Test.Input
             // Initialize(), so MidiInputSource tracks it before any Update().
             var device = new TestMidiInputDevice("midi-1", "Test Kit");
             var backend = new TestMidiDeviceBackend(device);
-            using var manager = new ModularInputManager(new ConfigManager(), backend);
+            using var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, backend);
             Assert.Equal(1, manager.ConnectedMidiDeviceCount);
 
             // Act — disposing twice proves the manager → router → source → device
@@ -428,7 +413,7 @@ namespace DTXMania.Test.Input
         }
 
         [Fact]
-        public void InjectButton_WithKeyCode_ShouldUpdateInjectedKeyStates()
+        public void InjectButton_WithKeyCode_ShouldUpdateInjectedKeyViews()
         {
             // Arrange
             var buttonId = "Key.Q";
@@ -437,9 +422,8 @@ namespace DTXMania.Test.Input
             _inputManager.InjectButton(buttonId, true, 1.0f);
             _inputManager.Update();
 
-            // Assert - The key should be in the pressed events queue
-            var pressEvents = _inputManager.DrainInjectedPressEvents();
-            Assert.Contains((int)Keys.Q, pressEvents);
+            Assert.Contains((int)Keys.Q, _inputManager.InjectedKeysPressedThisFrame);
+            Assert.Contains((int)Keys.Q, _inputManager.InjectedKeysDown);
         }
 
         [Fact]
@@ -454,9 +438,22 @@ namespace DTXMania.Test.Input
             _inputManager.InjectButton(buttonId, false, 0.0f);
             _inputManager.Update();
 
-            // Assert - The key should no longer be in pressed events after release
-            var pressEvents = _inputManager.DrainInjectedPressEvents();
-            Assert.DoesNotContain((int)Keys.Q, pressEvents);
+            Assert.DoesNotContain((int)Keys.Q, _inputManager.InjectedKeysDown);
+            Assert.DoesNotContain((int)Keys.Q, _inputManager.InjectedKeysPressedThisFrame);
+        }
+
+
+        [Fact]
+        public void ClearPendingCommands_WithUndrainedInjectedPress_RemovesItFromPressedFeed()
+        {
+            _inputManager.InjectButton("Key.A", isPressed: true);
+            _inputManager.Update(0.016);
+
+            _inputManager.ClearPendingCommands();
+
+            Assert.Empty(_inputManager.ConsumePressedButtons());
+            Assert.Empty(_inputManager.InjectedKeysDown);
+            Assert.Empty(_inputManager.InjectedKeysPressedThisFrame);
         }
 
         public void Dispose()
@@ -464,11 +461,11 @@ namespace DTXMania.Test.Input
             _inputManager?.Dispose();
         }
 
-        private static ModularInputManager CreateInputManagerWithConfig(Action<ConfigData> configure)
+        private static InputManager CreateInputManagerWithConfig(Action<ConfigData> configure)
         {
-            var configManager = new ConfigManager();
+            var configManager = InputManagerTestFactory.CreateIsolatedConfigManager();
             configure(configManager.Config);
-            return new ModularInputManager(configManager, new TestMidiDeviceBackend());
+            return InputManagerTestFactory.CreateRealInputManager(configManager, new TestMidiDeviceBackend());
         }
 
         // The shared TestMidiDeviceBackend / TestMidiInputDevice helpers (TestMidiDeviceBackend.cs)
@@ -483,13 +480,13 @@ namespace DTXMania.Test.Input
     {
         private readonly ConfigManager _configManager;
         private readonly TestMidiDeviceBackend _midiBackend;
-        private readonly ModularInputManager _inputManager;
+        private readonly InputManager _inputManager;
 
         public InputSystemIntegrationTests()
         {
-            _configManager = new ConfigManager();
+            _configManager = InputManagerTestFactory.CreateIsolatedConfigManager();
             _midiBackend = new TestMidiDeviceBackend();
-            _inputManager = new ModularInputManager(_configManager, _midiBackend);
+            _inputManager = InputManagerTestFactory.CreateRealInputManager(_configManager, _midiBackend);
         }
 
         [Fact]
@@ -504,7 +501,7 @@ namespace DTXMania.Test.Input
             _configManager.SaveKeyBindings(_inputManager.KeyBindings);
 
             // Create new manager to test persistence
-            using var newManager = new ModularInputManager(_configManager, new TestMidiDeviceBackend());
+            using var newManager = InputManagerTestFactory.CreateRealInputManager(_configManager, new TestMidiDeviceBackend());
 
             // Assert
             Assert.Equal(targetLane, newManager.KeyBindings.GetLane(customButtonId));
@@ -560,7 +557,7 @@ namespace DTXMania.Test.Input
             // manager's handler records it so ConsumePressedButtons can drain it once per frame.
             var button = new DTXMania.Game.Lib.Input.ButtonState("Key.Z", true, 0.8f);
 
-            var method = typeof(ModularInputManager).GetMethod("OnInputRouterButtonPressed",
+            var method = typeof(InputManager).GetMethod("OnInputRouterButtonPressed",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             Assert.NotNull(method);
             method!.Invoke(_inputManager, new object[] { _inputManager, button });
@@ -570,6 +567,20 @@ namespace DTXMania.Test.Input
 
             // A second drain in the same frame returns empty (the buffer was consumed).
             Assert.Empty(_inputManager.ConsumePressedButtons());
+        }
+
+
+        [Fact]
+        public void ClearPendingCommands_WithUndrainedInjectedPress_RemovesItFromPressedFeed()
+        {
+            _inputManager.InjectButton("Key.A", isPressed: true);
+            _inputManager.Update(0.016);
+
+            _inputManager.ClearPendingCommands();
+
+            Assert.Empty(_inputManager.ConsumePressedButtons());
+            Assert.Empty(_inputManager.InjectedKeysDown);
+            Assert.Empty(_inputManager.InjectedKeysPressedThisFrame);
         }
 
         public void Dispose()

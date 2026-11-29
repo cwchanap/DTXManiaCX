@@ -25,7 +25,7 @@ namespace DTXMania.Test.Stage;
 /// </summary>
 internal static class ConfigStageTestFactory
 {
-    internal static (ConfigStage Stage, InputManagerCompat InputManager) CreateStage(
+    internal static (ConfigStage Stage, InputManager InputManager) CreateStage(
         IConfigManager? configManager = null,
         ISongLibraryReloadService? reloadService = null,
         Func<IProgress<NxImportProgress>?, CancellationToken, Task<NxImportResult>>? nxImportAsync = null,
@@ -42,7 +42,7 @@ internal static class ConfigStageTestFactory
             ?? (() => Task.CompletedTask);
         var effectiveBackgroundRunner = backgroundRunner
             ?? (work => Task.Run(work));
-        var inputManager = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+        var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);

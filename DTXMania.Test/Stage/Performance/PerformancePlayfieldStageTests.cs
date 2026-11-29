@@ -1,3 +1,4 @@
+using DTXMania.Game.Lib.Input;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,7 +28,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task HeadlessStageNonDefaultProfile_ShouldUseIsolatedActualCacheFactory()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessStage(
             CreateGame(new ConfigData { PlaySpeedPercent = 150 }, input),
             new Mock<IPerformancePlayfield>().Object);
@@ -53,7 +54,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void Activation_ShouldRouteLoadingInputAndDisposeThePlayfield()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var field = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessStage(CreateGame(new ConfigData(), input), field.Object);
 
@@ -70,7 +71,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void ChartPublication_ShouldSendBpmAndCurrentScrollSpeedToPlayfield()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { ScrollSpeed = 100 };
         var field = new Mock<IPerformancePlayfield>();
         bool published = false;
@@ -97,7 +98,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void ScrollSpeedChanges_ShouldReachPlayfieldDuringLoadingAndUnsubscribeOnDeactivate()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData();
         var configManager = new Mock<IConfigManager>();
         configManager.SetupGet(x => x.Config).Returns(config);
@@ -117,7 +118,7 @@ public class PerformancePlayfieldStageTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var field = new Mock<IPerformancePlayfield>();
         var events = new List<string>();
         field.Setup(x => x.OnJudgement(It.IsAny<JudgementEvent>(), It.IsAny<PerformanceFrameState>(), It.IsAny<bool>()))
@@ -146,7 +147,7 @@ public class PerformancePlayfieldStageTests
     {
         var config = new ConfigData();
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var field = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessStage(CreateGame(config, input), field.Object);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Mixed" }, 0, new ParsedChart("mixed.dtx")));
@@ -162,7 +163,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void Deactivate_ShouldDisposeVisualBorrowerBeforeReleasingWhitePixel()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var order = new List<string>();
         int refs = 1;
         var pixel = CountedPixel("pixel", order, () => refs, n => refs = n);
@@ -185,7 +186,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void ActivationWhenPlayfieldConstructionFails_ShouldReleaseWhitePixelOnce()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var order = new List<string>();
         int refs = 1;
         var pixel = CountedPixel("pixel", order, () => refs, n => refs = n);
@@ -208,7 +209,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void ActivationWhenPixelReleaseAlsoFails_ShouldPreserveConstructionFailure()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var pixel = new Mock<ITexture>();
         int refs = 1;
         pixel.Setup(x => x.AddReference()).Callback(() => refs++);
@@ -236,7 +237,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task LanesFactoryRetirement_ShouldDisposeOldCandidateBeforeLastPixelReference(bool reactivate)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var oldEvents = new List<string>();
         var newEvents = new List<string>();
@@ -300,7 +301,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task ActivationBackgroundAcquisitionRetirement_ShouldNotPublishOldRun(bool reactivate)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = new Mock<IResourceManager>();
         var oldBackground = new Mock<ITexture>();
         var freshBackground = new Mock<ITexture>();
@@ -353,7 +354,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task ActivationFontAcquisitionRetirement_ShouldKeepFreshFonts()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = new Mock<IResourceManager>();
         var oldFont = new Mock<IFont>();
         var freshFont = new Mock<IFont>();
@@ -395,7 +396,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task ActivationUiTextureAcquisitionRetirement_ShouldKeepFreshTextures()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var resources = new Mock<IResourceManager>();
         var oldTexture = new Mock<ITexture>();
         var freshBackground = new Mock<ITexture>();
@@ -471,7 +472,7 @@ public class PerformancePlayfieldStageTests
     public async Task LanesInitializationRetirementDuringPixelAcquisition_ShouldPreserveFreshRun(
         int phase, bool reactivate, bool getterThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData();
         var oldEvents = new List<string>();
         var newEvents = new List<string>();
@@ -559,7 +560,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task LanesFactoryStaleFactoryOrCandidateCleanupFailure_ShouldPreserveFreshOwner(bool factoryThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData();
         var oldEvents = new List<string>();
         var newEvents = new List<string>();
@@ -622,7 +623,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task LanesFactoryFailedRollback_ShouldReactivateWithoutClobberingFreshResources(bool releaseThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var events = new List<string>();
         var newEvents = new List<string>();
         int oldRefs = 1, newRefs = 1;
@@ -671,7 +672,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task LanesFactoryStaleCandidateCleanup_ShouldRetireAndReplaceFreshRun()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var oldEvents = new List<string>();
         var firstEvents = new List<string>();
         var finalEvents = new List<string>();
@@ -734,7 +735,7 @@ public class PerformancePlayfieldStageTests
     public async Task ConfigTeardownFailures_ShouldCleanRealPlayfieldAndPreparedAudio(bool unsubscribeFails)
     {
         var directory = Directory.CreateTempSubdirectory("dtx-config-teardown-");
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData();
         var manager = new Mock<IConfigManager>();
         var resources = new Mock<IResourceManager>();
@@ -787,7 +788,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task ConfigFlushReactivation_ShouldPreserveFreshRunAndOriginalFailure(bool throws)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData();
         var manager = new Mock<IConfigManager>();
         var oldField = new Mock<IPerformancePlayfield>();
@@ -829,7 +830,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task ConfigUnsubscribeReactivation_ShouldNotFlushOrCleanFreshRun()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData();
         var manager = new Mock<IConfigManager>();
         var oldField = new Mock<IPerformancePlayfield>();
@@ -870,7 +871,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task ConfigFlushFailureConcurrentPolling_ShouldSeeReadyThenCleanedSnapshots()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var manager = new Mock<IConfigManager>();
@@ -913,7 +914,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task TeardownFailures_ShouldPublishCleanedTelemetryAndPreserveFirstException()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var events = new List<string>();
         int refs = 1;
         var pixel = CountedPixel("pixel", events, () => refs, n => refs = n);
@@ -981,7 +982,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task TeardownCallbackNestedDeactivationAndReactivation_ShouldKeepFreshRun(bool cleanupThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var oldEvents = new List<string>();
         var newEvents = new List<string>();
         int oldRefs = 1, newRefs = 1;
@@ -1033,7 +1034,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task TeardownFailureConcurrentPolling_ShouldSeeWholeSnapshotsBeforeAndAfterCleanup()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var failure = new InvalidOperationException("gated playfield cleanup");
@@ -1086,7 +1087,7 @@ public class PerformancePlayfieldStageTests
     {
         var config = new ConfigData { ShowHitTimingFeedback = true, NoFail = true };
         config.AutoPlayLanes.Add(0);
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var field = new Mock<IPerformancePlayfield>();
         var events = new List<(int Lane, JudgementType Type, bool Timing, int Combo)>();
         field.Setup(x => x.OnJudgement(It.IsAny<JudgementEvent>(), It.IsAny<PerformanceFrameState>(), It.IsAny<bool>()))
@@ -1105,9 +1106,9 @@ public class PerformancePlayfieldStageTests
         }, TimeSpan.FromSeconds(5)));
         stage.Update(1.1);
         stage.Update(0.1);
-        input.ModularInputManager.KeyBindings.BindButton("Test.Manual", 1);
-        Assert.True(input.ModularInputManager.InjectButton("Test.Manual", true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton("Test.Manual", 1);
+        Assert.True(input.InjectButton("Test.Manual", true));
+        input.Update(0.016);
         stage.Update(0);
         stage.Update(0.3);
 
@@ -1120,7 +1121,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void TabSelection_ShouldPublishOnUpdateThreadAndReleaseLanesBeforePixel()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab, ScrollSpeed = 100, ShowCombo = false };
         config.AutoPlayLanes.Add(2);
         var manager = new Mock<IConfigManager>();
@@ -1186,7 +1187,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(2)]
     public void TabSelectionWhenCandidateUnavailableOrThrows_ShouldKeepCompleteLanes(int failure)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var lanes = new Mock<IPerformancePlayfield>();
         lanes.SetupGet(x => x.Mode).Returns(DrumsNoteDisplayStyle.Lanes);
@@ -1225,7 +1226,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public void TabSelectionWhenCandidateSynchronouslyDeactivates_ShouldDisposeWithoutPublishingIt(bool duringPrepare)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var lanes = new Mock<IPerformancePlayfield>();
         var tab = new Mock<IPerformancePlayfield>();
@@ -1266,7 +1267,7 @@ public class PerformancePlayfieldStageTests
     public async Task ChartPublicationWhenLanesRetiresActivation_ShouldNotPublishOrFailAnotherRun(
         bool reactivate, bool throwAfterRetirement)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var oldLanes = new Mock<IPerformancePlayfield>();
         var newLanes = new Mock<IPerformancePlayfield>();
@@ -1348,7 +1349,7 @@ public class PerformancePlayfieldStageTests
     public async Task ChartPublicationWhenRetired_ShouldDropQueuedAudioAndPreserveFreshTerminal(bool reactivate)
     {
         var directory = Directory.CreateTempSubdirectory("dtx-publication-retirement-");
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var oldLanes = new Mock<IPerformancePlayfield>();
         var newLanes = new Mock<IPerformancePlayfield>();
@@ -1426,7 +1427,7 @@ public class PerformancePlayfieldStageTests
     public async Task TabSelectionPixelLease_ShouldSurviveCandidateCallbacksAndStaleCleanup(
         bool duringPrepare, bool reactivate, bool callbackThrows, bool cleanupThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var events = new List<string>();
         var newEvents = new List<string>();
@@ -1526,7 +1527,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true, true)]
     public async Task TabSelectionPixelLease_ShouldSurviveOutgoingLanesTeardown(bool reactivate, bool cleanupThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var events = new List<string>();
         var newEvents = new List<string>();
@@ -1597,7 +1598,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(2)]
     public async Task TabSelectionPixelLease_ShouldBalanceNormalFallbackAndCandidateCleanup(int failure)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var events = new List<string>();
         int refs = 1;
@@ -1646,7 +1647,7 @@ public class PerformancePlayfieldStageTests
     [InlineData(true)]
     public async Task TabSelectionWhenCandidateCleanupReactivates_ShouldKeepPixelAliveThroughCleanup(bool cleanupThrows)
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var events = new List<string>();
         var newEvents = new List<string>();
@@ -1705,7 +1706,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task ChartPublicationWhenTelemetryCallbackReactivates_ShouldNotOverwriteNewSnapshot()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var oldLanes = new Mock<IPerformancePlayfield>();
         var newLanes = new Mock<IPerformancePlayfield>();
@@ -1750,7 +1751,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task ChartPublicationWhenFailureTelemetryReactivates_ShouldNotFailOrOverwriteNewRun()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var events = new List<string>();
         var newEvents = new List<string>();
@@ -1810,7 +1811,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task TabSelectionRealCandidateRetiredDuringResourceLoad_ShouldCleanOldBorrowersBeforePixel()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var events = new List<string>();
         var newEvents = new List<string>();
@@ -1872,7 +1873,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public async Task TabSelectionWhenFactoryReactivates_ShouldPreventStaleCreateDelegateFromReadingNewResources()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var config = new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
         var resources = new Mock<IResourceManager>();
         var lanes = new Mock<IPerformancePlayfield>();
@@ -1913,7 +1914,7 @@ public class PerformancePlayfieldStageTests
     [Fact]
     public void DisposeWhenTeardownThrows_ShouldMarkDisposedAndNotRetryTeardownOnSecondDispose()
     {
-        using var input = new MockInputManagerCompat();
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         var failure = new InvalidOperationException("playfield dispose failed");
         int disposeAttempts = 0;
@@ -1952,15 +1953,15 @@ public class PerformancePlayfieldStageTests
 
     private delegate bool TextureLoader(string path, out ITexture texture);
 
-    private static void InjectLaneHit(MockInputManagerCompat input, int lane)
+    private static void InjectLaneHit(IInputManager input, int lane)
     {
         var button = $"Test.Lane{lane}";
-        input.ModularInputManager.KeyBindings.BindButton(button, lane);
-        Assert.True(input.ModularInputManager.InjectButton(button, true));
-        input.ModularInputManager.Update();
+        input.KeyBindings.BindButton(button, lane);
+        Assert.True(input.InjectButton(button, true));
+        input.Update(0.016);
     }
 
-    private static IStageGame CreateGame(ConfigData config, MockInputManagerCompat input,
+    private static IStageGame CreateGame(ConfigData config, IInputManager input,
         Mock<IConfigManager>? configManager = null, IResourceManager? resources = null)
     {
         configManager ??= new Mock<IConfigManager>();

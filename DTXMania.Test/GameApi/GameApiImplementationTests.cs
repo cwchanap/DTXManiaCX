@@ -208,7 +208,7 @@ namespace DTXMania.Test.GameApi
             var stageManager = new Mock<IStageManager>();
             stageManager.SetupGet(sm => sm.CurrentStage).Returns(stage.Object);
 
-            using var inputManager = new InputManagerCompat(
+            using var inputManager = new InputManager(
                 new ConfigManager(),
                 new TestMidiDeviceBackend(new TestMidiInputDevice("stable-1", "Test Device")));
 
@@ -339,13 +339,10 @@ namespace DTXMania.Test.GameApi
         }
 
         [Fact]
-        public async Task SendInputAsync_WhenModularInputManagerIsUnavailable_ShouldReturnFalse()
+        public async Task SendInputAsync_WhenInputManagerIsUnavailable_ShouldReturnFalse()
         {
-            var inputManager = new Mock<IInputManagerCompat>();
-            inputManager.SetupGet(i => i.ModularInputManager).Returns((ModularInputManager)null!);
-
             var gameContext = new Mock<IGameContext>();
-            gameContext.SetupGet(g => g.InputManager).Returns(inputManager.Object);
+            gameContext.SetupGet(g => g.InputManager).Returns((IInputManager)null!);
             var api = new GameApiImplementation(gameContext.Object);
 
             var input = new GameInput { Type = InputType.KeyPress, Data = JsonSerializer.SerializeToElement("test") };

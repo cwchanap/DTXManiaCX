@@ -55,7 +55,7 @@ namespace DTXMania.Game.Lib.Stage
         private SpriteBatch _spriteBatch;
         private IResourceManager _resourceManager;
         private UIManager _uiManager;
-        private InputManagerCompat _inputManager;
+        private IInputManager _inputManager;
         private IPerformancePlayfield? _playfield;
 
         // Stage data - initialized via ExtractSharedData
@@ -628,8 +628,8 @@ namespace DTXMania.Game.Lib.Stage
             _nextVideoEventIndex = 0;
 
             // Remove the shared input subscription before any callback can install a fresh one.
-            if (_inputManager?.ModularInputManager != null)
-                _inputManager.ModularInputManager.OnLaneHit -= OnLaneHitForPadFeedback;
+            if (_inputManager != null)
+                _inputManager.OnLaneHit -= OnLaneHitForPadFeedback;
             if (rules?.JudgementManager is { } judgementManager)
             {
                 judgementManager.JudgementMade -= OnJudgementMade;
@@ -682,7 +682,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Input manager is already being updated in OnUpdate(),
                 // so we don't need to do anything special here.
-                // The ModularInputManager will automatically trigger lane hit events
+                // The shared input manager automatically triggers lane hit events
                 // which the JudgementManager is subscribed to.
             }
 
@@ -1542,11 +1542,11 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void WireUpInputEventHandlers()
         {
-            if (_inputManager?.ModularInputManager != null)
+            if (_inputManager != null)
             {
                 // Subscribe to lane hit events for immediate visual feedback (before judgement)
-                _inputManager.ModularInputManager.OnLaneHit -= OnLaneHitForPadFeedback;
-                _inputManager.ModularInputManager.OnLaneHit += OnLaneHitForPadFeedback;
+                _inputManager.OnLaneHit -= OnLaneHitForPadFeedback;
+                _inputManager.OnLaneHit += OnLaneHitForPadFeedback;
             }
         }
 

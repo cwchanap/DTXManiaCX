@@ -22,7 +22,7 @@ public interface IGameContext
 {
     IStageManager? StageManager { get; }
     IConfigManager? ConfigManager { get; }
-    IInputManagerCompat? InputManager { get; }
+    IInputManager? InputManager { get; }
     IGraphicsManager? GraphicsManager { get; }
     IResourceManager? ResourceManager { get; }
 
@@ -127,7 +127,7 @@ public class GameApiImplementation : IGameApi, IDisposable
         var stageManager = _game.StageManager;
         var currentStage = stageManager?.CurrentStage;
 
-        var inputManager = _game.InputManager?.ModularInputManager;
+        var inputManager = _game.InputManager;
 
         var baseTelemetry = new GameTelemetrySnapshot
         {
@@ -238,10 +238,6 @@ public class GameApiImplementation : IGameApi, IDisposable
     /// <summary>
     /// Sends input to the game.
     /// </summary>
-    /// <remarks>
-    /// TODO: Integrate with ModularInputManager/InputRouter to route MCP-driven input
-    /// through the same path as player input for consistent handling.
-    /// </remarks>
     /// <param name="input">The input to send to the game.</param>
     public async Task<bool> SendInputAsync(GameInput input)
     {
@@ -253,11 +249,10 @@ public class GameApiImplementation : IGameApi, IDisposable
             }
 
             var inputManager = _game.InputManager;
-            var modularInput = inputManager?.ModularInputManager;
 
-            if (modularInput == null)
+            if (inputManager == null)
             {
-                _logger?.LogWarning("Game API: InputManager/ModularInputManager unavailable - cannot route MCP input");
+                _logger?.LogWarning("Game API: InputManager unavailable - cannot route MCP input");
                 return false;
             }
 
@@ -274,7 +269,7 @@ public class GameApiImplementation : IGameApi, IDisposable
                         }
 
                         var pressed = input.Type == InputType.KeyPress;
-                        return modularInput.InjectButton(buttonId, pressed);
+                        return inputManager.InjectButton(buttonId, pressed);
                     }
 
                 case InputType.MidiNoteOn:
@@ -288,7 +283,7 @@ public class GameApiImplementation : IGameApi, IDisposable
                         }
 
                         var pressed = input.Type == InputType.MidiNoteOn;
-                        var injected = modularInput.InjectMidiNote(midi.Value.NoteNumber, midi.Value.Velocity, pressed);
+                        var injected = inputManager.InjectMidiNote(midi.Value.NoteNumber, midi.Value.Velocity, pressed);
                         if (!injected)
                         {
                             _logger?.LogWarning(

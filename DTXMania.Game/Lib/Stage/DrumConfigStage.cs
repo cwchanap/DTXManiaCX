@@ -33,7 +33,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private readonly IConfigManager _configManager;
         private readonly DrumCaptureSession _capture;
-        private InputManagerCompat? _input;
+        private IInputManager? _input;
 
         private SpriteBatch? _spriteBatch;
         private DrumConfigRenderer? _renderer;
@@ -64,7 +64,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             _configManager = game.ConfigManager ?? throw new InvalidOperationException("ConfigManager not found");
             // The capture checks reserved keys against the RUNTIME system map, which always
-            // mirrors Config (ConfigManager.SystemKeyBindingsChanged -> InputManagerCompat reload).
+            // mirrors Config (ConfigManager.SystemKeyBindingsChanged -> InputManager reload).
             _capture = new DrumCaptureSession(() =>
                 _input?.GetKeyMappingSnapshot() ?? new Dictionary<Keys, InputCommandType>());
         }
@@ -74,7 +74,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
             _renderer = new DrumConfigRenderer(_game.GraphicsDevice, _game.ResourceManager, Logger);
-            _input = _game.InputManager; // IStageGame.InputManager is concretely InputManagerCompat
+            _input = _game.InputManager;
 
             _capture.Stop();
             SelectLane(0);
@@ -113,7 +113,7 @@ namespace DTXMania.Game.Lib.Stage
 
             // Every press this frame (keys, pads, MIDI), including MCP/E2E-injected ones whose
             // release lands in the same frame. Drained once and shared by both modes.
-            var pressed = _input?.ModularInputManager.ConsumePressedButtons()
+            var pressed = _input?.ConsumePressedButtons()
                           ?? Array.Empty<InputButtonState>();
 
             if (_capture.IsListening)
@@ -129,7 +129,7 @@ namespace DTXMania.Game.Lib.Stage
             int tabs = 0;
             int velocityDelta = 0;
             bool remove = false;
-            var drumMap = _input?.ModularInputManager.KeyBindings.ButtonToLane;
+            var drumMap = _input?.KeyBindings.ButtonToLane;
             foreach (var button in pressed)
             {
                 // A bound input only lights its lane, so a drum key never doubles as an edit key.
@@ -270,7 +270,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void OnCaptured(InputButtonState button, int lane)
         {
-            int previousLane = _input?.ModularInputManager.KeyBindings.GetLane(button.Id) ?? -1;
+            int previousLane = _input?.KeyBindings.GetLane(button.Id) ?? -1;
             ApplyCapture(button.Id, lane);
             Flash(lane, button);
 
@@ -439,7 +439,7 @@ namespace DTXMania.Game.Lib.Stage
         private IReadOnlyList<string> GetBindings(int lane) =>
             _input == null
                 ? Array.Empty<string>()
-                : DrumBindingList.GetBindings(_input.ModularInputManager.KeyBindings.ButtonToLane, lane);
+                : DrumBindingList.GetBindings(_input.KeyBindings.ButtonToLane, lane);
 
         private static int IndexOf(IReadOnlyList<string> list, string id)
         {
@@ -487,7 +487,7 @@ namespace DTXMania.Game.Lib.Stage
                 Flash = Array.ConvertAll(_flashTimers, t => (float)(t / L.HitFlashSeconds)),
                 FlashText = _flashTexts,
                 Status = BuildStatusLine(),
-                Midi = FormatMidiDeviceStatus(_input?.ModularInputManager.ConnectedMidiDeviceNames),
+                Midi = FormatMidiDeviceStatus(_input?.ConnectedMidiDeviceNames),
             };
 
             _spriteBatch.Begin();
@@ -510,7 +510,7 @@ namespace DTXMania.Game.Lib.Stage
         private void ApplyCapture(string buttonId, int lane)
         {
             if (_input == null) return;
-            var kb = _input.ModularInputManager.KeyBindings.Clone();
+            var kb = _input.KeyBindings.Clone();
             kb.BindButton(buttonId, lane);
             _configManager.SetKeyBindings(kb);
             EvictSystemKey(buttonId);
@@ -519,7 +519,7 @@ namespace DTXMania.Game.Lib.Stage
         private void RemoveBindingFromConfig(string buttonId)
         {
             if (_input == null) return;
-            var kb = _input.ModularInputManager.KeyBindings.Clone();
+            var kb = _input.KeyBindings.Clone();
             kb.UnbindButton(buttonId);
             _configManager.SetKeyBindings(kb);
             // No system-key restore (Decision 3): eviction was permanent.

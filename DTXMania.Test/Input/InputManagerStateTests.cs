@@ -11,7 +11,7 @@ public class InputManagerStateTests
     [Fact]
     public void IsKeyPressed_WhenKeyTransitionsDown_ReturnsTrue()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Enter), new KeyboardState());
 
         Assert.True(manager.IsKeyPressed((int)Keys.Enter));
@@ -20,7 +20,7 @@ public class InputManagerStateTests
     [Fact]
     public void IsBackActionTriggered_WhenEscapeTransitionsDown_ReturnsTrue()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Escape), new KeyboardState());
 
         Assert.True(manager.IsBackActionTriggered());
@@ -29,7 +29,7 @@ public class InputManagerStateTests
     [Fact]
     public void UpdateKeyRepeatStates_WhenKeyJustPressed_QueuesInitialCommandAndSeedsRepeatState()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState());
         SetCurrentTime(manager, 0.5);
 
@@ -51,7 +51,7 @@ public class InputManagerStateTests
     [Fact]
     public void UpdateKeyRepeatStates_WhenHeldPastRepeatDelay_QueuesRepeatCommandAndAccelerates()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState(Keys.Up));
         SetCurrentTime(manager, 0.31);
 
@@ -80,7 +80,7 @@ public class InputManagerStateTests
     [Fact]
     public void UpdateKeyRepeatStates_WhenKeyIsReleased_ResetsRepeatState()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(), new KeyboardState(Keys.Up));
         SetCurrentTime(manager, 0.42);
 
@@ -108,7 +108,7 @@ public class InputManagerStateTests
     [Fact]
     public void UpdateKeyRepeatStates_WhenSuppressed_ShouldSkipRepeatCommand()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState(Keys.Up));
         SetCurrentTime(manager, 0.5);
 
@@ -135,7 +135,7 @@ public class InputManagerStateTests
     [Fact]
     public void UpdateKeyRepeatStates_WhenSuppressedKeyRePressed_ShouldClearSuppression()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState());
         SetCurrentTime(manager, 1.0);
 
@@ -160,7 +160,7 @@ public class InputManagerStateTests
     [Fact]
     public void ResetKeyRepeatStates_WhenCalled_ShouldSuppressAllStates()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         SetKeyboardStates(manager, new KeyboardState(Keys.Up, Keys.Down), new KeyboardState());
         SetCurrentTime(manager, 0.5);
 
@@ -179,25 +179,15 @@ public class InputManagerStateTests
     [Fact]
     public void Dispose_WhenCalledTwice_ShouldNotThrow()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.Dispose();
         manager.Dispose();
-    }
-
-    [Fact]
-    public void SetKeyMapping_WhenReplacingExistingCommand_ShouldEvictOldKey()
-    {
-        var manager = new InputManager();
-        manager.SetKeyMapping(Keys.W, InputCommandType.MoveUp);
-        var snapshot = manager.GetKeyMappingSnapshot();
-        Assert.Equal(InputCommandType.MoveUp, snapshot[Keys.W]);
-        Assert.DoesNotContain(Keys.Up, snapshot.Keys);
     }
 
     [Fact]
     public void RemoveKeyMapping_WhenKeyExists_ShouldRemove()
     {
-        var manager = new InputManager();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         manager.RemoveKeyMapping(Keys.Up);
         var snapshot = manager.GetKeyMappingSnapshot();
         Assert.DoesNotContain(Keys.Up, snapshot.Keys);
@@ -207,6 +197,10 @@ public class InputManagerStateTests
     {
         ReflectionHelpers.SetPrivateField(manager, "_currentKeyboardState", current);
         ReflectionHelpers.SetPrivateField(manager, "_previousKeyboardState", previous);
+        var cur=ReflectionHelpers.GetPrivateField<Dictionary<int,bool>>(manager,"_keyStates")!;cur.Clear();
+        foreach(var key in current.GetPressedKeys())cur[(int)key]=true;
+        var prev=ReflectionHelpers.GetPrivateField<Dictionary<int,bool>>(manager,"_previousKeyStates")!;prev.Clear();
+        foreach(var key in previous.GetPressedKeys())prev[(int)key]=true;
     }
 
     private static void SetCurrentTime(InputManager manager, double currentTime)

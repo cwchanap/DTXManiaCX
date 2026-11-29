@@ -438,7 +438,7 @@ namespace DTXMania.Test.Stage
         }
 
         // Fake InputManager that reports Tab key pressed on the first poll.
-        private sealed class TabKeyDetectInputManager : DTXMania.Game.Lib.Input.InputManager
+        private sealed class TabKeyDetectInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             private bool _consumed;
             public override bool IsKeyPressed(int keyCode)
@@ -453,7 +453,7 @@ namespace DTXMania.Test.Stage
         }
 
         // Fake InputManager that never reports a key press.
-        private sealed class NoKeyPressInputManager : DTXMania.Game.Lib.Input.InputManager
+        private sealed class NoKeyPressInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public override bool IsKeyPressed(int keyCode) => false;
         }

@@ -216,7 +216,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _ => null,
         };
 
-        internal void InitializeJudgement(IInputManagerCompat inputManager)
+        internal void InitializeJudgement(IInputManager inputManager)
         {
             var manager = new JudgementManager(inputManager, ChartManager!);
             manager.IsActive = false;

@@ -250,7 +250,7 @@ namespace DTXMania.Test.Stage
         public void ProcessModalKeys_PadCommandsDriveModalFromSearchBox()
         {
             var stage = CreateStage();
-            using var input = new InputManagerCompat(new ConfigManager(), new TestMidiDeviceBackend());
+            using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
             var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
             modal.Open(SongFilterCriteria.Default);
             SetPrivateField(stage, "_inputManager", input);
@@ -258,7 +258,9 @@ namespace DTXMania.Test.Stage
 
             // Low tom = down moves off the SearchBox even though keys are suppressed there.
             input.PadCommandResolver = _ => InputCommandType.MoveDown;
-            InvokePrivateMethod(input, "OnModularLaneHit", null!, new LaneHitEventArgs(6, new DTXMania.Game.Lib.Input.ButtonState("MIDI.45", true)));
+            input.KeyBindings.BindButton("MIDI.45", 6);
+            Assert.True(input.InjectButton("MIDI.45", isPressed: true));
+            input.Update(0.016);
             InvokePrivateMethod(stage, "ProcessModalKeys");
             Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
 
@@ -269,7 +271,9 @@ namespace DTXMania.Test.Stage
             var sortBefore = modal.CurrentDraft.SortBy;
             input.ClearPendingCommands();
             input.PadCommandResolver = _ => InputCommandType.Activate;
-            InvokePrivateMethod(input, "OnModularLaneHit", null!, new LaneHitEventArgs(8, new DTXMania.Game.Lib.Input.ButtonState("MIDI.51", true)));
+            input.KeyBindings.BindButton("MIDI.51", 8);
+            Assert.True(input.InjectButton("MIDI.51", isPressed: true));
+            input.Update(0.016);
             InvokePrivateMethod(stage, "ProcessModalKeys");
 
             Assert.True(modal.IsOpen);
@@ -600,12 +604,12 @@ namespace DTXMania.Test.Stage
             return scores;
         }
 
-        private sealed class ModalOpenInputManager : InputManager
+        private sealed class ModalOpenInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public override bool IsCommandPressed(InputCommandType command) => false;
         }
 
-        private sealed class BackspaceDetectInputManager : InputManager
+        private sealed class BackspaceDetectInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             private bool _consumed;
             public override bool IsKeyPressed(int keyCode)
@@ -619,7 +623,7 @@ namespace DTXMania.Test.Stage
             }
         }
 
-        private sealed class NoKeyPressInputManager : InputManager
+        private sealed class NoKeyPressInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
             public override bool IsKeyPressed(int keyCode) => false;
         }

@@ -528,13 +528,12 @@ namespace DTXMania.Test.Stage
         [Fact]
         public void HandleInput_WhenMoveDownPressed_ShouldAdvanceCursor()
         {
-            var game = ReflectionHelpers.CreateGame();
-            var inputManager = new StubInputManagerCompat();
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
             var cursorSound = CreateSoundReturningInstance();
             var stage = CreateStage(game);
 
             inputManager.SetPressedCommand(InputCommandType.MoveDown);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
             ReflectionHelpers.SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
@@ -546,49 +545,46 @@ namespace DTXMania.Test.Stage
         [Fact]
         public void HandleInput_WhenBackTriggeredAndTransitionAllowed_ShouldReturnBeforeOtherInput()
         {
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = new StubInputManagerCompat();
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
             var stage = CreateStage(game);
 
             inputManager.SetBackTriggered(true);
             inputManager.SetPressedCommand(InputCommandType.MoveDown);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
 
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.Equal(0, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
-            Assert.Equal(2.0, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+            Assert.Equal(1, game.MarkStageTransitionCount);
         }
 
         [Fact]
         public void HandleInput_WhenBackTriggeredButTransitionBlocked_ShouldStillReturnWithoutMoving()
         {
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 0.1, lastStageTransitionTime: 0.0);
-            var inputManager = new StubInputManagerCompat();
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: false);
             var stage = CreateStage(game);
 
             inputManager.SetBackTriggered(true);
             inputManager.SetPressedCommand(InputCommandType.MoveDown);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
 
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.Equal(0, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
-            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+            Assert.Equal(0, game.MarkStageTransitionCount);
         }
 
         [Fact]
         public void HandleInput_WhenBackTriggered_ShouldPreventActivateSelectionFlow()
         {
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = new StubInputManagerCompat();
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
             var stageManager = new Mock<IStageManager>();
             var selectSound = CreateSoundReturningInstance();
             var stage = CreateStage(game);
 
             inputManager.SetBackTriggered(true);
             inputManager.SetPressedCommand(InputCommandType.Activate);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
             ReflectionHelpers.SetPrivateField(stage, "_currentMenuIndex", 1);
             ReflectionHelpers.SetPrivateField(stage, "_selectSound", selectSound.Object);
             stage.StageManager = stageManager.Object;
@@ -596,7 +592,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.Equal(1, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
-            Assert.Equal(2.0, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+            Assert.Equal(1, game.MarkStageTransitionCount);
             stageManager.Verify(
                 x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()),
                 Times.Never);
@@ -606,14 +602,13 @@ namespace DTXMania.Test.Stage
         [Fact]
         public void HandleInput_WhenActivatePressed_ShouldSelectCurrentMenuItem()
         {
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = new StubInputManagerCompat();
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
             var stageManager = new Mock<IStageManager>();
             var selectSound = CreateSoundReturningInstance();
             var stage = CreateStage(game);
 
             inputManager.SetPressedCommand(InputCommandType.Activate);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
             ReflectionHelpers.SetPrivateField(stage, "_currentMenuIndex", 1);
             ReflectionHelpers.SetPrivateField(stage, "_selectSound", selectSound.Object);
             stage.StageManager = stageManager.Object;
@@ -631,14 +626,13 @@ namespace DTXMania.Test.Stage
         [Fact]
         public void HandleInput_WhenActivatePressedOnGameStart_ShouldSelectSongSelectFlow()
         {
-            var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
-            var inputManager = new StubInputManagerCompat();
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
             var stageManager = new Mock<IStageManager>();
             var gameStartSound = CreateSoundReturningInstance();
             var stage = CreateStage(game);
 
             inputManager.SetPressedCommand(InputCommandType.Activate);
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
             ReflectionHelpers.SetPrivateField(stage, "_currentMenuIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_gameStartSound", gameStartSound.Object);
             stage.StageManager = stageManager.Object;
@@ -1019,7 +1013,7 @@ namespace DTXMania.Test.Stage
             return stub;
         }
 
-        private static TitleStage CreateStage(BaseGame? game = null)
+        private static TitleStage CreateStage(IStageGame? game = null)
         {
             return new TitleStage(game ?? ReflectionHelpers.CreateGame());
         }
@@ -1030,12 +1024,30 @@ namespace DTXMania.Test.Stage
             return sound;
         }
 
+
+        private sealed class InputOnlyStageGame : IStageGame
+        {
+            private readonly bool _canTransition;
+            public InputOnlyStageGame(IInputManager inputManager, bool canTransition) { InputManager = inputManager; _canTransition = canTransition; }
+            public int MarkStageTransitionCount { get; private set; }
+            public IInputManager InputManager { get; }
+            public GraphicsDevice GraphicsDevice => null!; public IStageManager StageManager => null!;
+            public IConfigManager ConfigManager { get; } = new ConfigManager();
+            public IGraphicsManager GraphicsManager => null!; public IResourceManager ResourceManager => null!;
+            public Microsoft.Extensions.Logging.ILoggerFactory LoggerFactory => Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
+            public bool CanPerformStageTransition() => _canTransition;
+            public void MarkStageTransition() => MarkStageTransitionCount++;
+            public Point? MapMouseToVirtual(Point windowPoint) => windowPoint;
+            public ITextInputSource? GetTextInputSource() => null;
+            public void RequestExit() { }
+        }
+
         private sealed class NullGraphicsStageGame : IStageGame
         {
             public GraphicsDevice GraphicsDevice => null!;
             public IStageManager StageManager => null!;
             public IConfigManager ConfigManager { get; } = new ConfigManager();
-            public InputManagerCompat InputManager => null!;
+            public IInputManager InputManager => null!;
             public IGraphicsManager GraphicsManager => null!;
 
             /// <summary>Test-injected manager; the stage acquires the cached white pixel from it.</summary>
@@ -1106,60 +1118,12 @@ namespace DTXMania.Test.Stage
             return resourceManager;
         }
 
-        private sealed class TestInputManager : IInputManager
+        private sealed class TestInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
-            private readonly HashSet<int> _pressedKeys = new();
-            private readonly HashSet<InputCommandType> _pressedCommands = new();
-
-            public void Dispose()
-            {
-            }
-
-            public InputCommand? GetNextCommand() => null;
-
-            public bool IsBackActionTriggered() => false;
-
-            public bool IsCommandPressed(InputCommandType commandType) => _pressedCommands.Contains(commandType);
-
-            public bool IsKeyPressed(int keyCode) => _pressedKeys.Contains(keyCode);
-
-            public void SetPressedCommand(InputCommandType commandType)
-            {
-                _pressedCommands.Add(commandType);
-            }
-
-            public void SetPressedKey(Keys key)
-            {
-                _pressedKeys.Add((int)key);
-            }
-
-            public void Update(double deltaTime)
-            {
-            }
         }
 
-        private sealed class StubInputManagerCompat : InputManagerCompat
+        private sealed class StubInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
-            private readonly HashSet<InputCommandType> _pressedCommands = new();
-            private bool _backTriggered;
-
-            public StubInputManagerCompat() : base(new ConfigManager(), new TestMidiDeviceBackend())
-            {
-            }
-
-            public override bool IsBackActionTriggered() => _backTriggered;
-
-            public override bool IsCommandPressed(InputCommandType command) => _pressedCommands.Contains(command);
-
-            public void SetBackTriggered(bool value)
-            {
-                _backTriggered = value;
-            }
-
-            public void SetPressedCommand(InputCommandType command)
-            {
-                _pressedCommands.Add(command);
-            }
         }
 
         private sealed class TrackingSpriteBatch : SpriteBatch

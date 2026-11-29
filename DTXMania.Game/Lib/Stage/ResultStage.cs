@@ -36,7 +36,7 @@ namespace DTXMania.Game.Lib.Stage
         private SpriteBatch _spriteBatch;
         private IResourceManager _resourceManager;
         private UIManager _uiManager;
-        private InputManager _inputManager;
+        private IInputManager _inputManager;
 
         // Result data
         private PerformanceSummary _performanceSummary;

@@ -35,7 +35,7 @@ namespace DTXMania.Test.Stage
         private readonly List<SongSelectionStage> _createdStages = new();
         // HPA-804: stages borrow the game-owned shared manager; the fixture
         // provides a real isolated Compat like production BaseGame does.
-        private readonly DTXMania.Game.Lib.Input.InputManagerCompat _inputManager =
+        private readonly DTXMania.Game.Lib.Input.InputManager _inputManager =
             new(new ConfigManager(), new DTXMania.Game.Lib.Input.TestMidiDeviceBackend());
         // One test-owned game library per fixture (HPA-801: no singleton).
         private readonly SongLibrary _songLibrary;

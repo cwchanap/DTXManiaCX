@@ -82,7 +82,7 @@ namespace DTXMania.Game.Lib.Stage
         private UIPanel _mainPanel;
 
         // Input tracking using the shared game InputManager (updated by BaseGame)
-        private InputManager _inputManager;
+        private IInputManager _inputManager;
         private IConfigManager _configManager;
 
         // Navigation state
@@ -2436,7 +2436,7 @@ namespace DTXMania.Game.Lib.Stage
             foreach (var cmd in commandTypes)
             {
                 // Drum pads never type text, so they still drive the modal from the SearchBox.
-                bool padPressed = _inputManager is InputManagerCompat compat && compat.IsPadCommandPressed(cmd);
+                bool padPressed = _inputManager.IsPadCommandPressed(cmd);
                 bool pressed = searchBoxFocused ? padPressed : _inputManager.IsCommandPressed(cmd);
                 if (!pressed)
                     continue;
@@ -3194,21 +3194,19 @@ namespace DTXMania.Game.Lib.Stage
 
         private void SubscribePadLaneHits()
         {
-            if (_inputManager is DTXMania.Game.Lib.Input.InputManagerCompat compat
-                && compat.ModularInputManager != null)
+            if (_inputManager != null)
             {
                 // Defensive: remove before adding so re-Activate never double-subscribes.
-                compat.ModularInputManager.OnLaneHit -= OnPadLaneHit;
-                compat.ModularInputManager.OnLaneHit += OnPadLaneHit;
+                _inputManager.OnLaneHit -= OnPadLaneHit;
+                _inputManager.OnLaneHit += OnPadLaneHit;
             }
         }
 
         private void UnsubscribePadLaneHits()
         {
-            if (_inputManager is DTXMania.Game.Lib.Input.InputManagerCompat compat
-                && compat.ModularInputManager != null)
+            if (_inputManager != null)
             {
-                compat.ModularInputManager.OnLaneHit -= OnPadLaneHit;
+                _inputManager.OnLaneHit -= OnPadLaneHit;
             }
         }
 
