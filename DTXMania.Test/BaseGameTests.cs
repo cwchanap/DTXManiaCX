@@ -1164,11 +1164,19 @@ namespace DTXMania.Test
             // Wait until the JSON-RPC stop is genuinely in flight, then prove the
             // blocking wait keeps the shared input stack untouched.
             await stopEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.False(disposeTask.IsCompleted);
-            Assert.Equal(0, midiDevice.DisposeCount);
-            Assert.NotNull(inputManager.PadCommandResolver);
+            try
+            {
+                Assert.False(disposeTask.IsCompleted);
+                Assert.Equal(0, midiDevice.DisposeCount);
+                Assert.NotNull(inputManager.PadCommandResolver);
+            }
+            finally
+            {
+                // Release the gate even on assertion failure so the parked
+                // teardown worker is not stranded.
+                allowStopToFinish.SetResult();
+            }
 
-            allowStopToFinish.SetResult();
             await disposeTask.WaitAsync(TimeSpan.FromSeconds(10));
 
             host.Verify(value => value.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
