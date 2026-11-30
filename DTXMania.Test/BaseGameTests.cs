@@ -1228,7 +1228,7 @@ namespace DTXMania.Test
 
 
         [Fact]
-        public void DisposeManagedResources_AfterJsonRpcShutdown_DisposesInputSourcesExactlyOnce()
+        public void DisposeManagedResourcesAfterJsonRpcShutdown_ShouldDisposeInputSourcesExactlyOnce()
         {
             var game = CreateGameForLifecycle();
             var host = new Mock<IHost>();
@@ -1259,7 +1259,7 @@ namespace DTXMania.Test
         }
 
         [Fact]
-        public void DisposeManagedResources_WhenGameApiDisabled_StillDisposesInputManagerOnce()
+        public void DisposeManagedResourcesWhenGameApiDisabled_ShouldStillDisposeInputManagerOnce()
         {
             var game = CreateGameForLifecycle(new ConfigData { EnableGameApi = false });
             var midiDevice = new TestMidiInputDevice("shutdown-midi", "Shutdown MIDI");
@@ -1277,7 +1277,7 @@ namespace DTXMania.Test
         }
 
         [Fact]
-        public void DisposeManagedResources_WhenInputManagerMissing_IsNullSafe()
+        public void DisposeManagedResourcesWhenInputManagerMissing_ShouldBeNullSafe()
         {
             var game = CreateGameForLifecycle(new ConfigData { EnableGameApi = false });
             ReflectionHelpers.SetPrivateField(game, "_graphicsManager", new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));

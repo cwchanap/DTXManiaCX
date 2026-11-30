@@ -250,6 +250,8 @@ namespace DTXMania.Game.Lib.Stage
             // skipping the duplicate entry clear keeps input accepted after that
             // boundary alive until the next input tick.
             _inputManager = _game.InputManager;
+            if (_inputManager == null)
+                Logger.LogWarning("SongSelect input is disabled because the game did not provide an InputManager.");
             if (payload is not SongSelectInputHandoff)
                 _inputManager?.ClearPendingCommands();
             // base.Activate already retired the prior activation's scope, so no queued
@@ -2190,8 +2192,11 @@ namespace DTXMania.Game.Lib.Stage
             // Update phase
             UpdatePhase(deltaTime);
 
-            // Handle input
+            // Handle input. Activate can complete an InstantTransition and tear
+            // down this stage synchronously; do not touch its UI afterward.
             HandleInput();
+            if (_currentPhase == StagePhase.Inactive)
+                return;
 
             // Apply any pending tab list repopulate on the update thread.
             if (_tabs.TabListNeedsRefresh)
@@ -2585,7 +2590,7 @@ namespace DTXMania.Game.Lib.Stage
 
                 case InputCommandType.Activate:
                     HandleActivateInput();
-                    break;
+                    return _currentPhase != StagePhase.Inactive;
 
                 case InputCommandType.Back:
                     if (_isInStatusPanel)

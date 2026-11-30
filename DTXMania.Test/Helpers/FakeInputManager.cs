@@ -174,7 +174,7 @@ public class FakeInputManager : IInputManager
 
     public virtual bool IsBackActionTriggered()
     {
-        return _backTriggered || IsCommandPressed(InputCommandType.Back) || IsKeyPressed((int)Keys.Escape);
+        return _backTriggered || IsCommandPressed(InputCommandType.Back);
     }
 
     public void QueueCommand(InputCommand command)
@@ -213,7 +213,6 @@ public class FakeInputManager : IInputManager
     {
         ClearPendingCommandsCallCount++;
         _commands.Clear();
-        _commandStates.Clear();
         _padCommandStates.Clear();
         while (_pendingInjectedButtons.Count > 0)
             _pendingInjectedButtons.Dequeue();

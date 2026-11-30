@@ -340,7 +340,6 @@ namespace DTXMania.Game.Lib.Input
 
         private void OnConfigKeyBindingsChanged(object? sender, EventArgs e)
         {
-            _keyBindings.LoadDefaultBindings();
             _configManager.LoadKeyBindings(_keyBindings);
         }
 
@@ -580,6 +579,10 @@ namespace DTXMania.Game.Lib.Input
             if (_disposed)
                 return;
 
+            // Reject injected input before device teardown starts; even if a
+            // source throws during Dispose, later injection attempts stay rejected.
+            _disposed = true;
+
             if (disposing)
             {
                 ClearInjectedState();
@@ -600,8 +603,6 @@ namespace DTXMania.Game.Lib.Input
                 _previousInjectedKeysDown.Clear();
                 _midiInputSource = null;
             }
-
-            _disposed = true;
         }
     }
 }

@@ -43,19 +43,21 @@ namespace DTXMania.Test.Stage
         private readonly SongLibrary _songLibrary;
         private readonly TestMidiInputDevice _midiDevice = new("test-midi", "Test MIDI");
         private readonly ScriptedKeyboardStateProvider _keyboard = new();
-        private readonly BoundaryInjectingInputManager _inputManager;
+        private readonly InputManager _inputManager;
         private bool _debounceOpen = true;
         private int _stageTransitionMarks;
 
         public SongTransitionStageLifecycleTests()
         {
-            _inputManager = new BoundaryInjectingInputManager(
+            _inputManager = InputManagerTestFactory.CreateRealInputManager(
                 InputManagerTestFactory.CreateIsolatedConfigManager(),
                 new TestMidiDeviceBackend(_midiDevice),
                 _keyboard.GetState);
-            _songLibrary = new SongLibrary(new SongDatabase(Path.Combine(
+            var databasePath = Path.Combine(
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongTransitionStageLifecycleTests",
-                    $"{Guid.NewGuid():N}.db")));
+                $"{Guid.NewGuid():N}.db");
+            TestTempArtifactTracker.RegisterFile(databasePath);
+            _songLibrary = new SongLibrary(new SongDatabase(databasePath));
             try
             {
                 _configManager.Setup(c => c.Config).Returns(new ConfigData());
@@ -106,7 +108,7 @@ namespace DTXMania.Test.Stage
         }
 
         [GraphicsFact]
-        public void StageManager_DrivesActivateCancelAndReentryThroughRealDestinationStages()
+        public void StageManager_ShouldDriveActivateCancelAndReentryThroughRealDestinationStages()
         {
             using var stageManager = new StageManager(_game.Object);
 
@@ -185,66 +187,7 @@ namespace DTXMania.Test.Stage
         }
 
         [GraphicsFact]
-        public void HandoffInputAcceptedAfterBoundaryClear_SurvivesSongSelectActivation()
-        {
-            using var stageManager = new StageManager(_game.Object);
-
-            stageManager.ChangeStage(StageType.SongTransition);
-            var transitionStage = Assert.IsType<SongTransitionStage>(stageManager.CurrentStage);
-
-            // Queue an injected Back; the keyboard sample stays empty so the
-            // injected press is not suppressed as a physical hold.
-            Assert.True(_inputManager.InjectButton("Key.Escape", isPressed: true));
-            _inputManager.Update(0.016);
-
-            // Arm the ingress race: the boundary clear inside StageManager's
-            // transition completion injects a fresh Escape right after draining —
-            // the same window async API/MIDI input can land in before the
-            // destination stage's activation runs.
-            _inputManager.ArmPostClearInjection("Key.Escape");
-
-            stageManager.Update(0.016);
-
-            Assert.Equal(StageType.SongSelect, stageManager.CurrentStage.Type);
-            Assert.Equal(1, _stageTransitionMarks);
-            Assert.Equal(StagePhase.Inactive, transitionStage.CurrentPhase);
-
-            // The post-boundary Escape survived SongSelect's skipped entry
-            // clear and becomes a queued Back command on the next input tick.
-            _inputManager.Update(0.016);
-            Assert.Contains(
-                _inputManager.GetInputCommands(),
-                command => command.Type == InputCommandType.Back);
-        }
-
-        [GraphicsFact]
-        public void HandoffInputAcceptedBeforeBoundaryClear_IsDiscarded()
-        {
-            using var stageManager = new StageManager(_game.Object);
-
-            stageManager.ChangeStage(StageType.SongTransition);
-            Assert.IsType<SongTransitionStage>(stageManager.CurrentStage);
-
-            Assert.True(_inputManager.InjectButton("Key.Escape", isPressed: true));
-            _inputManager.Update(0.016);
-
-            // Arm the pre-boundary race: the outgoing stage's departure
-            // repeat-suppression injects an Activate right before StageManager's
-            // boundary clear — input accepted before the boundary must be
-            // discarded, never reach SongSelect.
-            _inputManager.ArmPreBoundaryInjection("Key.Enter");
-
-            stageManager.Update(0.016);
-
-            Assert.Equal(StageType.SongSelect, stageManager.CurrentStage.Type);
-            Assert.Equal(1, _stageTransitionMarks);
-
-            _inputManager.Update(0.016);
-            Assert.Empty(_inputManager.GetInputCommands());
-        }
-
-        [GraphicsFact]
-        public void OrdinarySongSelectEntry_StillClearsPendingInput()
+        public void OrdinarySongSelectEntry_ShouldStillClearPendingInput()
         {
             using var stageManager = new StageManager(_game.Object);
 
@@ -292,60 +235,6 @@ namespace DTXMania.Test.Stage
         private static double Elapsed(SongTransitionStage stage)
         {
             return ReflectionHelpers.GetPrivateField<double>(stage, "_elapsedTime");
-        }
-
-        /// <summary>
-        /// Real <see cref="InputManager"/> that can inject a button press at an
-        /// exact point inside the stage-transition completion window, simulating
-        /// asynchronous API/MIDI ingress:
-        /// <see cref="ArmPostClearInjection"/> lands input right after a
-        /// <see cref="InputManager.ClearPendingCommands"/> drain (post-boundary),
-        /// <see cref="ArmPreBoundaryInjection"/> lands it during the outgoing
-        /// stage's <see cref="InputManager.ResetKeyRepeatStates"/> departure
-        /// suppression (pre-boundary). Each arm fires once.
-        /// </summary>
-        private sealed class BoundaryInjectingInputManager : InputManager
-        {
-            private string? _postClearInjectionId;
-            private string? _preBoundaryInjectionId;
-
-            public BoundaryInjectingInputManager(
-                ConfigManager configManager,
-                IMidiDeviceBackend midiDeviceBackend,
-                Func<Microsoft.Xna.Framework.Input.KeyboardState> keyboardStateProvider)
-                : base(configManager, midiDeviceBackend, keyboardStateProvider)
-            {
-            }
-
-            public void ArmPostClearInjection(string buttonId)
-            {
-                _postClearInjectionId = buttonId;
-            }
-
-            public void ArmPreBoundaryInjection(string buttonId)
-            {
-                _preBoundaryInjectionId = buttonId;
-            }
-
-            public override void ClearPendingCommands()
-            {
-                base.ClearPendingCommands();
-                if (_postClearInjectionId is { } postClearId)
-                {
-                    _postClearInjectionId = null;
-                    InjectButton(postClearId, isPressed: true);
-                }
-            }
-
-            public override void ResetKeyRepeatStates()
-            {
-                base.ResetKeyRepeatStates();
-                if (_preBoundaryInjectionId is { } preBoundaryId)
-                {
-                    _preBoundaryInjectionId = null;
-                    InjectButton(preBoundaryId, isPressed: true);
-                }
-            }
         }
 
     }

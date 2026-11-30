@@ -105,12 +105,11 @@ namespace DTXMania.Game.Lib.Stage
                 _selectedDifficulty = request.Difficulty;
             }
 
-            // Borrow the shared game InputManager (updated by BaseGame). Clear
-            // commands queued during the previous stage and suppress held-key
-            // repeats so a key held through the transition cannot skip the
-            // loading delay (same boundary as ResultStage activation).
+            // Borrow the shared game InputManager (updated by BaseGame). The
+            // pending-command boundary already ran in StageManager before this
+            // stage became API-visible; suppress held-key repeats here so a key
+            // held through the transition cannot skip the loading delay.
             _inputManager = _game.InputManager;
-            _inputManager?.ClearPendingCommands();
             _inputManager?.ResetKeyRepeatStates();
 
             // Initialize graphics resources
@@ -151,11 +150,9 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // The shared game InputManager is never owned or disposed here.
-            // HandleInput drains and owns each batch, so commands still queued at
-            // departure were enqueued after the final drain — they are
-            // destination-frame input and must survive. Only held-key repeats
-            // are suppressed so a key held through the transition cannot leak
-            // into the destination stage.
+            // StageManager runs the departure pending-command boundary after this
+            // teardown and before the destination becomes visible; this stage only
+            // suppresses held-key repeats so they cannot leak into the destination.
             _inputManager?.ResetKeyRepeatStates();
             _inputManager = null;
 
@@ -1098,7 +1095,9 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         // Returns false once a stage transition has been accepted — the stage is
-        // departing, so remaining queued commands must not be executed.
+        // departing, so remaining queued commands must not be executed. If the
+        // manager refuses the transition the phase stays Normal and the batch
+        // continues instead of being discarded.
         private bool ExecuteInputCommand(InputCommand command)
         {
             switch (command.Type)
@@ -1108,7 +1107,7 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         _game.MarkStageTransition();
                         TransitionToPerformance();
-                        return false;
+                        return _currentPhase == StagePhase.Normal;
                     }
                     break;
 
@@ -1117,7 +1116,7 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         _game.MarkStageTransition();
                         TransitionBackToSongSelect();
-                        return false;
+                        return _currentPhase == StagePhase.Normal;
                     }
                     break;
             }

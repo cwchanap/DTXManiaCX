@@ -633,7 +633,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HostFrame_ManagerTickProducesBack_ResultConsumesWithSingleManagerUpdate()
+        public void HostFrameManagerTickProducesBack_ShouldConsumeWithSingleManagerUpdate()
         {
             // HPA-804 review: drive one real BaseGame.Update host frame — the
             // shared manager is ticked before StageManager.Update, an injected

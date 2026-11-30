@@ -10,8 +10,8 @@ public sealed class InputManagerLiveApplyTests
     [Fact]
     public void KeyBindingsChanged_ShouldReloadRuntimeDrumBindingsFromConfig()
     {
-        var cm = new ConfigManager();
-        var input = new InputManager(cm, new TestMidiDeviceBackend());
+        var cm = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
+        var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateRealInputManager(cm);
 
         try
         {
@@ -44,8 +44,8 @@ public sealed class InputManagerLiveApplyTests
     [Fact]
     public void SystemKeyBindingsChanged_ShouldRebuildSystemMapFromConfig()
     {
-        var cm = new ConfigManager();
-        var input = new InputManager(cm, new TestMidiDeviceBackend());
+        var cm = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
+        var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateRealInputManager(cm);
 
         try
         {
@@ -67,8 +67,8 @@ public sealed class InputManagerLiveApplyTests
         // RUNTIME KeyBindings directly must NOT persist back into Config (the old reverse
         // auto-save in InputManager.OnKeyBindingsChanged is gone). Config is written
         // only through ConfigManager.SetKeyBindings / explicit SaveKeyBindings calls.
-        var cm = new ConfigManager();
-        var input = new InputManager(cm, new TestMidiDeviceBackend());
+        var cm = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedConfigManager();
+        var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateRealInputManager(cm);
 
         try
         {
