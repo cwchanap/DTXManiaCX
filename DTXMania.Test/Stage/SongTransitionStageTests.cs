@@ -474,7 +474,8 @@ namespace DTXMania.Test.Stage
             stageManager.Verify(
                 x => x.ChangeStage(
                     StageType.SongSelect,
-                    It.Is<IStageTransition>(t => t is InstantTransition)),
+                    It.Is<IStageTransition>(t => t is InstantTransition),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
         }
 

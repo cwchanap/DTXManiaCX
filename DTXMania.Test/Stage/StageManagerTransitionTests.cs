@@ -251,6 +251,55 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void ChangeStage_ToSongSelect_WithHandoffMarker_ClearsPendingInputBeforeActivation()
+        {
+            // HPA-804: the accepted SongTransition→SongSelect handoff carries the
+            // marker payload; StageManager runs the single input boundary clear
+            // after acceptance, before the destination stage activates.
+            var inputManager = new ClearRecordingInputManager();
+            var game = ReflectionHelpers.CreateGame();
+            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+            using var manager = new StageManager(game);
+            inputManager.PhaseProbe = () => manager.CurrentPhase;
+            var songSelect = new TestStage(StageType.SongSelect);
+            RegisterStage(manager, songSelect);
+
+            manager.ChangeStage(
+                StageType.SongSelect,
+                new InstantTransition(),
+                new SongSelectInputHandoff());
+
+            Assert.Equal(1, inputManager.ClearCount);
+            // The clear ran while the destination stage was still Inactive —
+            // i.e. inside the completion path, not from the stage's Activate.
+            Assert.Equal(StagePhase.Inactive, inputManager.PhaseAtClear);
+            Assert.Equal(1, songSelect.ActivateWithPayloadCount);
+            Assert.IsType<SongSelectInputHandoff>(songSelect.LastPayload);
+            Assert.Equal(StagePhase.Normal, manager.CurrentPhase);
+        }
+
+        [Fact]
+        public void ChangeStage_ToSongSelect_WithoutHandoffMarker_DoesNotClearPendingInput()
+        {
+            // Ordinary and other-stage SongSelect routes pass no payload: the
+            // boundary clear must not run — the destination stage's own entry
+            // clear remains responsible for those activations.
+            var inputManager = new ClearRecordingInputManager();
+            var game = ReflectionHelpers.CreateGame();
+            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+            using var manager = new StageManager(game);
+            inputManager.PhaseProbe = () => manager.CurrentPhase;
+            var songSelect = new TestStage(StageType.SongSelect);
+            RegisterStage(manager, songSelect);
+
+            manager.ChangeStage(StageType.SongSelect, new InstantTransition());
+
+            Assert.Equal(0, inputManager.ClearCount);
+            Assert.Equal(1, songSelect.ActivateWithPayloadCount);
+            Assert.Null(songSelect.LastPayload);
+        }
+
+        [Fact]
         public void CompleteTransition_WhenPreviousDeactivateThrows_ShouldEvictStageAndComplete()
         {
             var failure = new InvalidOperationException("teardown");
@@ -446,6 +495,32 @@ namespace DTXMania.Test.Stage
                 "_stages");
             Assert.NotNull(stages);
             return stages!;
+        }
+
+        /// <summary>
+        /// Real <see cref="InputManager"/> that records each
+        /// <see cref="InputManager.ClearPendingCommands"/> call and the stage
+        /// phase observed at that moment, so tests can prove whether a clear ran
+        /// inside StageManager's completion path (destination still Inactive)
+        /// or later from the activated stage.
+        /// </summary>
+        private sealed class ClearRecordingInputManager : InputManager
+        {
+            public ClearRecordingInputManager()
+                : base(new ConfigManager(), new TestMidiDeviceBackend())
+            {
+            }
+
+            public int ClearCount { get; private set; }
+            public StagePhase? PhaseAtClear { get; private set; }
+            public Func<StagePhase>? PhaseProbe { get; set; }
+
+            public override void ClearPendingCommands()
+            {
+                ClearCount++;
+                PhaseAtClear = PhaseProbe?.Invoke();
+                base.ClearPendingCommands();
+            }
         }
 
         private sealed class TestStage : IStage
