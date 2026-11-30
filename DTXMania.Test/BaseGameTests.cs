@@ -1219,6 +1219,83 @@ namespace DTXMania.Test
             Assert.Null(exception);
         }
 
+        [Fact]
+        public void DisposeManagedResources_WhenSiblingTeardownThrows_ShouldStillStopApiAndDisposeInputInOrder()
+        {
+            var logger = new Mock<ILogger>();
+            var loggerFactory = new Mock<ILoggerFactory>();
+            loggerFactory.Setup(factory => factory.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+            var game = CreateGameForLifecycle(loggerFactory: loggerFactory.Object);
+
+            var teardownOrder = new List<string>();
+            var stageManager = new Mock<IStageManager>();
+            stageManager.Setup(value => value.Dispose())
+                .Callback(() => teardownOrder.Add("stage"))
+                .Throws(new InvalidOperationException("stage dispose failed"));
+            var graphicsManager = new Mock<IGraphicsManager>();
+            graphicsManager.Setup(value => value.Dispose())
+                .Callback(() => teardownOrder.Add("graphics"))
+                .Throws(new InvalidOperationException("graphics dispose failed"));
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.Setup(value => value.Dispose())
+                .Callback(() => teardownOrder.Add("resource"))
+                .Throws(new InvalidOperationException("resource dispose failed"));
+
+            var midiDevice = new TestMidiInputDevice("shutdown-midi", "Shutdown MIDI");
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(midiDevice));
+            inputManager.PadCommandResolver = _ => null;
+            var deviceDisposedBeforeServerStop = false;
+            var host = new Mock<IHost>();
+            host.Setup(value => value.StopAsync(It.IsAny<CancellationToken>()))
+                .Callback(() =>
+                {
+                    teardownOrder.Add("api-stop");
+                    deviceDisposedBeforeServerStop = midiDevice.DisposeCount > 0;
+                })
+                .Returns(Task.CompletedTask);
+            var cancellation = new CancellationTokenSource();
+            var server = CreateRunningJsonRpcServer(host, cancellation);
+
+            ReflectionHelpers.SetPrivateField(game, "<StageManager>k__BackingField", stageManager.Object);
+            ReflectionHelpers.SetPrivateField(game, "_graphicsManager", graphicsManager.Object);
+            ReflectionHelpers.SetPrivateField(game, "<ResourceManager>k__BackingField", resourceManager.Object);
+            ReflectionHelpers.SetPrivateField(game, "<InputManager>k__BackingField", inputManager);
+            ReflectionHelpers.SetPrivateField(game, "_jsonRpcServer", server);
+            ReflectionHelpers.SetPrivateField(game, "_gameApiCancellation", cancellation);
+
+            var exception = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources"));
+
+            Assert.Null(exception);
+            // Sibling teardown kept going past each failure and still reached the
+            // ordered API shutdown before the shared input disposal.
+            Assert.Equal(new[] { "stage", "graphics", "resource", "api-stop" }, teardownOrder);
+            Assert.False(deviceDisposedBeforeServerStop);
+            Assert.Equal(1, midiDevice.DisposeCount);
+            Assert.Null(inputManager.PadCommandResolver);
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "<InputManager>k__BackingField"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "<StageManager>k__BackingField"));
+            host.Verify(value => value.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
+            host.Verify(value => value.Dispose(), Times.Once);
+            logger.Verify(
+                value => value.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.IsAny<It.IsAnyType>(),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Exactly(3));
+            logger.Verify(
+                value => value.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("stage manager", StringComparison.Ordinal)),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
         private static BaseGame CreateGameForLifecycle(
             ConfigData? config = null,
             ILoggerFactory? loggerFactory = null)
