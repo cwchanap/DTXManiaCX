@@ -342,7 +342,7 @@ Per-instrument configurable modifiers:
 - ConfigStage with menu UI
 
 #### Input System
-- ModularInputManager with KeyboardInputSource
+- InputManager owning KeyboardInputSource and MidiInputSource through InputRouter
 - InputRouter with lane-hit events
 - Key bindings (hot-swappable, config-persistent)
 - Back action debouncing

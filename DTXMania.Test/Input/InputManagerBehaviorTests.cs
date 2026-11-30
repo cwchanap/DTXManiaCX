@@ -59,7 +59,8 @@ namespace DTXMania.Test.Input
             var keyboardSource = Assert.Single(sources, source => source is KeyboardInputSource);
             Assert.Single(sources, source => source is MidiInputSource);
 
-            // The typed field consumed by UpdateLegacyKeyStates must be the registered instance.
+            // The typed field the manager reads for the physical state pair must be the
+            // registered instance so commands, repeats and IsKeyPressed share one sample.
             var typedKeyboardSource = ReflectionHelpers.GetPrivateField<KeyboardInputSource>(_inputManager, "_keyboardInputSource");
             Assert.Same(keyboardSource, typedKeyboardSource);
         }

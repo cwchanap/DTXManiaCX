@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.Input
@@ -11,23 +10,26 @@ namespace DTXMania.Game.Lib.Input
     /// </summary>
     public class KeyboardInputSource : IInputSource
     {
+        private readonly Func<KeyboardState> _keyboardStateProvider;
         private KeyboardState _previousKeyboardState;
         private KeyboardState _currentKeyboardState;
-        private readonly Dictionary<Keys, bool> _pressedKeys;
         private bool _disposed = false;
 
         public string Name => "Keyboard";
         public bool IsAvailable => true; // Keyboard is always available
 
-        public KeyboardInputSource()
+        internal KeyboardState CurrentState => _currentKeyboardState;
+        internal KeyboardState PreviousState => _previousKeyboardState;
+
+        public KeyboardInputSource(Func<KeyboardState>? keyboardStateProvider = null)
         {
-            _pressedKeys = new Dictionary<Keys, bool>();
+            _keyboardStateProvider = keyboardStateProvider ?? Keyboard.GetState;
         }
 
         public void Initialize()
         {
-            // Get initial keyboard state
-            _currentKeyboardState = Keyboard.GetState();
+            // Seed both states so keys already held do not produce edges on the first update.
+            _currentKeyboardState = _keyboardStateProvider();
             _previousKeyboardState = _currentKeyboardState;
         }
 
@@ -36,9 +38,9 @@ namespace DTXMania.Game.Lib.Input
             if (_disposed)
                 yield break;
 
-            // Update keyboard states
+            // Update keyboard states from the single provider sample for this frame.
             _previousKeyboardState = _currentKeyboardState;
-            _currentKeyboardState = Keyboard.GetState();
+            _currentKeyboardState = _keyboardStateProvider();
 
             // Check all keys for state changes
             var pressedKeys = _currentKeyboardState.GetPressedKeys();
@@ -55,10 +57,6 @@ namespace DTXMania.Game.Lib.Input
                 {
                     // Key was just pressed
                     var buttonId = KeyBindings.CreateKeyButtonId(key);
-                    _pressedKeys[key] = true;
-
-                    // DEBUG: Log key press detection
-
                     yield return new ButtonState(buttonId, true, 1.0f);
                 }
             }
@@ -70,7 +68,6 @@ namespace DTXMania.Game.Lib.Input
                 {
                     // Key was just released
                     var buttonId = KeyBindings.CreateKeyButtonId(key);
-                    _pressedKeys[key] = false;
                     yield return new ButtonState(buttonId, false, 0.0f);
                 }
             }
@@ -129,10 +126,6 @@ namespace DTXMania.Game.Lib.Input
         {
             if (!_disposed)
             {
-                if (disposing)
-                {
-                    _pressedKeys?.Clear();
-                }
                 _disposed = true;
             }
         }

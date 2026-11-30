@@ -7,9 +7,8 @@ namespace DTXMania.Test.Helpers;
 
 /// <summary>
 /// Construction helpers for tests that need the real unified input manager with
-/// isolated persistence and a fake/simulated MIDI backend. The keyboard provider
-/// is accepted through the Phase 3 constructor seam; Phase 4 wires it into the
-/// keyboard source.
+/// isolated persistence, a fake/simulated MIDI backend and deterministic keyboard
+/// samples instead of real hardware state.
 /// </summary>
 internal static class InputManagerTestFactory
 {
@@ -41,6 +40,7 @@ internal static class InputManagerTestFactory
         Func<KeyboardState>? keyboardStateProvider = null)
     {
         ArgumentNullException.ThrowIfNull(configManager);
+        keyboardStateProvider ??= new ScriptedKeyboardStateProvider().GetState;
         return new InputManager(
             configManager,
             midiDeviceBackend ?? new TestMidiDeviceBackend(),

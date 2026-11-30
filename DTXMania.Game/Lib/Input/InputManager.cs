@@ -111,20 +111,13 @@ namespace DTXMania.Game.Lib.Input
         private readonly IMidiNoteInjector? _midiNoteInjector;
 
         private readonly ConcurrentQueue<ButtonState> _injectedButtonQueue = new();
-        private readonly Dictionary<int, bool> _injectedKeyStates = new();
+        private readonly HashSet<int> _injectedKeysDown = new();
+        private readonly HashSet<int> _previousInjectedKeysDown = new();
         private readonly ConcurrentQueue<int> _injectedPressEvents = new();
         private readonly HashSet<int> _injectedKeysPressedThisFrame = new();
         private readonly List<ButtonState> _pressedThisFrame = new();
 
-        // Legacy merged-key state used by IsKeyPressed. Phase 4 replaces this sampling
-        // with the keyboard source's single state pair.
-        private readonly Dictionary<int, bool> _keyStates = new();
-        private readonly Dictionary<int, bool> _previousKeyStates = new();
-        private readonly Keys[] _pressedKeysBuffer = new Keys[256];
-
         // System command mapping, queue and repeat state.
-        private KeyboardState _previousKeyboardState;
-        private KeyboardState _currentKeyboardState;
         private readonly Dictionary<Keys, InputCommandType> _keyMapping = new();
         private readonly Dictionary<Keys, KeyRepeatState> _keyRepeatStates = new();
         private readonly Queue<InputCommand> _inputCommandQueue = new();
@@ -166,10 +159,6 @@ namespace DTXMania.Game.Lib.Input
             if (midiDeviceBackend is null)
                 throw new ArgumentNullException(nameof(midiDeviceBackend));
 
-            // Phase 4 wires this provider into KeyboardInputSource. The constructor seam is
-            // established here so tests and production construction can migrate atomically now.
-            _ = keyboardStateProvider;
-
             _keyBindings = new KeyBindings();
             _inputRouter = new InputRouter(_keyBindings);
             _midiNoteInjector = midiDeviceBackend as IMidiNoteInjector;
@@ -181,7 +170,7 @@ namespace DTXMania.Game.Lib.Input
             _inputRouter.OnLaneHit += OnInputRouterLaneHit;
             _inputRouter.OnButtonPressed += OnInputRouterButtonPressed;
 
-            InitializeInputSources(midiDeviceBackend);
+            InitializeInputSources(midiDeviceBackend, keyboardStateProvider);
 
             _configManager.KeyBindingsChanged += OnConfigKeyBindingsChanged;
             _configManager.SystemKeyBindingsChanged += OnConfigSystemKeyBindingsChanged;
@@ -192,7 +181,7 @@ namespace DTXMania.Game.Lib.Input
         /// <summary>
         /// Key codes currently held by injected (MCP/API) input. Read-only view; not consumed.
         /// </summary>
-        public IReadOnlyCollection<int> InjectedKeysDown => _injectedKeyStates.Keys;
+        public IReadOnlyCollection<int> InjectedKeysDown => _injectedKeysDown;
 
         /// <summary>
         /// Key codes that received an injected press during the most recent Update(), including
@@ -219,9 +208,11 @@ namespace DTXMania.Game.Lib.Input
             _keyMapping[Keys.PageDown] = InputCommandType.DecreaseScrollSpeed;
         }
 
-        private void InitializeInputSources(IMidiDeviceBackend midiDeviceBackend)
+        private void InitializeInputSources(
+            IMidiDeviceBackend midiDeviceBackend,
+            Func<KeyboardState>? keyboardStateProvider)
         {
-            _keyboardInputSource = new KeyboardInputSource();
+            _keyboardInputSource = new KeyboardInputSource(keyboardStateProvider);
             _inputRouter.AddInputSource(_keyboardInputSource);
 
             _midiInputSource = new MidiInputSource(
@@ -240,10 +231,9 @@ namespace DTXMania.Game.Lib.Input
             _padCommandsThisFrame.Clear();
             _pressedThisFrame.Clear();
 
-            // Preserve the migration-era ordering: merged key state first, accepted injected
-            // input before routed source events, then the system map/repeat queue and the
-            // event-driven injected navigation commands.
-            UpdateLegacyKeyStates();
+            // Accepted injected input is delivered before routed source events. The keyboard
+            // source then advances its single physical sample for this frame, and every later
+            // physical-edge decision uses that same pair.
             ProcessInjectedInputs();
             _inputRouter.Update();
 
@@ -251,29 +241,10 @@ namespace DTXMania.Game.Lib.Input
                 CheckForDeviceChanges(deltaTime);
 
             _currentTime += deltaTime;
-            _previousKeyboardState = _currentKeyboardState;
-            _currentKeyboardState = Keyboard.GetState();
-            UpdateKeyRepeatStates();
-            DispatchInjectedCommands();
-        }
-
-        private void UpdateLegacyKeyStates()
-        {
-            _previousKeyStates.Clear();
-            foreach (var kvp in _keyStates)
-                _previousKeyStates[kvp.Key] = kvp.Value;
-
-            _keyStates.Clear();
-
-            if (_keyboardInputSource != null)
-            {
-                var currentState = Keyboard.GetState();
-                int pressedCount = currentState.GetPressedKeyCount();
-                currentState.GetPressedKeys(_pressedKeysBuffer);
-
-                for (int i = 0; i < pressedCount; i++)
-                    _keyStates[(int)_pressedKeysBuffer[i]] = true;
-            }
+            var currentKeyboardState = _keyboardInputSource?.CurrentState ?? default;
+            var previousKeyboardState = _keyboardInputSource?.PreviousState ?? default;
+            UpdateKeyRepeatStates(currentKeyboardState, previousKeyboardState);
+            DispatchInjectedCommands(currentKeyboardState);
         }
 
         private void CheckForDeviceChanges(double deltaTime)
@@ -292,6 +263,10 @@ namespace DTXMania.Game.Lib.Input
             while (_injectedPressEvents.TryDequeue(out _)) { }
             _injectedKeysPressedThisFrame.Clear();
 
+            _previousInjectedKeysDown.Clear();
+            foreach (var keyCode in _injectedKeysDown)
+                _previousInjectedKeysDown.Add(keyCode);
+
             while (_injectedButtonQueue.TryDequeue(out var injected))
             {
                 if (injected.IsPressed)
@@ -305,24 +280,20 @@ namespace DTXMania.Game.Lib.Input
                 {
                     if (injected.IsPressed)
                     {
-                        _injectedKeyStates[keyCode] = true;
+                        _injectedKeysDown.Add(keyCode);
                         _injectedPressEvents.Enqueue(keyCode);
                         _injectedKeysPressedThisFrame.Add(keyCode);
                     }
                     else
                     {
-                        _injectedKeyStates.Remove(keyCode);
+                        _injectedKeysDown.Remove(keyCode);
                     }
                 }
             }
-
-            foreach (var kvp in _injectedKeyStates)
-                _keyStates[kvp.Key] = true;
         }
 
-        private void DispatchInjectedCommands()
+        private void DispatchInjectedCommands(KeyboardState hardwareKeyboardState)
         {
-            var hardwareKeyboardState = Keyboard.GetState();
             while (_injectedPressEvents.TryDequeue(out var keyCode))
             {
                 var key = (Keys)keyCode;
@@ -386,12 +357,14 @@ namespace DTXMania.Game.Lib.Input
             if (_injectedCommandsThisFrame.Contains(command))
                 return true;
 
+            var currentKeyboardState = _keyboardInputSource?.CurrentState ?? default;
+            var previousKeyboardState = _keyboardInputSource?.PreviousState ?? default;
             foreach (var kvp in _keyMapping)
             {
                 if (kvp.Value == command)
                 {
                     var key = kvp.Key;
-                    if (_currentKeyboardState.IsKeyDown(key) && !_previousKeyboardState.IsKeyDown(key))
+                    if (currentKeyboardState.IsKeyDown(key) && !previousKeyboardState.IsKeyDown(key))
                         return true;
                 }
             }
@@ -447,8 +420,11 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public virtual bool IsKeyPressed(int keyCode)
         {
-            var currentPressed = _keyStates.TryGetValue(keyCode, out var current) && current;
-            var previousPressed = _previousKeyStates.TryGetValue(keyCode, out var previous) && previous;
+            var key = (Keys)keyCode;
+            var currentPressed = (_keyboardInputSource?.CurrentState.IsKeyDown(key) ?? false) ||
+                _injectedKeysDown.Contains(keyCode);
+            var previousPressed = (_keyboardInputSource?.PreviousState.IsKeyDown(key) ?? false) ||
+                _previousInjectedKeysDown.Contains(keyCode);
             return currentPressed && !previousPressed;
         }
 
@@ -465,24 +441,6 @@ namespace DTXMania.Game.Lib.Input
         internal void RemoveKeyMapping(Keys key)
         {
             _keyMapping.Remove(key);
-        }
-
-        /// <summary>
-        /// Returns the <see cref="KeyRepeatState"/> for a key, or null if none exists.
-        /// Intended for testing until the Phase 4 keyboard-provider seam replaces it.
-        /// </summary>
-        internal KeyRepeatState? TryGetKeyRepeatState(Keys key)
-        {
-            return _keyRepeatStates.TryGetValue(key, out var state) ? state : null;
-        }
-
-        /// <summary>
-        /// Seeds a <see cref="KeyRepeatState"/> for a key. Intended for testing until the
-        /// Phase 4 keyboard-provider seam replaces it.
-        /// </summary>
-        internal void SeedKeyRepeatState(Keys key, KeyRepeatState state)
-        {
-            _keyRepeatStates[key] = state;
         }
 
         public IReadOnlyDictionary<Keys, InputCommandType> GetKeyMappingSnapshot()
@@ -528,14 +486,15 @@ namespace DTXMania.Game.Lib.Input
         private void ClearInjectedState()
         {
             while (_injectedButtonQueue.TryDequeue(out _)) { }
-            _injectedKeyStates.Clear();
+            _injectedKeysDown.Clear();
+            _previousInjectedKeysDown.Clear();
             while (_injectedPressEvents.TryDequeue(out _)) { }
             _injectedKeysPressedThisFrame.Clear();
             _pressedThisFrame.Clear();
             _midiInputSource?.ClearInjectedNotes();
         }
 
-        private void UpdateKeyRepeatStates()
+        private void UpdateKeyRepeatStates(KeyboardState currentKeyboardState, KeyboardState previousKeyboardState)
         {
             foreach (var kvp in _keyMapping)
             {
@@ -546,8 +505,8 @@ namespace DTXMania.Game.Lib.Input
                     _keyRepeatStates[key] = new KeyRepeatState();
 
                 var state = _keyRepeatStates[key];
-                bool isCurrentlyPressed = _currentKeyboardState.IsKeyDown(key);
-                bool wasPressed = _previousKeyboardState.IsKeyDown(key);
+                bool isCurrentlyPressed = currentKeyboardState.IsKeyDown(key);
+                bool wasPressed = previousKeyboardState.IsKeyDown(key);
 
                 if (isCurrentlyPressed && !wasPressed)
                 {
@@ -562,7 +521,9 @@ namespace DTXMania.Game.Lib.Input
                 }
                 else if (isCurrentlyPressed && wasPressed)
                 {
-                    if (state.Suppressed)
+                    // Only a real rising edge arms repeats. This also prevents keys held
+                    // since initialization from emitting a phantom repeat at interval zero.
+                    if (!state.IsPressed || state.Suppressed)
                         continue;
 
                     double timeSinceInitialPress = _currentTime - state.InitialPressTime;
@@ -633,8 +594,6 @@ namespace DTXMania.Game.Lib.Input
 
                 // InputRouter owns disposal of every registered input source.
                 _inputRouter.Dispose();
-                _keyStates.Clear();
-                _previousKeyStates.Clear();
                 _midiInputSource = null;
             }
 
