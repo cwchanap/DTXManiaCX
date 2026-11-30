@@ -237,9 +237,9 @@ public class InputManagerStateTests
         var keyboard = new ScriptedKeyboardStateProvider();
         using var manager = CreateManager(keyboard);
 
-        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true, velocity: 0.25f));
         Assert.True(manager.InjectButton("Key.Up", isPressed: false));
-        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true, velocity: 0.75f));
         manager.Update(0.016);
 
         var commands = manager.GetInputCommands().ToArray();
@@ -252,11 +252,15 @@ public class InputManagerStateTests
         Assert.Contains((int)Keys.Up, manager.InjectedKeysDown);
         Assert.Contains((int)Keys.Up, manager.InjectedKeysPressedThisFrame);
 
-        // Both press events reach the capture feed in order.
+        // Both press events reach the capture feed in order; distinct
+        // velocities make the sequence observable.
         var pressed = manager.ConsumePressedButtons();
         Assert.Equal(
             new[] { "Key.Up", "Key.Up" },
             pressed.Select(button => button.Id).ToArray());
+        Assert.Equal(
+            new[] { 0.25f, 0.75f },
+            pressed.Select(button => button.Velocity).ToArray());
         Assert.All(pressed, button => Assert.True(button.IsPressed));
     }
 
