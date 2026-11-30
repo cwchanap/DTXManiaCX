@@ -150,7 +150,8 @@ namespace DTXMania.Test.Stage
             stageManager.Verify(
                 x => x.ChangeStage(
                     StageType.SongSelect,
-                    It.Is<IStageTransition>(transition => transition is InstantTransition)),
+                    It.Is<IStageTransition>(transition => transition is InstantTransition),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
             Assert.Equal(1.5, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
         }
@@ -1246,6 +1247,9 @@ namespace DTXMania.Test.Stage
             stageManager.Verify(
                 x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
                 Times.Never);
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()),
+                Times.Never);
             Assert.Equal(1, marks);
         }
 
@@ -1311,7 +1315,10 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                x => x.ChangeStage(
+                    StageType.SongSelect,
+                    It.IsAny<IStageTransition>(),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
             stageManager.Verify(
                 x => x.ChangeStage(
@@ -1408,7 +1415,10 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                x => x.ChangeStage(
+                    StageType.SongSelect,
+                    It.IsAny<IStageTransition>(),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
             stageManager.Verify(
                 x => x.ChangeStage(
@@ -1435,7 +1445,10 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                x => x.ChangeStage(
+                    StageType.SongSelect,
+                    It.IsAny<IStageTransition>(),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
             stageManager.Verify(
                 x => x.ChangeStage(
@@ -1480,7 +1493,10 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                x => x.ChangeStage(
+                    StageType.SongSelect,
+                    It.IsAny<IStageTransition>(),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
         }
 
@@ -1509,7 +1525,10 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "HandleInput");
 
             stageManager.Verify(
-                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()),
+                x => x.ChangeStage(
+                    StageType.SongSelect,
+                    It.IsAny<IStageTransition>(),
+                    It.Is<StageTransitionPayload>(payload => payload is SongSelectInputHandoff)),
                 Times.Once);
             stageManager.Verify(
                 x => x.ChangeStage(

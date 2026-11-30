@@ -244,9 +244,14 @@ namespace DTXMania.Game.Lib.Stage
         {
             base.Activate(payload);
 
-            // Use game's shared InputManager (supports MCP key injection)
+            // Use game's shared InputManager (supports MCP key injection).
+            // HPA-804: the accepted SongTransition→SongSelect handoff already ran
+            // the input boundary clear inside StageManager's completion path;
+            // skipping the duplicate entry clear keeps input accepted after that
+            // boundary alive until the next input tick.
             _inputManager = _game.InputManager;
-            _inputManager?.ClearPendingCommands();
+            if (payload is not SongSelectInputHandoff)
+                _inputManager?.ClearPendingCommands();
             // base.Activate already retired the prior activation's scope, so no queued
             // initializer/publication/tab callback can write into this activation.
             _intake.Reset();

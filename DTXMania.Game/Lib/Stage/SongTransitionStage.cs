@@ -1159,8 +1159,14 @@ namespace DTXMania.Game.Lib.Stage
 
         private void TransitionBackToSongSelect()
         {
-            // Go back to song selection immediately
-            StageManager?.ChangeStage(StageType.SongSelect, new InstantTransition());
+            // Go back to song selection immediately. The handoff marker tells
+            // StageManager this is the accepted SongTransition→SongSelect route:
+            // it runs the one input boundary clear in the completion path, and
+            // SongSelect skips its duplicate entry clear (HPA-804).
+            StageManager?.ChangeStage(
+                StageType.SongSelect,
+                new InstantTransition(),
+                new SongSelectInputHandoff());
         }
 
         private void PerformTransition()

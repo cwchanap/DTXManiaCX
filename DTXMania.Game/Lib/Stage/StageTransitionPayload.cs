@@ -27,4 +27,12 @@ namespace DTXMania.Game.Lib.Stage
         PerformanceSummary Summary,
         SongListNode? Song,
         int Difficulty) : StageTransitionPayload;
+
+    /// <summary>
+    /// Handoff marker for the accepted SongTransition→SongSelect route (HPA-804).
+    /// StageManager runs the single input boundary clear when completing this
+    /// transition; SongSelectionStage skips its duplicate entry clear so input
+    /// accepted after that boundary survives to the next input tick.
+    /// </summary>
+    internal sealed record SongSelectInputHandoff : StageTransitionPayload;
 }
