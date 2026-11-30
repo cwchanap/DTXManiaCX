@@ -935,43 +935,53 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         // Unsubscribe from Game.Exiting to avoid double-flush during normal shutdown
         Exiting -= OnGameExiting;
 
+        // Every teardown step below is best-effort: a sibling failure is logged
+        // and must not skip the remaining cleanup or the ordered JSON-RPC
+        // shutdown and shared input disposal at the end of this method.
+
         // Cancel and complete any prepared-chart commands before stage resources begin
         // disposing. Queued update delegates observe the same lifecycle token and become
         // no-ops if they are drained after shutdown starts.
-        _gameApiImplementation?.Dispose();
+        TryRunTeardownStep("game API implementation", () => _gameApiImplementation?.Dispose());
 
         // Dispose StageManager first to properly cleanup all stages
         if (StageManager != null)
         {
-            StageManager.Dispose();
+            var stageManager = StageManager;
+            TryRunTeardownStep("stage manager", stageManager.Dispose);
             StageManager = null!;
         }
 
         // Dispose the game-owned song library and its database after the stages
         // (HPA-801): stages may still read the library during their own disposal.
-        _songLibrary?.Dispose();
+        TryRunTeardownStep("song library", () => _songLibrary?.Dispose());
         _songLibrary = null;
 
         // Dispose other managers
-        if (_graphicsManager != null)
+        var graphicsManager = _graphicsManager;
+        if (graphicsManager != null)
         {
-            _graphicsManager.SettingsChanged -= OnGraphicsSettingsChanged;
-            _graphicsManager.DeviceLost -= OnGraphicsDeviceLost;
-            _graphicsManager.DeviceReset -= OnGraphicsDeviceReset;
-            _graphicsManager.Dispose();
+            TryRunTeardownStep("graphics manager", () =>
+            {
+                graphicsManager.SettingsChanged -= OnGraphicsSettingsChanged;
+                graphicsManager.DeviceLost -= OnGraphicsDeviceLost;
+                graphicsManager.DeviceReset -= OnGraphicsDeviceReset;
+                graphicsManager.Dispose();
+            });
         }
 
         // Dispose resource manager
-        ResourceManager?.Dispose();
+        TryRunTeardownStep("resource manager", () => ResourceManager?.Dispose());
 
         // Dispose the updater's owned HttpClient (only created when the updater is enabled)
-        _updateHttpClient?.Dispose();
+        TryRunTeardownStep("update HTTP client", () => _updateHttpClient?.Dispose());
         _updateHttpClient = null;
 
         // Stop and dispose game API server
-        if (_gameApiCancellation is not null)
+        var gameApiCancellation = _gameApiCancellation;
+        if (gameApiCancellation is not null)
         {
-            _gameApiCancellation.Cancel();
+            TryRunTeardownStep("game API cancellation", () => gameApiCancellation.Cancel());
         }
 
         if (_gameApiStartTask is not null)
@@ -990,10 +1000,20 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
         }
 
-        if (_gameApiCancellation is not null)
+        if (gameApiCancellation is not null)
         {
-            _gameApiCancellation.Dispose();
-            _gameApiCancellation = null;
+            try
+            {
+                gameApiCancellation.Dispose();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error disposing game API cancellation");
+            }
+            finally
+            {
+                _gameApiCancellation = null;
+            }
         }
 
         if (_jsonRpcServer != null)
@@ -1011,7 +1031,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
             finally
             {
-                jsonRpcServer.Dispose();
+                TryRunTeardownStep("JSON-RPC server", jsonRpcServer.Dispose);
                 _jsonRpcServer = null;
             }
         }
@@ -1022,9 +1042,20 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         // partially initialized games.
         if (InputManager != null)
         {
-            InputManager.PadCommandResolver = null;
-            InputManager.Dispose();
-            InputManager = null!;
+            var inputManager = InputManager;
+            try
+            {
+                inputManager.PadCommandResolver = null;
+                inputManager.Dispose();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error disposing input manager");
+            }
+            finally
+            {
+                InputManager = null!;
+            }
         }
 
         // Complete any pending screenshot task to prevent callers from blocking indefinitely
@@ -1036,8 +1067,25 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         }
 
         // Dispose other resources
-        _spriteBatch?.Dispose();
-        _renderTarget?.Dispose();
+        TryRunTeardownStep("sprite batch", () => _spriteBatch?.Dispose());
+        TryRunTeardownStep("main render target", () => _renderTarget?.Dispose());
+    }
+
+    /// <summary>
+    /// Runs one teardown step during <see cref="DisposeManagedResources"/>. Sibling
+    /// teardown is best-effort: a failure is logged and never skips the remaining
+    /// cleanup or the ordered JSON-RPC shutdown / shared input disposal.
+    /// </summary>
+    private void TryRunTeardownStep(string stepName, Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during game shutdown: {TeardownStep}", stepName);
+        }
     }
 }
 
