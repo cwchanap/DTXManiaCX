@@ -15,11 +15,15 @@ public class InputManagerStateTests
 
         Assert.Equal(1, keyboard.CallCount); // Initialize seeds the physical pair once.
 
-        manager.Update(0.016);
-        manager.Update(0.016);
-        manager.Update(0.016);
-
-        Assert.Equal(4, keyboard.CallCount);
+        for (int i = 0; i < 3; i++)
+        {
+            manager.Update(0.016);
+            Assert.Equal(i + 2, keyboard.CallCount);
+            Assert.Empty(manager.GetInputCommands());
+            Assert.Empty(manager.ConsumePressedButtons());
+            Assert.False(manager.IsKeyPressed((int)Keys.Enter));
+            Assert.False(manager.IsCommandPressed(InputCommandType.Activate));
+        }
     }
 
     [Fact]
@@ -50,14 +54,15 @@ public class InputManagerStateTests
         // Enter is command-mapped and A is lane-bound. Both are held before the
         // source initializes, so neither may produce an edge even past repeat delay.
         for (int i = 0; i < 3; i++)
+        {
             manager.Update(0.3);
-
-        Assert.Equal(4, keyboard.CallCount);
-        Assert.Empty(manager.GetInputCommands());
-        Assert.Empty(laneHits);
-        Assert.Empty(manager.ConsumePressedButtons());
-        Assert.False(manager.IsKeyPressed((int)Keys.Enter));
-        Assert.False(manager.IsCommandPressed(InputCommandType.Activate));
+            Assert.Equal(i + 2, keyboard.CallCount);
+            Assert.Empty(manager.GetInputCommands());
+            Assert.Empty(laneHits);
+            Assert.Empty(manager.ConsumePressedButtons());
+            Assert.False(manager.IsKeyPressed((int)Keys.Enter));
+            Assert.False(manager.IsCommandPressed(InputCommandType.Activate));
+        }
 
         keyboard.SetState(new KeyboardState());
         manager.Update(0.016);
@@ -246,6 +251,60 @@ public class InputManagerStateTests
         });
         Assert.Contains((int)Keys.Up, manager.InjectedKeysDown);
         Assert.Contains((int)Keys.Up, manager.InjectedKeysPressedThisFrame);
+
+        // Both press events reach the capture feed in order.
+        var pressed = manager.ConsumePressedButtons();
+        Assert.Equal(
+            new[] { "Key.Up", "Key.Up" },
+            pressed.Select(button => button.Id).ToArray());
+        Assert.All(pressed, button => Assert.True(button.IsPressed));
+    }
+
+    [Fact]
+    public void Update_WhenInjectedPressSharesFirstPhysicalDown_ShouldQueueOneCommand()
+    {
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        // The injected press is recorded before routing, but the dedupe check
+        // must read the CURRENT physical sample: Up goes down for the first
+        // time in this same update, so the injected command is suppressed and
+        // exactly one MoveUp command (the physical edge) is queued.
+        keyboard.SetState(new KeyboardState(Keys.Up));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        manager.Update(0.016);
+
+        var command = Assert.Single(manager.GetInputCommands());
+        Assert.Equal(InputCommandType.MoveUp, command.Type);
+        Assert.False(command.IsRepeat);
+        Assert.True(manager.IsKeyPressed((int)Keys.Up));
+        Assert.Contains((int)Keys.Up, manager.InjectedKeysPressedThisFrame);
+    }
+
+    [Fact]
+    public void ClearPendingCommands_WhenInjectedKeyOverlapsPhysicalPress_ShouldNotManufactureRawEdge()
+    {
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        // Injected Tab is held, then physical Tab goes down while it is still
+        // held: the merged held edge stays suppressed because Tab was already
+        // down (via injection) in the previous frame.
+        Assert.True(manager.InjectButton("Key.Tab", isPressed: true));
+        manager.Update(0.016);
+        keyboard.SetState(new KeyboardState(Keys.Tab));
+        manager.Update(0.016);
+        Assert.False(manager.IsKeyPressed((int)Keys.Tab));
+
+        // Clearing live injected state must retain the previous-frame held
+        // snapshot; otherwise the still-held physical Tab reports a raw edge
+        // without another sample.
+        manager.ClearPendingCommands();
+        Assert.Empty(manager.InjectedKeysDown);
+        Assert.False(manager.IsKeyPressed((int)Keys.Tab));
+
+        manager.Update(0.016);
+        Assert.False(manager.IsKeyPressed((int)Keys.Tab));
     }
 
     [Fact]
