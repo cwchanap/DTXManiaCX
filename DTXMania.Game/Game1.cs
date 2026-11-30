@@ -992,7 +992,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error waiting for JSON-RPC server startup to complete");
+                LogTeardownFailure(ex, "Error waiting for JSON-RPC server startup to complete");
             }
             finally
             {
@@ -1008,7 +1008,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error disposing game API cancellation");
+                LogTeardownFailure(ex, "Error disposing game API cancellation");
             }
             finally
             {
@@ -1027,7 +1027,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error stopping JSON-RPC server");
+                LogTeardownFailure(ex, "Error stopping JSON-RPC server");
             }
             finally
             {
@@ -1050,7 +1050,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error disposing input manager");
+                LogTeardownFailure(ex, "Error disposing input manager");
             }
             finally
             {
@@ -1084,7 +1084,24 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error during game shutdown: {TeardownStep}", stepName);
+            LogTeardownFailure(ex, "Error during game shutdown: {TeardownStep}", stepName);
+        }
+    }
+
+    /// <summary>
+    /// Logs a teardown failure without ever throwing: a misbehaving logging
+    /// provider must not skip the remaining shutdown steps (API stop, input
+    /// disposal) that run after the failing step.
+    /// </summary>
+    private void LogTeardownFailure(Exception exception, string message, params object?[] args)
+    {
+        try
+        {
+            _logger.LogError(exception, message, args);
+        }
+        catch
+        {
+            // Teardown logging is best-effort; never let it abort shutdown.
         }
     }
 }
