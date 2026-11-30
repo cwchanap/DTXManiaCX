@@ -111,7 +111,7 @@ namespace DTXMania.Game.Lib.Input
         private readonly IMidiNoteInjector? _midiNoteInjector;
 
         private readonly ConcurrentQueue<ButtonState> _injectedButtonQueue = new();
-        private readonly HashSet<int> _injectedKeysDown = new();
+        private readonly Dictionary<int, bool> _injectedKeysDown = new();
         private readonly HashSet<int> _previousInjectedKeysDown = new();
         private readonly ConcurrentQueue<int> _injectedPressEvents = new();
         private readonly HashSet<int> _injectedKeysPressedThisFrame = new();
@@ -179,9 +179,9 @@ namespace DTXMania.Game.Lib.Input
         public KeyBindings KeyBindings => _keyBindings;
 
         /// <summary>
-        /// Key codes currently held by injected (MCP/API) input. Read-only view; not consumed.
+        /// Key codes currently held by injected (MCP/API) input. Read-only live view; not consumed.
         /// </summary>
-        public IReadOnlyCollection<int> InjectedKeysDown => _injectedKeysDown;
+        public IReadOnlyCollection<int> InjectedKeysDown => _injectedKeysDown.Keys;
 
         /// <summary>
         /// Key codes that received an injected press during the most recent Update(), including
@@ -264,7 +264,7 @@ namespace DTXMania.Game.Lib.Input
             _injectedKeysPressedThisFrame.Clear();
 
             _previousInjectedKeysDown.Clear();
-            foreach (var keyCode in _injectedKeysDown)
+            foreach (var keyCode in _injectedKeysDown.Keys)
                 _previousInjectedKeysDown.Add(keyCode);
 
             while (_injectedButtonQueue.TryDequeue(out var injected))
@@ -280,7 +280,7 @@ namespace DTXMania.Game.Lib.Input
                 {
                     if (injected.IsPressed)
                     {
-                        _injectedKeysDown.Add(keyCode);
+                        _injectedKeysDown[keyCode] = true;
                         _injectedPressEvents.Enqueue(keyCode);
                         _injectedKeysPressedThisFrame.Add(keyCode);
                     }
@@ -422,7 +422,7 @@ namespace DTXMania.Game.Lib.Input
         {
             var key = (Keys)keyCode;
             var currentPressed = (_keyboardInputSource?.CurrentState.IsKeyDown(key) ?? false) ||
-                _injectedKeysDown.Contains(keyCode);
+                _injectedKeysDown.ContainsKey(keyCode);
             var previousPressed = (_keyboardInputSource?.PreviousState.IsKeyDown(key) ?? false) ||
                 _previousInjectedKeysDown.Contains(keyCode);
             return currentPressed && !previousPressed;
@@ -487,7 +487,9 @@ namespace DTXMania.Game.Lib.Input
         {
             while (_injectedButtonQueue.TryDequeue(out _)) { }
             _injectedKeysDown.Clear();
-            _previousInjectedKeysDown.Clear();
+            // _previousInjectedKeysDown is retained: it is the last completed
+            // frame's held snapshot and must survive until the next Update
+            // rebuilds it, or IsKeyPressed would report a manufactured edge.
             while (_injectedPressEvents.TryDequeue(out _)) { }
             _injectedKeysPressedThisFrame.Clear();
             _pressedThisFrame.Clear();
@@ -594,6 +596,8 @@ namespace DTXMania.Game.Lib.Input
 
                 // InputRouter owns disposal of every registered input source.
                 _inputRouter.Dispose();
+                _keyboardInputSource = null;
+                _previousInjectedKeysDown.Clear();
                 _midiInputSource = null;
             }
 

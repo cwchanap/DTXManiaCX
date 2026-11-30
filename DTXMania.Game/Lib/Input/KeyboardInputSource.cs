@@ -21,7 +21,12 @@ namespace DTXMania.Game.Lib.Input
         internal KeyboardState CurrentState => _currentKeyboardState;
         internal KeyboardState PreviousState => _previousKeyboardState;
 
-        public KeyboardInputSource(Func<KeyboardState>? keyboardStateProvider = null)
+        public KeyboardInputSource()
+            : this(null)
+        {
+        }
+
+        internal KeyboardInputSource(Func<KeyboardState>? keyboardStateProvider)
         {
             _keyboardStateProvider = keyboardStateProvider ?? Keyboard.GetState;
         }

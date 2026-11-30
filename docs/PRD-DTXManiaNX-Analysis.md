@@ -345,7 +345,6 @@ Per-instrument configurable modifiers:
 - InputManager owning KeyboardInputSource and MidiInputSource through InputRouter
 - InputRouter with lane-hit events
 - Key bindings (hot-swappable, config-persistent)
-- Back action debouncing
 
 #### Resource Management
 - Reference-counted caching with statistics
