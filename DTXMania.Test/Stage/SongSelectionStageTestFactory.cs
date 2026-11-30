@@ -11,6 +11,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.UI.Components;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
+using DTXMania.Test.Helpers;
 using static DTXMania.Test.TestData.ReflectionHelpers;
 
 namespace DTXMania.Test.Stage
@@ -45,9 +46,10 @@ namespace DTXMania.Test.Stage
             // never-initialized temp database (construction is side-effect free).
             // The path lives under the DTXManiaCX_Tests convention folder so any
             // database a test materializes stays out of the %TEMP% root.
-            SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(
-                Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
-                    $"{System.Guid.NewGuid():N}.db"))));
+            var databasePath = Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
+                $"{System.Guid.NewGuid():N}.db");
+            TestTempArtifactTracker.RegisterFile(databasePath);
+            SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(databasePath)));
             EnsureSharedInputManager(game);
             return new SongSelectionStage(game);
         }
@@ -59,9 +61,10 @@ namespace DTXMania.Test.Stage
             Func<DTXMania.Game.Lib.Resources.ISound?, DTXMania.Game.Lib.Resources.ISoundInstance?>? createPreviewInstance)
         {
             game ??= CreateGame();
-            SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(
-                Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
-                    $"{System.Guid.NewGuid():N}.db"))));
+            var databasePath = Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
+                $"{System.Guid.NewGuid():N}.db");
+            TestTempArtifactTracker.RegisterFile(databasePath);
+            SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(databasePath)));
             EnsureSharedInputManager(game);
             return new SongSelectionStage(game, createPreviewInstance);
         }
@@ -105,9 +108,11 @@ namespace DTXMania.Test.Stage
         public static (SongSelectionStage Stage, SongSelectionLibraryIntake Intake) CreateStageWithIntake()
         {
             var game = CreateGame();
-            var library = new SongLibrary(new SongDatabase(Path.Combine(
+            var databasePath = Path.Combine(
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
-                $"{System.Guid.NewGuid():N}.db")));
+                $"{System.Guid.NewGuid():N}.db");
+            TestTempArtifactTracker.RegisterFile(databasePath);
+            var library = new SongLibrary(new SongDatabase(databasePath));
             SetPrivateField(game, "_songLibrary", library);
             EnsureSharedInputManager(game);
             SongSelectionLibraryIntake? intake = null;
@@ -133,9 +138,7 @@ namespace DTXMania.Test.Stage
             Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null)
         {
             var game = CreateGame();
-            library ??= new SongLibrary(new SongDatabase(Path.Combine(
-                Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
-                $"{System.Guid.NewGuid():N}.db")));
+            library ??= new SongLibrary(new SongDatabase(RegisterSongDatabasePath()));
             SetPrivateField(game, "_songLibrary", library);
             EnsureSharedInputManager(game);
             SongSelectionTabs? tabs = null;
@@ -161,9 +164,7 @@ namespace DTXMania.Test.Stage
             Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
             Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null)
         {
-            var library = new SongLibrary(new SongDatabase(
-                Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
-                    $"{System.Guid.NewGuid():N}.db")));
+            var library = new SongLibrary(new SongDatabase(RegisterSongDatabasePath()));
             SetPrivateField(game, "_songLibrary", library);
             EnsureSharedInputManager(game);
             SongSelectionTabs? tabs = null;
@@ -191,12 +192,21 @@ namespace DTXMania.Test.Stage
         {
             if (game.InputManager == null)
             {
-                var created = new InputManager(
-                    new DTXMania.Game.Lib.Config.ConfigManager(),
+                var created = InputManagerTestFactory.CreateIsolatedRealInputManager(
+                    out _,
                     new TestMidiDeviceBackend());
                 SetProperty(game, nameof(BaseGame.InputManager), created);
                 _factoryOwnedManagers.Enqueue(new WeakReference<InputManager>(created));
             }
+        }
+
+        private static string RegisterSongDatabasePath()
+        {
+            var databasePath = Path.Combine(
+                Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
+                $"{System.Guid.NewGuid():N}.db");
+            TestTempArtifactTracker.RegisterFile(databasePath);
+            return databasePath;
         }
 
         /// <summary>

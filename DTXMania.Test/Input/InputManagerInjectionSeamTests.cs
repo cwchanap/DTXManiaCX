@@ -4,6 +4,7 @@ using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Input.Midi;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework.Input;
+using InputButtonState = DTXMania.Game.Lib.Input.ButtonState;
 using Xunit;
 
 namespace DTXMania.Test.Input;
@@ -137,8 +138,38 @@ public class InputManagerInjectionSeamTests : IDisposable
     }
 
 
+
     [Fact]
-    public void InjectButton_AfterDispose_ReturnsFalse()
+    public void Dispose_WhenInputSourceDisposeThrows_ShouldRejectInjectedInput()
+    {
+        var configManager = InputManagerTestFactory.CreateIsolatedConfigManager();
+        var manager = InputManagerTestFactory.CreateRealInputManager(
+            configManager,
+            new TestMidiDeviceBackend());
+        var router = DTXMania.Test.TestData.ReflectionHelpers.GetPrivateField<InputRouter>(
+            manager, "_inputRouter");
+        router.AddInputSource(new ThrowingDisposeInputSource());
+
+        Assert.Throws<InvalidOperationException>(() => manager.Dispose());
+
+        Assert.False(manager.InjectButton("Key.Enter", isPressed: true));
+        Assert.False(manager.InjectMidiNote(36, 100, isPressed: true));
+    }
+
+    private sealed class ThrowingDisposeInputSource : IInputSource
+    {
+        public event EventHandler<LaneHitEventArgs>? OnLaneHit;
+        public event EventHandler<InputButtonState>? OnButtonPressed;
+        public void Initialize() { }
+        public IEnumerable<InputButtonState> Update() => Array.Empty<InputButtonState>();
+        public IEnumerable<InputButtonState> GetPressedButtons() => Array.Empty<InputButtonState>();
+        public string Name => "throwing-dispose";
+        public bool IsAvailable => true;
+        public void Dispose() => throw new InvalidOperationException("source teardown");
+    }
+
+    [Fact]
+    public void InjectButtonAfterDispose_ShouldReturnFalse()
     {
         _manager.Dispose();
 
@@ -146,7 +177,7 @@ public class InputManagerInjectionSeamTests : IDisposable
     }
 
     [Fact]
-    public void Dispose_ThenConfigKeyBindingsChanged_DoesNotReloadRuntimeBindings()
+    public void DisposeThenConfigKeyBindingsChanged_ShouldNotReloadRuntimeBindings()
     {
         var originalLane = _manager.KeyBindings.GetLane("Key.S");
         var replacement = new KeyBindings();

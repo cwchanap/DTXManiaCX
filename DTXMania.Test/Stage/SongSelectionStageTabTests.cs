@@ -283,6 +283,7 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
             tabs.RequestAsyncTabListRefresh();
             SetPrivateField(stage, "_uiManager", null); // Avoid NRE in _uiManager.Update
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
 
             InvokePrivateMethod(stage, "OnUpdate", 0.016);
 

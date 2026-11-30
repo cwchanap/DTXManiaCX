@@ -9,11 +9,13 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.UI.Components;
+using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Moq;
 
 namespace DTXMania.Test.Stage
 {
@@ -250,16 +252,37 @@ namespace DTXMania.Test.Stage
             Assert.Null(exception);
         }
 
+
         [Fact]
-        public void ChangeStage_ToSongSelect_WithHandoffMarker_ClearsPendingInputBeforeActivation()
+        public void ChangeStageFromSongTransitionToPerformance_ShouldClearPendingInputBeforeStageBecomesCurrent()
+        {
+            var inputManager = new ClearRecordingInputManager();
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.InputManager).Returns(inputManager);
+            using var manager = new StageManager(game.Object);
+            inputManager.CurrentStageProbe = () => manager.CurrentStage;
+            var songTransition = SetCurrentStage(manager, StageType.SongTransition);
+            var performance = new TestStage(StageType.Performance);
+            RegisterStage(manager, performance);
+
+            manager.ChangeStage(StageType.Performance, new InstantTransition());
+
+            Assert.Equal(1, inputManager.ClearCount);
+            Assert.Same(songTransition, inputManager.StageAtClear);
+            Assert.Equal(1, performance.ActivateCount);
+            Assert.Same(performance, manager.CurrentStage);
+        }
+
+        [Fact]
+        public void ChangeStageToSongSelectWithHandoffMarker_ShouldClearPendingInputBeforeActivation()
         {
             // HPA-804: the accepted SongTransition→SongSelect handoff carries the
             // marker payload; StageManager runs the single input boundary clear
             // after acceptance, before the destination stage activates.
             var inputManager = new ClearRecordingInputManager();
-            var game = ReflectionHelpers.CreateGame();
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
-            using var manager = new StageManager(game);
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.InputManager).Returns(inputManager);
+            using var manager = new StageManager(game.Object);
             inputManager.PhaseProbe = () => manager.CurrentPhase;
             var songSelect = new TestStage(StageType.SongSelect);
             RegisterStage(manager, songSelect);
@@ -278,16 +301,37 @@ namespace DTXMania.Test.Stage
             Assert.Equal(StagePhase.Normal, manager.CurrentPhase);
         }
 
+
         [Fact]
-        public void ChangeStage_ToSongSelect_WithoutHandoffMarker_DoesNotClearPendingInput()
+        public void ChangeStageToSongTransition_ShouldClearPendingInputBeforeStageBecomesCurrent()
+        {
+            var inputManager = new ClearRecordingInputManager();
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.InputManager).Returns(inputManager);
+            using var manager = new StageManager(game.Object);
+            inputManager.CurrentStageProbe = () => manager.CurrentStage;
+            var titleStage = SetCurrentStage(manager, StageType.Title);
+            var songTransition = new TestStage(StageType.SongTransition);
+            RegisterStage(manager, songTransition);
+
+            manager.ChangeStage(StageType.SongTransition, new InstantTransition());
+
+            Assert.Equal(1, inputManager.ClearCount);
+            Assert.Same(titleStage, inputManager.StageAtClear);
+            Assert.Equal(1, songTransition.ActivateCount);
+            Assert.Same(songTransition, manager.CurrentStage);
+        }
+
+        [Fact]
+        public void ChangeStageToSongSelectWithoutHandoffMarker_ShouldNotClearPendingInput()
         {
             // Ordinary and other-stage SongSelect routes pass no payload: the
             // boundary clear must not run — the destination stage's own entry
             // clear remains responsible for those activations.
             var inputManager = new ClearRecordingInputManager();
-            var game = ReflectionHelpers.CreateGame();
-            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
-            using var manager = new StageManager(game);
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.InputManager).Returns(inputManager);
+            using var manager = new StageManager(game.Object);
             inputManager.PhaseProbe = () => manager.CurrentPhase;
             var songSelect = new TestStage(StageType.SongSelect);
             RegisterStage(manager, songSelect);
@@ -498,27 +542,23 @@ namespace DTXMania.Test.Stage
         }
 
         /// <summary>
-        /// Real <see cref="InputManager"/> that records each
-        /// <see cref="InputManager.ClearPendingCommands"/> call and the stage
+        /// Interface-level input fake that records each clear and the stage or
         /// phase observed at that moment, so tests can prove whether a clear ran
-        /// inside StageManager's completion path (destination still Inactive)
-        /// or later from the activated stage.
+        /// inside StageManager's completion path or later from the activated stage.
         /// </summary>
-        private sealed class ClearRecordingInputManager : InputManager
+        private sealed class ClearRecordingInputManager : FakeInputManager
         {
-            public ClearRecordingInputManager()
-                : base(new ConfigManager(), new TestMidiDeviceBackend())
-            {
-            }
-
             public int ClearCount { get; private set; }
             public StagePhase? PhaseAtClear { get; private set; }
+            public IStage? StageAtClear { get; private set; }
             public Func<StagePhase>? PhaseProbe { get; set; }
+            public Func<IStage?>? CurrentStageProbe { get; set; }
 
             public override void ClearPendingCommands()
             {
                 ClearCount++;
                 PhaseAtClear = PhaseProbe?.Invoke();
+                StageAtClear = CurrentStageProbe?.Invoke();
                 base.ClearPendingCommands();
             }
         }

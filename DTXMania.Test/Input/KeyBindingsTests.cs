@@ -32,6 +32,24 @@ namespace DTXMania.Test.Input
 
         #region GetLane Tests
 
+
+        [Fact]
+        public void ConcurrentLookupAndReload_ShouldNotThrow()
+        {
+            var bindings = new KeyBindings();
+
+            var exception = Record.Exception(() =>
+                System.Threading.Tasks.Parallel.For(0, 2_000, i =>
+                {
+                    if ((i & 1) == 0)
+                        bindings.LoadDefaultBindings();
+                    else
+                        Assert.True(bindings.GetLane("Key.A") >= -1);
+                }));
+
+            Assert.Null(exception);
+        }
+
         [Fact]
         public void GetLane_ExistingBinding_ShouldReturnLaneIndex()
         {

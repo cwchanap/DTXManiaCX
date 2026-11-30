@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.Input
@@ -13,17 +14,15 @@ namespace DTXMania.Game.Lib.Input
     /// </summary>
     public class KeyBindings
     {
-        /// <summary>
-        /// Private backing field for button-to-lane mappings
-        /// </summary>
-        private readonly Dictionary<string, int> _buttonToLane;
+        private readonly object _sync = new();
+        private IReadOnlyDictionary<string, int> _buttonToLane = new Dictionary<string, int>();
 
         /// <summary>
         /// Maps button IDs to lane indices (read-only)
         /// Key: Button ID (e.g., "Key.A", "MIDI.36", "Pad.A")
         /// Value: Lane index (0-9)
         /// </summary>
-        public IReadOnlyDictionary<string, int> ButtonToLane => _buttonToLane;
+        public IReadOnlyDictionary<string, int> ButtonToLane => Volatile.Read(ref _buttonToLane);
 
         /// <summary>
         /// Event raised when bindings are changed
@@ -32,7 +31,6 @@ namespace DTXMania.Game.Lib.Input
 
         public KeyBindings()
         {
-            _buttonToLane = new Dictionary<string, int>();
             LoadDefaultBindings();
         }
 
@@ -43,18 +41,33 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public void LoadDefaultBindings()
         {
-            _buttonToLane.Clear();
+            Volatile.Write(ref _buttonToLane, CreateDefaultBindings());
+        }
 
-            _buttonToLane["Key.A"] = 0;            // Left Cymbal
-            _buttonToLane["Key.J"] = 1;            // Hi-Hat
-            _buttonToLane["Key.G"] = 2;            // Left Pedal
-            _buttonToLane["Key.S"] = 3;            // Snare
-            _buttonToLane["Key.K"] = 4;            // High Tom
-            _buttonToLane["Key.Space"] = 5;        // Bass Drum
-            _buttonToLane["Key.L"] = 6;            // Low Tom
-            _buttonToLane["Key.F"] = 7;            // Floor Tom
-            _buttonToLane["Key.D"] = 8;            // Cymbal
-            _buttonToLane["Key.OemSemicolon"] = 9; // Ride
+
+        internal static Dictionary<string, int> CreateDefaultBindings()
+        {
+            return new Dictionary<string, int>
+            {
+                ["Key.A"] = 0,            // Left Cymbal
+                ["Key.J"] = 1,            // Hi-Hat
+                ["Key.G"] = 2,            // Left Pedal
+                ["Key.S"] = 3,            // Snare
+                ["Key.K"] = 4,            // High Tom
+                ["Key.Space"] = 5,        // Bass Drum
+                ["Key.L"] = 6,            // Low Tom
+                ["Key.F"] = 7,            // Floor Tom
+                ["Key.D"] = 8,            // Cymbal
+                ["Key.OemSemicolon"] = 9, // Ride
+            };
+        }
+
+        internal void ReplaceBindings(IEnumerable<KeyValuePair<string, int>> bindings)
+        {
+            // One copy-on-write publish makes a config reload atomic for input threads.
+            Volatile.Write(ref _buttonToLane,
+                bindings.ToDictionary(kvp => kvp.Key, kvp => kvp.Value));
+            OnBindingsChanged();
         }
 
         /// <summary>
@@ -87,7 +100,12 @@ namespace DTXMania.Game.Lib.Input
             if (lane < 0 || lane > 9)
                 throw new ArgumentOutOfRangeException(nameof(lane), "Lane must be between 0 and 9");
 
-            _buttonToLane[buttonId] = lane;
+            lock (_sync)
+            {
+                var copy = CopyBindings();
+                copy[buttonId] = lane;
+                Volatile.Write(ref _buttonToLane, copy);
+            }
             OnBindingsChanged();
         }
 
@@ -97,10 +115,16 @@ namespace DTXMania.Game.Lib.Input
         /// <param name="buttonId">Button ID to unbind</param>
         public void UnbindButton(string buttonId)
         {
-            if (_buttonToLane.Remove(buttonId))
+            bool removed;
+            lock (_sync)
             {
-                OnBindingsChanged();
+                var copy = CopyBindings();
+                removed = copy.Remove(buttonId);
+                if (removed)
+                    Volatile.Write(ref _buttonToLane, copy);
             }
+            if (removed)
+                OnBindingsChanged();
         }
 
         /// <summary>
@@ -109,32 +133,41 @@ namespace DTXMania.Game.Lib.Input
         /// <param name="lane">Lane index (0-9)</param>
         public void UnbindLane(int lane)
         {
-            var buttonsToRemove = GetButtonsForLane(lane).ToList();
-            foreach (var buttonId in buttonsToRemove)
+            int removedCount;
+            lock (_sync)
             {
-                _buttonToLane.Remove(buttonId);
+                var copy = CopyBindings();
+                var buttonsToRemove = copy.Where(kvp => kvp.Value == lane).Select(kvp => kvp.Key).ToList();
+                foreach (var buttonId in buttonsToRemove)
+                    copy.Remove(buttonId);
+                removedCount = buttonsToRemove.Count;
+                if (removedCount > 0)
+                    Volatile.Write(ref _buttonToLane, copy);
             }
 
-            if (buttonsToRemove.Count > 0)
-            {
+            if (removedCount > 0)
                 OnBindingsChanged();
-            }
         }
 
         public void UnbindKeyboardButtonsForLane(int lane)
         {
-            var buttonsToRemove = GetButtonsForLane(lane)
-                .Where(IsKeyboardButtonId)
-                .ToList();
-            foreach (var buttonId in buttonsToRemove)
+            int removedCount;
+            lock (_sync)
             {
-                _buttonToLane.Remove(buttonId);
+                var copy = CopyBindings();
+                var buttonsToRemove = copy
+                    .Where(kvp => kvp.Value == lane && IsKeyboardButtonId(kvp.Key))
+                    .Select(kvp => kvp.Key)
+                    .ToList();
+                foreach (var buttonId in buttonsToRemove)
+                    copy.Remove(buttonId);
+                removedCount = buttonsToRemove.Count;
+                if (removedCount > 0)
+                    Volatile.Write(ref _buttonToLane, copy);
             }
 
-            if (buttonsToRemove.Count > 0)
-            {
+            if (removedCount > 0)
                 OnBindingsChanged();
-            }
         }
 
         /// <summary>
@@ -142,8 +175,13 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public void ClearAllBindings()
         {
-            _buttonToLane.Clear();
+            Volatile.Write(ref _buttonToLane, new Dictionary<string, int>());
             OnBindingsChanged();
+        }
+
+        private Dictionary<string, int> CopyBindings()
+        {
+            return ButtonToLane.ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
         }
 
         /// <summary>

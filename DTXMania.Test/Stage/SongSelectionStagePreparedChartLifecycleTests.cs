@@ -133,6 +133,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
         var stage = CreateStage();
         var node = CreateNode("prepared", Path.Combine(Path.GetTempPath(), "hpa802-invariant-record.dtx"));
         SetPrivateField(stage, "_preparedChartSelection", MakePreparedSelection(node, 0));
+        SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
 
         InvokePrivateMethod(stage, "OnUpdate", 0.016);
 

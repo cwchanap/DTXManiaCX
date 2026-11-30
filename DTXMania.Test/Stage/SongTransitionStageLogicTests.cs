@@ -240,7 +240,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Deactivate_ShouldReleaseResourcesAndClearSharedInputBoundary()
+        public void Deactivate_ShouldReleaseResourcesAndSuppressHeldRepeats()
         {
             var stage = CreateStage();
             var uiManager = new Mock<DTXMania.Game.Lib.UI.UIManager>();
@@ -275,10 +275,8 @@ namespace DTXMania.Test.Stage
             titleFont.Verify(x => x.RemoveReference(), Times.Once);
             artistFont.Verify(x => x.RemoveReference(), Times.Once);
             nowLoadingSound.Verify(x => x.RemoveReference(), Times.Once);
-            // The shared game manager is borrowed, never disposed; departure only
-            // suppresses held-key repeats. The queued command was enqueued after
-            // the stage's final drain, so it is destination-frame input and must
-            // survive — departure must not erase the shared queue wholesale.
+            // The shared game manager is borrowed, never disposed. StageManager
+            // owns the departure queue boundary; this teardown only suppresses repeats.
             Assert.Equal(0, midiDevice.DisposeCount);
             Assert.Equal(InputCommandType.Activate, inputManager.GetNextCommand()?.Type);
             for (int i = 0; i < 3; i++)
@@ -1156,28 +1154,47 @@ namespace DTXMania.Test.Stage
         #region Shared InputManager Boundary Tests (HPA-804)
 
         [Fact]
-        public void Activate_ShouldClearStaleCommandsAndSuppressHeldKeyRepeats()
+        public void Activate_ShouldSuppressHeldKeyRepeats()
         {
             var game = ReflectionHelpers.CreateGame();
             var keyboard = new ScriptedKeyboardStateProvider();
             var inputManager = CreateSharedInputManager(game, keyboard);
             var stage = CreateStage(game);
 
-            // Commands queued by the previous stage and Activate/Back keys held
-            // across the transition must not reach the loading-delay logic.
+            // Commands queued by the previous stage are drained by StageManager's
+            // ingress boundary; this direct activation unit test reproduces that
+            // host ordering explicitly, then checks held-key repeat suppression.
             keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(
                 Microsoft.Xna.Framework.Input.Keys.Enter,
                 Microsoft.Xna.Framework.Input.Keys.Escape));
             inputManager.Update(0.05);
+            inputManager.ClearPendingCommands();
 
             // Headless Activate fails at graphics init (the uninitialized game's
-            // GraphicsDevice getter throws); the input boundary runs first.
+            // GraphicsDevice getter throws); repeat suppression runs first.
             Record.Exception(() => stage.Activate());
 
             Assert.Empty(inputManager.GetInputCommands());
             for (int i = 0; i < 3; i++)
                 inputManager.Update(0.1);
             Assert.Empty(inputManager.GetInputCommands());
+        }
+
+
+        [Fact]
+        public void Activate_ShouldNotOwnPendingCommandBoundary()
+        {
+            var game = ReflectionHelpers.CreateGame();
+            var keyboard = new ScriptedKeyboardStateProvider();
+            var inputManager = CreateSharedInputManager(game, keyboard);
+            var stage = CreateStage(game);
+            keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Enter));
+            inputManager.Update(0.05);
+
+            Record.Exception(() => stage.Activate());
+
+            var command = Assert.Single(inputManager.GetInputCommands());
+            Assert.Equal(InputCommandType.Activate, command.Type);
         }
 
         [Fact]
@@ -1192,6 +1209,7 @@ namespace DTXMania.Test.Stage
 
             keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Enter));
             inputManager.Update(0.05);
+            inputManager.ClearPendingCommands(); // StageManager ingress boundary in production
             Record.Exception(() => stage.Activate());
 
             // Still held past the repeat delay: suppression means no command is queued.
@@ -1253,8 +1271,33 @@ namespace DTXMania.Test.Stage
             Assert.Equal(1, marks);
         }
 
+
         [Fact]
-        public void Deactivate_ShouldPreservePostDrainCommands_AndSuppressHeldRepeats()
+        public void HandleInput_WhenStageManagerRefusesTransition_ShouldContinueQueuedBatch()
+        {
+            var inputManager = new DTXMania.Test.Helpers.FakeInputManager();
+            var mockGame = new Mock<IStageGame>();
+            mockGame.Setup(g => g.InputManager).Returns(inputManager);
+            mockGame.Setup(g => g.CanPerformStageTransition()).Returns(true);
+            var stageManager = new Mock<IStageManager>();
+            var stage = new SongTransitionStage(mockGame.Object);
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            inputManager.QueueCommand(InputCommandType.Activate);
+            inputManager.QueueCommand(InputCommandType.Back);
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.Performance, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()),
+                Times.Once);
+            stageManager.Verify(
+                x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()),
+                Times.Once);
+        }
+
+        [Fact]
+        public void Deactivate_ShouldSuppressHeldRepeatsWithoutClearingSharedQueue()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var keyboard = new ScriptedKeyboardStateProvider();
@@ -1267,7 +1310,8 @@ namespace DTXMania.Test.Stage
             InjectKeyPresses(inputManager, Microsoft.Xna.Framework.Input.Keys.Up);
             InvokePrivateMethod(stage, "HandleInput");
 
-            // A command enqueued after that final drain is destination-frame input.
+            // A command enqueued after that final drain remains queued here;
+            // StageManager applies the departure boundary outside Deactivate.
             keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Escape));
             inputManager.Update(0.05);
 
@@ -1276,10 +1320,9 @@ namespace DTXMania.Test.Stage
             Assert.Equal(0, midiDevice.DisposeCount);
             Assert.Null(ReflectionHelpers.GetPrivateField<InputManager>(stage, "_inputManager"));
 
-            // Exactly the post-drain command survives; the drained MoveUp is gone.
+            // Deactivate itself does not own the queue boundary; StageManager does.
             var command = Assert.Single(inputManager.GetInputCommands());
             Assert.Equal(InputCommandType.Back, command.Type);
-            Assert.False(command.IsRepeat);
 
             for (int i = 0; i < 3; i++)
                 inputManager.Update(0.1);
@@ -1287,7 +1330,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void BackCancellation_RejectsStaleInput_AndReentryReappliesBoundary()
+        public void BackCancellation_ShouldSuppressHeldInputAcrossDepartureAndReentry()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var keyboard = new ScriptedKeyboardStateProvider();
@@ -1337,11 +1380,13 @@ namespace DTXMania.Test.Stage
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
 
             // Re-entry (StageManager caches stage instances): release/repress
-            // creates fresh stale input, and activation clears it again.
+            // creates fresh input, the StageManager boundary drains it, and
+            // activation suppresses repeats again.
             keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState());
             inputManager.Update(0.05);
             keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Enter));
             inputManager.Update(0.05);
+            inputManager.ClearPendingCommands(); // StageManager ingress boundary in production
             var reentryFailure = Record.Exception(() => stage.Activate());
             Assert.IsType<NullReferenceException>(reentryFailure);
             Assert.Empty(inputManager.GetInputCommands());
@@ -1470,6 +1515,7 @@ namespace DTXMania.Test.Stage
 
             keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Escape));
             inputManager.Update(0.05);
+            inputManager.ClearPendingCommands(); // StageManager ingress boundary in production
             Record.Exception(() => stage.Activate());
 
             // Held through activation: suppression means no Back command, no cancel.
@@ -1501,7 +1547,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleInput_WithInjectedBack_RejectedDuringDebounce_ThenAcceptedAfterDebounce()
+        public void HandleInputWithInjectedBack_ShouldRejectDuringDebounceThenAcceptAfterDebounce()
         {
             // Last stage transition was only 0.4s ago — inside the 0.5s debounce.
             var game = ReflectionHelpers.CreateGame(totalGameTime: 0.4, lastStageTransitionTime: 0.0);

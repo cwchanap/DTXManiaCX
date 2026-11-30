@@ -21,6 +21,7 @@ internal static class InputManagerTestFactory
             "dtxmaniacx-input-tests",
             Guid.NewGuid().ToString("N"),
             "config.db");
+        TestTempArtifactTracker.RegisterDirectory(Path.GetDirectoryName(databasePath)!);
 
         // Do not load by default: loading normalizes and creates the app-data System/song
         // directories. Input tests only need the in-memory defaults plus an isolated store

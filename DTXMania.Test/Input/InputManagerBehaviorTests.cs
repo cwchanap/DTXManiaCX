@@ -160,7 +160,7 @@ namespace DTXMania.Test.Input
         public void Constructor_UnboundLaneInSavedConfig_ShouldKeepLaneUnboundAndPreserveOtherDefaults()
         {
             // Arrange
-            var configManager = new ConfigManager();
+            var configManager = InputManagerTestFactory.CreateIsolatedConfigManager();
             var keyBindings = new KeyBindings();
             keyBindings.UnbindLane(3);
             configManager.SaveKeyBindings(keyBindings);
@@ -445,7 +445,7 @@ namespace DTXMania.Test.Input
 
 
         [Fact]
-        public void ClearPendingCommands_WithUndrainedInjectedPress_RemovesItFromPressedFeed()
+        public void ClearPendingCommandsWithUndrainedInjectedPress_ShouldRemoveItFromPressedFeed()
         {
             _inputManager.InjectButton("Key.A", isPressed: true);
             _inputManager.Update(0.016);
@@ -572,7 +572,7 @@ namespace DTXMania.Test.Input
 
 
         [Fact]
-        public void InjectMidiNote_ThroughRealMidiSourceAndRouter_ProducesPressedButtonAndLaneHit()
+        public void InjectMidiNoteThroughRealMidiSourceAndRouter_ShouldProducePressedButtonAndLaneHit()
         {
             using var manager = InputManagerTestFactory.CreateRealInputManager(
                 _configManager,

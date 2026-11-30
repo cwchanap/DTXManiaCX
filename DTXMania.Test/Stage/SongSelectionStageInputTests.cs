@@ -85,6 +85,44 @@ namespace DTXMania.Test.Stage
             Assert.Equal(0, SongSelectionStage.ClampSelectionIndex(node, list));
         }
 
+
+        [Fact]
+        public void ActivateCommand_WhenItDeactivatesStage_ShouldDiscardRemainingBatch()
+        {
+            var input = new DTXMania.Test.Helpers.FakeInputManager();
+            var config = new Mock<IConfigManager>();
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.InputManager).Returns(input);
+            game.Setup(g => g.ConfigManager).Returns(config.Object);
+            game.Setup(g => g.CanPerformStageTransition()).Returns(true);
+            var stage = new SongSelectionStage(game.Object);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            var selectedSong = CreateScoreNode("Queued transition");
+            SetPrivateField(stage, "_selectedSong", selectedSong);
+            SetPrivateField(stage, "_isInStatusPanel", true);
+            SetPrivateField(stage, "_configManager", config.Object);
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            stageManager
+                .Setup(m => m.ChangeStage(
+                    StageType.SongTransition,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()))
+                .Callback(() => stage.Deactivate());
+            input.QueueCommand(InputCommandType.Activate);
+            input.QueueCommand(InputCommandType.IncreaseScrollSpeed);
+
+            InvokePrivateMethod(stage, "ProcessInputCommands");
+
+            stageManager.Verify(
+                m => m.ChangeStage(
+                    StageType.SongTransition,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Once);
+            config.Verify(c => c.AdjustScrollSpeed(It.IsAny<int>()), Times.Never);
+        }
+
         #endregion
 
         #region SummarizeFilter

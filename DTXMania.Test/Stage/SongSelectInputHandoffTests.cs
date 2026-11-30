@@ -50,13 +50,16 @@ namespace DTXMania.Test.Stage
 
         public SongSelectInputHandoffTests()
         {
-            _songLibrary = new SongLibrary(new SongDatabase(Path.Combine(
+            var databasePath = Path.Combine(
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectInputHandoffTests",
-                    $"{Guid.NewGuid():N}.db")));
-            _inputManager = new BoundaryRecordingInputManager(
+                $"{Guid.NewGuid():N}.db");
+            TestTempArtifactTracker.RegisterFile(databasePath);
+            _songLibrary = new SongLibrary(new SongDatabase(databasePath));
+            var realInputManager = InputManagerTestFactory.CreateRealInputManager(
                 InputManagerTestFactory.CreateIsolatedConfigManager(),
                 new TestMidiDeviceBackend(_midiDevice),
                 _keyboard.GetState);
+            _inputManager = new BoundaryRecordingInputManager(realInputManager);
             _inputManager.OnLaneHit += (_, e) =>
                 _laneHits.Add((e.Lane, e.Button.Id, e.Button.IsPressed));
 
@@ -78,7 +81,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandoffTransition_StaleInputDiscarded_FreshInputSurvives()
+        public void HandoffTransition_ShouldDiscardStaleInputAndPreserveFreshInput()
         {
             using var stageManager = new StageManager(_game.Object);
 
@@ -171,17 +174,14 @@ namespace DTXMania.Test.Stage
         }
 
         /// <summary>
-        /// Real <see cref="InputManager"/> that records each
-        /// <see cref="InputManager.ClearPendingCommands"/> call and the stage
-        /// StageManager reported as current at that moment.
+        /// Interface-level decorator that records each clear and the stage
+        /// StageManager reported as current at that moment, while delegating the
+        /// real input pipeline to the wrapped manager.
         /// </summary>
-        private sealed class BoundaryRecordingInputManager : InputManager
+        private sealed class BoundaryRecordingInputManager : DelegatingInputManager
         {
-            public BoundaryRecordingInputManager(
-                ConfigManager configManager,
-                IMidiDeviceBackend midiDeviceBackend,
-                Func<KeyboardState> keyboardStateProvider)
-                : base(configManager, midiDeviceBackend, keyboardStateProvider)
+            public BoundaryRecordingInputManager(IInputManager inner)
+                : base(inner)
             {
             }
 
@@ -207,12 +207,12 @@ namespace DTXMania.Test.Stage
         /// </summary>
         private sealed class ProbeSongSelectionStage : SongSelectionStage
         {
-            private readonly InputManager _inputManager;
+            private readonly IInputManager _inputManager;
             private readonly TestMidiInputDevice _midiDevice;
 
             public ProbeSongSelectionStage(
                 IStageGame game,
-                InputManager inputManager,
+                IInputManager inputManager,
                 TestMidiInputDevice midiDevice)
                 : base(game)
             {

@@ -245,20 +245,28 @@ namespace DTXMania.Game.Lib.Config
 
         public void LoadKeyBindings(KeyBindings keyBindings)
         {
+            // Build the complete default-plus-config map before publishing it so
+            // input threads never observe a partially applied reload.
+            var bindings = KeyBindings.CreateDefaultBindings();
             foreach (var lane in Config.UnboundDrumLanes.OrderBy(lane => lane))
             {
-                keyBindings.UnbindLane(lane);
+                foreach (var buttonId in bindings.Where(kvp => kvp.Value == lane).Select(kvp => kvp.Key).ToList())
+                    bindings.Remove(buttonId);
             }
 
             foreach (var buttonId in Config.UnboundDrumButtons.OrderBy(buttonId => buttonId, StringComparer.Ordinal))
             {
-                keyBindings.UnbindButton(buttonId);
+                bindings.Remove(buttonId);
             }
 
             foreach (var kvp in Config.KeyBindings)
             {
-                keyBindings.BindButton(kvp.Key, kvp.Value);
+                if (kvp.Value < 0 || kvp.Value > 9)
+                    throw new ArgumentOutOfRangeException(nameof(kvp), "Lane must be between 0 and 9");
+                bindings[kvp.Key] = kvp.Value;
             }
+
+            keyBindings.ReplaceBindings(bindings);
         }
 
         public void SaveKeyBindings(KeyBindings keyBindings)
