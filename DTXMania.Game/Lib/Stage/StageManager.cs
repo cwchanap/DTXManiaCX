@@ -260,18 +260,20 @@ namespace DTXMania.Game.Lib.Stage
 
             // Activate new stage
             var newStage = GetOrCreateStage(_targetStageType);
-            _currentStage = newStage;
-            _logger.LogDebug("Activating new stage: {StageType}", _targetStageType);
 
             // HPA-804: the accepted SongTransition→SongSelect handoff carries a
             // marker payload; run the single input boundary clear here — after
-            // the transition is known accepted, immediately before activation —
-            // so input accepted before this point is discarded while input
-            // injected after it survives SongSelect's skipped entry clear.
+            // the transition is known accepted, before the destination becomes
+            // the API-visible current stage, and before activation — so input
+            // accepted before this point is discarded while input injected
+            // after it survives SongSelect's skipped entry clear.
             if (_pendingPayload is SongSelectInputHandoff)
             {
                 _game.InputManager?.ClearPendingCommands();
             }
+
+            _currentStage = newStage;
+            _logger.LogDebug("Activating new stage: {StageType}", _targetStageType);
 
             _currentStage.Activate(_pendingPayload);
             _currentStage.OnTransitionIn(_currentTransition);
