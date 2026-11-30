@@ -41,6 +41,7 @@ namespace DTXMania.Test.Stage
         private readonly SpriteFont? _spriteFont;
         private readonly SongLibrary _songLibrary;
         private readonly TestMidiInputDevice _midiDevice = new("test-midi", "Test MIDI");
+        private readonly ScriptedKeyboardStateProvider _keyboard = new();
         private readonly InputManager _inputManager;
         private bool _debounceOpen = true;
         private int _stageTransitionMarks;
@@ -49,7 +50,8 @@ namespace DTXMania.Test.Stage
         {
             _inputManager = InputManagerTestFactory.CreateIsolatedRealInputManager(
                 out _,
-                new TestMidiDeviceBackend(_midiDevice));
+                new TestMidiDeviceBackend(_midiDevice),
+                _keyboard.GetState);
             _songLibrary = new SongLibrary(new SongDatabase(Path.Combine(
                 Path.GetTempPath(), "DTXManiaCX_Tests", "SongTransitionStageLifecycleTests",
                     $"{Guid.NewGuid():N}.db")));
@@ -110,18 +112,19 @@ namespace DTXMania.Test.Stage
             // Stale previous-stage input and held transition keys must not reach
             // the loading-delay logic: activation clears the queue and suppresses
             // held-key repeats on the shared manager.
-            _inputManager.InjectButton("Key.Enter", isPressed: true);
-            _inputManager.InjectButton("Key.Escape", isPressed: true);
+            _keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(
+                Microsoft.Xna.Framework.Input.Keys.Enter,
+                Microsoft.Xna.Framework.Input.Keys.Escape));
             _inputManager.Update(0.016); // host-style tick: queues Activate + Back
-            SeedHeldKeys(_inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
 
             stageManager.ChangeStage(StageType.SongTransition);
 
             var transitionStage = Assert.IsType<SongTransitionStage>(stageManager.CurrentStage);
             Assert.Equal(StagePhase.Normal, stageManager.CurrentPhase);
-            Assert.Empty(CommandQueue(_inputManager));
-            Assert.True(_inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
-            Assert.True(_inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Escape)!.Suppressed);
+            Assert.Empty(_inputManager.GetInputCommands());
+            for (int i = 0; i < 3; i++)
+                _inputManager.Update(0.1);
+            Assert.Empty(_inputManager.GetInputCommands());
             Assert.Equal(0.0, Elapsed(transitionStage));
 
             // Non-zero elapsed before cancellation. The debounce stays closed
@@ -133,16 +136,16 @@ namespace DTXMania.Test.Stage
             Assert.Same(transitionStage, stageManager.CurrentStage);
             Assert.Equal(0, _stageTransitionMarks);
 
-            // Back cancels mid-delay. The real StageManager deactivates
-            // SongTransition and activates SongSelection synchronously
-            // (InstantTransition), so SongSelect's own entry clear runs.
+            // Back cancels mid-delay. Escape is released physically so the
+            // injected Back is accepted, while Enter remains physically held
+            // through departure. The real StageManager deactivates SongTransition
+            // and activates SongSelection synchronously (InstantTransition), so
+            // SongSelect's own entry clear runs.
             _debounceOpen = true;
+            _keyboard.SetState(new Microsoft.Xna.Framework.Input.KeyboardState(Microsoft.Xna.Framework.Input.Keys.Enter));
+            _inputManager.Update(0.016);
             Assert.True(_inputManager.InjectButton("Key.Escape", isPressed: true));
             _inputManager.Update(0.016);
-            // The tick above resampled the physical keyboard and reset the
-            // held-key repeat states; re-seed so departure still sees the
-            // held keys the activation boundary suppressed.
-            SeedHeldKeys(_inputManager, Microsoft.Xna.Framework.Input.Keys.Enter, Microsoft.Xna.Framework.Input.Keys.Escape);
             stageManager.Update(0.016);
 
             Assert.Equal(StageType.SongSelect, stageManager.CurrentStage.Type);
@@ -151,8 +154,11 @@ namespace DTXMania.Test.Stage
             Assert.Equal(StagePhase.Inactive, transitionStage.CurrentPhase);
             Assert.Null(ReflectionHelpers.GetPrivateField<InputManager>(transitionStage, "_inputManager"));
             Assert.Equal(0, _midiDevice.DisposeCount);
+
             // The held Enter key's repeats stay suppressed across departure.
-            Assert.True(_inputManager.TryGetKeyRepeatState(Microsoft.Xna.Framework.Input.Keys.Enter)!.Suppressed);
+            for (int i = 0; i < 3; i++)
+                _inputManager.Update(0.1);
+            Assert.Empty(_inputManager.GetInputCommands());
 
             // Re-entry: StageManager reuses the cached SongTransitionStage and
             // Activate resets the automatic delay to zero again.
@@ -201,28 +207,6 @@ namespace DTXMania.Test.Stage
             _resourceManager.Setup(rm => rm.LoadFont(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<FontStyle>())).Returns(mockFont.Object);
             _resourceManager.Setup(rm => rm.LoadSound(It.IsAny<string>())).Returns(new Mock<ISound>().Object);
             _resourceManager.Setup(rm => rm.CurrentTheme).Returns(SkinTheme.Empty);
-        }
-
-        private static void SeedHeldKeys(InputManager manager, params Microsoft.Xna.Framework.Input.Keys[] keys)
-        {
-            var held = new Microsoft.Xna.Framework.Input.KeyboardState(keys);
-            ReflectionHelpers.SetPrivateField(manager, "_currentKeyboardState", held);
-            ReflectionHelpers.SetPrivateField(manager, "_previousKeyboardState", held);
-            foreach (var key in keys)
-            {
-                manager.SeedKeyRepeatState(key, new KeyRepeatState
-                {
-                    IsPressed = true,
-                    InitialPressTime = 0.0,
-                    LastRepeatTime = 0.0,
-                    CurrentRepeatInterval = 0.2,
-                });
-            }
-        }
-
-        private static Queue<InputCommand> CommandQueue(InputManager manager)
-        {
-            return ReflectionHelpers.GetPrivateField<Queue<InputCommand>>(manager, "_inputCommandQueue")!;
         }
 
         private static double Elapsed(SongTransitionStage stage)

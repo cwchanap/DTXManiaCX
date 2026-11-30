@@ -184,8 +184,8 @@ namespace DTXMania.Test.Stage
         /// <summary>
         /// HPA-804: stages borrow the game-owned shared InputManager — test games
         /// must expose one (production BaseGame always does). Installs an isolated
-        /// real Compat only when the caller has not already provided one; created
-        /// instances are factory-owned and disposed at process exit.
+        /// real InputManager only when the caller has not already provided one;
+        /// created instances are factory-owned and disposed at process exit.
         /// </summary>
         internal static void EnsureSharedInputManager(BaseGame game)
         {

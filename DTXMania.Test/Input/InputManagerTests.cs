@@ -117,34 +117,34 @@ public class InputManagerTests
 
     [Trait("Category", "Unit")]
     [Fact]
-    public void ResetKeyRepeatStates_ShouldSuppressRatherThanReset()
+    public void ResetKeyRepeatStates_WhenKeyIsHeld_ShouldSuppressRepeatsUntilReleaseAndRepress()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        var keyboard = new DTXMania.Test.Helpers.ScriptedKeyboardStateProvider();
+        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+            out _,
+            keyboardStateProvider: keyboard.GetState);
 
-        // Simulate that Escape was pressed — seed a KeyRepeatState so
-        // ResetKeyRepeatStates has something to suppress.
-        manager.AddKeyMapping(Keys.Escape, InputCommandType.Back);
-        manager.SeedKeyRepeatState(Keys.Escape, new KeyRepeatState());
+        keyboard.SetState(new KeyboardState(Keys.Escape));
+        manager.Update(0.05);
+        var initial = manager.GetNextCommand();
+        Assert.True(initial.HasValue);
+        Assert.Equal(InputCommandType.Back, initial!.Value.Type);
+        Assert.False(initial.Value.IsRepeat);
 
-        // Now suppress via ResetKeyRepeatStates (e.g. modal closed while Escape held).
         manager.ResetKeyRepeatStates();
+        for (int i = 0; i < 3; i++)
+            manager.Update(0.1);
+        Assert.Null(manager.GetNextCommand());
 
-        // The state should be suppressed, not just reset — this means if the key is
-        // still held on the next frame, no phantom repeat will fire.
-        var state = manager.TryGetKeyRepeatState(Keys.Escape);
-        Assert.NotNull(state);
-        Assert.True(state.Suppressed);
-    }
+        keyboard.SetState(new KeyboardState());
+        manager.Update(0.05);
+        keyboard.SetState(new KeyboardState(Keys.Escape));
+        manager.Update(0.05);
 
-    [Trait("Category", "Unit")]
-    [Fact]
-    public void TryGetKeyRepeatState_WhenStateMissing_ShouldReturnNull()
-    {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-
-        var state = manager.TryGetKeyRepeatState(Keys.Escape);
-
-        Assert.Null(state);
+        var repressed = manager.GetNextCommand();
+        Assert.True(repressed.HasValue);
+        Assert.Equal(InputCommandType.Back, repressed!.Value.Type);
+        Assert.False(repressed.Value.IsRepeat);
     }
 
     [Trait("Category", "Unit")]

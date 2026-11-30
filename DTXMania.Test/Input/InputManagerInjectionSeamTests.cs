@@ -79,7 +79,7 @@ public class InputManagerInjectionSeamTests : IDisposable
     [Fact]
     public void ClearPendingCommands_AfterUpdate_ShouldClearInjectedState()
     {
-        // Inject a press and process it so it populates _injectedKeyStates
+        // Inject a press and process it so it populates the injected held-key set
         _manager.InjectButton("Key.Up", isPressed: true);
         _manager.Update(0.016);
 

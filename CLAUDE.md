@@ -113,7 +113,7 @@ DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj \
 DTXMania.Game.Lib           - GameApiServer, GameApiImplementation, IGameApi, IGameContext
 DTXMania.Game.Lib.Config    - ConfigManager, ConfigData, GameConstants
 DTXMania.Game.Lib.Graphics  - GraphicsManager, GraphicsSettings, RenderTargetManager
-DTXMania.Game.Lib.Input     - InputManagerCompat, ModularInputManager, InputRouter
+DTXMania.Game.Lib.Input     - InputManager, InputRouter, KeyboardInputSource, MidiInputSource
 DTXMania.Game.Lib.JsonRpc   - JsonRpcServer, JsonRpcMessage
 DTXMania.Game.Lib.Resources - ResourceManager, ManagedTexture/Sound/Font, SkinManager, AudioLoader, TexturePath
 DTXMania.Game.Lib.Song      - SongLibrary, SongLibraryScanner, SongHierarchyBuilder, SongDefinitionReader, SongScoreService, SongQueryService, DTXChartParser, ChartManager
@@ -178,7 +178,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 - Events: SettingsChanged, DeviceLost, DeviceReset
 
 **Input** (`Lib/Input/`): Layered input architecture
-- InputManagerCompat wraps legacy InputManager, delegates to ModularInputManager
+- InputManager owns the keyboard/MIDI sources through InputRouter, system-command mapping/repeat, injected input and capture
 - InputRouter distributes input; supports lane-hit events for gameplay
 
 **UI System** (`Lib/UI/`): Component-based with layout classes
@@ -211,7 +211,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 - `IResourceManager` - Resource loading and caching
 - `IConfigManager` - Configuration access
 - `IGraphicsManager` - Graphics and render targets
-- `IInputManagerCompat` / `IInputManager` / `IInputSource` - Input handling
+- `IInputManager` / `IInputSource` - Input handling
 
 ### Design Patterns
 - **Factory**: ResourceManagerFactory, ManagedFont

@@ -1,6 +1,5 @@
-using System.Collections.Generic;
 using DTXMania.Game.Lib.Input;
-using DTXMania.Test.TestData;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Test.Input;
@@ -9,217 +8,314 @@ namespace DTXMania.Test.Input;
 public class InputManagerStateTests
 {
     [Fact]
-    public void IsKeyPressed_WhenKeyTransitionsDown_ReturnsTrue()
+    public void Update_ShouldSampleKeyboardProviderExactlyOncePerUpdate()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Enter), new KeyboardState());
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        Assert.Equal(1, keyboard.CallCount); // Initialize seeds the physical pair once.
+
+        manager.Update(0.016);
+        manager.Update(0.016);
+        manager.Update(0.016);
+
+        Assert.Equal(4, keyboard.CallCount);
+    }
+
+    [Fact]
+    public void Update_WhenPhysicalKeyTransitionsDown_ShouldQueueCommandAndExposeRawEdge()
+    {
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        keyboard.SetState(new KeyboardState(Keys.Enter));
+        manager.Update(0.016);
 
         Assert.True(manager.IsKeyPressed((int)Keys.Enter));
-    }
-
-    [Fact]
-    public void IsBackActionTriggered_WhenEscapeTransitionsDown_ReturnsTrue()
-    {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Escape), new KeyboardState());
-
-        Assert.True(manager.IsBackActionTriggered());
-    }
-
-    [Fact]
-    public void UpdateKeyRepeatStates_WhenKeyJustPressed_QueuesInitialCommandAndSeedsRepeatState()
-    {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState());
-        SetCurrentTime(manager, 0.5);
-
-        InvokeUpdateKeyRepeatStates(manager);
-
+        Assert.True(manager.IsCommandPressed(InputCommandType.Activate));
         var command = Assert.Single(manager.GetInputCommands());
-        Assert.Equal(InputCommandType.MoveUp, command.Type);
+        Assert.Equal(InputCommandType.Activate, command.Type);
         Assert.False(command.IsRepeat);
-        Assert.Equal(0.5, command.Timestamp);
-
-        var state = GetRepeatState(manager, Keys.Up);
-        Assert.True(state.IsPressed);
-        Assert.Equal(0.5, state.InitialPressTime);
-        Assert.Equal(0.5, state.LastRepeatTime);
-        Assert.Equal(0.2, state.CurrentRepeatInterval);
-        Assert.False(state.HasStartedRepeating);
     }
 
     [Fact]
-    public void UpdateKeyRepeatStates_WhenHeldPastRepeatDelay_QueuesRepeatCommandAndAccelerates()
+    public void Update_WhenMappedKeyIsHeldAtInitialization_ShouldSuppressEdgesUntilReleaseAndRepress()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState(Keys.Up));
-        SetCurrentTime(manager, 0.31);
+        var held = new KeyboardState(Keys.Enter, Keys.A);
+        var keyboard = new ScriptedKeyboardStateProvider(held);
+        using var manager = CreateManager(keyboard);
+        var laneHits = new List<LaneHitEventArgs>();
+        manager.OnLaneHit += (_, args) => laneHits.Add(args);
 
-        GetRepeatStates(manager)[Keys.Up] = new KeyRepeatState
-        {
-            IsPressed = true,
-            InitialPressTime = 0.0,
-            LastRepeatTime = 0.0,
-            CurrentRepeatInterval = 0.2,
-            HasStartedRepeating = false
-        };
+        // Enter is command-mapped and A is lane-bound. Both are held before the
+        // source initializes, so neither may produce an edge even past repeat delay.
+        for (int i = 0; i < 3; i++)
+            manager.Update(0.3);
 
-        InvokeUpdateKeyRepeatStates(manager);
+        Assert.Equal(4, keyboard.CallCount);
+        Assert.Empty(manager.GetInputCommands());
+        Assert.Empty(laneHits);
+        Assert.Empty(manager.ConsumePressedButtons());
+        Assert.False(manager.IsKeyPressed((int)Keys.Enter));
+        Assert.False(manager.IsCommandPressed(InputCommandType.Activate));
 
-        var command = Assert.Single(manager.GetInputCommands());
-        Assert.Equal(InputCommandType.MoveUp, command.Type);
-        Assert.True(command.IsRepeat);
-        Assert.Equal(0.31, command.Timestamp);
+        keyboard.SetState(new KeyboardState());
+        manager.Update(0.016);
+        Assert.Empty(manager.GetInputCommands());
+        Assert.Empty(laneHits);
 
-        var state = GetRepeatState(manager, Keys.Up);
-        Assert.True(state.HasStartedRepeating);
-        Assert.Equal(0.31, state.LastRepeatTime);
-        Assert.InRange(state.CurrentRepeatInterval, 0.05, 0.2);
+        keyboard.SetState(held);
+        manager.Update(0.05);
+
+        Assert.True(manager.IsKeyPressed((int)Keys.Enter));
+        var initial = Assert.Single(manager.GetInputCommands());
+        Assert.Equal(InputCommandType.Activate, initial.Type);
+        Assert.False(initial.IsRepeat);
+        var laneHit = Assert.Single(laneHits);
+        Assert.Equal("Key.A", laneHit.Button.Id);
+        Assert.True(laneHit.Button.IsPressed);
+
+        manager.Update(0.1);
+        Assert.Empty(manager.GetInputCommands());
+        manager.Update(0.101);
+
+        var repeat = Assert.Single(manager.GetInputCommands());
+        Assert.Equal(InputCommandType.Activate, repeat.Type);
+        Assert.True(repeat.IsRepeat);
     }
 
     [Fact]
-    public void UpdateKeyRepeatStates_WhenKeyIsReleased_ResetsRepeatState()
+    public void Update_WhenPhysicalKeyIsTappedAcrossFrames_ShouldQueueEachPressWithoutRepeats()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(), new KeyboardState(Keys.Up));
-        SetCurrentTime(manager, 0.42);
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
 
-        GetRepeatStates(manager)[Keys.Up] = new KeyRepeatState
-        {
-            IsPressed = true,
-            InitialPressTime = 0.1,
-            LastRepeatTime = 0.3,
-            CurrentRepeatInterval = 0.12,
-            HasStartedRepeating = true
-        };
+        keyboard.SetState(new KeyboardState(Keys.Up));
+        manager.Update(0.016);
+        Assert.True(manager.IsKeyPressed((int)Keys.Up));
+        var first = Assert.Single(manager.GetInputCommands());
 
-        InvokeUpdateKeyRepeatStates(manager);
-
+        keyboard.SetState(new KeyboardState());
+        manager.Update(0.016);
+        Assert.False(manager.IsKeyPressed((int)Keys.Up));
         Assert.Empty(manager.GetInputCommands());
 
-        var state = GetRepeatState(manager, Keys.Up);
-        Assert.False(state.IsPressed);
-        Assert.Equal(0, state.InitialPressTime);
-        Assert.Equal(0, state.LastRepeatTime);
-        Assert.Equal(0, state.CurrentRepeatInterval);
-        Assert.False(state.HasStartedRepeating);
+        keyboard.SetState(new KeyboardState(Keys.Up));
+        manager.Update(0.016);
+        Assert.True(manager.IsKeyPressed((int)Keys.Up));
+        var second = Assert.Single(manager.GetInputCommands());
+
+        Assert.Equal(InputCommandType.MoveUp, first.Type);
+        Assert.Equal(InputCommandType.MoveUp, second.Type);
+        Assert.False(first.IsRepeat);
+        Assert.False(second.IsRepeat);
     }
 
     [Fact]
-    public void UpdateKeyRepeatStates_WhenSuppressed_ShouldSkipRepeatCommand()
+    public void Update_WhenPhysicalKeyIsHeld_ShouldRepeatThenAccelerate()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState(Keys.Up));
-        SetCurrentTime(manager, 0.5);
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+        keyboard.SetState(new KeyboardState(Keys.Up));
 
-        // Edge case: the stored KeyRepeatState says the key is NOT pressed and is suppressed,
-        // but the physical keyboard state (SetKeyboardStates with Keys.Up) shows the key is
-        // still held. This simulates a previously-suppressed/reset repeat state while the user
-        // keeps holding the key — the system should NOT generate repeat commands.
-        GetRepeatStates(manager)[Keys.Up] = new KeyRepeatState
+        var commands = new List<InputCommand>();
+        for (int i = 0; i < 45 && commands.Count < 3; i++)
         {
-            IsPressed = false,
-            InitialPressTime = 0.0,
-            LastRepeatTime = 0.0,
-            CurrentRepeatInterval = 0.2,
-            HasStartedRepeating = false,
-            Suppressed = true
-        };
+            manager.Update(0.01);
+            commands.AddRange(manager.GetInputCommands());
+        }
 
-        InvokeUpdateKeyRepeatStates(manager);
+        Assert.Equal(3, commands.Count);
+        Assert.False(commands[0].IsRepeat);
+        Assert.True(commands[1].IsRepeat);
+        Assert.True(commands[2].IsRepeat);
 
-        Assert.Empty(manager.GetInputCommands());
-        Assert.True(GetRepeatState(manager, Keys.Up).Suppressed);
+        // The 10ms update grid quantizes repeat timing; float lerp can push a
+        // boundary across one tick, so allow one tick of slack around the
+        // 200ms initial delay and the accelerated ~170ms second interval.
+        var firstGap = commands[1].Timestamp - commands[0].Timestamp;
+        var secondGap = commands[2].Timestamp - commands[1].Timestamp;
+        Assert.InRange(firstGap, 0.19, 0.22);
+        Assert.InRange(secondGap, 0.15, 0.20);
+        Assert.True(secondGap < firstGap);
     }
 
     [Fact]
-    public void UpdateKeyRepeatStates_WhenSuppressedKeyRePressed_ShouldClearSuppression()
+    public void Update_AfterResetKeyRepeatStates_ShouldSuppressHeldKeyUntilReleaseAndRepress()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Up), new KeyboardState());
-        SetCurrentTime(manager, 1.0);
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
 
-        GetRepeatStates(manager)[Keys.Up] = new KeyRepeatState
-        {
-            IsPressed = false,
-            InitialPressTime = 0.0,
-            LastRepeatTime = 0.0,
-            CurrentRepeatInterval = 0.2,
-            HasStartedRepeating = false,
-            Suppressed = true
-        };
-
-        InvokeUpdateKeyRepeatStates(manager);
-
-        var command = Assert.Single(manager.GetInputCommands());
-        Assert.Equal(InputCommandType.MoveUp, command.Type);
-        Assert.False(command.IsRepeat);
-        Assert.False(GetRepeatState(manager, Keys.Up).Suppressed);
-    }
-
-    [Fact]
-    public void ResetKeyRepeatStates_WhenCalled_ShouldSuppressAllStates()
-    {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        SetKeyboardStates(manager, new KeyboardState(Keys.Up, Keys.Down), new KeyboardState());
-        SetCurrentTime(manager, 0.5);
-
-        InvokeUpdateKeyRepeatStates(manager);
+        keyboard.SetState(new KeyboardState(Keys.Up));
+        manager.Update(0.05);
+        var initial = Assert.Single(manager.GetInputCommands());
+        Assert.False(initial.IsRepeat);
 
         manager.ResetKeyRepeatStates();
+        for (int i = 0; i < 3; i++)
+            manager.Update(0.1);
+        Assert.Empty(manager.GetInputCommands());
 
-        var upState = GetRepeatState(manager, Keys.Up);
-        Assert.True(upState.Suppressed);
-        Assert.False(upState.IsPressed);
-        var downState = GetRepeatState(manager, Keys.Down);
-        Assert.True(downState.Suppressed);
-        Assert.False(downState.IsPressed);
+        keyboard.SetState(new KeyboardState());
+        manager.Update(0.05);
+        keyboard.SetState(new KeyboardState(Keys.Up));
+        manager.Update(0.05);
+
+        var repress = Assert.Single(manager.GetInputCommands());
+        Assert.Equal(InputCommandType.MoveUp, repress.Type);
+        Assert.False(repress.IsRepeat);
+
+        manager.Update(0.1);
+        Assert.Empty(manager.GetInputCommands());
+        manager.Update(0.101);
+        var repeat = Assert.Single(manager.GetInputCommands());
+        Assert.True(repeat.IsRepeat);
     }
 
     [Fact]
-    public void Dispose_WhenCalledTwice_ShouldNotThrow()
+    public void Update_WhenInjectedPressAndReleaseDrainInSameUpdate_ShouldPreserveEventsWithoutHeldEdge()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        manager.Dispose();
-        manager.Dispose();
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+        var laneHits = new List<LaneHitEventArgs>();
+        manager.OnLaneHit += (_, args) => laneHits.Add(args);
+
+        Assert.True(manager.InjectButton("Key.A", isPressed: true));
+        Assert.True(manager.InjectButton("Key.A", isPressed: false));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: false));
+        manager.Update(0.016);
+
+        Assert.Equal(new[] { "Key.A", "Key.A" }, laneHits.Select(hit => hit.Button.Id).ToArray());
+        Assert.Equal(new[] { true, false }, laneHits.Select(hit => hit.Button.IsPressed).ToArray());
+
+        var pressed = manager.ConsumePressedButtons();
+        Assert.Contains(pressed, button => button.Id == "Key.A");
+        Assert.Contains(pressed, button => button.Id == "Key.Up");
+        Assert.Contains((int)Keys.A, manager.InjectedKeysPressedThisFrame);
+        Assert.Contains((int)Keys.Up, manager.InjectedKeysPressedThisFrame);
+        Assert.Empty(manager.InjectedKeysDown);
+        Assert.False(manager.IsKeyPressed((int)Keys.A));
+        Assert.False(manager.IsKeyPressed((int)Keys.Up));
+
+        var command = Assert.Single(manager.GetInputCommands());
+        Assert.Equal(InputCommandType.MoveUp, command.Type);
+        Assert.False(command.IsRepeat);
     }
 
     [Fact]
-    public void RemoveKeyMapping_WhenKeyExists_ShouldRemove()
+    public void Update_WhenInjectedKeyIsHeld_ShouldExposeMergedEdgeUntilRelease()
     {
-        var manager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
-        manager.RemoveKeyMapping(Keys.Up);
-        var snapshot = manager.GetKeyMappingSnapshot();
-        Assert.DoesNotContain(Keys.Up, snapshot.Keys);
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        // Keys.B is not command-mapped, so only the merged held edge applies.
+        Assert.True(manager.InjectButton("Key.B", isPressed: true));
+        manager.Update(0.016);
+
+        Assert.True(manager.IsKeyPressed((int)Keys.B));
+        Assert.Contains((int)Keys.B, manager.InjectedKeysDown);
+
+        manager.Update(0.016);
+        Assert.False(manager.IsKeyPressed((int)Keys.B));
+        Assert.Contains((int)Keys.B, manager.InjectedKeysDown);
+
+        Assert.True(manager.InjectButton("Key.B", isPressed: false));
+        manager.Update(0.016);
+        Assert.False(manager.IsKeyPressed((int)Keys.B));
+        Assert.Empty(manager.InjectedKeysDown);
     }
 
-    private static void SetKeyboardStates(InputManager manager, KeyboardState current, KeyboardState previous)
+    [Fact]
+    public void Update_WhenInjectedKeyIsRepressedInSameUpdate_ShouldQueueOneCommandPerPress()
     {
-        ReflectionHelpers.SetPrivateField(manager, "_currentKeyboardState", current);
-        ReflectionHelpers.SetPrivateField(manager, "_previousKeyboardState", previous);
-        var cur=ReflectionHelpers.GetPrivateField<Dictionary<int,bool>>(manager,"_keyStates")!;cur.Clear();
-        foreach(var key in current.GetPressedKeys())cur[(int)key]=true;
-        var prev=ReflectionHelpers.GetPrivateField<Dictionary<int,bool>>(manager,"_previousKeyStates")!;prev.Clear();
-        foreach(var key in previous.GetPressedKeys())prev[(int)key]=true;
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: false));
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        manager.Update(0.016);
+
+        var commands = manager.GetInputCommands().ToArray();
+        Assert.Equal(2, commands.Length);
+        Assert.All(commands, command =>
+        {
+            Assert.Equal(InputCommandType.MoveUp, command.Type);
+            Assert.False(command.IsRepeat);
+        });
+        Assert.Contains((int)Keys.Up, manager.InjectedKeysDown);
+        Assert.Contains((int)Keys.Up, manager.InjectedKeysPressedThisFrame);
     }
 
-    private static void SetCurrentTime(InputManager manager, double currentTime)
+    [Fact]
+    public void Update_WhenInjectedPressOverlapsPhysicallyHeldKey_ShouldNotDuplicateCommandOrRawEdge()
     {
-        ReflectionHelpers.SetPrivateField(manager, "_currentTime", currentTime);
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        keyboard.SetState(new KeyboardState(Keys.Up));
+        manager.Update(0.016);
+        var physical = Assert.Single(manager.GetInputCommands());
+        Assert.Equal(InputCommandType.MoveUp, physical.Type);
+
+        Assert.True(manager.InjectButton("Key.Up", isPressed: true));
+        manager.Update(0.016);
+
+        Assert.Empty(manager.GetInputCommands());
+        Assert.Contains((int)Keys.Up, manager.InjectedKeysDown);
+        Assert.False(manager.IsCommandPressed(InputCommandType.MoveUp));
+        Assert.False(manager.IsKeyPressed((int)Keys.Up));
+
+        keyboard.SetState(new KeyboardState());
+        manager.Update(0.016);
+
+        Assert.Empty(manager.GetInputCommands());
+        Assert.False(manager.IsKeyPressed((int)Keys.Up));
     }
 
-    private static void InvokeUpdateKeyRepeatStates(InputManager manager)
+    [Fact]
+    public void Update_ShouldDeliverInjectedLaneHitsBeforePhysicalSourceLanes()
     {
-        ReflectionHelpers.InvokePrivateMethod(manager, "UpdateKeyRepeatStates");
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+        var laneHits = new List<LaneHitEventArgs>();
+        manager.OnLaneHit += (_, args) => laneHits.Add(args);
+
+        Assert.True(manager.InjectButton("Key.D", isPressed: true)); // lane 8
+        keyboard.SetState(new KeyboardState(Keys.A));                // lane 0
+        manager.Update(0.016);
+
+        Assert.Equal(new[] { "Key.D", "Key.A" }, laneHits.Select(hit => hit.Button.Id).ToArray());
+        Assert.Equal(new[] { 8, 0 }, laneHits.Select(hit => hit.Lane).ToArray());
+
+        var pressed = manager.ConsumePressedButtons();
+        Assert.Equal(new[] { "Key.D", "Key.A" }, pressed.Select(button => button.Id).ToArray());
     }
 
-    private static Dictionary<Keys, KeyRepeatState> GetRepeatStates(InputManager manager)
+    [Fact]
+    public void Update_WhenPhysicalKeyboardDrumKeyPressesLane_ShouldNotMasqueradeAsPadCommand()
     {
-        return ReflectionHelpers.GetPrivateField<Dictionary<Keys, KeyRepeatState>>(manager, "_keyRepeatStates")!;
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+        var laneHits = new List<LaneHitEventArgs>();
+        manager.OnLaneHit += (_, args) => laneHits.Add(args);
+        manager.PadCommandResolver = _ => InputCommandType.MoveUp;
+
+        keyboard.SetState(new KeyboardState(Keys.K)); // default High Tom key
+        manager.Update(0.016);
+
+        var laneHit = Assert.Single(laneHits);
+        Assert.Equal(4, laneHit.Lane);
+        Assert.False(manager.IsPadCommandPressed(InputCommandType.MoveUp));
+        Assert.False(manager.IsCommandPressed(InputCommandType.MoveUp));
+        Assert.Empty(manager.GetInputCommands());
     }
 
-    private static KeyRepeatState GetRepeatState(InputManager manager, Keys key)
+    private static InputManager CreateManager(ScriptedKeyboardStateProvider keyboard)
     {
-        return GetRepeatStates(manager)[key];
+        return InputManagerTestFactory.CreateIsolatedRealInputManager(
+            out _,
+            keyboardStateProvider: keyboard.GetState);
     }
 }
