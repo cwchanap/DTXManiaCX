@@ -1125,6 +1125,66 @@ namespace DTXMania.Test
         }
 
         [Fact]
+        public async Task DisposeManagedResources_WhenJsonRpcStopIsPending_ShouldKeepInputAliveUntilStopCompletes()
+        {
+            // The ordered shutdown parks DisposeManagedResources on the JSON-RPC
+            // stop before reaching the shared input disposal. While that stop is
+            // still in flight the input manager and its MIDI devices must stay
+            // alive with the pad resolver attached; once the stop completes,
+            // disposal runs exactly once with the resolver already cleared.
+            var game = CreateGameForLifecycle();
+            var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var allowStopToFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var host = new Mock<IHost>();
+            host.Setup(value => value.StopAsync(It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    stopEntered.TrySetResult();
+                    return allowStopToFinish.Task;
+                });
+            var cancellation = new CancellationTokenSource();
+            var server = CreateRunningJsonRpcServer(host, cancellation);
+
+            var midiDevice = new TestMidiInputDevice("pending-stop-midi", "Pending Stop MIDI");
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _,
+                new TestMidiDeviceBackend(midiDevice));
+            inputManager.PadCommandResolver = _ => InputCommandType.Back;
+            var resolverWasNullAtDeviceDispose = false;
+            midiDevice.OnDispose = () =>
+                resolverWasNullAtDeviceDispose = inputManager.PadCommandResolver == null;
+
+            ReflectionHelpers.SetPrivateField(game, "<InputManager>k__BackingField", inputManager);
+            ReflectionHelpers.SetPrivateField(game, "_graphicsManager", new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));
+            ReflectionHelpers.SetPrivateField(game, "_jsonRpcServer", server);
+            ReflectionHelpers.SetPrivateField(game, "_gameApiCancellation", cancellation);
+
+            var disposeTask = Task.Run(() => ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources"));
+
+            // Wait until the JSON-RPC stop is genuinely in flight, then prove the
+            // blocking wait keeps the shared input stack untouched.
+            await stopEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(disposeTask.IsCompleted);
+            Assert.Equal(0, midiDevice.DisposeCount);
+            Assert.NotNull(inputManager.PadCommandResolver);
+
+            allowStopToFinish.SetResult();
+            await disposeTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+            host.Verify(value => value.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
+            host.Verify(value => value.Dispose(), Times.Once);
+            Assert.Equal(1, midiDevice.DisposeCount);
+            Assert.True(resolverWasNullAtDeviceDispose);
+            Assert.Null(inputManager.PadCommandResolver);
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "<InputManager>k__BackingField"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_jsonRpcServer"));
+
+            // A repeated teardown stays a no-op for the already-disposed input.
+            ReflectionHelpers.InvokePrivateMethod(game, "DisposeManagedResources");
+            Assert.Equal(1, midiDevice.DisposeCount);
+        }
+
+        [Fact]
         public void DisposeManagedResources_WhenGameApiStartupFaults_ShouldStillStopServerAndClearState()
         {
             var game = CreateGameForLifecycle();

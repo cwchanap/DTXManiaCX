@@ -41,7 +41,22 @@ internal sealed class TestMidiInputDevice : IMidiInputDevice
 
     public int DisposeCount { get; private set; }
 
+    /// <summary>
+    /// Optional callback invoked inside <see cref="Dispose"/> so tests can
+    /// observe collaborator state at the exact moment of disposal.
+    /// </summary>
+    public Action? OnDispose { get; set; }
+
     public event EventHandler<MidiNoteEventArgs>? NoteReceived;
+
+    /// <summary>
+    /// Raises <see cref="NoteReceived"/> as if the device delivered a note,
+    /// letting tests drive real MIDI ingress through the input pipeline.
+    /// </summary>
+    public void EmitNote(int noteNumber, int velocity, bool isPressed)
+    {
+        NoteReceived?.Invoke(this, new MidiNoteEventArgs(StableId, noteNumber, velocity, isPressed));
+    }
 
     public void Start()
     {
@@ -55,5 +70,6 @@ internal sealed class TestMidiInputDevice : IMidiInputDevice
     public void Dispose()
     {
         DisposeCount++;
+        OnDispose?.Invoke();
     }
 }
