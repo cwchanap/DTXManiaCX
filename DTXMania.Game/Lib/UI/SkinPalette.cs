@@ -1,4 +1,3 @@
-#nullable enable
 
 using Microsoft.Xna.Framework;
 using DTXMania.Game.Lib.Resources;

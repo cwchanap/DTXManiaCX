@@ -1,4 +1,3 @@
-#nullable enable
 
 using DTXMania.Game.Lib.Input;
 using LaneType = DTXMania.Game.Lib.UI.Layout.PerformanceUILayout.LaneType;

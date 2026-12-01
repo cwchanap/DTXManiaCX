@@ -1,6 +1,5 @@
 using Microsoft.Xna.Framework;
 
-#nullable enable
 
 namespace DTXMania.Game.Lib.Resources
 {

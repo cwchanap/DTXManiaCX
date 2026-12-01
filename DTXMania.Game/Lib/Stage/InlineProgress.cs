@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 
 namespace DTXMania.Game.Lib.Stage

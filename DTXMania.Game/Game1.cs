@@ -1,4 +1,3 @@
-#nullable enable
 
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;

@@ -1,4 +1,3 @@
-#nullable enable
 
 using System;
 using DTXMania.Game.Lib.Stage.Performance;
