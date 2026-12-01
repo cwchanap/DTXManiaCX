@@ -182,12 +182,12 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Raised when a resource fails to load
         /// </summary>
-        event EventHandler<ResourceLoadFailedEventArgs> ResourceLoadFailed;
+        event EventHandler<ResourceLoadFailedEventArgs>? ResourceLoadFailed;
 
         /// <summary>
         /// Raised when skin path changes
         /// </summary>
-        event EventHandler<SkinChangedEventArgs> SkinChanged;
+        event EventHandler<SkinChangedEventArgs>? SkinChanged;
 
         #endregion
     }
@@ -225,9 +225,9 @@ namespace DTXMania.Game.Lib.Resources
     {
         public string Path { get; }
         public Exception Exception { get; }
-        public string ErrorMessage { get; }
+        public string? ErrorMessage { get; }
 
-        public ResourceLoadFailedEventArgs(string path, Exception exception, string errorMessage = null)
+        public ResourceLoadFailedEventArgs(string path, Exception exception, string? errorMessage = null)
         {
             Path = path;
             Exception = exception;

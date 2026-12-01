@@ -27,7 +27,7 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         public ManagedSpriteTexture(GraphicsDevice graphicsDevice, string filePath, string sourcePath,
                                    int spriteWidth, int spriteHeight,
-                                   TextureCreationParams creationParams = null)
+                                   TextureCreationParams? creationParams = null)
             : base(graphicsDevice, filePath, sourcePath, creationParams)
         {
             _spriteWidth = spriteWidth;

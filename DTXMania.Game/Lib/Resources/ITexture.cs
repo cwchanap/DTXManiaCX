@@ -16,7 +16,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Underlying MonoGame Texture2D
         /// </summary>
-        Texture2D Texture { get; }
+        Texture2D? Texture { get; }
 
         /// <summary>
         /// Source path used to load this texture

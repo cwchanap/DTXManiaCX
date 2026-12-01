@@ -15,9 +15,10 @@ namespace DTXMania.Game.Lib.Resources
         #region Properties
 
         /// <summary>
-        /// Underlying MonoGame SpriteFont
+        /// Underlying MonoGame SpriteFont; null when the font was created from a
+        /// path whose loading failed or is unsupported
         /// </summary>
-        SpriteFont SpriteFont { get; }
+        SpriteFont? SpriteFont { get; }
 
         /// <summary>
         /// Source path used to load this font
@@ -190,8 +191,8 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="graphicsDevice">Graphics device</param>
         /// <param name="text">Text to render</param>
         /// <param name="color">Text color</param>
-        /// <returns>Texture containing rendered text</returns>
-        ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, Color color);
+        /// <returns>Texture containing rendered text, or null when text rendering is unavailable</returns>
+        ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, Color color);
 
         /// <summary>
         /// Create a texture with advanced text effects
@@ -200,8 +201,8 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="graphicsDevice">Graphics device</param>
         /// <param name="text">Text to render</param>
         /// <param name="options">Text rendering options</param>
-        /// <returns>Texture containing rendered text</returns>
-        ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options);
+        /// <returns>Texture containing rendered text, or null when text rendering is unavailable</returns>
+        ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options);
 
         /// <summary>
         /// Get kerning information between two characters

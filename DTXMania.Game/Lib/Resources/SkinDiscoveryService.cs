@@ -107,7 +107,7 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         /// <param name="skinPath">Path to skin directory</param>
         /// <returns>Skin information or null if invalid</returns>
-        public SkinInfo AnalyzeSkin(string skinPath)
+        public SkinInfo? AnalyzeSkin(string skinPath)
         {
             if (string.IsNullOrEmpty(skinPath))
                 return null;
