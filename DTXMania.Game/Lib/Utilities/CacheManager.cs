@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace DTXMania.Game.Lib.Utilities
 {
@@ -8,22 +9,24 @@ namespace DTXMania.Game.Lib.Utilities
     /// Generic cache management interface for consolidating redundant cache operations
     /// </summary>
     public interface ICacheManager<TKey, TValue> : IDisposable
+        where TKey : notnull
         where TValue : IDisposable
     {
         /// <summary>
-        /// Add or update item in cache
+        /// Add or update item in cache. Null keys and null values are
+        /// intentionally tolerated and ignored by the implementation.
         /// </summary>
-        void Add(TKey key, TValue value);
+        void Add(TKey? key, TValue? value);
 
         /// <summary>
         /// Get item from cache
         /// </summary>
-        bool TryGet(TKey key, out TValue value);
+        bool TryGet(TKey? key, [MaybeNullWhen(false)] out TValue value);
 
         /// <summary>
         /// Remove item from cache
         /// </summary>
-        bool Remove(TKey key);
+        bool Remove(TKey? key);
 
         /// <summary>
         /// Remove item from cache without disposing it; the caller takes
@@ -31,7 +34,7 @@ namespace DTXMania.Game.Lib.Utilities
         /// disposes the value outright, this supports reference-counted values
         /// whose other holders must keep working after eviction.
         /// </summary>
-        bool TryRemove(TKey key, out TValue value);
+        bool TryRemove(TKey? key, [MaybeNullWhen(false)] out TValue value);
 
         /// <summary>
         /// Number of cached items
@@ -70,6 +73,7 @@ namespace DTXMania.Game.Lib.Utilities
     /// Consolidates redundant cache management logic from ResourceManager, SongBarRenderer, etc.
     /// </summary>
     public class CacheManager<TKey, TValue> : ICacheManager<TKey, TValue>
+        where TKey : notnull
         where TValue : IDisposable
     {
         private readonly Dictionary<TKey, TValue> _cache;
@@ -83,7 +87,7 @@ namespace DTXMania.Game.Lib.Utilities
             _cache = new Dictionary<TKey, TValue>();
         }
 
-        public void Add(TKey key, TValue value)
+        public void Add(TKey? key, TValue? value)
         {
             if (key == null || value == null)
                 return;
@@ -98,7 +102,7 @@ namespace DTXMania.Game.Lib.Utilities
             }
         }
 
-        public bool TryGet(TKey key, out TValue value)
+        public bool TryGet(TKey? key, [MaybeNullWhen(false)] out TValue value)
         {
             if (key == null)
             {
@@ -121,7 +125,7 @@ namespace DTXMania.Game.Lib.Utilities
             }
         }
 
-        public bool Remove(TKey key)
+        public bool Remove(TKey? key)
         {
             if (key == null)
                 return false;
@@ -137,7 +141,7 @@ namespace DTXMania.Game.Lib.Utilities
             }
         }
 
-        public bool TryRemove(TKey key, out TValue value)
+        public bool TryRemove(TKey? key, [MaybeNullWhen(false)] out TValue value)
         {
             if (key == null)
             {
