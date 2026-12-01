@@ -42,6 +42,6 @@ namespace DTXMania.Game.Lib.Config
         /// <summary>
         /// Event fired when the value changes
         /// </summary>
-        event EventHandler ValueChanged;
+        event EventHandler? ValueChanged;
     }
 }

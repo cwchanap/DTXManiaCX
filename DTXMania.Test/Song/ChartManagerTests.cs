@@ -208,6 +208,7 @@ namespace DTXMania.Test.Song
 
             var note = chartManager.FindNearestNoteInLane(3, timeMs);
 
+            Assert.NotNull(note);
             Assert.Equal(3, note.LaneIndex);
             Assert.Equal(expectedNoteMs, note.TimeMs);
             Assert.Null(chartManager.FindNearestNoteInLane(5, timeMs));

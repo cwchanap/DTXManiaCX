@@ -44,12 +44,15 @@ namespace DTXMania.Game.Lib.Resources
 
         /// <summary>
         /// Load a sound and report whether it really came from the file —
-        /// the sound twin of <see cref="TryLoadTexture"/>.
+        /// the sound twin of <see cref="TryLoadTexture"/>. On failure
+        /// <paramref name="sound"/> receives the silent fallback sound
+        /// (still caller-owned); it is null only when even that fallback
+        /// could not be created.
         /// </summary>
         /// <param name="path">Path to sound file</param>
-        /// <param name="sound">The loaded (or fallback) sound</param>
+        /// <param name="sound">The loaded (or fallback) sound, or null when even the fallback fails</param>
         /// <returns>True when the sound loaded successfully</returns>
-        bool TryLoadSound(string path, out ISound sound);
+        bool TryLoadSound(string path, out ISound? sound);
 
         /// <summary>
         /// Load a font from the specified path
@@ -57,8 +60,8 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         /// <param name="path">Path to font file or system font name</param>
         /// <param name="size">Font size in pixels</param>
-        /// <returns>Font interface with rendering capabilities</returns>
-        IFont LoadFont(string path, int size);
+        /// <returns>Font interface with rendering capabilities, or null only when even the fallback font could not be created</returns>
+        IFont? LoadFont(string path, int size);
 
         /// <summary>
         /// Load a font with specific style
@@ -66,16 +69,16 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="path">Path to font file or system font name</param>
         /// <param name="size">Font size in pixels</param>
         /// <param name="style">Font style (Bold, Italic, etc.)</param>
-        /// <returns>Font interface with rendering capabilities</returns>
-        IFont LoadFont(string path, int size, FontStyle style);
+        /// <returns>Font interface with rendering capabilities, or null only when even the fallback font could not be created</returns>
+        IFont? LoadFont(string path, int size, FontStyle style);
 
         /// <summary>
         /// Load a sound from the specified path
         /// Supports common audio formats (WAV, OGG, etc.)
         /// </summary>
         /// <param name="path">Relative path to sound file</param>
-        /// <returns>Sound interface with playback capabilities</returns>
-        ISound LoadSound(string path);
+        /// <returns>Sound interface with playback capabilities, or null only when even the silent fallback could not be created</returns>
+        ISound? LoadSound(string path);
 
         /// <summary>
         /// Creates a new 1x1 texture of the specified color.

@@ -1029,8 +1029,10 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
                 Assert.Equal(slots, song.Scores.Count(score => score != null));
                 for (var difficulty = 0; difficulty < slots; difficulty++)
                 {
+                    var chart = song.GetCurrentDifficultyChart(difficulty);
+                    Assert.NotNull(chart);
                     Assert.Equal(
-                        song.GetCurrentDifficultyChart(difficulty).Id,
+                        chart.Id,
                         song.Scores[difficulty].ChartId);
                 }
             }

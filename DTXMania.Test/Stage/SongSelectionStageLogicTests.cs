@@ -1422,7 +1422,7 @@ namespace DTXMania.Test.Stage
                 InvokePrivateMethod(stage, "LoadPreviewSound", song);
 
                 previousSound.Verify(x => x.RemoveReference(), Times.Once);
-                resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound>.IsAny), Times.Once);
+                resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
 
                 // The replacement armed a fresh ordinary delay for the new sound;
                 // the released previous sound no longer starts.
@@ -1987,7 +1987,7 @@ namespace DTXMania.Test.Stage
                 }));
 
                 // Only the initial armed load called the resource manager.
-                resourceManager.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound>.IsAny), Times.Once);
+                resourceManager.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny), Times.Once);
                 existingPreviewSound.Verify(x => x.RemoveReference(), Times.Never);
 
                 // The armed delay survived both no-op loads.

@@ -70,27 +70,27 @@ namespace DTXMania.Game.Lib.UI
         /// <summary>
         /// Fired when the element gains focus. May be null if no handler is attached.
         /// </summary>
-        event EventHandler OnFocus;
+        event EventHandler? OnFocus;
 
         /// <summary>
         /// Fired when the element loses focus. May be null if no handler is attached.
         /// </summary>
-        event EventHandler OnBlur;
+        event EventHandler? OnBlur;
 
         /// <summary>
         /// Fired when the element is clicked. May be null if no handler is attached.
         /// </summary>
-        event EventHandler<UIClickEventArgs> OnClick;
+        event EventHandler<UIClickEventArgs>? OnClick;
 
         /// <summary>
         /// Fired when the element is activated. May be null if no handler is attached.
         /// </summary>
-        event EventHandler OnActivated;
+        event EventHandler? OnActivated;
 
         /// <summary>
         /// Fired when the element is deactivated. May be null if no handler is attached.
         /// </summary>
-        event EventHandler OnDeactivated;
+        event EventHandler? OnDeactivated;
 
         #endregion
 

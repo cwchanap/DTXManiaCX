@@ -3230,6 +3230,7 @@ public class PerformanceStageDeterministicTests
             input.Update();
             stage.Update(0);
             var chipInstance = Assert.Single(sounds[Path.GetFullPath(chipPath)].Instances);
+            Assert.NotNull(chipInstance);
             Assert.Equal(SoundState.Playing, bgmInstance.State);
             Assert.Equal(SoundState.Playing, chipInstance.State);
             manager.Setup(x => x.ChangeStage(StageType.SongSelect, It.IsAny<IStageTransition>()))
@@ -5207,22 +5208,22 @@ public class PerformanceStageDeterministicTests
         private readonly ISound _sound;
 
         public ObservedSound(ISound sound) => _sound = sound;
-        public SoundEffect SoundEffect => _sound.SoundEffect;
+        public SoundEffect? SoundEffect => _sound.SoundEffect;
         public string SourcePath => _sound.SourcePath;
         public TimeSpan Duration => _sound.Duration;
         public bool IsDisposed => _sound.IsDisposed;
         public int ReferenceCount => _sound.ReferenceCount;
-        public List<SoundEffectInstance> Instances { get; } = new();
+        public List<SoundEffectInstance?> Instances { get; } = new();
         public Action? OnPlay { get; set; }
         public void AddReference() => _sound.AddReference();
         public void RemoveReference() => _sound.RemoveReference();
-        public SoundEffectInstance CreateInstance() => _sound.CreateInstance();
-        public SoundEffectInstance Play() => Record(_sound.Play());
-        public SoundEffectInstance Play(float volume) => Record(_sound.Play(volume));
-        public SoundEffectInstance Play(float volume, float pitch, float pan) => Record(_sound.Play(volume, pitch, pan));
+        public SoundEffectInstance? CreateInstance() => _sound.CreateInstance();
+        public SoundEffectInstance? Play() => Record(_sound.Play());
+        public SoundEffectInstance? Play(float volume) => Record(_sound.Play(volume));
+        public SoundEffectInstance? Play(float volume, float pitch, float pan) => Record(_sound.Play(volume, pitch, pan));
         public void Dispose() => _sound.Dispose();
 
-        private SoundEffectInstance Record(SoundEffectInstance instance)
+        private SoundEffectInstance? Record(SoundEffectInstance? instance)
         {
             Instances.Add(instance);
             OnPlay?.Invoke();
@@ -5654,8 +5655,8 @@ public class PerformanceStageDeterministicTests
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, new ParsedChart("metronome.dtx")));
         UpdateUntil(stage, () => stage.AudioSession != null);
 
-        resources.Verify(r => r.TryLoadSound(SoundPath.MetronomeBeat, out It.Ref<ISound>.IsAny), Times.Once);
-        resources.Verify(r => r.TryLoadSound(SoundPath.MetronomeAccent, out It.Ref<ISound>.IsAny), Times.Once);
+        resources.Verify(r => r.TryLoadSound(SoundPath.MetronomeBeat, out It.Ref<ISound?>.IsAny), Times.Once);
+        resources.Verify(r => r.TryLoadSound(SoundPath.MetronomeAccent, out It.Ref<ISound?>.IsAny), Times.Once);
     }
 
     [Fact]

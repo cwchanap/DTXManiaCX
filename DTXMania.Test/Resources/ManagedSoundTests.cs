@@ -190,6 +190,7 @@ namespace DTXMania.Test.Resources
             using var originalSound = new ManagedSound(_fixture.ValidWavFile);
             var soundEffect = originalSound.SoundEffect;
             var sourcePath = "test_source_path";
+            Assert.NotNull(soundEffect);
 
             // Act
             using var sound = new ManagedSound(soundEffect, sourcePath);
@@ -413,6 +414,7 @@ namespace DTXMania.Test.Resources
 
             // Act
             using var instance = sound.CreateInstance();
+            Assert.NotNull(instance);
             instance.IsLooped = shouldLoop;
 
             // Assert
@@ -438,6 +440,7 @@ namespace DTXMania.Test.Resources
 
             // Act
             using var instance = sound.Play(inputVolume);
+            Assert.NotNull(instance);
 
             // Assert
             Assert.Equal(expectedVolume, instance.Volume, 0.01f);
@@ -456,6 +459,7 @@ namespace DTXMania.Test.Resources
 
             // Act
             using var instance = sound.Play(0.5f, 0.0f, inputPan);
+            Assert.NotNull(instance);
 
             // Assert
             Assert.Equal(expectedPan, instance.Pan, 0.01f);
