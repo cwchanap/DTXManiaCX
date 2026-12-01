@@ -14,15 +14,17 @@ namespace DTXMania.Game.Lib.Song.Entities
     {
         public int Id { get; set; }
 
-        // Metadata (shared across all charts)
+        // Metadata (shared across all charts). Nullable to the compiler: EF can materialize
+        // SQL NULL for these columns (mappings are .IsRequired(false)), so raw values may be
+        // null; the Display* properties keep their fallbacks and the = "" initializers stay.
         [MaxLength(200)]
-        public string Title { get; set; } = "";
+        public string? Title { get; set; } = "";
         [MaxLength(200)]
-        public string Artist { get; set; } = "";
+        public string? Artist { get; set; } = "";
         [MaxLength(100)]
-        public string Genre { get; set; } = "";
+        public string? Genre { get; set; } = "";
         [MaxLength(1000)]
-        public string Comment { get; set; } = "";
+        public string? Comment { get; set; } = "";
 
         // Timestamps
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

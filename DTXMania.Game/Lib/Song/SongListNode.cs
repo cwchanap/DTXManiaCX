@@ -93,9 +93,11 @@ namespace DTXMania.Game.Lib.Song
         #region Display Properties
 
         /// <summary>
-        /// Display title for the node
+        /// Display title for the node. Nullable: score nodes deliberately carry the raw
+        /// Song.Title forward (which EF can materialize as SQL NULL); readers apply the
+        /// existing fallback logic.
         /// </summary>
-        public string Title { get; set; } = "";
+        public string? Title { get; set; } = "";
 
         /// <summary>
         /// Genre classification
