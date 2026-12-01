@@ -12,10 +12,10 @@ namespace DTXMania.Game.Lib.Song.Entities
         public int Id { get; set; }
 
         public int? SongId { get; set; }
-        public virtual Song Song { get; set; }
+        public virtual Song? Song { get; set; }
 
         public int? ParentId { get; set; }
-        public virtual SongHierarchy Parent { get; set; }
+        public virtual SongHierarchy? Parent { get; set; }
         public virtual ICollection<SongHierarchy> Children { get; set; } = new List<SongHierarchy>();
 
         [Required]
@@ -25,7 +25,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         public string Title { get; set; } = "";
 
         [MaxLength(100)]
-        public string Genre { get; set; }
+        public string? Genre { get; set; }
 
         public int DisplayOrder { get; set; }
 
@@ -33,7 +33,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         public int TextColorArgb { get; set; } = unchecked((int)0xFFFFFFFF); // White color as ARGB
 
         [MaxLength(500)]
-        public string SkinPath { get; set; }
+        public string? SkinPath { get; set; }
 
         // Navigation
         [MaxLength(1000)]
