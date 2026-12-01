@@ -1962,8 +1962,10 @@ namespace DTXMania.Game.Lib.Stage
             // Hand the typed play request to the transition stage
             var request = new SongPlayRequest(songNode, _currentDifficulty);
 
-            // Transition immediately to SongTransitionStage
-            StageManager.ChangeStage(StageType.SongTransition, new InstantTransition(), request);
+            // Transition immediately to SongTransitionStage. The manager is wired by
+            // StageManager before any activation; a missing manager is a wiring bug and
+            // fails fast as before.
+            StageManager!.ChangeStage(StageType.SongTransition, new InstantTransition(), request);
         }
 
         internal static List<SongListNode> CollectRandomCandidates(

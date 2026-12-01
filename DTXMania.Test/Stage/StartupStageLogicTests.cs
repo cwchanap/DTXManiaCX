@@ -2002,7 +2002,7 @@ namespace DTXMania.Test.Stage
             }
 
             protected override IFont CreateStatusFallbackFontCore(
-                IResourceManager resourceManager,
+                IResourceManager? resourceManager,
                 int size)
             {
                 return null!;

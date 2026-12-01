@@ -45,17 +45,17 @@ namespace DTXMania.Game.Lib.Stage
         #region Fields
 
         private double _elapsedTime;
-        private SpriteBatch _spriteBatch;
-        private Texture2D _whitePixel;
+        private SpriteBatch _spriteBatch = null!;
+        private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture); _whitePixel is its borrowed raw texture.
-        private ITexture _whitePixelResource;
-        private IResourceManager _resourceManager;
-        private IFont _font;
-        private IFont _boldFont;
+        private ITexture? _whitePixelResource;
+        private IResourceManager? _resourceManager;
+        private IFont? _font;
+        private IFont? _boldFont;
         // Serif stand-in for the status line, loaded only when the skin supplies a
         // Latin-only display face (see SelectStatusFont).
-        private IFont _statusFallbackFont;
+        private IFont? _statusFallbackFont;
 
         // DTXMania pattern: progress tracking
         private readonly List<string> _progressMessages;
@@ -234,7 +234,7 @@ namespace DTXMania.Game.Lib.Stage
         /// The status line carries live song filenames during enumeration, so it
         /// drops back to the CJK-capable face whenever the text leaves ASCII.
         /// </summary>
-        internal static IFont SelectStatusFont(string text, IFont displayFont, IFont fallbackFont)
+        internal static IFont? SelectStatusFont(string text, IFont? displayFont, IFont? fallbackFont)
             => displayFont != null && DTXMania.Game.Lib.UI.DisplayText.IsAsciiDisplayable(text)
                 ? displayFont
                 : fallbackFont;
@@ -301,7 +301,7 @@ namespace DTXMania.Game.Lib.Stage
             return new SpriteBatch(graphicsDevice);
         }
 
-        protected virtual IFont CreateFontCore(IResourceManager resourceManager, string fontFamily, int size, FontStyle style)
+        protected virtual IFont? CreateFontCore(IResourceManager resourceManager, string fontFamily, int size, FontStyle style)
         {
             return resourceManager.LoadFont(fontFamily.Length > 0 ? fontFamily : "NotoSerifJP", size, style);
         }
@@ -321,7 +321,7 @@ namespace DTXMania.Game.Lib.Stage
         /// when the skin swapped in a Latin-only display face; themeless skins are
         /// already drawing in the serif.
         /// </summary>
-        protected virtual IFont CreateStatusFallbackFontCore(IResourceManager resourceManager, int size)
+        protected virtual IFont? CreateStatusFallbackFontCore(IResourceManager? resourceManager, int size)
         {
             if (resourceManager == null ||
                 ResolveStatusFontFamily(resourceManager.CurrentTheme ?? SkinTheme.Empty).Length == 0)
@@ -377,9 +377,12 @@ namespace DTXMania.Game.Lib.Stage
 
                 try
                 {
-                    _font = CreateFontCore(_resourceManager, themedFamily,
+                    // The manager came from the non-nullable game interface; a null
+                    // manager still throws inside CreateFontCore and the outer catch
+                    // cleans up, exactly as before.
+                    _font = CreateFontCore(_resourceManager!, themedFamily,
                         ResolveTextFontSize(theme), FontStyle.Regular);
-                    _boldFont = CreateFontCore(_resourceManager, statusFamily,
+                    _boldFont = CreateFontCore(_resourceManager!, statusFamily,
                         ResolveStatusFontSize(theme), FontStyle.Bold);
                 }
                 catch when (usedThemedFaces)
@@ -387,9 +390,9 @@ namespace DTXMania.Game.Lib.Stage
                     // Themed faces failed — drop partials and fall back to NotoSerifJP.
                     ReleaseStartupFonts();
 
-                    _font = CreateFontCore(_resourceManager, "NotoSerifJP",
+                    _font = CreateFontCore(_resourceManager!, "NotoSerifJP",
                         ResolveTextFontSize(theme), FontStyle.Regular);
-                    _boldFont = CreateFontCore(_resourceManager, "NotoSerifJP",
+                    _boldFont = CreateFontCore(_resourceManager!, "NotoSerifJP",
                         ResolveStatusFontSize(theme), FontStyle.Bold);
                 }
 
@@ -410,7 +413,7 @@ namespace DTXMania.Game.Lib.Stage
                 _whitePixelResource = null;
                 _whitePixel = null;
                 _spriteBatch?.Dispose();
-                _spriteBatch = null;
+                _spriteBatch = null!;
                 throw;
             }
 
@@ -537,7 +540,7 @@ namespace DTXMania.Game.Lib.Stage
                 _statusFallbackFont = null;
                 _whitePixel = null;
                 _whitePixelResource = null;
-                _spriteBatch = null;
+                _spriteBatch = null!;
                 _resourceManager = null;
             }
 
@@ -1204,4 +1207,3 @@ namespace DTXMania.Game.Lib.Stage
         Complete = 9             // 9
     }
 }
-

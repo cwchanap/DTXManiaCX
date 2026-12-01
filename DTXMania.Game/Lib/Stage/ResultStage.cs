@@ -33,42 +33,42 @@ namespace DTXMania.Game.Lib.Stage
     {
         #region Private Fields
 
-        private SpriteBatch _spriteBatch;
+        private SpriteBatch? _spriteBatch;
         private IResourceManager _resourceManager;
         private UIManager _uiManager;
         private IInputManager _inputManager;
 
         // Result data
-        private PerformanceSummary _performanceSummary;
-        private DTXMania.Game.Lib.Song.SongListNode _selectedSong;
+        private PerformanceSummary? _performanceSummary;
+        private DTXMania.Game.Lib.Song.SongListNode? _selectedSong;
         private int _selectedDifficulty;
 
         // UI components
-        private IFont _resultFont;
-        private IFont _smallResultFont;
-        private IFont _largeResultFont;
-        private IFont _valueResultFont;
-        private IFont _countResultFont;
-        private ResultScreenModel _resultModel;
-        private ResultRevealState _revealState;
-        private ResultScreenRenderer _resultRenderer;
-        private ISound _resultSound;
-        private ISound _newRecordSound;
-        private Texture2D _whitePixel;
+        private IFont? _resultFont;
+        private IFont? _smallResultFont;
+        private IFont? _largeResultFont;
+        private IFont? _valueResultFont;
+        private IFont? _countResultFont;
+        private ResultScreenModel? _resultModel;
+        private ResultRevealState? _revealState;
+        private ResultScreenRenderer? _resultRenderer;
+        private ISound? _resultSound;
+        private ISound? _newRecordSound;
+        private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture); _whitePixel is its borrowed raw texture.
-        private ITexture _whitePixelResource;
+        private ITexture? _whitePixelResource;
         private bool _newRecordSoundPlayed;
         private bool _resultScreenshotRequested;
 
         // State
         private double _elapsedTime = 0.0;
-        private SongChart _scoreSaveChart;
+        private SongChart? _scoreSaveChart;
         private EInstrumentPart _scoreSaveInstrument = EInstrumentPart.DRUMS;
-        private Task<ScoreSaveResult> _scoreSaveTask;
+        private Task<ScoreSaveResult>? _scoreSaveTask;
         private ResultSaveState _scoreSaveState = ResultSaveState.NotStarted;
-        private string _scoreSaveError;
-        private Stopwatch _scoreSaveStopwatch;
+        private string? _scoreSaveError;
+        private Stopwatch? _scoreSaveStopwatch;
         private bool _scoreSaveTimedOut;
         private static readonly TimeSpan ScoreSaveTimeout = TimeSpan.FromSeconds(15);
 
@@ -87,7 +87,7 @@ namespace DTXMania.Game.Lib.Stage
 
         internal ResultSaveState ScoreSaveState => _scoreSaveState;
 
-        internal string ScoreSaveError => _scoreSaveError;
+        internal string? ScoreSaveError => _scoreSaveError;
 
         #endregion
 
@@ -109,7 +109,7 @@ namespace DTXMania.Game.Lib.Stage
         /// uninitialized <see cref="GraphicsDevice"/>. Mirrors PerformanceStage.CreateSpriteBatch.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        protected virtual SpriteBatch CreateSpriteBatch(GraphicsDevice graphicsDevice)
+        protected virtual SpriteBatch? CreateSpriteBatch(GraphicsDevice graphicsDevice)
             => graphicsDevice != null ? new SpriteBatch(graphicsDevice) : null;
 
         #endregion
@@ -179,24 +179,25 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null)
+            var spriteBatch = _spriteBatch;
+            if (spriteBatch == null)
                 return;
 
             // BaseGame now renders every stage into the fixed 1280×720 virtual render target and
             // letterbox-scales it once to the window, so no per-stage viewport transform is needed
             // here (the previous CreateViewportTransform call was always identity under that model).
-            _spriteBatch.Begin();
+            spriteBatch.Begin();
 
             if (_resultRenderer != null && _resultModel != null && _revealState != null)
             {
-                _resultRenderer.Draw(_spriteBatch, _resultModel, _revealState);
+                _resultRenderer.Draw(spriteBatch, _resultModel, _revealState);
             }
             else
             {
-                DrawBackground();
+                DrawBackground(spriteBatch);
             }
 
-            _spriteBatch.End();
+            spriteBatch.End();
 
             // Schedule after the batch has ended so the queued capture resolves to the
             // fully revealed Result frame from this same draw (HPA-16).
@@ -331,7 +332,8 @@ namespace DTXMania.Game.Lib.Stage
                 _valueResultFont = CreateValueFont();
                 _countResultFont = CreateCountFont();
                 _resultRenderer = CreateResultRenderer();
-                _resultRenderer?.Load(_resultModel);
+                // A null model throws inside Load as before; the catch disables visuals.
+                _resultRenderer?.Load(_resultModel!);
             }
             catch (Exception ex)
             {
@@ -365,7 +367,7 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         [ExcludeFromCodeCoverage]
-        internal virtual IFont CreateResultFont()
+        internal virtual IFont? CreateResultFont()
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
             return _resourceManager.LoadFont(
@@ -373,13 +375,13 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         [ExcludeFromCodeCoverage]
-        internal virtual IFont CreateSmallResultFont()
+        internal virtual IFont? CreateSmallResultFont()
         {
             return _resourceManager.LoadFont("NotoSerifJP", ResultUILayout.Fonts.Small);
         }
 
         [ExcludeFromCodeCoverage]
-        internal virtual IFont CreateLargeResultFont()
+        internal virtual IFont? CreateLargeResultFont()
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
             return _resourceManager.LoadFont(
@@ -391,7 +393,7 @@ namespace DTXMania.Game.Lib.Stage
         /// serif fonts for every text.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        internal virtual IFont CreateValueFont()
+        internal virtual IFont? CreateValueFont()
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
             var family = ResultScreenRenderer.ResolveValueFontFamily(theme);
@@ -405,7 +407,7 @@ namespace DTXMania.Game.Lib.Stage
         /// counts and percentages.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        internal virtual IFont CreateCountFont()
+        internal virtual IFont? CreateCountFont()
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
             var family = ResultScreenRenderer.ResolveValueFontFamily(theme);
@@ -447,12 +449,12 @@ namespace DTXMania.Game.Lib.Stage
             _newRecordSound = null;
         }
 
-        internal virtual SongChart ResolveSelectedChart()
+        internal virtual SongChart? ResolveSelectedChart()
         {
             return _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty);
         }
 
-        internal virtual SongScore ResolvePreviousScore(SongChart selectedChart)
+        internal virtual SongScore? ResolvePreviousScore(SongChart? selectedChart)
         {
             if (_selectedSong == null || _performanceSummary == null)
                 return null;
@@ -482,11 +484,11 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         internal virtual ResultScreenModel CreateResultScreenModel(
-            PerformanceSummary summary,
-            DTXMania.Game.Lib.Song.SongListNode selectedSong,
+            PerformanceSummary? summary,
+            DTXMania.Game.Lib.Song.SongListNode? selectedSong,
             int selectedDifficulty,
-            SongChart selectedChart,
-            SongScore previousScore)
+            SongChart? selectedChart,
+            SongScore? previousScore)
         {
             return ResultScreenModel.Create(summary, selectedSong, selectedDifficulty, selectedChart, previousScore);
         }
@@ -507,7 +509,7 @@ namespace DTXMania.Game.Lib.Stage
                 summary);
         }
 
-        private void StartPerformanceSummarySave(SongChart selectedChart)
+        private void StartPerformanceSummarySave(SongChart? selectedChart)
         {
             if (_scoreSaveState == ResultSaveState.Saving)
                 return;
@@ -610,7 +612,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void SetScoreSavePresentation(
             ResultSaveState state,
-            string error = null)
+            string? error = null)
         {
             _scoreSaveState = state;
             _scoreSaveError = state == ResultSaveState.Failed
@@ -712,7 +714,7 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Sound
 
-        private ISound LoadSoundForPlate(ResultPlateKind plateKind)
+        private ISound? LoadSoundForPlate(ResultPlateKind plateKind)
         {
             return plateKind switch
             {
@@ -722,7 +724,7 @@ namespace DTXMania.Game.Lib.Stage
             };
         }
 
-        private ISound TryLoadSound(string path)
+        private ISound? TryLoadSound(string path)
         {
             if (_resourceManager == null || string.IsNullOrWhiteSpace(path))
                 return null;
@@ -759,10 +761,10 @@ namespace DTXMania.Game.Lib.Stage
         #region Drawing
 
         [ExcludeFromCodeCoverage]
-        private void DrawBackground()
+        private void DrawBackground(SpriteBatch spriteBatch)
         {
             // Draw DTXManiaNX authentic background graphics (8_background.jpg)
-            DrawStageBackground(_spriteBatch);
+            DrawStageBackground(spriteBatch);
 
             // Draw fallback if no background loaded.
             // BaseGame renders every stage into the fixed 1280x720 virtual render target and
@@ -774,28 +776,28 @@ namespace DTXMania.Game.Lib.Stage
                     ResultUILayout.NXViewport.Width, ResultUILayout.NXViewport.Height);
                 var backgroundColor = ResultUILayout.Background.BackgroundColor;
 
-                DrawFallbackBackground(backgroundRect, backgroundColor);
+                DrawFallbackBackground(spriteBatch, backgroundRect, backgroundColor);
             }
         }
 
         [ExcludeFromCodeCoverage]
         internal virtual Viewport GetBackgroundViewport()
         {
-            return _spriteBatch.GraphicsDevice.Viewport;
+            return _spriteBatch!.GraphicsDevice.Viewport;
         }
 
-        internal virtual void DrawFallbackBackground(Rectangle backgroundRect, Color backgroundColor)
+        internal virtual void DrawFallbackBackground(SpriteBatch spriteBatch, Rectangle backgroundRect, Color backgroundColor)
         {
             if (_whitePixel != null)
             {
-                DrawTexture(_whitePixel, backgroundRect, backgroundColor);
+                DrawTexture(spriteBatch, _whitePixel, backgroundRect, backgroundColor);
             }
         }
 
         [ExcludeFromCodeCoverage]
-        internal virtual void DrawTexture(Texture2D texture, Rectangle destinationRectangle, Color color)
+        internal virtual void DrawTexture(SpriteBatch spriteBatch, Texture2D texture, Rectangle destinationRectangle, Color color)
         {
-            _spriteBatch.Draw(texture, destinationRectangle, color);
+            spriteBatch.Draw(texture, destinationRectangle, color);
         }
 
         #endregion

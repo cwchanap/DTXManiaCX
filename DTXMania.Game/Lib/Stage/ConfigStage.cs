@@ -85,15 +85,15 @@ namespace DTXMania.Game.Lib.Stage
         private readonly Func<IFolderPickerService> _folderPickerServiceFactory;
         private IFolderPickerService? _songFolderPicker;
 
-        private SpriteBatch _spriteBatch;
+        private SpriteBatch _spriteBatch = null!;
         private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture) acquired once per activation;
         // _whitePixel above is its borrowed raw texture.
         private ITexture? _whitePixelResource;
-        private IFont _font;
-        private IFont _boldFont;
-        private IResourceManager _resourceManager;
+        private IFont? _font;
+        private IFont? _boldFont;
+        private IResourceManager? _resourceManager;
 
         private ITexture? _backgroundTexture;
         private ITexture? _itemBarTexture;
@@ -462,7 +462,7 @@ namespace DTXMania.Game.Lib.Stage
                 ReleaseTextures();
 
                 _whitePixel = null!;
-                _spriteBatch = null;
+                _spriteBatch = null!;
                 _itemClipRasterizer = null;
                 _font = null;
                 _boldFont = null;
@@ -508,7 +508,7 @@ namespace DTXMania.Game.Lib.Stage
                 _whitePixelResource = null;
                 _whitePixel = null!;
                 _spriteBatch?.Dispose();
-                _spriteBatch = null;
+                _spriteBatch = null!;
                 _itemClipRasterizer?.Dispose();
                 _itemClipRasterizer = null;
                 throw;
@@ -555,7 +555,7 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture? TryLoadTexture(string path)
         {
             ITexture? texture = null;
-            try { _resourceManager.TryLoadTexture(path, out texture); }
+            try { _resourceManager!.TryLoadTexture(path, out texture); }
             catch (Exception ex) { Logger.LogDebug(ex, "optional texture unavailable: {Path}", path); return null; }
 
             if (texture == null || texture.Width <= 1 || texture.Height <= 1)
@@ -1125,7 +1125,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void OnPanelSaved(object? sender, EventArgs e)
         {
-            if (sender == _systemPanel)
+            if (sender == _systemPanel && _systemPanel != null)
             {
                 _configManager.SetSystemKeyBindings(_systemPanel.GetWorkingMappingSnapshot());
             }
@@ -1938,7 +1938,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             FlushCurrentBatch();
             ApplyScissorRectangle(GetItemClipRectangle());
-            BeginClippedBatch(_itemClipRasterizer);
+            BeginClippedBatch(_itemClipRasterizer!);
         }
 
         // Close the clipped batch, restore the previous scissor rectangle, and reopen the default
@@ -1959,7 +1959,7 @@ namespace DTXMania.Game.Lib.Stage
         protected virtual void FlushCurrentBatch() => _spriteBatch.End();
 
         [ExcludeFromCodeCoverage]
-        protected virtual void BeginClippedBatch(RasterizerState rasterizer) =>
+        protected virtual void BeginClippedBatch(RasterizerState? rasterizer) =>
             _spriteBatch.Begin(rasterizerState: rasterizer);
 
         [ExcludeFromCodeCoverage]

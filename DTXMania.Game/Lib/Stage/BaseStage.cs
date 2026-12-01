@@ -24,10 +24,10 @@ namespace DTXMania.Game.Lib.Stage
         protected bool _isFirstUpdate = true;
         protected StageTransitionPayload? _transitionPayload;
 
-        private ILogger _logger;
+        private ILogger? _logger;
 
         // Background system
-        private ITexture _stageBackgroundTexture;
+        private ITexture? _stageBackgroundTexture;
         private bool _backgroundLoadAttempted = false;
 
         // Stage-local background work (HPA-799): fresh scope per activation,
@@ -47,7 +47,7 @@ namespace DTXMania.Game.Lib.Stage
 
         public abstract StageType Type { get; }
         public StagePhase CurrentPhase => _currentPhase;
-        public IStageManager StageManager { get; set; }
+        public IStageManager? StageManager { get; set; }
 
         /// <summary>
         /// Whether the stage is active (opposite of b活性化してない)
@@ -121,7 +121,7 @@ namespace DTXMania.Game.Lib.Stage
             if (_backgroundWork != null || _currentPhase == StagePhase.Inactive)
                 return;
 
-            Exception failure = null;
+            Exception? failure = null;
             try { OnDeactivate(); }
             catch (Exception ex) { failure = ex; }
             if (_backgroundWork == null)
@@ -252,7 +252,7 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Change to another stage with optional transition
         /// </summary>
-        protected void ChangeStage(StageType stageType, IStageTransition transition = null)
+        protected void ChangeStage(StageType stageType, IStageTransition? transition = null)
         {
             StageManager?.ChangeStage(stageType, transition ?? new InstantTransition());
         }
@@ -310,7 +310,7 @@ namespace DTXMania.Game.Lib.Stage
         /// Gets the background texture path for this stage type
         /// Override to provide custom background texture path
         /// </summary>
-        protected virtual string GetBackgroundTexturePath()
+        protected virtual string? GetBackgroundTexturePath()
         {
             return Type switch
             {
@@ -334,7 +334,7 @@ namespace DTXMania.Game.Lib.Stage
 
             _backgroundLoadAttempted = true;
             var scope = _backgroundWork;
-            ITexture texture = null;
+            ITexture? texture = null;
 
             try
             {

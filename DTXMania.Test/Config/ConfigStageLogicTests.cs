@@ -3085,7 +3085,7 @@ public class ConfigStageLogicTests
             BeginItemClipCount++;
         }
 
-        protected override void BeginClippedBatch(RasterizerState rasterizer)
+        protected override void BeginClippedBatch(RasterizerState? rasterizer)
         {
         }
 
