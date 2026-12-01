@@ -53,11 +53,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private readonly GraphicsDevice _graphicsDevice;
         private readonly IResourceManager _resourceManager;
-        private Texture2D _whiteTexture;
+        private Texture2D? _whiteTexture;
 
         // HPA-796: the cached white pixel reference; _whiteTexture above is its borrowed raw texture.
-        private ITexture _whiteTextureResource;
-        private ManagedSpriteTexture _drumChipsTexture;
+        private ITexture? _whiteTextureResource;
+        private ManagedSpriteTexture? _drumChipsTexture;
         private bool _disposed = false;
 
         // Cached lane positions for performance

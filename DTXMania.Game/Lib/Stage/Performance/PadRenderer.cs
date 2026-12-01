@@ -59,15 +59,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly IResourceManager _resourceManager;
         private readonly PadVisual[] _padVisuals;
 
-        private ITexture _padSpriteSheet;
+        private ITexture? _padSpriteSheet;
         private int _cellWidth;
         private int _cellHeight;
         private int _spriteColumns;
         private bool _disposed;
-        private Texture2D _fallbackTexture;
+        private Texture2D? _fallbackTexture;
 
         // HPA-796: the cached white pixel reference held by this renderer; _fallbackTexture is its borrowed raw texture.
-        private ITexture _fallbackTextureResource;
+        private ITexture? _fallbackTextureResource;
 
         /// <summary>
         /// Base depth for pad rendering (configurable to ensure proper layering)
@@ -274,6 +274,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         private bool TryDrawSpriteSheetPad(SpriteBatch spriteBatch, PadVisual pad, int laneIndex, Rectangle destRect)
         {
+            var spriteSheet = _padSpriteSheet;
+            if (spriteSheet == null)
+                return false;
+
             // Check if cell dimensions are valid
             if (_cellWidth <= 0 || _cellHeight <= 0)
                 return false;
@@ -296,7 +300,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Color tint = pad.State == PadState.Pressed ? Color.White * 1.5f : Color.White;
 
             // Draw with point sampling and alpha blending at configured depth
-            DrawPadSpriteCore(_padSpriteSheet, spriteBatch, destRect, sourceRect, tint);
+            DrawPadSpriteCore(spriteSheet, spriteBatch, destRect, sourceRect, tint);
             return true;
         }
 

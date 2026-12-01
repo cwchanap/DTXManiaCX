@@ -55,7 +55,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     private GraphicsDeviceManager _graphicsDeviceManager;
     private IGraphicsManager _graphicsManager = null!;
     private SpriteBatch _spriteBatch = null!;
-    private RenderTarget2D _renderTarget = null!;
+    // Reset to null on device-lost/reset failures; Draw recreates it on demand.
+    private RenderTarget2D? _renderTarget;
     private readonly IGameCrashDiagnostics _gameCrashDiagnostics;
     private readonly ILoggerFactory _loggerFactory;
     private readonly IGameUpdateService _gameUpdateService;
@@ -870,7 +871,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     {
         // Handle device reset scenario
         // Render targets are automatically recreated by the graphics manager
-        var settings = _graphicsManager?.Settings;
+        var settings = _graphicsManager.Settings;
         if (settings != null)
         {
             CrashContextPublisher.PublishGraphics(

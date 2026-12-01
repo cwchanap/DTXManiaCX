@@ -18,10 +18,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private readonly IResourceManager _resourceManager;
         private readonly GraphicsDevice _graphicsDevice;
-        private ManagedFont _comboFont;
-        private ManagedFont _labelFont;
-        private ITexture _comboTexture;
-        private ITexture _comboTextureAlt;
+        private ManagedFont? _comboFont;
+        private ManagedFont? _labelFont;
+        private ITexture? _comboTexture;
+        private ITexture? _comboTextureAlt;
         private readonly Vector2 _position;
         private int _currentCombo = 0;
         private string _comboText = "0";
@@ -190,7 +190,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     foreach (var glyph in glyphs)
                     {
                         var texture = glyph.TexturePath == TexturePath.ComboDisplayAlt ? _comboTextureAlt : _comboTexture;
-                        texture.Draw(spriteBatch, glyph.Position, glyph.SourceRectangle);
+                        // The pre-pass above rejected any missing texture before drawing.
+                        texture!.Draw(spriteBatch, glyph.Position, glyph.SourceRectangle);
                     }
                     return;
                 }

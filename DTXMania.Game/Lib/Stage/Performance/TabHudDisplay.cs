@@ -41,8 +41,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly string _title;
         private readonly string _artist;
         private readonly Texture2D? _whiteTexture;
-        private readonly Action<SpriteBatch, Rectangle, Color, float>? _fillRectangle;
-        private readonly Action<SpriteBatch, Rectangle, int, Color, Color>? _drawChamfered;
+        // Test seams: the delegates intentionally accept a null spriteBatch when the
+        // HUD draws without a white texture (the seam paths never touch it themselves).
+        private readonly Action<SpriteBatch?, Rectangle, Color, float>? _fillRectangle;
+        private readonly Action<SpriteBatch?, Rectangle, int, Color, Color>? _drawChamfered;
         private readonly TabModeArt _art;
         private IFont? _comboFont;
         private IFont? _scoreFont;
@@ -95,18 +97,20 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ILogger<TabHudDisplay>? logger = null)
             : this(chart, title, artist, whiteTexture, palette, art, logger,
                 FontFactory(graphicsDevice),
+                // Installed only with a white texture; the Draw guards keep a null
+                // spriteBatch off these seams whenever a white texture exists.
                 whiteTexture == null ? null : (batch, rect, color, depth) =>
-                    batch.Draw(whiteTexture, rect, null, color, 0f, Vector2.Zero, SpriteEffects.None, depth),
+                    batch!.Draw(whiteTexture, rect, null, color, 0f, Vector2.Zero, SpriteEffects.None, depth),
                 whiteTexture == null ? null : (batch, rect, chamfer, fill, border) =>
-                    ChamferedBox.Draw(batch, whiteTexture, rect, chamfer, fill, border, TabHud.DepthPanel, TabHud.DepthPanelBorder))
+                    ChamferedBox.Draw(batch!, whiteTexture, rect, chamfer, fill, border, TabHud.DepthPanel, TabHud.DepthPanelBorder))
         {
         }
 
         internal TabHudDisplay(SongChart? chart, string? title, string? artist,
             Texture2D? whiteTexture, SkinPalette? palette, TabModeArt? art,
             ILogger<TabHudDisplay>? logger, Func<string, int, IFont>? createFont,
-            Action<SpriteBatch, Rectangle, Color, float>? fillRectangle,
-            Action<SpriteBatch, Rectangle, int, Color, Color>? drawChamfered)
+            Action<SpriteBatch?, Rectangle, Color, float>? fillRectangle,
+            Action<SpriteBatch?, Rectangle, int, Color, Color>? drawChamfered)
         {
             _chart = chart;
             _title = title ?? string.Empty;
@@ -201,12 +205,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_disposed || (spriteBatch == null && _whiteTexture != null) || !HasDrawResources)
                 return;
 
-            DrawHeader(spriteBatch, state.Score);
-            DrawCombo(spriteBatch, state, hideCombo);
-            DrawTransientFeedback(spriteBatch);
-            DrawLife(spriteBatch, state.Life);
-            DrawProgress(spriteBatch, state.Progress, state.ElapsedMs, state.TotalMs);
-            DrawStatsRow(spriteBatch, state);
+            // The guard admits a null spriteBatch only when no white texture exists —
+            // the delegate seams accept it, while the font draws below need a batch.
+            var batch = spriteBatch!;
+            DrawHeader(batch, state.Score);
+            DrawCombo(batch, state, hideCombo);
+            DrawTransientFeedback(batch);
+            DrawLife(batch, state.Life);
+            DrawProgress(batch, state.Progress, state.ElapsedMs, state.TotalMs);
+            DrawStatsRow(batch, state);
         }
 
         /// <summary>
@@ -697,7 +704,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void FillRectangle(SpriteBatch spriteBatch, Rectangle rect, Color color, float depth)
+        private void FillRectangle(SpriteBatch? spriteBatch, Rectangle rect, Color color, float depth)
         {
             _fillRectangle?.Invoke(spriteBatch, rect, color, depth);
         }

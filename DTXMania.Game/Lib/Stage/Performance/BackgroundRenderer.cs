@@ -17,14 +17,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #region Private Fields
 
         private readonly IResourceManager _resourceManager;
-        private ITexture _backgroundTexture;
+        private ITexture? _backgroundTexture;
         private bool _isLoading = false;
         private bool _loadingFailed = false;
         private bool _disposed = false;
-        private Texture2D _whiteTexture;
+        private Texture2D? _whiteTexture;
 
         // HPA-796: the cached white pixel reference; _whiteTexture above is its borrowed raw texture.
-        private ITexture _whiteTextureResource;
+        private ITexture? _whiteTextureResource;
 
         #endregion
 
@@ -71,7 +71,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             _isLoading = true;
             _loadingFailed = false;
-            ITexture texture = null;
+            ITexture? texture = null;
 
             try
             {
@@ -162,7 +162,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 // allocating a private 1×1 texture (this renderer owns the reference until
                 // Dispose because it has no owning-stage seam for a forwarded pixel).
                 var resource = _resourceManager.CreateTextureFromColor(Color.White);
-                Texture2D texture;
+                Texture2D? texture;
                 try { texture = _disposed ? null : resource?.Texture; }
                 catch
                 {
@@ -209,7 +209,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _whiteTexture = null;
                 _isLoading = false;
                 _loadingFailed = false;
-                Exception failure = null;
+                Exception? failure = null;
                 try { background?.RemoveReference(); }
                 catch (Exception ex) { failure = ex; }
                 try { white?.RemoveReference(); }

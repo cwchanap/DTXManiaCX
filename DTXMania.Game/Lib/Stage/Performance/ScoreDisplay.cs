@@ -15,9 +15,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #region Private Fields
 
         private readonly GraphicsDevice _graphicsDevice;
-        private ManagedFont _scoreFont;
-        private ManagedFont _titleFont;
-        private ITexture _scoreNumbersTexture;
+        private ManagedFont? _scoreFont;
+        private ManagedFont? _titleFont;
+        private ITexture? _scoreNumbersTexture;
         private readonly Vector2 _position;
         private const string TitleText = "SCORE";
 
@@ -168,7 +168,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Score.FirstDigitPosition, advancing by DigitSpacing; label sprite at Score.LabelPosition).
             if (_scoreNumbersTexture != null)
             {
-                DrawBitmapScore(spriteBatch);
+                DrawBitmapScore(spriteBatch, _scoreNumbersTexture);
                 return;
             }
 
@@ -201,10 +201,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Draws the score using the 7_score numbersGD.png bitmap, mirroring DTXManiaNX
         /// CActPerfDrumsScore: the "SCORE" label sprite followed by seven 36x50 digit cells.
         /// </summary>
-        private void DrawBitmapScore(SpriteBatch spriteBatch)
+        private void DrawBitmapScore(SpriteBatch spriteBatch, ITexture scoreNumbersTexture)
         {
             // "SCORE" label sprite.
-            _scoreNumbersTexture.Draw(spriteBatch, PerformanceUILayout.Score.LabelPosition, LabelSourceRect);
+            scoreNumbersTexture.Draw(spriteBatch, PerformanceUILayout.Score.LabelPosition, LabelSourceRect);
 
             var digitPos = PerformanceUILayout.Score.FirstDigitPosition;
             for (int i = 0; i < _scoreText.Length; i++)
@@ -214,7 +214,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     var source = new Rectangle((c - '0') * DigitCellWidth, 0, DigitCellWidth, DigitCellHeight);
                     var position = new Vector2(digitPos.X + i * PerformanceUILayout.Score.DigitSpacing, digitPos.Y);
-                    _scoreNumbersTexture.Draw(spriteBatch, position, source);
+                    scoreNumbersTexture.Draw(spriteBatch, position, source);
                 }
             }
         }

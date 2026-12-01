@@ -57,18 +57,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         // Label draw positions depend only on the fixed label font, so they are measured
         // once on the first draw instead of every frame.
-        private Vector2[] _labelPositions;
+        private Vector2[]? _labelPositions;
 
         // SMuFL glyph chars are a small fixed set; cache one string per char so drawing
         // a glyph doesn't allocate a fresh single-char string every frame.
         private readonly Dictionary<char, string> _glyphStrings = new();
 
-        private IFont _bravuraFont;
-        private IFont _labelFont;
-        private Texture2D _whiteTexture;
+        private IFont? _bravuraFont;
+        private IFont? _labelFont;
+        private Texture2D? _whiteTexture;
 
         // HPA-796: the cached white pixel reference; _whiteTexture above is its borrowed raw texture.
-        private ITexture _whiteTextureResource;
+        private ITexture? _whiteTextureResource;
         private bool _disposed;
 
         /// <summary>True when both fonts are acquired and the Bravura coverage check passed.</summary>
@@ -89,9 +89,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             IResourceManager resourceManager,
             NotationChart chart,
             IReadOnlyList<MeasureLine> measureLines,
-            SkinPalette palette = null,
-            TabModeArt art = null,
-            Texture2D whitePixel = null)
+            SkinPalette? palette = null,
+            TabModeArt? art = null,
+            Texture2D? whitePixel = null)
         {
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
             _chart = chart ?? throw new ArgumentNullException(nameof(chart));
@@ -124,7 +124,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 // LoadFont silently falls back to NotoSerifJP when the Bravura asset is missing
                 // or partial, so coverage must be verified on the returned font before use.
-                if (!NotationGlyphs.IsComplete(_bravuraFont.SupportsCharacter))
+                // A null font (fallback could not be created) releases everything too.
+                if (_bravuraFont == null || _labelFont == null
+                    || !NotationGlyphs.IsComplete(_bravuraFont.SupportsCharacter))
                     ReleaseResources();
             }
             catch
@@ -179,7 +181,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _labelFont = null;
             _whiteTextureResource = null;
             _whiteTexture = null;
-            Exception firstFailure = null;
+            Exception? firstFailure = null;
             void Release(Action action)
             {
                 try { action(); }
@@ -374,8 +376,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Task 0 calibration: the SMuFL baseline sits at drawY + LineSpacing / 2, so the
             // glyph origin lands on the staff position when drawn at y - LineSpacing / 2.
-            float y = glyph.YPx - _bravuraFont.LineSpacing / 2f;
-            _bravuraFont.DrawString(
+            // Only reached through Draw, whose IsReady gate guarantees both fonts;
+            // the checked local keeps the nullable fields honest. The early return
+            // is a defensive dead path and keeps today's draw-or-nothing behavior.
+            var bravura = _bravuraFont;
+            if (bravura == null)
+                return;
+
+            float y = glyph.YPx - bravura.LineSpacing / 2f;
+            bravura.DrawString(
                 spriteBatch,
                 GlyphText(glyph.Glyph),
                 new Vector2(x, y),
@@ -486,6 +495,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawLabels(SpriteBatch spriteBatch)
         {
+            // Only reached through Draw, whose IsReady gate guarantees the label font.
+            var label = _labelFont;
+            if (label == null)
+                return;
+
             var scale = new Vector2(NotationStrip.KeyCapLabelScale);
             if (_labelPositions == null)
             {
@@ -493,17 +507,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 for (int i = 0; i < _labelPositions.Length; i++)
                 {
                     // Centered in the cap; LineSpacing centers the font's full cell.
-                    var size = _labelFont.MeasureString(_keyColumnLabels[i].Text) * NotationStrip.KeyCapLabelScale;
+                    var size = label.MeasureString(_keyColumnLabels[i].Text) * NotationStrip.KeyCapLabelScale;
                     var cap = _keyCapRects[i];
                     _labelPositions[i] = new Vector2(
                         MathF.Round(cap.X + (cap.Width - size.X) / 2f),
-                        MathF.Round(_keyColumnLabels[i].YPx - _labelFont.LineSpacing * NotationStrip.KeyCapLabelScale / 2f));
+                        MathF.Round(_keyColumnLabels[i].YPx - label.LineSpacing * NotationStrip.KeyCapLabelScale / 2f));
                 }
             }
 
             for (int i = 0; i < _keyColumnLabels.Count; i++)
             {
-                _labelFont.DrawString(
+                label.DrawString(
                     spriteBatch,
                     _keyColumnLabels[i].Text,
                     _labelPositions[i],
