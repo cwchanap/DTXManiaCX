@@ -111,6 +111,7 @@ namespace DTXMania.Game.Lib.Input
         private readonly IMidiNoteInjector? _midiNoteInjector;
 
         private readonly ConcurrentQueue<ButtonState> _injectedButtonQueue = new();
+        private readonly object _injectedInputSync = new();
         private readonly Dictionary<int, bool> _injectedKeysDown = new();
         private readonly HashSet<int> _previousInjectedKeysDown = new();
         private readonly ConcurrentQueue<int> _injectedPressEvents = new();
@@ -126,7 +127,7 @@ namespace DTXMania.Game.Lib.Input
         private double _currentTime;
 
         private double _lastDeviceScanTime;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         private const double INITIAL_REPEAT_DELAY = 0.2; // 200ms
         private const double FINAL_REPEAT_DELAY = 0.05;  // 50ms
@@ -461,38 +462,49 @@ namespace DTXMania.Game.Lib.Input
 
         public bool InjectButton(string buttonId, bool isPressed, float velocity = 1.0f)
         {
-            if (_disposed || string.IsNullOrWhiteSpace(buttonId))
-                return false;
+            lock (_injectedInputSync)
+            {
+                if (_disposed || string.IsNullOrWhiteSpace(buttonId))
+                    return false;
 
-            bool hasLaneMapping = _keyBindings.GetLane(buttonId) >= 0;
-            bool isKeyCode = TryGetKeyCode(buttonId, out _);
-            if (!hasLaneMapping && !isKeyCode)
-                return false;
+                bool hasLaneMapping = _keyBindings.GetLane(buttonId) >= 0;
+                bool isKeyCode = TryGetKeyCode(buttonId, out _);
+                if (!hasLaneMapping && !isKeyCode)
+                    return false;
 
-            velocity = Math.Clamp(velocity, 0.0f, 1.0f);
-            _injectedButtonQueue.Enqueue(new ButtonState(buttonId, isPressed, velocity));
-            return true;
+                velocity = Math.Clamp(velocity, 0.0f, 1.0f);
+                _injectedButtonQueue.Enqueue(new ButtonState(buttonId, isPressed, velocity));
+                return true;
+            }
         }
 
         public bool InjectMidiNote(int noteNumber, int velocity, bool isPressed)
         {
-            if (_disposed)
-                return false;
+            lock (_injectedInputSync)
+            {
+                if (_disposed)
+                    return false;
 
-            return _midiNoteInjector?.TryInjectNote(noteNumber, velocity, isPressed) == true;
+                return _midiNoteInjector?.TryInjectNote(noteNumber, velocity, isPressed) == true;
+            }
         }
 
         private void ClearInjectedState()
         {
-            while (_injectedButtonQueue.TryDequeue(out _)) { }
-            _injectedKeysDown.Clear();
-            // _previousInjectedKeysDown is retained: it is the last completed
-            // frame's held snapshot and must survive until the next Update
-            // rebuilds it, or IsKeyPressed would report a manufactured edge.
-            while (_injectedPressEvents.TryDequeue(out _)) { }
-            _injectedKeysPressedThisFrame.Clear();
-            _pressedThisFrame.Clear();
-            _midiInputSource?.ClearInjectedNotes();
+            // One monitor covers both injection paths and the boundary reset, so input
+            // racing a stage handoff lands either before the whole clear or after it.
+            lock (_injectedInputSync)
+            {
+                while (_injectedButtonQueue.TryDequeue(out _)) { }
+                _injectedKeysDown.Clear();
+                // _previousInjectedKeysDown is retained: it is the last completed
+                // frame's held snapshot and must survive until the next Update
+                // rebuilds it, or IsKeyPressed would report a manufactured edge.
+                while (_injectedPressEvents.TryDequeue(out _)) { }
+                _injectedKeysPressedThisFrame.Clear();
+                _pressedThisFrame.Clear();
+                _midiInputSource?.ClearInjectedNotes();
+            }
         }
 
         private void UpdateKeyRepeatStates(KeyboardState currentKeyboardState, KeyboardState previousKeyboardState)
