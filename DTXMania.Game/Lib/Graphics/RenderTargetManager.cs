@@ -17,7 +17,7 @@ namespace DTXMania.Game.Lib.Graphics
         private readonly ILogger<RenderTargetManager> _logger;
         private bool _disposed = false;
 
-        public RenderTargetManager(GraphicsDevice graphicsDevice, ILogger<RenderTargetManager> logger = null)
+        public RenderTargetManager(GraphicsDevice graphicsDevice, ILogger<RenderTargetManager>? logger = null)
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _logger = logger ?? NullLogger<RenderTargetManager>.Instance;
@@ -83,7 +83,7 @@ namespace DTXMania.Game.Lib.Graphics
         /// </summary>
         /// <param name="name">Name of the render target</param>
         /// <returns>The render target, or null if not found</returns>
-        public RenderTarget2D GetRenderTarget(string name)
+        public RenderTarget2D? GetRenderTarget(string name)
         {
             if (_renderTargets.TryGetValue(name, out var info))
             {
@@ -187,7 +187,7 @@ namespace DTXMania.Game.Lib.Graphics
 
         private class RenderTargetInfo
         {
-            public RenderTarget2D RenderTarget { get; set; }
+            public RenderTarget2D? RenderTarget { get; set; }
             public int Width { get; set; }
             public int Height { get; set; }
             public SurfaceFormat Format { get; set; }

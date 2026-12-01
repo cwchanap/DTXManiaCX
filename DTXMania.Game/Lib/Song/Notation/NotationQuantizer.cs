@@ -77,7 +77,7 @@ namespace DTXMania.Game.Lib.Song.Notation
                     for (int slot = 0; slot < 3; slot++)
                     {
                         int slotStart = cursor + slot * group.SlotTicks;
-                        entries.Add(chordByTick.TryGetValue(slotStart, out Chord slotChord)
+                        entries.Add(chordByTick.TryGetValue(slotStart, out Chord? slotChord)
                             ? new NotationEntry(slotStart, group.SlotTicks, 0.0, slotChord.Heads)
                             : Rest(slotStart, group.SlotTicks));
                     }
@@ -88,7 +88,7 @@ namespace DTXMania.Game.Lib.Song.Notation
 
                 int nextTick = NextOnsetTick(chords, cursor, measureTicks);
                 int span = nextTick - cursor;
-                if (chordByTick.TryGetValue(cursor, out Chord chord))
+                if (chordByTick.TryGetValue(cursor, out Chord? chord))
                 {
                     // The note takes the largest binary value that fits its span, as ticksToDurations does.
                     IReadOnlyList<int> durations = TicksToBinaryDurations(span);

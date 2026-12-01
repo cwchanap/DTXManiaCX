@@ -192,7 +192,7 @@ namespace DTXMania.Game.Lib.Song
             Dictionary<string, int> wavPans = null!;           // WAV ID -> pan (-100..100)
             Dictionary<string, string> videoDefinitions = null!; // Video ID -> file path (#AVIxx/#VIDEOxx)
 
-            Exception lastException = null;
+            Exception? lastException = null;
             bool parsed = false;
             var convertedDtx = ConvertTabFile(filePath);
 
@@ -352,12 +352,12 @@ namespace DTXMania.Game.Lib.Song
         /// Converts a Guitar Pro / MusicXML tab to UTF-8 DTX bytes once per parse
         /// (HPA-693); null for DTX-family files, which are read from disk.
         /// </summary>
-        private static byte[] ConvertTabFile(string filePath) =>
+        private static byte[]? ConvertTabFile(string filePath) =>
             TabChartConverter.IsTabFile(filePath)
                 ? Encoding.UTF8.GetBytes(TabChartConverter.ConvertFileToDtx(filePath))
                 : null;
 
-        private static Stream OpenChartStream(string filePath, byte[] convertedDtx) =>
+        private static Stream OpenChartStream(string filePath, byte[]? convertedDtx) =>
             convertedDtx != null
                 ? new MemoryStream(convertedDtx, writable: false)
                 : new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -406,7 +406,7 @@ namespace DTXMania.Game.Lib.Song
             IList<PendingTempoDirective> pendingTempoDirectives,
             IDictionary<string, string> videoDefinitions)
         {
-            string line;
+            string? line;
 
             while ((line = await reader.ReadLineAsync()) != null)
             {
@@ -892,7 +892,8 @@ namespace DTXMania.Game.Lib.Song
             // Resolve BGM event file paths first
             foreach (var bgmEvent in chart.BGMEvents)
             {
-                if (wavDefinitions.TryGetValue(bgmEvent.WavId, out string wavPath))
+                if (wavDefinitions.TryGetValue(bgmEvent.WavId, out string? wavPath)
+                    && wavPath != null)
                 {
                     bgmEvent.AudioFilePath = ResolveBGMPath(wavPath, dtxFilePath);
                 }
@@ -901,8 +902,8 @@ namespace DTXMania.Game.Lib.Song
             // Find the background music WAV file for legacy compatibility
             // Look for common background music filenames first. Track the WAV id too
             // so the master background track can honor that WAV's #VOLUME/#PAN.
-            string backgroundWav = null;
-            string backgroundWavId = null;
+            string? backgroundWav = null;
+            string? backgroundWavId = null;
 
             // Strategy 1: Look for common background music filenames
             var commonBgmNames = new[] { "bgm.ogg", "bgm.wav", "bgm.mp3", "background.ogg", "background.wav", "background.mp3" };
@@ -935,7 +936,7 @@ namespace DTXMania.Game.Lib.Song
                 // Dictionary<string,string> key (which cannot be null) in the same
                 // branches that set backgroundWav to a non-empty value. The guard
                 // above ensures we only reach this assignment when that is the case.
-                chart.BackgroundWavId = backgroundWavId;
+                chart.BackgroundWavId = backgroundWavId!;
                 // Background audio path resolved
             }
         }
@@ -1029,8 +1030,8 @@ namespace DTXMania.Game.Lib.Song
                 // Shift_JIS not available, continue with available encodings
             }
 
-            DTXMania.Game.Lib.Song.Entities.Song bestSong = null;
-            SongChart bestChart = null;
+            DTXMania.Game.Lib.Song.Entities.Song? bestSong = null;
+            SongChart? bestChart = null;
             var convertedDtx = ConvertTabFile(filePath);
 
             foreach (var encoding in encodings)
@@ -1075,7 +1076,7 @@ namespace DTXMania.Game.Lib.Song
             }
 
             // Use the best result found
-            if (bestSong != null)
+            if (bestSong != null && bestChart != null)
             {
                 song.Title = bestSong.Title;
                 song.Artist = bestSong.Artist;
@@ -1115,7 +1116,7 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Validates that text is properly decoded and not corrupted
         /// </summary>
-        private static bool IsTextProperlyDecoded(string text)
+        private static bool IsTextProperlyDecoded(string? text)
         {
             if (string.IsNullOrEmpty(text))
                 return true; // Empty text is considered valid
@@ -1160,7 +1161,7 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         private static async Task ParseHeaderLinesToEntitiesAsync(StreamReader reader, DTXMania.Game.Lib.Song.Entities.Song song, SongChart chart)
         {
-            string line;
+            string? line;
             const int maxHeaderLines = 200; // Limit header parsing to first 200 lines
             var processedHeaderLines = 0;
 
@@ -1363,7 +1364,7 @@ namespace DTXMania.Game.Lib.Song
                 int guitarNoteCount = 0;
                 int bassNoteCount = 0;
 
-                string line;
+                string? line;
                 bool inDataSection = false;
 
                 while ((line = await reader.ReadLineAsync()) != null)

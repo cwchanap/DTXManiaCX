@@ -27,7 +27,7 @@ namespace DTXMania.Game.Lib.Graphics
         private bool _disposed = false;
 
         public GraphicsDevice GraphicsDevice => _deviceManager.GraphicsDevice;
-        public GraphicsSettings Settings => _currentSettings?.Clone();
+        public GraphicsSettings Settings => _currentSettings.Clone();
         public bool IsDeviceAvailable => GraphicsDevice != null && !GraphicsDevice.IsDisposed;
 
         public event EventHandler<GraphicsSettingsChangedEventArgs>? SettingsChanged;

@@ -51,7 +51,7 @@ namespace DTXMania.Game.Lib.UI
         /// Parent element, null if this is a root element.
         /// Callers should check for null before using.
         /// </summary>
-        IUIElement Parent { get; set; }
+        IUIElement? Parent { get; set; }
 
         /// <summary>
         /// Absolute position in screen coordinates

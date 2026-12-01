@@ -41,7 +41,7 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Gets the chart for the current difficulty level
         /// </summary>
-        public static DTXMania.Game.Lib.Song.Entities.SongChart GetCurrentDifficultyChart(this SongListNode currentSong, int currentDifficulty)
+        public static DTXMania.Game.Lib.Song.Entities.SongChart? GetCurrentDifficultyChart(this SongListNode currentSong, int currentDifficulty)
         {
             // If no song is selected, return null
             if (currentSong?.DatabaseSong == null)

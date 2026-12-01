@@ -90,7 +90,7 @@ namespace DTXMania.Game.Lib.Song
         public static string ForSetDefinition(string setDefPath) =>
             $"set|{Normalize(setDefPath)}";
 
-        public static string ForOrdinaryChart(string chartPath, string title, string artist)
+        public static string ForOrdinaryChart(string chartPath, string? title, string? artist)
         {
             var directory = Path.GetDirectoryName(Normalize(chartPath))
                 ?? throw new InvalidOperationException("A chart path must have a directory.");
