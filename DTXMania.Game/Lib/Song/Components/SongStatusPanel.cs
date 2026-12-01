@@ -196,7 +196,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Initialize graphics generator for enhanced rendering
         /// </summary>
-        public void InitializeGraphicsGenerator(GraphicsDevice graphicsDevice, RenderTarget2D renderTarget)
+        public void InitializeGraphicsGenerator(GraphicsDevice graphicsDevice, RenderTarget2D? renderTarget)
         {
 
             // Cache GraphicsDevice for later use
