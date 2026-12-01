@@ -132,7 +132,7 @@ namespace DTXMania.Game.Lib.Utilities
             var segments = path.Substring(root.Length)
                 .Split(separators, StringSplitOptions.RemoveEmptyEntries);
 
-            string bestFit = null;
+            string? bestFit = null;
             var tail = string.Empty;
             for (var index = segments.Length - 1; index >= 0; index--)
             {

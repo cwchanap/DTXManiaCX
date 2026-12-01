@@ -291,7 +291,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                 $"instrument {instrument}, speed {playSpeedPercent}.");
         }
 
-        private async Task<ScoreSaveResult> ResolveReceiptAfterRaceAsync(
+        private async Task<ScoreSaveResult?> ResolveReceiptAfterRaceAsync(
             Guid runId,
             int chartId,
             EInstrumentPart instrument,
@@ -357,7 +357,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         /// Returns null when that specific speed has not been played; another speed's
         /// score is never substituted.
         /// </summary>
-        public async Task<SongScoreEntity> GetScoreWithHistoryAsync(
+        public async Task<SongScoreEntity?> GetScoreWithHistoryAsync(
             int chartId,
             EInstrumentPart instrument,
             int playSpeedPercent,

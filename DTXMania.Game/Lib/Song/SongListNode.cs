@@ -112,7 +112,7 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Navigation breadcrumb path
         /// </summary>
-        public string BreadcrumbPath { get; set; } = "";
+        public string? BreadcrumbPath { get; set; } = "";
 
         /// <summary>
         /// Custom skin path for BOX folders

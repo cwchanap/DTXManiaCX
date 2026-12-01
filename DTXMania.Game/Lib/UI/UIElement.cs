@@ -22,7 +22,7 @@ namespace DTXMania.Game.Lib.UI
         private bool _enabled = true;
         private bool _focused = false;
         private bool _isActive = false;
-        private IUIElement _parent;
+        private IUIElement? _parent;
         private bool _disposed = false;
 
         /// <summary>
@@ -91,7 +91,7 @@ namespace DTXMania.Game.Lib.UI
 
         public bool IsActive => _isActive;
 
-        public IUIElement Parent
+        public IUIElement? Parent
         {
             get => _parent;
             set => _parent = value;
@@ -120,11 +120,11 @@ namespace DTXMania.Game.Lib.UI
 
         #region Events
 
-        public event EventHandler OnFocus;
-        public event EventHandler OnBlur;
-        public event EventHandler<UIClickEventArgs> OnClick;
-        public event EventHandler OnActivated;
-        public event EventHandler OnDeactivated;
+        public event EventHandler? OnFocus;
+        public event EventHandler? OnBlur;
+        public event EventHandler<UIClickEventArgs>? OnClick;
+        public event EventHandler? OnActivated;
+        public event EventHandler? OnDeactivated;
 
         #endregion
 

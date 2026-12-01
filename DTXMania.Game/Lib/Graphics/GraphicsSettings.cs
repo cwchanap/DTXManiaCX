@@ -97,7 +97,7 @@ namespace DTXMania.Game.Lib.Graphics
         /// </summary>
         public double AspectRatio => (double)Width / Height;
 
-        public bool Equals(GraphicsSettings other)
+        public bool Equals(GraphicsSettings? other)
         {
             if (other == null) return false;
 
@@ -110,7 +110,7 @@ namespace DTXMania.Game.Lib.Graphics
                    MultiSampleCount == other.MultiSampleCount;
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             return Equals(obj as GraphicsSettings);
         }

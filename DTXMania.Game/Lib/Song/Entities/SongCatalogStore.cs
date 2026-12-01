@@ -478,7 +478,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                             song => UpdateSongFromParsed(
                                 song,
                                 primary.ParsedSong));
-                    SongEntity newSiblingSong = null;
+                    SongEntity? newSiblingSong = null;
                     foreach (var candidate in groupCandidates)
                     {
                         if (persistedChartByDiscoveredPath.TryGetValue(

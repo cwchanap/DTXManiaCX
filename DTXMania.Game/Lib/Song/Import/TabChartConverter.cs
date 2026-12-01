@@ -281,7 +281,7 @@ namespace DTXMania.Game.Lib.Song.Import
         /// line breaks, which are collapsed to single spaces.
         /// </summary>
         private static string CleanHeaderText(string text) =>
-            string.Join(' ', (text ?? "").Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+            string.Join(' ', (text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         private static string FormatBar(int bar) => bar.ToString("000", CultureInfo.InvariantCulture);
 

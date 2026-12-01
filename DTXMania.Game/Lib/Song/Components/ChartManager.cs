@@ -151,7 +151,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         /// <param name="songTimeMs">Current song time in milliseconds</param>
         /// <returns>The next note, or null if no more notes</returns>
-        public Note GetNextNote(double songTimeMs)
+        public Note? GetNextNote(double songTimeMs)
         {
             if (_notes.Count == 0)
                 return null;
@@ -168,7 +168,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <param name="laneIndex">Lane index (0-9)</param>
         /// <param name="songTimeMs">Current song time in milliseconds</param>
         /// <returns>The next note in the lane, or null if no more notes</returns>
-        public Note GetNextNoteInLane(int laneIndex, double songTimeMs)
+        public Note? GetNextNoteInLane(int laneIndex, double songTimeMs)
         {
             if (_notes.Count == 0)
                 return null;
@@ -196,18 +196,18 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <param name="laneIndex">Lane index (0-9)</param>
         /// <param name="songTimeMs">Song time in milliseconds</param>
         /// <returns>The nearest note in the lane, or null if the lane has no notes</returns>
-        public Note FindNearestNoteInLane(int laneIndex, double songTimeMs)
+        public Note? FindNearestNoteInLane(int laneIndex, double songTimeMs)
         {
             var startIndex = BinarySearchStartIndex(songTimeMs);
 
-            Note before = null;
+            Note? before = null;
             for (int i = startIndex - 1; i >= 0 && before == null; i--)
             {
                 if (_notes[i].LaneIndex == laneIndex)
                     before = _notes[i];
             }
 
-            Note after = null;
+            Note? after = null;
             for (int i = startIndex; i < _notes.Count && after == null; i++)
             {
                 if (_notes[i].LaneIndex == laneIndex)
