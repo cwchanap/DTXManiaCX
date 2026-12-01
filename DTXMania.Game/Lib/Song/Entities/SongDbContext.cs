@@ -37,21 +37,27 @@ namespace DTXMania.Game.Lib.Song.Entities
 
             // Configure Unicode support for text fields to ensure proper Japanese text handling
             // Use HasColumnType instead of UseCollation to avoid SQLite constraint conflicts
+            // Nullable is enabled project-wide (HPA-805); these columns were nullable before
+            // the opt-in, so pin their optionality explicitly to keep the schema hash stable.
             modelBuilder.Entity<Song>()
                 .Property(s => s.Title)
-                .HasColumnType("TEXT");
+                .HasColumnType("TEXT")
+                .IsRequired(false);
 
             modelBuilder.Entity<Song>()
                 .Property(s => s.Artist)
-                .HasColumnType("TEXT");
+                .HasColumnType("TEXT")
+                .IsRequired(false);
 
             modelBuilder.Entity<Song>()
                 .Property(s => s.Genre)
-                .HasColumnType("TEXT");
+                .HasColumnType("TEXT")
+                .IsRequired(false);
 
             modelBuilder.Entity<Song>()
                 .Property(s => s.Comment)
-                .HasColumnType("TEXT");
+                .HasColumnType("TEXT")
+                .IsRequired(false);
 
             // Song indexes for performance (metadata only)
             modelBuilder.Entity<Song>()
@@ -114,6 +120,16 @@ namespace DTXMania.Game.Lib.Song.Entities
 
             modelBuilder.Entity<SongHierarchy>()
                 .HasIndex(h => h.DisplayOrder);
+
+            // Nullable is enabled project-wide (HPA-805); pin these initialized strings as
+            // optional so their columns stay nullable and the schema hash is unchanged.
+            modelBuilder.Entity<SongHierarchy>()
+                .Property(h => h.Title)
+                .IsRequired(false);
+
+            modelBuilder.Entity<SongHierarchy>()
+                .Property(h => h.BreadcrumbPath)
+                .IsRequired(false);
 
             // PerformanceHistory constraints
             modelBuilder.Entity<PerformanceHistory>()
@@ -186,6 +202,16 @@ namespace DTXMania.Game.Lib.Song.Entities
             modelBuilder.Entity<SongScore>()
                 .Property(s => s.Instrument)
                 .HasConversion<int>();
+
+            // Nullable is enabled project-wide (HPA-805); pin these initialized strings as
+            // optional so their columns stay nullable and the schema hash is unchanged.
+            modelBuilder.Entity<SongScore>()
+                .Property(s => s.DifficultyLabel)
+                .IsRequired(false);
+
+            modelBuilder.Entity<SongScore>()
+                .Property(s => s.ProgressBar)
+                .IsRequired(false);
 
             modelBuilder.Entity<SongHierarchy>()
                 .Property(h => h.NodeType)
