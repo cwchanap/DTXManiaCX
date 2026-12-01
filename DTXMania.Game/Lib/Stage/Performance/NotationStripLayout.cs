@@ -155,7 +155,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             int i = 0;
             while (i < measure.Entries.Count)
             {
-                NotationTuplet tuplet = FindTupletStartingAt(measure.Tuplets, i);
+                NotationTuplet? tuplet = FindTupletStartingAt(measure.Tuplets, i);
                 if (tuplet != null)
                 {
                     FlushOrdinaryGroup();
@@ -196,7 +196,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return new NotationStripMeasureEngraving(glyphs, rects);
         }
 
-        private static NotationTuplet FindTupletStartingAt(IReadOnlyList<NotationTuplet> tuplets, int entryIndex)
+        private static NotationTuplet? FindTupletStartingAt(IReadOnlyList<NotationTuplet> tuplets, int entryIndex)
         {
             foreach (var t in tuplets)
             {
@@ -357,7 +357,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             // The flag's StemUpNW anchor coincides with the stem's top-left corner.
-            var nw = NotationGlyphs.GetMetrics(flag.Value).StemUpNW.Value;
+            // Throws the same way .Value did when the glyph lacks the anchor.
+            var nw = NotationGlyphs.GetMetrics(flag.Value).StemUpNW
+                ?? throw new InvalidOperationException($"Glyph {flag.Value} has no StemUpNW anchor.");
             glyphs.Add(new NotationStripGlyphAnchor(
                 note.TimeMs, NotationGlyphs.ToChar(flag.Value), note.StemDx,
                 stemTopY + nw.Y * PerformanceUILayout.NotationStrip.StaffSpace));
@@ -438,7 +440,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var lowest = entry.Heads.MinBy(h => h.Position.StaffStep);
             int highest = entry.Heads.Max(h => h.Position.StaffStep);
-            var se = NotationGlyphs.GetMetrics(NotationGlyphs.Notehead(lowest.Position.Shape, value)).StemUpSE
+            var se = NotationGlyphs.GetMetrics(NotationGlyphs.Notehead(lowest!.Position.Shape, value)).StemUpSE
                 ?? throw new InvalidOperationException("Non-whole noteheads always expose a StemUpSE anchor.");
 
             float staffSpace = PerformanceUILayout.NotationStrip.StaffSpace;

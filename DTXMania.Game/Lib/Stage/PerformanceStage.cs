@@ -51,7 +51,9 @@ namespace DTXMania.Game.Lib.Stage
     {
         #region Private Fields
 
-        private SpriteBatch _spriteBatch;
+        // Required by every draw path; the headless test seam may substitute null,
+        // which preserves today's fail-fast dereference behavior in those tests.
+        private SpriteBatch _spriteBatch = null!;
         private IResourceManager _resourceManager;
         private UIManager _uiManager;
         private IInputManager _inputManager;
@@ -62,15 +64,15 @@ namespace DTXMania.Game.Lib.Stage
         private int _selectedDifficulty;
 
         // Performance components - initialized in InitializeComponents
-        private BackgroundRenderer _backgroundRenderer = null!;
+        private BackgroundRenderer? _backgroundRenderer;
 
         // Phase 2 components - Chart loading and note scrolling
-        private ParsedChart _parsedChart = null!;
+        private ParsedChart? _parsedChart;
 
         // HPA-11 chart background video. The player is game-owned and non-blocking;
         // scheduling keeps one cursor into the chart's sorted VideoEvents plus the
         // event whose media generation is currently active.
-        private IChartVideoPlayer _chartVideoPlayer = null!;
+        private IChartVideoPlayer? _chartVideoPlayer;
         private int _nextVideoEventIndex;
         private ChartVideoEvent? _activeVideoEvent;
 
@@ -93,15 +95,16 @@ namespace DTXMania.Game.Lib.Stage
         private string? _loadErrorMessage;
 
         // UX components
-        private IFont _readyFont = null!;
+        private IFont? _readyFont;
         private IFont? _scrollSpeedFont;
         private ScrollSpeedIndicator? _scrollSpeedIndicator;
         private IConfigManager? _subscribedConfigManager;
 
-        // Performance UI Assets - initialized in InitializeComponents
-        private ITexture _backgroundTexture = null!;
-        private ITexture _shutterTexture = null!; // Single shutter texture
-        private ITexture _dangerOverlayTexture = null!;
+        // Performance UI Assets - initialized in InitializeComponents; null when the
+        // best-effort load failed, so the guarded draw paths keep their fallbacks.
+        private ITexture? _backgroundTexture;
+        private ITexture? _shutterTexture; // Single shutter texture
+        private ITexture? _dangerOverlayTexture;
 
         // Gameplay state
         private bool _isLoading = true;
@@ -161,7 +164,7 @@ namespace DTXMania.Game.Lib.Stage
         public PerformanceStage(IStageGame game) : base(game)
         {
             // Initialize core systems
-            _spriteBatch = CreateSpriteBatch(game.GraphicsDevice);
+            _spriteBatch = CreateSpriteBatch(game.GraphicsDevice)!;
             _resourceManager = game.ResourceManager;
             _uiManager = new UIManager();
             _inputManager = game.InputManager;
@@ -614,15 +617,15 @@ namespace DTXMania.Game.Lib.Stage
             _readyFont = null!;
             _scrollSpeedFont = null;
             _scrollSpeedIndicator = null;
-            _backgroundTexture = null!;
-            _shutterTexture = null!;
-            _dangerOverlayTexture = null!;
+            _backgroundTexture = null;
+            _shutterTexture = null;
+            _dangerOverlayTexture = null;
             _fallbackWhiteTextureResource = null;
             _fallbackWhiteTexture = null!;
             Rules = null;
             _audioSession = null;
-            _parsedChart = null!;
-            _chartVideoPlayer = null!;
+            _parsedChart = null;
+            _chartVideoPlayer = null;
             _activeVideoEvent = null;
             _nextVideoEventIndex = 0;
 
@@ -1258,6 +1261,9 @@ namespace DTXMania.Game.Lib.Stage
         protected ScrollSpeedIndicator InitializeReadyFont()
         {
             var scope = BackgroundWork;
+            // The manager is constructor-owned and never released mid-activation; the
+            // assertion records that contract for the compiler without behavior change.
+            var resourceManager = _resourceManager!;
             IFont? readyFont = null;
             IFont? scrollFont = null;
             bool transferred = false;
@@ -1265,16 +1271,16 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Themed skins may style the centered LOADING.../READY... text
                 // with a Latin display family; NX keeps the serif.
-                var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+                var theme = resourceManager.CurrentTheme ?? SkinTheme.Empty;
                 var stateFamily = ResolveStateFontFamily(theme);
                 if (!ReferenceEquals(scope, BackgroundWork)) return new ScrollSpeedIndicator(null);
                 var stateSize = stateFamily.Length > 0 ? ResolveStateFontSize(theme) : 24;
                 if (!ReferenceEquals(scope, BackgroundWork)) return new ScrollSpeedIndicator(null);
                 readyFont = stateFamily.Length > 0
-                    ? _resourceManager.LoadFont(stateFamily, stateSize)
-                    : _resourceManager.LoadFont("NotoSerifJP", 24);
+                    ? resourceManager.LoadFont(stateFamily, stateSize)
+                    : resourceManager.LoadFont("NotoSerifJP", 24);
                 if (!ReferenceEquals(scope, BackgroundWork)) return new ScrollSpeedIndicator(null);
-                scrollFont = _resourceManager.LoadFont("NotoSerifJP", 14);
+                scrollFont = resourceManager.LoadFont("NotoSerifJP", 14);
                 if (!ReferenceEquals(scope, BackgroundWork)) return new ScrollSpeedIndicator(null);
                 var indicator = new ScrollSpeedIndicator(scrollFont);
                 _readyFont = readyFont;
@@ -1292,7 +1298,7 @@ namespace DTXMania.Game.Lib.Stage
                 var fallback = new ScrollSpeedIndicator(null);
                 if (ReferenceEquals(scope, BackgroundWork))
                 {
-                    _readyFont = null!;
+                    _readyFont = null;
                     _scrollSpeedFont = null;
                     _scrollSpeedIndicator = fallback;
                 }
@@ -1369,7 +1375,7 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Safely tries to load a texture, returning null on failure
         /// </summary>
-        private ITexture TryLoadTexture(string path)
+        private ITexture? TryLoadTexture(string path)
         {
             ITexture? texture = null;
             try
@@ -1377,7 +1383,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (_resourceManager == null)
                     return null;
                 _resourceManager.TryLoadTexture(path, out texture);
-                return texture!;
+                return texture;
             }
             catch
             {

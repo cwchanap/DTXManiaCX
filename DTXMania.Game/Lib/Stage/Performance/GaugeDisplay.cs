@@ -19,10 +19,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private readonly IResourceManager _resourceManager;
         private readonly GraphicsDevice _graphicsDevice;
-        private Texture2D _whiteTexture;
+        private Texture2D? _whiteTexture;
 
         // HPA-796: the cached white pixel reference; _whiteTexture above is its borrowed raw texture.
-        private ITexture _whiteTextureResource;
+        private ITexture? _whiteTextureResource;
         private readonly Vector2 _position;
         private readonly Vector2 _size;
         private float _currentValue = 0.5f; // 50% life as default
@@ -158,7 +158,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             // Draw frame (top, bottom, left, right)
-            DrawFrame(spriteBatch, frameRect);
+            DrawFrame(spriteBatch, _whiteTexture, frameRect);
         }
 
         #endregion
@@ -203,11 +203,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawFrame(SpriteBatch spriteBatch, Rectangle frameRect)
+        private void DrawFrame(SpriteBatch spriteBatch, Texture2D whiteTexture, Rectangle frameRect)
         {
             // HPA-796: the 2px overlapping-corner frame matches the shared Border geometry
             // exactly (top, bottom, left, right; same simple-overload draw semantics).
-            ChamferedBox.Border(spriteBatch, _whiteTexture, frameRect, FrameThickness, _frameColor);
+            ChamferedBox.Border(spriteBatch, whiteTexture, frameRect, FrameThickness, _frameColor);
         }
 
         #endregion

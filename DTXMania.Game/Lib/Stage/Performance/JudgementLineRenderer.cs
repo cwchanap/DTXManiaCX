@@ -13,8 +13,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
     {
         #region Private Fields
 
-        private Texture2D _whiteTexture;
-        private GraphicsDevice _graphicsDevice;
+        private Texture2D? _whiteTexture;
+        private GraphicsDevice? _graphicsDevice;
         private bool _disposed = false;
 
         // Judgement line properties

@@ -184,7 +184,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Gets information about the loaded audio
         /// </summary>
         /// <returns>Audio information, or null if no audio is loaded</returns>
-        public AudioInfo GetAudioInfo()
+        public AudioInfo? GetAudioInfo()
         {
             if (!IsLoaded)
                 return null;
