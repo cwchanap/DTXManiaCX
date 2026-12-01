@@ -174,7 +174,7 @@ public sealed class SongSelectionPreviewControllerTests
         var resourceManager = new Mock<IResourceManager>();
         var previous = SetupSuccessfulLoad(resourceManager, "/songs/first.ogg");
         resourceManager
-            .Setup(x => x.TryLoadSound("/songs/boom.ogg", out It.Ref<ISound>.IsAny))
+            .Setup(x => x.TryLoadSound("/songs/boom.ogg", out It.Ref<ISound?>.IsAny))
             .Throws(new IOException("boom"));
         var controller = CreateController(resourceManager);
         Assert.True(controller.LoadDelayed("/songs/first.ogg"));
@@ -202,7 +202,7 @@ public sealed class SongSelectionPreviewControllerTests
     public void LoadDelayed_WhenLoadReturnsNullSound_ShouldReturnFalseWithoutArming()
     {
         var resourceManager = new Mock<IResourceManager>();
-        ISound nullSound = null!;
+        ISound? nullSound = null;
         resourceManager.Setup(x => x.TryLoadSound("/songs/null.ogg", out nullSound)).Returns(true);
         var controller = CreateController(resourceManager);
 
@@ -399,7 +399,7 @@ public sealed class SongSelectionPreviewControllerTests
     {
         var resourceManager = new Mock<IResourceManager>();
         resourceManager
-            .Setup(x => x.TryLoadSound("/songs/bad.ogg", out It.Ref<ISound>.IsAny))
+            .Setup(x => x.TryLoadSound("/songs/bad.ogg", out It.Ref<ISound?>.IsAny))
             .Returns(false);
         var controller = CreateController(resourceManager);
 
@@ -726,7 +726,7 @@ public sealed class SongSelectionPreviewControllerTests
                 new SongSelectionChangedEventArgs(
                     CreateNode("song", chartPath, previewFile: "preview.wav"), 0, true));
 
-            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound>.IsAny), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
 
             // Drive the stage's REAL update loop (OnUpdate forwards the delta to the
             // preview controller): the armed ordinary delay can only fire — creating the

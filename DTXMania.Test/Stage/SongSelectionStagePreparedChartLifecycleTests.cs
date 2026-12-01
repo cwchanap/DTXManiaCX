@@ -386,7 +386,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
                 new SongSelectionChangedEventArgs(ordinaryNode, 0, true));
 
             resourceManager.Verify(
-                x => x.TryLoadSound(ordinaryPreviewPath, out It.Ref<ISound>.IsAny),
+                x => x.TryLoadSound(ordinaryPreviewPath, out It.Ref<ISound?>.IsAny),
                 Times.Once);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
@@ -442,8 +442,8 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             var result = InvokeCommand(stage, "PrepareVideoChart", preparedPath);
 
             Assert.True(result.Success);
-            resourceManager.Verify(x => x.TryLoadSound(preparedPreview, out It.Ref<ISound>.IsAny), Times.Once);
-            resourceManager.Verify(x => x.TryLoadSound(primaryPreview, out It.Ref<ISound>.IsAny), Times.Never);
+            resourceManager.Verify(x => x.TryLoadSound(preparedPreview, out It.Ref<ISound?>.IsAny), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(primaryPreview, out It.Ref<ISound?>.IsAny), Times.Never);
             // A held sound is implied by the Prepared state: LoadStopped publishes it
             // only after a successful load.
             Assert.Equal(0, createCalls);
@@ -587,7 +587,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             var missingFile = CreateNode("missing", chartPath, previewFile: "missing.wav");
             var loadFailure = CreateNode("load", chartPath, previewFile: "preview.wav");
             var resourceManager = new Mock<IResourceManager>();
-            resourceManager.Setup(x => x.TryLoadSound(previewPath, out It.Ref<ISound>.IsAny)).Throws(new InvalidDataException("bad preview"));
+            resourceManager.Setup(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny)).Throws(new InvalidDataException("bad preview"));
 
             var noDeclarationResult = InvokeCommand(
                 CreatePreparedStage(root, noDeclaration, resourceManager.Object),
@@ -646,7 +646,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             };
             var resourceManager = new Mock<IResourceManager>();
             var primarySound = new Mock<ISound>();
-            resourceManager.Setup(x => x.TryLoadSound(requestedPreviewPath, out It.Ref<ISound>.IsAny))
+            resourceManager.Setup(x => x.TryLoadSound(requestedPreviewPath, out It.Ref<ISound?>.IsAny))
                 .Throws(new InvalidDataException("requested preview is invalid"));
             var primarySoundObj = primarySound.Object;
             resourceManager.Setup(x => x.TryLoadSound(primaryPreviewPath, out primarySoundObj)).Returns(true);
@@ -655,8 +655,8 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             var result = InvokeCommand(stage, "PrepareVideoChart", requestedPath);
 
             Assert.False(result.Success);
-            resourceManager.Verify(x => x.TryLoadSound(requestedPreviewPath, out It.Ref<ISound>.IsAny), Times.Once);
-            resourceManager.Verify(x => x.TryLoadSound(primaryPreviewPath, out It.Ref<ISound>.IsAny), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(requestedPreviewPath, out It.Ref<ISound?>.IsAny), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(primaryPreviewPath, out It.Ref<ISound?>.IsAny), Times.Once);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
 
@@ -1080,7 +1080,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             InvokePrivateMethod(stage, "OnDifficultyChanged", stage, new DifficultyChangedEventArgs(node, 1));
 
             preparedSound.Verify(x => x.RemoveReference(), Times.Once);
-            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound>.IsAny), Times.Exactly(2));
+            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Exactly(2));
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
 
@@ -1557,7 +1557,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
                 new SongSelectionChangedEventArgs(node, 0, true));
 
             resourceManager.Verify(
-                x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound>.IsAny),
+                x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny),
                 Times.Never);
             preparedSound.Verify(x => x.RemoveReference(), Times.Never);
             Assert.NotNull(GetPrivateField<object>(stage, "_preparedChartSelection"));
@@ -1594,7 +1594,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
 
             preparedSound.Verify(x => x.RemoveReference(), Times.Never);
             resourceManager.Verify(
-                x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound>.IsAny),
+                x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny),
                 Times.Once);
             Assert.NotNull(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("Prepared", PreviewStateOf(stage));
@@ -1677,7 +1677,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
                 new SongSelectionChangedEventArgs(node, 0, true));
 
             // With no prepared selection, the normal path should load the preview sound
-            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound>.IsAny), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
         }
         finally

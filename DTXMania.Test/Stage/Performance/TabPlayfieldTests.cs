@@ -125,6 +125,7 @@ public class TabPlayfieldTests
     {
         var resources = Resources(completeStrip);
         var font = resources.Object.LoadFont("Bravura-Notation", 60);
+        Assert.NotNull(font);
         using var hud = CreateHud();
         var candidate = TabPlayfield.Create(resources.Object, new NotationChart(Array.Empty<NotationMeasure>()),
             Array.Empty<MeasureLine>(), null, new HashSet<int>(), false,
@@ -140,6 +141,7 @@ public class TabPlayfieldTests
     {
         var resources = Resources();
         var font = resources.Object.LoadFont("Bravura-Notation", 60);
+        Assert.NotNull(font);
         var failure = new InvalidOperationException("HUD failure");
         Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
             TabPlayfield.Create(resources.Object, new NotationChart(Array.Empty<NotationMeasure>()),

@@ -84,10 +84,10 @@ namespace DTXMania.Test.Helpers
 
             return null!;
         }
-        public IFont LoadFont(string path, int size, FontStyle style = FontStyle.Regular)
+        public IFont? LoadFont(string path, int size, FontStyle style = FontStyle.Regular)
         {
             if (string.IsNullOrEmpty(path))
-                return null!;
+                return null;
 
             var cacheKey = $"{path}|{size}|{style}";
 
@@ -95,18 +95,18 @@ namespace DTXMania.Test.Helpers
                 return cachedFont;
 
             // For tests, we don't need real fonts
-            return null!;
+            return null;
         }
-        public ISound LoadSound(string path)
+        public ISound? LoadSound(string path)
         {
             if (string.IsNullOrEmpty(path))
-                return null!;
+                return null;
 
             if (_soundCache.TryGet(path, out var cachedSound))
                 return cachedSound;
 
             // For tests, we don't need real sounds
-            return null!;
+            return null;
         }
         public void UnloadTexture(string path)
         {
@@ -143,13 +143,13 @@ namespace DTXMania.Test.Helpers
             return texture != null;
         }
 
-        public bool TryLoadSound(string path, out ISound sound)
+        public bool TryLoadSound(string path, out ISound? sound)
         {
             sound = LoadSound(path);
             return sound != null;
         }
 
-        public IFont LoadFont(string path, int size)
+        public IFont? LoadFont(string path, int size)
         {
             return LoadFont(path, size, FontStyle.Regular);
         }

@@ -347,7 +347,7 @@ public class GameplayAudioSessionTests
         var resources = new Mock<IResourceManager>();
         using var session = CreateSession(resourceManager: resources.Object);
         session.Bind(CreateChart(), CreateEmptyPreparedSet());
-        resources.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound>.IsAny), Times.Never);
+        resources.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny), Times.Never);
         Assert.Null(session.Metronome);
     }
 
@@ -368,8 +368,8 @@ public class GameplayAudioSessionTests
         chart.BeatMarkers.Add(new BeatMarker { TimeMs = 100 });
         session.Bind(chart, CreateEmptyPreparedSet());
         session.UpdateMetronome(0);
-        resources.Verify(x => x.TryLoadSound(SoundPath.MetronomeBeat, out It.Ref<ISound>.IsAny), Times.Once);
-        resources.Verify(x => x.TryLoadSound(SoundPath.MetronomeAccent, out It.Ref<ISound>.IsAny), Times.Once);
+        resources.Verify(x => x.TryLoadSound(SoundPath.MetronomeBeat, out It.Ref<ISound?>.IsAny), Times.Once);
+        resources.Verify(x => x.TryLoadSound(SoundPath.MetronomeAccent, out It.Ref<ISound?>.IsAny), Times.Once);
         Assert.NotNull(session.Metronome);
         Assert.True(Assert.Single(clicks).IsMeasureStart);
         Assert.Equal(0, clicks[0].TimeMs);
@@ -402,7 +402,7 @@ public class GameplayAudioSessionTests
     public void InitializeMetronomeWhenClickResourcesAreMissing_ShouldLeaveGameplayUsable()
     {
         var resources = new Mock<IResourceManager>();
-        resources.Setup(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound>.IsAny))
+        resources.Setup(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny))
             .Throws(new FileNotFoundException("click asset missing"));
         var clicks = new List<BeatMarker>();
         using var session = CreateSession(resourceManager: resources.Object, metronomeEnabled: true, playClick: clicks.Add);
@@ -697,8 +697,10 @@ public class GameplayAudioSessionTests
     private static GameplayAudioSession CreateMetronomeSession(ILogger logger, ISound beat, ISound accent)
     {
         var resources = new Mock<IResourceManager>();
-        resources.Setup(x => x.TryLoadSound(SoundPath.MetronomeBeat, out beat)).Returns(true);
-        resources.Setup(x => x.TryLoadSound(SoundPath.MetronomeAccent, out accent)).Returns(true);
+        ISound? beatOut = beat;
+        ISound? accentOut = accent;
+        resources.Setup(x => x.TryLoadSound(SoundPath.MetronomeBeat, out beatOut)).Returns(true);
+        resources.Setup(x => x.TryLoadSound(SoundPath.MetronomeAccent, out accentOut)).Returns(true);
         var session = CreateSession(resourceManager: resources.Object, metronomeEnabled: true, logger: logger);
         session.Bind(CreateChart(), CreateEmptyPreparedSet());
         return session;

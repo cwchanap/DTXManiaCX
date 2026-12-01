@@ -169,8 +169,7 @@ namespace DTXMania.Game.Lib.Resources
                             var errorMsg = $"Texture not found: {path} (resolved: {resolvedPath})";
                             OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path,
                                 new FileNotFoundException(errorMsg), errorMsg));
-                            // See LoadFont: documented always-returns contract, fail-fast kept.
-                            return CreateFallbackTexture(path)!;
+                            return CreateFallbackTexture(path);
                         }
                     }
                 }
@@ -195,8 +194,7 @@ namespace DTXMania.Game.Lib.Resources
             {
                 var errorMsg = $"Failed to load texture: {path}";
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
-                // See LoadFont: documented always-returns contract, fail-fast kept.
-                return CreateFallbackTexture(path)!;
+                return CreateFallbackTexture(path);
             }
             finally
             {
@@ -231,7 +229,7 @@ namespace DTXMania.Game.Lib.Resources
             return !failed;
         }
 
-        public bool TryLoadSound(string path, out ISound sound)
+        public bool TryLoadSound(string path, out ISound? sound)
         {
             var failed = false;
             EventHandler<ResourceLoadFailedEventArgs> handler = (_, e) =>
@@ -253,12 +251,12 @@ namespace DTXMania.Game.Lib.Resources
             return !failed;
         }
 
-        public IFont LoadFont(string path, int size)
+        public IFont? LoadFont(string path, int size)
         {
             return LoadFont(path, size, FontStyle.Regular);
         }
 
-        public IFont LoadFont(string path, int size, FontStyle style)
+        public IFont? LoadFont(string path, int size, FontStyle style)
         {
             if (string.IsNullOrEmpty(path))
                 throw new ArgumentException("Path cannot be null or empty", nameof(path));
@@ -309,10 +307,8 @@ namespace DTXMania.Game.Lib.Resources
             {
                 var errorMsg = $"Failed to load font: {path}";
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
-                // Documented contract: LoadFont always returns a font (see IResourceManager).
-                // Null only when even the fallback could not be created; keep the
-                // pre-existing fail-fast dereference instead of a silent null.
-                return CreateFallbackFont(path, size, style)!;
+                // Null only when even the fallback font could not be created (logged there).
+                return CreateFallbackFont(path, size, style);
             }
             finally
             {
@@ -320,7 +316,7 @@ namespace DTXMania.Game.Lib.Resources
             }
         }
 
-        public ISound LoadSound(string path)
+        public ISound? LoadSound(string path)
         {
             if (string.IsNullOrEmpty(path))
                 throw new ArgumentException("Path cannot be null or empty", nameof(path));
@@ -375,8 +371,8 @@ namespace DTXMania.Game.Lib.Resources
                             var errorMsg = $"Sound not found: {path} (resolved: {resolvedPath})";
                             OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path,
                                 new FileNotFoundException(errorMsg), errorMsg));
-                            // See LoadFont: documented always-returns contract, fail-fast kept.
-                            return CreateFallbackSound(path)!;
+                            // Null only when even the silent fallback could not be created (logged there).
+                            return CreateFallbackSound(path);
                         }
                     }
                 }
@@ -394,8 +390,8 @@ namespace DTXMania.Game.Lib.Resources
             {
                 var errorMsg = $"Failed to load sound: {path}";
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
-                // See LoadFont: documented always-returns contract, fail-fast kept.
-                return CreateFallbackSound(path)!;
+                // Null only when even the silent fallback could not be created (logged there).
+                return CreateFallbackSound(path);
             }
             finally
             {
@@ -1298,9 +1294,11 @@ namespace DTXMania.Game.Lib.Resources
             return validationFiles.Any(File.Exists);
         }
 
-        protected virtual ITexture? CreateFallbackTexture(string originalPath)
+        protected virtual ITexture CreateFallbackTexture(string originalPath)
         {
-            // Create a simple 1x1 white texture as fallback
+            // Create a simple 1x1 white texture as fallback.
+            // Throws on failure — never returns null — so LoadTexture and the
+            // TryLoadTexture out contract stay genuinely non-null.
             var texture = new Texture2D(_graphicsDevice, 1, 1);
             texture.SetData(new[] { Color.White });
 
