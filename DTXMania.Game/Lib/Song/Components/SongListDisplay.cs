@@ -526,7 +526,7 @@ namespace DTXMania.Game.Lib.Song.Components
                  /// Initialize enhanced rendering with SongBarRenderer
                  /// </summary>
         public void InitializeEnhancedRendering(GraphicsDevice graphicsDevice, IResourceManager resourceManager,
-            RenderTarget2D sharedRenderTarget)
+            RenderTarget2D? sharedRenderTarget)
         {
             _barRenderer?.Dispose();
             _barRenderer = null;

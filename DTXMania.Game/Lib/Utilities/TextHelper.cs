@@ -27,7 +27,7 @@ namespace DTXMania.Game.Lib.Utilities
         public static string TruncateToWidth(
             string text,
             float maxWidth,
-            SpriteFont font,
+            SpriteFont? font,
             bool truncateStart = false)
         {
             if (string.IsNullOrEmpty(text) || font == null)
@@ -52,7 +52,7 @@ namespace DTXMania.Game.Lib.Utilities
         public static string TruncateToWidth(
             string text,
             float maxWidth,
-            IFont font,
+            IFont? font,
             bool truncateStart = false)
         {
             if (string.IsNullOrEmpty(text) || font == null)

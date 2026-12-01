@@ -35,23 +35,23 @@ namespace DTXMania.Game.Lib.Stage
     {
         #region Fields
 
-        private SpriteBatch _spriteBatch;
-        private IResourceManager _resourceManager;
-        private IFont _font;
+        private SpriteBatch _spriteBatch = null!;
+        private IResourceManager _resourceManager = null!;
+        private IFont? _font;
         // Themed display font for the tab bar; null = draw tabs with _font (NX).
-        private IFont _tabFont;
-        private IFont _historyFont;
-        private Texture2D _whitePixel;
+        private IFont? _tabFont;
+        private IFont? _historyFont;
+        private Texture2D? _whitePixel;
 
         // HPA-796: the stage owns one cached white pixel for this activation (RemoveReference
         // on teardown); _whitePixel above is the borrowed raw texture lent to the UI components.
-        private ITexture _whitePixelResource;
+        private ITexture? _whitePixelResource;
 
         // DTXManiaNX Background Graphics (Phase 3) - Main background now handled by BaseStage
-        private ITexture _headerPanelTexture;
-        private ITexture _footerPanelTexture;        // Song management
-        private List<SongListNode> _currentSongList;
-        private SongListNode _selectedSong;
+        private ITexture? _headerPanelTexture;
+        private ITexture? _footerPanelTexture;        // Song management
+        private List<SongListNode>? _currentSongList;
+        private SongListNode? _selectedSong;
         private int _currentDifficulty = 0;
 
         // Instance-scoped search/filter/sort state.
@@ -70,26 +70,28 @@ namespace DTXMania.Game.Lib.Stage
         // thread (success or fallback), so the search modal stops waiting on the library.
         private bool _libraryInitializationCompleted;
 
-        // UI Components - Enhanced DTXManiaNX style
-        private UIManager _uiManager;
-        private SongListDisplay _songListDisplay;
-        private SongStatusPanel _statusPanel;
-        private PlayHistoryPanel _playHistoryPanel;
-        private PreviewImagePanel _previewImagePanel;
-        private UILabel _titleLabel;
-        private UILabel _breadcrumbLabel;
-        private UILabel _playbackProfileLabel;
-        private UIPanel _mainPanel;
+        // UI Components - Enhanced DTXManiaNX style. Required stage components built by
+        // InitializeUI during Activate; declaration-site assertions preserve the previous
+        // fail-fast if anything touches them before activation.
+        private UIManager _uiManager = null!;
+        private SongListDisplay _songListDisplay = null!;
+        private SongStatusPanel _statusPanel = null!;
+        private PlayHistoryPanel _playHistoryPanel = null!;
+        private PreviewImagePanel _previewImagePanel = null!;
+        private UILabel _titleLabel = null!;
+        private UILabel _breadcrumbLabel = null!;
+        private UILabel _playbackProfileLabel = null!;
+        private UIPanel _mainPanel = null!;
 
         // Input tracking using the shared game InputManager (updated by BaseGame)
-        private IInputManager _inputManager;
-        private IConfigManager _configManager;
+        private IInputManager? _inputManager;
+        private IConfigManager? _configManager;
 
         // Navigation state
         private Stack<SongListNode> _navigationStack;
         private string _currentBreadcrumb = "";
         private bool _isProjectingPreparedSelection;
-        private PreparedChartSelection _preparedChartSelection;
+        private PreparedChartSelection? _preparedChartSelection;
 
         // Status panel navigation state
         private bool _isInStatusPanel = false;
@@ -124,7 +126,7 @@ namespace DTXMania.Game.Lib.Stage
         private const int BassDrumLaneIndex = (int)PerformanceUILayout.LaneType.DB;
 
         // RenderTarget management for stage-level resource pooling
-        private RenderTarget2D _stageRenderTarget;
+        private RenderTarget2D? _stageRenderTarget;
 
         // Preview sound functionality (HPA-802): the controller owns the audio
         // facts (managed sound/instance refs, delayed start, prepared playback
@@ -147,8 +149,8 @@ namespace DTXMania.Game.Lib.Stage
         private readonly SongSelectionTabs _tabs;
 
         // Navigation sound functionality (same as TitleStage)
-        private ISound _cursorMoveSound;
-        private ISound _gameStartSound;
+        private ISound? _cursorMoveSound;
+        private ISound? _gameStartSound;
 
         private sealed record PreparedChartSelection(
             SongListNode Node,
@@ -273,7 +275,7 @@ namespace DTXMania.Game.Lib.Stage
             InitializeGraphicsResources();
 
             // Try to load a SpriteFont for UI components
-            IFont uiFont = null;
+            IFont? uiFont = null;
             try
             {
                 uiFont = _resourceManager.LoadFont(SongSelectionUILayout.Background.DefaultFontName,
@@ -315,7 +317,7 @@ namespace DTXMania.Game.Lib.Stage
                 _whitePixelResource = null;
                 _whitePixel = null;
                 _spriteBatch?.Dispose();
-                _spriteBatch = null;
+                _spriteBatch = null!;
                 ReleaseManagedSound(ref _cursorMoveSound);
                 ReleaseManagedSound(ref _gameStartSound);
                 throw;
@@ -433,6 +435,7 @@ namespace DTXMania.Game.Lib.Stage
             _whitePixelResource = null;
             _whitePixel = null;
             _spriteBatch?.Dispose();
+            _spriteBatch = null!;
 
             // Clean up stage RenderTargets
             CleanupStageRenderTargets();
@@ -466,7 +469,7 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Create a fallback font when the font factory is not available
         /// </summary>
-        private IFont CreateFallbackFont()
+        private IFont? CreateFallbackFont()
         {
             try
             {
@@ -515,7 +518,7 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Initialization
 
-        private void InitializeUI(IFont uiFont)
+        private void InitializeUI(IFont? uiFont)
         {
             _uiManager = new UIManager();
 
@@ -1382,7 +1385,7 @@ namespace DTXMania.Game.Lib.Stage
             SongFilterCriteria filterCriteria,
             System.Collections.Generic.IReadOnlyList<FilteredSongResult>? filteredView,
             bool showEmptyFilterMessage,
-            List<SongListNode> songList,
+            List<SongListNode>? songList,
             string breadcrumb,
             List<SongListNode> navigation)
         {
@@ -1400,7 +1403,7 @@ namespace DTXMania.Game.Lib.Stage
             RefreshSongListForActiveTab();
         }
 
-        internal (bool Success, string Error) PrepareVideoChart(string chartPath)
+        internal (bool Success, string? Error) PrepareVideoChart(string chartPath)
         {
             // Stable exits only: when the body throws, its exception must surface
             // unmasked; every normal return is a stable boundary.
@@ -1409,7 +1412,7 @@ namespace DTXMania.Game.Lib.Stage
             return result;
         }
 
-        private (bool Success, string Error) PrepareVideoChartCore(string chartPath)
+        private (bool Success, string? Error) PrepareVideoChartCore(string chartPath)
         {
             if (string.IsNullOrWhiteSpace(chartPath))
                 return PreparedFailure("A chart path is required.");
@@ -1462,7 +1465,7 @@ namespace DTXMania.Game.Lib.Stage
             return PreparedSuccess();
         }
 
-        internal (bool Success, string Error) StartPreparedPreview()
+        internal (bool Success, string? Error) StartPreparedPreview()
         {
             var result = _preparedChartSelection != null && _previewController.HasLoadedSound
                 ? _previewController.StartPrepared()
@@ -1472,7 +1475,7 @@ namespace DTXMania.Game.Lib.Stage
             return result;
         }
 
-        internal (bool Success, string Error) CancelPreparedChart()
+        internal (bool Success, string? Error) CancelPreparedChart()
         {
             ClearPreparedPreviewStateIfOwned();
 
@@ -1480,7 +1483,7 @@ namespace DTXMania.Game.Lib.Stage
             return PreparedSuccess();
         }
 
-        internal (bool Success, string Error) ActivatePreparedChart()
+        internal (bool Success, string? Error) ActivatePreparedChart()
         {
             var result = ActivatePreparedChartCore();
 
@@ -1488,7 +1491,7 @@ namespace DTXMania.Game.Lib.Stage
             return result;
         }
 
-        private (bool Success, string Error) ActivatePreparedChartCore()
+        private (bool Success, string? Error) ActivatePreparedChartCore()
         {
             var prepared = _preparedChartSelection;
             if (prepared == null)
@@ -1511,9 +1514,9 @@ namespace DTXMania.Game.Lib.Stage
             return PreparedSuccess();
         }
 
-        private static (bool Success, string Error) PreparedSuccess() => (true, null);
+        private static (bool Success, string? Error) PreparedSuccess() => (true, null);
 
-        private static (bool Success, string Error) PreparedFailure(string error) =>
+        private static (bool Success, string? Error) PreparedFailure(string? error) =>
             (false, error);
 
         private void ClearPreparedPreviewState()
@@ -1563,7 +1566,7 @@ namespace DTXMania.Game.Lib.Stage
                 LoadPreviewSound(selectedNode);
         }
 
-        private static bool TryGetChartPreviewPath(SongChart chart, out string previewPath)
+        private static bool TryGetChartPreviewPath(SongChart chart, out string? previewPath)
         {
             previewPath = null;
             if (chart == null
@@ -1636,7 +1639,9 @@ namespace DTXMania.Game.Lib.Stage
             }
             else
             {
-                candidates = _currentSongList;
+                // Same runtime as before: a null list keeps the lookup's dereference
+                // (and its NRE) for a random-select attempted before initialization.
+                candidates = _currentSongList!;
             }
 
             return candidates.FirstOrDefault(node =>
@@ -1717,7 +1722,7 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Event Handlers
 
-        private void OnSongSelectionChanged(object sender, SongSelectionChangedEventArgs e)
+        private void OnSongSelectionChanged(object? sender, SongSelectionChangedEventArgs e)
         {
             int playSpeedPercent = SynchronizeActivePlaySpeed();
             var preparedSelection = _preparedChartSelection;
@@ -1818,7 +1823,7 @@ namespace DTXMania.Game.Lib.Stage
             RepairPreparedSelectionStatePairing();
         }
 
-        private void OnSongActivated(object sender, SongActivatedEventArgs e)
+        private void OnSongActivated(object? sender, SongActivatedEventArgs e)
         {
             if (e.Song != null)
             {
@@ -1826,7 +1831,7 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void OnDifficultyChanged(object sender, DifficultyChangedEventArgs e)
+        private void OnDifficultyChanged(object? sender, DifficultyChangedEventArgs e)
         {
             _currentDifficulty = e.NewDifficulty;
             int playSpeedPercent = SynchronizeActivePlaySpeed();
@@ -1885,7 +1890,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Push current state onto navigation stack
                 _navigationStack.Push(new SongListNode
                 {
-                    Children = _currentSongList,
+                    Children = _currentSongList!,
                     Title = _currentBreadcrumb
                 });
 
@@ -1919,7 +1924,7 @@ namespace DTXMania.Game.Lib.Stage
             StartSongSelection(songNode);
         }
 
-        private bool CanStartSongSelection(SongListNode songNode, out string error)
+        private bool CanStartSongSelection(SongListNode songNode, out string? error)
         {
             if (songNode == null || songNode.Type != NodeType.Score)
             {
@@ -1996,7 +2001,7 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void OnFilterApplied(object sender, SongFilterCriteria criteria)
+        private void OnFilterApplied(object? sender, SongFilterCriteria criteria)
         {
             // Normalize level range so breadcrumb always shows the effective range.
             // SongListFilterService previously swapped silently, leaving _filterCriteria
@@ -2015,7 +2020,7 @@ namespace DTXMania.Game.Lib.Stage
             _inputManager?.ResetKeyRepeatStates();
         }
 
-        private void OnFilterReset(object sender, System.EventArgs e)
+        private void OnFilterReset(object? sender, System.EventArgs e)
         {
             _filterCriteria = SongFilterCriteria.Default;
             _filteredView = null;
@@ -2027,7 +2032,7 @@ namespace DTXMania.Game.Lib.Stage
             _inputManager?.ResetKeyRepeatStates();
         }
 
-        private void OnFilterCancelled(object sender, System.EventArgs e)
+        private void OnFilterCancelled(object? sender, System.EventArgs e)
         {
             // Discard draft; no state change
             _inputManager?.ClearPendingCommands();
@@ -2116,7 +2121,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void PopulateFilteredSongList()
         {
-            var prev = _songListDisplay?.SelectedSong;
+            var prev = _songListDisplay.SelectedSong;
             var displayList = new System.Collections.Generic.List<SongListNode>(_filteredView!.Count);
             foreach (var r in _filteredView)
                 displayList.Add(r.Node);
@@ -2260,7 +2265,7 @@ namespace DTXMania.Game.Lib.Stage
                     ResolveStatusTextColor(CurrentTheme));
             }
 
-            if (showLibraryRecoveryMessage)
+            if (showLibraryRecoveryMessage && _font != null)
             {
                 string msg = TextHelper.TruncateToWidth(
                     SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState),
@@ -2430,7 +2435,8 @@ namespace DTXMania.Game.Lib.Stage
             //    Space → Activate) from stealing focus or closing the modal while the
             //    TextInput event simultaneously inserts a character.
             //    Enter and Escape still reach HandleKey via ModalRawKeys.
-            bool searchBoxFocused = _searchFilterModal.FocusedField == SongSearchFilterModal.Field.SearchBox;
+            var modal = _searchFilterModal!;
+            bool searchBoxFocused = modal.FocusedField == SongSearchFilterModal.Field.SearchBox;
             var commandTypes = new[]
             {
                 InputCommandType.MoveUp,
@@ -2451,14 +2457,14 @@ namespace DTXMania.Game.Lib.Stage
                 // Pads have no left/right, so a pad Enter on a value field steps the value
                 // instead of applying (NX menus work the same way).
                 if (padPressed && cmd == InputCommandType.Activate
-                    && _searchFilterModal.FocusedField is SongSearchFilterModal.Field.MinLevel
+                    && modal.FocusedField is SongSearchFilterModal.Field.MinLevel
                         or SongSearchFilterModal.Field.MaxLevel
                         or SongSearchFilterModal.Field.PlayedStatus
                         or SongSearchFilterModal.Field.SortBy
                         or SongSearchFilterModal.Field.SortDirection)
-                    _searchFilterModal.StepFocusedValue();
+                    modal.StepFocusedValue();
                 else
-                    _searchFilterModal.HandleCommand(cmd);
+                    modal.HandleCommand(cmd);
             }
 
             if (searchBoxFocused)
@@ -2478,7 +2484,7 @@ namespace DTXMania.Game.Lib.Stage
                 foreach (var key in arrowKeys)
                 {
                     if (_inputManager.IsKeyPressed((int)key))
-                        _searchFilterModal.HandleKey(key);
+                        modal.HandleKey(key);
                 }
             }
 
@@ -2487,7 +2493,7 @@ namespace DTXMania.Game.Lib.Stage
             foreach (var key in ModalRawKeys)
             {
                 if (_inputManager.IsKeyPressed((int)key))
-                    _searchFilterModal.HandleKey(key);
+                    modal.HandleKey(key);
             }
 
             // 3. Mouse click routing for modal buttons
@@ -2502,7 +2508,7 @@ namespace DTXMania.Game.Lib.Stage
                 mouseState.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed &&
                 _game.MapMouseToVirtual(new Microsoft.Xna.Framework.Point(mouseState.X, mouseState.Y)) is { } virtualClick)
             {
-                _searchFilterModal.HandleClick(virtualClick);
+                modal.HandleClick(virtualClick);
             }
             _previousMouseState = mouseState;
         }
@@ -2831,6 +2837,8 @@ namespace DTXMania.Game.Lib.Stage
             float y = SongSelectionUILayout.Tabs.Y;
             var theme = CurrentTheme;
             var font = _tabFont ?? _font;
+            if (font == null)
+                return;
 
             foreach (SongSelectionTab tab in AllTabs)
             {
@@ -2889,7 +2897,8 @@ namespace DTXMania.Game.Lib.Stage
                 float ratio = (float)y / height;
                 var color = Color.Lerp(topColor, bottomColor, ratio);
                 var lineRect = new Rectangle(0, y, viewport.Width, SongSelectionUILayout.Background.GradientLineSpacing);
-                _spriteBatch.Draw(_whitePixel, lineRect, color);
+                // Null white pixel throws in SpriteBatch.Draw as before.
+                _spriteBatch.Draw(_whitePixel!, lineRect, color);
             }
         }
 
@@ -2991,8 +3000,10 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 string chartPath = selectedNode.DatabaseChart.FilePath;
-                string chartDirectory = Path.GetDirectoryName(chartPath);
-                string previewPath = Path.Combine(chartDirectory, selectedNode.DatabaseChart.PreviewFile);
+                string? chartDirectory = Path.GetDirectoryName(chartPath);
+                // A null directory can only come from a null chart path; Path.Combine then
+                // throws as before and the surrounding catch resets the preview state.
+                string previewPath = Path.Combine(chartDirectory!, selectedNode.DatabaseChart.PreviewFile);
 
                 // Convert to absolute path to avoid ResourceManager's skin-based path resolution
                 string absolutePreviewPath = Path.GetFullPath(previewPath);
@@ -3039,7 +3050,7 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private static void ReleaseManagedSound(ref ISound sound)
+        private static void ReleaseManagedSound(ref ISound? sound)
         {
             sound?.RemoveReference();
             sound = null;
@@ -3049,7 +3060,7 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Scroll Speed
 
-        private void OnScrollSpeedChanged(object sender, ScrollSpeedChangedEventArgs e)
+        private void OnScrollSpeedChanged(object? sender, ScrollSpeedChangedEventArgs e)
         {
             // Label re-renders each frame from current config; nothing to do here today.
             // Hook kept for symmetry with PerformanceStage and to make future caching trivial.
