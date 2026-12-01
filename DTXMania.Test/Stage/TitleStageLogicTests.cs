@@ -874,11 +874,12 @@ namespace DTXMania.Test.Stage
 
             var exception = Record.Exception(() =>
             {
-                ReflectionHelpers.InvokePrivateMethod(stage, "DrawVersionInfo");
-                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenu");
-                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenuWithTexture");
-                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenuCursor", MenuY, 0);
-                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenuWithRectangles");
+                var spriteBatch = ReflectionHelpers.CreateUninitializedSpriteBatch();
+                ReflectionHelpers.InvokePrivateMethod(stage, "DrawVersionInfo", spriteBatch);
+                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenu", spriteBatch);
+                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenuWithTexture", spriteBatch);
+                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenuCursor", spriteBatch, MenuY, 0);
+                ReflectionHelpers.InvokePrivateMethod(stage, "DrawMenuWithRectangles", spriteBatch);
             });
 
             Assert.Null(exception);

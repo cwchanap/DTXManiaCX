@@ -1029,7 +1029,8 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_titleFont", null);
             ReflectionHelpers.SetPrivateField(stage, "_artistFont", null);
 
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawText"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawText",
+                ReflectionHelpers.CreateUninitializedSpriteBatch()));
 
             Assert.Null(exception);
         }
@@ -1095,7 +1096,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_artistName", null);
             ReflectionHelpers.SetPrivateField(stage, "_playbackProfileText", "PLAY 0.75x · PITCH +3 st");
 
-            InvokePrivateMethod(stage, "DrawText");
+            InvokePrivateMethod(stage, "DrawText", ReflectionHelpers.CreateUninitializedSpriteBatch());
 
             artistFont.Verify(x => x.DrawStringWithShadow(
                 It.IsAny<SpriteBatch>(),
@@ -1113,7 +1114,8 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             ReflectionHelpers.SetPrivateField(stage, "_whitePixel", null);
 
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawDifficultyBackground"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawDifficultyBackground",
+                ReflectionHelpers.CreateUninitializedSpriteBatch()));
 
             Assert.Null(exception);
         }
@@ -1124,7 +1126,8 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             ReflectionHelpers.SetPrivateField(stage, "_difficultySprite", null);
 
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawDifficultySprite"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawDifficultySprite",
+                ReflectionHelpers.CreateUninitializedSpriteBatch()));
 
             Assert.Null(exception);
         }
@@ -1135,7 +1138,8 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             ReflectionHelpers.SetPrivateField(stage, "_levelNumberFont", null);
 
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawDifficultyLevelNumber"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawDifficultyLevelNumber",
+                ReflectionHelpers.CreateUninitializedSpriteBatch()));
 
             Assert.Null(exception);
         }
@@ -1146,7 +1150,8 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             ReflectionHelpers.SetPrivateField(stage, "_previewTexture", null);
 
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawPreviewImage"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "DrawPreviewImage",
+                ReflectionHelpers.CreateUninitializedSpriteBatch()));
 
             Assert.Null(exception);
         }

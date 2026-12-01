@@ -75,9 +75,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public bool IsReady => !_disposed && _bravuraFont != null && _labelFont != null;
 
         /// <summary>
-        /// Acquires the notation fonts and validates Bravura glyph coverage. On any failure
-        /// everything already acquired is released and <see cref="IsReady"/> stays false; the
-        /// constructor never throws for a load failure.
+        /// Acquires the notation fonts and validates Bravura glyph coverage. An incomplete
+        /// coverage or load exception releases everything already acquired; a null font
+        /// (fallback could not be created) only leaves <see cref="IsReady"/> false, and the
+        /// owner's Dispose releases whatever was acquired. The constructor never throws for
+        /// a load failure.
         /// </summary>
         /// <param name="resourceManager">Resource manager used to load the fonts.</param>
         /// <param name="chart">The finalized notation chart to engrave.</param>
@@ -124,9 +126,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 // LoadFont silently falls back to NotoSerifJP when the Bravura asset is missing
                 // or partial, so coverage must be verified on the returned font before use.
-                // A null font (fallback could not be created) releases everything too.
-                if (_bravuraFont == null || _labelFont == null
-                    || !NotationGlyphs.IsComplete(_bravuraFont.SupportsCharacter))
+                // Only a coverage failure releases here; a null font leaves the strip
+                // not-ready with its acquired fonts in place, so the owner's Dispose
+                // releases them (TabPlayfield.Create drops the field when !IsReady).
+                var bravura = _bravuraFont;
+                if (bravura != null && !NotationGlyphs.IsComplete(bravura.SupportsCharacter))
                     ReleaseResources();
             }
             catch
@@ -141,7 +145,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         public void Draw(SpriteBatch spriteBatch, double nowMs, int speedPercent)
         {
-            if (!IsReady || spriteBatch == null || speedPercent <= 0)
+            // Mirrors IsReady on checked locals so the fonts thread through the
+            // draw helpers without re-reading the nullable fields per helper.
+            var bravura = _bravuraFont;
+            var label = _labelFont;
+            if (_disposed || bravura == null || label == null
+                || spriteBatch == null || speedPercent <= 0)
                 return;
 
             if (_whiteTexture == null && (_whiteTextureResource != null || !EnsureWhiteTexture() || _whiteTexture == null))
@@ -155,11 +164,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
             DrawStaffLines(spriteBatch);
             DrawBarlines(spriteBatch, leftMs, rightMs, nowMs, speedPercent);
             DrawHitMarker(spriteBatch);
-            DrawMeasures(spriteBatch, leftMs, rightMs, nowMs, speedPercent);
+            DrawMeasures(spriteBatch, bravura, leftMs, rightMs, nowMs, speedPercent);
             DrawKeyColumnMask(spriteBatch);
             DrawFrame(spriteBatch);
             DrawKeyCaps(spriteBatch);
-            DrawLabels(spriteBatch);
+            DrawLabels(spriteBatch, label);
         }
 
         public void Dispose()
@@ -319,6 +328,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawMeasures(
             SpriteBatch spriteBatch,
+            IFont bravura,
             double leftMs,
             double rightMs,
             double nowMs,
@@ -338,7 +348,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     DrawEngravedRect(spriteBatch, rect, nowMs, speedPercent);
 
                 foreach (var glyph in engraving.Glyphs)
-                    DrawEngravedGlyph(spriteBatch, glyph, nowMs, speedPercent);
+                    DrawEngravedGlyph(spriteBatch, bravura, glyph, nowMs, speedPercent);
             }
         }
 
@@ -366,6 +376,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawEngravedGlyph(
             SpriteBatch spriteBatch,
+            IFont bravura,
             NotationStripGlyphAnchor glyph,
             double nowMs,
             int speedPercent)
@@ -376,13 +387,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Task 0 calibration: the SMuFL baseline sits at drawY + LineSpacing / 2, so the
             // glyph origin lands on the staff position when drawn at y - LineSpacing / 2.
-            // Only reached through Draw, whose IsReady gate guarantees both fonts;
-            // the checked local keeps the nullable fields honest. The early return
-            // is a defensive dead path and keeps today's draw-or-nothing behavior.
-            var bravura = _bravuraFont;
-            if (bravura == null)
-                return;
-
             float y = glyph.YPx - bravura.LineSpacing / 2f;
             bravura.DrawString(
                 spriteBatch,
@@ -493,13 +497,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private Color LaneColor(int lane) =>
             lane >= 0 && lane < LaneCount ? GetLaneColor(lane) : _palette.TextTertiary;
 
-        private void DrawLabels(SpriteBatch spriteBatch)
+        private void DrawLabels(SpriteBatch spriteBatch, IFont label)
         {
-            // Only reached through Draw, whose IsReady gate guarantees the label font.
-            var label = _labelFont;
-            if (label == null)
-                return;
-
             var scale = new Vector2(NotationStrip.KeyCapLabelScale);
             if (_labelPositions == null)
             {

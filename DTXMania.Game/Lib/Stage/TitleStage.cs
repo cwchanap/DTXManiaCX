@@ -218,35 +218,36 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null)
+            var spriteBatch = _spriteBatch;
+            if (spriteBatch == null)
                 return;
 
-            _spriteBatch.Begin(samplerState: SamplerState.LinearClamp);
+            spriteBatch.Begin(samplerState: SamplerState.LinearClamp);
 
             // Draw background
-            DrawStageBackground(_spriteBatch);
+            DrawStageBackground(spriteBatch);
 
             // Draw fallback if no background loaded
             if (!IsBackgroundReady && _whitePixel != null)
             {
-                _spriteBatch.Draw(_whitePixel,
+                spriteBatch.Draw(_whitePixel,
                     new Rectangle(0, 0, GameConstants.Display.VirtualWidth, GameConstants.Display.VirtualHeight),
                     new Color(8, 8, 16));
             }
 
             // Draw version information (DTXMania pattern)
-            DrawVersionInfo();
+            DrawVersionInfo(spriteBatch);
 
             // Draw menu
-            DrawMenu();
+            DrawMenu(spriteBatch);
 
             // Draw the update notification first so the crash-report notification (which stays
             // first priority) draws on top of it when both surface at once. Both reuse the title's
             // SpriteBatch/font/white-pixel; each component owns its own geometry.
-            _updateNotification?.Draw(_spriteBatch, _versionFont, _whitePixel);
-            _crashReportNotification?.Draw(_spriteBatch, _versionFont, _whitePixel);
+            _updateNotification?.Draw(spriteBatch, _versionFont, _whitePixel);
+            _crashReportNotification?.Draw(spriteBatch, _versionFont, _whitePixel);
 
-            _spriteBatch.End();
+            spriteBatch.End();
         }
 
         protected override void OnDeactivate()
@@ -674,30 +675,30 @@ namespace DTXMania.Game.Lib.Stage
         // Background drawing is now handled by BaseStage
 
         [ExcludeFromCodeCoverage]
-        private void DrawVersionInfo()
+        private void DrawVersionInfo(SpriteBatch spriteBatch)
         {
             // Draw version info in top-left corner (DTXMania pattern)
             string versionText = $"DTXManiaCX v{ApplicationVersion.DisplayWithPrerelease} - MonoGame Edition";
 
-            // Optional: skipped entirely when the font isn't available. OnDraw guards
-            // the sprite batch; a null font short-circuits before the argument is used.
-            _versionFont?.DrawString(_spriteBatch!, versionText, new Vector2(4, 4), Color.White);
+            // Optional: skipped entirely when the font isn't available. OnDraw passes the
+            // checked sprite batch; a null font short-circuits before the argument is used.
+            _versionFont?.DrawString(spriteBatch, versionText, new Vector2(4, 4), Color.White);
         }
 
-        private void DrawMenu()
+        private void DrawMenu(SpriteBatch spriteBatch)
         {
             // Use texture-based menu rendering if available, otherwise fallback to rectangles
             if (_menuTexture != null)
             {
-                DrawMenuWithTexture();
+                DrawMenuWithTexture(spriteBatch);
             }
             else if (_whitePixel != null)
             {
-                DrawMenuWithRectangles();
+                DrawMenuWithRectangles(spriteBatch);
             }
         }
 
-        private void DrawMenuWithTexture()
+        private void DrawMenuWithTexture(SpriteBatch spriteBatch)
         {
             if (_menuTexture == null)
                 return;
@@ -719,16 +720,16 @@ namespace DTXMania.Game.Lib.Stage
 
             // Draw menu items from texture (following DTXMania pattern)
             // Menu texture layout: GAME START (row 0), OPTION (row 1, skipped), CONFIG (row 2), EXIT (row 3)
-            DrawMenuItemFromTexture(0, MenuX, baseY + animationOffset, 0); // GAME START
-            DrawMenuItemFromTexture(1, MenuX, baseY + MenuItemHeight + animationOffset, 2); // CONFIG (skip OPTION row)
-            DrawMenuItemFromTexture(2, MenuX, baseY + (2 * MenuItemHeight) + animationOffset, 3); // EXIT
+            DrawMenuItemFromTexture(spriteBatch, 0, MenuX, baseY + animationOffset, 0); // GAME START
+            DrawMenuItemFromTexture(spriteBatch, 1, MenuX, baseY + MenuItemHeight + animationOffset, 2); // CONFIG (skip OPTION row)
+            DrawMenuItemFromTexture(spriteBatch, 2, MenuX, baseY + (2 * MenuItemHeight) + animationOffset, 3); // EXIT
 
             // Draw cursor with DTXMania-style effects
-            DrawMenuCursor(baseY, animationOffset);
+            DrawMenuCursor(spriteBatch, baseY, animationOffset);
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawMenuItemFromTexture(int menuIndex, int x, int y, int textureRow)
+        private void DrawMenuItemFromTexture(SpriteBatch spriteBatch, int menuIndex, int x, int y, int textureRow)
         {
             if (_menuTexture == null)
                 return;
@@ -738,10 +739,10 @@ namespace DTXMania.Game.Lib.Stage
             var destRect = new Rectangle(x, y, MenuItemWidth, MenuItemHeight);
 
             // Draw the menu item
-            _spriteBatch!.Draw(_menuTexture.Texture, destRect, sourceRect, Color.White);
+            spriteBatch.Draw(_menuTexture.Texture, destRect, sourceRect, Color.White);
         }
 
-        private void DrawMenuCursor(int baseY, int animationOffset)
+        private void DrawMenuCursor(SpriteBatch spriteBatch, int baseY, int animationOffset)
         {
             if (_currentMenuIndex < 0 || _currentMenuIndex >= _menuItems.Length || _menuTexture == null)
                 return;
@@ -764,16 +765,16 @@ namespace DTXMania.Game.Lib.Stage
             var cursorDestRect = new Rectangle(scaledX, scaledY, scaledWidth, scaledHeight);
             var cursorColor = Color.White * (transparency / 255.0f);
 
-            _spriteBatch!.Draw(_menuTexture.Texture, cursorDestRect, cursorSourceRect, cursorColor);
+            spriteBatch.Draw(_menuTexture.Texture, cursorDestRect, cursorSourceRect, cursorColor);
 
             // Draw normal cursor (row 5 in texture) without scaling
             var normalCursorSourceRect = new Rectangle(0, 5 * MenuItemHeight, MenuItemWidth, MenuItemHeight);
             var normalCursorDestRect = new Rectangle(MenuX, cursorY, MenuItemWidth, MenuItemHeight);
 
-            _spriteBatch!.Draw(_menuTexture.Texture, normalCursorDestRect, normalCursorSourceRect, Color.White);
+            spriteBatch.Draw(_menuTexture.Texture, normalCursorDestRect, normalCursorSourceRect, Color.White);
         }
 
-        private void DrawMenuWithRectangles()
+        private void DrawMenuWithRectangles(SpriteBatch spriteBatch)
         {
             // Fallback rectangle-based rendering (existing implementation)
             if (_whitePixel == null)
@@ -801,10 +802,10 @@ namespace DTXMania.Game.Lib.Stage
                 Color itemColor = (i == _currentMenuIndex) ? Color.Yellow : Color.Gray;
 
                 // Draw menu item background
-                DrawTextRect(MenuX, y, MenuItemWidth, MenuItemHeight, itemColor * 0.3f);
+                DrawTextRect(spriteBatch, MenuX, y, MenuItemWidth, MenuItemHeight, itemColor * 0.3f);
 
                 // Draw menu item text representation
-                DrawTextRect(MenuX + 10, y + 8, _menuItems[i].Length * 8, 16, itemColor);
+                DrawTextRect(spriteBatch, MenuX + 10, y + 8, _menuItems[i].Length * 8, 16, itemColor);
             }
 
             // Draw cursor with flash animation
@@ -817,18 +818,18 @@ namespace DTXMania.Game.Lib.Stage
                 Color cursorColor = Color.White * flashIntensity;
 
                 // Draw cursor border
-                DrawTextRect(MenuX - 2, cursorY - 2, MenuItemWidth + 4, MenuItemHeight + 4, cursorColor);
+                DrawTextRect(spriteBatch, MenuX - 2, cursorY - 2, MenuItemWidth + 4, MenuItemHeight + 4, cursorColor);
             }
         }
 
 
 
         [ExcludeFromCodeCoverage]
-        private void DrawTextRect(int x, int y, int width, int height, Color color)
+        private void DrawTextRect(SpriteBatch spriteBatch, int x, int y, int width, int height, Color color)
         {
             if (_whitePixel != null)
             {
-                _spriteBatch!.Draw(_whitePixel, new Rectangle(x, y, width, height), color);
+                spriteBatch.Draw(_whitePixel, new Rectangle(x, y, width, height), color);
             }
         }
 

@@ -15,6 +15,7 @@ using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
+using DTXMania.Test.TestData;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -650,6 +651,11 @@ public class LanesPlayfieldStageIntegrationTests
         stage.LoadPerformanceUIAssets();
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Rules!.GaugeManager!.Reset(10);
+
+        // The Tab HUD's font draws require a real batch (TabHudDisplay.Draw guards
+        // null), so the stage carries an uninitialized stub for this pass.
+        ReflectionHelpers.SetPrivateField(stage, "_spriteBatch",
+            ReflectionHelpers.CreateUninitializedSpriteBatch());
 
         stage.DrawUiPass(ui);
 

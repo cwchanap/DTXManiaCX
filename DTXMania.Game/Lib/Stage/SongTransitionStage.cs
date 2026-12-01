@@ -611,42 +611,43 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null)
+            var spriteBatch = _spriteBatch;
+            if (spriteBatch == null)
                 return;
 
-            _spriteBatch.Begin();
+            spriteBatch.Begin();
 
             // Draw background
-            DrawBackground();
+            DrawBackground(spriteBatch);
 
             // Draw UI without fade effects (simpler approach)
-            _uiManager?.Draw(_spriteBatch!, deltaTime);
+            _uiManager?.Draw(spriteBatch, deltaTime);
 
             // Draw text with ManagedFont
-            DrawText();
+            DrawText(spriteBatch);
 
             // Draw difficulty background rectangle
-            DrawDifficultyBackground();
+            DrawDifficultyBackground(spriteBatch);
 
             // Draw difficulty sprite
-            DrawDifficultySprite();
+            DrawDifficultySprite(spriteBatch);
 
             // Draw difficulty level number
-            DrawDifficultyLevelNumber();
+            DrawDifficultyLevelNumber(spriteBatch);
 
             // Draw preview image with rotation separately
-            DrawPreviewImage();
+            DrawPreviewImage(spriteBatch);
 
-            _spriteBatch!.End();
+            spriteBatch.End();
         }
 
-        private void DrawBackground()
+        private void DrawBackground(SpriteBatch spriteBatch)
         {
             var viewport = _game.GraphicsDevice.Viewport;
 
             if (_backgroundTexture != null)
             {
-                _backgroundTexture.Draw(_spriteBatch!, Vector2.Zero);
+                _backgroundTexture.Draw(spriteBatch, Vector2.Zero);
             }
             else if (_whitePixel != null)
             {
@@ -660,7 +661,7 @@ namespace DTXMania.Game.Lib.Stage
                     float ratio = (float)y / viewport.Height;
                     var color = Color.Lerp(topColor, bottomColor, ratio);
                     var lineRect = new Rectangle(0, y, viewport.Width, SongTransitionUILayout.Background.GradientLineSpacing);
-                    _spriteBatch!.Draw(_whitePixel, lineRect, color);
+                    spriteBatch.Draw(_whitePixel, lineRect, color);
                 }
             }
             else
@@ -671,7 +672,7 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawText()
+        private void DrawText(SpriteBatch spriteBatch)
         {
             try
             {
@@ -698,7 +699,7 @@ namespace DTXMania.Game.Lib.Stage
                     position.Y -= (lines.Length - 1) * lineHeight / 2f;
                     foreach (var line in lines)
                     {
-                        DrawScaledTextWithShadow(titleFont, line, position, titleColor,
+                        DrawScaledTextWithShadow(spriteBatch, titleFont, line, position, titleColor,
                             scale, new Vector2(2, 2));
                         position.Y += lineHeight;
                     }
@@ -714,14 +715,14 @@ namespace DTXMania.Game.Lib.Stage
                     var artistColor = SongTransitionUILayout.Artist.TextColor;
 
                     // Draw with shadow for better visibility
-                    artistFont.DrawStringWithShadow(_spriteBatch!, _artistName, artistPosition,
+                    artistFont.DrawStringWithShadow(spriteBatch, _artistName, artistPosition,
                         artistColor, Color.Black * 0.8f, new Vector2(1, 1));
                 }
 
                 if (artistFont != null && !string.IsNullOrEmpty(_playbackProfileText))
                 {
                     artistFont.DrawStringWithShadow(
-                        _spriteBatch!,
+                        spriteBatch,
                         _playbackProfileText,
                         SongTransitionUILayout.PlaybackProfile.Position,
                         SongTransitionUILayout.PlaybackProfile.TextColor,
@@ -749,21 +750,21 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawScaledTextWithShadow(IFont font, string text, Vector2 position,
+        private void DrawScaledTextWithShadow(SpriteBatch spriteBatch, IFont font, string text, Vector2 position,
             Color color, float scale, Vector2 shadowOffset)
         {
             if (scale >= 1f)
             {
-                font.DrawStringWithShadow(_spriteBatch!, text, position, color,
+                font.DrawStringWithShadow(spriteBatch, text, position, color,
                     Color.Black * 0.8f, shadowOffset);
                 return;
             }
 
             var scaleVector = new Vector2(scale, scale);
-            font.DrawString(_spriteBatch!, text, position + shadowOffset, Color.Black * 0.8f,
+            font.DrawString(spriteBatch, text, position + shadowOffset, Color.Black * 0.8f,
                 rotation: 0f, origin: Vector2.Zero, scale: scaleVector,
                 effects: SpriteEffects.None, layerDepth: 0f);
-            font.DrawString(_spriteBatch!, text, position, color,
+            font.DrawString(spriteBatch, text, position, color,
                 rotation: 0f, origin: Vector2.Zero, scale: scaleVector,
                 effects: SpriteEffects.None, layerDepth: 0f);
         }
@@ -945,7 +946,7 @@ namespace DTXMania.Game.Lib.Stage
             return lines.Count == 0 ? new[] { string.Empty } : lines.ToArray();
         }
 
-        private void DrawDifficultyBackground()
+        private void DrawDifficultyBackground(SpriteBatch spriteBatch)
         {
             if (_whitePixel == null)
                 return;
@@ -959,7 +960,7 @@ namespace DTXMania.Game.Lib.Stage
                 var panelColor = ResolveDifficultyPanelColor(
                     _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
 
-                _spriteBatch!.Draw(_whitePixel, rectangle, panelColor);
+                spriteBatch.Draw(_whitePixel, rectangle, panelColor);
             }
             catch (Exception)
             {
@@ -968,7 +969,7 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawDifficultySprite()
+        private void DrawDifficultySprite(SpriteBatch spriteBatch)
         {
             if (_difficultySprite == null)
                 return;
@@ -980,7 +981,7 @@ namespace DTXMania.Game.Lib.Stage
                 var position = SongTransitionUILayout.DifficultySprite.Position;
 
                 // Draw the difficulty sprite at the specified position
-                _difficultySprite.DrawSprite(_spriteBatch!, spriteIndex, position);
+                _difficultySprite.DrawSprite(spriteBatch, spriteIndex, position);
             }
             catch (Exception)
             {
@@ -988,7 +989,7 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void DrawDifficultyLevelNumber()
+        private void DrawDifficultyLevelNumber(SpriteBatch spriteBatch)
         {
             if (_levelNumberFont == null)
                 return;
@@ -1007,7 +1008,7 @@ namespace DTXMania.Game.Lib.Stage
                 var position = SongTransitionUILayout.DifficultyLevelNumber.Position;
                 var textColor = SongTransitionUILayout.DifficultyLevelNumber.TextColor;
 
-                _levelNumberFont.DrawString(_spriteBatch!, levelText, position, textColor);
+                _levelNumberFont.DrawString(spriteBatch, levelText, position, textColor);
             }
             catch (Exception)
             {
@@ -1015,7 +1016,7 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void DrawPreviewImage()
+        private void DrawPreviewImage(SpriteBatch spriteBatch)
         {
             if (_previewTexture == null)
                 return;
@@ -1046,7 +1047,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Use the layout position directly for consistent placement regardless of image size
                 var drawPosition = position;
 
-                _previewTexture.Draw(_spriteBatch!, drawPosition, finalScale, rotation, Vector2.Zero);
+                _previewTexture.Draw(spriteBatch, drawPosition, finalScale, rotation, Vector2.Zero);
             }
             catch (Exception)
             {
