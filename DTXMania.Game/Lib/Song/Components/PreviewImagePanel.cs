@@ -16,12 +16,12 @@ namespace DTXMania.Game.Lib.Song.Components
     {
         #region Fields
 
-        private SongListNode _currentSong;
-        private ITexture _currentPreviewTexture;
-        private ITexture _defaultPreviewTexture;
-        private ITexture _preimagePanelTexture;
-        private IResourceManager _resourceManager;
-        private Texture2D _whitePixel;
+        private SongListNode? _currentSong;
+        private ITexture? _currentPreviewTexture;
+        private ITexture? _defaultPreviewTexture;
+        private ITexture? _preimagePanelTexture;
+        private IResourceManager? _resourceManager;
+        private Texture2D? _whitePixel;
 
         // DTXManiaNX layout constants (authentic positioning)
         // Position determined by status panel presence:
@@ -71,9 +71,10 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// White pixel texture for backgrounds
+        /// White pixel texture for backgrounds. Null until a stage injects one;
+        /// drawing falls back to skipping the programmatic border/placeholder.
         /// </summary>
-        public Texture2D WhitePixel
+        public Texture2D? WhitePixel
         {
             get => _whitePixel;
             set => _whitePixel = value;
@@ -116,7 +117,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Update the displayed song (DTXManiaNX t選択曲が変更された equivalent)
         /// </summary>
-        public void UpdateSelectedSong(SongListNode song)
+        public void UpdateSelectedSong(SongListNode? song)
         {
             if (_currentSong == song)
                 return;
@@ -378,7 +379,7 @@ namespace DTXMania.Game.Lib.Song.Components
             try
             {
                 // Get the song directory from the node
-                string songDirectory = GetSongDirectoryFromNode(songNode);
+                string? songDirectory = GetSongDirectoryFromNode(songNode);
 
                 if (string.IsNullOrEmpty(songDirectory))
                 {
@@ -404,7 +405,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 }
 
                 // Find preview image file
-                string previewPath = FindPreviewImageFile(resolvedDirectory);
+                string? previewPath = FindPreviewImageFile(resolvedDirectory);
 
                 if (previewPath != null)
                 {
@@ -448,9 +449,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Get the song directory from a SongListNode by checking DatabaseSong charts and DirectoryPath
         /// </summary>
-        private string GetSongDirectoryFromNode(SongListNode songNode)
+        private string? GetSongDirectoryFromNode(SongListNode songNode)
         {
-            string songDirectory = null;
+            string? songDirectory = null;
 
             // Try to get song directory from the node's charts. Prefer the
             // filtered chart set the slots were built from: the unfiltered
@@ -547,7 +548,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Find a preview image file by searching for known preview filenames with supported extensions
         /// </summary>
-        private string FindPreviewImageFile(string songDirectory)
+        private string? FindPreviewImageFile(string songDirectory)
         {
             string[] previewExtensions = { ".jpg", ".jpeg", ".png", ".bmp" };
             string[] previewNames = { "preview", "jacket", "banner" };
@@ -599,7 +600,7 @@ namespace DTXMania.Game.Lib.Song.Components
             var contentBounds = GetContentBounds(bounds);
 
             // Only show preview image if delay has passed and we should display it
-            ITexture textureToUse = null;
+            ITexture? textureToUse = null;
             if (ShouldDisplayPreview())
             {
                 textureToUse = _currentPreviewTexture ?? _defaultPreviewTexture;

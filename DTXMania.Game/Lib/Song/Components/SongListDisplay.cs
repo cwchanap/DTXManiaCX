@@ -95,9 +95,9 @@ namespace DTXMania.Game.Lib.Song.Components
         private Dictionary<int, Texture2D> _previewImageCache;
         private int _currentDifficulty;
         private int _playSpeedPercent = PlaySpeedRange.Default;
-        private SpriteFont _font;
-        private IFont _managedFont;
-        private Texture2D _whitePixel;
+        private SpriteFont? _font;
+        private IFont? _managedFont;
+        private Texture2D? _whitePixel;
 
         // Visual properties
         private Color _backgroundColor = Color.Black * 0.7f;
@@ -107,26 +107,26 @@ namespace DTXMania.Game.Lib.Song.Components
         private readonly float _itemHeight = SongSelectionUILayout.SongBars.BarHeight;
 
         // Enhanced Phase 4 components
-        private SongBarRenderer _barRenderer;
+        private SongBarRenderer? _barRenderer;
         private readonly Dictionary<int, SongBar> _songBarCache;
         private bool _useEnhancedRendering = true;
-        private DefaultGraphicsGenerator _graphicsGenerator;
+        private DefaultGraphicsGenerator? _graphicsGenerator;
 
         // Comment bar components for song comments
-        private ITexture _commentBarTexture;
-        private IResourceManager _resourceManager;
+        private ITexture? _commentBarTexture;
+        private IResourceManager? _resourceManager;
 
         // NX-authentic scrollbar
-        private ITexture _scrollbarTexture;
+        private ITexture? _scrollbarTexture;
 
         // NX-authentic skin bar textures
-        private ITexture _barScoreTexture;
-        private ITexture _barScoreSelectedTexture;
-        private ITexture _barBoxTexture;
-        private ITexture _barBoxSelectedTexture;
-        private ITexture _barOtherTexture;
-        private ITexture _barOtherSelectedTexture;
-        private ITexture _defaultBarPreview;
+        private ITexture? _barScoreTexture;
+        private ITexture? _barScoreSelectedTexture;
+        private ITexture? _barBoxTexture;
+        private ITexture? _barBoxSelectedTexture;
+        private ITexture? _barOtherTexture;
+        private ITexture? _barOtherSelectedTexture;
+        private ITexture? _defaultBarPreview;
         private bool _skinBarTexturesLoaded;
 
         // Basic-path preview cache for when no SongBarRenderer exists (enhanced
@@ -176,9 +176,9 @@ namespace DTXMania.Game.Lib.Song.Components
         #region Properties
 
         /// <summary>
-        /// Currently selected song node
+        /// Currently selected song node. Null while the list is empty.
         /// </summary>
-        public SongListNode SelectedSong { get; private set; }
+        public SongListNode? SelectedSong { get; private set; }
 
         /// <summary>
         /// Whether an empty list draws the generic "No songs found" fallback. Flat song-select
@@ -262,9 +262,10 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Font for text rendering
+        /// Font for text rendering. Null until a font is injected; text
+        /// drawing falls back to the programmatic path without it.
         /// </summary>
-        public SpriteFont Font
+        public SpriteFont? Font
         {
             get => _font;
             set
@@ -275,16 +276,17 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// White pixel texture for backgrounds
+        /// White pixel texture for backgrounds. Null until injected; drawing
+        /// skips the programmatic fallback surfaces without it.
         /// </summary>
-        public Texture2D WhitePixel
+        public Texture2D? WhitePixel
         {
             get => _whitePixel;
             set => _whitePixel = value;
         }        /// <summary>
-                 /// Managed font for advanced text rendering
+                 /// Managed font for advanced text rendering. Null until injected.
                  /// </summary>
-        public IFont ManagedFont
+        public IFont? ManagedFont
         {
             get => _managedFont;
             set
@@ -320,17 +322,17 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Fired when the selected song changes
         /// </summary>
-        public event EventHandler<SongSelectionChangedEventArgs> SelectionChanged;
+        public event EventHandler<SongSelectionChangedEventArgs>? SelectionChanged;
 
         /// <summary>
         /// Fired when the difficulty changes
         /// </summary>
-        public event EventHandler<DifficultyChangedEventArgs> DifficultyChanged;
+        public event EventHandler<DifficultyChangedEventArgs>? DifficultyChanged;
 
         /// <summary>
         /// Fired when a song is activated (Enter pressed)
         /// </summary>
-        public event EventHandler<SongActivatedEventArgs> SongActivated;
+        public event EventHandler<SongActivatedEventArgs>? SongActivated;
 
         #endregion
 
@@ -481,7 +483,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Get or create bar information for a song node (Phase 2 enhancement)
         /// Equivalent to DTXManiaNX bar reconstruction system
         /// </summary>
-        private SongBarInfo GetOrCreateBarInfo(SongListNode node, int difficulty, bool isSelected)
+        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, int difficulty, bool isSelected)
         {
             if (node == null || _barRenderer == null)
                 return null;
@@ -576,7 +578,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }            // Initialize graphics generator for default styling
             _graphicsGenerator?.Dispose();
             _graphicsGenerator = null;
-            _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel);
+            _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!);
 
             // Pre-generate common bar textures so draw-time never switches render targets
             _graphicsGenerator.PreGenerateCommonTextures(
@@ -587,7 +589,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // Initialize graphics generators for cached song bars
             foreach (var songBar in _songBarCache.Values)
             {
-                songBar.InitializeGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel);
+                songBar.InitializeGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!);
             }
         }
 
@@ -674,7 +676,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Get the appropriate skin bar texture for a bar type and selection state
         /// </summary>
-        private ITexture GetSkinBarTexture(BarType barType, bool isSelected)
+        private ITexture? GetSkinBarTexture(BarType barType, bool isSelected)
         {
             if (!_skinBarTexturesLoaded)
                 return null;
@@ -1303,7 +1305,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// null when no generated preview exists; the caller falls back to
         /// _defaultBarPreview.
         /// </summary>
-        private ITexture ResolveBasicScorePreview(SongListNode node)
+        private ITexture? ResolveBasicScorePreview(SongListNode node)
         {
             if (node == null)
                 return null;
@@ -1895,7 +1897,7 @@ namespace DTXMania.Game.Lib.Song.Components
             _textureGenerationQueue.Insert(left, request);
         }
 
-        private static void ReleaseManagedTexture(ref ITexture texture)
+        private static void ReleaseManagedTexture(ref ITexture? texture)
         {
             texture?.RemoveReference();
             texture = null;
@@ -2042,11 +2044,11 @@ namespace DTXMania.Game.Lib.Song.Components
 
     public class SongSelectionChangedEventArgs : EventArgs
     {
-        public SongListNode SelectedSong { get; }
+        public SongListNode? SelectedSong { get; }
         public int CurrentDifficulty { get; }
         public bool IsScrollComplete { get; }
 
-        public SongSelectionChangedEventArgs(SongListNode selectedSong, int currentDifficulty, bool isScrollComplete)
+        public SongSelectionChangedEventArgs(SongListNode? selectedSong, int currentDifficulty, bool isScrollComplete)
         {
             SelectedSong = selectedSong;
             CurrentDifficulty = currentDifficulty;
@@ -2081,7 +2083,7 @@ namespace DTXMania.Game.Lib.Song.Components
          /// </summary>
     internal class TextureGenerationRequest
     {
-        public SongListNode SongNode { get; set; }
+        public SongListNode SongNode { get; set; } = null!;
         public int SongIndex { get; set; }
         public int BarIndex { get; set; }
         public int Difficulty { get; set; }

@@ -210,7 +210,7 @@ namespace DTXMania.Test.UI
                 Assert.NotNull(texture1);
                 Assert.Same(texture1, texture2);
                 texture1.RemoveReference();
-                texture2.RemoveReference();
+                texture2!.RemoveReference();
             }
             finally
             {

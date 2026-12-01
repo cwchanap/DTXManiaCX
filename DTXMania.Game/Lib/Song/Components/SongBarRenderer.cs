@@ -52,12 +52,12 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private readonly GraphicsDevice _graphicsDevice;
         private readonly IResourceManager _resourceManager;
-        private SpriteFont _font;
-        private Texture2D _whitePixel;        // Texture caches using consolidated cache manager
+        private SpriteFont? _font;
+        private Texture2D? _whitePixel;        // Texture caches using consolidated cache manager
 
         // HPA-796: the renderer owns one cached white pixel from the ResourceManager
         // (RemoveReference on Dispose); _whitePixel above is the borrowed raw texture.
-        private ITexture _whitePixelResource;
+        private ITexture? _whitePixelResource;
         private readonly CacheManager<string, ITexture> _titleTextureCache;
         private readonly CacheManager<string, ITexture> _previewImageCache;
         // CacheManager cannot hold nulls, so failed loads get their own
@@ -81,13 +81,13 @@ namespace DTXMania.Game.Lib.Song.Components
         private bool _reclamationPending;
 
         // Render targets for texture generation
-        private RenderTarget2D _titleRenderTarget;
-        private RenderTarget2D _clearLampRenderTarget;
+        private RenderTarget2D? _titleRenderTarget;
+        private RenderTarget2D? _clearLampRenderTarget;
         private readonly bool _ownsSharedRenderTarget;
-        private SpriteBatch _spriteBatch;
+        private SpriteBatch? _spriteBatch;
 
         // Default graphics generator for clear lamp generation - must stay alive as long as cached textures exist
-        private DefaultGraphicsGenerator _graphicsGenerator;
+        private DefaultGraphicsGenerator? _graphicsGenerator;
 
         // Fast scroll mode flag to skip preview image loading during active scrolling
         private bool _isFastScrollMode = false;
@@ -121,7 +121,9 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 // Create graphics generator that will live for the lifetime of SongBarRenderer
                 // This ensures generated textures remain valid while cached
-                _graphicsGenerator = new DefaultGraphicsGenerator(_graphicsDevice, _clearLampRenderTarget, _whitePixel);
+                // The generator's constructor throws on a null white pixel, preserving
+                // the previous fail-fast when CreateTextureFromColor returned nothing.
+                _graphicsGenerator = new DefaultGraphicsGenerator(_graphicsDevice, _clearLampRenderTarget!, _whitePixel!);
 
                 Initialize();
             }
@@ -160,9 +162,10 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Generate or retrieve cached title texture for a song node
+        /// Generate or retrieve cached title texture for a song node. Null when
+        /// the node is null, fonts are not ready, or generation fails.
         /// </summary>
-        public ITexture GenerateTitleTexture(SongListNode songNode)
+        public ITexture? GenerateTitleTexture(SongListNode songNode)
         {
             if (songNode == null)
                 return null;
@@ -190,7 +193,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Generate or retrieve cached preview image texture
         /// </summary>
-        public ITexture GeneratePreviewImageTexture(SongListNode songNode)
+        public ITexture? GeneratePreviewImageTexture(SongListNode? songNode)
         {
             // Use EF Core entities
             var chart = songNode?.DatabaseChart;
@@ -238,7 +241,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generate complete bar information for a song node
         /// Equivalent to DTXManiaNX t現在選択中の曲を元に曲バーを再構成する() method
         /// </summary>
-        public SongBarInfo GenerateBarInfo(SongListNode songNode, int difficulty, bool isSelected = false)
+        public SongBarInfo? GenerateBarInfo(SongListNode songNode, int difficulty, bool isSelected = false)
         {
             return GenerateBarInfo(
                 songNode,
@@ -250,7 +253,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Generates bar information for one exact score-speed profile.
         /// </summary>
-        public SongBarInfo GenerateBarInfo(
+        public SongBarInfo? GenerateBarInfo(
             SongListNode songNode,
             int difficulty,
             int playSpeedPercent,
@@ -331,7 +334,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generate or retrieve cached clear lamp texture
         /// Uses Phase 2 enhanced clear lamp generation
         /// </summary>
-        public ITexture GenerateClearLampTexture(SongListNode songNode, int difficulty)
+        public ITexture? GenerateClearLampTexture(SongListNode songNode, int difficulty)
         {
             return GenerateClearLampTexture(
                 songNode,
@@ -342,7 +345,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Generates a clear lamp from one exact speed variant.
         /// </summary>
-        public ITexture GenerateClearLampTexture(
+        public ITexture? GenerateClearLampTexture(
             SongListNode songNode,
             int difficulty,
             int playSpeedPercent)
@@ -416,7 +419,7 @@ namespace DTXMania.Game.Lib.Song.Components
                  /// Priority texture generation method for immediate processing of selected items
                  /// Generates texture immediately with performance metrics
                  /// </summary>
-        public SongBarInfo GenerateBarInfoWithPriority(SongListNode songNode, int difficulty, bool isSelected = false)
+        public SongBarInfo? GenerateBarInfoWithPriority(SongListNode songNode, int difficulty, bool isSelected = false)
         {
             return GenerateBarInfoWithPriority(
                 songNode,
@@ -428,7 +431,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Generates priority bar information for one exact speed profile.
         /// </summary>
-        public SongBarInfo GenerateBarInfoWithPriority(
+        public SongBarInfo? GenerateBarInfoWithPriority(
             SongListNode songNode,
             int difficulty,
             int playSpeedPercent,
@@ -466,9 +469,9 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Set the font for title texture generation
+        /// Set the font for title texture generation. Null clears it.
         /// </summary>
-        public void SetFont(SpriteFont font)
+        public void SetFont(SpriteFont? font)
         {
             _font = font;
 
@@ -504,9 +507,9 @@ namespace DTXMania.Game.Lib.Song.Components
             _spriteBatch = new SpriteBatch(_graphicsDevice);
         }
 
-        private ITexture CreateTitleTexture(SongListNode songNode)
+        private ITexture? CreateTitleTexture(SongListNode songNode)
         {
-            if (_font == null || _titleRenderTarget == null)
+            if (_font == null || _titleRenderTarget == null || _spriteBatch == null)
             {
                 return null;
             }
@@ -590,7 +593,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }
         }
 
-        private ITexture LoadPreviewImage(SongListNode songNode)
+        private ITexture? LoadPreviewImage(SongListNode songNode)
         {
             // Skip preview image loading during fast scroll to prevent UI freezes
             if (_isFastScrollMode)
@@ -608,7 +611,7 @@ namespace DTXMania.Game.Lib.Song.Components
             return null;
         }
 
-        private ITexture LoadPreviewImage(string resolvedPreviewImagePath, out bool cacheableFailure)
+        private ITexture? LoadPreviewImage(string? resolvedPreviewImagePath, out bool cacheableFailure)
         {
             return LoadResolvedPreviewImage(_resourceManager, resolvedPreviewImagePath, out cacheableFailure);
         }
@@ -618,7 +621,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// chart carries no preview reference. Shared with fallback draw paths
         /// that have no SongBarRenderer instance.
         /// </summary>
-        internal static string GetResolvedPreviewImagePath(SongListNode songNode)
+        internal static string? GetResolvedPreviewImagePath(SongListNode? songNode)
         {
             var chart = songNode?.DatabaseChart;
             var filePath = chart?.FilePath;
@@ -655,7 +658,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Guard rejections (missing file, size cap, a race between Exists and
         /// stat) leave it false so the path stays retryable.
         /// </summary>
-        internal static ITexture LoadResolvedPreviewImage(IResourceManager resourceManager, string resolvedPreviewImagePath, out bool cacheableFailure)
+        internal static ITexture? LoadResolvedPreviewImage(IResourceManager resourceManager, string? resolvedPreviewImagePath, out bool cacheableFailure)
         {
             cacheableFailure = false;
             if (resourceManager == null || string.IsNullOrEmpty(resolvedPreviewImagePath) || !File.Exists(resolvedPreviewImagePath))
@@ -1077,13 +1080,13 @@ namespace DTXMania.Game.Lib.Song.Components
     /// </summary>
     public class SongBarInfo : IDisposable
     {
-        public SongListNode SongNode { get; set; }
+        public SongListNode SongNode { get; set; } = null!;
         public BarType BarType { get; set; }
-        public string TitleString { get; set; }
-        public ITexture TitleTexture { get; set; }
+        public string TitleString { get; set; } = null!;
+        public ITexture? TitleTexture { get; set; }
         public Color TextColor { get; set; }
-        public ITexture PreviewImage { get; set; }
-        public ITexture ClearLamp { get; set; }
+        public ITexture? PreviewImage { get; set; }
+        public ITexture? ClearLamp { get; set; }
         public int DifficultyLevel { get; set; }
         public int PlaySpeedPercent { get; set; } = PlaySpeedRange.Default;
         public bool IsSelected { get; set; }
