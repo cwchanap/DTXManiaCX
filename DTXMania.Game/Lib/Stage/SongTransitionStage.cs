@@ -27,49 +27,49 @@ namespace DTXMania.Game.Lib.Stage
     {
         #region Fields
 
-        private SpriteBatch _spriteBatch;
-        private IResourceManager _resourceManager;
-        private IInputManager _inputManager;
+        private SpriteBatch? _spriteBatch;
+        private IResourceManager? _resourceManager;
+        private IInputManager? _inputManager;
 
         // Song information
-        private SongListNode _selectedSong;
+        private SongListNode? _selectedSong;
         private int _selectedDifficulty;
 
         // UI Components
-        private UIManager _uiManager;
-        private UIPanel _mainPanel;
+        private UIManager? _uiManager;
+        private UIPanel _mainPanel = null!;
 
         // Font rendering
-        private IFont _titleFont;
-        private IFont _artistFont;
+        private IFont? _titleFont;
+        private IFont? _artistFont;
         // Latin-only display faces (theme-driven); null when the theme names none.
-        private IFont _titleDisplayFont;
-        private IFont _artistDisplayFont;
+        private IFont? _titleDisplayFont;
+        private IFont? _artistDisplayFont;
 
         // Text content
-        private string _songTitle;
-        private string _artistName;
-        private string _difficultyName;
+        private string? _songTitle;
+        private string? _artistName;
+        private string? _difficultyName;
         private string _playbackProfileText = string.Empty;
 
         // Preview image with rotation support
-        private ITexture _previewTexture;
+        private ITexture? _previewTexture;
 
         // Difficulty sprite
-        private ManagedSpriteTexture _difficultySprite;
+        private ManagedSpriteTexture? _difficultySprite;
 
-        private IFont _levelNumberFont;
+        private IFont? _levelNumberFont;
 
         // Background and styling
-        private Texture2D _whitePixel;
+        private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture) acquired once per activation;
         // _whitePixel above is its borrowed raw texture.
-        private ITexture _whitePixelResource;
-        private ITexture _backgroundTexture;
+        private ITexture? _whitePixelResource;
+        private ITexture? _backgroundTexture;
 
         // Sound
-        private ISound _nowLoadingSound;
+        private ISound? _nowLoadingSound;
 
         // Timing
         private double _elapsedTime;
@@ -236,7 +236,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Try to load a background texture using layout constants
-                _backgroundTexture = _resourceManager.LoadTexture(SongTransitionUILayout.Background.DefaultBackgroundPath);
+                _backgroundTexture = _resourceManager?.LoadTexture(SongTransitionUILayout.Background.DefaultBackgroundPath);
             }
             catch (Exception)
             {
@@ -255,14 +255,14 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Load now loading sound for song selection
-                _nowLoadingSound = _resourceManager.LoadSound(SoundPath.NowLoading);
+                _nowLoadingSound = _resourceManager?.LoadSound(SoundPath.NowLoading);
             }
             catch (Exception)
             {
                 try
                 {
                     // Fallback to decide sound if Now loading.ogg doesn't work
-                    _nowLoadingSound = _resourceManager.LoadSound(SoundPath.Decide);
+                    _nowLoadingSound = _resourceManager?.LoadSound(SoundPath.Decide);
                 }
                 catch (Exception)
                 {
@@ -340,7 +340,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Load title font using layout configuration
-                _titleFont = _resourceManager.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize);
+                _titleFont = _resourceManager?.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize);
             }
             catch (Exception)
             {
@@ -357,7 +357,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Load artist font using layout configuration
-                _artistFont = _resourceManager.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize);
+                _artistFont = _resourceManager?.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize);
             }
             catch (Exception)
             {
@@ -385,7 +385,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 var titleFamily = ResolveTitleFontFamily(theme);
                 if (titleFamily.Length > 0)
-                    _titleDisplayFont = _resourceManager.LoadFont(titleFamily, ResolveTitleFontSize(theme));
+                    _titleDisplayFont = _resourceManager?.LoadFont(titleFamily, ResolveTitleFontSize(theme));
             }
             catch (Exception)
             {
@@ -395,7 +395,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 var artistFamily = ResolveArtistFontFamily(theme);
                 if (artistFamily.Length > 0)
-                    _artistDisplayFont = _resourceManager.LoadFont(artistFamily, ResolveArtistFontSize(theme));
+                    _artistDisplayFont = _resourceManager?.LoadFont(artistFamily, ResolveArtistFontSize(theme));
             }
             catch (Exception)
             {
@@ -420,15 +420,17 @@ namespace DTXMania.Game.Lib.Stage
 
                     // Get the chart directory and combine with relative preview image path
                     string chartPath = _selectedSong.DatabaseChart.FilePath;
-                    string chartDirectory = System.IO.Path.GetDirectoryName(chartPath);
-                    string previewImagePath = System.IO.Path.Combine(chartDirectory, _selectedSong.DatabaseChart.PreviewImage);
+                    string? chartDirectory = System.IO.Path.GetDirectoryName(chartPath);
+                    // A null directory can only come from a null chart path; Path.Combine
+                    // then throws as before and the surrounding catch keeps the default.
+                    string previewImagePath = System.IO.Path.Combine(chartDirectory!, _selectedSong.DatabaseChart.PreviewImage);
 
                     // Convert to absolute path to avoid ResourceManager's skin-based path resolution
                     string absolutePreviewImagePath = System.IO.Path.GetFullPath(previewImagePath);
 
                     if (System.IO.File.Exists(absolutePreviewImagePath))
                     {
-                        _previewTexture = _resourceManager.LoadTexture(absolutePreviewImagePath);
+                        _previewTexture = _resourceManager?.LoadTexture(absolutePreviewImagePath);
                         if (_previewTexture != null)
                         {
                             return; // Successfully loaded, exit early
@@ -452,7 +454,7 @@ namespace DTXMania.Game.Lib.Stage
                             var fallbackPath = System.IO.Path.Combine(songDir, fallbackFile);
                             if (System.IO.File.Exists(fallbackPath))
                             {
-                                _previewTexture = _resourceManager.LoadTexture(fallbackPath);
+                                _previewTexture = _resourceManager?.LoadTexture(fallbackPath);
                                 if (_previewTexture != null)
                                 {
                                     return; // Successfully loaded, exit early
@@ -467,7 +469,7 @@ namespace DTXMania.Game.Lib.Stage
                 {
                     try
                     {
-                        _previewTexture = _resourceManager.LoadTexture(TexturePath.ResultDefaultPreview);
+                        _previewTexture = _resourceManager?.LoadTexture(TexturePath.ResultDefaultPreview);
                     }
                     catch (Exception)
                     {
@@ -493,7 +495,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Load the base texture through ResourceManager first
-                var baseTexture = _resourceManager.LoadTexture(TexturePath.DifficultySprite);
+                var baseTexture = _resourceManager?.LoadTexture(TexturePath.DifficultySprite);
                 if (baseTexture != null && baseTexture.Texture != null)
                 {
                     // Create ManagedSpriteTexture from the loaded texture
@@ -520,7 +522,7 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
-                _levelNumberFont = _resourceManager.LoadFont(
+                _levelNumberFont = _resourceManager?.LoadFont(
                     ResolveLevelFontFamily(theme), ResolveLevelFontSize(theme));
             }
             catch (Exception)
@@ -618,7 +620,7 @@ namespace DTXMania.Game.Lib.Stage
             DrawBackground();
 
             // Draw UI without fade effects (simpler approach)
-            _uiManager?.Draw(_spriteBatch, deltaTime);
+            _uiManager?.Draw(_spriteBatch!, deltaTime);
 
             // Draw text with ManagedFont
             DrawText();
@@ -635,7 +637,7 @@ namespace DTXMania.Game.Lib.Stage
             // Draw preview image with rotation separately
             DrawPreviewImage();
 
-            _spriteBatch.End();
+            _spriteBatch!.End();
         }
 
         private void DrawBackground()
@@ -644,7 +646,7 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_backgroundTexture != null)
             {
-                _backgroundTexture.Draw(_spriteBatch, Vector2.Zero);
+                _backgroundTexture.Draw(_spriteBatch!, Vector2.Zero);
             }
             else if (_whitePixel != null)
             {
@@ -658,7 +660,7 @@ namespace DTXMania.Game.Lib.Stage
                     float ratio = (float)y / viewport.Height;
                     var color = Color.Lerp(topColor, bottomColor, ratio);
                     var lineRect = new Rectangle(0, y, viewport.Width, SongTransitionUILayout.Background.GradientLineSpacing);
-                    _spriteBatch.Draw(_whitePixel, lineRect, color);
+                    _spriteBatch!.Draw(_whitePixel, lineRect, color);
                 }
             }
             else
@@ -712,14 +714,14 @@ namespace DTXMania.Game.Lib.Stage
                     var artistColor = SongTransitionUILayout.Artist.TextColor;
 
                     // Draw with shadow for better visibility
-                    artistFont.DrawStringWithShadow(_spriteBatch, _artistName, artistPosition,
+                    artistFont.DrawStringWithShadow(_spriteBatch!, _artistName, artistPosition,
                         artistColor, Color.Black * 0.8f, new Vector2(1, 1));
                 }
 
                 if (artistFont != null && !string.IsNullOrEmpty(_playbackProfileText))
                 {
                     artistFont.DrawStringWithShadow(
-                        _spriteBatch,
+                        _spriteBatch!,
                         _playbackProfileText,
                         SongTransitionUILayout.PlaybackProfile.Position,
                         SongTransitionUILayout.PlaybackProfile.TextColor,
@@ -752,16 +754,16 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (scale >= 1f)
             {
-                font.DrawStringWithShadow(_spriteBatch, text, position, color,
+                font.DrawStringWithShadow(_spriteBatch!, text, position, color,
                     Color.Black * 0.8f, shadowOffset);
                 return;
             }
 
             var scaleVector = new Vector2(scale, scale);
-            font.DrawString(_spriteBatch, text, position + shadowOffset, Color.Black * 0.8f,
+            font.DrawString(_spriteBatch!, text, position + shadowOffset, Color.Black * 0.8f,
                 rotation: 0f, origin: Vector2.Zero, scale: scaleVector,
                 effects: SpriteEffects.None, layerDepth: 0f);
-            font.DrawString(_spriteBatch, text, position, color,
+            font.DrawString(_spriteBatch!, text, position, color,
                 rotation: 0f, origin: Vector2.Zero, scale: scaleVector,
                 effects: SpriteEffects.None, layerDepth: 0f);
         }
@@ -957,7 +959,7 @@ namespace DTXMania.Game.Lib.Stage
                 var panelColor = ResolveDifficultyPanelColor(
                     _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
 
-                _spriteBatch.Draw(_whitePixel, rectangle, panelColor);
+                _spriteBatch!.Draw(_whitePixel, rectangle, panelColor);
             }
             catch (Exception)
             {
@@ -978,7 +980,7 @@ namespace DTXMania.Game.Lib.Stage
                 var position = SongTransitionUILayout.DifficultySprite.Position;
 
                 // Draw the difficulty sprite at the specified position
-                _difficultySprite.DrawSprite(_spriteBatch, spriteIndex, position);
+                _difficultySprite.DrawSprite(_spriteBatch!, spriteIndex, position);
             }
             catch (Exception)
             {
@@ -1005,7 +1007,7 @@ namespace DTXMania.Game.Lib.Stage
                 var position = SongTransitionUILayout.DifficultyLevelNumber.Position;
                 var textColor = SongTransitionUILayout.DifficultyLevelNumber.TextColor;
 
-                _levelNumberFont.DrawString(_spriteBatch, levelText, position, textColor);
+                _levelNumberFont.DrawString(_spriteBatch!, levelText, position, textColor);
             }
             catch (Exception)
             {
@@ -1044,7 +1046,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Use the layout position directly for consistent placement regardless of image size
                 var drawPosition = position;
 
-                _previewTexture.Draw(_spriteBatch, drawPosition, finalScale, rotation, Vector2.Zero);
+                _previewTexture.Draw(_spriteBatch!, drawPosition, finalScale, rotation, Vector2.Zero);
             }
             catch (Exception)
             {
@@ -1168,7 +1170,7 @@ namespace DTXMania.Game.Lib.Stage
         private void PerformTransition()
         {
             // Forward the selected song and difficulty to the performance stage
-            SongPlayRequest request = null;
+            SongPlayRequest? request = null;
             if (_selectedSong != null)
             {
                 // Reuse the incoming play request so a pre-parsed chart carried

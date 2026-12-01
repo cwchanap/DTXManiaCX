@@ -28,9 +28,9 @@ namespace DTXMania.Game.Lib.Stage
         private readonly ICrashBreadcrumbSink _breadcrumbs;
         private readonly ICrashContextSink _contexts;
         private readonly Dictionary<StageType, IStage> _stages;
-        private IStage _currentStage;
-        private IStage _previousStage;
-        private IStageTransition _currentTransition;
+        private IStage? _currentStage;
+        private IStage? _previousStage;
+        private IStageTransition? _currentTransition;
         private bool _disposed = false;
 
         // Transition state
@@ -38,7 +38,7 @@ namespace DTXMania.Game.Lib.Stage
         private StageType _targetStageType;
         private StageTransitionPayload? _pendingPayload;
 
-        public IStage CurrentStage => _currentStage;
+        public IStage? CurrentStage => _currentStage;
         public StagePhase CurrentPhase => _currentStage?.CurrentPhase ?? StagePhase.Inactive;
         public bool IsTransitioning => _isTransitioning;
 
@@ -274,7 +274,9 @@ namespace DTXMania.Game.Lib.Stage
             _logger.LogDebug("Activating new stage: {StageType}", _targetStageType);
 
             _currentStage.Activate(_pendingPayload);
-            _currentStage.OnTransitionIn(_currentTransition);
+            // Set non-null by ChangeStage before activation; the interface takes the
+            // transition by value, and a null here would have thrown as before.
+            _currentStage.OnTransitionIn(_currentTransition!);
             _currentStage.OnTransitionComplete();
 
             var completedTransitionFields = CreateTransitionFields(
@@ -331,8 +333,10 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_currentStage != null)
             {
-                // Draw outgoing stage with fade out alpha
-                float fadeOutAlpha = _currentTransition.GetFadeOutAlpha();
+                // Draw outgoing stage with fade out alpha. ChangeStage stores a
+                // non-null transition (null coalesces to InstantTransition) before
+                // any activation runs, so the dereference cannot regress.
+                float fadeOutAlpha = _currentTransition!.GetFadeOutAlpha();
                 if (fadeOutAlpha > 0.0f)
                 {
                     // TODO: Apply fade out alpha to rendering

@@ -22,19 +22,19 @@ namespace DTXMania.Game.Lib.Stage
     {
         #region Fields
 
-        private SpriteBatch _spriteBatch;
-        private ITexture _menuTexture;
-        private Texture2D _whitePixel;
+        private SpriteBatch? _spriteBatch;
+        private ITexture? _menuTexture;
+        private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture); _whitePixel is its borrowed raw texture.
-        private ITexture _whitePixelResource;
-        private IResourceManager _resourceManager;
-        private IFont _versionFont;
+        private ITexture? _whitePixelResource;
+        private IResourceManager? _resourceManager;
+        private IFont? _versionFont;
 
         // Sound effects
-        private ISound _cursorMoveSound;
-        private ISound _selectSound;
-        private ISound _gameStartSound;
+        private ISound? _cursorMoveSound;
+        private ISound? _selectSound;
+        private ISound? _gameStartSound;
 
         // DTXMania pattern: timing and animation
         private double _elapsedTime;
@@ -66,11 +66,11 @@ namespace DTXMania.Game.Lib.Stage
         // Crash-report inbox notification. Stage-owned state (component); the inbox/runtime it
         // references is process-owned, so only this field reference is dropped on deactivation/
         // disposal. Created on activate after resources are available.
-        private CrashReportNotification _crashReportNotification;
+        private CrashReportNotification? _crashReportNotification;
 
         // Windows auto-update notification (same ownership convention as the crash notification:
         // the update service is process-owned, only the component state is stage-owned).
-        private GameUpdateNotification _updateNotification;
+        private GameUpdateNotification? _updateNotification;
 
         // Guards the terminal InstallerCommitted exit observation below so the game requests exit
         // exactly once even if OnUpdate keeps running. Deliberately NOT reset on deactivation:
@@ -363,8 +363,9 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 // Use ResourceManager to load menu texture with proper skin path resolution
+                // A null manager (disposed stage) leaves the texture unset, same as the catch.
                 _menuTexture =
-                    _resourceManager.LoadTexture(TexturePath.TitleMenu);
+                    _resourceManager?.LoadTexture(TexturePath.TitleMenu);
             }
             catch (Exception)
             {
@@ -379,7 +380,7 @@ namespace DTXMania.Game.Lib.Stage
                 _versionFont?.RemoveReference();
                 _versionFont = null;
                 _versionFont =
-                    _resourceManager.LoadFont("NotoSerifJP", 14);
+                    _resourceManager?.LoadFont("NotoSerifJP", 14);
             }
             catch (Exception)
             {
@@ -393,7 +394,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Load DTXMania-style sound effects (OGG format)
                 _cursorMoveSound =
-                    _resourceManager.LoadSound(SoundPath.CursorMove);
+                    _resourceManager?.LoadSound(SoundPath.CursorMove);
             }
             catch (Exception)
             {
@@ -402,7 +403,7 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 _selectSound =
-                    _resourceManager.LoadSound(SoundPath.Decide);
+                    _resourceManager?.LoadSound(SoundPath.Decide);
             }
             catch (Exception)
             {
@@ -412,7 +413,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Load game start sound (note: file name has space)
                 _gameStartSound =
-                    _resourceManager.LoadSound(SoundPath.GameStart);
+                    _resourceManager?.LoadSound(SoundPath.GameStart);
             }
             catch (Exception)
             {
@@ -420,7 +421,7 @@ namespace DTXMania.Game.Lib.Stage
                 {
                     // Fallback to decide sound if Game start.ogg doesn't exist
                     _gameStartSound =
-                        _resourceManager.LoadSound(SoundPath.Decide);
+                        _resourceManager?.LoadSound(SoundPath.Decide);
                 }
                 catch (Exception)
                 {
@@ -678,8 +679,9 @@ namespace DTXMania.Game.Lib.Stage
             // Draw version info in top-left corner (DTXMania pattern)
             string versionText = $"DTXManiaCX v{ApplicationVersion.DisplayWithPrerelease} - MonoGame Edition";
 
-            // Optional: skipped entirely when the font isn't available.
-            _versionFont?.DrawString(_spriteBatch, versionText, new Vector2(4, 4), Color.White);
+            // Optional: skipped entirely when the font isn't available. OnDraw guards
+            // the sprite batch; a null font short-circuits before the argument is used.
+            _versionFont?.DrawString(_spriteBatch!, versionText, new Vector2(4, 4), Color.White);
         }
 
         private void DrawMenu()
@@ -736,7 +738,7 @@ namespace DTXMania.Game.Lib.Stage
             var destRect = new Rectangle(x, y, MenuItemWidth, MenuItemHeight);
 
             // Draw the menu item
-            _spriteBatch.Draw(_menuTexture.Texture, destRect, sourceRect, Color.White);
+            _spriteBatch!.Draw(_menuTexture.Texture, destRect, sourceRect, Color.White);
         }
 
         private void DrawMenuCursor(int baseY, int animationOffset)
@@ -762,13 +764,13 @@ namespace DTXMania.Game.Lib.Stage
             var cursorDestRect = new Rectangle(scaledX, scaledY, scaledWidth, scaledHeight);
             var cursorColor = Color.White * (transparency / 255.0f);
 
-            _spriteBatch.Draw(_menuTexture.Texture, cursorDestRect, cursorSourceRect, cursorColor);
+            _spriteBatch!.Draw(_menuTexture.Texture, cursorDestRect, cursorSourceRect, cursorColor);
 
             // Draw normal cursor (row 5 in texture) without scaling
             var normalCursorSourceRect = new Rectangle(0, 5 * MenuItemHeight, MenuItemWidth, MenuItemHeight);
             var normalCursorDestRect = new Rectangle(MenuX, cursorY, MenuItemWidth, MenuItemHeight);
 
-            _spriteBatch.Draw(_menuTexture.Texture, normalCursorDestRect, normalCursorSourceRect, Color.White);
+            _spriteBatch!.Draw(_menuTexture.Texture, normalCursorDestRect, normalCursorSourceRect, Color.White);
         }
 
         private void DrawMenuWithRectangles()
@@ -826,7 +828,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (_whitePixel != null)
             {
-                _spriteBatch.Draw(_whitePixel, new Rectangle(x, y, width, height), color);
+                _spriteBatch!.Draw(_whitePixel, new Rectangle(x, y, width, height), color);
             }
         }
 

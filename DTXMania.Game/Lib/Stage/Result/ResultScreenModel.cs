@@ -1,5 +1,6 @@
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using DTXMania.Game.Lib.Config;
@@ -404,14 +405,14 @@ namespace DTXMania.Game.Lib.Stage.Result
                 || summary.GameSkill > previousScore.HighSkill;
         }
 
-        private static bool HasMeaningfulTitle(string? value)
+        private static bool HasMeaningfulTitle([NotNullWhen(true)] string? value)
         {
             return HasText(value)
                 && !string.Equals(value, "Unknown", StringComparison.Ordinal)
                 && !string.Equals(value, UnknownSongTitle, StringComparison.Ordinal);
         }
 
-        private static bool HasText(string? value)
+        private static bool HasText([NotNullWhen(true)] string? value)
         {
             return !string.IsNullOrWhiteSpace(value);
         }

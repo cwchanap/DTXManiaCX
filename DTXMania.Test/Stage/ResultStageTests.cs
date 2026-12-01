@@ -823,7 +823,7 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_game", DTXMania.Test.TestData.ReflectionHelpers.CreateGame());
             stage.ViewportToReturn = new Viewport(0, 0, 640, 480);
 
-            InvokePrivateMethod(stage, "DrawBackground");
+            InvokePrivateMethod(stage, "DrawBackground", stubSpriteBatch);
 
             Assert.Same(whitePixel, stage.DrawTextureArgument);
             // Fallback uses NX virtual dimensions (1280x720), not real viewport dims,
@@ -1514,7 +1514,7 @@ namespace DTXMania.Test.Stage
                 return ViewportToReturn;
             }
 
-            internal override void DrawTexture(Texture2D texture, Rectangle destinationRectangle, Color color)
+            internal override void DrawTexture(SpriteBatch spriteBatch, Texture2D texture, Rectangle destinationRectangle, Color color)
             {
                 DrawTextureArgument = texture;
                 DrawTextureRectangle = destinationRectangle;
@@ -1839,7 +1839,7 @@ namespace DTXMania.Test.Stage
             var rect = new Rectangle(0, 0, 800, 600);
             var color = Color.DarkBlue;
 
-            stage.DrawFallbackBackground(rect, color);
+            stage.DrawFallbackBackground(null!, rect, color);
 
             Assert.Same(whitePixel, stage.DrawTextureArgument);
             Assert.Equal(rect, stage.DrawTextureRectangle);
@@ -1857,7 +1857,7 @@ namespace DTXMania.Test.Stage
             var rect = new Rectangle(0, 0, 800, 600);
             var color = Color.DarkBlue;
 
-            stage.DrawFallbackBackground(rect, color);
+            stage.DrawFallbackBackground(null!, rect, color);
 
             Assert.Null(stage.DrawTextureArgument);
             Assert.Null(stage.DrawTextureRectangle);
