@@ -15,7 +15,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Underlying MonoGame SoundEffect
         /// </summary>
-        SoundEffect SoundEffect { get; }
+        SoundEffect? SoundEffect { get; }
 
         /// <summary>
         /// Source path used to load this sound
@@ -58,15 +58,15 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Play the sound once
         /// </summary>
-        /// <returns>Sound effect instance for advanced control</returns>
-        SoundEffectInstance Play();
+        /// <returns>Sound effect instance for advanced control, or null when the sound is disposed or unavailable</returns>
+        SoundEffectInstance? Play();
 
         /// <summary>
         /// Play the sound with volume control
         /// </summary>
         /// <param name="volume">Volume (0.0 to 1.0)</param>
-        /// <returns>Sound effect instance for advanced control</returns>
-        SoundEffectInstance Play(float volume);
+        /// <returns>Sound effect instance for advanced control, or null when the sound is disposed or unavailable</returns>
+        SoundEffectInstance? Play(float volume);
 
         /// <summary>
         /// Play the sound with full control
@@ -74,14 +74,14 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="volume">Volume (0.0 to 1.0)</param>
         /// <param name="pitch">Pitch (-1.0 to 1.0)</param>
         /// <param name="pan">Pan (-1.0 to 1.0)</param>
-        /// <returns>Sound effect instance for advanced control</returns>
-        SoundEffectInstance Play(float volume, float pitch, float pan);
+        /// <returns>Sound effect instance for advanced control, or null when the sound is disposed or unavailable</returns>
+        SoundEffectInstance? Play(float volume, float pitch, float pan);
 
         /// <summary>
         /// Create a sound effect instance for advanced playback control
         /// </summary>
-        /// <returns>Sound effect instance</returns>
-        SoundEffectInstance CreateInstance();
+        /// <returns>Sound effect instance, or null when the sound is disposed or unavailable</returns>
+        SoundEffectInstance? CreateInstance();
 
         #endregion
     }

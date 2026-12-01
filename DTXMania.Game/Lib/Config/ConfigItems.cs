@@ -11,7 +11,7 @@ namespace DTXMania.Game.Lib.Config
         public string Name { get; protected set; }
         public string Description { get; init; } = "";
 
-        public event EventHandler ValueChanged;
+        public event EventHandler? ValueChanged;
 
         protected BaseConfigItem(string name)
         {
@@ -138,10 +138,10 @@ namespace DTXMania.Game.Lib.Config
     {
         private readonly Func<bool> _getCurrentValue;
         private readonly Action<bool> _setValue;
-        private readonly Func<bool, string> _valueFormatter;
+        private readonly Func<bool, string>? _valueFormatter;
 
         public ToggleConfigItem(string name, Func<bool> getCurrentValue, Action<bool> setValue,
-            Func<bool, string> valueFormatter = null)
+            Func<bool, string>? valueFormatter = null)
             : base(name)
         {
             _getCurrentValue = getCurrentValue ?? throw new ArgumentNullException(nameof(getCurrentValue));
@@ -191,10 +191,10 @@ namespace DTXMania.Game.Lib.Config
         private readonly int _minValue;
         private readonly int _maxValue;
         private readonly int _step;
-        private readonly Func<int, string> _valueFormatter;
+        private readonly Func<int, string>? _valueFormatter;
 
         public IntegerConfigItem(string name, Func<int> getCurrentValue, Action<int> setValue,
-            int minValue, int maxValue, int step = 1, Func<int, string> valueFormatter = null)
+            int minValue, int maxValue, int step = 1, Func<int, string>? valueFormatter = null)
             : base(name)
         {
             _getCurrentValue = getCurrentValue ?? throw new ArgumentNullException(nameof(getCurrentValue));

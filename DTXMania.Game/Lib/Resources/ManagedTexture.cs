@@ -15,7 +15,7 @@ namespace DTXMania.Game.Lib.Resources
     {
         #region Private Fields
 
-        private Texture2D _texture;
+        private Texture2D? _texture;
         private readonly string _sourcePath;
         private int _referenceCount;
         private bool _disposed;
@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Resources
         /// Create texture from file path
         /// </summary>
         public ManagedTexture(GraphicsDevice graphicsDevice, string filePath, string sourcePath,
-                             TextureCreationParams creationParams = null)
+                             TextureCreationParams? creationParams = null)
         {
             if (graphicsDevice == null)
                 throw new ArgumentNullException(nameof(graphicsDevice));
@@ -147,7 +147,7 @@ namespace DTXMania.Game.Lib.Resources
 
         #region ITexture Properties
 
-        public Texture2D Texture => _texture;
+        public Texture2D? Texture => _texture;
         public string SourcePath => _sourcePath;
         public int Width => GetTextureWidthCore();
         public int Height => GetTextureHeightCore();

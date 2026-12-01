@@ -65,14 +65,14 @@ namespace DTXMania.Game.Lib.Resources
         }
 
         private bool _disposed = false;
-        private ISkinTheme _currentTheme;
+        private ISkinTheme? _currentTheme;
 
         // Read-only bundled System skin root (macOS .app Contents/Resources/System or
         // portable System/ sibling to the executable). Used as the ultimate fallback
         // when the writable app-data System skin is missing assets. Null when no
         // bundled System directory exists (e.g. dev runs, Windows-installed builds
         // where the installer already seeds app-data).
-        private string _bundledSystemSkinRoot;
+        private string? _bundledSystemSkinRoot;
 
         // Cached app data root to avoid repeated OS checks and path calculations
         private readonly string _cachedAppDataRoot;
@@ -169,7 +169,8 @@ namespace DTXMania.Game.Lib.Resources
                             var errorMsg = $"Texture not found: {path} (resolved: {resolvedPath})";
                             OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path,
                                 new FileNotFoundException(errorMsg), errorMsg));
-                            return CreateFallbackTexture(path);
+                            // See LoadFont: documented always-returns contract, fail-fast kept.
+                            return CreateFallbackTexture(path)!;
                         }
                     }
                 }
@@ -194,7 +195,8 @@ namespace DTXMania.Game.Lib.Resources
             {
                 var errorMsg = $"Failed to load texture: {path}";
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
-                return CreateFallbackTexture(path);
+                // See LoadFont: documented always-returns contract, fail-fast kept.
+                return CreateFallbackTexture(path)!;
             }
             finally
             {
@@ -307,7 +309,10 @@ namespace DTXMania.Game.Lib.Resources
             {
                 var errorMsg = $"Failed to load font: {path}";
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
-                return CreateFallbackFont(path, size, style);
+                // Documented contract: LoadFont always returns a font (see IResourceManager).
+                // Null only when even the fallback could not be created; keep the
+                // pre-existing fail-fast dereference instead of a silent null.
+                return CreateFallbackFont(path, size, style)!;
             }
             finally
             {
@@ -370,7 +375,8 @@ namespace DTXMania.Game.Lib.Resources
                             var errorMsg = $"Sound not found: {path} (resolved: {resolvedPath})";
                             OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path,
                                 new FileNotFoundException(errorMsg), errorMsg));
-                            return CreateFallbackSound(path);
+                            // See LoadFont: documented always-returns contract, fail-fast kept.
+                            return CreateFallbackSound(path)!;
                         }
                     }
                 }
@@ -388,7 +394,8 @@ namespace DTXMania.Game.Lib.Resources
             {
                 var errorMsg = $"Failed to load sound: {path}";
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
-                return CreateFallbackSound(path);
+                // See LoadFont: documented always-returns contract, fail-fast kept.
+                return CreateFallbackSound(path)!;
             }
             finally
             {
@@ -849,7 +856,7 @@ namespace DTXMania.Game.Lib.Resources
         /// </param>
         private string ResolveThemeFilePath(string effectiveSkinPath)
         {
-            var effectivePath = Path.Combine(effectiveSkinPath ?? string.Empty, SkinTheme.ThemeFileName);
+            var effectivePath = Path.Combine(effectiveSkinPath, SkinTheme.ThemeFileName);
             if (File.Exists(effectivePath))
                 return effectivePath;
 
@@ -1029,8 +1036,8 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Events
 
-        public event EventHandler<ResourceLoadFailedEventArgs> ResourceLoadFailed;
-        public event EventHandler<SkinChangedEventArgs> SkinChanged;
+        public event EventHandler<ResourceLoadFailedEventArgs>? ResourceLoadFailed;
+        public event EventHandler<SkinChangedEventArgs>? SkinChanged;
 
         protected virtual void OnResourceLoadFailed(ResourceLoadFailedEventArgs e)
         {
@@ -1172,7 +1179,7 @@ namespace DTXMania.Game.Lib.Resources
         /// executable). Returns the first existing candidate with a trailing
         /// separator, or null when no bundled System directory exists.
         /// </summary>
-        private string ResolveBundledSystemSkinRoot()
+        private string? ResolveBundledSystemSkinRoot()
         {
             return ResolveBundledSystemSkinRootFromCandidates(AppPaths.GetBundledSystemSkinRootCandidates());
         }
@@ -1185,7 +1192,7 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         /// <param name="candidates">Ordered candidate bundled System skin root paths.</param>
         /// <returns>The first existing, validating candidate with a trailing separator, or null.</returns>
-        internal static string ResolveBundledSystemSkinRootFromCandidates(IEnumerable<string> candidates)
+        internal static string? ResolveBundledSystemSkinRootFromCandidates(IEnumerable<string> candidates)
         {
             foreach (var candidate in candidates)
             {
@@ -1218,16 +1225,17 @@ namespace DTXMania.Game.Lib.Resources
         /// callers can treat null as "no bundled hit" and fall through to the
         /// fallback texture/sound. Mirrors ResolvePathWithSkin's absolute-path guard.
         /// </summary>
-        internal string TryResolveFromBundledSkin(string relativePath)
+        internal string? TryResolveFromBundledSkin(string relativePath)
         {
-            if (string.IsNullOrEmpty(_bundledSystemSkinRoot))
+            var bundledRoot = _bundledSystemSkinRoot;
+            if (string.IsNullOrEmpty(bundledRoot))
                 return null;
             if (Path.IsPathRooted(relativePath))
                 return null;
 
             try
             {
-                return Path.GetFullPath(Path.Combine(_bundledSystemSkinRoot, relativePath));
+                return Path.GetFullPath(Path.Combine(bundledRoot, relativePath));
             }
             catch (Exception)
             {
@@ -1290,7 +1298,7 @@ namespace DTXMania.Game.Lib.Resources
             return validationFiles.Any(File.Exists);
         }
 
-        protected virtual ITexture CreateFallbackTexture(string originalPath)
+        protected virtual ITexture? CreateFallbackTexture(string originalPath)
         {
             // Create a simple 1x1 white texture as fallback
             var texture = new Texture2D(_graphicsDevice, 1, 1);
@@ -1301,7 +1309,7 @@ namespace DTXMania.Game.Lib.Resources
             return fallback;
         }
 
-        protected virtual IFont CreateFallbackFont(string originalPath, int size, FontStyle style)
+        protected virtual IFont? CreateFallbackFont(string originalPath, int size, FontStyle style)
         {
             // Create fallback font using system default
             try
@@ -1318,7 +1326,7 @@ namespace DTXMania.Game.Lib.Resources
             }
         }
 
-        protected virtual ISound CreateFallbackSound(string originalPath)
+        protected virtual ISound? CreateFallbackSound(string originalPath)
         {
             // Create a silent fallback sound (stub implementation)
             try

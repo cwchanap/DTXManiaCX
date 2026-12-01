@@ -16,7 +16,7 @@ namespace DTXMania.Game.Lib.Resources
     {
         #region Private Fields
 
-        private SoundEffect _soundEffect;
+        private SoundEffect? _soundEffect;
         private readonly string _sourcePath;
         private int _referenceCount = 0;
         private bool _disposed = false;
@@ -25,7 +25,7 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Properties
 
-        public SoundEffect SoundEffect => _soundEffect;
+        public SoundEffect? SoundEffect => _soundEffect;
         public string SourcePath => _sourcePath;
         public TimeSpan Duration => _soundEffect?.Duration ?? TimeSpan.Zero;
         public bool IsDisposed => _disposed;
@@ -38,7 +38,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create sound from file path
         /// </summary>
-        public ManagedSound(string filePath, string sourcePath = null)
+        public ManagedSound(string filePath, string? sourcePath = null)
         {
             if (string.IsNullOrEmpty(filePath))
                 throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
@@ -96,7 +96,7 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Playback
 
-        public SoundEffectInstance Play()
+        public SoundEffectInstance? Play()
         {
             if (_disposed || _soundEffect == null)
                 return null;
@@ -108,17 +108,17 @@ namespace DTXMania.Game.Lib.Resources
 
 
 
-        public SoundEffectInstance Play(float volume)
+        public SoundEffectInstance? Play(float volume)
         {
             return Play(volume, false); // Default to no loop
         }
 
-        public SoundEffectInstance Play(float volume, float pitch, float pan)
+        public SoundEffectInstance? Play(float volume, float pitch, float pan)
         {
             return Play(volume, pitch, pan, false); // Default to no loop
         }
 
-        public SoundEffectInstance Play(float volume, bool loop = false)
+        public SoundEffectInstance? Play(float volume, bool loop = false)
         {
             var instance = CreateInstance();
             if (instance != null)
@@ -130,7 +130,7 @@ namespace DTXMania.Game.Lib.Resources
             return instance;
         }
 
-        public SoundEffectInstance Play(float volume, float pitch, float pan, bool loop = false)
+        public SoundEffectInstance? Play(float volume, float pitch, float pan, bool loop = false)
         {
             var instance = CreateInstance();
             if (instance != null)
@@ -144,7 +144,7 @@ namespace DTXMania.Game.Lib.Resources
             return instance;
         }
 
-        public SoundEffectInstance CreateInstance()
+        public SoundEffectInstance? CreateInstance()
         {
             if (_disposed || _soundEffect == null)
                 return null;

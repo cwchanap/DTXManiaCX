@@ -26,7 +26,7 @@ namespace DTXMania.Game.Lib.Resources
     {
         #region Private Fields
 
-        protected SpriteFont _spriteFont;
+        protected SpriteFont? _spriteFont;
         protected readonly string _sourcePath;
         protected readonly int _size;
         protected readonly FontStyle _style;
@@ -49,10 +49,10 @@ namespace DTXMania.Game.Lib.Resources
 
         protected class CachedTextRender : IDisposable
         {
-            public ITexture Texture { get; set; }
-            public TextRenderOptions Options { get; set; }
+            public ITexture? Texture { get; set; }
+            public TextRenderOptions Options { get; set; } = null!;
             public DateTime LastUsed { get; set; }
-            public string Text { get; set; }
+            public string Text { get; set; } = null!;
 
             public void Dispose()
             {
@@ -66,8 +66,8 @@ namespace DTXMania.Game.Lib.Resources
         #region Font Factory
 
         private static readonly object _fontFactoryLock = new object();
-        private static ContentManager _contentManager;
-        private static SpriteFont _defaultFont;
+        private static ContentManager? _contentManager;
+        private static SpriteFont? _defaultFont;
         private static readonly Dictionary<string, SpriteFont> _loadedFonts = new Dictionary<string, SpriteFont>();
 
         // Wired once from Game1.CreateLoadContentServices via ConfigureLogger;
@@ -134,11 +134,14 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         private static SpriteFont LoadSpriteFontAsset(string assetName, int requestedSize, FontStyle style)
         {
+            // CreateFont throws before calling when the factory is uninitialized,
+            // so _contentManager is non-null here by construction.
+            var contentManager = _contentManager!;
             if (!_loadedFonts.TryGetValue(assetName, out var spriteFont))
             {
                 try
                 {
-                    spriteFont = _contentManager.Load<SpriteFont>(assetName);
+                    spriteFont = contentManager.Load<SpriteFont>(assetName);
                     _loadedFonts[assetName] = spriteFont;
                 }
                 catch (Exception ex)
@@ -147,7 +150,7 @@ namespace DTXMania.Game.Lib.Resources
                     {
                         try
                         {
-                            _defaultFont = _contentManager.Load<SpriteFont>("NotoSerifJP");
+                            _defaultFont = contentManager.Load<SpriteFont>("NotoSerifJP");
                             _loadedFonts["NotoSerifJP"] = _defaultFont;
                         }
                         catch (Exception defaultEx)
@@ -392,7 +395,7 @@ namespace DTXMania.Game.Lib.Resources
 
         #region IFont Properties
 
-        public SpriteFont SpriteFont => _spriteFont;
+        public SpriteFont? SpriteFont => _spriteFont;
         public string SourcePath => _sourcePath;
         public int Size => _size;
         public FontStyle Style => _style;
@@ -652,17 +655,17 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Advanced Features
 
-        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, XnaColor color)
+        public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, XnaColor color)
         {
             var options = new TextRenderOptions { TextColor = color };
             return CreateTextTexture(graphicsDevice, text, options);
         }
-        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options)
+        public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options)
         {
             // This method should not be used anymore - require a shared RenderTarget
             throw new InvalidOperationException("CreateTextTexture must be called with a shared RenderTarget. Use the overload that accepts RenderTarget2D.");
         }
-        public ITexture CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
+        public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
         {
             if (_disposed || _spriteFont == null || string.IsNullOrEmpty(text))
                 return null;
@@ -688,7 +691,7 @@ namespace DTXMania.Game.Lib.Resources
 
             return texture;
         }
-        private ITexture CreateTextTextureInternal(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
+        private ITexture? CreateTextTextureInternal(GraphicsDevice graphicsDevice, string text, TextRenderOptions options, RenderTarget2D sharedRenderTarget)
         {
             var textSize = MeasureString(text);
             var width = (int)Math.Ceiling(textSize.X);
@@ -992,8 +995,8 @@ namespace DTXMania.Game.Lib.Resources
     /// </summary>
     public class FontAtlas
     {
-        public Texture2D Texture { get; set; }
-        public Dictionary<char, CharacterData> Characters { get; set; }
+        public Texture2D Texture { get; set; } = null!;
+        public Dictionary<char, CharacterData> Characters { get; set; } = null!;
         public int LineSpacing { get; set; }
     }
 
