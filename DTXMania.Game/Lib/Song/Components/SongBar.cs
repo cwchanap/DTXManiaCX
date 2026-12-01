@@ -15,28 +15,29 @@ namespace DTXMania.Game.Lib.Song.Components
     {
         #region Fields
 
-        private SongListNode _songNode;
+        private SongListNode? _songNode;
         private int _currentDifficulty;
         private bool _isSelected;
         private bool _isCenter;
 
         // Visual resources
-        private ITexture _titleTexture;
-        private ITexture _previewImageTexture;
-        private ITexture _clearLampTexture;
+        private ITexture? _titleTexture;
+        private ITexture? _previewImageTexture;
+        private ITexture? _clearLampTexture;
 
         // Visual state
         private Color _backgroundColor;
-        private DefaultGraphicsGenerator _graphicsGenerator;
+        private DefaultGraphicsGenerator? _graphicsGenerator;
 
         #endregion
 
         #region Properties
 
         /// <summary>
-        /// The song node this bar represents
+        /// The song node this bar represents. Null until first assigned;
+        /// drawing checks it and skips the bar.
         /// </summary>
-        public SongListNode SongNode
+        public SongListNode? SongNode
         {
             get => _songNode;
             set

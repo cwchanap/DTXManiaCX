@@ -963,7 +963,7 @@ namespace DTXMania.Test.Stage
             Assert.False(inputManager.UpdateCalled);
             Assert.Equal(SongSelectionPhase.Normal, GetPrivateField<SongSelectionPhase>(stage, "_selectionPhase"));
             Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
-            Assert.Equal("Song B", display.SelectedSong.Title);
+            Assert.Equal("Song B", display.SelectedSong!.Title);
         }
 
         [Theory]

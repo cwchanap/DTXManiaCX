@@ -287,13 +287,13 @@ namespace DTXMania.Test.UI
 
             // Test navigation through different node types
             display.MoveNext();
-            Assert.Equal(NodeType.Box, display.SelectedSong.Type);
+            Assert.Equal(NodeType.Box, display.SelectedSong!.Type);
 
             display.MoveNext();
-            Assert.Equal(NodeType.Random, display.SelectedSong.Type);
+            Assert.Equal(NodeType.Random, display.SelectedSong!.Type);
 
             display.MoveNext();
-            Assert.Equal(NodeType.BackBox, display.SelectedSong.Type);
+            Assert.Equal(NodeType.BackBox, display.SelectedSong!.Type);
         }
 
         [Fact]

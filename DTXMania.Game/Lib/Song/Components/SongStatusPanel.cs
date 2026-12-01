@@ -47,58 +47,58 @@ namespace DTXMania.Game.Lib.Song.Components
         #region Fields
 
         private readonly object _updateLock = new object();
-        private SongListNode _currentSong;
+        private SongListNode? _currentSong;
         private int _currentDifficulty;
         private int _playSpeedPercent = PlaySpeedRange.Default;
-        private SpriteFont _font;
-        private SpriteFont _smallFont;
-        private IFont _managedFont;
-        private IFont _managedSmallFont;
-        private Texture2D _whitePixel;
+        private SpriteFont? _font;
+        private SpriteFont? _smallFont;
+        private IFont? _managedFont;
+        private IFont? _managedSmallFont;
+        private Texture2D? _whitePixel;
 
         // Visual properties using DTXManiaNX theme
-        private DefaultGraphicsGenerator _graphicsGenerator;
-        private GraphicsDevice _cachedGraphicsDevice;
+        private DefaultGraphicsGenerator? _graphicsGenerator;
+        private GraphicsDevice? _cachedGraphicsDevice;
 
         // DTXManiaNX authentic graphics (Phase 3). All ~12 ITexture handles below
         // are loaded by InitializeAuthenticGraphics and released by Dispose; see
         // the class-level LIFETIME CONTRACT remark for the rebuild-on-activate
         // invariant the stage relies on.
-        private ITexture _statusPanelTexture;
-        private IResourceManager _resourceManager;
+        private ITexture? _statusPanelTexture;
+        private IResourceManager? _resourceManager;
 
         // BPM background texture for 5_BPM.png support
-        private ITexture _bpmBackgroundTexture;
+        private ITexture? _bpmBackgroundTexture;
 
         // Difficulty panel texture for 5_difficulty panel.png support
-        private ITexture _difficultyPanelTexture;
+        private ITexture? _difficultyPanelTexture;
 
         // Difficulty frame texture for 5_difficulty frame.png support (selection highlight)
-        private ITexture _difficultyFrameTexture;
+        private ITexture? _difficultyFrameTexture;
 
         // Graph panel textures for 5_graph panel drums.png and 5_graph panel guitar bass.png support
-        private ITexture _graphPanelDrumsTexture;
-        private ITexture _graphPanelGuitarBassTexture;
+        private ITexture? _graphPanelDrumsTexture;
+        private ITexture? _graphPanelGuitarBassTexture;
 
         // Skill point panel background texture (5_skill point panel.png)
-        private ITexture _skillPointPanelTexture;
+        private ITexture? _skillPointPanelTexture;
 
         // DTXManiaNX bitmap number fonts for panel numbers (replace approximate system-font
         // rendering so numbers sit pixel-aligned inside the panel boxes — matches NX).
-        private ITexture _difficultyNumberTexture;   // 5_level number.png  (250x28): level + skill-point value
-        private ITexture _achievementNumberTexture;  // 5_skill number.png  (138x20): achievement rate per cell
-        private ITexture _achievementMaxTexture;      // 5_skill max.png     (53x20):  100% badge
-        private ITexture _bpmNumberTexture;           // 5_bpm font.png      (132x20): BPM / length / total notes
+        private ITexture? _difficultyNumberTexture;   // 5_level number.png  (250x28): level + skill-point value
+        private ITexture? _achievementNumberTexture;  // 5_skill number.png  (138x20): achievement rate per cell
+        private ITexture? _achievementMaxTexture;      // 5_skill max.png     (53x20):  100% badge
+        private ITexture? _bpmNumberTexture;           // 5_bpm font.png      (132x20): BPM / length / total notes
 
         // Skill/rank icon texture for 5_skill icon.png support (D8: performance history)
-        private ITexture _skillIconTexture;
+        private ITexture? _skillIconTexture;
         private const int RankIconWidth = 35; // NX: nRankW = 35; 10 icons x 35px = 350px total width
         private const int RankIconOffsetX = 7; // NX: rank icon anchor = nBoxX + 7
         private const int FCBadgeOffsetX = 42; // NX: FC badge anchor = nBoxX + 42
         private const int RankIconOffsetY = 15; // NX: GetCellContentPosition uses cellTop + 20; icon anchor is cellTop + 5
 
         // Performance optimization: Cache generated background texture
-        private ITexture _cachedBackgroundTexture;
+        private ITexture? _cachedBackgroundTexture;
         private Rectangle _cachedBackgroundSize;
 
         // Layout constants from DTXManiaNX theme
@@ -116,27 +116,27 @@ namespace DTXMania.Game.Lib.Song.Components
         public bool UseStandaloneBPMBackground { get; set; } = false;
 
         /// <summary>
-        /// Font for main text
+        /// Font for main text. Null until injected.
         /// </summary>
-        public SpriteFont Font
+        public SpriteFont? Font
         {
             get => _font;
             set => _font = value;
         }
 
         /// <summary>
-        /// Font for smaller text
+        /// Font for smaller text. Null until injected.
         /// </summary>
-        public SpriteFont SmallFont
+        public SpriteFont? SmallFont
         {
             get => _smallFont;
             set => _smallFont = value;
         }
 
         /// <summary>
-        /// Managed font for advanced text rendering
+        /// Managed font for advanced text rendering. Null until injected.
         /// </summary>
-        public IFont ManagedFont
+        public IFont? ManagedFont
         {
             get => _managedFont;
             set
@@ -147,9 +147,9 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Managed font for smaller text
+        /// Managed font for smaller text. Null until injected.
         /// </summary>
-        public IFont ManagedSmallFont
+        public IFont? ManagedSmallFont
         {
             get => _managedSmallFont;
             set
@@ -160,9 +160,9 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// White pixel texture for backgrounds
+        /// White pixel texture for backgrounds. Null until injected.
         /// </summary>
-        public Texture2D WhitePixel
+        public Texture2D? WhitePixel
         {
             get => _whitePixel;
             set => _whitePixel = value;
@@ -208,7 +208,9 @@ namespace DTXMania.Game.Lib.Song.Components
             if (renderTarget != null)
             {
                 // HPA-796: the generator borrows the stage-owned WhitePixel; it never owns it.
-                _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, renderTarget, WhitePixel);
+                // The generator's constructor throws on a null white pixel, preserving the
+                // previous fail-fast when the skin system has not produced one.
+                _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, renderTarget, WhitePixel!);
             }
             else
             {
@@ -413,8 +415,11 @@ namespace DTXMania.Game.Lib.Song.Components
             _bpmNumberTexture = TryLoadNumberFont(TexturePath.SongSelectBpmNumber, "BPM number font");
         }
 
-        private ITexture TryLoadNumberFont(string path, string displayName)
+        private ITexture? TryLoadNumberFont(string path, string displayName)
         {
+            if (_resourceManager == null)
+                return null;
+
             try
             {
                 _resourceManager.TryLoadTexture(path, out var texture);
@@ -445,7 +450,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         /// <param name="song">Song to display</param>
         /// <param name="difficulty">Current difficulty level</param>
-        public void UpdateSongInfo(SongListNode song, int difficulty)
+        public void UpdateSongInfo(SongListNode? song, int difficulty)
         {
             UpdateSongInfo(song, difficulty, PlaySpeedPercent);
         }
@@ -454,7 +459,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Updates the displayed song and selects one exact score-speed profile.
         /// </summary>
         public void UpdateSongInfo(
-            SongListNode song,
+            SongListNode? song,
             int difficulty,
             int playSpeedPercent)
         {
@@ -538,7 +543,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
         #region Private Methods
 
-        private static void ReleaseManagedTexture(ref ITexture texture)
+        private static void ReleaseManagedTexture(ref ITexture? texture)
         {
             texture?.RemoveReference();
             texture = null;
@@ -582,7 +587,7 @@ namespace DTXMania.Game.Lib.Song.Components
         private void DrawSongInfo(SpriteBatch spriteBatch, Rectangle bounds)
         {
             // Thread-safe capture of current state
-            SongListNode currentSong;
+            SongListNode? currentSong;
             int currentDifficulty;
             int playSpeedPercent;
 
@@ -594,11 +599,10 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // Check for songs (including those with database metadata) 
-            var songType = currentSong?.Type ?? NodeType.BackBox;
             var scoresLength = currentSong?.Scores?.Length ?? 0;
             var hasDatabase = currentSong?.DatabaseSong != null;
 
-            if (songType == NodeType.Score && (scoresLength > 0 || hasDatabase))
+            if (currentSong != null && currentSong.Type == NodeType.Score && (scoresLength > 0 || hasDatabase))
             {
                 // Draw DTXManiaNX authentic layout
                 DrawDTXManiaNXLayout(
@@ -650,7 +654,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 playSpeedPercent);
         }
 
-        private void DrawSimplifiedInfo(SpriteBatch spriteBatch, Rectangle bounds, SongListNode currentSong, int currentDifficulty)
+        private void DrawSimplifiedInfo(SpriteBatch spriteBatch, Rectangle bounds, SongListNode? currentSong, int currentDifficulty)
         {
             var padding = SongSelectionUILayout.Spacing.CellPadding;
             float y = bounds.Y + padding;
@@ -660,9 +664,9 @@ namespace DTXMania.Game.Lib.Song.Components
             DrawSongTypeInfo(spriteBatch, ref x, ref y, bounds.Width - (padding * 2), currentSong, currentDifficulty);
         }
 
-        private void DrawSongTypeInfo(SpriteBatch spriteBatch, ref float x, ref float y, float maxWidth, SongListNode currentSong, int currentDifficulty)
+        private void DrawSongTypeInfo(SpriteBatch spriteBatch, ref float x, ref float y, float maxWidth, SongListNode? currentSong, int currentDifficulty)
         {
-            string typeText = currentSong.Type switch
+            string typeText = currentSong?.Type switch
             {
                 NodeType.Score => "♪ SONG",
                 NodeType.Box => "📁 FOLDER",
@@ -675,7 +679,7 @@ namespace DTXMania.Game.Lib.Song.Components
             y += LINE_HEIGHT + SECTION_SPACING;
 
             // Draw title
-            var title = currentSong.DisplayTitle ?? "Unknown";
+            var title = currentSong?.DisplayTitle ?? "Unknown";
             if (title.Length > 30)
                 title = title.Substring(0, 27) + "...";
 
@@ -1311,7 +1315,7 @@ namespace DTXMania.Game.Lib.Song.Components
             DrawProgressBar(spriteBatch, (int)progressBarPosition.X, (int)progressBarPosition.Y, score);
         }
 
-        private void DrawNoteDistributionBars(SpriteBatch spriteBatch, int baseX, int baseY, SongScore score)
+        private void DrawNoteDistributionBars(SpriteBatch spriteBatch, int baseX, int baseY, SongScore? score)
         {
             if (_whitePixel == null || score == null)
                 return;
@@ -1345,7 +1349,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }
         }
 
-        private void DrawProgressBar(SpriteBatch spriteBatch, int x, int y, SongScore score)
+        private void DrawProgressBar(SpriteBatch spriteBatch, int x, int y, SongScore? score)
         {
             if (_whitePixel == null || score == null)
                 return;
@@ -1482,6 +1486,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawDifficultyNumberBitmap(SpriteBatch spriteBatch, float x, float y, string text)
         {
+            if (_difficultyNumberTexture == null)
+                return;
+
             foreach (var c in text)
             {
                 var rect = GetDifficultyNumberRect(c);
@@ -1493,6 +1500,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawAchievementNumberBitmap(SpriteBatch spriteBatch, float x, float y, string text)
         {
+            if (_achievementNumberTexture == null)
+                return;
+
             foreach (var c in text)
             {
                 var rect = GetAchievementNumberRect(c);
@@ -1514,6 +1524,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawBpmNumberBitmap(SpriteBatch spriteBatch, float x, float y, string text)
         {
+            if (_bpmNumberTexture == null)
+                return;
+
             // The skin may author the digit sheet at an integer multiple of the
             // NX 20px cell height (e.g. 2x) so scaled-up numbers stay crisp;
             // source rects grow by that factor while layout advances stay in
@@ -1572,7 +1585,7 @@ namespace DTXMania.Game.Lib.Song.Components
             DrawTextWithShadow(spriteBatch, _font, message, messagePos, DTXManiaVisualTheme.SongSelection.StatusValueText);
         }
 
-        private void DrawTextWithShadow(SpriteBatch spriteBatch, SpriteFont font, string text, Vector2 position, Color color)
+        private void DrawTextWithShadow(SpriteBatch spriteBatch, SpriteFont? font, string text, Vector2 position, Color color)
         {
             if (string.IsNullOrEmpty(text))
                 return;
@@ -1599,7 +1612,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }
         }
 
-        internal static SongScore ResolveScore(
+        internal static SongScore? ResolveScore(
             SongListNode currentSong,
             int currentDifficulty,
             int playSpeedPercent)
@@ -1613,7 +1626,7 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         // Retained for reflection-based legacy tests and compatibility helpers.
-        private SongScore GetCurrentScore(
+        private SongScore? GetCurrentScore(
             SongListNode currentSong,
             int currentDifficulty)
         {
@@ -1623,7 +1636,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 PlaySpeedRange.Default);
         }
 
-        internal static SongScore ResolveChartScore(
+        internal static SongScore? ResolveChartScore(
             SongChart chart,
             EInstrumentPart instrument,
             int playSpeedPercent)
@@ -1685,7 +1698,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Gets the chart for the current difficulty level
         /// </summary>
-        private DTXMania.Game.Lib.Song.Entities.SongChart GetCurrentDifficultyChart(SongListNode currentSong, int currentDifficulty)
+        private DTXMania.Game.Lib.Song.Entities.SongChart? GetCurrentDifficultyChart(SongListNode? currentSong, int currentDifficulty)
         {
             // If no song is selected, return null
             if (currentSong?.DatabaseSong == null)
@@ -1760,8 +1773,8 @@ namespace DTXMania.Game.Lib.Song.Components
             public float Level { get; set; }
             public int LevelDec { get; set; }
             public int InstrumentColumn { get; set; }  // 0=Drums, 1=Guitar, 2=Bass (NX column order: DM/GF/BA)
-            public string InstrumentName { get; set; }
-            public DTXMania.Game.Lib.Song.Entities.SongChart Chart { get; set; }
+            public string InstrumentName { get; set; } = null!;
+            public DTXMania.Game.Lib.Song.Entities.SongChart Chart { get; set; } = null!;
         }
 
         /// <summary>
