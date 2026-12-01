@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 
-#nullable enable
 
 namespace DTXMania.Game.Lib.Resources
 {

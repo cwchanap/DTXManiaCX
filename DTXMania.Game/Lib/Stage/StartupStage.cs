@@ -15,7 +15,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-#pragma warning disable CS8632
 
 namespace DTXMania.Game.Lib.Stage
 {
@@ -1206,4 +1205,3 @@ namespace DTXMania.Game.Lib.Stage
     }
 }
 
-#pragma warning restore CS8632

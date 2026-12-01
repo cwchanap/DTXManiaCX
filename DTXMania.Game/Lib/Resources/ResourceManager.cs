@@ -86,9 +86,7 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Constructor
 
-#nullable enable
         public ResourceManager(GraphicsDevice graphicsDevice, ILogger<ResourceManager>? logger = null)
-#nullable restore
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _logger = logger ?? NullLogger<ResourceManager>.Instance;

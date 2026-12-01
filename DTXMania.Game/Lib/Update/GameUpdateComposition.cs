@@ -1,4 +1,3 @@
-#nullable enable
 
 namespace DTXMania.Game.Lib.Update;
 

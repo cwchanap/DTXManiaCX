@@ -1,4 +1,3 @@
-#nullable enable
 namespace DTXMania.Game.Lib.Song
 {
     /// <summary>Aggregate outcome of a bulk NX score import.</summary>

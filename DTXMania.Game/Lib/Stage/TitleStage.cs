@@ -492,12 +492,10 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-#nullable enable
         internal static bool IsMenuSelectTriggered(IInputManager? inputManager)
         {
             return inputManager?.IsCommandPressed(InputCommandType.Activate) == true;
         }
-#nullable restore
 
         private void MoveCursorUp()
         {

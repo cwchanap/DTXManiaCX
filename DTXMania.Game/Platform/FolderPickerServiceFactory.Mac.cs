@@ -1,4 +1,3 @@
-#nullable enable
 
 using DTXMania.Game.Lib.Stage.Config;
 
