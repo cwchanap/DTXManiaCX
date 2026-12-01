@@ -63,7 +63,8 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_versionFont", font.Object);
             var version = ApplicationVersion.DisplayWithPrerelease;
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawVersionInfo");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawVersionInfo",
+                ReflectionHelpers.CreateUninitializedSpriteBatch());
 
             font.Verify(x => x.DrawString(
                 It.IsAny<SpriteBatch>(),
