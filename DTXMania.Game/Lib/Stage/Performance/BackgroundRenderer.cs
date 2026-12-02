@@ -77,7 +77,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
 
                 // Load background texture using ResourceManager
-                _resourceManager.TryLoadTexture(TexturePath.PerformanceBackground, out texture);
+                if (!_resourceManager.TryLoadTexture(TexturePath.PerformanceBackground, out texture))
+                {
+                    texture?.Dispose();
+                    texture = null;
+                    _loadingFailed = true;
+                }
                 if (!_disposed)
                 {
                     _backgroundTexture = texture;

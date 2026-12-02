@@ -315,7 +315,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var resourceManager = new Mock<IResourceManager>();
             resourceManager
-                .Setup(x => x.LoadTexture(TexturePath.TitleMenu))
+                .Setup(x => x.TryLoadTexture(TexturePath.TitleMenu, out It.Ref<ITexture>.IsAny))
                 .Throws(new InvalidOperationException("missing texture"));
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
@@ -331,7 +331,7 @@ namespace DTXMania.Test.Stage
             var resourceManager = new Mock<IResourceManager>();
             var existingMenuTexture = new Mock<ITexture>();
             resourceManager
-                .Setup(x => x.LoadTexture(TexturePath.TitleMenu))
+                .Setup(x => x.TryLoadTexture(TexturePath.TitleMenu, out It.Ref<ITexture>.IsAny))
                 .Throws(new InvalidOperationException("missing texture"));
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
             ReflectionHelpers.SetPrivateField(stage, "_menuTexture", existingMenuTexture.Object);
@@ -339,6 +339,25 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.InvokePrivateMethod(stage, "LoadMenuTexture");
 
             Assert.Same(existingMenuTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_menuTexture"));
+        }
+
+        [Fact]
+        public void LoadMenuTexture_WhenProbeReturnsFallback_ShouldDisposeItAndLeaveMenuTextureUnset()
+        {
+            var stage = CreateStage();
+            var resourceManager = new Mock<IResourceManager>();
+            var fallbackTexture = new Mock<ITexture>();
+            var fallbackResult = fallbackTexture.Object;
+            resourceManager
+                .Setup(x => x.TryLoadTexture(TexturePath.TitleMenu, out fallbackResult))
+                .Returns(false);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadMenuTexture");
+
+            Assert.Null(ReflectionHelpers.GetPrivateField<ITexture>(stage, "_menuTexture"));
+            fallbackTexture.Verify(x => x.Dispose(), Times.Once);
+            fallbackTexture.Verify(x => x.RemoveReference(), Times.Never);
         }
 
         [Fact]
@@ -357,9 +376,10 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var resourceManager = new Mock<IResourceManager>();
             var menuTexture = new Mock<ITexture>();
+            var menuTextureResult = menuTexture.Object;
             resourceManager
-                .Setup(x => x.LoadTexture(TexturePath.TitleMenu))
-                .Returns(menuTexture.Object);
+                .Setup(x => x.TryLoadTexture(TexturePath.TitleMenu, out menuTextureResult))
+                .Returns(true);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
             ReflectionHelpers.InvokePrivateMethod(stage, "LoadMenuTexture");

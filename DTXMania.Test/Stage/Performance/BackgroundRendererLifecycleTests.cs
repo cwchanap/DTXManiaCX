@@ -34,6 +34,24 @@ public class BackgroundRendererLifecycleTests
     }
 
     [Fact]
+    public async Task TextureLoad_WhenProbeReturnsFallback_ShouldDisposeItAndStayUnavailable()
+    {
+        var resources = new Mock<IResourceManager>();
+        var fallbackTexture = new Mock<ITexture>();
+        var fallbackResult = fallbackTexture.Object;
+        resources.Setup(x => x.TryLoadTexture(TexturePath.PerformanceBackground, out fallbackResult)).Returns(false);
+        var renderer = new BackgroundRenderer(resources.Object);
+
+        await renderer.LoadBackgroundAsync();
+
+        Assert.False(renderer.IsReady);
+        Assert.True(renderer.LoadingFailed);
+        fallbackTexture.Verify(x => x.Dispose(), Times.Once);
+        fallbackTexture.Verify(x => x.RemoveReference(), Times.Never);
+        renderer.Dispose();
+    }
+
+    [Fact]
     public async Task TextureLoad_ThrowAfterSettingOutReleasesPartialTextureAndReportsFailure()
     {
         var resources = new Mock<IResourceManager>();

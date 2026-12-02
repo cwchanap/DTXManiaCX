@@ -200,12 +200,13 @@ public class PreviewImagePanelTests
                 DirectoryPath = dir
             };
 
-            rm.Setup(x => x.LoadTexture(previewPath)).Returns(loadedTexture);
+            var loadedTextureResult = loadedTexture;
+            rm.Setup(x => x.TryLoadTexture(previewPath, out loadedTextureResult)).Returns(true);
             SetField(panel, "_resourceManager", rm.Object);
 
             InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
 
-            rm.Verify(x => x.LoadTexture(previewPath), Times.Once);
+            rm.Verify(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny), Times.Once);
             Assert.Same(loadedTexture, GetField<ITexture>(panel, "_currentPreviewTexture"));
         }
         finally
@@ -238,7 +239,7 @@ public class PreviewImagePanelTests
                 DirectoryPath = dir
             };
 
-            rm.Setup(x => x.LoadTexture(previewPath)).Throws(new ObjectDisposedException("ITexture"));
+            rm.Setup(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny)).Throws(new ObjectDisposedException("ITexture"));
             SetField(panel, "_resourceManager", rm.Object);
             SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
 
@@ -246,6 +247,49 @@ public class PreviewImagePanelTests
 
             defaultTexture.Verify(x => x.AddReference(), Times.Once);
             Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void LoadPreviewImageComprehensive_WhenDecodeFails_ShouldDisposeFallbackAndUseDefaultTexture()
+    {
+        var panel = new PreviewImagePanel();
+        var resourceManager = new Mock<IResourceManager>();
+        var whiteFallback = new Mock<ITexture>();
+        var defaultTexture = new Mock<ITexture>();
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-corrupt", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            var previewPath = Path.Combine(dir, "preview.jpg");
+            File.WriteAllText(previewPath, "corrupt");
+
+            var scoreNode = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "CorruptPreviewSong",
+                DirectoryPath = dir
+            };
+
+            var whiteFallbackResult = whiteFallback.Object;
+            resourceManager.Setup(x => x.TryLoadTexture(previewPath, out whiteFallbackResult)).Returns(false);
+            SetField(panel, "_resourceManager", resourceManager.Object);
+            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
+
+            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
+
+            defaultTexture.Verify(x => x.AddReference(), Times.Once);
+            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+            whiteFallback.Verify(x => x.Dispose(), Times.Once);
+            whiteFallback.Verify(x => x.RemoveReference(), Times.Never);
         }
         finally
         {
@@ -305,7 +349,7 @@ public class PreviewImagePanelTests
 
         existingPreview.Verify(x => x.RemoveReference(), Times.Once);
         Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
-        resourceManager.Verify(x => x.LoadTexture(It.IsAny<string>()), Times.Never);
+        resourceManager.Verify(x => x.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny), Times.Never);
     }
 
     [Fact]
@@ -364,7 +408,7 @@ public class PreviewImagePanelTests
                 DirectoryPath = dir
             };
 
-            resourceManager.Setup(x => x.LoadTexture(previewPath)).Throws(new InvalidOperationException("broken preview"));
+            resourceManager.Setup(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny)).Throws(new InvalidOperationException("broken preview"));
             SetField(panel, "_resourceManager", resourceManager.Object);
             SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
 
@@ -402,7 +446,7 @@ public class PreviewImagePanelTests
                 DirectoryPath = dir
             };
 
-            resourceManager.Setup(x => x.LoadTexture(previewPath)).Throws(new InvalidOperationException("broken preview"));
+            resourceManager.Setup(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny)).Throws(new InvalidOperationException("broken preview"));
             SetField(panel, "_resourceManager", resourceManager.Object);
 
             InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
@@ -437,7 +481,7 @@ public class PreviewImagePanelTests
         panel.UpdateSelectedSong(song);
 
         Assert.Equal(0.25, GetField<double>(panel, "_displayDelay"), 3);
-        resourceManager.Verify(x => x.LoadTexture(It.IsAny<string>()), Times.Never);
+        resourceManager.Verify(x => x.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny), Times.Never);
     }
 
     [Fact]

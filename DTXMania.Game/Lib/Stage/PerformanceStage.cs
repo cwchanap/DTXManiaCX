@@ -1394,18 +1394,14 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private ITexture? TryLoadTexture(string path)
         {
-            ITexture? texture = null;
             try
             {
                 if (_resourceManager == null)
                     return null;
-                _resourceManager.TryLoadTexture(path, out texture);
-                return texture;
+                return _resourceManager.LoadOptionalTexture(path);
             }
             catch
             {
-                try { texture?.RemoveReference(); }
-                catch { }
                 return null;
             }
         }

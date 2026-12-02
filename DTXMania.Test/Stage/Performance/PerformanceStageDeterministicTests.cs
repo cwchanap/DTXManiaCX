@@ -4140,6 +4140,26 @@ public class PerformanceStageDeterministicTests
     }
 
     [Fact]
+    public void LoadPerformanceUIAssetsWhenProbeReturnsFallback_ShouldDisposeItAndUseFallbackBackground()
+    {
+        var resources = new Mock<IResourceManager>();
+        var fallbackTexture = CreateTextureMock(width: 1, height: 1);
+        var fallbackResult = fallbackTexture.Object;
+        resources.Setup(x => x.TryLoadTexture(TexturePath.PerformanceBackgroundTexture, out fallbackResult)).Returns(false);
+        using var stage = new HeadlessPerformanceStage(
+            CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: resources));
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Missing background" }, 0,
+            new ParsedChart("missing-background.dtx")));
+
+        stage.LoadPerformanceUIAssets();
+        stage.DrawBasePass(new Rectangle(0, 0, 1920, 1080));
+
+        Assert.Single(stage.FallbackBackgrounds);
+        fallbackTexture.Verify(x => x.Dispose(), Times.AtLeastOnce);
+        fallbackTexture.Verify(x => x.RemoveReference(), Times.Never);
+    }
+
+    [Fact]
     public void TryLoadTextureWhenLoadSucceeds_ShouldReturnTexture()
     {
         var texture = CreateTextureMock();

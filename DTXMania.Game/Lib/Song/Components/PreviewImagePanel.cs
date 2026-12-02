@@ -412,7 +412,11 @@ namespace DTXMania.Game.Lib.Song.Components
                     // Try to load the texture, with additional error handling
                     try
                     {
-                        _currentPreviewTexture = _resourceManager.LoadTexture(previewPath);
+                        _currentPreviewTexture = _resourceManager.LoadOptionalTexture(previewPath);
+                        if (_currentPreviewTexture == null)
+                        {
+                            AssignDefaultPreviewTexture();
+                        }
                     }
                     catch (ObjectDisposedException)
                     {
