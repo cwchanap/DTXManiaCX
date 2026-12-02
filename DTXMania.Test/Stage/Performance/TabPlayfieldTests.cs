@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Serialization;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
@@ -58,14 +57,7 @@ public class TabPlayfieldTests
         var hud = CreateHud(font);
         using var field = Create(Resources(), hud, hideCombo: hideCombo)!;
 
-        // Font draws need a real batch reference (IFont.DrawString's contract is
-        // non-nullable); an uninitialized MonoGame stub keeps the test GPU-free.
-#pragma warning disable SYSLIB0050
-        var stubSpriteBatch = (SpriteBatch)FormatterServices.GetUninitializedObject(typeof(SpriteBatch));
-#pragma warning restore SYSLIB0050
-        GC.SuppressFinalize(stubSpriteBatch);
-
-        field.DrawHud(stubSpriteBatch, new PerformanceFrameState { Combo = 17, FastCount = 3, SlowCount = 4 });
+        field.DrawHud(null!, new PerformanceFrameState { Combo = 17, FastCount = 3, SlowCount = 4 });
 
         font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "17", It.IsAny<Vector2>(), It.IsAny<Color>(),
             It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),

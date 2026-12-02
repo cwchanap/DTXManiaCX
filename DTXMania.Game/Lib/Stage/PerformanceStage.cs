@@ -428,9 +428,12 @@ namespace DTXMania.Game.Lib.Stage
             spriteBatch.End();
         }
 
-        internal void DrawPlayfieldBase(SpriteBatch batch)
+        internal void DrawPlayfieldBase(SpriteBatch? batch)
         {
-            _playfield?.DrawBase(batch, Rules?.ChartManager,
+            // IPerformancePlayfield.DrawBase's contract stays non-nullable; the
+            // capture threads the seam's null batch straight through (test-pinned).
+            var playfieldBatch = batch!;
+            _playfield?.DrawBase(playfieldBatch, Rules?.ChartManager,
                 _audioSession?.IsPlaying == true || _audioSession?.IsPaused == true,
                 CurrentVisualSongTimeMs);
         }
@@ -440,9 +443,9 @@ namespace DTXMania.Game.Lib.Stage
         /// so the null stays visible in the texture-mock leaves of DrawBackground.
         /// Production drawing enters through OnDraw's checked-batch overload below.
         /// </summary>
-        internal void DrawBasePass(Rectangle viewport) => DrawBasePass(viewport, _spriteBatch!);
+        internal void DrawBasePass(Rectangle viewport) => DrawBasePass(viewport, _spriteBatch);
 
-        private void DrawBasePass(Rectangle viewport, SpriteBatch spriteBatch)
+        private void DrawBasePass(Rectangle viewport, SpriteBatch? spriteBatch)
         {
             DrawBackground(viewport, spriteBatch);
             DrawPlayfieldBase(spriteBatch);
@@ -1237,11 +1240,11 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Draws gameplay state (loading, ready, etc.)
         /// </summary>
-        private void DrawGameplayState()
+        private void DrawGameplayState(SpriteBatch? spriteBatch)
         {
             if (!string.IsNullOrEmpty(_loadErrorMessage))
             {
-                DrawCenteredText("AUDIO LOAD FAILED - PRESS BACK", Color.Red);
+                DrawCenteredText(spriteBatch, "AUDIO LOAD FAILED - PRESS BACK", Color.Red);
             }
             else if (_isLoading)
             {
@@ -1250,13 +1253,14 @@ namespace DTXMania.Game.Lib.Stage
                     elapsed.TotalSeconds >= PerformanceUILayout.AudioPreparationProgressDelaySeconds)
                 {
                     DrawCenteredText(
+                        spriteBatch,
                         $"Preparing audio {_audioPreparationProgress.CompletedCount}/" +
                         $"{_audioPreparationProgress.TotalCount}",
                         Color.White);
                 }
                 else
                 {
-                    DrawCenteredText("LOADING...", Color.White);
+                    DrawCenteredText(spriteBatch, "LOADING...", Color.White);
                 }
             }
             else if (_isReady && _readyCountdown > 0)
@@ -1265,7 +1269,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Use total time for consistent pulsing instead of countdown (which decreases)
                 var alpha = (float)(0.5 + 0.5 * Math.Sin(_totalTime * DTXMania.Game.Lib.UI.Layout.PerformanceUILayout.ReadyPulseFrequency * 2 * Math.PI));
                 var readyColor = Color.Yellow * alpha;
-                DrawCenteredText("READY...", readyColor);
+                DrawCenteredText(spriteBatch, "READY...", readyColor);
             }
         }
 
@@ -1413,7 +1417,7 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Draws centered text on screen
         /// </summary>
-        private void DrawCenteredText(string text, Color color)
+        private void DrawCenteredText(SpriteBatch? spriteBatch, string text, Color color)
         {
             if (string.IsNullOrEmpty(text))
                 return;
@@ -1427,10 +1431,11 @@ namespace DTXMania.Game.Lib.Stage
                 var textX = (int)(screenCenter.X - textSize.X / 2);
                 var textY = (int)(screenCenter.Y - textSize.Y / 2);
 
-                // Fonts initialize only when the batch exists (InitializeComponents
-                // returns early while the headless seam left it null).
-                var spriteBatch = _spriteBatch!;
-                _readyFont.DrawString(spriteBatch, text, new Vector2(textX, textY), color,
+                // IFont.DrawString's contract is non-nullable: a headless stage can hold a
+                // ready font while the seam batch is still null (test-pinned), and the null
+                // flows to the font exactly as pre-task — no guard added.
+                var batch = spriteBatch!;
+                _readyFont.DrawString(batch, text, new Vector2(textX, textY), color,
                     rotation: 0f, origin: Vector2.Zero, scale: Vector2.One,
                     effects: SpriteEffects.None, layerDepth: 0.1f);
             }
@@ -1752,13 +1757,16 @@ namespace DTXMania.Game.Lib.Stage
         internal (Rectangle Bounds, float LayerDepth) ResolveChartVideoDrawLayout()
             => (PerformanceUILayout.Background.Bounds, ChartVideoLayerDepth);
 
-        private void DrawBackground(Rectangle viewport, SpriteBatch spriteBatch)
+        private void DrawBackground(Rectangle viewport, SpriteBatch? spriteBatch)
         {
+            // The ITexture/IChartVideoPlayer draw contracts stay non-nullable; the
+            // capture threads the seam's null batch straight through (test-pinned).
+            var batch = spriteBatch!;
             if (_backgroundTexture != null)
             {
                 // Draw performance background (7_background.jpg) at furthest back depth
                 var backgroundRect = PerformanceUILayout.Background.Bounds;
-                _backgroundTexture.Draw(spriteBatch, backgroundRect, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 1.0f);
+                _backgroundTexture.Draw(batch, backgroundRect, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 1.0f);
             }
             else
             {
@@ -1770,7 +1778,7 @@ namespace DTXMania.Game.Lib.Stage
             // The player renders nothing while no timely frame exists (inactive,
             // failed, or still-decoding media), leaving the fallback visible.
             var (videoBounds, videoDepth) = ResolveChartVideoDrawLayout();
-            _chartVideoPlayer?.Draw(spriteBatch, videoBounds, videoDepth);
+            _chartVideoPlayer?.Draw(batch, videoBounds, videoDepth);
         }
 
         internal virtual void DrawFallbackBackground(Rectangle viewport)
@@ -1788,27 +1796,32 @@ namespace DTXMania.Game.Lib.Stage
         /// Headless test seam: invoked directly while the seam-installed batch is null.
         /// Production drawing enters through OnDraw's checked-batch overload below.
         /// </summary>
-        internal void DrawUiPass(UIManager? uiManager) => DrawUiPass(_spriteBatch!, uiManager);
+        internal void DrawUiPass(UIManager? uiManager) => DrawUiPass(_spriteBatch, uiManager);
 
-        private void DrawUiPass(SpriteBatch spriteBatch, UIManager? uiManager)
+        private void DrawUiPass(SpriteBatch? spriteBatch, UIManager? uiManager)
         {
             // Draw shutters first (overlay elements)
             DrawShutters(spriteBatch);
 
             DrawPlayfieldHud(spriteBatch);
 
-            uiManager?.Draw(spriteBatch, 0);
+            // UIManager.Draw's batch contract is non-nullable; the seam's null flows
+            // to the manager exactly as pre-task (no guard added).
+            uiManager?.Draw(spriteBatch!, 0);
 
             // Draw overlays last (topmost)
             DrawOverlays(spriteBatch);
 
             // Draw ready state or loading indicator after the stage UI.
-            DrawGameplayState();
+            DrawGameplayState(spriteBatch);
         }
 
-        internal void DrawPlayfieldHud(SpriteBatch batch)
+        internal void DrawPlayfieldHud(SpriteBatch? batch)
         {
-            _playfield?.DrawHud(batch, CurrentFrame);
+            // Same non-nullable playfield contract as DrawPlayfieldBase: the capture
+            // threads the seam's null batch straight through (test-pinned).
+            var hudBatch = batch!;
+            _playfield?.DrawHud(hudBatch, CurrentFrame);
         }
 
         internal PerformanceFrameState CurrentFrame => Volatile.Read(ref _publishedTelemetry).Frame;
@@ -1816,7 +1829,7 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Draws shutter animation using DTXManiaNX layout
         /// </summary>
-        private void DrawShutters(SpriteBatch spriteBatch)
+        private void DrawShutters(SpriteBatch? spriteBatch)
         {
             // Shutter is only drawn during intro/outro animations, not during active gameplay
             // During normal gameplay, the shutter should be fully open (not visible)
@@ -1825,7 +1838,10 @@ namespace DTXMania.Game.Lib.Stage
                 // Draw shutter at UI overlay depth - should appear above gameplay elements
                 var shutterPos = PerformanceUILayout.Shutter.StartPosition;
                 var shutterRect = new Rectangle((int)shutterPos.X, (int)shutterPos.Y, _shutterTexture.Width, _shutterTexture.Height);
-                _shutterTexture.Draw(spriteBatch, shutterRect, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.2f);
+                // ITexture.Draw's contract stays non-nullable; the seam's null batch
+                // flows to the texture (test-pinned) exactly as pre-task.
+                var batch = spriteBatch!;
+                _shutterTexture.Draw(batch, shutterRect, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.2f);
             }
         }
 
@@ -1853,7 +1869,7 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Draws the danger overlay when appropriate.
         /// </summary>
-        private void DrawOverlays(SpriteBatch spriteBatch)
+        private void DrawOverlays(SpriteBatch? spriteBatch)
         {
             if (_isDanger && _dangerOverlayTexture != null)
             {
@@ -1865,7 +1881,10 @@ namespace DTXMania.Game.Lib.Stage
                 // Simple fullscreen draw for now - tiling could be added later
                 // Draw danger tint overlay with pulsing effect at topmost depth
                 var dangerRect = new Rectangle(0, 0, _dangerOverlayTexture.Width, _dangerOverlayTexture.Height);
-                _dangerOverlayTexture.Draw(spriteBatch, dangerRect, null, Color.White * alpha, 0f, Vector2.Zero, SpriteEffects.None, 0.05f);
+                // ITexture.Draw's contract stays non-nullable; the seam's null batch
+                // flows to the texture exactly as pre-task.
+                var batch = spriteBatch!;
+                _dangerOverlayTexture.Draw(batch, dangerRect, null, Color.White * alpha, 0f, Vector2.Zero, SpriteEffects.None, 0.05f);
             }
         }
 

@@ -41,8 +41,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly string _title;
         private readonly string _artist;
         private readonly Texture2D? _whiteTexture;
-        private readonly Action<SpriteBatch, Rectangle, Color, float>? _fillRectangle;
-        private readonly Action<SpriteBatch, Rectangle, int, Color, Color>? _drawChamfered;
+        private readonly Action<SpriteBatch?, Rectangle, Color, float>? _fillRectangle;
+        private readonly Action<SpriteBatch?, Rectangle, int, Color, Color>? _drawChamfered;
         private readonly TabModeArt _art;
         private IFont? _comboFont;
         private IFont? _scoreFont;
@@ -95,18 +95,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ILogger<TabHudDisplay>? logger = null)
             : this(chart, title, artist, whiteTexture, palette, art, logger,
                 FontFactory(graphicsDevice),
+                // The lambdas run only when a white texture exists, and the
+                // Draw/DrawKeyFlashes guards keep a null batch off the seam then
+                // (MonoGame's draw call is non-nullable; the '!' records that).
                 whiteTexture == null ? null : (batch, rect, color, depth) =>
-                    batch.Draw(whiteTexture, rect, null, color, 0f, Vector2.Zero, SpriteEffects.None, depth),
+                    batch!.Draw(whiteTexture, rect, null, color, 0f, Vector2.Zero, SpriteEffects.None, depth),
                 whiteTexture == null ? null : (batch, rect, chamfer, fill, border) =>
-                    ChamferedBox.Draw(batch, whiteTexture, rect, chamfer, fill, border, TabHud.DepthPanel, TabHud.DepthPanelBorder))
+                    ChamferedBox.Draw(batch!, whiteTexture, rect, chamfer, fill, border, TabHud.DepthPanel, TabHud.DepthPanelBorder))
         {
         }
 
         internal TabHudDisplay(SongChart? chart, string? title, string? artist,
             Texture2D? whiteTexture, SkinPalette? palette, TabModeArt? art,
             ILogger<TabHudDisplay>? logger, Func<string, int, IFont>? createFont,
-            Action<SpriteBatch, Rectangle, Color, float>? fillRectangle,
-            Action<SpriteBatch, Rectangle, int, Color, Color>? drawChamfered)
+            Action<SpriteBatch?, Rectangle, Color, float>? fillRectangle,
+            Action<SpriteBatch?, Rectangle, int, Color, Color>? drawChamfered)
         {
             _chart = chart;
             _title = title ?? string.Empty;
@@ -196,9 +199,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// resources failed to acquire.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        public void Draw(SpriteBatch spriteBatch, in PerformanceFrameState state, bool hideCombo)
+        public void Draw(SpriteBatch? spriteBatch, in PerformanceFrameState state, bool hideCombo)
         {
-            if (_disposed || spriteBatch == null || !HasDrawResources)
+            // A null batch is allowed through when no white texture exists (the
+            // headless seam draws fonts and rectangles with it); with a white
+            // texture the installed lambdas need a real batch, so the draw skips.
+            if (_disposed || (spriteBatch == null && _whiteTexture != null) || !HasDrawResources)
                 return;
 
             DrawHeader(spriteBatch, state.Score);
@@ -285,9 +291,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// (0.30) on top.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        public void DrawKeyFlashes(SpriteBatch spriteBatch)
+        public void DrawKeyFlashes(SpriteBatch? spriteBatch)
         {
-            if (_disposed || spriteBatch == null || _fillRectangle == null)
+            if (_disposed || (spriteBatch == null && _whiteTexture != null) || _fillRectangle == null)
                 return;
 
             for (int lane = 0; lane < _flashTimers.Length; lane++)
@@ -309,7 +315,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// and the fixed per-hit fast/slow line above it.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        private void DrawTransientFeedback(SpriteBatch spriteBatch)
+        private void DrawTransientFeedback(SpriteBatch? spriteBatch)
         {
             if (_popup == null || !_popup.IsActive)
                 return;
@@ -338,7 +344,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawHeader(SpriteBatch spriteBatch, int score)
+        private void DrawHeader(SpriteBatch? spriteBatch, int score)
         {
             int height = TabHud.HeaderBottom - TabHud.HeaderTop;
 
@@ -382,7 +388,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawCombo(SpriteBatch spriteBatch, in PerformanceFrameState state, bool hideCombo)
+        private void DrawCombo(SpriteBatch? spriteBatch, in PerformanceFrameState state, bool hideCombo)
         {
             // Same gate as the Lanes combo draw: ShowCombo=false hides it entirely.
             if (hideCombo || state.Combo <= 0)
@@ -410,7 +416,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawLife(SpriteBatch spriteBatch, float life)
+        private void DrawLife(SpriteBatch? spriteBatch, float life)
         {
             int height = TabHud.LifeBottom - TabHud.LifeTop;
             DrawCaption(spriteBatch, "LIFE", TabHud.LifeLabelRight, TabHud.LifeTop + height / 2, alignRight: true);
@@ -449,7 +455,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawProgress(SpriteBatch spriteBatch, float progress, double elapsedMs, double totalMs)
+        private void DrawProgress(SpriteBatch? spriteBatch, float progress, double elapsedMs, double totalMs)
         {
             // FormatDuration throws on NaN/overflow, so non-finite or absurd
             // millisecond inputs (e.g. a chart with a degenerate BPM) collapse to
@@ -498,7 +504,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawStatsRow(SpriteBatch spriteBatch, in PerformanceFrameState state)
+        private void DrawStatsRow(SpriteBatch? spriteBatch, in PerformanceFrameState state)
         {
             // Level-weighted game skill: same shared formula and same chart values
             // SkillPanelDisplay.Draw uses — no new skill formula here.
@@ -596,7 +602,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Returns the pill's right edge.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        private int DrawCaption(SpriteBatch spriteBatch, string text, int x, int centerY, bool alignRight)
+        private int DrawCaption(SpriteBatch? spriteBatch, string text, int x, int centerY, bool alignRight)
         {
             var size = _captionFont!.MeasureString(text);
             int width = (int)MathF.Ceiling(size.X) + 2 * TabHud.CaptionPadX;
@@ -616,7 +622,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawPanel(SpriteBatch spriteBatch, Rectangle rect, int chamfer)
+        private void DrawPanel(SpriteBatch? spriteBatch, Rectangle rect, int chamfer)
         {
             var panel = _art.Panel?.Texture;
             if (panel == null)
@@ -630,23 +636,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Span<Rectangle> sources = stackalloc Rectangle[9];
             Span<Rectangle> destinations = stackalloc Rectangle[9];
             TabModeArt.GetNineSlice(rect, panel.Width, panel.Height, TabHud.PanelArtCorner, sources, destinations);
+            // MonoGame's SpriteBatch.Draw is non-nullable; real panel art implies a
+            // real batch (headless stages run with TabModeArt.None), pre-task behavior kept.
+            var panelBatch = spriteBatch!;
             for (int i = 0; i < 9; i++)
             {
                 if (destinations[i].Width > 0 && destinations[i].Height > 0)
-                    spriteBatch.Draw(panel, destinations[i], sources[i], Color.White, 0f, Vector2.Zero, SpriteEffects.None, TabHud.DepthPanel);
+                    panelBatch.Draw(panel, destinations[i], sources[i], Color.White, 0f, Vector2.Zero, SpriteEffects.None, TabHud.DepthPanel);
             }
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawChamfered(SpriteBatch spriteBatch, Rectangle r, int c, Color fill, Color border)
+        private void DrawChamfered(SpriteBatch? spriteBatch, Rectangle r, int c, Color fill, Color border)
         {
             _drawChamfered?.Invoke(spriteBatch, r, c, fill, border);
         }
 
         [ExcludeFromCodeCoverage]
-        private static void DrawText(SpriteBatch spriteBatch, IFont font, string text, Vector2 position, Color color)
+        private static void DrawText(SpriteBatch? spriteBatch, IFont font, string text, Vector2 position, Color color)
         {
-            font.DrawString(spriteBatch, text, position, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, TabHud.DepthText);
+            // IFont.DrawString's contract is non-nullable; the pre-task behavior
+            // handed it the possibly-null batch unchanged (its null path is its own).
+            var batch = spriteBatch!;
+            font.DrawString(batch, text, position, color, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, TabHud.DepthText);
         }
 
         /// <summary>
@@ -654,14 +666,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// offset around the text on the shadow plane, then the text itself.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        private void DrawGlowing(SpriteBatch spriteBatch, IFont font, string text, Vector2 position, Color color)
+        private void DrawGlowing(SpriteBatch? spriteBatch, IFont font, string text, Vector2 position, Color color)
         {
+            // Same non-nullable IFont contract as DrawText: capture once for the loop.
+            var batch = spriteBatch!;
             Color glow = Palette.Accent * TabHud.GlowAlpha;
             float o = TabHud.GlowOffset;
             for (int i = 0; i < 4; i++)
             {
                 var offset = new Vector2(i < 2 ? (i == 0 ? -o : o) : 0f, i >= 2 ? (i == 2 ? -o : o) : 0f);
-                font.DrawString(spriteBatch, text, position + offset, glow, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, TabHud.DepthTextShadow);
+                font.DrawString(batch, text, position + offset, glow, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, TabHud.DepthTextShadow);
             }
             DrawText(spriteBatch, font, text, position, color);
         }
@@ -676,15 +690,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         [ExcludeFromCodeCoverage]
         private static void DrawShadowed(
-            SpriteBatch spriteBatch,
+            SpriteBatch? spriteBatch,
             IFont font,
             string text,
             Vector2 position,
             Color color)
         {
+            // Same non-nullable IFont contract as DrawText.
+            var batch = spriteBatch!;
             Color shadow = PerformanceUILayout.Visual.StandardShadowColor * (color.A / 255f);
             font.DrawString(
-                spriteBatch,
+                batch,
                 text,
                 position + PerformanceUILayout.Visual.StandardShadowOffset,
                 shadow,
@@ -697,7 +713,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         [ExcludeFromCodeCoverage]
-        private void FillRectangle(SpriteBatch spriteBatch, Rectangle rect, Color color, float depth)
+        private void FillRectangle(SpriteBatch? spriteBatch, Rectangle rect, Color color, float depth)
         {
             _fillRectangle?.Invoke(spriteBatch, rect, color, depth);
         }

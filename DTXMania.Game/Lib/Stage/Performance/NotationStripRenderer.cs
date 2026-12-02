@@ -75,11 +75,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public bool IsReady => !_disposed && _bravuraFont != null && _labelFont != null;
 
         /// <summary>
-        /// Acquires the notation fonts and validates Bravura glyph coverage. An incomplete
-        /// coverage or load exception releases everything already acquired; a null font
-        /// (fallback could not be created) only leaves <see cref="IsReady"/> false, and the
-        /// owner's Dispose releases whatever was acquired. The constructor never throws for
-        /// a load failure.
+        /// Acquires the notation fonts and validates Bravura glyph coverage. On any failure
+        /// everything already acquired is released and <see cref="IsReady"/> stays false; the
+        /// constructor never throws for a load failure.
         /// </summary>
         /// <param name="resourceManager">Resource manager used to load the fonts.</param>
         /// <param name="chart">The finalized notation chart to engrave.</param>
@@ -126,11 +124,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 // LoadFont silently falls back to NotoSerifJP when the Bravura asset is missing
                 // or partial, so coverage must be verified on the returned font before use.
-                // Only a coverage failure releases here; a null font leaves the strip
-                // not-ready with its acquired fonts in place, so the owner's Dispose
-                // releases them (TabPlayfield.Create drops the field when !IsReady).
-                var bravura = _bravuraFont;
-                if (bravura != null && !NotationGlyphs.IsComplete(bravura.SupportsCharacter))
+                // A null font (test seam) null-refs here and takes the catch path below,
+                // releasing whatever was acquired inside the constructor — the original
+                // ownership path, including where a release failure surfaces.
+                if (!NotationGlyphs.IsComplete(_bravuraFont!.SupportsCharacter))
                     ReleaseResources();
             }
             catch
