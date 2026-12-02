@@ -556,6 +556,7 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture? TryLoadTexture(string path)
         {
             ITexture? texture = null;
+            // InitializeGraphics assigns the manager before any skin texture load reaches this path.
             try { _resourceManager!.TryLoadTexture(path, out texture); }
             catch (Exception ex) { Logger.LogDebug(ex, "optional texture unavailable: {Path}", path); return null; }
 

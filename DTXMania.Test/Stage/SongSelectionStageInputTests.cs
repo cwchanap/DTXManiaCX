@@ -299,7 +299,7 @@ namespace DTXMania.Test.Stage
             input.KeyBindings.BindButton("MIDI.45", 6);
             Assert.True(input.InjectButton("MIDI.45", isPressed: true));
             input.Update(0.016);
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
             Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
 
             // Cymbal = enter on a value field steps the value instead of applying.
@@ -312,7 +312,7 @@ namespace DTXMania.Test.Stage
             input.KeyBindings.BindButton("MIDI.51", 8);
             Assert.True(input.InjectButton("MIDI.51", isPressed: true));
             input.Update(0.016);
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             Assert.True(modal.IsOpen);
             Assert.NotEqual(sortBefore, modal.CurrentDraft.SortBy);

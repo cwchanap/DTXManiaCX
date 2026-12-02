@@ -124,9 +124,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 // LoadFont silently falls back to NotoSerifJP when the Bravura asset is missing
                 // or partial, so coverage must be verified on the returned font before use.
-                // A null font (test seam) null-refs here and takes the catch path below,
-                // releasing whatever was acquired inside the constructor — the original
-                // ownership path, including where a release failure surfaces.
+                // A null Bravura font — reachable when fallback font creation fails — null-refs
+                // here and takes the catch path below, releasing whatever was acquired inside the
+                // constructor — the original ownership path, including where a release failure
+                // surfaces.
                 if (!NotationGlyphs.IsComplete(_bravuraFont!.SupportsCharacter))
                     ReleaseResources();
             }

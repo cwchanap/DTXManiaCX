@@ -123,7 +123,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 // This ensures generated textures remain valid while cached
                 // The generator's constructor throws on a null white pixel, preserving
                 // the previous fail-fast when CreateTextureFromColor returned nothing.
-                _graphicsGenerator = new DefaultGraphicsGenerator(_graphicsDevice, _clearLampRenderTarget!, _whitePixel!);
+                _graphicsGenerator = new DefaultGraphicsGenerator(_graphicsDevice, sharedRenderTarget, _whitePixel!);
 
                 Initialize();
             }

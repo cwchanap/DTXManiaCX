@@ -1638,8 +1638,8 @@ namespace DTXMania.Game.Lib.Stage
             }
             else
             {
-                // Same runtime as before: a null list keeps the lookup's dereference
-                // (and its NRE) for a random-select attempted before initialization.
+                // Same runtime as before: a null list keeps the lookup's LINQ
+                // ArgumentNullException for a random-select attempted before initialization.
                 candidates = _currentSongList!;
             }
 
@@ -1889,7 +1889,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Push current state onto navigation stack
                 _navigationStack.Push(new SongListNode
                 {
-                    Children = _currentSongList!,
+                    Children = _currentSongList!, // A loaded list is a precondition of box navigation; the ! keeps the pre-task dereference.
                     Title = _currentBreadcrumb
                 });
 
@@ -2360,7 +2360,7 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_searchFilterModal != null && _searchFilterModal.IsOpen)
             {
-                ProcessModalKeys();
+                ProcessModalKeys(_searchFilterModal);
                 return;
             }
 
@@ -2427,7 +2427,7 @@ namespace DTXMania.Game.Lib.Stage
             Microsoft.Xna.Framework.Input.Keys.Escape
         };
 
-        private void ProcessModalKeys()
+        private void ProcessModalKeys(SongSearchFilterModal modal)
         {
             if (_inputManager == null) return;
 
@@ -2437,7 +2437,6 @@ namespace DTXMania.Game.Lib.Stage
             //    Space → Activate) from stealing focus or closing the modal while the
             //    TextInput event simultaneously inserts a character.
             //    Enter and Escape still reach HandleKey via ModalRawKeys.
-            var modal = _searchFilterModal!;
             bool searchBoxFocused = modal.FocusedField == SongSearchFilterModal.Field.SearchBox;
             var commandTypes = new[]
             {
@@ -3003,8 +3002,9 @@ namespace DTXMania.Game.Lib.Stage
             {
                 string chartPath = selectedNode.DatabaseChart.FilePath;
                 string? chartDirectory = Path.GetDirectoryName(chartPath);
-                // A null directory can only come from a null chart path; Path.Combine then
-                // throws as before and the surrounding catch resets the preview state.
+                // A null directory comes from a null chart path or a root path; Path.Combine
+                // then throws ArgumentNullException as before and the surrounding catch resets
+                // the preview state.
                 string previewPath = Path.Combine(chartDirectory!, selectedNode.DatabaseChart.PreviewFile);
 
                 // Convert to absolute path to avoid ResourceManager's skin-based path resolution

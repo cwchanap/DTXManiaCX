@@ -421,8 +421,9 @@ namespace DTXMania.Game.Lib.Stage
                     // Get the chart directory and combine with relative preview image path
                     string chartPath = _selectedSong.DatabaseChart.FilePath;
                     string? chartDirectory = System.IO.Path.GetDirectoryName(chartPath);
-                    // A null directory can only come from a null chart path; Path.Combine
-                    // then throws as before and the surrounding catch keeps the default.
+                    // A null directory comes from a null chart path or a root path; Path.Combine
+                    // then throws ArgumentNullException as before and the surrounding catch keeps
+                    // the default.
                     string previewImagePath = System.IO.Path.Combine(chartDirectory!, _selectedSong.DatabaseChart.PreviewImage);
 
                     // Convert to absolute path to avoid ResourceManager's skin-based path resolution
