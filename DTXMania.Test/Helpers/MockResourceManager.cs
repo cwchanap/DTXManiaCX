@@ -4,6 +4,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace DTXMania.Test.Helpers
 {
@@ -143,7 +144,7 @@ namespace DTXMania.Test.Helpers
             return texture != null;
         }
 
-        public bool TryLoadSound(string path, out ISound? sound)
+        public bool TryLoadSound(string path, [NotNullWhen(true)] out ISound? sound)
         {
             sound = LoadSound(path);
             return sound != null;

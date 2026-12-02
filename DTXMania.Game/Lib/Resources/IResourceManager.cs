@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace DTXMania.Game.Lib.Resources
 {
@@ -52,7 +53,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="path">Path to sound file</param>
         /// <param name="sound">The loaded (or fallback) sound, or null when even the fallback fails</param>
         /// <returns>True when the sound loaded successfully</returns>
-        bool TryLoadSound(string path, out ISound? sound);
+        bool TryLoadSound(string path, [NotNullWhen(true)] out ISound? sound);
 
         /// <summary>
         /// Load a font from the specified path

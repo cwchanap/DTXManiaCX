@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -517,7 +516,7 @@ namespace DTXMania.Game.Lib.Stage
                 leased = pixel != null;
                 if (!ReferenceEquals(scope, BackgroundWork)) return false;
                 _fallbackWhiteTextureResource = pixel;
-                _fallbackWhiteTexture = whitePixel!;
+                _fallbackWhiteTexture = whitePixel;
                 pixelTransferred = true;
                 if (_spriteBatch != null)
                 {
@@ -554,7 +553,7 @@ namespace DTXMania.Game.Lib.Stage
                     installedPixel = _fallbackWhiteTextureResource;
                     _backgroundRenderer = null;
                     _fallbackWhiteTextureResource = null;
-                    _fallbackWhiteTexture = null!;
+                    _fallbackWhiteTexture = null;
                 }
                 Release(() => candidate?.Dispose());
                 Release(() => background?.Dispose());
@@ -631,14 +630,14 @@ namespace DTXMania.Game.Lib.Stage
             var videoPlayer = _chartVideoPlayer;
             _backgroundRenderer = null;
             _playfield = null;
-            _readyFont = null!;
+            _readyFont = null;
             _scrollSpeedFont = null;
             _scrollSpeedIndicator = null;
             _backgroundTexture = null;
             _shutterTexture = null;
             _dangerOverlayTexture = null;
             _fallbackWhiteTextureResource = null;
-            _fallbackWhiteTexture = null!;
+            _fallbackWhiteTexture = null;
             Rules = null;
             _audioSession = null;
             _parsedChart = null;

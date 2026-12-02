@@ -61,7 +61,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         /// Difficulty label (e.g., "BASIC", "ADVANCED", "EXTREME")
         /// </summary>
         [MaxLength(50)]
-        public string DifficultyLabel { get; set; } = "";
+        public string? DifficultyLabel { get; set; } = "";
 
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public List<string> PlayHistoryLines { get; set; } = new();
@@ -148,7 +148,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         #region Progress Tracking
 
         [MaxLength(50)]
-        public string ProgressBar { get; set; } = ""; // Visual progress representation
+        public string? ProgressBar { get; set; } = ""; // Visual progress representation
 
         #endregion
 

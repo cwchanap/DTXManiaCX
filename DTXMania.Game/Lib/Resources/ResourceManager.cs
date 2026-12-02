@@ -4,6 +4,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using DTXMania.Game.Lib.Utilities;
 using System.IO;
 using System.Linq;
@@ -229,7 +230,7 @@ namespace DTXMania.Game.Lib.Resources
             return !failed;
         }
 
-        public bool TryLoadSound(string path, out ISound? sound)
+        public bool TryLoadSound(string path, [NotNullWhen(true)] out ISound? sound)
         {
             var failed = false;
             EventHandler<ResourceLoadFailedEventArgs> handler = (_, e) =>

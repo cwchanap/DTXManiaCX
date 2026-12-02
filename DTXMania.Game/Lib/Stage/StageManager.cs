@@ -274,8 +274,8 @@ namespace DTXMania.Game.Lib.Stage
             _logger.LogDebug("Activating new stage: {StageType}", _targetStageType);
 
             _currentStage.Activate(_pendingPayload);
-            // Set non-null by ChangeStage before activation; the interface takes the
-            // transition by value, and a null here would have thrown as before.
+            // ChangeStage assigns a non-null transition before activation, and
+            // OnTransitionIn takes a non-nullable parameter.
             _currentStage.OnTransitionIn(_currentTransition!);
             _currentStage.OnTransitionComplete();
 

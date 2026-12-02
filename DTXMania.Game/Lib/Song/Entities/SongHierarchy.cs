@@ -22,7 +22,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         public ENodeType NodeType { get; set; }
 
         [MaxLength(200)]
-        public string Title { get; set; } = "";
+        public string? Title { get; set; } = "";
 
         [MaxLength(100)]
         public string? Genre { get; set; }
@@ -37,7 +37,7 @@ namespace DTXMania.Game.Lib.Song.Entities
 
         // Navigation
         [MaxLength(1000)]
-        public string BreadcrumbPath { get; set; } = "";
+        public string? BreadcrumbPath { get; set; } = "";
 
         // Random Selection
         public bool IncludeInRandom { get; set; } = true;
