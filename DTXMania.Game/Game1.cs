@@ -1,4 +1,3 @@
-
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Diagnostics.CrashReporting;

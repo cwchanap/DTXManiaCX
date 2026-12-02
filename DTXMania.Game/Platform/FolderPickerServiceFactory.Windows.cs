@@ -1,4 +1,3 @@
-
 using System;
 using System.Runtime.InteropServices;
 using DTXMania.Game.Lib.Stage.Config;

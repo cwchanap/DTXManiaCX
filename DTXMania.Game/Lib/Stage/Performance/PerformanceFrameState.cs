@@ -1,4 +1,3 @@
-
 namespace DTXMania.Game.Lib.Stage.Performance
 {
     /// <summary>Immutable gameplay values shared by the HUDs and stage telemetry.</summary>

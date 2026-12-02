@@ -1,4 +1,3 @@
-
 using DTXMania.Game.Lib.Song;
 
 namespace DTXMania.Game.Lib.Song.Components

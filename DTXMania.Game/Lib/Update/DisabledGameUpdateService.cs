@@ -1,4 +1,3 @@
-
 using System.Threading.Tasks;
 
 namespace DTXMania.Game.Lib.Update;

@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using DTXMania.Game.Lib.UI.Layout;

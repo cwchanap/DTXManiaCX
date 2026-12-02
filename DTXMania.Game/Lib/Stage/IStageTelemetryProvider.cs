@@ -1,4 +1,3 @@
-
 using DTXMania.Game.Lib;
 
 namespace DTXMania.Game.Lib.Stage;

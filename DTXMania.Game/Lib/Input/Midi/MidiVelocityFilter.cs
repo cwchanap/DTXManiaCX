@@ -1,4 +1,3 @@
-
 using System;
 
 namespace DTXMania.Game.Lib.Input.Midi;

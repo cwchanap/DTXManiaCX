@@ -1,4 +1,3 @@
-
 using Microsoft.Xna.Framework;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Entities;
