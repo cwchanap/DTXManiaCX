@@ -1,4 +1,3 @@
-
 using System;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI.Layout;

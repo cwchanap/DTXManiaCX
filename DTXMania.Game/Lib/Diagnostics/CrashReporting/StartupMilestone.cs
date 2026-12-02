@@ -1,4 +1,3 @@
-
 namespace DTXMania.Game.Lib.Diagnostics.CrashReporting;
 
 internal enum StartupMilestone

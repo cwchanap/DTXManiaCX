@@ -1,4 +1,3 @@
-
 namespace DTXMania.Game.Lib.Input.Midi;
 
 public interface IMidiNoteInjector

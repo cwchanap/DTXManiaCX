@@ -1,4 +1,3 @@
-
 namespace DTXMania.Game.Lib.Update;
 
 /// <summary>

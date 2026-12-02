@@ -1,4 +1,3 @@
-
 using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout

@@ -1,4 +1,3 @@
-
 namespace DTXMania.Game.Lib.Config
 {
     /// <summary>

@@ -1,4 +1,3 @@
-
 using DTXMania.Game.Lib.Stage.Config;
 
 namespace DTXMania.Game.Platform
