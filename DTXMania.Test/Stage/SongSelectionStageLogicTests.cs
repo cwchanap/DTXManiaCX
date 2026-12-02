@@ -4454,7 +4454,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             SetPrivateField(stage, "_inputManager", null);
 
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "ProcessModalKeys"));
+            var exception = Record.Exception(() => InvokePrivateMethod(stage, "ProcessModalKeys", (SongSearchFilterModal)null!));
 
             Assert.Null(exception);
         }
@@ -4725,7 +4725,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Modal should still be open (Activate was suppressed)
             Assert.True(modal.IsOpen);
@@ -4745,7 +4745,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Modal should still be open (Back was suppressed)
             Assert.True(modal.IsOpen);
@@ -4768,7 +4768,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.ApplyButton, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Modal should have closed (Activate triggered Apply)
             Assert.False(modal.IsOpen);
@@ -4791,7 +4791,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Focus should NOT have moved — MoveDown was suppressed
             Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
@@ -4814,7 +4814,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Focus should have moved (MoveDown was processed)
             Assert.NotEqual(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
@@ -4837,7 +4837,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Focus should have moved to the next field via raw Down arrow
             Assert.NotEqual(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
@@ -4858,7 +4858,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // Focus should have moved (Up wraps to the last field)
             Assert.NotEqual(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
@@ -4876,7 +4876,7 @@ namespace DTXMania.Test.Stage
             modal.Open(SongFilterCriteria.Default);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
         }
@@ -4906,7 +4906,7 @@ namespace DTXMania.Test.Stage
             // We can't easily control Mouse.GetState() in a unit test, but we can verify
             // that the null check logic is correct by inspecting the method doesn't throw,
             // and that _previousMouseState is populated after the call.
-            InvokePrivateMethod(stage, "ProcessModalKeys");
+            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
 
             // After the call, _previousMouseState should be populated (not null)
             Assert.NotNull(GetPrivateField<Microsoft.Xna.Framework.Input.MouseState?>(stage, "_previousMouseState"));

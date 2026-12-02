@@ -1279,9 +1279,9 @@ namespace DTXMania.Game.Lib.Stage
         protected ScrollSpeedIndicator InitializeReadyFont()
         {
             var scope = BackgroundWork;
-            // The manager is constructor-owned and never released mid-activation; the
-            // assertion records that contract for the compiler without behavior change.
-            var resourceManager = _resourceManager!;
+            // Constructor-owned field, so no compiler assertion is needed; the local is just a
+            // stable read for the scope re-entrancy checks below.
+            var resourceManager = _resourceManager;
             IFont? readyFont = null;
             IFont? scrollFont = null;
             bool transferred = false;
@@ -1783,8 +1783,9 @@ namespace DTXMania.Game.Lib.Stage
 
         internal virtual void DrawFallbackBackground(Rectangle viewport)
         {
-            // Headless tests override this entirely; the base body only runs from
-            // OnDraw's draw path, where the batch is guaranteed present.
+            // Headless tests override this entirely; OnDraw's draw path reaches the base body
+            // with the batch present, but the DrawBasePass(Rectangle) test seam can also reach
+            // it, where _spriteBatch may be null — the ! keeps that boundary localized here.
             var spriteBatch = _spriteBatch!;
             _backgroundRenderer?.Draw(spriteBatch, viewport, 1.0f);
         }

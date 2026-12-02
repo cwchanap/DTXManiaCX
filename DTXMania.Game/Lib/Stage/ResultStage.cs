@@ -783,6 +783,7 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         internal virtual Viewport GetBackgroundViewport()
         {
+            // Virtual test seam with no production caller — overrides return without the base body.
             return _spriteBatch!.GraphicsDevice.Viewport;
         }
 

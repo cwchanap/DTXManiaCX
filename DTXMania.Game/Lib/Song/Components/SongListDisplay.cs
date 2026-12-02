@@ -578,7 +578,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }            // Initialize graphics generator for default styling
             _graphicsGenerator?.Dispose();
             _graphicsGenerator = null;
-            _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!);
+            _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!); // A null white pixel throws in the generator constructor, preserving the fail-fast.
 
             // Pre-generate common bar textures so draw-time never switches render targets
             _graphicsGenerator.PreGenerateCommonTextures(
@@ -589,7 +589,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // Initialize graphics generators for cached song bars
             foreach (var songBar in _songBarCache.Values)
             {
-                songBar.InitializeGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!);
+                songBar.InitializeGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!); // Same contract: the generator throws on a null white pixel.
             }
         }
 

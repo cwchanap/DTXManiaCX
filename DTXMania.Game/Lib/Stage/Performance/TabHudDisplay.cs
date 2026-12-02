@@ -636,8 +636,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Span<Rectangle> sources = stackalloc Rectangle[9];
             Span<Rectangle> destinations = stackalloc Rectangle[9];
             TabModeArt.GetNineSlice(rect, panel.Width, panel.Height, TabHud.PanelArtCorner, sources, destinations);
-            // MonoGame's SpriteBatch.Draw is non-nullable; real panel art implies a
-            // real batch (headless stages run with TabModeArt.None), pre-task behavior kept.
+            // MonoGame's SpriteBatch.Draw is non-nullable; the ! is a localized capture.
+            // Panel art does not by itself prove a batch exists (headless stages run with
+            // TabModeArt.None); pre-task behavior kept.
             var panelBatch = spriteBatch!;
             for (int i = 0; i < 9; i++)
             {
