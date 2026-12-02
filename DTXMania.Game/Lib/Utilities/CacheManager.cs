@@ -49,7 +49,7 @@ namespace DTXMania.Game.Lib.Utilities
         /// <summary>
         /// Remove items matching pattern
         /// </summary>
-        void RemoveByPattern(Func<TKey, bool> predicate);
+        void RemoveByPattern(Func<TKey, bool>? predicate);
 
         /// <summary>
         /// Get cache statistics
@@ -179,7 +179,7 @@ namespace DTXMania.Game.Lib.Utilities
             }
         }
 
-        public void RemoveByPattern(Func<TKey, bool> predicate)
+        public void RemoveByPattern(Func<TKey, bool>? predicate)
         {
             if (predicate == null)
                 return;

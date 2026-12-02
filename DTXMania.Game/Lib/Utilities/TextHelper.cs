@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using Microsoft.Xna.Framework;
@@ -24,8 +25,9 @@ namespace DTXMania.Game.Lib.Utilities
         /// <param name="font">MonoGame SpriteFont used to measure the text.</param>
         /// <param name="truncateStart">True to keep the longest suffix with a leading ellipsis; false to keep the longest prefix.</param>
         /// <returns>The original text if it fits, otherwise the longest fitting prefix or suffix with an ellipsis.</returns>
-        public static string TruncateToWidth(
-            string text,
+        [return: NotNullIfNotNull(nameof(text))]
+        public static string? TruncateToWidth(
+            string? text,
             float maxWidth,
             SpriteFont? font,
             bool truncateStart = false)
@@ -49,8 +51,9 @@ namespace DTXMania.Game.Lib.Utilities
         /// <param name="font">IFont used to measure the text.</param>
         /// <param name="truncateStart">True to keep the longest suffix with a leading ellipsis; false to keep the longest prefix.</param>
         /// <returns>The original text if it fits, otherwise the longest fitting prefix or suffix with an ellipsis.</returns>
-        public static string TruncateToWidth(
-            string text,
+        [return: NotNullIfNotNull(nameof(text))]
+        public static string? TruncateToWidth(
+            string? text,
             float maxWidth,
             IFont? font,
             bool truncateStart = false)
@@ -117,7 +120,7 @@ namespace DTXMania.Game.Lib.Utilities
         /// <param name="path">Path to shorten.</param>
         /// <param name="maxWidth">Maximum rendered width in pixels.</param>
         /// <param name="font">IFont used to measure the text.</param>
-        public static string TruncatePathToWidth(string path, float maxWidth, IFont font)
+        public static string TruncatePathToWidth(string path, float maxWidth, IFont? font)
         {
             if (string.IsNullOrEmpty(path) || font == null)
                 return path;

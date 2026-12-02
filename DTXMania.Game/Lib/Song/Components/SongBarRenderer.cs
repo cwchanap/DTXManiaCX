@@ -165,7 +165,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generate or retrieve cached title texture for a song node. Null when
         /// the node is null, fonts are not ready, or generation fails.
         /// </summary>
-        public ITexture? GenerateTitleTexture(SongListNode songNode)
+        public ITexture? GenerateTitleTexture(SongListNode? songNode)
         {
             if (songNode == null)
                 return null;
@@ -241,7 +241,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generate complete bar information for a song node
         /// Equivalent to DTXManiaNX t現在選択中の曲を元に曲バーを再構成する() method
         /// </summary>
-        public SongBarInfo? GenerateBarInfo(SongListNode songNode, int difficulty, bool isSelected = false)
+        public SongBarInfo? GenerateBarInfo(SongListNode? songNode, int difficulty, bool isSelected = false)
         {
             return GenerateBarInfo(
                 songNode,
@@ -254,7 +254,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generates bar information for one exact score-speed profile.
         /// </summary>
         public SongBarInfo? GenerateBarInfo(
-            SongListNode songNode,
+            SongListNode? songNode,
             int difficulty,
             int playSpeedPercent,
             bool isSelected = false)
@@ -334,7 +334,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generate or retrieve cached clear lamp texture
         /// Uses Phase 2 enhanced clear lamp generation
         /// </summary>
-        public ITexture? GenerateClearLampTexture(SongListNode songNode, int difficulty)
+        public ITexture? GenerateClearLampTexture(SongListNode? songNode, int difficulty)
         {
             return GenerateClearLampTexture(
                 songNode,
@@ -346,11 +346,11 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generates a clear lamp from one exact speed variant.
         /// </summary>
         public ITexture? GenerateClearLampTexture(
-            SongListNode songNode,
+            SongListNode? songNode,
             int difficulty,
             int playSpeedPercent)
         {
-            if (songNode?.Type != NodeType.Score)
+            if (songNode == null || songNode.Type != NodeType.Score)
                 return null;
 
             var cacheKey = GetClearLampCacheKey(
@@ -419,7 +419,7 @@ namespace DTXMania.Game.Lib.Song.Components
                  /// Priority texture generation method for immediate processing of selected items
                  /// Generates texture immediately with performance metrics
                  /// </summary>
-        public SongBarInfo? GenerateBarInfoWithPriority(SongListNode songNode, int difficulty, bool isSelected = false)
+        public SongBarInfo? GenerateBarInfoWithPriority(SongListNode? songNode, int difficulty, bool isSelected = false)
         {
             return GenerateBarInfoWithPriority(
                 songNode,
@@ -432,7 +432,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Generates priority bar information for one exact speed profile.
         /// </summary>
         public SongBarInfo? GenerateBarInfoWithPriority(
-            SongListNode songNode,
+            SongListNode? songNode,
             int difficulty,
             int playSpeedPercent,
             bool isSelected = false)

@@ -34,7 +34,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create texture from file path
         /// </summary>
-        public ManagedTexture(GraphicsDevice graphicsDevice, string filePath, string sourcePath,
+        public ManagedTexture(GraphicsDevice graphicsDevice, string filePath, string? sourcePath,
                              TextureCreationParams? creationParams = null)
         {
             if (graphicsDevice == null)
@@ -58,7 +58,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create texture from existing Texture2D
         /// </summary>
-        public ManagedTexture(GraphicsDevice graphicsDevice, Texture2D texture, string sourcePath)
+        public ManagedTexture(GraphicsDevice graphicsDevice, Texture2D texture, string? sourcePath)
         {
             if (texture == null)
                 throw new ArgumentNullException(nameof(texture));

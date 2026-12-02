@@ -16,7 +16,7 @@ namespace DTXMania.Test.Song
         [Fact]
         public void GetCurrentDifficultyChart_NullNode_ShouldReturnNull()
         {
-            SongListNode node = null;
+            SongListNode? node = null;
             var result = node.GetCurrentDifficultyChart(0);
             Assert.Null(result);
         }
