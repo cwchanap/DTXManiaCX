@@ -25,7 +25,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create sprite texture from file path
         /// </summary>
-        public ManagedSpriteTexture(GraphicsDevice graphicsDevice, string filePath, string sourcePath,
+        public ManagedSpriteTexture(GraphicsDevice graphicsDevice, string filePath, string? sourcePath,
                                    int spriteWidth, int spriteHeight,
                                    TextureCreationParams? creationParams = null)
             : base(graphicsDevice, filePath, sourcePath, creationParams)
@@ -39,7 +39,7 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create sprite texture from existing Texture2D
         /// </summary>
-        public ManagedSpriteTexture(GraphicsDevice graphicsDevice, Texture2D texture, string sourcePath,
+        public ManagedSpriteTexture(GraphicsDevice graphicsDevice, Texture2D texture, string? sourcePath,
                                    int spriteWidth, int spriteHeight)
             : base(graphicsDevice, texture, sourcePath)
         {

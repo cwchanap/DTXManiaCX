@@ -227,10 +227,10 @@ namespace DTXMania.Game.Lib.Resources
     public class ResourceLoadFailedEventArgs : EventArgs
     {
         public string Path { get; }
-        public Exception Exception { get; }
+        public Exception? Exception { get; }
         public string? ErrorMessage { get; }
 
-        public ResourceLoadFailedEventArgs(string path, Exception exception, string? errorMessage = null)
+        public ResourceLoadFailedEventArgs(string path, Exception? exception, string? errorMessage = null)
         {
             Path = path;
             Exception = exception;
