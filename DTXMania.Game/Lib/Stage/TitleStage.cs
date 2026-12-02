@@ -366,7 +366,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Use ResourceManager to load menu texture with proper skin path resolution
                 // A null manager (disposed stage) leaves the texture unset, same as the catch.
                 _menuTexture =
-                    _resourceManager?.LoadTexture(TexturePath.TitleMenu);
+                    _resourceManager?.LoadOptionalTexture(TexturePath.TitleMenu);
             }
             catch (Exception)
             {

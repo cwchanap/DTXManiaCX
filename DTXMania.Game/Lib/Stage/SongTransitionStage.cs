@@ -431,7 +431,7 @@ namespace DTXMania.Game.Lib.Stage
 
                     if (System.IO.File.Exists(absolutePreviewImagePath))
                     {
-                        _previewTexture = _resourceManager?.LoadTexture(absolutePreviewImagePath);
+                        _previewTexture = _resourceManager?.LoadOptionalTexture(absolutePreviewImagePath);
                         if (_previewTexture != null)
                         {
                             return; // Successfully loaded, exit early
@@ -455,7 +455,7 @@ namespace DTXMania.Game.Lib.Stage
                             var fallbackPath = System.IO.Path.Combine(songDir, fallbackFile);
                             if (System.IO.File.Exists(fallbackPath))
                             {
-                                _previewTexture = _resourceManager?.LoadTexture(fallbackPath);
+                                _previewTexture = _resourceManager?.LoadOptionalTexture(fallbackPath);
                                 if (_previewTexture != null)
                                 {
                                     return; // Successfully loaded, exit early

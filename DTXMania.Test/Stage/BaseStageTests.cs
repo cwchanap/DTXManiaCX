@@ -70,6 +70,22 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void Activate_WhenBackgroundProbeReturnsFallback_ShouldDisposeItAndLeaveBackgroundUnavailable()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var fallbackTexture = new Mock<ITexture>();
+            var fallbackResult = fallbackTexture.Object;
+            resourceManager.Setup(x => x.TryLoadTexture(TexturePath.TitleBackground, out fallbackResult)).Returns(false);
+            var stage = new TestStage(ReflectionHelpers.CreateGame(resourceManager.Object), StageType.Title, TexturePath.TitleBackground);
+
+            stage.Activate();
+
+            Assert.False(stage.BackgroundReady);
+            fallbackTexture.Verify(x => x.Dispose(), Times.Once);
+            fallbackTexture.Verify(x => x.RemoveReference(), Times.Never);
+        }
+
+        [Fact]
         public void Update_ShouldInvokeFirstUpdateOnlyOnceAndCallUpdateEachFrame()
         {
             var resourceManager = new Mock<IResourceManager>();

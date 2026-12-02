@@ -342,7 +342,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (!ReferenceEquals(scope, _backgroundWork))
                     return;
                 if (!string.IsNullOrEmpty(texturePath))
-                    _game.ResourceManager.TryLoadTexture(texturePath, out texture);
+                    texture = _game.ResourceManager.LoadOptionalTexture(texturePath);
             }
             catch (Exception)
             {

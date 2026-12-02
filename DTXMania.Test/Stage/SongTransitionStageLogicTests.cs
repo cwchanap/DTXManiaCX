@@ -544,14 +544,63 @@ namespace DTXMania.Test.Stage
                     FilePath = chartPath,
                     PreviewImage = previewFileName
                 }));
+                var previewTextureResult = previewTexture.Object;
                 resourceManager
-                    .Setup(x => x.LoadTexture(Path.GetFullPath(previewPath)))
-                    .Returns(previewTexture.Object);
+                    .Setup(x => x.TryLoadTexture(Path.GetFullPath(previewPath), out previewTextureResult))
+                    .Returns(true);
 
                 InvokePrivateMethod(stage, "LoadPreviewImage");
 
-                resourceManager.Verify(x => x.LoadTexture(Path.GetFullPath(previewPath)), Times.Once);
+                resourceManager.Verify(x => x.TryLoadTexture(Path.GetFullPath(previewPath), out It.Ref<ITexture>.IsAny), Times.Once);
                 Assert.Same(previewTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_previewTexture"));
+            }
+            finally
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void LoadPreviewImage_WhenPrimaryDecodeFails_ShouldDisposeFallbackAndTryJacket()
+        {
+            var stage = CreateStage();
+            var resourceManager = new Mock<IResourceManager>();
+            var whiteFallback = new Mock<ITexture>();
+            var jacketTexture = new Mock<ITexture>();
+            var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                var chartPath = Path.Combine(tempDir, "sample.dtx");
+                var primaryPreviewPath = Path.Combine(tempDir, "custom-preview.png");
+                var jacketPath = Path.Combine(tempDir, "jacket.png");
+                File.WriteAllText(chartPath, "chart");
+                File.WriteAllText(primaryPreviewPath, "corrupt");
+                File.WriteAllText(jacketPath, "jacket");
+
+                ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+                ReflectionHelpers.SetPrivateField(stage, "_selectedSong", CreateSongNode(new SongChart
+                {
+                    FilePath = chartPath,
+                    PreviewImage = "custom-preview.png"
+                }));
+
+                var absolutePrimaryPreviewPath = Path.GetFullPath(primaryPreviewPath);
+                var whiteFallbackResult = whiteFallback.Object;
+                resourceManager
+                    .Setup(x => x.TryLoadTexture(absolutePrimaryPreviewPath, out whiteFallbackResult))
+                    .Returns(false);
+                var jacketResult = jacketTexture.Object;
+                resourceManager
+                    .Setup(x => x.TryLoadTexture(jacketPath, out jacketResult))
+                    .Returns(true);
+
+                InvokePrivateMethod(stage, "LoadPreviewImage");
+
+                Assert.Same(jacketTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_previewTexture"));
+                whiteFallback.Verify(x => x.Dispose(), Times.Once);
+                whiteFallback.Verify(x => x.RemoveReference(), Times.Never);
             }
             finally
             {
@@ -628,14 +677,15 @@ namespace DTXMania.Test.Stage
                     PreviewImage = previewFileName
                 }));
 
+                var fallbackTextureResult = fallbackTexture.Object;
                 resourceManager
-                    .Setup(x => x.LoadTexture(fallbackPreviewPath))
-                    .Returns(fallbackTexture.Object);
+                    .Setup(x => x.TryLoadTexture(fallbackPreviewPath, out fallbackTextureResult))
+                    .Returns(true);
 
                 InvokePrivateMethod(stage, "LoadPreviewImage");
 
                 existingPreview.Verify(x => x.RemoveReference(), Times.Once);
-                resourceManager.Verify(x => x.LoadTexture(fallbackPreviewPath), Times.Once);
+                resourceManager.Verify(x => x.TryLoadTexture(fallbackPreviewPath, out It.Ref<ITexture>.IsAny), Times.Once);
                 Assert.Same(fallbackTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_previewTexture"));
             }
             finally
@@ -670,7 +720,7 @@ namespace DTXMania.Test.Stage
                 }));
 
                 resourceManager
-                    .Setup(x => x.LoadTexture(Path.GetFullPath(primaryPreviewPath)))
+                    .Setup(x => x.TryLoadTexture(Path.GetFullPath(primaryPreviewPath), out It.Ref<ITexture>.IsAny))
                     .Throws(new InvalidOperationException("primary failed"));
 
                 InvokePrivateMethod(stage, "LoadPreviewImage");
@@ -706,13 +756,14 @@ namespace DTXMania.Test.Stage
                     DatabaseSong = new SongEntity { Charts = new List<SongChart>() },
                 });
 
+                var fallbackTextureResult = fallbackTexture.Object;
                 resourceManager
-                    .Setup(x => x.LoadTexture(fallbackPreviewPath))
-                    .Returns(fallbackTexture.Object);
+                    .Setup(x => x.TryLoadTexture(fallbackPreviewPath, out fallbackTextureResult))
+                    .Returns(true);
 
                 InvokePrivateMethod(stage, "LoadPreviewImage");
 
-                resourceManager.Verify(x => x.LoadTexture(fallbackPreviewPath), Times.Once);
+                resourceManager.Verify(x => x.TryLoadTexture(fallbackPreviewPath, out It.Ref<ITexture>.IsAny), Times.Once);
                 Assert.Same(fallbackTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_previewTexture"));
             }
             finally
