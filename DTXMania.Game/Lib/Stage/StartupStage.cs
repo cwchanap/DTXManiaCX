@@ -45,7 +45,7 @@ namespace DTXMania.Game.Lib.Stage
         #region Fields
 
         private double _elapsedTime;
-        private SpriteBatch _spriteBatch = null!;
+        private SpriteBatch? _spriteBatch;
         private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture); _whitePixel is its borrowed raw texture.
@@ -413,7 +413,7 @@ namespace DTXMania.Game.Lib.Stage
                 _whitePixelResource = null;
                 _whitePixel = null;
                 _spriteBatch?.Dispose();
-                _spriteBatch = null!;
+                _spriteBatch = null;
                 throw;
             }
 
@@ -451,12 +451,13 @@ namespace DTXMania.Game.Lib.Stage
 
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null)
+            var spriteBatch = _spriteBatch;
+            if (spriteBatch == null)
                 return;
 
-            BeginSpriteBatchCore(_spriteBatch);
-            DrawStartupContent();
-            EndSpriteBatchCore(_spriteBatch);
+            BeginSpriteBatchCore(spriteBatch);
+            DrawStartupContent(spriteBatch);
+            EndSpriteBatchCore(spriteBatch);
             // Report the first rendered frame exactly once; subsequent draws
             // must not re-emit the startup-frame-rendered notification.
             if (!_hasRenderedStartupFrame)
@@ -466,29 +467,29 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void DrawStartupContent()
+        private void DrawStartupContent(SpriteBatch spriteBatch)
         {
             // Draw background
-            DrawStageBackground(_spriteBatch);
+            DrawStageBackground(spriteBatch);
 
             // Draw fallback if no background loaded
             if (!IsBackgroundReady && _whitePixel != null)
             {
                 var viewport = GetViewportCore();
-                DrawSolidRectCore(_spriteBatch, _whitePixel, new Rectangle(0, 0, viewport.Width, viewport.Height), new Color(16, 16, 32));
+                DrawSolidRectCore(spriteBatch, _whitePixel, new Rectangle(0, 0, viewport.Width, viewport.Height), new Color(16, 16, 32));
             }
 
             // Draw version info (DTXMania pattern)
-            DrawVersionInfo();
+            DrawVersionInfo(spriteBatch);
 
             // Draw progress messages (DTXMania pattern)
-            DrawProgressMessages();
+            DrawProgressMessages(spriteBatch);
 
             // Draw the live status line (themed layouts only)
-            DrawStatusLine();
+            DrawStatusLine(spriteBatch);
 
             // Draw current progress
-            DrawCurrentProgress();
+            DrawCurrentProgress(spriteBatch);
         }
 
         protected override void OnDeactivate()
@@ -540,7 +541,7 @@ namespace DTXMania.Game.Lib.Stage
                 _statusFallbackFont = null;
                 _whitePixel = null;
                 _whitePixelResource = null;
-                _spriteBatch = null!;
+                _spriteBatch = null;
                 _resourceManager = null;
             }
 
@@ -993,17 +994,17 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Private Methods - Drawing
 
-        private void DrawTextWithFallback(string text, int x, int y, bool bold = false, Color? color = null)
+        private void DrawTextWithFallback(SpriteBatch spriteBatch, string text, int x, int y, bool bold = false, Color? color = null)
         {
             var font = bold ? _boldFont : _font;
             if (font != null)
             {
-                font.DrawString(_spriteBatch, text, new Vector2(x, y), color ?? Color.White);
+                font.DrawString(spriteBatch, text, new Vector2(x, y), color ?? Color.White);
             }
             else
             {
                 int fallbackHeight = bold ? FALLBACK_SMALL_FONT_HEIGHT : FALLBACK_FONT_HEIGHT;
-                DrawTextRect(x, y, text.Length * FALLBACK_CHAR_WIDTH, fallbackHeight, color ?? Color.White);
+                DrawTextRect(spriteBatch, x, y, text.Length * FALLBACK_CHAR_WIDTH, fallbackHeight, color ?? Color.White);
             }
         }
 
@@ -1014,16 +1015,16 @@ namespace DTXMania.Game.Lib.Stage
         /// filenames in the live progress message) render correctly when a
         /// skin sets <c>Startup.StatusFontFamily</c> to a Latin-only face.
         /// </summary>
-        private void DrawStatusTextWithFallback(string text, int x, int y, Color color)
+        private void DrawStatusTextWithFallback(SpriteBatch spriteBatch, string text, int x, int y, Color color)
         {
             var font = SelectStatusFont(text, _boldFont, _statusFallbackFont ?? _boldFont);
             if (font != null)
             {
-                font.DrawString(_spriteBatch, text, new Vector2(x, y), color);
+                font.DrawString(spriteBatch, text, new Vector2(x, y), color);
             }
             else
             {
-                DrawTextRect(x, y, text.Length * FALLBACK_CHAR_WIDTH, FALLBACK_SMALL_FONT_HEIGHT, color);
+                DrawTextRect(spriteBatch, x, y, text.Length * FALLBACK_CHAR_WIDTH, FALLBACK_SMALL_FONT_HEIGHT, color);
             }
         }
 
@@ -1037,28 +1038,28 @@ namespace DTXMania.Game.Lib.Stage
             return font != null ? font.MeasureString(text).X : text.Length * FALLBACK_CHAR_WIDTH;
         }
 
-        private void DrawRightAlignedTextWithFallback(string text, int rightX, int y, bool bold, Color color)
+        private void DrawRightAlignedTextWithFallback(SpriteBatch spriteBatch, string text, int rightX, int y, bool bold, Color color)
         {
             // Truncating (not rounding) the measured width keeps the NX version
             // line on exactly the pixel it has always used.
             int x = rightX - (int)MeasureTextWidth(text, bold);
-            DrawTextWithFallback(text, x, y, bold, color);
+            DrawTextWithFallback(spriteBatch, text, x, y, bold, color);
         }
 
         // Background drawing is now handled by BaseStage
 
-        private void DrawVersionInfo()
+        private void DrawVersionInfo(SpriteBatch spriteBatch)
         {
             // Draw version info right-aligned against the edge margin (DTXMania pattern)
             string versionText = $"DTXManiaCX v{ApplicationVersion.DisplayWithPrerelease} - MonoGame Edition";
             var viewport = GetViewportCore();
             var theme = Theme;
 
-            DrawRightAlignedTextWithFallback(versionText, ResolveVersionRightEdge(theme, viewport.Width),
+            DrawRightAlignedTextWithFallback(spriteBatch, versionText, ResolveVersionRightEdge(theme, viewport.Width),
                 ResolveVersionY(theme), bold: false, color: ResolveVersionColor(theme));
         }
 
-        private void DrawProgressMessages()
+        private void DrawProgressMessages(SpriteBatch spriteBatch)
         {
             var theme = Theme;
             int x = ResolveLogX(theme);
@@ -1071,7 +1072,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 foreach (string message in _progressMessages)
                 {
-                    DrawTextWithFallback(message, x, y, color: logColor);
+                    DrawTextWithFallback(spriteBatch, message, x, y, color: logColor);
                     y += lineHeight;
                 }
 
@@ -1083,12 +1084,12 @@ namespace DTXMania.Game.Lib.Stage
                     // Startup.StatusFontFamily cannot render non-ASCII song
                     // filenames that appear in the live message, so route
                     // through SelectStatusFont to pick the CJK fallback face.
-                    DrawStatusTextWithFallback(_currentProgressMessage, x, y, ResolveStatusColor(theme));
+                    DrawStatusTextWithFallback(spriteBatch, _currentProgressMessage, x, y, ResolveStatusColor(theme));
                 }
             }
         }
 
-        private void DrawStatusLine()
+        private void DrawStatusLine(SpriteBatch spriteBatch)
         {
             var theme = Theme;
             int centerX = ResolveStatusCenterX(theme);
@@ -1117,22 +1118,22 @@ namespace DTXMania.Game.Lib.Stage
 
                 if (scale >= 1f)
                 {
-                    font.DrawString(_spriteBatch, message, position, color);
+                    font.DrawString(spriteBatch, message, position, color);
                 }
                 else
                 {
-                    font.DrawString(_spriteBatch, message, position, color, 0f, Vector2.Zero,
+                    font.DrawString(spriteBatch, message, position, color, 0f, Vector2.Zero,
                         new Vector2(scale, scale), SpriteEffects.None, 0f);
                 }
             }
             else
             {
                 int width = message.Length * FALLBACK_CHAR_WIDTH;
-                DrawTextRect(centerX - width / 2, y, width, FALLBACK_SMALL_FONT_HEIGHT, color);
+                DrawTextRect(spriteBatch, centerX - width / 2, y, width, FALLBACK_SMALL_FONT_HEIGHT, color);
             }
         }
 
-        private void DrawCurrentProgress()
+        private void DrawCurrentProgress(SpriteBatch spriteBatch)
         {
             if (_whitePixel == null)
                 return;
@@ -1155,11 +1156,11 @@ namespace DTXMania.Game.Lib.Stage
             int progressBarY = ResolveProgressBarTop(theme, viewport.Height);
 
             // Draw progress bar background
-            DrawTextRect(progressBarX, progressBarY, barWidth, barHeight, ResolveProgressBarBackColor(theme));
+            DrawTextRect(spriteBatch, progressBarX, progressBarY, barWidth, barHeight, ResolveProgressBarBackColor(theme));
 
             // Draw progress bar foreground
             int progressWidth = (int)(barWidth * overallProgress);
-            DrawTextRect(progressBarX, progressBarY, progressWidth, barHeight, ResolveProgressBarFillColor(theme));
+            DrawTextRect(spriteBatch, progressBarX, progressBarY, progressWidth, barHeight, ResolveProgressBarFillColor(theme));
 
             int readoutY = ResolveProgressReadoutY(theme);
             var readoutColor = ResolveProgressReadoutColor(theme);
@@ -1169,24 +1170,24 @@ namespace DTXMania.Game.Lib.Stage
                 // Ledger row under the rail: the step counter hangs off the bar's
                 // left edge and the percentage off its right, so both readouts are
                 // tied to the bar rather than floating beside it.
-                DrawTextWithFallback(FormatStepReadout(_startupPhase, totalPhases),
+                DrawTextWithFallback(spriteBatch, FormatStepReadout(_startupPhase, totalPhases),
                     progressBarX, readoutY, color: readoutColor);
-                DrawRightAlignedTextWithFallback(FormatPercentReadout(overallProgress),
+                DrawRightAlignedTextWithFallback(spriteBatch, FormatPercentReadout(overallProgress),
                     progressBarX + barWidth, readoutY, bold: false, color: readoutColor);
             }
             else
             {
                 // Draw progress text next to the bar
-                DrawTextWithFallback(FormatPhaseReadout(_startupPhase, overallProgress),
+                DrawTextWithFallback(spriteBatch, FormatPhaseReadout(_startupPhase, overallProgress),
                     progressBarX + barWidth + MARGIN_EDGE, progressBarY + MARGIN_TOP, color: readoutColor);
             }
         }
 
-        private void DrawTextRect(int x, int y, int width, int height, Color color)
+        private void DrawTextRect(SpriteBatch spriteBatch, int x, int y, int width, int height, Color color)
         {
             if (_whitePixel != null)
             {
-                DrawSolidRectCore(_spriteBatch, _whitePixel, new Rectangle(x, y, width, height), color);
+                DrawSolidRectCore(spriteBatch, _whitePixel, new Rectangle(x, y, width, height), color);
             }
         }
         #endregion

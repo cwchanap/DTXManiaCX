@@ -85,7 +85,7 @@ namespace DTXMania.Game.Lib.Stage
         private readonly Func<IFolderPickerService> _folderPickerServiceFactory;
         private IFolderPickerService? _songFolderPicker;
 
-        private SpriteBatch _spriteBatch = null!;
+        private SpriteBatch? _spriteBatch;
         private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture) acquired once per activation;
@@ -379,29 +379,30 @@ namespace DTXMania.Game.Lib.Stage
 
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null)
+            var spriteBatch = _spriteBatch;
+            if (spriteBatch == null)
                 return;
 
-            BeginDrawFrame();
+            BeginDrawFrame(spriteBatch);
 
-            DrawConfigBackground();
-            DrawInnerBoard();
-            DrawItemBar();
-            DrawCategoryMenu();
-            DrawItemList();
-            DrawDescriptionPanel();
-            DrawHeaderFooter();
-            DrawImportStatus();
+            DrawConfigBackground(spriteBatch);
+            DrawInnerBoard(spriteBatch);
+            DrawItemBar(spriteBatch);
+            DrawCategoryMenu(spriteBatch);
+            DrawItemList(spriteBatch);
+            DrawDescriptionPanel(spriteBatch);
+            DrawHeaderFooter(spriteBatch);
+            DrawImportStatus(spriteBatch);
 
             if (_activePanel?.IsActive == true)
             {
                 // Panel draws in the same scaled 1280x720 space as the rest of the stage, so it
                 // receives the virtual dimensions (not the raw viewport) and centers within them.
-                _activePanel.Draw(_spriteBatch, _font, _boldFont, _whitePixel,
+                _activePanel.Draw(spriteBatch, _font, _boldFont, _whitePixel,
                     ConfigUILayout.ScreenWidth, ConfigUILayout.ScreenHeight);
             }
 
-            EndDrawFrame();
+            EndDrawFrame(spriteBatch);
         }
 
         protected override void OnDeactivate()
@@ -428,7 +429,7 @@ namespace DTXMania.Game.Lib.Stage
             // Title→Config→Title round-trip doesn't leak one of each on every visit, since
             // StageManager reuses this instance.
             _spriteBatch?.Dispose();
-            _spriteBatch = null!;
+            _spriteBatch = null;
             _whitePixelResource?.RemoveReference();
             _whitePixelResource = null;
             _whitePixel = null;
@@ -462,7 +463,7 @@ namespace DTXMania.Game.Lib.Stage
                 ReleaseTextures();
 
                 _whitePixel = null!;
-                _spriteBatch = null!;
+                _spriteBatch = null;
                 _itemClipRasterizer = null;
                 _font = null;
                 _boldFont = null;
@@ -508,7 +509,7 @@ namespace DTXMania.Game.Lib.Stage
                 _whitePixelResource = null;
                 _whitePixel = null!;
                 _spriteBatch?.Dispose();
-                _spriteBatch = null!;
+                _spriteBatch = null;
                 _itemClipRasterizer?.Dispose();
                 _itemClipRasterizer = null;
                 throw;
@@ -1740,7 +1741,7 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Drawing (NX master-detail)
 
-        protected virtual void DrawConfigBackground()
+        protected virtual void DrawConfigBackground(SpriteBatch spriteBatch)
         {
             // Draw the GALAXY WAVE background at the fixed 1280x720 virtual rect. The stage draws
             // 1:1 into the 1280x720 render target (letterboxed to the window by BaseGame), so
@@ -1748,20 +1749,20 @@ namespace DTXMania.Game.Lib.Stage
             var full = ConfigUILayout.BackgroundRect;
 
             if (_backgroundTexture?.Texture != null)
-                _spriteBatch.Draw(_backgroundTexture.Texture, full, Color.White);
+                spriteBatch.Draw(_backgroundTexture.Texture, full, Color.White);
             else
-                DrawFilledRectangle(full, FallbackBackgroundColor);
+                DrawFilledRectangle(spriteBatch, full, FallbackBackgroundColor);
         }
 
         // Dark translucent framed board over the background, behind the menu/item/description
         // panels, so the config content stays readable against the busy background.
-        protected virtual void DrawInnerBoard()
+        protected virtual void DrawInnerBoard(SpriteBatch spriteBatch)
         {
-            DrawFilledRectangle(ConfigUILayout.InnerBoardBorderRect, InnerBoardBorderColor);
-            DrawFilledRectangle(ConfigUILayout.InnerBoardRect, InnerBoardColor);
+            DrawFilledRectangle(spriteBatch, ConfigUILayout.InnerBoardBorderRect, InnerBoardBorderColor);
+            DrawFilledRectangle(spriteBatch, ConfigUILayout.InnerBoardRect, InnerBoardColor);
         }
 
-        protected virtual void DrawItemBar()
+        protected virtual void DrawItemBar(SpriteBatch spriteBatch)
         {
             var rect = ConfigUILayout.ItemBarRect;
             rect.X = ResolveItemBarX(_resourceManager?.CurrentTheme ?? SkinTheme.Empty);
@@ -1769,30 +1770,30 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             if (_itemBarTexture?.Texture != null)
-                _spriteBatch.Draw(_itemBarTexture.Texture, rect, Color.White);
+                spriteBatch.Draw(_itemBarTexture.Texture, rect, Color.White);
             else
-                DrawFilledRectangle(rect, PanelFallbackColor);
+                DrawFilledRectangle(spriteBatch, rect, PanelFallbackColor);
         }
 
-        protected virtual void DrawCategoryMenu()
+        protected virtual void DrawCategoryMenu(SpriteBatch spriteBatch)
         {
             if (_categories.Count == 0)
                 return;
 
             if (_menuPanelTexture?.Texture != null)
-                _spriteBatch.Draw(_menuPanelTexture.Texture, ConfigUILayout.MenuPanelRect, Color.White);
+                spriteBatch.Draw(_menuPanelTexture.Texture, ConfigUILayout.MenuPanelRect, Color.White);
             else
-                DrawFilledRectangle(ConfigUILayout.MenuPanelRect, PanelFallbackColor);
+                DrawFilledRectangle(spriteBatch, ConfigUILayout.MenuPanelRect, PanelFallbackColor);
 
             var cursorRect = ConfigUILayout.MenuCursorRect(_currentCategoryIndex);
             if (_menuCursorTexture?.Texture != null)
             {
                 var tint = _focusOnMenu ? Color.White : new Color(255, 255, 255, 128);
-                _spriteBatch.Draw(_menuCursorTexture.Texture, cursorRect, tint);
+                spriteBatch.Draw(_menuCursorTexture.Texture, cursorRect, tint);
             }
             else
             {
-                DrawFilledRectangle(cursorRect, MenuCursorFallback);
+                DrawFilledRectangle(spriteBatch, cursorRect, MenuCursorFallback);
             }
 
             if (_font == null || _boldFont == null)
@@ -1812,11 +1813,11 @@ namespace DTXMania.Game.Lib.Stage
                 var pos = new Vector2(
                     ConfigUILayout.MenuLabelCenterX - size.X / 2f,
                     cursor.Y + (ConfigUILayout.MenuCursorHeight - size.Y) / 2f);
-                font.DrawString(_spriteBatch, label, pos, color);
+                font.DrawString(spriteBatch, label, pos, color);
             }
         }
 
-        protected virtual void DrawItemList()
+        protected virtual void DrawItemList(SpriteBatch spriteBatch)
         {
             if (_categories.Count == 0)
                 return;
@@ -1828,7 +1829,7 @@ namespace DTXMania.Game.Lib.Stage
             // slide under the board frame instead of spilling onto the bare background above the
             // header / below the footer. try/finally keeps the SpriteBatch balanced even on the
             // early return in the text pass (so the description/header panels keep drawing).
-            BeginItemClip();
+            BeginItemClip(spriteBatch);
             try
             {
                 // Box pass. Every item — value and navigation alike — uses the same normal itembox
@@ -1841,18 +1842,18 @@ namespace DTXMania.Game.Lib.Stage
                         continue;
                     var boxRect = ConfigUILayout.ItemBoxRect(rowTopY, ConfigUILayout.ItemBoxNormalWidth);
                     if (_itemBoxTexture?.Texture != null)
-                        _spriteBatch.Draw(_itemBoxTexture.Texture, boxRect, Color.White);
+                        spriteBatch.Draw(_itemBoxTexture.Texture, boxRect, Color.White);
                     else
-                        DrawFilledRectangle(boxRect, ItemBoxFallbackColor);
+                        DrawFilledRectangle(spriteBatch, boxRect, ItemBoxFallbackColor);
                 }
 
                 // Fixed cursor at the focus row; items scroll under it.
                 if (!_focusOnMenu && category.HasItems)
                 {
                     if (_itemBoxCursorTexture?.Texture != null)
-                        _spriteBatch.Draw(_itemBoxCursorTexture.Texture, ConfigUILayout.ItemCursorRect, Color.White);
+                        spriteBatch.Draw(_itemBoxCursorTexture.Texture, ConfigUILayout.ItemCursorRect, Color.White);
                     else
-                        DrawFilledRectangle(ConfigUILayout.ItemCursorRect, ItemCursorFallback);
+                        DrawFilledRectangle(spriteBatch, ConfigUILayout.ItemCursorRect, ItemCursorFallback);
                 }
 
                 if (_font == null || _boldFont == null)
@@ -1869,7 +1870,7 @@ namespace DTXMania.Game.Lib.Stage
                     var font = selected ? _boldFont : _font;
 
                     var displayName = TextHelper.TruncateToWidth(item.Name, ConfigUILayout.ItemNameMaxWidth, font);
-                    font.DrawString(_spriteBatch, displayName, ConfigUILayout.ItemNamePos(rowTopY),
+                    font.DrawString(spriteBatch, displayName, ConfigUILayout.ItemNamePos(rowTopY),
                         selected ? SelectedNameText : LightText);
 
                     var value = GetItemValueText(item);
@@ -1880,13 +1881,13 @@ namespace DTXMania.Game.Lib.Stage
                         // Every value (including the nav ">" marker) sits on the itembox value cell;
                         // the color is theme-resolved (NX: dark on the white cell, CX Neon: light on dark).
                         Color valueColor = ResolveValueColor(selected, _resourceManager?.CurrentTheme ?? SkinTheme.Empty);
-                        font.DrawString(_spriteBatch, displayValue, valuePos, valueColor);
+                        font.DrawString(spriteBatch, displayValue, valuePos, valueColor);
                     }
                 }
             }
             finally
             {
-                EndItemClip();
+                EndItemClip(spriteBatch);
             }
         }
 
@@ -1934,39 +1935,39 @@ namespace DTXMania.Game.Lib.Stage
         // exercising this method's ApplyScissorRectangle(GetItemClipRectangle()) wiring — the
         // invariant that actually confines the rows to the board.
         [ExcludeFromCodeCoverage]
-        protected virtual void BeginItemClip()
+        protected virtual void BeginItemClip(SpriteBatch spriteBatch)
         {
-            FlushCurrentBatch();
+            FlushCurrentBatch(spriteBatch);
             ApplyScissorRectangle(GetItemClipRectangle());
-            BeginClippedBatch(_itemClipRasterizer!);
+            BeginClippedBatch(spriteBatch, _itemClipRasterizer);
         }
 
         // Close the clipped batch, restore the previous scissor rectangle, and reopen the default
         // (unclipped) batch so the description and header/footer panels draw normally. Paired with
         // BeginItemClip.
         [ExcludeFromCodeCoverage]
-        protected virtual void EndItemClip()
+        protected virtual void EndItemClip(SpriteBatch spriteBatch)
         {
-            FlushClippedBatch();
+            FlushClippedBatch(spriteBatch);
             RestoreScissorRectangle();
-            BeginDefaultBatch();
+            BeginDefaultBatch(spriteBatch);
         }
 
         // SpriteBatch flush/reopen seams extracted from BeginItemClip/EndItemClip so a headless
         // test spy can override them as no-ops (SpriteBatch.End/Begin need a real GraphicsDevice)
         // while still exercising the scissor-rectangle wiring in the calling methods.
         [ExcludeFromCodeCoverage]
-        protected virtual void FlushCurrentBatch() => _spriteBatch.End();
+        protected virtual void FlushCurrentBatch(SpriteBatch spriteBatch) => spriteBatch.End();
 
         [ExcludeFromCodeCoverage]
-        protected virtual void BeginClippedBatch(RasterizerState? rasterizer) =>
-            _spriteBatch.Begin(rasterizerState: rasterizer);
+        protected virtual void BeginClippedBatch(SpriteBatch spriteBatch, RasterizerState? rasterizer) =>
+            spriteBatch.Begin(rasterizerState: rasterizer);
 
         [ExcludeFromCodeCoverage]
-        protected virtual void FlushClippedBatch() => _spriteBatch.End();
+        protected virtual void FlushClippedBatch(SpriteBatch spriteBatch) => spriteBatch.End();
 
         [ExcludeFromCodeCoverage]
-        protected virtual void BeginDefaultBatch() => _spriteBatch.Begin();
+        protected virtual void BeginDefaultBatch(SpriteBatch spriteBatch) => spriteBatch.Begin();
 
         // The rectangle the item list is clipped to. Defaults to the inner board so the scrolling
         // rows slide under the board frame; extracted as a seam so a headless test can assert the
@@ -2043,7 +2044,7 @@ namespace DTXMania.Game.Lib.Stage
             return text.Substring(prefix.Length);
         }
 
-        protected virtual void DrawDescriptionPanel()
+        protected virtual void DrawDescriptionPanel(SpriteBatch spriteBatch)
         {
             if (_categories.Count == 0)
                 return;
@@ -2059,14 +2060,14 @@ namespace DTXMania.Game.Lib.Stage
             var category = _categories[_currentCategoryIndex];
 
             if (_descriptionPanelTexture?.Texture != null)
-                _spriteBatch.Draw(_descriptionPanelTexture.Texture, ConfigUILayout.DescriptionPanelRect, Color.White);
+                spriteBatch.Draw(_descriptionPanelTexture.Texture, ConfigUILayout.DescriptionPanelRect, Color.White);
             else
-                DrawFilledRectangle(ConfigUILayout.DescriptionPanelRect, PanelFallbackColor);
+                DrawFilledRectangle(spriteBatch, ConfigUILayout.DescriptionPanelRect, PanelFallbackColor);
 
             // Title: the selected item's name; legacy NX used a white upper cell, themed skins resolve via ResolveDescriptionTitleTextColor.
             string title = category.SelectedItem?.Name ?? category.Name;
             if (!string.IsNullOrEmpty(title) && _boldFont != null)
-                _boldFont.DrawString(_spriteBatch, title, ConfigUILayout.DescriptionTitlePos,
+                _boldFont.DrawString(spriteBatch, title, ConfigUILayout.DescriptionTitlePos,
                     ResolveDescriptionTitleTextColor(_resourceManager?.CurrentTheme ?? SkinTheme.Empty));
 
             // Body: the selected item's description, wrapped, on the black lower cell.
@@ -2078,7 +2079,7 @@ namespace DTXMania.Game.Lib.Stage
             var pos = ConfigUILayout.DescriptionBodyPos;
             foreach (var line in WrapText(_font, text, ConfigUILayout.DescriptionWrapWidth))
             {
-                _font.DrawString(_spriteBatch, line, pos, LightText);
+                _font.DrawString(spriteBatch, line, pos, LightText);
                 pos.Y += ConfigUILayout.DescriptionLineHeight;
             }
         }
@@ -2106,31 +2107,31 @@ namespace DTXMania.Game.Lib.Stage
                 yield return line.ToString();
         }
 
-        protected virtual void DrawHeaderFooter()
+        protected virtual void DrawHeaderFooter(SpriteBatch spriteBatch)
         {
             if (_headerPanelTexture?.Texture != null)
-                _spriteBatch.Draw(_headerPanelTexture.Texture, ConfigUILayout.HeaderRect, Color.White);
+                spriteBatch.Draw(_headerPanelTexture.Texture, ConfigUILayout.HeaderRect, Color.White);
             else
-                DrawFilledRectangle(ConfigUILayout.HeaderRect, PanelFallbackColor);
+                DrawFilledRectangle(spriteBatch, ConfigUILayout.HeaderRect, PanelFallbackColor);
 
             if (_font != null)
             {
                 const string title = "CONFIGURATION";
                 var size = _font.MeasureString(title);
                 var pos = new Vector2((ConfigUILayout.ScreenWidth - size.X) / 2f, ConfigUILayout.TitleY);
-                _font.DrawString(_spriteBatch, title, pos, LightText);
+                _font.DrawString(spriteBatch, title, pos, LightText);
             }
 
             if (_footerPanelTexture?.Texture != null)
-                _spriteBatch.Draw(_footerPanelTexture.Texture, ConfigUILayout.FooterRect, Color.White);
+                spriteBatch.Draw(_footerPanelTexture.Texture, ConfigUILayout.FooterRect, Color.White);
             else
-                DrawFilledRectangle(ConfigUILayout.FooterRect, PanelFallbackColor);
+                DrawFilledRectangle(spriteBatch, ConfigUILayout.FooterRect, PanelFallbackColor);
 
             if (_font != null)
-                _font.DrawString(_spriteBatch, ConfigUILayout.InstructionsText, ConfigUILayout.InstructionsPos, LightText);
+                _font.DrawString(spriteBatch, ConfigUILayout.InstructionsText, ConfigUILayout.InstructionsPos, LightText);
         }
 
-        private void DrawImportStatus()
+        private void DrawImportStatus(SpriteBatch spriteBatch)
         {
             var status = string.IsNullOrEmpty(_songFolderStatus)
                 ? _importStatus
@@ -2138,7 +2139,7 @@ namespace DTXMania.Game.Lib.Stage
             if (string.IsNullOrEmpty(status) || _font == null)
                 return;
 
-            _font.DrawString(_spriteBatch, status, ConfigUILayout.ImportStatusPos, ImportStatusColor);
+            _font.DrawString(spriteBatch, status, ConfigUILayout.ImportStatusPos, ImportStatusColor);
         }
 
         // The stage draws into the fixed 1280x720 render target (letterboxed to the window once
@@ -2146,24 +2147,24 @@ namespace DTXMania.Game.Lib.Stage
         // 1:1 in virtual space. The previous per-stage letterbox transform was always identity
         // under this scheme and has been removed.
         [ExcludeFromCodeCoverage]
-        protected virtual void BeginDrawFrame()
+        protected virtual void BeginDrawFrame(SpriteBatch spriteBatch)
         {
-            _spriteBatch.Begin();
+            spriteBatch.Begin();
         }
 
         [ExcludeFromCodeCoverage]
-        protected virtual void EndDrawFrame()
+        protected virtual void EndDrawFrame(SpriteBatch spriteBatch)
         {
-            _spriteBatch.End();
+            spriteBatch.End();
         }
 
         [ExcludeFromCodeCoverage]
-        protected virtual void DrawFilledRectangle(Rectangle destinationRectangle, Color color)
+        protected virtual void DrawFilledRectangle(SpriteBatch spriteBatch, Rectangle destinationRectangle, Color color)
         {
             if (_whitePixel == null)
                 return;
 
-            _spriteBatch.Draw(_whitePixel, destinationRectangle, color);
+            spriteBatch.Draw(_whitePixel, destinationRectangle, color);
         }
 
         #endregion

@@ -153,7 +153,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", (SpriteBatch)null!);
 
             var expectedValueX = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX;
             Assert.Contains(draws, draw =>
@@ -741,9 +741,9 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
 
-            _ = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawConfigBackground"));
+            _ = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawConfigBackground", spriteBatch));
 
             var drawCall = Assert.Single(stage.RectangleDrawCalls);
             Assert.Equal(ConfigUILayout.BackgroundRect, drawCall.Rectangle);
@@ -761,9 +761,9 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawInnerBoard");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawInnerBoard", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.InnerBoardBorderRect && c.Color == new Color(74, 62, 150, 224));
@@ -781,11 +781,11 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0); // System (index 6 = System Key Mapping)
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             var navRowTopY = ConfigUILayout.RowTopY(6, 0.0);
             var normalRect = ConfigUILayout.ItemBoxRect(navRowTopY, ConfigUILayout.ItemBoxNormalWidth);
@@ -1802,11 +1802,11 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 1);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls, c => c.Rectangle == ConfigUILayout.MenuCursorRect(1));
         }
@@ -1820,14 +1820,14 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
             var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories");
             categories![0].SelectedIndex = 2;
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls, c => c.Rectangle == ConfigUILayout.ItemCursorRect);
         }
@@ -1842,12 +1842,12 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             Assert.Equal(1, stage.BeginItemClipCount);
             Assert.Equal(1, stage.EndItemClipCount);
@@ -1864,12 +1864,12 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             Assert.NotNull(stage.LastAppliedScissorRectangle);
             Assert.Equal(ConfigUILayout.InnerBoardRect, stage.LastAppliedScissorRectangle!.Value);
@@ -1899,12 +1899,12 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             Assert.DoesNotContain(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.ItemCursorRect);
@@ -1989,9 +1989,9 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemBar");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemBar", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.ItemBarRect && c.Color == new Color(28, 32, 54, 220));
@@ -2156,7 +2156,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
@@ -2166,7 +2166,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             var expectedValueX = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX; // 680
             font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
@@ -2186,7 +2186,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.SetPrivateField(stage, "_categories", new List<ConfigCategory>
             {
                 new("System", "Test category", new List<IConfigItem>
@@ -2212,7 +2212,7 @@ public class ConfigStageLogicTests
                     It.IsAny<Vector2>(), It.IsAny<Color>()))
                 .Callback<SpriteBatch, string, Vector2, Color>((_, text, pos, _) => draws.Add((text, pos)));
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             // The long DTX path value must be ellipsized (ends with "...") and fit the value column.
             var pathDraw = draws.Single(d => d.Text.StartsWith("/Users/", StringComparison.Ordinal));
@@ -2237,7 +2237,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.SetPrivateField(stage, "_categories", new List<ConfigCategory>
             {
                 new("System", "Test category", new List<IConfigItem>
@@ -2263,7 +2263,7 @@ public class ConfigStageLogicTests
                     It.IsAny<Vector2>(), It.IsAny<Color>()))
                 .Callback<SpriteBatch, string, Vector2, Color>((_, text, pos, _) => draws.Add((text, pos)));
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             // The long name must be ellipsized (ends with "...") and fit the name column.
             var nameDraw = draws.Single(d => d.Text.StartsWith("Random", StringComparison.Ordinal));
@@ -2284,9 +2284,9 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.HeaderRect && c.Color == new Color(28, 32, 54, 220));
@@ -2301,11 +2301,11 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0); // System has 7 items
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             // Every item row should get a fallback fill when its box texture is unavailable.
             // Item 0 (Screen Resolution) uses the normal box at the settled focus row.
@@ -2322,11 +2322,11 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 1);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu", spriteBatch);
 
             // Menu panel fallback fill plus the cursor fallback fill.
             Assert.Contains(stage.RectangleDrawCalls,
@@ -2340,13 +2340,13 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             // Panel only renders on item focus (matches NX); menu focus draws nothing.
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.DescriptionPanelRect && c.Color == new Color(28, 32, 54, 220));
@@ -2456,7 +2456,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             var emptyDescItem = new ReadOnlyConfigItem("X", () => "v") { Description = "" };
             var category = new ConfigCategory("Cat", "category desc",
                 new List<IConfigItem> { emptyDescItem });
@@ -2466,7 +2466,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false); // item desc path (empty)
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
 
             Assert.Contains(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.DescriptionPanelRect && c.Color == new Color(28, 32, 54, 220));
@@ -2483,7 +2483,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             var mockFont = new Moq.Mock<IFont>();
             mockFont.Setup(f => f.MeasureString(Moq.It.IsAny<string>())).Returns(new Vector2(1, 1));
@@ -2493,7 +2493,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0); // System
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
 
             Assert.DoesNotContain(stage.RectangleDrawCalls,
                 c => c.Rectangle == ConfigUILayout.DescriptionPanelRect);
@@ -2513,7 +2513,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories");
             categories![0].SelectedIndex = 0; // Screen Resolution
@@ -2524,7 +2524,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0); // System
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
 
             var expected = categories[0].SelectedItem!.Description;
             mockFont.Verify(
@@ -2663,7 +2663,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 1); // Drums (selected)
 
@@ -2672,7 +2672,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu", spriteBatch);
 
             // The selected category (Drums, index 1) is drawn with SelectedMenuText.
             var cursor = ConfigUILayout.MenuCursorRect(1);
@@ -2698,7 +2698,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
 
@@ -2708,7 +2708,7 @@ public class ConfigStageLogicTests
             mockTexture.SetupGet(t => t.Texture).Returns(CreateFakeTexture2D());
             ReflectionHelpers.SetPrivateField(stage, "_itemBoxTexture", mockTexture.Object);
 
-            _ = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList"));
+            _ = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch));
 
             // The fallback fill must NOT be used for row 0 when the texture is present.
             var row0Rect = ConfigUILayout.ItemBoxRect(
@@ -2727,7 +2727,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
@@ -2738,7 +2738,7 @@ public class ConfigStageLogicTests
             mockTexture.SetupGet(t => t.Texture).Returns(CreateFakeTexture2D());
             ReflectionHelpers.SetPrivateField(stage, "_itemBoxCursorTexture", mockTexture.Object);
 
-            _ = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList"));
+            _ = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch));
 
             // The cursor fallback fill must NOT appear when the texture is present.
             Assert.DoesNotContain(stage.RectangleDrawCalls,
@@ -2756,7 +2756,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
@@ -2771,7 +2771,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             // Row 0's box rect (at the scrolled position) must not be drawn — it's offscreen.
             var row0TopY = ConfigUILayout.RowTopY(0, (double)lastIndex);
@@ -2789,7 +2789,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
             categories![0].SelectedIndex = 0; // Screen Resolution
@@ -2804,7 +2804,7 @@ public class ConfigStageLogicTests
             font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
 
             var expectedTitle = categories[0].SelectedItem!.Name;
             boldFont.Verify(
@@ -3054,7 +3054,7 @@ public class ConfigStageLogicTests
         // Exposes the pure rasterizer seam so a test can assert ScissorTestEnable is set.
         public RasterizerState GetItemClipRasterizerForTest() => CreateItemClipRasterizer();
 
-        public void InitializeDrawingState()
+        public SpriteBatch InitializeDrawingState()
         {
             var spriteBatch = ReflectionHelpers.CreateUninitialized<SpriteBatch>();
             var whitePixel = ReflectionHelpers.CreateUninitialized<Texture2D>();
@@ -3064,13 +3064,14 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(this, "_whitePixel", whitePixel);
             ReflectionHelpers.SetPrivateField(this, "_font", null);
             ReflectionHelpers.SetPrivateField(this, "_boldFont", null);
+            return spriteBatch;
         }
 
-        protected override void BeginDrawFrame()
+        protected override void BeginDrawFrame(SpriteBatch spriteBatch)
         {
         }
 
-        protected override void EndDrawFrame()
+        protected override void EndDrawFrame(SpriteBatch spriteBatch)
         {
         }
 
@@ -3080,21 +3081,21 @@ public class ConfigStageLogicTests
         // BeginItemClip/EndItemClip run for real — exercising the ApplyScissorRectangle(
         // GetItemClipRectangle()) wiring that confines rows to the board. Count the flush calls so
         // a test can assert the list is wrapped in a single balanced clip region.
-        protected override void FlushCurrentBatch()
+        protected override void FlushCurrentBatch(SpriteBatch spriteBatch)
         {
             BeginItemClipCount++;
         }
 
-        protected override void BeginClippedBatch(RasterizerState? rasterizer)
+        protected override void BeginClippedBatch(SpriteBatch spriteBatch, RasterizerState? rasterizer)
         {
         }
 
-        protected override void FlushClippedBatch()
+        protected override void FlushClippedBatch(SpriteBatch spriteBatch)
         {
             EndItemClipCount++;
         }
 
-        protected override void BeginDefaultBatch()
+        protected override void BeginDefaultBatch(SpriteBatch spriteBatch)
         {
         }
 
@@ -3109,7 +3110,7 @@ public class ConfigStageLogicTests
         {
         }
 
-        protected override void DrawFilledRectangle(Rectangle destinationRectangle, Color color)
+        protected override void DrawFilledRectangle(SpriteBatch spriteBatch, Rectangle destinationRectangle, Color color)
         {
             RectangleDrawCalls.Add((destinationRectangle, color));
         }
