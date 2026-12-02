@@ -120,7 +120,8 @@ namespace DTXMania.Game.Lib.Utilities
         /// <param name="path">Path to shorten.</param>
         /// <param name="maxWidth">Maximum rendered width in pixels.</param>
         /// <param name="font">IFont used to measure the text.</param>
-        public static string TruncatePathToWidth(string path, float maxWidth, IFont? font)
+        [return: NotNullIfNotNull(nameof(path))]
+        public static string? TruncatePathToWidth(string? path, float maxWidth, IFont? font)
         {
             if (string.IsNullOrEmpty(path) || font == null)
                 return path;

@@ -137,7 +137,7 @@ public class ConfigStageLogicTests
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice(configManager);
         using (inputManager)
         {
-            stage.InitializeDrawingState();
+            var spriteBatch = stage.InitializeDrawingState();
             ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
@@ -153,7 +153,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", (SpriteBatch)null!);
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             var expectedValueX = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX;
             Assert.Contains(draws, draw =>
