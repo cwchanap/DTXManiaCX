@@ -1884,12 +1884,13 @@ namespace DTXMania.Game.Lib.Stage
 
         private void NavigateIntoBox(SongListNode boxNode)
         {
-            if (boxNode.Children != null && boxNode.Children.Count > 0)
+            var currentSongList = _currentSongList;
+            if (boxNode.Children != null && boxNode.Children.Count > 0 && currentSongList != null)
             {
                 // Push current state onto navigation stack
                 _navigationStack.Push(new SongListNode
                 {
-                    Children = _currentSongList!, // Loaded-list invariant: the enclosing flow assigns _currentSongList before box navigation, so it is never null here.
+                    Children = currentSongList,
                     Title = _currentBreadcrumb
                 });
 

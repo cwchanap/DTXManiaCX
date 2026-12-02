@@ -615,6 +615,30 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void NavigateIntoBox_WhenCurrentSongListMissing_ShouldLeaveStateUnchanged()
+        {
+            var stage = CreateStage();
+            var visibleSong = CreateScoreNode("Visible Song");
+            var display = new SongListDisplay
+            {
+                CurrentList = [visibleSong]
+            };
+            var box = CreateBoxNode("Folder", CreateScoreNode("Child Song"));
+
+            AttachCoreUi(stage, display: display);
+            SetPrivateField(stage, "_currentSongList", null);
+            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+
+            InvokePrivateMethod(stage, "NavigateIntoBox", box);
+
+            Assert.Null(GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
+            Assert.Single(display.CurrentList);
+            Assert.Same(visibleSong, display.CurrentList[0]);
+        }
+
+        [Fact]
         public void NavigateIntoBox_WhenChildrenMissing_ShouldLeaveStateUnchanged()
         {
             var stage = CreateStage();
