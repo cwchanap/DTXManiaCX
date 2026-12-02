@@ -542,7 +542,7 @@ public class ConfigStageNxImportTests : IDisposable
             ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", spriteBatch);
             ReflectionHelpers.SetPrivateField(stage, "_importStatus", "Importing... 1 / 5");
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus", spriteBatch);
 
             font.Verify(f => f.DrawString(spriteBatch, "Importing... 1 / 5", It.IsAny<Microsoft.Xna.Framework.Vector2>(), new Microsoft.Xna.Framework.Color(180, 220, 255)), Times.Once);
         }
@@ -561,7 +561,7 @@ public class ConfigStageNxImportTests : IDisposable
             ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", spriteBatch);
             ReflectionHelpers.SetPrivateField(stage, "_importStatus", "");
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus", spriteBatch);
 
             font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Microsoft.Xna.Framework.Vector2>(), It.IsAny<Microsoft.Xna.Framework.Color>()), Times.Never);
         }
@@ -577,7 +577,7 @@ public class ConfigStageNxImportTests : IDisposable
             ReflectionHelpers.SetPrivateField(stage, "_font", null);
             ReflectionHelpers.SetPrivateField(stage, "_importStatus", "some status");
 
-            var exception = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus"));
+            var exception = Record.Exception(() => ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus", (SpriteBatch)null!));
 
             Assert.Null(exception);
         }

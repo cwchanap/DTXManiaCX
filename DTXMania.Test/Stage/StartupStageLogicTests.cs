@@ -1475,7 +1475,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", stage.SpriteBatchStub);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", boldFont.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawTextWithFallback", "test", 10, 20, true, null);
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawTextWithFallback", stage.SpriteBatchStub, "test", 10, 20, true, null);
 
             boldFont.Verify(f => f.DrawString(stage.SpriteBatchStub, "test", new Vector2(10, 20), Color.White), Times.Once);
         }
@@ -1489,7 +1489,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_font", null);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", null);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawTextWithFallback", "test", 10, 20, false, null);
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawTextWithFallback", stage.SpriteBatchStub, "test", 10, 20, false, null);
 
             Assert.Contains(stage.DrawCalls, call => call.Destination == new Rectangle(10, 20, 32, 16) && call.Color == Color.White);
         }
@@ -1503,7 +1503,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", stage.SpriteBatchStub);
             ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawVersionInfo");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawVersionInfo", stage.SpriteBatchStub);
 
             var versionText = $"DTXManiaCX v{ApplicationVersion.DisplayWithPrerelease} - MonoGame Edition";
 
@@ -2312,7 +2312,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_statusFallbackFont", null);
             ReflectionHelpers.SetPrivateField(stage, "_currentProgressMessage", "Ready");
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine", stage.SpriteBatchStub);
 
             font.Verify(value => value.DrawString(
                 stage.SpriteBatchStub,
@@ -2338,7 +2338,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_statusFallbackFont", fallbackFont.Object);
             ReflectionHelpers.SetPrivateField(stage, "_currentProgressMessage", message);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine", stage.SpriteBatchStub);
 
             displayFont.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
@@ -2365,7 +2365,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_statusFallbackFont", null);
             ReflectionHelpers.SetPrivateField(stage, "_currentProgressMessage", "TEST");
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine", stage.SpriteBatchStub);
 
             Assert.Contains(stage.DrawCalls, call =>
                 call.Destination == new Rectangle(624, 452, 32, 12) &&
@@ -2380,7 +2380,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
             ReflectionHelpers.SetPrivateField(stage, "_currentProgressMessage", string.Empty);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawStatusLine", stage.SpriteBatchStub);
 
             font.VerifyNoOtherCalls();
             Assert.Empty(stage.DrawCalls);
@@ -2392,7 +2392,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStageWithTheme("Startup.ProgressReadoutY=506");
             ReflectionHelpers.SetPrivateField(stage, "_whitePixel", null);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCurrentProgress");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCurrentProgress", stage.SpriteBatchStub);
 
             Assert.Empty(stage.DrawCalls);
         }
@@ -2416,7 +2416,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_elapsedTime", 0.35d);
             ReflectionHelpers.SetPrivateField(stage, "_phaseStartTime", 0d);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCurrentProgress");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCurrentProgress", stage.SpriteBatchStub);
 
             Assert.Contains(stage.DrawCalls, call =>
                 call.Destination == new Rectangle(360, 490, 560, 6) &&

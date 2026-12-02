@@ -2046,10 +2046,10 @@ namespace DTXMania.Test.Stage
             var font = new Mock<IFont>();
             font.Setup(x => x.MeasureString(It.IsAny<string>())).Returns(new Vector2(40f, 16f));
             SetPrivateField(stage, "_font", font.Object);
-            SetPrivateField(stage, "_spriteBatch",
-                (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
+            var spriteBatch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
+            SetPrivateField(stage, "_spriteBatch", spriteBatch);
 
-            var ex = Record.Exception(() => InvokePrivateMethod(stage, "DrawTabBar"));
+            var ex = Record.Exception(() => InvokePrivateMethod(stage, "DrawTabBar", spriteBatch));
 
             Assert.Null(ex);
             // Every tab label should have been measured and drawn exactly once.

@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Stage
     {
         #region Fields
 
-        private SpriteBatch _spriteBatch = null!;
+        private SpriteBatch? _spriteBatch;
         private IResourceManager _resourceManager = null!;
         private IFont? _font;
         // Themed display font for the tab bar; null = draw tabs with _font (NX).
@@ -317,7 +317,7 @@ namespace DTXMania.Game.Lib.Stage
                 _whitePixelResource = null;
                 _whitePixel = null;
                 _spriteBatch?.Dispose();
-                _spriteBatch = null!;
+                _spriteBatch = null;
                 ReleaseManagedSound(ref _cursorMoveSound);
                 ReleaseManagedSound(ref _gameStartSound);
                 throw;
@@ -435,7 +435,6 @@ namespace DTXMania.Game.Lib.Stage
             _whitePixelResource = null;
             _whitePixel = null;
             _spriteBatch?.Dispose();
-            _spriteBatch = null!;
 
             // Clean up stage RenderTargets
             CleanupStageRenderTargets();
@@ -2222,13 +2221,14 @@ namespace DTXMania.Game.Lib.Stage
 
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null)
+            var spriteBatch = _spriteBatch;
+            if (spriteBatch == null)
                 return;
 
-            _spriteBatch.Begin();
+            spriteBatch.Begin();
 
             // Draw background
-            DrawBackground();
+            DrawBackground(spriteBatch);
 
             bool showLibraryRecoveryMessage =
                 _tabs.ActiveTab == SongSelectionTab.AllSongs
@@ -2247,7 +2247,7 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 // Draw UI (PreviewImagePanel will handle its own drawing including delay)
-                _uiManager?.Draw(_spriteBatch, deltaTime);
+                _uiManager?.Draw(spriteBatch, deltaTime);
             }
             finally
             {
@@ -2262,7 +2262,7 @@ namespace DTXMania.Game.Lib.Stage
                 && !IsOverlayOpen)
             {
                 string msg = "No songs match this filter";
-                _font.DrawString(_spriteBatch, msg,
+                _font.DrawString(spriteBatch, msg,
                     new Vector2(SongSelectionUILayout.SongBars.UnselectedBarX + 100, SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
             }
@@ -2273,7 +2273,7 @@ namespace DTXMania.Game.Lib.Stage
                     SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState),
                     SongSelectionUILayout.SongBars.EmptyMessageMaxWidth,
                     _font);
-                _font.DrawString(_spriteBatch, msg,
+                _font.DrawString(spriteBatch, msg,
                     new Vector2(
                         SongSelectionUILayout.SongBars.UnselectedBarX
                             + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
@@ -2286,7 +2286,7 @@ namespace DTXMania.Game.Lib.Stage
             if ((_font != null || _tabFont != null)
                 && !IsOverlayOpen)
             {
-                DrawTabBar();
+                DrawTabBar(spriteBatch);
             }
 
             // Draw status message for the Recent tab: distinct text for load failure vs.
@@ -2299,7 +2299,7 @@ namespace DTXMania.Game.Lib.Stage
                 string msg = _tabs.RecentPlaysLoadFailed
                     ? "Could not load recent plays"
                     : "No recent plays yet";
-                _font.DrawString(_spriteBatch, msg,
+                _font.DrawString(spriteBatch, msg,
                     new Vector2(SongSelectionUILayout.SongBars.UnselectedBarX + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
             }
@@ -2313,12 +2313,12 @@ namespace DTXMania.Game.Lib.Stage
                 string msg = _tabs.BookmarksLoadFailed
                     ? "Could not load bookmarks"
                     : "No bookmarks yet";
-                _font.DrawString(_spriteBatch, msg,
+                _font.DrawString(spriteBatch, msg,
                     new Vector2(SongSelectionUILayout.SongBars.UnselectedBarX + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
             }
 
-            _spriteBatch.End();
+            spriteBatch.End();
         }
 
         private void UpdatePhase(double deltaTime)
@@ -2833,7 +2833,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private ISkinTheme CurrentTheme => _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
 
-        private void DrawTabBar()
+        private void DrawTabBar(SpriteBatch spriteBatch)
         {
             float x = SongSelectionUILayout.Tabs.X;
             float y = SongSelectionUILayout.Tabs.Y;
@@ -2847,35 +2847,35 @@ namespace DTXMania.Game.Lib.Stage
                 string label = tab.DisplayLabel();
                 var color = ResolveTabColor(tab == _tabs.ActiveTab, theme);
 
-                font.DrawString(_spriteBatch, label, new Vector2(x, y), color);
+                font.DrawString(spriteBatch, label, new Vector2(x, y), color);
 
                 var size = font.MeasureString(label);
                 x += size.X + SongSelectionUILayout.Tabs.Spacing;
             }
         }
 
-        private void DrawBackground()
+        private void DrawBackground(SpriteBatch spriteBatch)
         {
             var viewport = _game.GraphicsDevice.Viewport;
 
             // Draw DTXManiaNX authentic background graphics (Phase 3)
-            DrawStageBackground(_spriteBatch);
-            DrawDTXManiaNXUIGraphics(viewport);
+            DrawStageBackground(spriteBatch);
+            DrawDTXManiaNXUIGraphics(spriteBatch, viewport);
         }
 
-        private void DrawDTXManiaNXUIGraphics(Viewport viewport)
+        private void DrawDTXManiaNXUIGraphics(SpriteBatch spriteBatch, Viewport viewport)
         {
             // Main background is now drawn by BaseStage
             // Draw fallback gradient if no background texture loaded
             if (!IsBackgroundReady)
             {
-                DrawGradientBackground(viewport);
+                DrawGradientBackground(spriteBatch, viewport);
             }
 
             // Draw header panel (5_header panel.png) at top
             if (_headerPanelTexture != null)
             {
-                _headerPanelTexture.Draw(_spriteBatch, Vector2.Zero);
+                _headerPanelTexture.Draw(spriteBatch, Vector2.Zero);
             }
 
             // Draw footer panel (5_footer panel.png) at bottom
@@ -2883,11 +2883,11 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Position footer panel at bottom of screen
                 var footerY = viewport.Height - _footerPanelTexture.Height;
-                _footerPanelTexture.Draw(_spriteBatch, new Vector2(0, footerY));
+                _footerPanelTexture.Draw(spriteBatch, new Vector2(0, footerY));
             }
         }
 
-        private void DrawGradientBackground(Viewport viewport)
+        private void DrawGradientBackground(SpriteBatch spriteBatch, Viewport viewport)
         {
             var topColor = DTXManiaVisualTheme.SongSelection.BackgroundGradientTop;
             var bottomColor = DTXManiaVisualTheme.SongSelection.BackgroundGradientBottom;
@@ -2900,7 +2900,7 @@ namespace DTXMania.Game.Lib.Stage
                 var color = Color.Lerp(topColor, bottomColor, ratio);
                 var lineRect = new Rectangle(0, y, viewport.Width, SongSelectionUILayout.Background.GradientLineSpacing);
                 // Null white pixel throws in SpriteBatch.Draw as before.
-                _spriteBatch.Draw(_whitePixel!, lineRect, color);
+                spriteBatch.Draw(_whitePixel, lineRect, color);
             }
         }
 

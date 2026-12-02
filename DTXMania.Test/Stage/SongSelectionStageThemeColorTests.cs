@@ -143,7 +143,7 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", null);
             tabs.SetActiveTabQuiet(SongSelectionTab.RecentPlays);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "DrawTabBar");
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawTabBar", (SpriteBatch)null!);
 
             tabFont.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), "All Songs", It.IsAny<Vector2>(), inactiveColor), Times.Once);
