@@ -1889,7 +1889,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Push current state onto navigation stack
                 _navigationStack.Push(new SongListNode
                 {
-                    Children = _currentSongList!, // A loaded list is a precondition of box navigation; the ! keeps the pre-task dereference.
+                    Children = _currentSongList!, // Loaded-list invariant: the enclosing flow assigns _currentSongList before box navigation, so it is never null here.
                     Title = _currentBreadcrumb
                 });
 
