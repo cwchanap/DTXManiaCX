@@ -572,7 +572,7 @@ namespace DTXMania.Test.Stage
 
             public StageType Type { get; }
             public StagePhase CurrentPhase { get; private set; } = StagePhase.Inactive;
-            public IStageManager StageManager { get; set; } = null!;
+            public IStageManager? StageManager { get; set; }
             public int ActivateCount { get; private set; }
             public int ActivateWithPayloadCount { get; private set; }
             public StageTransitionPayload? LastPayload { get; private set; }

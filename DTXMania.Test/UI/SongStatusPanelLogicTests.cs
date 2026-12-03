@@ -131,6 +131,26 @@ public class SongStatusPanelLogicTests
     }
 
     [Fact]
+    public void TryLoadNumberFont_WhenProbeFails_ShouldDisposeFallbackAndReturnNull()
+    {
+        var panel = new SongStatusPanel();
+        var fallback = new Mock<ITexture>();
+        var fallbackResult = fallback.Object;
+        var rm = new Mock<IResourceManager>();
+        rm.Setup(x => x.TryLoadTexture(TexturePath.SongSelectDifficultyNumber, out fallbackResult)).Returns(false);
+        SetField(panel, "_resourceManager", rm.Object);
+
+        var result = InvokePrivate<ITexture?>(
+            panel,
+            "TryLoadNumberFont",
+            TexturePath.SongSelectDifficultyNumber,
+            "difficulty number font");
+
+        Assert.Null(result);
+        fallback.Verify(x => x.Dispose(), Times.Once);
+    }
+
+    [Fact]
     public void InitializeAuthenticGraphics_WithValidTextures_ShouldAssignLoadedTextures()
     {
         var panel = new SongStatusPanel();

@@ -1884,9 +1884,11 @@ namespace DTXMania.Game.Lib.Stage
 
         private void NavigateIntoBox(SongListNode boxNode)
         {
-            var currentSongList = _currentSongList;
-            if (boxNode.Children != null && boxNode.Children.Count > 0 && currentSongList != null)
+            if (boxNode.Children != null && boxNode.Children.Count > 0)
             {
+                var currentSongList = _currentSongList ?? throw new InvalidOperationException(
+                    "Song selection cannot navigate into a box before the current song list is initialized.");
+
                 // Push current state onto navigation stack
                 _navigationStack.Push(new SongListNode
                 {

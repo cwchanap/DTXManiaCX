@@ -7,6 +7,8 @@ using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Tests;
 
+// The failed-preflight probe scans every recorder sandbox config.db; running it
+// beside tests that create and delete sandboxes can lock a just-deleted database on Windows.
 [CollectionDefinition("Program Tests", DisableParallelization = true)]
 [Collection("Program Tests")]
 public sealed class ProgramTests
