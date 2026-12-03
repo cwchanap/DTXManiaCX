@@ -62,7 +62,7 @@ namespace DTXMania.Game.Lib.Song
         /// Song scores for up to 5 difficulty levels
         /// Index corresponds to difficulty: 0=BASIC, 1=ADVANCED, 2=EXTREME, etc.
         /// </summary>
-        public SongScore[] Scores { get; set; } = new SongScore[5];
+        public SongScore?[] Scores { get; set; } = new SongScore?[5];
 
         /// <summary>
         /// Atomically published score variants keyed by difficulty and exact play speed.
@@ -575,7 +575,7 @@ namespace DTXMania.Game.Lib.Song
                 {
                     next.Remove(key);
                     if (playSpeedPercent == PlaySpeedRange.Default)
-                        Scores[difficultyIndex] = null!;
+                        Scores[difficultyIndex] = null;
                 }
                 else
                 {
@@ -629,7 +629,7 @@ namespace DTXMania.Game.Lib.Song
                         continue;
                     var defaultKey = new ScoreVariantKey(difficultyIndex, PlaySpeedRange.Default);
                     if (!next.ContainsKey(defaultKey))
-                        Scores[difficultyIndex] = null!;
+                        Scores[difficultyIndex] = null;
                 }
 
                 Volatile.Write(ref _scoreVariants, CreateReadOnlyVariantMap(next));

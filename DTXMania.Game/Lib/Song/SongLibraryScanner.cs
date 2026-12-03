@@ -584,7 +584,7 @@ namespace DTXMania.Game.Lib.Song
                 song,
                 chart,
                 hydratePersistedScores: false);
-            node.Scores = new SongScoreEntity[5];
+            node.Scores = new SongScoreEntity?[5];
             node.PublishScoreVariants(
                 Array.Empty<KeyValuePair<ScoreVariantKey, SongScoreEntity>>());
             node.Parent = parent;

@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Test.Helpers;
 using Xunit;
@@ -36,6 +37,19 @@ public sealed class Hpa805NullableContractTests
         var nullability = new NullabilityInfoContext().Create(property!);
 
         Assert.Equal(NullabilityState.Nullable, nullability.WriteState);
+    }
+
+    [Fact]
+    public void SongListNodeScores_ShouldUseNullableElementsInNonNullableArray()
+    {
+        var property = typeof(SongListNode).GetProperty(nameof(SongListNode.Scores));
+        Assert.NotNull(property);
+
+        var nullability = new NullabilityInfoContext().Create(property!);
+
+        Assert.Equal(NullabilityState.NotNull, nullability.WriteState);
+        Assert.NotNull(nullability.ElementType);
+        Assert.Equal(NullabilityState.Nullable, nullability.ElementType!.ReadState);
     }
 
     [Theory]

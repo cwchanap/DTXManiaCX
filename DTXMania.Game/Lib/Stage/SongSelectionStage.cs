@@ -1278,15 +1278,17 @@ namespace DTXMania.Game.Lib.Stage
             out int difficultyIndex)
         {
             difficultyIndex = -1;
-            var scores = node.Scores ?? Array.Empty<SongScore>();
-            var matchingChartIdSlots = chart.Id != 0
-                ? scores
-                    .Select((score, index) => (score, index))
-                    .Where(value => value.score != null
-                        && value.score.ChartId != 0
-                        && value.score.ChartId == chart.Id)
-                    .ToList()
-                : new List<(SongScore score, int index)>();
+            var scores = node.Scores ?? Array.Empty<SongScore?>();
+            var matchingChartIdSlots = new List<(SongScore score, int index)>();
+            if (chart.Id != 0)
+            {
+                for (int index = 0; index < scores.Length; index++)
+                {
+                    var score = scores[index];
+                    if (score != null && score.ChartId != 0 && score.ChartId == chart.Id)
+                        matchingChartIdSlots.Add((score, index));
+                }
+            }
 
             if (matchingChartIdSlots.Count == 1)
             {

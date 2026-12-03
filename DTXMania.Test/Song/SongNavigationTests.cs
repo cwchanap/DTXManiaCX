@@ -472,7 +472,7 @@ namespace DTXMania.Test.Song
             for (int i = 0; i < maxDifficulties; i++)
             {
                 Assert.NotNull(node.Scores[i]);
-                Assert.Equal($"Level {i + 1}", node.Scores[i].DifficultyLabel);
+                Assert.Equal($"Level {i + 1}", node.Scores[i]!.DifficultyLabel);
             }
         }
 
