@@ -7,6 +7,8 @@ using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Tests;
 
+[CollectionDefinition("Program Tests", DisableParallelization = true)]
+[Collection("Program Tests")]
 public sealed class ProgramTests
 {
     // Single source for the generated fixture's TFM: the fake game project's
