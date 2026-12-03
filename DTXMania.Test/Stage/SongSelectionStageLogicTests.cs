@@ -573,8 +573,8 @@ namespace DTXMania.Test.Stage
             var statusPanel = new SongStatusPanel();
             var historyPanel = new PlayHistoryPanel();
             var song = CreateScoreNode("Song", CreateScores(0, 3));
-            song.Scores[0].PlayHistoryLines = ["1.26/6/13 Cleared (B: 70.00)"];
-            song.Scores[3].PlayHistoryLines = ["2.26/6/12 Cleared (SS: 98.00)"];
+            song.Scores[0]!.PlayHistoryLines = ["1.26/6/13 Cleared (B: 70.00)"];
+            song.Scores[3]!.PlayHistoryLines = ["2.26/6/12 Cleared (SS: 98.00)"];
 
             AttachCoreUi(stage, statusPanel: statusPanel);
             SetPrivateField(stage, "_playHistoryPanel", historyPanel);
@@ -1034,8 +1034,8 @@ namespace DTXMania.Test.Stage
         {
             var stage = CreateStage();
             var song = CreateScoreNode("Song", CreateScores(0, 2, 4));
-            song.Scores[2].PlayHistoryLines = ["1.26/6/13 Cleared (A: 85.00)"];
-            song.Scores[4].PlayHistoryLines = ["2.26/6/12 Cleared (S: 92.00)"];
+            song.Scores[2]!.PlayHistoryLines = ["1.26/6/13 Cleared (A: 85.00)"];
+            song.Scores[4]!.PlayHistoryLines = ["2.26/6/12 Cleared (S: 92.00)"];
             var display = new SongListDisplay
             {
                 CurrentList = [song]

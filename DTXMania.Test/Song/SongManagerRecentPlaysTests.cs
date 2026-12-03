@@ -187,7 +187,7 @@ namespace DTXMania.Test.Song
             Assert.Equal(900000, slow!.BestScore);
             Assert.Equal(2, Assert.Single(normal.PerformanceHistory).PitchSemitones);
             Assert.Equal(-4, Assert.Single(slow.PerformanceHistory).PitchSemitones);
-            Assert.Equal(100, node.Scores[0].PlaySpeedPercent);
+            Assert.Equal(100, node.Scores[0]!.PlaySpeedPercent);
         }
 
         /// <summary>

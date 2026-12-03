@@ -393,7 +393,7 @@ public class SongManagerUpdateScoreTests : IDisposable
         Assert.Equal(defaultBefore!.BestScore, defaultAfter!.BestScore);
         Assert.Equal(0, defaultBefore.PlayCount);
         Assert.Equal(0, defaultAfter.PlayCount);
-        Assert.Equal(100, canonicalNode.Scores[difficultyIndex].PlaySpeedPercent);
+        Assert.Equal(100, canonicalNode.Scores[difficultyIndex]!.PlaySpeedPercent);
     }
 
     /// <summary>

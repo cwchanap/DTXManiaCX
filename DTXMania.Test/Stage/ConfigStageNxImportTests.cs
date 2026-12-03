@@ -634,7 +634,7 @@ public class ConfigStageNxImportTests : IDisposable
             var node = Assert.Single(library.RootSongs);
             Assert.Equal("Refresh Test", node.Title);
             Assert.Equal(NodeType.Score, node.Type);
-            Assert.Equal(5, node.Scores[0].PlayCount);
+            Assert.Equal(5, node.Scores[0]!.PlayCount);
         }
     }
 

@@ -343,7 +343,7 @@ namespace DTXMania.Game.Lib.Song
                         resolvedCharts.Add(chart);
                 }
 
-                placeholder.Scores = new SongScoreEntity[placeholder.Scores.Length];
+                placeholder.Scores = new SongScoreEntity?[placeholder.Scores.Length];
                 if (resolvedCharts.Count == 0)
                 {
                     RemovePlaceholder(batch, placeholder);
@@ -596,7 +596,7 @@ namespace DTXMania.Game.Lib.Song
                 // complete metadata layout from scratch, even for a single chart, so the
                 // slots and labels match what enumeration publishes and unused
                 // instrument slots from that chart cannot survive the ordered pass.
-                songNode.Scores = new SongScore[5];
+                songNode.Scores = new SongScore?[5];
                 songNode.PublishScoreVariants(
                     Array.Empty<KeyValuePair<ScoreVariantKey, SongScore>>());
 

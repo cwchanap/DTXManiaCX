@@ -1033,13 +1033,14 @@ namespace DTXMania.Game.Lib.Song
                             legacyIndex < node.Scores.Length;
                             legacyIndex++)
                         {
-                            if (node.Scores[legacyIndex] == null)
+                            var legacyScore = node.Scores[legacyIndex];
+                            if (legacyScore == null)
                                 continue;
                             var legacyKey = new ScoreVariantKey(
                                 legacyIndex,
                                 PlaySpeedRange.Default);
                             if (!variants.ContainsKey(legacyKey))
-                                variants[legacyKey] = node.Scores[legacyIndex];
+                                variants[legacyKey] = legacyScore;
                         }
 
                         variants[variantKey] = published;

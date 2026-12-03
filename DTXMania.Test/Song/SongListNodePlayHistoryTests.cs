@@ -61,9 +61,9 @@ namespace DTXMania.Test.Song
 
             node.PopulatePlayHistoryFromCharts(new[] { chart });
 
-            Assert.Equal(10, node.Scores[0].PlayCount);
-            Assert.Equal(950000, node.Scores[0].BestScore);
-            Assert.Equal(95, node.Scores[0].BestRank);
+            Assert.Equal(10, node.Scores[0]!.PlayCount);
+            Assert.Equal(950000, node.Scores[0]!.BestScore);
+            Assert.Equal(95, node.Scores[0]!.BestRank);
         }
 
         [Fact]
@@ -92,8 +92,8 @@ namespace DTXMania.Test.Song
 
             node.PopulatePlayHistoryFromCharts(new[] { chart });
 
-            Assert.Equal(7, node.Scores[0].PlayCount);
-            Assert.Equal(800000, node.Scores[0].BestScore);
+            Assert.Equal(7, node.Scores[0]!.PlayCount);
+            Assert.Equal(800000, node.Scores[0]!.BestScore);
         }
 
         [Fact]
@@ -138,8 +138,8 @@ namespace DTXMania.Test.Song
 
             node.PopulatePlayHistoryFromCharts(new[] { chartWithoutScores, chartWithMatches });
 
-            Assert.Equal(8, node.Scores[0].PlayCount);
-            Assert.Equal(6, node.Scores[1].PlayCount);
+            Assert.Equal(8, node.Scores[0]!.PlayCount);
+            Assert.Equal(6, node.Scores[1]!.PlayCount);
         }
 
         [Fact]
@@ -169,8 +169,8 @@ namespace DTXMania.Test.Song
 
             node.PopulatePlayHistoryFromCharts(new[] { chart });
 
-            Assert.Equal(0, node.Scores[0].PlayCount);
-            Assert.Equal(0, node.Scores[0].BestScore);
+            Assert.Equal(0, node.Scores[0]!.PlayCount);
+            Assert.Equal(0, node.Scores[0]!.BestScore);
         }
 
         [Fact]
@@ -211,7 +211,7 @@ namespace DTXMania.Test.Song
 
             node.PopulatePlayHistoryFromCharts(new[] { chart });
 
-            var s = node.Scores[0];
+            var s = node.Scores[0]!;
             Assert.Equal(15, s.PlayCount);
             Assert.Equal(90, s.BestRank);
             Assert.Equal(920000, s.BestScore);
@@ -261,7 +261,7 @@ namespace DTXMania.Test.Song
             {
                 "3.26/6/13 Cleared (S: 90.00)",
                 "2.26/6/12 Cleared (A: 80.00)"
-            }, node.Scores[0].PlayHistoryLines);
+            }, node.Scores[0]!.PlayHistoryLines);
         }
 
     }

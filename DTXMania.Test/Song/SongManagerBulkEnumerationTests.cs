@@ -1033,7 +1033,7 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
                     Assert.NotNull(chart);
                     Assert.Equal(
                         chart.Id,
-                        song.Scores[difficulty].ChartId);
+                        song.Scores[difficulty]!.ChartId);
                 }
             }
         }

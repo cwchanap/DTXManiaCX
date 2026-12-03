@@ -1722,7 +1722,7 @@ namespace DTXMania.Test.Song
             var result = _manager.Hierarchy.CreateSongNodeFromDatabaseEntities(song, charts);
 
             Assert.NotNull(result);
-            var stringPartScore = Assert.Single(result!.Scores, s => s != null);
+            var stringPartScore = Assert.Single(result!.Scores, s => s != null)!;
             Assert.Equal(instrument, stringPartScore.Instrument);
             Assert.Equal(expectedLevel, stringPartScore.DifficultyLevel);
         }
@@ -2803,7 +2803,7 @@ namespace DTXMania.Test.Song
             var node = pending.Placeholder;
             Assert.NotNull(node.Scores[0]);
             Assert.Equal(EInstrumentPart.GUITAR, node.Scores[0]!.Instrument);
-            Assert.Equal(70, node.Scores[0].DifficultyLevel);
+            Assert.Equal(70, node.Scores[0]!.DifficultyLevel);
         }
 
         [Fact]
@@ -2834,7 +2834,7 @@ namespace DTXMania.Test.Song
             var node = pending.Placeholder;
             Assert.NotNull(node.Scores[0]);
             Assert.Equal(EInstrumentPart.BASS, node.Scores[0]!.Instrument);
-            Assert.Equal(55, node.Scores[0].DifficultyLevel);
+            Assert.Equal(55, node.Scores[0]!.DifficultyLevel);
         }
 
         [Fact]
