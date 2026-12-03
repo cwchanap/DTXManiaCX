@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -615,7 +616,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void NavigateIntoBox_WhenCurrentSongListMissing_ShouldLeaveStateUnchanged()
+        public void NavigateIntoBox_WhenCurrentSongListMissing_ShouldThrowInvalidOperationException()
         {
             var stage = CreateStage();
             var visibleSong = CreateScoreNode("Visible Song");
@@ -629,8 +630,10 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_currentSongList", null);
             SetPrivateField(stage, "_currentBreadcrumb", "Root");
 
-            InvokePrivateMethod(stage, "NavigateIntoBox", box);
+            var exception = Assert.Throws<TargetInvocationException>(
+                () => InvokePrivateMethod(stage, "NavigateIntoBox", box));
 
+            Assert.IsType<InvalidOperationException>(exception.InnerException);
             Assert.Null(GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
             Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
             Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);

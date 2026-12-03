@@ -422,8 +422,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             try
             {
-                _resourceManager.TryLoadTexture(path, out var texture);
-                return texture;
+                return _resourceManager.LoadOptionalTexture(path);
             }
             catch (Exception)
             {

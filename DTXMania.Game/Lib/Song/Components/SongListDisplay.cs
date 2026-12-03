@@ -1187,9 +1187,9 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 var destRect = CalculateBarTextureBounds(itemBounds, isCenter, basicSkinTexture.Width, basicSkinTexture.Height);
                 basicSkinTexture.Draw(spriteBatch, destRect, null, Color.White * opacityFactor, 0f, Vector2.Zero, SpriteEffects.None, 0f);
-                if (hasPreview)
+                if (previewTexture != null)
                 {
-                    DrawBarPreviewImage(spriteBatch, previewTexture!, itemBounds, isCenter, opacityFactor);
+                    DrawBarPreviewImage(spriteBatch, previewTexture, itemBounds, isCenter, opacityFactor);
                 }
             }
             else if (_whitePixel != null)
