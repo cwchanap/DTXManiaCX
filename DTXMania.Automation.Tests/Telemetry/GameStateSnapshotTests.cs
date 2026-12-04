@@ -124,6 +124,31 @@ public sealed class GameStateSnapshotTests
     }
 
     [Fact]
+    public void TelemetryWithoutChartPositionKeys_ShouldReturnNullChartPositionAccessors()
+    {
+        const string json = """
+            {
+              "customData":{
+                "telemetry":{
+                  "stageType":"Performance",
+                  "score":95000,
+                  "currentSongTimeMs":1234.5
+                }
+              }
+            }
+            """;
+
+        var state = JsonSerializer.Deserialize<GameStateSnapshot>(json, JsonOptions)!;
+
+        Assert.Equal(95000, state.Score);
+        Assert.Equal(1234.5, state.CurrentSongTimeMs);
+        Assert.Null(state.ChartBpm);
+        Assert.Null(state.EffectiveBpm);
+        Assert.Null(state.CurrentMeasure);
+        Assert.Null(state.TotalMeasures);
+    }
+
+    [Fact]
     public void TelemetryWithNullOrWrongValueKinds_ShouldUseAccessorDefaults()
     {
         const string json = """
