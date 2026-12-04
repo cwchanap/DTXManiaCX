@@ -4043,7 +4043,8 @@ public class PerformanceStageDeterministicTests
         EventHandler<SkillChangedEventArgs> skillObserver = (_, _) =>
         {
             order.Add("skill");
-            Assert.Equal(0, stage.Rules.BuildFrameState(1040).SlowCount);
+            // Hit timing is recorded before the gauge, so a failing hit reaches the result.
+            Assert.Equal(1, stage.Rules.BuildFrameState(1040).SlowCount);
         };
         skillManager.SkillChanged += skillObserver;
 
@@ -5970,6 +5971,9 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(1, result.Summary.PoorCount);
         Assert.Equal(0, result.Summary.MissCount);
         Assert.Equal(SongScore.CalculatePlayingSkill(2, 1, 0, 1), result.Summary.PlayingSkill);
+        Assert.Equal(100, result.Summary.AverageHitTimingMs!.Value, 6);
+        Assert.Equal(0, result.Summary.FastCount);
+        Assert.Equal(1, result.Summary.SlowCount);
         Assert.NotNull(telemetryAtTransition);
         Assert.Equal(1, telemetryAtTransition.PerfectCount);
         Assert.Equal(1, telemetryAtTransition.PoorCount);
@@ -5978,7 +5982,7 @@ public class PerformanceStageDeterministicTests
         Assert.True(telemetryAtTransition.HasFailed);
         Assert.Equal(0, skillPoorAtTransition);
         Assert.Equal(0, frameAtTransition.PoorCount);
-        Assert.Equal(0, frameAtTransition.SlowCount);
+        Assert.Equal(1, frameAtTransition.SlowCount);
         Assert.Equal(1, stage.Rules!.SkillManager!.PoorCount);
         Assert.Equal(1, stage.Rules.BuildFrameState(1100).PoorCount);
         Assert.Equal(1, stage.Rules.BuildFrameState(1100).SlowCount);

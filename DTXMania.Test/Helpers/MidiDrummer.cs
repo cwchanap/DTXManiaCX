@@ -169,7 +169,7 @@ internal sealed class MidiDrummer : IDisposable
 
             _nowTicks = ToTicks(timeMs);
             _input.Update(FrameMs / 1000.0);
-            Rules.UpdateJudgement(JudgementTimeMs(timeMs));
+            Rules.UpdateJudgement(JudgementTimeMs(timeMs), timeMs);
         }
 
         Assert.Equal(strikes.Count, next);

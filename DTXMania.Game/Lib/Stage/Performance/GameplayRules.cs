@@ -185,8 +185,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        internal void UpdateJudgement(double judgementTimeMs) =>
-            JudgementManager?.Update(judgementTimeMs, judgementTimeMs);
+        /// <summary>
+        /// Judges queued hits and times out notes on the judgement clock; autoplay lanes time
+        /// out on <paramref name="songTimeMs"/> (default: the judgement clock), which autoplay uses.
+        /// </summary>
+        internal void UpdateJudgement(double judgementTimeMs, double? songTimeMs = null) =>
+            JudgementManager?.Update(judgementTimeMs, judgementTimeMs, songTimeMs);
 
         /// <summary>
         /// The judgement clock for player hits and misses: song time plus Input Adjust, like
@@ -252,14 +256,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ComboManager?.ProcessJudgement(e);
             if (!ReferenceEquals(sender, JudgementManager))
                 return;
+            // Before the gauge: a Risky failure builds the result inside its callback.
+            RecordHitTiming(e);
             if (!AutoPlayLanes.Contains(e.Lane) || AutoAddGauge)
                 GaugeManager?.ProcessJudgement(e);
             // Any manager callback can synchronously tear down or replace the run.
             if (!ReferenceEquals(sender, JudgementManager))
                 return;
             SkillManager?.ProcessJudgement(e);
-            if (!ReferenceEquals(sender, JudgementManager) || SkillManager == null ||
-                !e.IsHit() || AutoPlayLanes.Contains(e.Lane))
+        }
+
+        private void RecordHitTiming(JudgementEvent e)
+        {
+            if (SkillManager == null || !e.IsHit() || AutoPlayLanes.Contains(e.Lane))
                 return;
 
             _timedHitCount++;

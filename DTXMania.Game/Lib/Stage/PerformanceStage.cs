@@ -1709,7 +1709,8 @@ namespace DTXMania.Game.Lib.Stage
 
             // Timeout misses use the same Input Adjust clock as hits, like NX, so a
             // note stays hittable for its whole Poor range on the adjusted clock.
-            Rules?.UpdateJudgement(pendingHitTimeMs);
+            // Autoplay lanes time out on the song clock that autoplay itself runs on.
+            Rules?.UpdateJudgement(pendingHitTimeMs, logicalSongTimeMs);
         }
 
         /// <summary>

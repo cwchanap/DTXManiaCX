@@ -205,7 +205,7 @@ public class GameplayRulesTests
         Assert.Equal(0, duringFailure.PoorCount);
         Assert.Equal(1, duringFailure.StatusPoorCount);
         Assert.True(duringFailure.HasFailed);
-        Assert.Equal(0, duringFailure.SlowCount);
+        Assert.Equal(1, duringFailure.SlowCount); // Timing is recorded before the gauge fails the run.
         Assert.Equal(1, resultPoorCount);
         Assert.Equal(0, rules.BuildFrameState(1120).SlowCount);
     }
@@ -641,6 +641,31 @@ public class GameplayRulesTests
     {
         // Input Adjust is real-time ms; the song clock runs at the play speed.
         Assert.Equal(expected, GameplayRules.GetPlayerJudgementTimeMs(songTime, inputAdjust, new PlaybackModifiers(speed, 0)));
+    }
+
+    [Fact]
+    public void PositiveInputAdjustAtHighSpeed_ShouldNotTimeOutAutoplayNotesBeforeAutoplayReachesThem()
+    {
+        var config = new ConfigData { InputAdjustMs = 99, PlaySpeedPercent = 150 };
+        config.AutoPlayLanes.Add(0);
+        using var input = new FakeInputManager();
+        var chart = new ParsedChart("autoplay-adjust.dtx");
+        var automated = new Note { LaneIndex = 0, TimeMs = 1000 };
+        var manual = new Note { LaneIndex = 1, TimeMs = 1000 };
+        chart.Notes.AddRange(new[] { automated, manual });
+        var rules = CreatePlayingRules(config, chart, input);
+        var modifiers = new PlaybackModifiers(150, 0);
+
+        // Song time 980 is judgement time 1128.5: past the 117 ms hand Poor range.
+        rules.ProcessAutoPlay(980, _ => { });
+        rules.UpdateJudgement(GameplayRules.GetPlayerJudgementTimeMs(980, rules.InputAdjustMs, modifiers), 980);
+        rules.ProcessAutoPlay(1000, _ => { });
+
+        Assert.Equal(NoteStatus.Hit, rules.JudgementManager!.GetNoteRuntimeData(automated.Id)!.Status);
+        Assert.Equal(NoteStatus.Missed, rules.JudgementManager.GetNoteRuntimeData(manual.Id)!.Status);
+        rules.ClearJudgement();
+        rules.ClearScoreAndCombo();
+        rules.ClearGaugeAndSkill();
     }
 
     [Theory]
