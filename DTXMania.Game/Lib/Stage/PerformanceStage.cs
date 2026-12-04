@@ -1980,6 +1980,10 @@ namespace DTXMania.Game.Lib.Stage
             var readable = audioSession != null && (audioSession.IsPlaying || audioSession.IsPaused);
             var rawMs = audioSession != null && currentGameTime != null
                 ? audioSession.GetCurrentMs(currentGameTime) : 0.0;
+            var frame = (Rules ?? EmptyRules).BuildFrameState(rawMs, chartManager != null ? _currentProgressValue : 0f);
+            // HPA-773: mode-neutral Tab HUD position from the bound chart; null before bind.
+            if (chartManager != null)
+                frame = frame with { Position = ChartPosition.Resolve(_parsedChart, rawMs, _playbackModifiers.PlaySpeedPercent) };
             var snapshot = new PublishedTelemetry
             {
                 SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title,
@@ -1997,7 +2001,7 @@ namespace DTXMania.Game.Lib.Stage
                 StageCompleted = Rules?.IsCompleted == true,
                 ClockReadable = readable,
                 // Lanes and the pre-refactor Tab HUD retain the last gameplay progress after Stop.
-                Frame = (Rules ?? EmptyRules).BuildFrameState(rawMs, chartManager != null ? _currentProgressValue : 0f),
+                Frame = frame,
                 NoteDisplayStyle = (_playfield?.Mode ?? DrumsNoteDisplayStyle.Lanes).ToString(),
                 LastHit = _lastLaneHit
             };
@@ -2022,6 +2026,10 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.AutoPlayEnabled = snapshot.AutoPlayEnabled;
             telemetry.StageCompleted = snapshot.StageCompleted;
             telemetry.CurrentSongTimeMs = snapshot.ClockReadable ? snapshot.Frame.ElapsedMs : 0.0;
+            telemetry.ChartBpm = snapshot.Frame.Position?.ChartBpm;
+            telemetry.EffectiveBpm = snapshot.Frame.Position?.EffectiveBpm;
+            telemetry.CurrentMeasure = snapshot.Frame.Position?.Measure;
+            telemetry.TotalMeasures = snapshot.Frame.Position?.TotalMeasures;
             telemetry.Score = snapshot.Frame.Score;
             telemetry.CurrentCombo = snapshot.Frame.Combo;
             telemetry.MaxCombo = snapshot.Frame.MaxCombo;

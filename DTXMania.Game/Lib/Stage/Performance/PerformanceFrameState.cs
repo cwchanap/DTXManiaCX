@@ -30,5 +30,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public float Progress { get; init; }
         public double ElapsedMs { get; init; }
         public double TotalMs { get; init; }
+
+        /// <summary>Live chart position for the Tab HUD; null until a chart binds.</summary>
+        internal ChartPosition? Position { get; init; }
     }
 }

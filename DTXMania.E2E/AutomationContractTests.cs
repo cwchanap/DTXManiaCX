@@ -174,6 +174,10 @@ public sealed class AutomationContractTests
             PreparedPreviewElapsedMs = 4321.5,
             AutoPlayEnabled = true,
             CurrentSongTimeMs = 1234.5,
+            ChartBpm = 120.0,
+            EffectiveBpm = 90.0,
+            CurrentMeasure = 3,
+            TotalMeasures = 12,
             Score = 95000,
             MaxCombo = 88,
             MissCount = 1,
@@ -227,6 +231,10 @@ public sealed class AutomationContractTests
         Assert.Equal(4321.5, state.PreparedPreviewElapsedMs);
         Assert.True(state.AutoPlayEnabled);
         Assert.Equal(1234.5, state.CurrentSongTimeMs);
+        Assert.Equal(120.0, state.ChartBpm);
+        Assert.Equal(90.0, state.EffectiveBpm);
+        Assert.Equal(3, state.CurrentMeasure);
+        Assert.Equal(12, state.TotalMeasures);
         Assert.Equal(95000, state.Score);
         Assert.Equal(88, state.MaxCombo);
         Assert.Equal(1, state.MissCount);
@@ -241,6 +249,33 @@ public sealed class AutomationContractTests
         Assert.Equal("synthetic-save-error", state.ScoreSaveError);
         Assert.Equal("Tab", state.NoteDisplayStyle);
         Assert.Equal(200, state.TotalJudgements);
+    }
+
+    [Fact]
+    public void GameTelemetrySnapshot_CamelCaseRoundTrip_WithoutChartPosition_ShouldExposeNullAccessors()
+    {
+        var camelCase = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        };
+        var telemetryElement = JsonDocument.Parse(JsonSerializer.Serialize(new GameTelemetrySnapshot(), camelCase)).RootElement;
+        var gameStateJson = JsonSerializer.Serialize(new
+        {
+            currentStage = "PerformanceStage",
+            customData = new Dictionary<string, object>
+            {
+                ["telemetry"] = telemetryElement
+            }
+        }, camelCase);
+
+        var state = JsonSerializer.Deserialize<GameStateSnapshot>(
+            gameStateJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+
+        Assert.Null(state.ChartBpm);
+        Assert.Null(state.EffectiveBpm);
+        Assert.Null(state.CurrentMeasure);
+        Assert.Null(state.TotalMeasures);
     }
 
     private static E2EFixture CreateFixture(out string runRoot)

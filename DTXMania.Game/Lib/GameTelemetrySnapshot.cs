@@ -30,6 +30,10 @@ public sealed class GameTelemetrySnapshot
     public bool? AutoPlayEnabled { get; set; }
     public bool? StageCompleted { get; set; }
     public double? CurrentSongTimeMs { get; set; }
+    public double? ChartBpm { get; set; }
+    public double? EffectiveBpm { get; set; }
+    public int? CurrentMeasure { get; set; }
+    public int? TotalMeasures { get; set; }
     public int? Score { get; set; }
     public int? CurrentCombo { get; set; }
     public int? MaxCombo { get; set; }
