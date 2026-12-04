@@ -242,8 +242,9 @@ public static class E2EFixtureBuilder
         // Drum-note tail bars keep unjudged notes on the staff well past the
         // bar-1 boundary, so a mid-song capture predicate cannot run out of
         // notes while a slow screenshot round-trip is in flight. With the tempo
-        // tail enabled the tail holds 240 BPM from bar 2 tick 96 onward, so the
-        // tail bars last 1000 ms each except the 750 ms bar 3.
+        // tail enabled bar 2 lasts 1500 ms (1000 ms at 120 BPM up to the tick-96
+        // change plus 500 ms at 240 BPM), bar 3 is 0.75 × 1000 ms = 750 ms, and
+        // the later tail bars last 1000 ms each at 240 BPM.
         for (var bar = 2; bar < 2 + drumNoteTailBars; bar++)
         {
             lines.Add($"#{bar:D3}11: 0100000000000000");

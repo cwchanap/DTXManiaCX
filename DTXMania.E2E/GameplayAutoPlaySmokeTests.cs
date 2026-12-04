@@ -30,6 +30,12 @@ public sealed class GameplayAutoPlaySmokeTests
     private const double TempoTailCaptureFloorSongTimeMs = 6250.0;
     private const int TempoTailTotalMeasures = 14;
 
+    // The tempo-tail fixture generates 3 drum notes (#NNN11/12/13) in each of
+    // its 14 bars (bars 0–1 plus the 12-bar drum tail), so the Result note
+    // total is pinned to the fixture count: an equality between the two
+    // game-reported totals alone would still pass if the parser dropped a note.
+    private const int TempoTailExpectedNoteCount = 14 * 3;
+
     [Fact(Timeout = 180_000)]
     public async Task GameplayBack_ShouldReturnToSettledSongSelectWithoutResult()
     {
@@ -353,14 +359,33 @@ public sealed class GameplayAutoPlaySmokeTests
             // Each bracketing state is asserted against the oracle computed from
             // its own song clock, so a sample landing near a boundary cannot
             // mismatch. The PNG pixels may show any state rendered between the
-            // Before and After reads: if a measure boundary lies between them the
-            // rendered value must be one of the two bracketing measures, else the
-            // single shared measure (judged visually from the artifacts).
+            // Before and After reads: a slow screenshot round-trip can cross one
+            // or more measure boundaries, so the accepted set is the full
+            // inclusive measure range implied by the two bracketing song clocks
+            // (a capture spanning measures 5–7 may legitimately render the
+            // interior measure 6), not just the two endpoint measures. The range
+            // is derived from those clocks against the oracle and written next
+            // to the PNG so visual acceptance judges exactly these measures.
             AssertTempoTailSample(captureBefore);
             AssertTempoTailSample(captureAfter);
+            var acceptedMeasures = AcceptedTempoTailCaptureMeasures(captureBefore, captureAfter);
             var tourFixture = fixture with { ArtifactRoot = tourRoot };
             await E2EArtifactWriter.WriteJsonAsync(tourFixture, "07-tab-performance-before.json", captureBefore);
             await E2EArtifactWriter.WriteJsonAsync(tourFixture, "07-tab-performance-after.json", captureAfter);
+            await E2EArtifactWriter.WriteJsonAsync(
+                tourFixture,
+                "07-tab-performance-capture-window.json",
+                new
+                {
+                    BeforeSongTimeMs = captureBefore.CurrentSongTimeMs,
+                    AfterSongTimeMs = captureAfter.CurrentSongTimeMs,
+                    AcceptedMeasures = acceptedMeasures,
+                    AcceptedBpmValues = new[]
+                    {
+                        ExpectedTempoTailBpm(captureBefore.CurrentSongTimeMs),
+                        ExpectedTempoTailBpm(captureAfter.CurrentSongTimeMs),
+                    },
+                });
 
             // Polling until Tab is part of the predicate asserts ACTUAL effective Tab
             // through the last judgement; a silent fallback to Lanes fails the poll.
@@ -374,6 +399,9 @@ public sealed class GameplayAutoPlaySmokeTests
 
             Assert.Equal(E2EFixtureBuilder.SongTitle, resultState.SelectedSongTitle);
             // Judgement totals are unchanged by the display style: every note judged.
+            // TotalNotes is pinned to the fixture's generated count so a dropped
+            // chart note cannot hide behind two equal game-reported totals.
+            Assert.Equal(TempoTailExpectedNoteCount, resultState.TotalNotes);
             Assert.Equal(resultState.TotalNotes, resultState.TotalJudgements);
             Assert.True(resultState.ClearFlag);
             Assert.Equal("SongComplete", resultState.CompletionReason);
@@ -670,6 +698,22 @@ public sealed class GameplayAutoPlaySmokeTests
     /// <summary>Chart tempo of the tempo-tail fixture at a logical song time.</summary>
     internal static double ExpectedTempoTailBpm(double songTimeMs) =>
         songTimeMs < TempoChangeSongTimeMs ? 120.0 : 240.0;
+
+    /// <summary>
+    /// Every one-based measure the tempo-tail fixture can legitimately render
+    /// between the bracketing capture reads: the inclusive range from the
+    /// measure implied by the Before song clock to the measure implied by the
+    /// After song clock. A slow screenshot round-trip can cross several measure
+    /// boundaries, so interior measures are as acceptable as the endpoints.
+    /// </summary>
+    internal static IReadOnlyList<int> AcceptedTempoTailCaptureMeasures(
+        GameStateSnapshot before,
+        GameStateSnapshot after)
+    {
+        var first = ExpectedTempoTailMeasure(before.CurrentSongTimeMs);
+        var last = ExpectedTempoTailMeasure(after.CurrentSongTimeMs);
+        return Enumerable.Range(first, last - first + 1).ToArray();
+    }
 
     /// <summary>
     /// Asserts a tempo-tail telemetry sample against the fixture oracle: the
