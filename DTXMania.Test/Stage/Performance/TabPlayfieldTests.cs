@@ -310,25 +310,25 @@ public class TabPlayfieldTests
     {
         var drawn = new List<(string Text, Vector2 Position, Vector2 Scale)>();
         var font = new Mock<IFont>();
-        font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns<string>(s => new Vector2(s.Length * 5, 10));
-        font.SetupGet(f => f.LineSpacing).Returns(10);
+        using var hud = CreateHud(font);
+        // Capture each row through the same IFont seam the production DrawText
+        // calls (the 9-arg DrawString overload, 7th arg = scale).
         font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
                 It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
             .Callback<SpriteBatch, string, Vector2, Color, float, Vector2, Vector2, SpriteEffects, float>(
                 (_, text, position, _, _, _, scale, _, _) => drawn.Add((text, position, scale)));
-        var hud = new TabHudDisplay(null, "Title", "Artist", null, null, null, null,
-            (_, _) => font.Object, (_, _, _, _) => { }, (_, _, _, _, _) => { });
 
         // Huge values with a non-unity speed: all three rows exist and the BPM /
         // Chart rows are overlong, so every drawn row must be truncated inside.
         var position = new ChartPosition(1e70, 1e70, 2147483647, 2147483647, 75);
         hud.Draw(null, Frame(position), false);
-        hud.Dispose();
 
         var fitted = TabHudDisplay.FormatPositionPanel(position);
         var panel = new Rectangle(PerformanceUILayout.TabHud.PositionPanelLeft, PerformanceUILayout.TabHud.PositionPanelTop,
             PerformanceUILayout.TabHud.PositionPanelRight - PerformanceUILayout.TabHud.PositionPanelLeft,
             PerformanceUILayout.TabHud.PositionPanelBottom - PerformanceUILayout.TabHud.PositionPanelTop);
+        // The exact text width budget DrawPositionPanel truncates against.
+        int budget = panel.Width - 2 * PerformanceUILayout.TabHud.PanelPaddingX;
         var panelLines = drawn.Where(d => IsPanelLine(d.Text)).ToList();
 
         // Exactly the three expected rows were drawn — none may spill or vanish.
@@ -337,11 +337,12 @@ public class TabPlayfieldTests
         var measureRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("MEASURE ", StringComparison.Ordinal)).ToList());
         var chartRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("Chart ", StringComparison.Ordinal)).ToList());
 
-        // The overlong BPM and Chart rows really were truncated/ellipsized; the
+        // The overlong BPM and Chart rows really were truncated — and to the
+        // LONGEST fitting prefix, not an arbitrary fallback like "BPM --"; the
         // MEASURE row fits even at int.MaxValue, so it keeps its full text.
-        Assert.NotEqual(fitted.BpmLine, bpmRow.Text);
+        AssertTruncatedToLongestFittingPrefix(bpmRow.Text, fitted.BpmLine, budget);
+        AssertTruncatedToLongestFittingPrefix(chartRow.Text, fitted.SpeedLine!, budget);
         Assert.Equal(fitted.MeasureLine, measureRow.Text);
-        Assert.NotEqual(fitted.SpeedLine, chartRow.Text);
 
         foreach (var (text, pos, scale) in panelLines)
         {
@@ -350,6 +351,18 @@ public class TabPlayfieldTests
                 && pos.Y >= panel.Top && pos.Y + size.Y <= panel.Bottom,
                 $"'{text}' at {pos} scale {scale} (measured {size.X}x{size.Y}) escapes the panel {panel}");
         }
+    }
+
+    // At the CreateHud mock metrics (width = s.Length * 5) the drawn row must
+    // be the longest prefix of the original that fits the budget, ellipsized.
+    private static void AssertTruncatedToLongestFittingPrefix(string drawn, string original, int budget)
+    {
+        Assert.EndsWith("...", drawn);
+        Assert.True(drawn.Length < original.Length, $"'{drawn}' is not shorter than the untruncated '{original}'");
+        Assert.StartsWith(drawn[..^3], original);
+        Assert.True(drawn.Length * 5 <= budget, $"'{drawn}' measures {drawn.Length * 5}px, over the {budget}px budget");
+        Assert.True((drawn.Length + 1) * 5 > budget,
+            $"one more character before the ellipsis ({(drawn.Length + 1) * 5}px) still fits the {budget}px budget — not the longest fitting prefix");
     }
 
     #endregion
