@@ -27,7 +27,12 @@ public sealed class GameplayAutoPlaySmokeTests
     // at 6250 + (k-4) * 1000 ms at 240 BPM. The last note (bar 13 tick 48) lands
     // at 15500 ms and the chart reports 14 real measures (bars 0–13).
     private const double TempoChangeSongTimeMs = 5000.0;
-    private const double TempoTailCaptureFloorSongTimeMs = 6250.0;
+    // Bar 4 (measure 5) spans 6250–7250 ms. The tempo-tail fixture triggers its
+    // one-second clip once at each tail-bar start, so the capture floor sits
+    // mid-clip: Before, the screenshot and After all land inside bar 4 while a
+    // decoded video frame is on screen and the oracle's measure 5 is stable.
+    private const double TempoTailBarFourStartSongTimeMs = 6250.0;
+    private const double TempoTailCaptureFloorSongTimeMs = 6550.0;
     private const int TempoTailTotalMeasures = 14;
 
     // The tempo-tail fixture generates 3 drum notes (#NNN11/12/13) in each of
@@ -304,12 +309,12 @@ public sealed class GameplayAutoPlaySmokeTests
             // The capture predicate also needs unjudged notes past the bar-1
             // retrigger: without a tail the last drum note judges at ~2.6s,
             // leaving under a second for the whole screenshot round-trip on a
-            // slow runner. The tempo tail repeats the drum pattern (and restarts
-            // the one-second clip each bar) across bars 2–13 while holding 240
-            // BPM from bar 2 tick 96 (5000 ms), so the staff stays busy until
-            // the last note at 15500 ms — ~9 s of capture headroom past the
-            // 6250 ms floor — while the run is sampled across a real tempo
-            // change and measure boundaries (14 real measures).
+            // slow runner. The tempo tail repeats the drum pattern (and
+            // retriggers the one-second clip once per bar start) across bars 2–13
+            // while holding 240 BPM from bar 2 tick 96 (5000 ms), so the staff
+            // stays busy until the last note at 15500 ms — ~9 s of capture
+            // headroom past the 6550 ms floor — while the run is sampled across
+            // a real tempo change and measure boundaries (14 real measures).
             drumNoteTailBars: 12,
             includeTempoTail: true);
         // Keep this test's logs, fixture copies and failure screenshot out of the
@@ -342,12 +347,42 @@ public sealed class GameplayAutoPlaySmokeTests
                 cancellation.Token);
             AssertTempoTailSample(beforeTempoChange);
 
+            // Prove the new BPM is published immediately after the change, not
+            // only by the later measure-5 capture: bounded samples pin measure 3
+            // (5000–5500 ms) and measure 4 (5500–6250 ms) — the first two
+            // measures at 240 BPM — inside their windows on this same run.
+            var afterTempoChangeMeasure3 = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => IsTabCaptureState(state)
+                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs
+                    && state.CurrentSongTimeMs < TempoChangeSongTimeMs + 500,
+                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100),
+                "mid-song Tab sample in measure 3 (5000–5500 ms) at the new 240 BPM",
+                cancellation.Token);
+            await E2EArtifactWriter.WriteJsonAsync(
+                fixture, "tempo-changed-measure3.json", afterTempoChangeMeasure3);
+            AssertTempoTailSample(afterTempoChangeMeasure3);
+
+            var afterTempoChangeMeasure4 = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => IsTabCaptureState(state)
+                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs + 500
+                    && state.CurrentSongTimeMs < TempoTailBarFourStartSongTimeMs,
+                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100),
+                "mid-song Tab sample in measure 4 (5500–6250 ms) at the new 240 BPM",
+                cancellation.Token);
+            await E2EArtifactWriter.WriteJsonAsync(
+                fixture, "tempo-changed-measure4.json", afterTempoChangeMeasure4);
+            AssertTempoTailSample(afterTempoChangeMeasure4);
+
             // Photograph the strip mid-song: PerformanceReady is already true during
             // READY (before StartSong), when channel-54 video triggers have not been
-            // scheduled and the frame cannot prove strip-over-BGA order. The 6250 ms
-            // floor (bar 4 start, one full measure past the 5000 ms tempo change to
-            // 240 BPM) keeps the capture bracketed inside the tempo-tail region
-            // while unjudged notes remain — the last note judges at 15500 ms.
+            // scheduled and the frame cannot prove strip-over-BGA order. The 6550 ms
+            // floor sits mid-clip in bar 4 (6250–7250 ms), whose single bar-start
+            // video trigger keeps a decoded frame on screen across the whole bar,
+            // so the bracketed capture shows real video while unjudged notes
+            // remain (the last note judges at 15500 ms) and both bracketing
+            // states stay inside measure 5.
             var (captureBefore, captureAfter) = await CaptureTabScreenshotAsync(
                 client,
                 fixture,
@@ -690,9 +725,9 @@ public sealed class GameplayAutoPlaySmokeTests
             return 2;
         if (songTimeMs < TempoChangeSongTimeMs + 500)
             return 3;
-        if (songTimeMs < TempoTailCaptureFloorSongTimeMs)
+        if (songTimeMs < TempoTailBarFourStartSongTimeMs)
             return 4;
-        return 5 + (int)((songTimeMs - TempoTailCaptureFloorSongTimeMs) / 1000);
+        return 5 + (int)((songTimeMs - TempoTailBarFourStartSongTimeMs) / 1000);
     }
 
     /// <summary>Chart tempo of the tempo-tail fixture at a logical song time.</summary>
