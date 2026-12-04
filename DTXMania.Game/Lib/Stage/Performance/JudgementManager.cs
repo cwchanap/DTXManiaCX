@@ -136,7 +136,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Judgement-clock time used for timeout-based miss detection. In
         /// production this is the same clock as <paramref name="pendingHitTimeMs"/>.
         /// </param>
-        public void Update(double pendingHitTimeMs, double missScanTimeMs)
+        /// <param name="autoPlayMissScanTimeMs">
+        /// Song-clock time for timing out autoplay lanes, which autoplay resolves on the song
+        /// clock; defaults to <paramref name="missScanTimeMs"/>.
+        /// </param>
+        public void Update(double pendingHitTimeMs, double missScanTimeMs, double? autoPlayMissScanTimeMs = null)
         {
             if (_disposed)
                 return;
@@ -151,7 +155,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Check for missed notes (timeout scanner) - always run regardless of IsActive
             // Miss detection must run even during ready countdown to prevent notes getting stuck
-            ProcessMissedNotes(missScanTimeMs);
+            ProcessMissedNotes(missScanTimeMs, autoPlayMissScanTimeMs ?? missScanTimeMs);
         }
 
         /// <summary>
@@ -460,23 +464,32 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// first unresolved note, and stops at the first note no lane could miss yet.
         /// </summary>
         /// <param name="currentSongTimeMs">Judgement-clock time in milliseconds</param>
-        private void ProcessMissedNotes(double currentSongTimeMs)
+        /// <param name="autoPlayTimeMs">Song-clock time for autoplay (ignored-input) lanes</param>
+        private void ProcessMissedNotes(double currentSongTimeMs, double autoPlayTimeMs)
         {
             var allNotes = _chartManager.AllNotes;
+            var latestTimeMs = Math.Max(currentSongTimeMs, autoPlayTimeMs);
             int missedThisFrame = 0;
 
             for (int i = _missDetectionIndex; i < allNotes.Count; i++)
             {
                 var note = allNotes[i];
-                var timeSinceNote = currentSongTimeMs - note.TimeMs;
+                var timeSinceNote = latestTimeMs - note.TimeMs;
 
                 // Notes are time-sorted: nothing from here on is past even the shortest range.
                 if (timeSinceNote <= HitRanges.ShortestPoorMs)
                     break;
 
                 var noteData = GetOrCreateRuntimeData(note);
-                if (noteData.Status != NoteStatus.Pending ||
-                    timeSinceNote <= HitRanges.ForLane(note.LaneIndex).PoorMs)
+                if (noteData.Status != NoteStatus.Pending)
+                    continue;
+
+                // Autoplay lanes time out on the song clock that autoplay runs on: a positive
+                // Input Adjust puts the judgement clock ahead of it.
+                timeSinceNote = (_ignoredPlayerInputLanes.Contains(note.LaneIndex)
+                    ? autoPlayTimeMs
+                    : currentSongTimeMs) - note.TimeMs;
+                if (timeSinceNote <= HitRanges.ForLane(note.LaneIndex).PoorMs)
                     continue;
 
                 var missEvent = new JudgementEvent(

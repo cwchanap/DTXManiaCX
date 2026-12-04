@@ -168,7 +168,8 @@ public class LanesPlayfieldStageIntegrationTests
         {
             if (order.Count >= 4) return;
             order.Add("skill");
-            Assert.Equal(0, rules.BuildFrameState(1040).SlowCount);
+            // Hit timing is recorded before the gauge, so a failing hit reaches the result.
+            Assert.Equal(1, rules.BuildFrameState(1040).SlowCount);
             Assert.Equal(0, visuals.SpritePopups!.ActivePopupCount);
         };
         visuals.Score.OnSet = _ =>
