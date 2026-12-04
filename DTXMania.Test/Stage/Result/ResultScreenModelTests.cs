@@ -29,6 +29,24 @@ public class ResultScreenModelTests
         Assert.Equal("SCORE BUCKET: 0.75x · ALL PITCHES", model.ScoreBucketText);
     }
 
+    [Theory]
+    [InlineData(11.6, 3, 9, "TIMING: AVG +12 ms (FAST 3 / SLOW 9)")]
+    [InlineData(-12.5, 20, 2, "TIMING: AVG -13 ms (FAST 20 / SLOW 2)")]
+    [InlineData(-0.4, 5, 5, "TIMING: AVG 0 ms (FAST 5 / SLOW 5)")]
+    public void Create_ShouldShowRoundedAverageHitTimingWithFastSlowCounts(
+        double averageMs, int fast, int slow, string expected)
+    {
+        var summary = new PerformanceSummary { AverageHitTimingMs = averageMs, FastCount = fast, SlowCount = slow };
+
+        Assert.Equal(expected, ResultScreenModel.Create(summary, null, 0, null, null).HitTimingText);
+    }
+
+    [Fact]
+    public void Create_WithoutPlayerHits_ShouldLeaveHitTimingEmpty()
+    {
+        Assert.Equal(string.Empty, ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null).HitTimingText);
+    }
+
     [Fact]
     public void Create_PlaybackLabels_ShouldRemainInvariantUnderDecimalCommaCulture()
     {

@@ -70,7 +70,7 @@ public sealed class E2EFixtureBuilderTests
             Assert.Equal("720", seededRows["ScreenHeight"]);
             Assert.Equal("False", seededRows["FullScreen"]);
             Assert.Equal("False", seededRows["VSyncWait"]);
-            Assert.Equal("0", seededRows["AudioLatencyOffsetMs"]);
+            Assert.Equal("0", seededRows["InputAdjustMs"]);
             Assert.Equal(fixture.DtxRoot, seededRows["SongRoot.0"]);
             Assert.Equal(fixture.SkinRoot, seededRows["SkinPath"]);
             Assert.Equal(fixture.SkinRoot, seededRows["SystemSkinRoot"]);

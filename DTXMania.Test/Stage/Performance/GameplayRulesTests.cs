@@ -32,7 +32,7 @@ public class GameplayRulesTests
         AssertStatusCounts();
         Assert.True(judgement.ResolveAutoHit(chart.Notes[0].Id));
         AssertStatusCounts();
-        foreach (var (lane, time) in new[] { (1, 2040), (2, 3080), (3, 4120), (4, 5160) })
+        foreach (var (lane, time) in new[] { (1, 2040), (2, 3100), (3, 4100), (4, 5130) })
         {
             judgement.EnqueueLaneHit(lane);
             judgement.Update(time, 0);
@@ -72,7 +72,7 @@ public class GameplayRulesTests
         Assert.Equal(0, beforeTimeout.StatusMissCount);
         var summary = rules.BuildSummary(CompletionReason.SongComplete, new PlaybackModifiers(100, 0), 78, 33);
         Assert.Equal(2, summary.MissCount);
-        // The +160 ms hit on lane 4 is outside the Poor window: it judges nothing and the note times out.
+        // The +130 ms hit on hand lane 4 is outside its 117 ms Poor range: it judges nothing and the note times out.
         Assert.Equal(NoteStatus.Missed, judgement.GetNoteRuntimeData(chart.Notes[4].Id)!.Status);
         Assert.Equal(NoteStatus.Missed, judgement.GetNoteRuntimeData(chart.Notes[5].Id)!.Status);
         Assert.Equal(0, beforeTimeout.MissCount);
@@ -142,7 +142,7 @@ public class GameplayRulesTests
         config.AutoPlayLanes.Add(1);
         using var input = new FakeInputManager();
         var chart = new ParsedChart("timings.dtx") { DurationMs = 12000 };
-        double[] deltas = { -160, -120, -40, -0.5, -0.4, 0, 0.4, 0.5, 80, 120, 160 };
+        double[] deltas = { -160, -100, -40, -0.5, -0.4, 0, 0.4, 0.5, 80, 100, 160 };
         for (int i = 0; i < deltas.Length; i++)
             chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 * (i + 1) });
         chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 12000 });
@@ -199,7 +199,7 @@ public class GameplayRulesTests
             rules.ClearGaugeAndSkill();
         };
         judgement.EnqueueLaneHit(0);
-        judgement.Update(1120, 0);
+        judgement.Update(1100, 0);
 
         Assert.False(duringFailure.IsDanger); // Risky can fail with a healthy gauge.
         Assert.Equal(0, duringFailure.PoorCount);
@@ -231,7 +231,7 @@ public class GameplayRulesTests
             rules.InitializeGaugeAndSkill();
         };
         oldJudgement.EnqueueLaneHit(0);
-        oldJudgement.Update(1120, 0);
+        oldJudgement.Update(1100, 0);
 
         var frame = rules.BuildFrameState(0);
         Assert.Equal(0, frame.PoorCount);
@@ -341,7 +341,7 @@ public class GameplayRulesTests
         config.AutoPlayLanes.Clear();
         var judgement = rules.JudgementManager!;
         judgement.ResolveAutoHit(chart.Notes[0].Id);
-        foreach (var (lane, time) in new[] { (1, 2040), (2, 3080), (3, 4120), (4, 5160) })
+        foreach (var (lane, time) in new[] { (1, 2040), (2, 3100), (3, 4100), (4, 5130) })
         {
             judgement.EnqueueLaneHit(lane);
             judgement.Update(time, 0);
@@ -371,6 +371,10 @@ public class GameplayRulesTests
         Assert.Equal(SongScore.CalculateGameSkill(summary.PlayingSkill, 78, 33), summary.GameSkill);
         Assert.Equal(78, summary.ChartLevel);
         Assert.Equal(33, summary.ChartLevelDec);
+        // Player hits on lanes 0-3 (0, +40, +100, +100 ms); the empty hit and misses don't count.
+        Assert.Equal(60, summary.AverageHitTimingMs);
+        Assert.Equal(0, summary.FastCount);
+        Assert.Equal(3, summary.SlowCount);
         rules.ClearJudgement();
         rules.ClearScoreAndCombo();
         rules.ClearGaugeAndSkill();
@@ -400,8 +404,8 @@ public class GameplayRulesTests
     }
 
     [Theory]
-    [InlineData(1120, 0, 1, 0)]
-    [InlineData(0, 1201, 0, 1)]
+    [InlineData(1100, 0, 1, 0)]
+    [InlineData(0, 1118, 0, 1)]
     public void SummaryGaugeFailure_ShouldSeeFailingNoteStatusBeforeSkillFanout(
         int hitTime, int missTime, int poorCount, int missCount)
     {
@@ -604,10 +608,10 @@ public class GameplayRulesTests
     }
 
     [Fact]
-    public void Judgement_ShouldUseCompensatedTimeForPendingHitsAndMissScanning()
+    public void Judgement_ShouldUseAdjustedTimeForPendingHitsAndMissScanning()
     {
         using var input = new FakeInputManager();
-        var chart = new ParsedChart("latency.dtx");
+        var chart = new ParsedChart("input-adjust.dtx");
         var hit = new Note { LaneIndex = 0, TimeMs = 1000 };
         var missed = new Note { LaneIndex = 1, TimeMs = 1000 };
         chart.Notes.AddRange(new[] { hit, missed });
@@ -616,9 +620,9 @@ public class GameplayRulesTests
         rules.UpdateJudgement(1000);
         Assert.Equal(JudgementType.Perfect, rules.JudgementManager!.GetNoteRuntimeData(hit.Id)!.JudgementEvent!.Type);
         Assert.Equal(NoteStatus.Pending, rules.JudgementManager.GetNoteRuntimeData(missed.Id)!.Status);
-        rules.UpdateJudgement(1200);
+        rules.UpdateJudgement(1117);
         Assert.Equal(NoteStatus.Pending, rules.JudgementManager.GetNoteRuntimeData(missed.Id)!.Status);
-        rules.UpdateJudgement(1201);
+        rules.UpdateJudgement(1118);
         Assert.Equal(NoteStatus.Missed, rules.JudgementManager.GetNoteRuntimeData(missed.Id)!.Status);
         rules.ClearJudgement();
         rules.ClearScoreAndCombo();
@@ -626,17 +630,30 @@ public class GameplayRulesTests
     }
 
     [Theory]
-    [InlineData(50, 250, 1000, 875)]
-    [InlineData(100, 250, 1000, 750)]
-    [InlineData(150, 250, 1000, 625)]
-    [InlineData(150, 250, 100, 0)]
+    [InlineData(50, -12, 1000, 994)]
+    [InlineData(100, -12, 1000, 988)]
+    [InlineData(150, -12, 1000, 982)]
     [InlineData(100, 0, 1000, 1000)]
-    [InlineData(100, -1, -10, -10)]
-    [InlineData(0, 250, 1000, 750)]
-    public void PlayerJudgementTime_ShouldScaleLiveLatencyByPlaybackProfile(
-        int speed, int latency, double raw, double expected)
+    [InlineData(100, 12, 1000, 1012)]
+    [InlineData(0, -12, 1000, 988)]
+    public void PlayerJudgementTime_ShouldAddInputAdjustScaledByPlaybackSpeed(
+        int speed, int inputAdjust, double songTime, double expected)
     {
-        Assert.Equal(expected, GameplayRules.GetPlayerJudgementTimeMs(raw, latency, new PlaybackModifiers(speed, 0)));
+        // Input Adjust is real-time ms; the song clock runs at the play speed.
+        Assert.Equal(expected, GameplayRules.GetPlayerJudgementTimeMs(songTime, inputAdjust, new PlaybackModifiers(speed, 0)));
+    }
+
+    [Theory]
+    [InlineData(-150, -99)]
+    [InlineData(-12, -12)]
+    [InlineData(150, 99)]
+    public void InputAdjust_ShouldBeFrozenAndClampedAtRunStart(int configured, int expected)
+    {
+        var config = new ConfigData { InputAdjustMs = configured };
+        var rules = new GameplayRules(config);
+        config.InputAdjustMs = 0;
+
+        Assert.Equal(expected, rules.InputAdjustMs);
     }
 
     [Fact]
@@ -802,7 +819,7 @@ public class GameplayRulesTests
     }
 
     [Theory]
-    [InlineData(1160)]
+    [InlineData(880)]
     [InlineData(840)]
     public void HitOutsidePoorWindow_ShouldNotJudgeScoreOrDamageAndLeaveNoteForLaterHit(int hitTime)
     {
@@ -821,12 +838,9 @@ public class GameplayRulesTests
         Assert.Equal(0, rules.ScoreManager!.CurrentScore);
         Assert.Equal(NoteStatus.Pending, rules.JudgementManager.GetNoteRuntimeData(chart.Notes[0].Id)!.Status);
 
-        if (hitTime < 1000)
-        {
-            input.TriggerLaneHit(0);
-            rules.JudgementManager.Update(1000);
-            Assert.Equal(JudgementType.Perfect, Assert.Single(judgements).Type);
-        }
+        input.TriggerLaneHit(0);
+        rules.JudgementManager.Update(1000);
+        Assert.Equal(JudgementType.Perfect, Assert.Single(judgements).Type);
 
         rules.ClearJudgement();
         rules.ClearScoreAndCombo();

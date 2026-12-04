@@ -94,17 +94,17 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void FlushPendingSave_WithDirectNegativeAudioLatencyWrite_ShouldPersistZeroWithoutMutatingLive()
+        public void FlushPendingSave_WithDirectOutOfRangeInputAdjustWrite_ShouldPersistClampedValueWithoutMutatingLive()
         {
             var manager = CreateManager();
             manager.LoadConfig();
-            manager.Config.AudioLatencyOffsetMs = -20;
+            manager.Config.InputAdjustMs = -120;
             manager.Set(ConfigSettings.NoFail, true);
 
             manager.FlushPendingSave();
 
-            Assert.Equal("0", ReadRows()["AudioLatencyOffsetMs"]);
-            Assert.Equal(-20, manager.Config.AudioLatencyOffsetMs);
+            Assert.Equal("-99", ReadRows()["InputAdjustMs"]);
+            Assert.Equal(-120, manager.Config.InputAdjustMs);
         }
 
         [Fact]
@@ -135,17 +135,17 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void AudioLatencyEdit_WhenNormalizedValueUnchanged_ShouldNotMarkDirty()
+        public void InputAdjustEdit_WhenNormalizedValueUnchanged_ShouldNotMarkDirty()
         {
             var manager = CreateManager();
             manager.LoadConfig();
+            manager.Set(ConfigSettings.InputAdjustMs, 99);
             manager.FlushPendingSave();
-            Assert.Equal(0, manager.Config.AudioLatencyOffsetMs);
 
-            // -50 normalizes to 0, which equals the current value: no edit happened.
-            manager.Set(ConfigSettings.AudioLatencyOffsetMs, -50);
+            // 150 normalizes to 99, which equals the current value: no edit happened.
+            manager.Set(ConfigSettings.InputAdjustMs, 150);
 
-            Assert.Equal(0, manager.Config.AudioLatencyOffsetMs);
+            Assert.Equal(99, manager.Config.InputAdjustMs);
             Assert.False(HasPendingSave(manager));
         }
 
@@ -233,7 +233,7 @@ namespace DTXMania.Test.Config
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                "ShowHitTimingFeedback", "ShareCymbalLanes", "AudioLatencyOffsetMs",
+                "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
                 "EnableGameApi", "GameApiPort", "GameApiKey",
             };
 

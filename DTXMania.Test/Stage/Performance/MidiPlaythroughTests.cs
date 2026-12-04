@@ -55,6 +55,23 @@ public sealed class MidiPlaythroughTests : IDisposable
 
     private const int QuarterSnareNoteCount = 8;
 
+    // Bass drum quarter notes, 500 ms apart: judged with the wider pedal ranges.
+    private const string QuarterKickChart = """
+        #TITLE: MIDI drummer quarter kick
+        #BPM: 120
+        #00113: 01010101
+        """;
+
+    private const int QuarterKickNoteCount = 4;
+
+    // A snare + bass drum chord at 2000 ms.
+    private const string ChordChart = """
+        #TITLE: MIDI drummer chord
+        #BPM: 120
+        #00112: 01
+        #00113: 01
+        """;
+
     private readonly string _tempDir =
         Path.Combine(Path.GetTempPath(), "dtxmaniacx-midi-playthrough-" + Guid.NewGuid().ToString("N"));
 
@@ -110,24 +127,62 @@ public sealed class MidiPlaythroughTests : IDisposable
 
     [Theory]
     [InlineData(0, JudgementType.Perfect, QuarterSnareNoteCount)]
-    [InlineData(30, JudgementType.Great, QuarterSnareNoteCount)]
+    [InlineData(30, JudgementType.Perfect, QuarterSnareNoteCount)]
+    [InlineData(-34, JudgementType.Perfect, QuarterSnareNoteCount)]
     [InlineData(-45, JudgementType.Great, QuarterSnareNoteCount)]
-    [InlineData(60, JudgementType.Good, QuarterSnareNoteCount)]
-    [InlineData(-90, JudgementType.Good, QuarterSnareNoteCount)]
+    [InlineData(67, JudgementType.Great, QuarterSnareNoteCount)]
+    [InlineData(80, JudgementType.Good, QuarterSnareNoteCount)]
+    [InlineData(-84, JudgementType.Good, QuarterSnareNoteCount)]
     [InlineData(110, JudgementType.Poor, 0)]
-    [InlineData(-140, JudgementType.Poor, 0)]
-    public async Task QuarterSnare_PlayedOffBeat_ShouldJudgeEveryNoteInThatWindow(
+    [InlineData(-117, JudgementType.Poor, 0)]
+    public async Task QuarterSnare_PlayedOffBeat_ShouldJudgeWithNxHandRanges(
         int offsetMs, JudgementType expected, int expectedMaxCombo)
     {
-        // Strikes land 0 to one frame late, so each offset sits inside its window either way.
+        // Strikes are judged at their own arrival time, so each offset lands exactly.
         using var drummer = new MidiDrummer(await ParseAsync(QuarterSnareChart));
 
         var result = drummer.PlayChart(offsetMs).Run();
 
-        Assert.All(drummer.Chart.Notes, note => Assert.Equal(expected, drummer.JudgementOf(note)!.Type));
+        Assert.All(drummer.Chart.Notes, note =>
+        {
+            Assert.Equal(expected, drummer.JudgementOf(note)!.Type);
+            Assert.Equal(offsetMs, drummer.JudgementOf(note)!.DeltaMs, precision: 6);
+        });
         Assert.Equal(0, result.StatusMissCount);
         // Poor is a hit but breaks the combo.
         Assert.Equal(expectedMaxCombo, result.MaxCombo);
+    }
+
+    [Theory]
+    [InlineData(40, JudgementType.Perfect)]
+    [InlineData(-84, JudgementType.Great)]
+    [InlineData(117, JudgementType.Good)]
+    [InlineData(140, JudgementType.Poor)]
+    [InlineData(-153, JudgementType.Poor)]
+    public async Task QuarterKick_PlayedOffBeat_ShouldJudgeWithNxPedalRanges(int offsetMs, JudgementType expected)
+    {
+        using var drummer = new MidiDrummer(await ParseAsync(QuarterKickChart));
+
+        var result = drummer.PlayChart(offsetMs).Run();
+
+        Assert.Equal(QuarterKickNoteCount, result.TotalNotes);
+        Assert.All(drummer.Chart.Notes, note => Assert.Equal(expected, drummer.JudgementOf(note)!.Type));
+        Assert.Equal(0, result.StatusMissCount);
+    }
+
+    [Fact]
+    public async Task Chord_TwoStrikesQueuedWithinOneFrame_ShouldEachBeJudgedAtItsOwnTime()
+    {
+        using var drummer = new MidiDrummer(await ParseAsync(ChordChart));
+        var snare = drummer.Chart.Notes.Single(note => note.Channel == 0x12);
+        var kick = drummer.Chart.Notes.Single(note => note.Channel == 0x13);
+        // Frames run at 2000.0 and 2016.7 ms: both strikes wait for the second frame.
+        Assert.Equal(2000.0, snare.TimeMs);
+
+        drummer.Strike(2002, pad: 38).Strike(2014, pad: 36).Run();
+
+        Assert.Equal(2.0, drummer.JudgementOf(snare)!.DeltaMs, precision: 6);
+        Assert.Equal(14.0, drummer.JudgementOf(kick)!.DeltaMs, precision: 6);
     }
 
     [Theory]
@@ -147,6 +202,8 @@ public sealed class MidiPlaythroughTests : IDisposable
 
     [Theory]
     [InlineData(-170)]
+    [InlineData(-140)]
+    [InlineData(140)]
     [InlineData(170)]
     public async Task QuarterSnare_OnlyHitOutsidePoorWindow_ShouldMissAtTimeoutNotOnTheHit(int offsetMs)
     {
@@ -162,31 +219,47 @@ public sealed class MidiPlaythroughTests : IDisposable
 
         Assert.Equal(QuarterSnareNoteCount, emptyHits);
         Assert.Equal(QuarterSnareNoteCount, result.StatusMissCount);
-        // Each note misses on the first frame past the timeout. A hit that used the note up
-        // would judge it at the hit, about offsetMs away.
+        // Each note misses on the first frame past its Poor range (NX's miss rule). A hit
+        // that used the note up would judge it at the hit, offsetMs away.
         Assert.All(drummer.Chart.Notes, note =>
         {
             var deltaMs = drummer.JudgementOf(note)!.DeltaMs;
-            Assert.True(deltaMs > JudgementManager.MissTimeoutMs, $"Missed early, {deltaMs} ms after the note.");
-            Assert.True(deltaMs <= JudgementManager.MissTimeoutMs + MidiDrummer.FrameMs + 1e-6,
+            Assert.True(deltaMs > HitRanges.Hands.PoorMs, $"Missed early, {deltaMs} ms after the note.");
+            Assert.True(deltaMs <= HitRanges.Hands.PoorMs + MidiDrummer.FrameMs + 1e-6,
                 $"Missed late, {deltaMs} ms after the note.");
         });
     }
 
     [Theory]
-    [InlineData(0, 0, QuarterSnareNoteCount, 0)]
-    [InlineData(200, 200, QuarterSnareNoteCount, 0)]
-    [InlineData(200, 0, 0, QuarterSnareNoteCount)]
-    public async Task QuarterSnare_AudioLatencyOffset_ShouldExpectHitsThatMuchLate(
-        int latencyOffsetMs, int hitLateMs, int expectedPerfect, int expectedMiss)
+    [InlineData(0, 20, 20)]
+    [InlineData(-12, 20, 8)]
+    [InlineData(-12, 12, 0)]
+    [InlineData(12, -20, -8)]
+    public async Task QuarterSnare_InputAdjust_ShouldShiftJudgedTimingLikeNx(
+        int inputAdjustMs, int hitOffsetMs, int expectedDeltaMs)
     {
         using var drummer = new MidiDrummer(
-            await ParseAsync(QuarterSnareChart), config => config.AudioLatencyOffsetMs = latencyOffsetMs);
+            await ParseAsync(QuarterSnareChart), config => config.InputAdjustMs = inputAdjustMs);
 
-        var result = drummer.PlayChart(hitLateMs).Run();
+        drummer.PlayChart(hitOffsetMs).Run();
 
-        Assert.Equal(expectedPerfect, result.StatusPerfectCount);
-        Assert.Equal(expectedMiss, result.StatusMissCount);
+        // NX: lag = hit time + InputAdjustTime - chip time.
+        Assert.All(drummer.Chart.Notes, note =>
+            Assert.Equal(expectedDeltaMs, drummer.JudgementOf(note)!.DeltaMs, precision: 6));
+    }
+
+    [Fact]
+    public async Task QuarterSnare_PlayedLate_ShouldReportAverageTimingForInputAdjust()
+    {
+        using var drummer = new MidiDrummer(await ParseAsync(QuarterSnareChart));
+
+        drummer.PlayChart(12).Run();
+        var summary = drummer.Rules.BuildSummary(
+            CompletionReason.SongComplete, new PlaybackModifiers(100, 0), chartLevel: 0, chartLevelDec: 0);
+
+        Assert.Equal(12.0, summary.AverageHitTimingMs!.Value, precision: 6);
+        Assert.Equal(0, summary.FastCount);
+        Assert.Equal(QuarterSnareNoteCount, summary.SlowCount);
     }
 
     [Theory]
@@ -215,13 +288,13 @@ public sealed class MidiPlaythroughTests : IDisposable
         var chord = drummer.Chart.Notes.Where(note => note.TimeMs == 3000.0).ToList();
         Assert.Equal(2, chord.Count);
 
-        // A 100 ms freeze swallows the BD + HH chord frame; both strikes wait in the MIDI queue.
+        // A 100 ms freeze swallows the BD + HH chord frame; both strikes wait in the MIDI queue
+        // and are still judged at the moment they were played.
         var result = drummer.PlayChart().Stall(2950, 3050).Run();
 
-        Assert.Equal(GrooveNoteCount, result.StatusPerfectCount + result.StatusGreatCount
-            + result.StatusGoodCount + result.StatusPoorCount);
+        Assert.Equal(GrooveNoteCount, result.StatusPerfectCount);
         Assert.Equal(0, result.StatusMissCount);
-        Assert.All(chord, note => Assert.True(drummer.JudgementOf(note)!.DeltaMs > 0));
+        Assert.All(chord, note => Assert.Equal(0.0, drummer.JudgementOf(note)!.DeltaMs, precision: 6));
     }
 
     private async Task<ParsedChart> ParseAsync(string chartText)

@@ -127,7 +127,7 @@ namespace DTXMania.Test.Config
                     ("Screen Resolution: 1280x720", "Sets the game window resolution."),
                     ("Fullscreen: OFF", "Toggles fullscreen display mode."),
                     ("VSync Wait: ON", "Syncs drawing to the monitor refresh rate to reduce tearing."),
-                    ("Audio Latency Offset: 0 ms", "Judges hits this many ms later, for music you hear late. Keep 0 unless hits read slow."),
+                    ("Input Adjust: 0 ms", "Shifts every hit by this many ms before judging, like NX. If results show hits late, lower it."),
                     ("Skin: Default", "Switches the UI skin. Applies immediately; other screens update on entry."),
                     ("Song Folders: 1 folder", "Edit the ordered song folders. Apply saves the list and triggers one live reload."),
                     ("Random Select Sub-BOXes: OFF", "Include songs inside descendant BOXes when using RANDOM SELECT."),
@@ -178,7 +178,7 @@ namespace DTXMania.Test.Config
                     config.ScreenHeight = 1080;
                     config.FullScreen = true;
                     config.VSyncWait = false;
-                    config.AudioLatencyOffsetMs = 120;
+                    config.InputAdjustMs = -12;
                     config.SongRoots.Add(Path.Combine(_tempBase, "MoreSongs"));
                     config.RandomSelectFromSubBox = true;
                     config.ScrollSpeed = 150;
@@ -209,7 +209,7 @@ namespace DTXMania.Test.Config
                     ("Screen Resolution: 1920x1080", "Sets the game window resolution."),
                     ("Fullscreen: ON", "Toggles fullscreen display mode."),
                     ("VSync Wait: OFF", "Syncs drawing to the monitor refresh rate to reduce tearing."),
-                    ("Audio Latency Offset: 120 ms", "Judges hits this many ms later, for music you hear late. Keep 0 unless hits read slow."),
+                    ("Input Adjust: -12 ms", "Shifts every hit by this many ms before judging, like NX. If results show hits late, lower it."),
                     ("Skin: Default", "Switches the UI skin. Applies immediately; other screens update on entry."),
                     ("Song Folders: 2 folders", "Edit the ordered song folders. Apply saves the list and triggers one live reload."),
                     ("Random Select Sub-BOXes: ON", "Include songs inside descendant BOXes when using RANDOM SELECT."),

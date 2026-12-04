@@ -537,6 +537,13 @@ namespace DTXMania.Game.Lib.Stage.Result
             ResolvePlaybackGroupOrigin(theme) + ResultUILayout.PlaybackPresentation.ScoreBucketOffset;
 
         /// <summary>
+        /// Hit timing row: group origin + (0,87), the slot the retry guidance takes when a
+        /// score save failed.
+        /// </summary>
+        internal static Vector2 ResolvePlaybackHitTimingPosition(ISkinTheme theme) =>
+            ResolvePlaybackGroupOrigin(theme) + ResultUILayout.PlaybackPresentation.HitTimingOffset;
+
+        /// <summary>
         /// Save status row: group origin + (0,60).
         /// </summary>
         internal static Vector2 ResolvePlaybackSaveStatusPosition(ISkinTheme theme) =>
@@ -569,7 +576,8 @@ namespace DTXMania.Game.Lib.Stage.Result
 
         /// <summary>
         /// Backdrop plate behind the playback group: covers the three rows, and
-        /// additionally the guidance block only when its text is present.
+        /// additionally the guidance block only when its text is present, else the
+        /// hit timing row when <paramref name="hasHitTiming"/>.
         /// The NX right edge clears FAILED; the bottom clears the skill panel.
         /// <paramref name="failedBannerHeight"/> is the drawn height of the
         /// FAILED banner (its font's line spacing); 0 treats the banner as
@@ -579,15 +587,19 @@ namespace DTXMania.Game.Lib.Stage.Result
         /// not narrow the plate.
         /// </summary>
         internal static Rectangle ResolvePlaybackBackdropBounds(
-            ISkinTheme theme, bool hasGuidance, float failedBannerHeight = 0f, ResultPlateKind plateKind = ResultPlateKind.Failed)
+            ISkinTheme theme, bool hasGuidance, float failedBannerHeight = 0f, ResultPlateKind plateKind = ResultPlateKind.Failed,
+            bool hasHitTiming = false)
         {
             var origin = ResolvePlaybackGroupOrigin(theme);
             var pad = ResultUILayout.PlaybackPresentation.BackdropPadding;
             var bottomOffset = hasGuidance
                 ? ResultUILayout.PlaybackPresentation.SaveGuidanceOffset.Y
                     + ResultUILayout.PlaybackPresentation.SaveGuidanceSize.Y
-                : ResultUILayout.PlaybackPresentation.SaveStatusOffset.Y
-                    + ResultUILayout.PlaybackPresentation.RowHeight;
+                : hasHitTiming
+                    ? ResultUILayout.PlaybackPresentation.HitTimingOffset.Y
+                        + ResultUILayout.PlaybackPresentation.RowHeight
+                    : ResultUILayout.PlaybackPresentation.SaveStatusOffset.Y
+                        + ResultUILayout.PlaybackPresentation.RowHeight;
             var width = ResultUILayout.PlaybackPresentation.SaveGuidanceSize.X + pad * 2;
             var left = (int)origin.X - pad;
             var top = (int)origin.Y - pad;
@@ -782,6 +794,20 @@ namespace DTXMania.Game.Lib.Stage.Result
                     ResolvePlaybackSaveGuidanceBounds(theme, FailedBannerHeight, model.PlateKind),
                     ResultUILayout.PlaybackPresentation.GuidanceColor * panelAlpha);
             }
+            else if (_smallFont != null && model.HitTimingText.Length > 0)
+            {
+                var timingPosition = ResolvePlaybackHitTimingPosition(theme);
+                var timingBudget = ResolvePlaybackBackdropBounds(
+                        theme, hasGuidance: false, FailedBannerHeight, model.PlateKind, hasHitTiming: true).Right
+                    - ResultUILayout.PlaybackPresentation.BackdropPadding
+                    - timingPosition.X;
+                DrawText(
+                    spriteBatch,
+                    _smallFont,
+                    TextHelper.TruncateToWidth(model.HitTimingText, timingBudget, _smallFont),
+                    timingPosition,
+                    ResultUILayout.PlaybackPresentation.HitTimingColor * panelAlpha);
+            }
 
             DrawValue(spriteBatch, valueFont, model.ChartLevelText, ResolveLevelPosition(theme),
                 valueRightX, ResolveLevelColor(theme), valueScale);
@@ -848,7 +874,8 @@ namespace DTXMania.Game.Lib.Stage.Result
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
             spriteBatch.Draw(
                 _playbackBackdropTexture,
-                ResolvePlaybackBackdropBounds(theme, !string.IsNullOrEmpty(model.SaveGuidanceText), FailedBannerHeight, model.PlateKind),
+                ResolvePlaybackBackdropBounds(theme, !string.IsNullOrEmpty(model.SaveGuidanceText), FailedBannerHeight, model.PlateKind,
+                    hasHitTiming: model.HitTimingText.Length > 0),
                 ResultUILayout.PlaybackPresentation.BackdropColor * panelAlpha);
         }
 

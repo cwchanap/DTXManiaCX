@@ -235,6 +235,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
+        /// Speed-adjusted logical song time at an earlier real time (a hit's timestamp on
+        /// the frame clock's time base); 0 when no timer exists.
+        /// </summary>
+        internal double GetCurrentMsAt(TimeSpan realTime)
+        {
+            return _songTimer?.GetCurrentMsAt(realTime) ?? 0.0;
+        }
+
+        /// <summary>
         /// Starts song playback. Applies the BGM mute/per-WAV volume/pan
         /// policy after the timer starts, exactly as the stage did.
         /// Returns false when the timer is missing or playback failed to start;

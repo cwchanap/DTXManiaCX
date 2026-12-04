@@ -128,6 +128,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 ScoreBucketOffset = new(0, 26);
             public static readonly Vector2 SaveStatusOffset = new(0, 60);
             public static readonly Vector2 SaveGuidanceOffset = new(0, 87);
+            // The hit timing row shares the slot below the save status with the
+            // retry guidance; a failed save's guidance takes it.
+            public static readonly Vector2 HitTimingOffset = new(0, 87);
             // Exactly two wrapped lines at the small font's line spacing;
             // the backdrop bottom (108 + 87 + 54 + 6 = 255) stays above the
             // skill panel's top edge (260).
@@ -150,6 +153,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             public static readonly Color ProfileColor = Color.LightSteelBlue;
             public static readonly Color ScoreBucketColor = Color.LightGray;
+            public static readonly Color HitTimingColor = Color.LightSteelBlue;
             public static readonly Color NotStartedColor = Color.Gray;
             public static readonly Color SavingColor = Color.Yellow;
             public static readonly Color SavedColor = Color.LightGreen;

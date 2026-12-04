@@ -96,17 +96,6 @@ namespace DTXMania.Game.Lib.Song.Entities
             Timestamp = DateTime.UtcNow;
         }
 
-        /// <summary>
-        /// Creates a new JudgementEvent with automatic judgement type calculation
-        /// </summary>
-        /// <param name="noteRef">Reference to the note</param>
-        /// <param name="lane">Lane where judgement occurred</param>
-        /// <param name="deltaMs">Timing delta in milliseconds</param>
-        public JudgementEvent(int noteRef, int lane, double deltaMs)
-            : this(noteRef, lane, deltaMs, TimingConstants.GetJudgementType(deltaMs))
-        {
-        }
-
         #endregion
 
         #region Methods
@@ -171,41 +160,11 @@ namespace DTXMania.Game.Lib.Song.Entities
     }
 
     /// <summary>
-    /// Static class containing timing constants for judgement windows.
-    /// Based on DTXManiaNX timing specifications for accurate rhythm game scoring.
-    /// All values are in milliseconds and represent the acceptable timing deviation from perfect hit timing.
+    /// Score values per judgement. The hit ranges live in
+    /// <see cref="DTXMania.Game.Lib.Stage.Performance.HitRanges"/>.
     /// </summary>
     public static class TimingConstants
     {
-        #region Judgement Windows (in milliseconds)
-
-        /// <summary>
-        /// Perfect timing window for "Perfect" judgement (±25ms)
-        /// </summary>
-        public const double PerfectWindowMs = 25.0;
-
-        /// <summary>
-        /// Great timing window for "Great" judgement (±50ms)
-        /// </summary>
-        public const double GreatWindowMs = 50.0;
-
-        /// <summary>
-        /// Good timing window for "Good" judgement (±100ms)
-        /// </summary>
-        public const double GoodWindowMs = 100.0;
-
-        /// <summary>
-        /// Poor timing window for "Poor" judgement (±150ms)
-        /// </summary>
-        public const double PoorWindowMs = 150.0;
-
-        /// <summary>
-        /// Miss threshold - notes beyond this timing are considered missed (±200ms)
-        /// </summary>
-        public const double MissThresholdMs = 200.0;
-
-        #endregion
-
         #region Score Values
 
         /// <summary>
@@ -236,23 +195,6 @@ namespace DTXMania.Game.Lib.Song.Entities
         #endregion
 
         #region Helper Methods
-
-        /// <summary>
-        /// Determines the judgement type based on timing delta
-        /// </summary>
-        /// <param name="deltaMs">Timing delta in milliseconds (absolute value)</param>
-        /// <returns>The appropriate judgement type</returns>
-        public static JudgementType GetJudgementType(double deltaMs)
-        {
-            double absDelta = Math.Abs(deltaMs);
-
-            if (absDelta <= PerfectWindowMs) return JudgementType.Perfect;
-            if (absDelta <= GreatWindowMs) return JudgementType.Great;
-            if (absDelta <= GoodWindowMs) return JudgementType.Good;
-            if (absDelta <= PoorWindowMs) return JudgementType.Poor;
-
-            return JudgementType.Miss;
-        }
 
         /// <summary>
         /// Gets the score value for a specific judgement type

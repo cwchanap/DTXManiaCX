@@ -12,218 +12,122 @@ using Xunit;
 namespace DTXMania.Test.Stage.Performance
 {
     /// <summary>
-    /// Unit tests for JudgementManager hit window boundaries.
-    /// Tests that the JudgementManager correctly processes hits at the boundaries of timing windows.
+    /// Unit tests for JudgementManager hit range boundaries: NX hand ranges
+    /// (34/67/84/117 ms) and pedal ranges (45/84/117/153 ms).
     /// </summary>
     [Trait("Category", "Unit")]
     public class JudgementManagerHitWindowTests
     {
         [Theory]
-        [InlineData(0.0, JudgementType.Perfect)]           // Perfect timing
-        [InlineData(25.0, JudgementType.Perfect)]          // Perfect boundary (±25ms)
-        [InlineData(-25.0, JudgementType.Perfect)]         // Perfect boundary early
-        [InlineData(25.1, JudgementType.Great)]         // Just over Perfect boundary
-        [InlineData(-25.1, JudgementType.Great)]        // Just over Perfect boundary early
-        [InlineData(50.0, JudgementType.Great)]         // Great boundary (±50ms)
-        [InlineData(-50.0, JudgementType.Great)]        // Great boundary early
-        [InlineData(50.1, JudgementType.Good)]          // Just over Great boundary
-        [InlineData(-50.1, JudgementType.Good)]         // Just over Great boundary early
-        [InlineData(100.0, JudgementType.Good)]         // Good boundary (±100ms)
-        [InlineData(-100.0, JudgementType.Good)]        // Good boundary early
-        [InlineData(100.1, JudgementType.Poor)]         // Just over Good boundary
-        [InlineData(-100.1, JudgementType.Poor)]        // Just over Good boundary early
-        [InlineData(150.0, JudgementType.Poor)]         // Poor boundary (±150ms)
-        [InlineData(-150.0, JudgementType.Poor)]        // Poor boundary early
-        public void HitWindowBoundaries_VariousTimings_ReturnsCorrectJudgement(double deltaMs, JudgementType expectedJudgement)
+        [InlineData(0.0, JudgementType.Perfect)]
+        [InlineData(34.0, JudgementType.Perfect)]       // Hand Perfect boundary (±34ms, inclusive)
+        [InlineData(-34.0, JudgementType.Perfect)]
+        [InlineData(34.1, JudgementType.Great)]
+        [InlineData(-34.1, JudgementType.Great)]
+        [InlineData(67.0, JudgementType.Great)]         // Hand Great boundary (±67ms)
+        [InlineData(-67.0, JudgementType.Great)]
+        [InlineData(67.1, JudgementType.Good)]
+        [InlineData(-67.1, JudgementType.Good)]
+        [InlineData(84.0, JudgementType.Good)]          // Hand Good boundary (±84ms)
+        [InlineData(-84.0, JudgementType.Good)]
+        [InlineData(84.1, JudgementType.Poor)]
+        [InlineData(-84.1, JudgementType.Poor)]
+        [InlineData(117.0, JudgementType.Poor)]         // Hand Poor boundary (±117ms)
+        [InlineData(-117.0, JudgementType.Poor)]
+        public void HandLane_VariousTimings_ShouldJudgeWithNxHandRanges(double deltaMs, JudgementType expectedJudgement)
         {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0); // Note at 1000ms
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
+            var judgementManager = CreateJudgementManager(CreateSingleNoteChartManager(1000.0));
             JudgementEvent? capturedEvent = null;
             judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
 
-            // Act - Trigger lane hit at note time + deltaMs
-            double hitTime = 1000.0 + deltaMs;
-
-            // Trigger a hit on lane 0 directly using test method
             judgementManager.EnqueueLaneHit(0);
+            judgementManager.Update(1000.0 + deltaMs);
 
-            judgementManager.Update(hitTime);
-
-            // Assert
             Assert.NotNull(capturedEvent);
             Assert.Equal(expectedJudgement, capturedEvent.Type);
-            Assert.Equal(deltaMs, capturedEvent.DeltaMs, 0.1); // Allow small floating point tolerance
-            Assert.Equal(0, capturedEvent.Lane); // Lane A = 0
-        }
-
-        [Fact]
-        public void HitWindowBoundaries_ExactlyAtPerfectWindow_ReturnsPerfect()
-        {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
-            JudgementEvent? capturedEvent = null;
-            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
-
-            // Act - Hit exactly at Perfect window boundary (25ms)
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
-            judgementManager.Update(1025.0);
-
-            // Assert
-            Assert.NotNull(capturedEvent);
-            Assert.Equal(JudgementType.Perfect, capturedEvent.Type);
-            Assert.Equal(25.0, capturedEvent.DeltaMs, 0.1);
-        }
-
-        [Fact]
-        public void HitWindowBoundaries_ExactlyAtGreatWindow_ReturnsGreat()
-        {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
-            JudgementEvent? capturedEvent = null;
-            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
-
-            // Act - Hit exactly at Great window boundary (50ms)
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
-            judgementManager.Update(1050.0);
-
-            // Assert
-            Assert.NotNull(capturedEvent);
-            Assert.Equal(JudgementType.Great, capturedEvent.Type);
-            Assert.Equal(50.0, capturedEvent.DeltaMs, 0.1);
-        }
-
-        [Fact]
-        public void HitWindowBoundaries_BeyondDetectionWindow_NoHit()
-        {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
-            JudgementEvent? capturedEvent = null;
-            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
-
-            // Act - Hit beyond detection window (±200ms as per JudgementManager spec)
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
-            judgementManager.Update(1251.0); // 251ms late, beyond ±200ms detection window
-
-            // Assert - Note should be auto-marked as Miss due to being beyond hit window
-            Assert.NotNull(capturedEvent);
-            Assert.Equal(JudgementType.Miss, capturedEvent.Type);
-        }
-
-        [Fact]
-        public void HitWindowBoundaries_WithinDetectionAndWithinGood_ReturnsGood()
-        {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
-            JudgementEvent? capturedEvent = null;
-            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
-
-            // Act - Hit within detection window (200ms) and within Good threshold (≤100ms)
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
-            judgementManager.Update(1089.0); // 89ms late, within detection window
-
-            // Assert
-            Assert.NotNull(capturedEvent);
-            Assert.Equal(JudgementType.Good, capturedEvent.Type);
-            Assert.Equal(89.0, capturedEvent.DeltaMs, 0.1);
-        }
-
-        [Fact]
-        public void HitWindowBoundaries_MultipleNotesInWindow_HitsNearest()
-        {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateMultipleNotesChartManager();
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
-            JudgementEvent? capturedEvent = null;
-            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
-
-            // Act - Hit between two notes, should hit the nearer one
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
-            judgementManager.Update(1025.0); // 25ms after first note, ~27ms before second note
-
-            // Assert - Should hit the first note (at 1000ms) since it's closer
-            Assert.NotNull(capturedEvent);
-            Assert.Equal(25.0, capturedEvent.DeltaMs, 0.1);
-            Assert.Equal(JudgementType.Perfect, capturedEvent.Type);
-        }
-
-        [Fact]
-        public void HitWindowBoundaries_EarlyHitNegativeDelta_CorrectJudgement()
-        {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
-            JudgementEvent? capturedEvent = null;
-            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
-
-            // Act - Hit early (negative delta)
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
-            judgementManager.Update(960.0); // 40ms early
-
-            // Assert
-            Assert.NotNull(capturedEvent);
-            Assert.Equal(-40.0, capturedEvent.DeltaMs, 0.1);
-            Assert.Equal(JudgementType.Great, capturedEvent.Type);
+            Assert.Equal(deltaMs, capturedEvent.DeltaMs, 0.1);
+            Assert.Equal(0, capturedEvent.Lane);
         }
 
         [Theory]
-        [InlineData(24.9, JudgementType.Perfect)]          // Just under Perfect boundary
-        [InlineData(25.1, JudgementType.Great)]         // Just over Perfect boundary
-        [InlineData(49.9, JudgementType.Great)]         // Just under Great boundary
-        [InlineData(50.1, JudgementType.Good)]          // Just over Great boundary
-        [InlineData(99.9, JudgementType.Good)]          // Just under Good boundary
-        [InlineData(100.1, JudgementType.Poor)]         // Just over Good boundary
-        [InlineData(149.9, JudgementType.Poor)]         // Just under Poor boundary
-        public void HitWindowBoundaries_EdgeCases_CorrectJudgements(double deltaMs, JudgementType expectedJudgement)
+        [InlineData(40.0, JudgementType.Perfect)]       // Pedal Perfect is ±45ms
+        [InlineData(-45.0, JudgementType.Perfect)]
+        [InlineData(84.0, JudgementType.Great)]         // Pedal Great is ±84ms
+        [InlineData(117.0, JudgementType.Good)]         // Pedal Good is ±117ms
+        [InlineData(-140.0, JudgementType.Poor)]        // Pedal Poor is ±153ms
+        [InlineData(-153.0, JudgementType.Poor)]
+        public void PedalLane_VariousTimings_ShouldJudgeWithNxPedalRanges(double deltaMs, JudgementType expectedJudgement)
         {
-            // Arrange
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
+            const int bassLane = 5;
+            var judgementManager = CreateJudgementManager(CreateSingleNoteChartManager(1000.0, bassLane, 0x13));
             JudgementEvent? capturedEvent = null;
             judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
 
-            // Act
-            judgementManager.EnqueueLaneHit(0); // Direct test trigger for lane 0
+            judgementManager.EnqueueLaneHit(bassLane);
             judgementManager.Update(1000.0 + deltaMs);
 
-            // Assert
             Assert.NotNull(capturedEvent);
             Assert.Equal(expectedJudgement, capturedEvent.Type);
             Assert.Equal(deltaMs, capturedEvent.DeltaMs, 0.1);
         }
 
+        [Fact]
+        public void HandNote_PastPoorRange_ShouldTimeOutAsMiss()
+        {
+            var judgementManager = CreateJudgementManager(CreateSingleNoteChartManager(1000.0));
+            JudgementEvent? capturedEvent = null;
+            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
+
+            judgementManager.Update(1117.0);
+            Assert.Null(capturedEvent);
+
+            judgementManager.Update(1118.0);
+            Assert.NotNull(capturedEvent);
+            Assert.Equal(JudgementType.Miss, capturedEvent.Type);
+        }
+
+        [Fact]
+        public void PedalNote_PastHandPoorRange_ShouldStayHittableUntilPedalPoorRange()
+        {
+            const int bassLane = 5;
+            var judgementManager = CreateJudgementManager(CreateSingleNoteChartManager(1000.0, bassLane, 0x13));
+            JudgementEvent? capturedEvent = null;
+            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
+
+            judgementManager.Update(1140.0);
+            Assert.Null(capturedEvent);
+            judgementManager.EnqueueLaneHit(bassLane);
+            judgementManager.Update(1140.0);
+
+            Assert.NotNull(capturedEvent);
+            Assert.Equal(JudgementType.Poor, capturedEvent.Type);
+        }
+
+        [Fact]
+        public void HitWindowBoundaries_MultipleNotesInWindow_HitsNearest()
+        {
+            var judgementManager = CreateJudgementManager(CreateMultipleNotesChartManager());
+            JudgementEvent? capturedEvent = null;
+            judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
+
+            // 25ms after the first note, ~27ms before the second: the nearer one wins.
+            judgementManager.EnqueueLaneHit(0);
+            judgementManager.Update(1025.0);
+
+            Assert.NotNull(capturedEvent);
+            Assert.Equal(25.0, capturedEvent.DeltaMs, 0.1);
+            Assert.Equal(JudgementType.Perfect, capturedEvent.Type);
+        }
+
         [Theory]
-        [InlineData(150.1)]
-        [InlineData(-150.1)]
-        [InlineData(199.9)]
+        [InlineData(117.1)]
+        [InlineData(-117.1)]
+        [InlineData(-140.0)]
         [InlineData(-200.0)]
-        public void HitOutsidePoorWindow_ShouldJudgeNothingAndKeepNotePending(double deltaMs)
+        public void HandHitOutsidePoorRange_ShouldJudgeNothingAndKeepNotePending(double deltaMs)
         {
             // Like DTXManiaNX, a hit that would judge Miss is an empty hit, not a used-up note.
-            var mockInputManager = new FakeInputManager();
-            var chartManager = CreateSingleNoteChartManager(1000.0);
-            var judgementManager = new JudgementManager(mockInputManager, chartManager);
-
+            var judgementManager = CreateJudgementManager(CreateSingleNoteChartManager(1000.0));
             JudgementEvent? capturedEvent = null;
             judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
 
@@ -236,7 +140,10 @@ namespace DTXMania.Test.Stage.Performance
 
         #region Helper Methods
 
-        private static ChartManager CreateSingleNoteChartManager(double noteTimeMs)
+        private static JudgementManager CreateJudgementManager(ChartManager chartManager) =>
+            new(new FakeInputManager(), chartManager);
+
+        private static ChartManager CreateSingleNoteChartManager(double noteTimeMs, int lane = 0, int channel = 0x11)
         {
             var parsedChart = new ParsedChart("single-note-test.dtx")
             {
@@ -245,7 +152,7 @@ namespace DTXMania.Test.Stage.Performance
 
             var (bar, tick) = ToPositionAt120Bpm(noteTimeMs);
 
-            parsedChart.AddNote(new Note(0, bar, tick, 0x11, "01")); // Lane 0
+            parsedChart.AddNote(new Note(lane, bar, tick, channel, "01"));
             parsedChart.FinalizeChart();
 
             return new ChartManager(parsedChart);

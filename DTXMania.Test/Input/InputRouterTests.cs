@@ -348,9 +348,9 @@ namespace DTXMania.Test.Input
         [Fact]
         public void Constructor_ShouldSetAllProperties()
         {
-            var before = DateTime.UtcNow;
+            var before = InputClock.Now();
             var state = new ButtonState("Key.A", isPressed: true, velocity: 0.8f);
-            var after = DateTime.UtcNow;
+            var after = InputClock.Now();
 
             Assert.Equal("Key.A", state.Id);
             Assert.True(state.IsPressed);
@@ -390,25 +390,23 @@ namespace DTXMania.Test.Input
         [Fact]
         public void Constructor_ShouldSetLaneAndButton()
         {
-            var button = new ButtonState("Key.S", true);
-            var before = DateTime.UtcNow;
+            var button = new ButtonState("Key.S", true, timestamp: 1234);
             var args = new LaneHitEventArgs(lane: 4, button: button);
-            var after = DateTime.UtcNow;
 
             Assert.Equal(4, args.Lane);
             Assert.Equal(button, args.Button);
-            Assert.InRange(args.Timestamp, before, after);
+            Assert.Equal(1234, args.Timestamp);
         }
 
         [Fact]
-        public void Constructor_ShouldCaptureTimestamp()
+        public void Constructor_ShouldUseTheButtonTimestamp()
         {
-            var before = DateTime.UtcNow - TimeSpan.FromSeconds(1);
+            var before = InputClock.Now();
             var button = new ButtonState("Key.A", true);
             var args = new LaneHitEventArgs(0, button);
-            var after = DateTime.UtcNow;
+            var after = InputClock.Now();
 
-            // Timestamp must be within the last second — rules out default/far-past values
+            // The hit happened when its button state was captured, not when it was routed.
             Assert.InRange(args.Timestamp, before, after);
         }
     }

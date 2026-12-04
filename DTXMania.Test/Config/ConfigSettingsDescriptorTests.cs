@@ -145,7 +145,7 @@ namespace DTXMania.Test.Config
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                "ShowHitTimingFeedback", "ShareCymbalLanes", "AudioLatencyOffsetMs",
+                "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
                 "FullScreen", "VSyncWait",
             };
             Assert.Equal(
@@ -230,11 +230,10 @@ namespace DTXMania.Test.Config
         [InlineData("Risky", -4, 0)]
         [InlineData("Risky", 99, 10)]
         [InlineData("Risky", 7, 7)]
-        // Storage/programmatic latency accepts ANY nonnegative value; only the
-        // UI is bounded to 0–500 in steps of 10.
-        [InlineData("AudioLatencyOffsetMs", -50, 0)]
-        [InlineData("AudioLatencyOffsetMs", 0, 0)]
-        [InlineData("AudioLatencyOffsetMs", 700, 700)]
+        // Input Adjust clamps to NX's InputAdjustTimeDrums range.
+        [InlineData("InputAdjustMs", -150, -99)]
+        [InlineData("InputAdjustMs", -12, -12)]
+        [InlineData("InputAdjustMs", 150, 99)]
         // No dimension/API-port clamps exist by design.
         [InlineData("ScreenWidth", 0, 0)]
         [InlineData("ScreenWidth", 99999, 99999)]
@@ -438,7 +437,7 @@ namespace DTXMania.Test.Config
                 ["ShowCombo"] = false,
                 ["ShowHitTimingFeedback"] = true,
                 ["ShareCymbalLanes"] = true,
-                ["AudioLatencyOffsetMs"] = 120,
+                ["InputAdjustMs"] = -12,
                 ["EnableGameApi"] = true,
                 ["GameApiPort"] = 9090,
                 ["GameApiKey"] = "probe-api-key",
@@ -564,7 +563,7 @@ namespace DTXMania.Test.Config
         [Theory]
         [InlineData("FullScreen", "Fullscreen", "Toggles fullscreen display mode.")]
         [InlineData("VSyncWait", "VSync Wait", "Syncs drawing to the monitor refresh rate to reduce tearing.")]
-        [InlineData("AudioLatencyOffsetMs", "Audio Latency Offset", "Judges hits this many ms later, for music you hear late. Keep 0 unless hits read slow.")]
+        [InlineData("InputAdjustMs", "Input Adjust", "Shifts every hit by this many ms before judging, like NX. If results show hits late, lower it.")]
         [InlineData("RandomSelectFromSubBox", "Random Select Sub-BOXes", "Include songs inside descendant BOXes when using RANDOM SELECT.")]
         [InlineData("ScrollSpeed", "Scroll Speed", "Sets how fast notes scroll down the lanes.")]
         [InlineData("LaneDisplayMode", "Lane Display", "Controls drum lane background and measure line visibility. No effect when Note Display is TAB.")]
@@ -597,9 +596,7 @@ namespace DTXMania.Test.Config
         [InlineData("PlaySpeedPercent", 50, 150, 5)]
         [InlineData("PitchSemitones", -12, 12, 1)]
         [InlineData("Risky", 0, 10, 1)]
-        // The UI remains 0–500 in steps of 10 even though storage accepts any
-        // nonnegative value (pinned above by the 700 normalization case).
-        [InlineData("AudioLatencyOffsetMs", 0, 500, 10)]
+        [InlineData("InputAdjustMs", -99, 99, 1)]
         public void OrdinaryHandle_IntegerUiSpec_ShouldMatchIndependentBounds(
             string key, int expectedMin, int expectedMax, int expectedStep)
         {
@@ -621,8 +618,9 @@ namespace DTXMania.Test.Config
         [InlineData("PitchSemitones", -12, "-12 st")]
         [InlineData("Risky", 0, "Off")]
         [InlineData("Risky", 7, "7")]
-        [InlineData("AudioLatencyOffsetMs", 120, "120 ms")]
-        [InlineData("AudioLatencyOffsetMs", 0, "0 ms")]
+        [InlineData("InputAdjustMs", 12, "+12 ms")]
+        [InlineData("InputAdjustMs", 0, "0 ms")]
+        [InlineData("InputAdjustMs", -12, "-12 ms")]
         public void OrdinaryHandle_IntegerFormatter_ShouldMatchIndependentLiterals(
             string key, int value, string expected)
         {
@@ -682,7 +680,7 @@ namespace DTXMania.Test.Config
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                "ShowHitTimingFeedback", "ShareCymbalLanes", "AudioLatencyOffsetMs",
+                "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
                 "FullScreen", "VSyncWait",
             })
             {
@@ -774,7 +772,7 @@ namespace DTXMania.Test.Config
             manager.SystemKeyBindingsChanged += (_, _) => fired = true;
 
             manager.Set(ConfigSettings.NoFail, true);
-            manager.Set(ConfigSettings.AudioLatencyOffsetMs, 100);
+            manager.Set(ConfigSettings.InputAdjustMs, -12);
             manager.Set(ConfigSettings.DamageLevel, GaugeDamageLevel.High);
             manager.Set(ConfigSettings.PlaySpeedPercent, 125);
             manager.Set(ConfigSettings.FullScreen, true);

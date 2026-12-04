@@ -61,19 +61,12 @@ namespace DTXMania.Game.Lib.Config
         public bool ShareCymbalLanes { get; set; } = false;
 
         /// <summary>
-        /// Optional manual audio output latency compensation in milliseconds. This value is
-        /// subtracted from the raw song clock when evaluating player input timing, so that
-        /// judgement windows are aligned with what the player actually hears rather than when
-        /// audio was submitted for playback. <c>0</c> means no compensation. It does not move
-        /// audio: a hit on the visual note is judged this many milliseconds early.
-        /// <para>
-        /// This offset only affects player judgement timing. Autoplay, note visuals, BGM
-        /// events, song progress, and stage completion all use the raw song clock to stay
-        /// synchronized with the chart. Equivalent to DTXManiaNX's nInputAdjustTimeMs
-        /// (which also defaults to 0 and is user-configured).
-        /// </para>
+        /// Input Adjust in milliseconds, with DTXManiaNX InputAdjustTimeDrums meaning and range
+        /// (-99 to +99): every player hit is judged at its time plus this value, so a negative
+        /// value judges hits earlier, for players (or setups) that hit late. <c>0</c> is no
+        /// adjustment. Autoplay, note visuals, BGM events and completion use the plain song clock.
         /// </summary>
-        public int AudioLatencyOffsetMs { get; set; } = 0;
+        public int InputAdjustMs { get; set; } = 0;
 
         // API settings
         /// <summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DTXMania.Game;
 using DTXMania.Game.Lib.Diagnostics.CrashReporting;
+using DTXMania.Game.Lib.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -74,7 +75,7 @@ namespace DTXMania.Game.Lib.Stage
                 StageType.Config => new ConfigStage(_game),
                 StageType.SongSelect => new SongSelectionStage(_game),
                 StageType.SongTransition => new SongTransitionStage(_game),
-                StageType.Performance => new PerformanceStage(_game),
+                StageType.Performance => new PerformanceStage(_game, InputClock.Now),
                 StageType.Result => new ResultStage(_game),
                 StageType.DrumConfig => new DrumConfigStage(_game),
                 _ => throw new ArgumentException($"Unknown stage type: {stageType}")

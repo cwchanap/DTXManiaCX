@@ -107,6 +107,7 @@ namespace DTXMania.Game.Lib.Input
         private KeyboardInputSource? _keyboardInputSource;
         private MidiInputSource? _midiInputSource;
         private readonly IMidiNoteInjector? _midiNoteInjector;
+        private readonly Func<long> _clock;
 
         private readonly ConcurrentQueue<ButtonState> _injectedButtonQueue = new();
         private readonly object _injectedInputSync = new();
@@ -149,10 +150,15 @@ namespace DTXMania.Game.Lib.Input
         {
         }
 
+        /// <param name="clock">
+        /// Stamps every input (MIDI on arrival, keys when polled or injected); defaults to
+        /// <see cref="InputClock.Now"/>. Tests pass a fake to control hit times.
+        /// </param>
         internal InputManager(
             ConfigManager configManager,
             IMidiDeviceBackend midiDeviceBackend,
-            Func<KeyboardState>? keyboardStateProvider = null)
+            Func<KeyboardState>? keyboardStateProvider = null,
+            Func<long>? clock = null)
         {
             _configManager = configManager ?? throw new ArgumentNullException(nameof(configManager));
             if (midiDeviceBackend is null)
@@ -161,6 +167,7 @@ namespace DTXMania.Game.Lib.Input
             _keyBindings = new KeyBindings();
             _inputRouter = new InputRouter(_keyBindings);
             _midiNoteInjector = midiDeviceBackend as IMidiNoteInjector;
+            _clock = clock ?? InputClock.Now;
 
             InitializeDefaultKeyMapping();
             _configManager.LoadKeyBindings(_keyBindings);
@@ -211,12 +218,13 @@ namespace DTXMania.Game.Lib.Input
             IMidiDeviceBackend midiDeviceBackend,
             Func<KeyboardState>? keyboardStateProvider)
         {
-            _keyboardInputSource = new KeyboardInputSource(keyboardStateProvider);
+            _keyboardInputSource = new KeyboardInputSource(keyboardStateProvider, _clock);
             _inputRouter.AddInputSource(_keyboardInputSource);
 
             _midiInputSource = new MidiInputSource(
                 midiDeviceBackend,
-                noteNumber => _configManager.GetMidiVelocityThreshold(noteNumber));
+                noteNumber => _configManager.GetMidiVelocityThreshold(noteNumber),
+                clock: _clock);
             _inputRouter.AddInputSource(_midiInputSource);
             _inputRouter.Initialize();
         }
@@ -471,7 +479,7 @@ namespace DTXMania.Game.Lib.Input
                     return false;
 
                 velocity = Math.Clamp(velocity, 0.0f, 1.0f);
-                _injectedButtonQueue.Enqueue(new ButtonState(buttonId, isPressed, velocity));
+                _injectedButtonQueue.Enqueue(new ButtonState(buttonId, isPressed, velocity, _clock()));
                 return true;
             }
         }

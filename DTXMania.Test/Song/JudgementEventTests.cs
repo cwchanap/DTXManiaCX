@@ -36,41 +36,6 @@ namespace DTXMania.Test.Song
             Assert.Equal(JudgementType.Great, evt.Type);
         }
 
-        [Fact]
-        public void DeltaConstructor_PerfectTiming_ShouldCalculatePerfectType()
-        {
-            var evt = new JudgementEvent(noteRef: 1, lane: 0, deltaMs: 0.0);
-            Assert.Equal(JudgementType.Perfect, evt.Type);
-        }
-
-        [Fact]
-        public void DeltaConstructor_25MsDelta_ShouldCalculatePerfectType()
-        {
-            var evt = new JudgementEvent(noteRef: 1, lane: 0, deltaMs: 25.0);
-            Assert.Equal(JudgementType.Perfect, evt.Type);
-        }
-
-        [Fact]
-        public void DeltaConstructor_26MsDelta_ShouldCalculateGreatType()
-        {
-            var evt = new JudgementEvent(noteRef: 1, lane: 0, deltaMs: 26.0);
-            Assert.Equal(JudgementType.Great, evt.Type);
-        }
-
-        [Fact]
-        public void DeltaConstructor_LargePositiveDelta_ShouldCalculateMissType()
-        {
-            var evt = new JudgementEvent(noteRef: 1, lane: 0, deltaMs: 201.0);
-            Assert.Equal(JudgementType.Miss, evt.Type);
-        }
-
-        [Fact]
-        public void DeltaConstructor_LargeNegativeDelta_ShouldCalculateMissType()
-        {
-            var evt = new JudgementEvent(noteRef: 1, lane: 0, deltaMs: -201.0);
-            Assert.Equal(JudgementType.Miss, evt.Type);
-        }
-
         #endregion
 
         #region JudgementEvent Method Tests
@@ -202,16 +167,6 @@ namespace DTXMania.Test.Song
         #region TimingConstants Tests
 
         [Fact]
-        public void TimingConstants_WindowValues_ShouldBeCorrect()
-        {
-            Assert.Equal(25.0, TimingConstants.PerfectWindowMs);
-            Assert.Equal(50.0, TimingConstants.GreatWindowMs);
-            Assert.Equal(100.0, TimingConstants.GoodWindowMs);
-            Assert.Equal(150.0, TimingConstants.PoorWindowMs);
-            Assert.Equal(200.0, TimingConstants.MissThresholdMs);
-        }
-
-        [Fact]
         public void TimingConstants_ScoreValues_ShouldBeCorrect()
         {
             Assert.Equal(1000, TimingConstants.PerfectScore);
@@ -219,25 +174,6 @@ namespace DTXMania.Test.Song
             Assert.Equal(400, TimingConstants.GoodScore);
             Assert.Equal(100, TimingConstants.PoorScore);
             Assert.Equal(0, TimingConstants.MissScore);
-        }
-
-        [Theory]
-        [InlineData(0.0, JudgementType.Perfect)]
-        [InlineData(25.0, JudgementType.Perfect)]
-        [InlineData(-25.0, JudgementType.Perfect)]
-        [InlineData(25.1, JudgementType.Great)]
-        [InlineData(50.0, JudgementType.Great)]
-        [InlineData(-50.0, JudgementType.Great)]
-        [InlineData(50.1, JudgementType.Good)]
-        [InlineData(100.0, JudgementType.Good)]
-        [InlineData(100.1, JudgementType.Poor)]
-        [InlineData(150.0, JudgementType.Poor)]
-        [InlineData(150.1, JudgementType.Miss)]
-        [InlineData(200.0, JudgementType.Miss)]
-        [InlineData(999.0, JudgementType.Miss)]
-        public void GetJudgementType_ShouldReturnCorrectType(double deltaMs, JudgementType expected)
-        {
-            Assert.Equal(expected, TimingConstants.GetJudgementType(deltaMs));
         }
 
         [Theory]

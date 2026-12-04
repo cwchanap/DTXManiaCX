@@ -24,6 +24,9 @@ namespace DTXMania.Test.Stage.Performance
             _output = output;
         }
 
+        private static JudgementEvent Judged(Note note, double deltaMs) =>
+            new(note.Id, note.LaneIndex, deltaMs, HitRanges.ForLane(note.LaneIndex).Judge(deltaMs));
+
         #region Perfect Play Simulation Tests
 
         [Fact]
@@ -162,11 +165,7 @@ namespace DTXMania.Test.Stage.Performance
                     var timingDelta = (random.NextDouble() - 0.5) * 2.0 * maxVarianceMs; // Range: -80 to +80
 
                     // Create judgement event with calculated timing
-                    var judgementEvent = new JudgementEvent(
-                        noteRef: note.Id,
-                        lane: note.LaneIndex,
-                        deltaMs: timingDelta
-                    );
+                    var judgementEvent = Judged(note, timingDelta);
 
                     // Process judgement (timing determines judgement type automatically)
                     scoreManager.ProcessJudgement(judgementEvent);
@@ -255,7 +254,7 @@ namespace DTXMania.Test.Stage.Performance
             foreach (var note in testChart.OrderBy(n => n.TimeMs))
             {
                 var timingDelta = (random.NextDouble() - 0.5) * 2.0 * maxVarianceMs;
-                var judgementEvent = new JudgementEvent(note.Id, note.LaneIndex, timingDelta);
+                var judgementEvent = Judged(note, timingDelta);
 
                 scoreManager.ProcessJudgement(judgementEvent);
                 gaugeManager.ProcessJudgement(judgementEvent);
@@ -301,7 +300,7 @@ namespace DTXMania.Test.Stage.Performance
             var results = new SimulationResults();
             foreach (var note in testChart)
             {
-                var judgementEvent = new JudgementEvent(note.Id, note.LaneIndex, 250.0); // Way too late
+                var judgementEvent = Judged(note, 250.0); // Way too late
                 scoreManager.ProcessJudgement(judgementEvent);
                 gaugeManager.ProcessJudgement(judgementEvent);
                 results.JudgementCounts[judgementEvent.Type]++;
@@ -335,15 +334,15 @@ namespace DTXMania.Test.Stage.Performance
 
                 // Weighted distribution: some perfect, some good, some poor
                 if (roll < 0.2) // 20% perfect timing
-                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * TimingConstants.PerfectWindowMs;
+                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * HitRanges.Hands.PerfectMs;
                 else if (roll < 0.5) // 30% great timing
-                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * TimingConstants.GreatWindowMs;
+                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * HitRanges.Hands.GreatMs;
                 else if (roll < 0.8) // 30% good timing
-                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * TimingConstants.GoodWindowMs;
+                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * HitRanges.Hands.GoodMs;
                 else // 20% poor/miss timing
-                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * TimingConstants.PoorWindowMs * 1.5;
+                    timingDelta = (random.NextDouble() - 0.5) * 2.0 * HitRanges.Hands.PoorMs * 1.5;
 
-                var judgementEvent = new JudgementEvent(note.Id, note.LaneIndex, timingDelta);
+                var judgementEvent = Judged(note, timingDelta);
                 scoreManager.ProcessJudgement(judgementEvent);
                 gaugeManager.ProcessJudgement(judgementEvent);
                 results.JudgementCounts[judgementEvent.Type]++;
@@ -356,8 +355,9 @@ namespace DTXMania.Test.Stage.Performance
             // Should see reasonable distribution across all judgement types
             Assert.True(results.JudgementCounts[JudgementType.Perfect] > 0, "Should have some Perfect hits");
             Assert.True(results.JudgementCounts.Count(kvp => kvp.Value > 0) >= 4, "Should have variety in judgements");
-            Assert.True(scoreStats.ScorePercentage >= 30.0 && scoreStats.ScorePercentage <= 80.0,
-                $"Mixed play should yield 30-80% score: {scoreStats.ScorePercentage:F1}%");
+            // Pedal lanes judge with the wider NX pedal ranges, so the same spread scores higher there.
+            Assert.True(scoreStats.ScorePercentage >= 30.0 && scoreStats.ScorePercentage <= 90.0,
+                $"Mixed play should yield 30-90% score: {scoreStats.ScorePercentage:F1}%");
 
             _output.WriteLine("✓ Mixed timing precision test passed");
         }

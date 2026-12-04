@@ -89,6 +89,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public int ChartLevelDec { get; set; }
 
         /// <summary>
+        /// Mean signed timing of the player's hits in ms (positive is late), after Input
+        /// Adjust; null when no note was hit by the player (autoplay lanes are excluded).
+        /// </summary>
+        public double? AverageHitTimingMs { get; init; }
+
+        /// <summary>Player hits judged early (rounded delta below 0 ms).</summary>
+        public int FastCount { get; init; }
+
+        /// <summary>Player hits judged late (rounded delta above 0 ms).</summary>
+        public int SlowCount { get; init; }
+
+        /// <summary>
         /// Total number of notes in the chart
         /// </summary>
         public int TotalNotes { get; set; }

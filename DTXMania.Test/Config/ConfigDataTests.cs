@@ -22,7 +22,7 @@ public class ConfigDataTests
         Assert.NotNull(config.KeyBindings);
         Assert.NotNull(config.UnboundDrumButtons);
         Assert.Equal(100, config.ScrollSpeed);
-        Assert.Equal(0, config.AudioLatencyOffsetMs);
+        Assert.Equal(0, config.InputAdjustMs);
         Assert.False(config.Metronome);
         Assert.False(config.RandomSelectFromSubBox);
         Assert.Equal(DrumsLaneDisplayMode.AllOn, config.LaneDisplayMode);

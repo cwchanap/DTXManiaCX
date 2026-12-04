@@ -82,7 +82,7 @@ namespace DTXMania.Test.Stage.Performance
 
             // Act
             compat.TriggerLaneHit(0);
-            judgementManager.Update(1089.0);
+            judgementManager.Update(1080.0);
 
             // Assert
             Assert.NotNull(captured);
@@ -147,7 +147,7 @@ namespace DTXMania.Test.Stage.Performance
             JudgementEvent? capturedEvent = null;
             judgementManager.JudgementMade += (sender, e) => capturedEvent = e;
 
-            // Act - Time passes beyond the miss timeout (>200ms, MissTimeoutMs)
+            // Act - Time passes beyond the 117ms hand Poor range
             judgementManager.Update(1250.0); // 250ms late (note at 1000ms)
 
             // Assert
@@ -390,7 +390,7 @@ namespace DTXMania.Test.Stage.Performance
             var noteId = chartManager.AllNotes[0].Id;
 
             // Run update far past the note to trigger miss detection
-            // The test chart has a note at 1000ms, so advance well past the 200ms miss window
+            // The test chart has a note at 1000ms, so advance well past the 117ms hand Poor range
             judgementManager.Update(1500.0);
 
             Assert.Equal(NoteStatus.Missed, judgementManager.GetNoteRuntimeData(noteId)!.Status);
@@ -598,9 +598,9 @@ namespace DTXMania.Test.Stage.Performance
             var chartManager = CreateTestChart(1000.0);
             var manager = new JudgementManager(input, chartManager);
 
-            // Good hit - 60ms delta (beyond Great window of 50ms)
+            // Good hit - 80ms delta (beyond the 67ms hand Great range)
             manager.EnqueueLaneHit(0);
-            manager.Update(1060.0);
+            manager.Update(1080.0);
 
             var stats = manager.GetStatistics();
             Assert.Equal(1, stats.GoodCount);
@@ -613,9 +613,9 @@ namespace DTXMania.Test.Stage.Performance
             var chartManager = CreateTestChart(1000.0);
             var manager = new JudgementManager(input, chartManager);
 
-            // Poor hit - 120ms delta (beyond Good window of 100ms)
+            // Poor hit - 110ms delta (beyond the 84ms hand Good range)
             manager.EnqueueLaneHit(0);
-            manager.Update(1120.0);
+            manager.Update(1110.0);
 
             var stats = manager.GetStatistics();
             Assert.Equal(1, stats.PoorCount);

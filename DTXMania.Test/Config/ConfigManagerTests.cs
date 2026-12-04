@@ -210,7 +210,7 @@ public class ConfigManagerTests : IDisposable
         Assert.Equal("1080", rows["ScreenHeight"]);
         Assert.Equal("True", rows["FullScreen"]);
         Assert.Equal("False", rows["VSyncWait"]);
-        Assert.Equal("0", rows["AudioLatencyOffsetMs"]);
+        Assert.Equal("0", rows["InputAdjustMs"]);
     }
 
     [Fact]
@@ -317,7 +317,7 @@ FullScreen=true
 VSyncWait=false
 
 [Game]
-AudioLatencyOffsetMs=350
+InputAdjustMs=-12
 ";
         IniRowSeed.WriteAsStoreRows(Path.Combine(dir, "Config.ini"), iniContent);
 
@@ -332,7 +332,7 @@ AudioLatencyOffsetMs=350
         Assert.Equal(1080, manager.Config.ScreenHeight);
         Assert.True(manager.Config.FullScreen);
         Assert.False(manager.Config.VSyncWait);
-        Assert.Equal(350, manager.Config.AudioLatencyOffsetMs);
+        Assert.Equal(-12, manager.Config.InputAdjustMs);
     }
 
     private static string GetLastPathSegment(string path)
@@ -1145,22 +1145,23 @@ Key.Bad=abc
     }
 
     [Fact]
-    public void SetAudioLatency_Mutates_AndMarksDirty()
+    public void SetInputAdjust_Negative_Mutates()
     {
         var cm = new ConfigManager();
-        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 350);
-        Assert.Equal(350, cm.Config.AudioLatencyOffsetMs);
+        cm.Set(ConfigSettings.InputAdjustMs, -12);
+        Assert.Equal(-12, cm.Config.InputAdjustMs);
     }
 
-    [Fact]
-    public void SetAudioLatency_Negative_ClampsToZero()
+    [Theory]
+    [InlineData(-150, -99)]
+    [InlineData(150, 99)]
+    public void SetInputAdjust_OutOfRange_ClampsToNxRange(int value, int expected)
     {
         var cm = new ConfigManager();
-        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 120);
 
-        cm.Set(ConfigSettings.AudioLatencyOffsetMs, -50);
+        cm.Set(ConfigSettings.InputAdjustMs, value);
 
-        Assert.Equal(0, cm.Config.AudioLatencyOffsetMs);
+        Assert.Equal(expected, cm.Config.InputAdjustMs);
     }
 
     [Fact]
@@ -1205,7 +1206,7 @@ Key.Bad=abc
 
         // Now assert scalar setters do NOT fire.
         cm.Set(ConfigSettings.NoFail, true);
-        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 100);
+        cm.Set(ConfigSettings.InputAdjustMs, -12);
         cm.SetResolution(1920, 1080);
         cm.Set(ConfigSettings.FullScreen, true);
         cm.Set(ConfigSettings.VSyncWait, true);
@@ -1231,9 +1232,9 @@ Key.Bad=abc
         cm.FlushPendingSave();
         Assert.Equal("True", ReadRows(dir)["NoFail"]);
 
-        cm.Set(ConfigSettings.AudioLatencyOffsetMs, 350);
+        cm.Set(ConfigSettings.InputAdjustMs, -12);
         cm.FlushPendingSave();
-        Assert.Equal("350", ReadRows(dir)["AudioLatencyOffsetMs"]);
+        Assert.Equal("-12", ReadRows(dir)["InputAdjustMs"]);
 
         cm.SetResolution(1920, 1080);
         cm.FlushPendingSave();

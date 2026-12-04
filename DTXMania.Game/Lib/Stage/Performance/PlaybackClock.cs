@@ -4,7 +4,10 @@ using Microsoft.Xna.Framework;
 namespace DTXMania.Game.Lib.Stage.Performance
 {
     /// <summary>
-    /// Converts monotonic real game time into rate-adjusted logical chart time.
+    /// Converts monotonic real time into rate-adjusted logical chart time. In gameplay the
+    /// real time is the <see cref="DTXMania.Game.Lib.Input.InputClock"/> stopwatch, so the
+    /// clock cannot drift from the BGM and an input timestamp maps to the chart time it
+    /// happened at.
     /// </summary>
     public sealed class PlaybackClock
     {
@@ -49,6 +52,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             _lastLogicalTimeMs = Math.Max(_lastLogicalTimeMs, logicalTimeMs);
             return _lastLogicalTimeMs;
+        }
+
+        /// <summary>
+        /// The logical time at an earlier real time, such as a hit's input timestamp. Unlike
+        /// <see cref="GetLogicalTimeMs"/> it does not advance the monotonic frame clock.
+        /// </summary>
+        public double GetLogicalTimeMsAt(TimeSpan realTime)
+        {
+            if (!_hasStarted)
+                return 0.0;
+
+            if (!IsRunning)
+                return _logicalAnchorMs;
+
+            var realElapsedMs = (realTime - _realAnchorTime).TotalMilliseconds;
+            return _logicalAnchorMs + Math.Max(0.0, realElapsedMs) * _speedFactor;
         }
 
         public void Start(GameTime gameTime, double logicalPositionMs = 0)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -2069,7 +2070,7 @@ public class PerformanceStageDeterministicTests
             Assert.True(input.InjectButton("Test.Fail", true));
             input.Update();
         }
-        var update = Task.Run(() => stage.Update(failureKind == 0 ? 1.02 : 1.101));
+        var update = Task.Run(() => stage.Update(failureKind == 0 ? 1.0 : 1.101));
         try
         {
             Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
@@ -2301,7 +2302,8 @@ public class PerformanceStageDeterministicTests
             Assert.Equal(frame.TotalNotes, telemetry.TotalNotes);
         }
         double previousTime = 0;
-        double[] hitTimes = { 1000, 2040, 3080, 4120, 5160 };
+        // Lane 1 hand +40 Great, lane 2 pedal +100 Good, lane 3 hand +100 Poor, lane 4 hand +130 empty.
+        double[] hitTimes = { 1000, 2040, 3100, 4100, 5130 };
         for (int lane = 0; lane < hitTimes.Length; lane++)
         {
             Assert.True(input.InjectButton($"Test.Status{lane}", true));
@@ -2320,7 +2322,7 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(2, stage.Rules.BuildFrameState(6201).MissCount);
         Assert.Equal(2, stage.CurrentFrame.MissCount);
         Assert.Equal(2, stage.CurrentFrame.StatusMissCount);
-        // The +160 ms hit is an empty hit, so its note times out instead of being used up.
+        // The +130 ms hit is an empty hit, so its note times out instead of being used up.
         Assert.Equal(NoteStatus.Missed, judgement.GetNoteRuntimeData(chart.Notes[4].Id)!.Status);
         Assert.Equal(NoteStatus.Missed, judgement.GetNoteRuntimeData(chart.Notes[5].Id)!.Status);
         stage.Deactivate();
@@ -2615,7 +2617,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void UpdateGameplayManagers_ShouldAdvanceMetronomeWithRawLogicalTime()
     {
-        var config = new ConfigData { Metronome = true, AudioLatencyOffsetMs = 250 };
+        var config = new ConfigData { Metronome = true, InputAdjustMs = 99 };
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config));
         var clicks = new List<BeatMarker>();
         stage.OnMetronomeClick = clicks.Add;
@@ -2642,7 +2644,7 @@ public class PerformanceStageDeterministicTests
         double rawLogicalTimeMs,
         bool expectedClick)
     {
-        var config = new ConfigData { Metronome = true, PlaySpeedPercent = playSpeedPercent, AudioLatencyOffsetMs = 250 };
+        var config = new ConfigData { Metronome = true, PlaySpeedPercent = playSpeedPercent, InputAdjustMs = 99 };
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config));
         var clicks = new List<BeatMarker>();
         stage.OnMetronomeClick = clicks.Add;
@@ -2778,14 +2780,14 @@ public class PerformanceStageDeterministicTests
     }
 
     [Fact]
-    public void GameplayFrame_ShouldOrderAutoplayThenMetronomeThenCompensatedManualJudgement()
+    public void GameplayFrame_ShouldOrderAutoplayThenMetronomeThenAdjustedManualJudgement()
     {
-        var config = new ConfigData { Metronome = true, AudioLatencyOffsetMs = 250 };
+        var config = new ConfigData { Metronome = true, InputAdjustMs = -99 };
         config.AutoPlayLanes.Add(0);
         using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
         var chart = new ParsedChart("frame-order.dtx") { DurationMs = 10000 };
-        chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 750 });
+        chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 901 });
         chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
         chart.BeatMarkers.Add(new BeatMarker { TimeMs = 1000 });
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
@@ -2804,11 +2806,53 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(new[] { "0:Perfect:0", "metronome", "1:Perfect:0" }, order);
     }
 
+    [Fact]
+    public void RealTimeClock_ShouldJudgeQueuedHitsAtTheirOwnTimesAndFollowRealTimeNotFrameDeltas()
+    {
+        // One fake Stopwatch clock drives both the input stamps and the stage's song clock.
+        long now = 0;
+        void AdvanceTo(double realMs) => now = (long)Math.Round(realMs * Stopwatch.Frequency / 1000.0);
+        var config = new ConfigData { InputAdjustMs = -12 };
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+            out _, clock: () => now);
+        using var stage = new HeadlessPerformanceStage(
+            CreateHeadlessGame(new StageTestLogger(), config, input), () => now);
+        var chart = new ParsedChart("real-clock.dtx") { DurationMs = 10000 };
+        var snare = new Note { LaneIndex = 3, TimeMs = 2000 };
+        var tom = new Note { LaneIndex = 4, TimeMs = 2000 };
+        chart.Notes.AddRange(new[] { snare, tom });
+        input.KeyBindings.BindButton("Test.Snare", 3);
+        input.KeyBindings.BindButton("Test.Tom", 4);
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        AdvanceTo(1000);
+        stage.Update(1.1); // The ready countdown ends: the song starts at real time 1000 ms.
+        var deltas = new Dictionary<int, double>();
+        stage.Rules!.JudgementManager!.JudgementMade += (_, e) => deltas[e.Lane] = e.DeltaMs;
+
+        // A long stall: only 16 ms of frame delta, but 2030 ms of real time pass.
+        // Both strikes arrive during it, 12 ms apart.
+        AdvanceTo(1000 + 2014);
+        Assert.True(input.InjectButton("Test.Snare", true));
+        AdvanceTo(1000 + 2026);
+        Assert.True(input.InjectButton("Test.Tom", true));
+        AdvanceTo(1000 + 2030);
+        input.Update();
+        stage.Update(0.016);
+
+        // Each hit is judged at its own stamp plus Input Adjust -12, not at the frame time.
+        Assert.Equal(2, deltas[3], 3);
+        Assert.Equal(14, deltas[4], 3);
+        // The song clock read real time, so nothing drifted during the stall.
+        Assert.Equal(2030, stage.CurrentFrame.ElapsedMs, 3);
+        stage.Deactivate();
+    }
+
     [AudioFact]
-    public async Task GameplayFrameLiveLatencyAndFrozenSpeed_ShouldApplyToManualChipHitAndMiss()
+    public async Task GameplayFrameFrozenInputAdjustAndSpeed_ShouldApplyToManualChipHitAndMiss()
     {
         var directory = CreateTempDirectory();
-        var config = new ConfigData();
+        var config = new ConfigData { InputAdjustMs = -99 };
         config.AutoPlayLanes.Add(0);
         using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
@@ -2816,13 +2860,14 @@ public class PerformanceStageDeterministicTests
         {
             var wav = AudioTestUtils.CreateTestWavFile(directory, "manual.wav", 5);
             var chart = new ParsedChart("latency-frame.dtx") { DurationMs = 10000 };
-            var manual = new Note { LaneIndex = 1, TimeMs = 1000, Value = "07" };
-            var missed = new Note { LaneIndex = 2, TimeMs = 1000 };
+            // Song time 1250 is judgement time 1151 with Input Adjust -99.
+            var manual = new Note { LaneIndex = 1, TimeMs = 1151, Value = "07" };
+            var missed = new Note { LaneIndex = 3, TimeMs = 1151 };
             var automatic = new Note { LaneIndex = 0, TimeMs = 1250 };
             chart.Notes.AddRange(new[] { manual, missed, automatic });
             chart.SetWavDefinitions(new Dictionary<string, string> { ["07"] = wav });
             stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
-            config.AudioLatencyOffsetMs = 250;
+            config.InputAdjustMs = 0;
             config.PlaySpeedPercent = 150;
             UpdateUntil(stage, () => stage.AudioSession != null);
             var sound = (await RebindObservedAudio(stage, chart))[Path.GetFullPath(wav)];
@@ -2838,7 +2883,10 @@ public class PerformanceStageDeterministicTests
             stage.Update(0);
             Assert.Single(sound.Instances);
             Assert.Equal(JudgementType.Perfect, judgement.GetNoteRuntimeData(manual.Id)!.JudgementEvent!.Type);
-            stage.Update(0.201);
+            // A hand note is Miss once the adjusted clock is past it by more than 117 ms.
+            stage.Update(0.110);
+            Assert.Equal(NoteStatus.Pending, judgement.GetNoteRuntimeData(missed.Id)!.Status);
+            stage.Update(0.010);
             Assert.Equal(NoteStatus.Missed, judgement.GetNoteRuntimeData(missed.Id)!.Status);
         }
         finally
@@ -2894,15 +2942,15 @@ public class PerformanceStageDeterministicTests
     [AudioTheory]
     [InlineData("manual", 990, 1000, 0, true)]
     [InlineData("far", 1000, 3000, 0, true)]
-    [InlineData("latency", 1200, 1000, 200, true)]
+    [InlineData("adjust", 1099, 1000, -99, true)]
     [InlineData("auto", 990, 1000, 0, false)]
     [InlineData("countdown", 0, 0, 0, false)]
     [InlineData("paused", 1000, 1000, 0, false)]
     public async Task ManualInput_ShouldPlayJudgedOrNearestChipOnlyForPlayingManualLane(
-        string scenario, int rawMs, int noteMs, int latencyMs, bool expectedChip)
+        string scenario, int rawMs, int noteMs, int inputAdjustMs, bool expectedChip)
     {
         var directory = CreateTempDirectory();
-        var config = new ConfigData { AudioLatencyOffsetMs = latencyMs };
+        var config = new ConfigData { InputAdjustMs = inputAdjustMs };
         if (scenario == "auto")
             config.AutoPlayLanes.Add(3);
         using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
@@ -2946,7 +2994,7 @@ public class PerformanceStageDeterministicTests
             stage.Update(0);
             Assert.Equal(expectedChip ? 1 : 0, sound.Instances.Count);
             Assert.Empty(observed[Path.GetFullPath(fartherWav)].Instances);
-            if (scenario is "manual" or "latency")
+            if (scenario is "manual" or "adjust")
             {
                 Assert.Equal(new[] { "pad", "chip", "judgement" }, order);
                 Assert.Equal(NoteStatus.Hit, stage.Rules.JudgementManager.GetNoteRuntimeData(note.Id)!.Status);
@@ -2975,7 +3023,7 @@ public class PerformanceStageDeterministicTests
     [InlineData(150, 1500.0)]
     public void LastHit_ShouldUseFrozenRawClockOnlyWhilePlayingAndResetOnDeactivation(int speed, double rawMs)
     {
-        var config = new ConfigData { PlaySpeedPercent = speed, AudioLatencyOffsetMs = 200 };
+        var config = new ConfigData { PlaySpeedPercent = speed, InputAdjustMs = 99 };
         using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var playfield = new Mock<IPerformancePlayfield>();
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input))
@@ -3905,14 +3953,14 @@ public class PerformanceStageDeterministicTests
     }
 
     [Theory]
-    [InlineData(false, 2, JudgementType.Perfect, -1, false)]
-    [InlineData(true, 2, JudgementType.Perfect, -1, true)]
-    [InlineData(true, 2, JudgementType.Great, -1, true)]
-    [InlineData(true, 2, JudgementType.Good, -1, true)]
-    [InlineData(true, 2, JudgementType.Poor, -1, true)]
-    [InlineData(true, 2, JudgementType.Miss, -1, false)]
-    [InlineData(true, 2, JudgementType.Perfect, 2, false)]
-    [InlineData(true, 3, JudgementType.Great, 2, true)]
+    [InlineData(false, 3, JudgementType.Perfect, -1, false)]
+    [InlineData(true, 3, JudgementType.Perfect, -1, true)]
+    [InlineData(true, 3, JudgementType.Great, -1, true)]
+    [InlineData(true, 3, JudgementType.Good, -1, true)]
+    [InlineData(true, 3, JudgementType.Poor, -1, true)]
+    [InlineData(true, 3, JudgementType.Miss, -1, false)]
+    [InlineData(true, 3, JudgementType.Perfect, 3, false)]
+    [InlineData(true, 4, JudgementType.Great, 3, true)]
     public void OnJudgementMade_ShouldRouteOnlyEligibleManualHitsToTimingDisplay(
         bool showHitTimingFeedback,
         int lane,
@@ -3944,7 +3992,7 @@ public class PerformanceStageDeterministicTests
             JudgementType.Perfect => 0,
             JudgementType.Great => 40,
             JudgementType.Good => 80,
-            JudgementType.Poor => 120,
+            JudgementType.Poor => 100,
             _ => 201
         };
         manager.Update(1000 + deltaMs);
@@ -3979,7 +4027,7 @@ public class PerformanceStageDeterministicTests
             Playfield = playfield.Object
         };
         var chart = new ParsedChart("visual-hit.dtx") { DurationMs = 10000 };
-        chart.Notes.Add(new Note { LaneIndex = 2, TimeMs = 1000 });
+        chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 1000 });
         foreach (var i in Enumerable.Range(0, 9))
             chart.Notes.Add(new Note { LaneIndex = i == 0 ? 3 : 0, TimeMs = 3000 + i * 100 });
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
@@ -4000,7 +4048,7 @@ public class PerformanceStageDeterministicTests
         skillManager.SkillChanged += skillObserver;
 
         judgementManager.IsActive = true;
-        judgementManager.EnqueueLaneHit(2, "Test.Manual");
+        judgementManager.EnqueueLaneHit(1, "Test.Manual");
         judgementManager.Update(1040);
 
         Assert.Equal(new[] { "score", "combo", "gauge", "skill", "visual" }, order);
@@ -4012,7 +4060,7 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(1, stage.Rules.BuildFrameState(1040).MaxCombo);
         skillManager.SkillChanged -= skillObserver;
 
-        // A hit 160 ms late is outside the Poor window: an empty hit that judges nothing.
+        // A hit 160 ms late is outside the hand Poor range: an empty hit that judges nothing.
         judgementManager.EnqueueLaneHit(3, "Test.Manual");
         judgementManager.Update(3160, 1040);
         Assert.Equal(0, stage.Rules.BuildFrameState(3160).MissCount);
@@ -5898,7 +5946,7 @@ public class PerformanceStageDeterministicTests
                 telemetryAtTransition = new GameTelemetrySnapshot();
                 stage.PopulateTelemetry(telemetryAtTransition);
                 skillPoorAtTransition = stage.Rules!.SkillManager!.PoorCount;
-                frameAtTransition = stage.Rules.BuildFrameState(1120);
+                frameAtTransition = stage.Rules.BuildFrameState(1100);
             });
         stage.StageManager = manager.Object;
         var chart = new ParsedChart("poor-failure.dtx") { DurationMs = 10000 };
@@ -5912,7 +5960,7 @@ public class PerformanceStageDeterministicTests
         input.KeyBindings.BindButton("Test.Lane1", 1);
         Assert.True(input.InjectButton("Test.Lane1", true));
         input.Update();
-        stage.Update(1.02);
+        stage.Update(1.0);
 
         Assert.NotNull(result);
         Assert.Equal(CompletionReason.PlayerFailed, result.Summary.CompletionReason);
@@ -5932,8 +5980,8 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(0, frameAtTransition.PoorCount);
         Assert.Equal(0, frameAtTransition.SlowCount);
         Assert.Equal(1, stage.Rules!.SkillManager!.PoorCount);
-        Assert.Equal(1, stage.Rules.BuildFrameState(1120).PoorCount);
-        Assert.Equal(1, stage.Rules.BuildFrameState(1120).SlowCount);
+        Assert.Equal(1, stage.Rules.BuildFrameState(1100).PoorCount);
+        Assert.Equal(1, stage.Rules.BuildFrameState(1100).SlowCount);
         manager.Verify(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()), Times.Once);
         stage.Deactivate();
     }
@@ -5969,7 +6017,7 @@ public class PerformanceStageDeterministicTests
         gauge.GaugeChanged += (_, _) => gaugeNotifications++;
 
         judgement.EnqueueLaneHit(1, "Test.Manual");
-        judgement.Update(1120, 0);
+        judgement.Update(1100, 0);
 
         Assert.NotNull(result);
         Assert.Equal(CompletionReason.PlayerFailed, result.Summary.CompletionReason);
@@ -5984,12 +6032,12 @@ public class PerformanceStageDeterministicTests
         Assert.Null(rules.ComboManager);
         Assert.Null(rules.GaugeManager);
         Assert.Null(rules.SkillManager);
-        Assert.Equal(0, rules.BuildFrameState(1120).SlowCount);
+        Assert.Equal(0, rules.BuildFrameState(1100).SlowCount);
         manager.Verify(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()), Times.Once);
     }
 
     [Fact]
-    public void RiskyLateStrayHit_ShouldNotFailUntilTheNoteTimesOut()
+    public void RiskyEarlyStrayHit_ShouldNotFailUntilTheNoteTimesOut()
     {
         using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         using var stage = new HeadlessPerformanceStage(
@@ -5999,7 +6047,7 @@ public class PerformanceStageDeterministicTests
         manager.Setup(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()))
             .Callback<StageType, IStageTransition, StageTransitionPayload>((_, _, payload) => result = (PerformanceResult)payload);
         stage.StageManager = manager.Object;
-        var chart = new ParsedChart("late-stray-hit.dtx") { DurationMs = 10000 };
+        var chart = new ParsedChart("early-stray-hit.dtx") { DurationMs = 10000 };
         chart.Notes.Add(new Note { Id = 0, LaneIndex = 0, TimeMs = 1000 });
 
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
@@ -6008,13 +6056,16 @@ public class PerformanceStageDeterministicTests
         input.KeyBindings.BindButton("Test.Lane0", 0);
         Assert.True(input.InjectButton("Test.Lane0", true));
         input.Update();
-        stage.Update(1.16);
+        stage.Update(0.87);
 
-        // 160 ms late is outside the Poor window, so the hit judges nothing and Risky holds.
+        // 130 ms early is outside the hand Poor range, so the hit judges nothing and Risky holds.
         Assert.Null(result);
         Assert.Equal(NoteStatus.Pending, stage.Rules!.JudgementManager!.GetNoteRuntimeData(0)!.Status);
 
-        stage.Update(0.05);
+        stage.Update(0.2);
+        Assert.Null(result);
+
+        stage.Update(0.06);
 
         Assert.NotNull(result);
         Assert.Equal(CompletionReason.PlayerFailed, result.Summary.CompletionReason);
@@ -6204,7 +6255,8 @@ public class PerformanceStageDeterministicTests
     private sealed class HeadlessPerformanceStage : PerformanceStage
     {
         private readonly IsolatedStageAudioCache _cache = new();
-        public HeadlessPerformanceStage(IStageGame game) : base(game) { }
+        public HeadlessPerformanceStage(IStageGame game, Func<long>? realTimeClock = null)
+            : base(game, realTimeClock) { }
 
         public string CacheRoot => _cache.Root;
         public Task? CacheCleanup => _cache.Cleanup;

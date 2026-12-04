@@ -14,19 +14,25 @@ public sealed class MidiInputSource : IInputSource
     private readonly IMidiDeviceBackend _backend;
     private readonly MidiVelocityFilter _velocityFilter;
     private readonly ILogger<MidiInputSource> _logger;
+    private readonly Func<long> _clock;
     private readonly Dictionary<string, IMidiInputDevice> _devices = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<QueuedMidiNote> _pendingNotes = new();
     private readonly HashSet<AcceptedNoteKey> _acceptedPressedNotes = new();
     private bool _disposed;
 
+    /// <param name="clock">
+    /// Stamps each note when it arrives on the device thread; defaults to <see cref="InputClock.Now"/>.
+    /// </param>
     public MidiInputSource(
         IMidiDeviceBackend backend,
         Func<int, int> thresholdProvider,
-        ILogger<MidiInputSource>? logger = null)
+        ILogger<MidiInputSource>? logger = null,
+        Func<long>? clock = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _velocityFilter = new MidiVelocityFilter(thresholdProvider ?? throw new ArgumentNullException(nameof(thresholdProvider)));
         _logger = logger ?? NullLogger<MidiInputSource>.Instance;
+        _clock = clock ?? InputClock.Now;
     }
 
     public string Name => "MIDI";
@@ -330,7 +336,8 @@ public sealed class MidiInputSource : IInputSource
             // Clamp the raw velocity to the valid MIDI range [0,127] before normalizing so a
             // misbehaving/injected backend cannot produce a ButtonState.Velocity above 1.0f.
             var clampedVelocity = Math.Max(0, Math.Min(127, note.Velocity));
-            return new ButtonState(KeyBindings.CreateMidiButtonId(note.NoteNumber), true, clampedVelocity / 127f);
+            return new ButtonState(
+                KeyBindings.CreateMidiButtonId(note.NoteNumber), true, clampedVelocity / 127f, queuedNote.Timestamp);
         }
 
         if (!_acceptedPressedNotes.Remove(key))
@@ -339,7 +346,7 @@ public sealed class MidiInputSource : IInputSource
         var noteStillPressed = _acceptedPressedNotes.Any(pressed => pressed.NoteNumber == note.NoteNumber);
         return noteStillPressed
             ? null
-            : new ButtonState(KeyBindings.CreateMidiButtonId(note.NoteNumber), false, 0.0f);
+            : new ButtonState(KeyBindings.CreateMidiButtonId(note.NoteNumber), false, 0.0f, queuedNote.Timestamp);
     }
 
     private void OnNoteReceived(object? sender, MidiNoteEventArgs e)
@@ -350,6 +357,9 @@ public sealed class MidiInputSource : IInputSource
         if (sender is not IMidiInputDevice sourceDevice)
             return;
 
+        // Stamp on arrival so the hit is judged when it happened, not when the frame drains it.
+        var timestamp = _clock();
+
         // Enqueue under _sync so the drain in ClearInjectedNotes() is atomic w.r.t. note arrival.
         // The double-checked _disposed guard handles the dispose race: if Dispose() set the flag
         // after the unlocked check above, the in-lock recheck drops the note.
@@ -358,11 +368,11 @@ public sealed class MidiInputSource : IInputSource
             if (_disposed)
                 return;
 
-            _pendingNotes.Enqueue(new QueuedMidiNote(sourceDevice, e));
+            _pendingNotes.Enqueue(new QueuedMidiNote(sourceDevice, e, timestamp));
         }
     }
 
-    private readonly record struct QueuedMidiNote(IMidiInputDevice SourceDevice, MidiNoteEventArgs Note);
+    private readonly record struct QueuedMidiNote(IMidiInputDevice SourceDevice, MidiNoteEventArgs Note, long Timestamp);
 
     private readonly record struct AcceptedNoteKey(string DeviceStableId, int NoteNumber);
 }
