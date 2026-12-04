@@ -111,6 +111,10 @@ namespace DTXMania.Game.Lib.Stage
         private double _readyCountdown = GameConstants.Performance.ReadyCountdownSeconds;
         private GameTime _currentGameTime = null!;
         private double _totalTime = 0.0;
+        // Real-time frame clock (InputClock ticks). Null sums frame deltas instead, which keeps
+        // headless tests deterministic; then hits are judged at the frame's clock.
+        private readonly Func<long>? _realTimeClock;
+        private long _clockOriginTicks;
         private double _stageElapsedTime = 0.0; // Track elapsed time since stage activation for miss detection
         // Input and lifecycle changes are captured together in the published snapshot.
         internal sealed record LastLaneHit(int Lane, string? ButtonId, double SongTimeMs);
@@ -160,8 +164,14 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Constructor
 
-        public PerformanceStage(IStageGame game) : base(game)
+        /// <param name="realTimeClock">
+        /// Drives the song clock from real time, on the same clock that stamps input
+        /// (<see cref="InputClock.Now"/> in the game), so player hits are judged at their own
+        /// timestamps and the chart cannot drift from the BGM. Null sums frame deltas.
+        /// </param>
+        public PerformanceStage(IStageGame game, Func<long>? realTimeClock = null) : base(game)
         {
+            _realTimeClock = realTimeClock;
             // Initialize core systems. The headless test seam overrides CreateSpriteBatch
             // to return null; the nullable field expresses that, and OnDraw guards it.
             _spriteBatch = CreateSpriteBatch(game.GraphicsDevice);
@@ -268,6 +278,7 @@ namespace DTXMania.Game.Lib.Stage
             var scope = BackgroundWork;
             var config = _game.ConfigManager.Config;
             if (!ReferenceEquals(scope, BackgroundWork)) return;
+            _clockOriginTicks = _realTimeClock?.Invoke() ?? 0;
             _metronomeEnabled = config.Metronome;
             _playbackModifiers = new PlaybackModifiers(
                 PlaySpeedRange.SnapAndClamp(config.PlaySpeedPercent),
@@ -338,8 +349,10 @@ namespace DTXMania.Game.Lib.Stage
         protected override void OnUpdate(double deltaTime)
         {
             var scope = BackgroundWork;
-            // Update total time for precise GameTime tracking
-            _totalTime += deltaTime;
+            // Frame time: real time since activation, or the sum of frame deltas without a clock
+            _totalTime = _realTimeClock != null
+                ? Stopwatch.GetElapsedTime(_clockOriginTicks, _realTimeClock()).TotalSeconds
+                : _totalTime + deltaTime;
 
             // Track elapsed time since stage activation for miss detection
             _stageElapsedTime += deltaTime;
@@ -1173,11 +1186,10 @@ namespace DTXMania.Game.Lib.Stage
                 ProcessVideoEvents(currentTimeMs);
 
                 // Dual-clock architecture:
-                // - Raw song clock (currentTimeMs): autoplay, BGM events, note visuals,
-                //   progress, completion — everything that must stay synced with the chart.
-                // - Compensated clock (playerJudgementTimeMs): player hits and miss scanning.
-                //   Subtracting AudioLatencyOffsetMs aligns hit detection with what the
-                //   player actually hears, compensating for audio buffer/driver output delay.
+                // - Song clock (currentTimeMs), read once per frame: autoplay, BGM events,
+                //   note visuals, progress, completion.
+                // - Judgement clock (song time plus Input Adjust): miss scanning, and player
+                //   hits, which read it at their own input timestamps (OnHitJudgementTime).
                 var playerJudgementTimeMs = GetPlayerJudgementTimeMs(currentTimeMs);
 
                 UpdateGameplayManagers(currentTimeMs, playerJudgementTimeMs);
@@ -1195,19 +1207,22 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Compensates the logical song clock for real-time audio output latency
-        /// when judging player input. A real latency interval advances a different
-        /// amount of chart time at each play speed, so the configured real
-        /// milliseconds are scaled by the frozen speed before subtraction.
-        /// Autoplay, visuals, and BGM events use raw logical time. Miss
-        /// scanning uses the compensated clock so the player keeps the full
-        /// hit window after a note becomes audible.
+        /// The judgement clock: song time plus the run's frozen Input Adjust, scaled by the
+        /// frozen play speed. Autoplay, visuals, and BGM events use the plain song clock.
         /// </summary>
-        private double GetPlayerJudgementTimeMs(double currentAudioClockMs)
+        private double GetPlayerJudgementTimeMs(double songTimeMs)
             => GameplayRules.GetPlayerJudgementTimeMs(
-                currentAudioClockMs,
-                _game?.ConfigManager?.Config?.AudioLatencyOffsetMs ?? 0,
+                songTimeMs,
+                Rules?.InputAdjustMs ?? 0,
                 _playbackModifiers);
+
+        /// <summary>The song time at an input timestamp, on the real-time frame clock.</summary>
+        private double GetSongTimeAtInput(long inputTimestamp) =>
+            _audioSession?.GetCurrentMsAt(Stopwatch.GetElapsedTime(_clockOriginTicks, inputTimestamp)) ?? 0.0;
+
+        /// <summary>Judgement time of a player hit at its own input timestamp.</summary>
+        private double OnHitJudgementTime(long inputTimestamp) =>
+            GetPlayerJudgementTimeMs(GetSongTimeAtInput(inputTimestamp));
 
         /// <summary>
         /// Starts playing the song
@@ -1518,6 +1533,9 @@ namespace DTXMania.Game.Lib.Stage
 
             // Initialize managers
             Rules!.InitializeJudgement(_inputManager);
+            // With a real-time clock each player hit is judged at its own input timestamp.
+            if (_realTimeClock != null)
+                Rules.JudgementManager!.PlayerHitClock = OnHitJudgementTime;
 
             Rules.InitializeScoreAndCombo();
             Rules.InitializeGaugeAndSkill();
@@ -1593,10 +1611,11 @@ namespace DTXMania.Game.Lib.Stage
             if (_audioSession?.IsPlaying != true)
                 return;
 
-            // v1 intentionally frame-samples the logical clock when the queued input
-            // is handled. Do not combine LaneHitEventArgs.Timestamp (DateTime-based)
-            // with GameTime; that would create a mixed-clock judgement path.
-            var logicalSongTimeMs = _audioSession.GetCurrentMs(_currentGameTime);
+            // The song time of the hit itself on the real-time clock (as judged);
+            // the frame-summed test clock has no input time base, so it frame-samples.
+            var logicalSongTimeMs = _realTimeClock != null
+                ? GetSongTimeAtInput(e.Timestamp)
+                : _audioSession.GetCurrentMs(_currentGameTime);
 
             // Publish all three values as one immutable reference so the API thread reads
             // a consistent snapshot (lane + button + logical time from the same hit).
@@ -1688,11 +1707,8 @@ namespace DTXMania.Game.Lib.Stage
             if (!ReferenceEquals(scope, BackgroundWork))
                 return;
 
-            // Pending hits and timeout misses both use the latency-compensated
-            // logical time. Miss scanning must share the compensated clock so a
-            // note is not marked missed before the player hears it: using raw
-            // time would shrink the reaction window by AudioLatencyOffsetMs
-            // whenever the user configures a manual latency offset.
+            // Timeout misses use the same Input Adjust clock as hits, like NX, so a
+            // note stays hittable for its whole Poor range on the adjusted clock.
             Rules?.UpdateJudgement(pendingHitTimeMs);
         }
 

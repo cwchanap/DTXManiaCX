@@ -11,6 +11,7 @@ namespace DTXMania.Game.Lib.Input
     public class KeyboardInputSource : IInputSource
     {
         private readonly Func<KeyboardState> _keyboardStateProvider;
+        private readonly Func<long> _clock;
         private KeyboardState _previousKeyboardState;
         private KeyboardState _currentKeyboardState;
         private bool _disposed = false;
@@ -26,9 +27,11 @@ namespace DTXMania.Game.Lib.Input
         {
         }
 
-        internal KeyboardInputSource(Func<KeyboardState>? keyboardStateProvider)
+        /// <param name="clock">Stamps each poll; defaults to <see cref="InputClock.Now"/>.</param>
+        internal KeyboardInputSource(Func<KeyboardState>? keyboardStateProvider, Func<long>? clock = null)
         {
             _keyboardStateProvider = keyboardStateProvider ?? Keyboard.GetState;
+            _clock = clock ?? InputClock.Now;
         }
 
         public void Initialize()
@@ -46,6 +49,8 @@ namespace DTXMania.Game.Lib.Input
             // Update keyboard states from the single provider sample for this frame.
             _previousKeyboardState = _currentKeyboardState;
             _currentKeyboardState = _keyboardStateProvider();
+            // Keyboard state is frame-polled, so every edge of this sample shares its poll time.
+            var timestamp = _clock();
 
             // Check all keys for state changes
             var pressedKeys = _currentKeyboardState.GetPressedKeys();
@@ -62,7 +67,7 @@ namespace DTXMania.Game.Lib.Input
                 {
                     // Key was just pressed
                     var buttonId = KeyBindings.CreateKeyButtonId(key);
-                    yield return new ButtonState(buttonId, true, 1.0f);
+                    yield return new ButtonState(buttonId, true, 1.0f, timestamp);
                 }
             }
 
@@ -73,7 +78,7 @@ namespace DTXMania.Game.Lib.Input
                 {
                     // Key was just released
                     var buttonId = KeyBindings.CreateKeyButtonId(key);
-                    yield return new ButtonState(buttonId, false, 0.0f);
+                    yield return new ButtonState(buttonId, false, 0.0f, timestamp);
                 }
             }
         }

@@ -14,13 +14,15 @@ namespace DTXMania.Test.Helpers;
 /// <summary>
 /// A scripted drummer for in-process MIDI automation tests. Pad strikes go through the
 /// real input path (SimulatedMidiDeviceBackend, MidiInputSource, InputRouter, JudgementManager)
-/// on a fixed 60 fps frame clock, in the game loop's order: input update, then judgement on
-/// the latency-compensated clock. A strike lands on the first frame at or after its time, so
-/// it is judged 0 to one frame late, as in the game.
+/// on a fixed 60 fps frame loop, in the game loop's order: input update, then judgement on
+/// the Input Adjust clock. As in the game, each strike is stamped when it arrives and judged
+/// at that time plus Input Adjust; the frame only decides when it is processed. The input
+/// clock reads song time in microseconds.
 /// </summary>
 internal sealed class MidiDrummer : IDisposable
 {
     internal const double FrameMs = 1000.0 / 60.0;
+    private const double TicksPerMs = 1000.0;
 
     /// <summary>
     /// An Alesis-style e-drum kit bound like a working DTXManiaNX key assign:
@@ -56,6 +58,8 @@ internal sealed class MidiDrummer : IDisposable
     private readonly ConfigData _config;
     private readonly List<PadStrike> _strikes = new();
     private readonly List<(double FromMs, double ToMs)> _stalls = new();
+    private readonly PlaybackModifiers _modifiers = new(PlaySpeedRange.Default, PitchRange.Default);
+    private long _nowTicks;
     private bool _disposed;
 
     internal MidiDrummer(ParsedChart chart, Action<ConfigData>? configure = null)
@@ -66,7 +70,7 @@ internal sealed class MidiDrummer : IDisposable
             _config.KeyBindings[KeyBindings.CreateMidiButtonId(pad)] = lane;
         configure?.Invoke(_config);
 
-        _input = new InputManager(configManager, _midi);
+        _input = new InputManager(configManager, _midi, clock: () => _nowTicks);
         Chart = chart;
         Rules = new GameplayRules(_config);
         Rules.BindChart(chart);
@@ -74,6 +78,7 @@ internal sealed class MidiDrummer : IDisposable
         Rules.InitializeScoreAndCombo();
         Rules.InitializeGaugeAndSkill();
         Rules.JudgementManager!.IsActive = true;
+        Rules.JudgementManager.PlayerHitClock = ticks => JudgementTimeMs(ticks / TicksPerMs);
     }
 
     internal ParsedChart Chart { get; }
@@ -139,10 +144,9 @@ internal sealed class MidiDrummer : IDisposable
         var lastStrikeMs = strikes.Count > 0 ? strikes[^1].TimeMs : 0.0;
         var lastStallEndMs = _stalls.Count > 0 ? _stalls.Max(stall => stall.ToMs) : 0.0;
         var endMs = Math.Max(Math.Max(lastNoteMs, lastStrikeMs), lastStallEndMs)
-            + Math.Abs(_config.AudioLatencyOffsetMs)
-            + JudgementManager.MissTimeoutMs
+            + Math.Abs(Rules.InputAdjustMs)
+            + HitRanges.Pedals.PoorMs
             + 2 * FrameMs;
-        var modifiers = new PlaybackModifiers(PlaySpeedRange.Default, PitchRange.Default);
 
         var next = 0;
         var timeMs = 0.0;
@@ -154,6 +158,7 @@ internal sealed class MidiDrummer : IDisposable
             for (; next < strikes.Count && strikes[next].TimeMs <= timeMs; next++)
             {
                 var strike = strikes[next];
+                _nowTicks = ToTicks(strike.TimeMs);
                 Assert.True(_midi.TryInjectNote(strike.Pad, strike.Velocity, isPressed: true));
                 if (sendNoteOff)
                     Assert.True(_midi.TryInjectNote(strike.Pad, 0, isPressed: false));
@@ -162,14 +167,19 @@ internal sealed class MidiDrummer : IDisposable
             if (_stalls.Any(stall => timeMs > stall.FromMs && timeMs < stall.ToMs))
                 continue;
 
+            _nowTicks = ToTicks(timeMs);
             _input.Update(FrameMs / 1000.0);
-            Rules.UpdateJudgement(
-                GameplayRules.GetPlayerJudgementTimeMs(timeMs, _config.AudioLatencyOffsetMs, modifiers));
+            Rules.UpdateJudgement(JudgementTimeMs(timeMs));
         }
 
         Assert.Equal(strikes.Count, next);
         return Rules.BuildFrameState(timeMs);
     }
+
+    private double JudgementTimeMs(double songTimeMs) =>
+        GameplayRules.GetPlayerJudgementTimeMs(songTimeMs, Rules.InputAdjustMs, _modifiers);
+
+    private static long ToTicks(double timeMs) => (long)Math.Round(timeMs * TicksPerMs);
 
     internal JudgementEvent? JudgementOf(Note note) =>
         Rules.JudgementManager!.GetNoteRuntimeData(note.Id)?.JudgementEvent;

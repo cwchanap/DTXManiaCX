@@ -1222,53 +1222,38 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
-    public void AudioLatencyConfigItem_ShouldIncrementBy10Ms()
+    public void InputAdjustConfigItem_ShouldStepBy1MsIntoNegatives()
     {
         var (stage, configManager, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
-            configManager.Config.AudioLatencyOffsetMs = 200;
+            configManager.Config.InputAdjustMs = 0;
             InitializeStageMenu(stage, includePanels: false);
 
-            SelectItemForEditing(stage, "Audio Latency Offset");
-            SetKeyboardStates(stage, new KeyboardState(Keys.Right), new KeyboardState());
-            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
-
-            Assert.Equal(210, configManager.Config.AudioLatencyOffsetMs);
-        }
-    }
-
-    [Fact]
-    public void AudioLatencyConfigItem_AtZero_ShouldNotDecrementBelowMin()
-    {
-        var (stage, configManager, inputManager) = CreateStageWithConfig();
-        using (inputManager)
-        {
-            configManager.Config.AudioLatencyOffsetMs = 0;
-            InitializeStageMenu(stage, includePanels: false);
-
-            SelectItemForEditing(stage, "Audio Latency Offset");
+            SelectItemForEditing(stage, "Input Adjust");
             SetKeyboardStates(stage, new KeyboardState(Keys.Left), new KeyboardState());
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-            Assert.Equal(0, configManager.Config.AudioLatencyOffsetMs);
+            Assert.Equal(-1, configManager.Config.InputAdjustMs);
         }
     }
 
-    [Fact]
-    public void AudioLatencyConfigItem_At500_ShouldNotIncrementAboveMax()
+    [Theory]
+    [InlineData(-99, Keys.Left)]
+    [InlineData(99, Keys.Right)]
+    public void InputAdjustConfigItem_AtLimit_ShouldStayInNxRange(int limit, Keys key)
     {
         var (stage, configManager, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
-            configManager.Config.AudioLatencyOffsetMs = 500;
+            configManager.Config.InputAdjustMs = limit;
             InitializeStageMenu(stage, includePanels: false);
 
-            SelectItemForEditing(stage, "Audio Latency Offset");
-            SetKeyboardStates(stage, new KeyboardState(Keys.Right), new KeyboardState());
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(key), new KeyboardState());
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-            Assert.Equal(500, configManager.Config.AudioLatencyOffsetMs);
+            Assert.Equal(limit, configManager.Config.InputAdjustMs);
         }
     }
 
@@ -1356,7 +1341,7 @@ public class ConfigStageLogicTests
                 i => Assert.Equal("Screen Resolution", i.Name),
                 i => Assert.Equal("Fullscreen", i.Name),
                 i => Assert.Equal("VSync Wait", i.Name),
-                i => Assert.Equal("Audio Latency Offset", i.Name),
+                i => Assert.Equal("Input Adjust", i.Name),
                 i => Assert.Equal("Song Folders", i.Name),
                 i => Assert.Equal("Random Select Sub-BOXes", i.Name),
                 i => Assert.Equal("System Key Mapping", i.Name),

@@ -373,13 +373,14 @@ namespace DTXMania.Test.Input
             var velocity = 0.8f;
 
             // Act
+            var before = InputClock.Now();
             var buttonState = new DTXMania.Game.Lib.Input.ButtonState(id, isPressed, velocity);
 
             // Assert
             Assert.Equal(id, buttonState.Id);
             Assert.Equal(isPressed, buttonState.IsPressed);
             Assert.Equal(velocity, buttonState.Velocity);
-            Assert.True((DateTime.UtcNow - buttonState.Timestamp).TotalSeconds < 1);
+            Assert.InRange(buttonState.Timestamp, before, InputClock.Now());
         }
 
         [Fact]
@@ -395,7 +396,7 @@ namespace DTXMania.Test.Input
             // Assert
             Assert.Equal(lane, eventArgs.Lane);
             Assert.Equal(buttonState, eventArgs.Button);
-            Assert.True((DateTime.UtcNow - eventArgs.Timestamp).TotalSeconds < 1);
+            Assert.Equal(buttonState.Timestamp, eventArgs.Timestamp);
         }
 
         [Fact]

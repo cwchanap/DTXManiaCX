@@ -12,11 +12,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// Manages hit detection, timing judgements, and note state tracking during gameplay.
     /// Subscribes to lane hit events from the input manager.
     /// Each Update tick:
-    /// 1. Process any pending lane hit events from the input system.
-    /// 2. For each lane hit, find the nearest pending note the lane may judge within the Poor
-    ///    window (±150 ms) and decide judgement by abs Δ. A hit outside the Poor window is an
-    ///    empty hit: like DTXManiaNX, it judges nothing and leaves the note for a later hit.
+    /// 1. Process any pending lane hit events from the input system, each at its own input
+    ///    timestamp when <see cref="PlayerHitClock"/> is set (DTXManiaNX BufferedInput).
+    /// 2. For each lane hit, find the nearest pending note the lane may judge within the lane's
+    ///    Poor range (<see cref="HitRanges"/>) and decide judgement by abs Δ. A hit outside the
+    ///    Poor range is an empty hit: like DTXManiaNX, it judges nothing and leaves the note for
+    ///    a later hit.
     /// 3. Mark note as Hit, emit JudgementEvent via C# event or IEventBus.
+    /// A pending note is Miss once the judgement clock is past it by more than its Poor range.
     /// Maintain per-note state (enum: Pending/Hit/Missed) inside a NoteRuntimeData dictionary keyed by Note.Id to avoid double hits.
     /// </summary>
     public class JudgementManager : IDisposable
@@ -26,18 +29,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly IInputManager _inputManager;
         private readonly ChartManager _chartManager;
         private readonly Dictionary<int, NoteRuntimeData> _noteRuntimeData;
-        private readonly List<LaneHitEventArgs> _pendingLaneHits;
+        private readonly List<PendingHit> _pendingLaneHits;
         private readonly int[] _statusCounts = new int[5];
         private HashSet<int> _ignoredPlayerInputLanes = new();
         private bool _disposed = false;
 
-        // Miss detection optimization: Track the next note index to check for misses
+        // Miss detection optimization: the first note that is not yet hit or missed
         private int _missDetectionIndex = 0;
 
-        /// <summary>
-        /// A pending note is judged Miss once the judgement clock passes it by this much.
-        /// </summary>
-        public const double MissTimeoutMs = TimingConstants.MissThresholdMs;
+        /// <summary>A queued hit; <paramref name="UseOwnTime"/> is false for direct enqueues.</summary>
+        private readonly record struct PendingHit(LaneHitEventArgs Args, bool UseOwnTime);
 
         #endregion
 
@@ -70,6 +71,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         internal bool ShareCymbalLanes { get; set; }
 
+        /// <summary>
+        /// Maps a player hit's <see cref="LaneHitEventArgs.Timestamp"/> to judgement-clock
+        /// milliseconds (song time at the hit plus Input Adjust). When null, hits are judged at
+        /// the frame's judgement clock passed to <see cref="Update(double)"/>.
+        /// </summary>
+        internal Func<long, double>? PlayerHitClock { get; set; }
+
         internal void SetIgnoredPlayerInputLanes(IEnumerable<int> lanes)
         {
             _ignoredPlayerInputLanes = new HashSet<int>(lanes);
@@ -89,7 +97,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
             _chartManager = chartManager ?? throw new ArgumentNullException(nameof(chartManager));
             _noteRuntimeData = new Dictionary<int, NoteRuntimeData>();
-            _pendingLaneHits = new List<LaneHitEventArgs>();
+            _pendingLaneHits = new List<PendingHit>();
 
             // Subscribe to lane hit events from the input manager
             _inputManager.OnLaneHit += OnLaneHit;
@@ -114,20 +122,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>
         /// Updates hit processing and miss scanning, optionally from separate
-        /// clocks. Pending player hits use the latency-compensated logical time.
-        /// Miss scanning must also use the compensated clock so the player
-        /// retains the full hit window after a note becomes audible; passing a
-        /// raw clock for misses would mark notes missed before the player hears
-        /// them under output latency. The two-argument form is retained for
-        /// tests and callers that need to drive the clocks independently.
+        /// clocks. Queued hits without their own time (see <see cref="PlayerHitClock"/>)
+        /// are judged at <paramref name="pendingHitTimeMs"/>. Miss scanning uses the
+        /// same Input Adjust clock as hits, so a note is Miss once the adjusted clock
+        /// is past it by more than its Poor range (DTXManiaNX). The two-argument
+        /// form is retained for tests that drive the clocks independently.
         /// </summary>
         /// <param name="pendingHitTimeMs">
-        /// Latency-compensated logical time used for queued player hits.
+        /// Judgement-clock time (song time plus Input Adjust) for queued hits without a
+        /// <see cref="PlayerHitClock"/> time.
         /// </param>
         /// <param name="missScanTimeMs">
-        /// Logical chart time used for timeout-based miss detection. In
-        /// production this is the same compensated clock as
-        /// <paramref name="pendingHitTimeMs"/>.
+        /// Judgement-clock time used for timeout-based miss detection. In
+        /// production this is the same clock as <paramref name="pendingHitTimeMs"/>.
         /// </param>
         public void Update(double pendingHitTimeMs, double missScanTimeMs)
         {
@@ -239,7 +246,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // and unit tests; player events go through OnLaneHit which respects the gate.
             lock (_pendingLaneHits)
             {
-                _pendingLaneHits.Add(hitArgs);
+                _pendingLaneHits.Add(new PendingHit(hitArgs, UseOwnTime: false));
             }
         }
 
@@ -319,17 +326,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Add lane hit event to pending list for processing in next Update
             lock (_pendingLaneHits)
             {
-                _pendingLaneHits.Add(args);
+                _pendingLaneHits.Add(new PendingHit(args, UseOwnTime: true));
             }
         }
 
         /// <summary>
-        /// Processes pending lane hit events
+        /// Processes pending lane hit events in arrival order, each at its own judgement time
         /// </summary>
-        /// <param name="currentSongTimeMs">Current song time in milliseconds</param>
-        private void ProcessPendingLaneHits(double currentSongTimeMs)
+        /// <param name="frameJudgementTimeMs">Judgement clock for hits without their own time</param>
+        private void ProcessPendingLaneHits(double frameJudgementTimeMs)
         {
-            LaneHitEventArgs[] pending;
+            PendingHit[] pending;
             lock (_pendingLaneHits)
             {
                 if (_pendingLaneHits.Count == 0)
@@ -338,11 +345,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _pendingLaneHits.Clear();
             }
 
-            foreach (LaneHitEventArgs laneHitEvent in pending)
+            var hitClock = PlayerHitClock;
+            foreach (var hit in pending)
             {
                 if (_disposed)
                     break;
-                ProcessLaneInput(laneHitEvent, currentSongTimeMs);
+                var judgementTimeMs = hit.UseOwnTime && hitClock != null
+                    ? hitClock(hit.Args.Timestamp)
+                    : frameJudgementTimeMs;
+                ProcessLaneInput(hit.Args, judgementTimeMs);
                 if (_disposed)
                     break;
             }
@@ -352,7 +363,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Processes input for a specific lane using full event data
         /// </summary>
         /// <param name="laneHitEvent">Lane hit event containing lane, button state, and timestamp</param>
-        /// <param name="currentSongTimeMs">Current song time in milliseconds</param>
+        /// <param name="currentSongTimeMs">Judgement-clock time of the hit in milliseconds</param>
         private void ProcessLaneInput(LaneHitEventArgs laneHitEvent, double currentSongTimeMs)
         {
             var nearestNote = FindNearestPendingNote(laneHitEvent.Lane, currentSongTimeMs);
@@ -364,7 +375,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             var deltaMs = currentSongTimeMs - nearestNote.Note.TimeMs;
-            var judgementType = TimingConstants.GetJudgementType(deltaMs);
+            var judgementType = HitRanges.ForLane(nearestNote.Note.LaneIndex).Judge(deltaMs);
 
             // Report the judged note's lane: with shared cymbal lanes a CY hit can judge an RD note.
             var judgementEvent = new JudgementEvent(
@@ -372,10 +383,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 nearestNote.Note.LaneIndex,
                 deltaMs,
                 judgementType
-            )
-            {
-                Timestamp = laneHitEvent.Timestamp
-            };
+            );
 
             nearestNote.Status = NoteStatus.Hit;
             nearestNote.JudgementEvent = judgementEvent;
@@ -391,14 +399,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>
         /// Finds the nearest pending note that a hit on <paramref name="hitLane"/> may judge
-        /// within the Poor window.
+        /// within the lane's Poor range. Lanes a hit may share (CY/RD) are both hand lanes.
         /// </summary>
         /// <param name="hitLane">Lane the player hit</param>
         /// <param name="currentSongTimeMs">Judgement clock time of the hit</param>
         /// <returns>Nearest pending note, or null for an empty hit</returns>
         internal NoteRuntimeData? FindNearestPendingNote(int hitLane, double currentSongTimeMs)
         {
-            const double windowMs = TimingConstants.PoorWindowMs;
+            var windowMs = HitRanges.ForLane(hitLane).PoorMs;
             NoteRuntimeData? nearestNote = null;
             double nearestDistance = double.MaxValue;
 
@@ -447,90 +455,73 @@ namespace DTXMania.Game.Lib.Stage.Performance
             lane == (int)PerformanceUILayout.LaneType.CY || lane == (int)PerformanceUILayout.LaneType.RD;
 
         /// <summary>
-        /// Processes missed notes (timeout scanner) using time-indexed optimization.
-        /// Uses _missDetectionIndex to track progress and avoid scanning all notes every frame.
+        /// Marks pending notes Miss once the judgement clock is past them by more than their
+        /// lane's Poor range (DTXManiaNX). Scans from <see cref="_missDetectionIndex"/>, the
+        /// first unresolved note, and stops at the first note no lane could miss yet.
         /// </summary>
-        /// <param name="currentSongTimeMs">Current song time in milliseconds</param>
+        /// <param name="currentSongTimeMs">Judgement-clock time in milliseconds</param>
         private void ProcessMissedNotes(double currentSongTimeMs)
         {
             var allNotes = _chartManager.AllNotes;
-            int processedThisFrame = 0;
+            int missedThisFrame = 0;
 
-            // Start from the last known position and scan forward
-            while (_missDetectionIndex < allNotes.Count)
+            for (int i = _missDetectionIndex; i < allNotes.Count; i++)
             {
-                var note = allNotes[_missDetectionIndex];
-
-                // Safety check: ensure runtime data exists for this note
-                if (!_noteRuntimeData.TryGetValue(note.Id, out var noteData))
-                {
-                    // Create missing runtime data on-demand to prevent crash
-                    noteData = new NoteRuntimeData
-                    {
-                        NoteId = note.Id,
-                        Note = note,
-                        Status = NoteStatus.Pending,
-                        JudgementEvent = null
-                    };
-                    _noteRuntimeData[note.Id] = noteData;
-                }
-
-                // Calculate time difference to check if note is missed
+                var note = allNotes[i];
                 var timeSinceNote = currentSongTimeMs - note.TimeMs;
 
-                if (timeSinceNote < 0)
-                {
-                    // Note is in the future, can't be missed yet
-                    // Since notes are time-sorted, all subsequent notes will also be in the future
+                // Notes are time-sorted: nothing from here on is past even the shortest range.
+                if (timeSinceNote <= HitRanges.ShortestPoorMs)
                     break;
-                }
 
-                // If note is already processed, just advance the index
-                if (noteData.Status != NoteStatus.Pending)
-                {
-                    _missDetectionIndex++;
-                    processedThisFrame++;
+                var noteData = GetOrCreateRuntimeData(note);
+                if (noteData.Status != NoteStatus.Pending ||
+                    timeSinceNote <= HitRanges.ForLane(note.LaneIndex).PoorMs)
                     continue;
-                }
 
-                // Check if note has passed the miss threshold
-                // Only mark as missed if we're past the note time AND beyond the hit window
-                if (timeSinceNote > MissTimeoutMs)
-                {
-                    // Mark as missed and create miss judgement event
-                    var missEvent = new JudgementEvent(
-                        noteData.NoteId,
-                        noteData.Note.LaneIndex,
-                        timeSinceNote,
-                        JudgementType.Miss
-                    );
+                var missEvent = new JudgementEvent(
+                    noteData.NoteId,
+                    noteData.Note.LaneIndex,
+                    timeSinceNote,
+                    JudgementType.Miss
+                );
 
-                    noteData.Status = NoteStatus.Missed;
-                    noteData.JudgementEvent = missEvent;
-                    _statusCounts[(int)JudgementType.Miss]++;
+                noteData.Status = NoteStatus.Missed;
+                noteData.JudgementEvent = missEvent;
+                _statusCounts[(int)JudgementType.Miss]++;
 
-                    // Raise judgement event
-                    JudgementMade?.Invoke(this, missEvent);
-                    if (_disposed)
-                        return;
-
-                    // Advance the index only when note is missed (fully processed)
-                    _missDetectionIndex++;
-                    processedThisFrame++;
-                }
-                else
-                {
-                    // Note is not yet missable, don't advance the index
-                    // We'll check this note again in future updates
-                    break;
-                }
+                JudgementMade?.Invoke(this, missEvent);
+                if (_disposed)
+                    return;
 
                 // Limit processing per frame to avoid frame drops with large charts
-                if (processedThisFrame >= 100)
-                {
+                if (++missedThisFrame >= 100)
                     break;
-                }
             }
+
+            while (_missDetectionIndex < allNotes.Count &&
+                   GetOrCreateRuntimeData(allNotes[_missDetectionIndex]).Status != NoteStatus.Pending)
+            {
+                _missDetectionIndex++;
+            }
+        }
+
+        private NoteRuntimeData GetOrCreateRuntimeData(Note note)
+        {
+            if (!_noteRuntimeData.TryGetValue(note.Id, out var noteData))
+            {
+                // Create missing runtime data on-demand to prevent crash
+                noteData = new NoteRuntimeData
+                {
+                    NoteId = note.Id,
+                    Note = note,
+                    Status = NoteStatus.Pending,
+                    JudgementEvent = null
+                };
+                _noteRuntimeData[note.Id] = noteData;
+            }
+
+            return noteData;
         }
 
         #endregion

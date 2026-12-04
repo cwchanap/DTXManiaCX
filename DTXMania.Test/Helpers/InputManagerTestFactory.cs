@@ -38,22 +38,25 @@ internal static class InputManagerTestFactory
     internal static InputManager CreateRealInputManager(
         ConfigManager configManager,
         IMidiDeviceBackend? midiDeviceBackend = null,
-        Func<KeyboardState>? keyboardStateProvider = null)
+        Func<KeyboardState>? keyboardStateProvider = null,
+        Func<long>? clock = null)
     {
         ArgumentNullException.ThrowIfNull(configManager);
         keyboardStateProvider ??= new ScriptedKeyboardStateProvider().GetState;
         return new InputManager(
             configManager,
             midiDeviceBackend ?? new TestMidiDeviceBackend(),
-            keyboardStateProvider);
+            keyboardStateProvider,
+            clock);
     }
 
     internal static InputManager CreateIsolatedRealInputManager(
         out ConfigManager configManager,
         IMidiDeviceBackend? midiDeviceBackend = null,
-        Func<KeyboardState>? keyboardStateProvider = null)
+        Func<KeyboardState>? keyboardStateProvider = null,
+        Func<long>? clock = null)
     {
         configManager = CreateIsolatedConfigManager();
-        return CreateRealInputManager(configManager, midiDeviceBackend, keyboardStateProvider);
+        return CreateRealInputManager(configManager, midiDeviceBackend, keyboardStateProvider, clock);
     }
 }

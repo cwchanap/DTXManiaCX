@@ -692,6 +692,25 @@ namespace DTXMania.Test.Stage
             Assert.Equal(new Rectangle(24, 102, 396, 153), bounds);
         }
 
+        [Fact]
+        public void ResolvePlaybackBackdropBounds_WithHitTimingOnly_ShouldCoverTimingRow()
+        {
+            var bounds = ResultScreenRenderer.ResolvePlaybackBackdropBounds(
+                SkinTheme.Empty, hasGuidance: false, hasHitTiming: true);
+
+            // The timing row sits in the guidance slot (87) and is one row tall.
+            Assert.Equal(new Vector2(30, 195), ResultScreenRenderer.ResolvePlaybackHitTimingPosition(SkinTheme.Empty));
+            Assert.Equal(new Rectangle(24, 102, 396, 126), bounds);
+        }
+
+        [Fact]
+        public void ResolvePlaybackBackdropBounds_WithGuidanceAndHitTiming_ShouldCoverGuidanceOnly()
+        {
+            Assert.Equal(
+                ResultScreenRenderer.ResolvePlaybackBackdropBounds(SkinTheme.Empty, hasGuidance: true),
+                ResultScreenRenderer.ResolvePlaybackBackdropBounds(SkinTheme.Empty, hasGuidance: true, hasHitTiming: true));
+        }
+
         [Theory]
         [InlineData(false, false)]
         [InlineData(false, true)]

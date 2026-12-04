@@ -166,7 +166,7 @@ public static class E2EFixtureBuilder
             // Canonical enum name: the game reads this key by name, case-insensitively.
             ["NoteDisplayStyle"] = noteDisplayStyle.ToString(),
             ["NoFail"] = "True",
-            ["AudioLatencyOffsetMs"] = "0",
+            ["InputAdjustMs"] = "0",
             ["EnableGameApi"] = "True",
             ["GameApiPort"] = apiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["GameApiKey"] = ApiKey,

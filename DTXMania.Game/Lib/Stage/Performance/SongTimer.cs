@@ -244,6 +244,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
+        /// The logical chart time at an earlier real time on the frame clock's time base,
+        /// such as a hit's input timestamp.
+        /// </summary>
+        public double GetCurrentMsAt(TimeSpan realTime)
+        {
+            if (_disposed)
+                return 0.0;
+
+            return _playbackClock.GetLogicalTimeMsAt(realTime);
+        }
+
+        /// <summary>
         /// Sets the logical chart position. Audio seeking is not supported by
         /// SoundEffectInstance, so this changes chart time only.
         /// </summary>

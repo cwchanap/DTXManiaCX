@@ -89,6 +89,11 @@ namespace DTXMania.Game.Lib.Stage.Result
             FormatPlaybackProfile(PlaySpeedRange.Default, PitchRange.Default);
         public string ScoreBucketText { get; private init; } =
             FormatScoreBucket(PlaySpeedRange.Default);
+        /// <summary>
+        /// The run's average player hit timing with its fast/slow counts, so Input Adjust can
+        /// be tuned in one play; empty when the player hit no note.
+        /// </summary>
+        public string HitTimingText { get; private init; } = string.Empty;
         public ResultSavePresentation SavePresentation { get; private set; } =
             new(ResultSaveState.NotStarted);
         public string SaveStatusText { get; private set; } =
@@ -150,6 +155,7 @@ namespace DTXMania.Game.Lib.Stage.Result
                     safeSummary.PlaySpeedPercent,
                     safeSummary.PitchSemitones),
                 ScoreBucketText = FormatScoreBucket(safeSummary.PlaySpeedPercent),
+                HitTimingText = FormatHitTiming(safeSummary),
                 SavePresentation = resolvedSavePresentation,
                 SaveStatusText = FormatSaveStatus(resolvedSavePresentation.State),
                 SaveErrorText = FormatSaveErrorText(resolvedSavePresentation),
@@ -175,6 +181,20 @@ namespace DTXMania.Game.Lib.Stage.Result
         public static string FormatScoreBucket(int playSpeedPercent)
         {
             return $"SCORE BUCKET: {PlaySpeedRange.Format(playSpeedPercent)} · ALL PITCHES";
+        }
+
+        /// <summary>
+        /// "TIMING: AVG +12 ms (FAST 40 / SLOW 120)": the mean signed player hit timing,
+        /// rounded to whole ms (positive is late), or empty without player hits.
+        /// </summary>
+        public static string FormatHitTiming(PerformanceSummary summary)
+        {
+            if (summary.AverageHitTimingMs is not double averageMs)
+                return string.Empty;
+
+            var rounded = (int)Math.Round(averageMs, MidpointRounding.AwayFromZero);
+            return string.Create(CultureInfo.InvariantCulture,
+                $"TIMING: AVG {InputAdjustRange.Format(rounded)} (FAST {summary.FastCount} / SLOW {summary.SlowCount})");
         }
 
         public static string FormatSaveStatus(ResultSaveState state)

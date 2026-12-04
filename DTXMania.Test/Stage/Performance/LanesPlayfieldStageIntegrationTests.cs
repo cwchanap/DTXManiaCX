@@ -180,7 +180,7 @@ public class LanesPlayfieldStageIntegrationTests
         };
         judgement.IsActive = true;
         judgement.EnqueueLaneHit(2, "manual");
-        judgement.Update(1040);
+        judgement.Update(1060); // +60 ms is Great on the LP pedal (45 ms Perfect)
 
         Assert.Equal(new[] { "score", "combo", "gauge", "skill", "visual" }, order);
         Assert.Equal(score.CalculateScoreForJudgement(JudgementType.Great), score.CurrentScore);

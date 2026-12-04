@@ -72,7 +72,7 @@ namespace DTXMania.Test.Config
             {
                 ["FullScreen"] = (typeof(ToggleConfigItem), true, "True"),
                 ["VSyncWait"] = (typeof(ToggleConfigItem), false, "False"),
-                ["AudioLatencyOffsetMs"] = (typeof(IntegerConfigItem), 10, "10"),
+                ["InputAdjustMs"] = (typeof(IntegerConfigItem), 1, "1"),
                 ["RandomSelectFromSubBox"] = (typeof(ToggleConfigItem), true, "True"),
                 ["ScrollSpeed"] = (typeof(IntegerConfigItem), 150, "150"),
                 ["LaneDisplayMode"] = (typeof(DropdownConfigItem), DrumsLaneDisplayMode.LaneOff, "LaneOff"),
@@ -101,7 +101,7 @@ namespace DTXMania.Test.Config
                     "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                     "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                     "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                    "ShowHitTimingFeedback", "ShareCymbalLanes", "AudioLatencyOffsetMs",
+                    "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
                     "FullScreen", "VSyncWait",
                 }.OrderBy(key => key, StringComparer.Ordinal),
                 VisibleOrdinaryDescriptorKeys

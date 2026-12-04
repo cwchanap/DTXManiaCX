@@ -174,15 +174,16 @@ namespace DTXMania.Game.Lib.Config
             baseDescription: "Shared lets CY and RD pads hit each other's notes, like NX's CY Group.",
             booleanFormatter: shared => shared ? "Shared" : "Separate");
 
-        public static ConfigSetting<int> AudioLatencyOffsetMs { get; } = new(
-            nameof(ConfigData.AudioLatencyOffsetMs),
-            config => config.AudioLatencyOffsetMs,
-            (config, value) => config.AudioLatencyOffsetMs = value,
+        public static ConfigSetting<int> InputAdjustMs { get; } = new(
+            nameof(ConfigData.InputAdjustMs),
+            config => config.InputAdjustMs,
+            (config, value) => config.InputAdjustMs = value,
             SettingCodecs.Int32,
-            value => Math.Max(0, value),
-            label: "Audio Latency Offset",
-            baseDescription: "Judges hits this many ms later, for music you hear late. Keep 0 unless hits read slow.",
-            integerUi: new IntegerUiSpec(0, 500, 10, value => $"{value} ms"));
+            InputAdjustRange.Clamp,
+            label: "Input Adjust",
+            baseDescription: "Shifts every hit by this many ms before judging, like NX. If results show hits late, lower it.",
+            integerUi: new IntegerUiSpec(
+                InputAdjustRange.Min, InputAdjustRange.Max, InputAdjustRange.Step, InputAdjustRange.Format));
 
         public static ConfigSetting<bool> FullScreen { get; } = new(
             nameof(ConfigData.FullScreen),
@@ -279,7 +280,7 @@ namespace DTXMania.Game.Lib.Config
             ShowCombo,
             ShowHitTimingFeedback,
             ShareCymbalLanes,
-            AudioLatencyOffsetMs,
+            InputAdjustMs,
             EnableGameApi,
             GameApiPort,
             GameApiKey,

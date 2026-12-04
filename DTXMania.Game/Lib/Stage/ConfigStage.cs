@@ -615,8 +615,8 @@ namespace DTXMania.Game.Lib.Stage
                 ConfigSettings.VSyncWait,
                 _configManager);
 
-            var audioLatencyItem = ConfigItemFactory.Create(
-                ConfigSettings.AudioLatencyOffsetMs,
+            var inputAdjustItem = ConfigItemFactory.Create(
+                ConfigSettings.InputAdjustMs,
                 _configManager);
 
             // BaseGame guarantees ResourceManager after LoadContent, before any stage activates,
@@ -831,7 +831,7 @@ namespace DTXMania.Game.Lib.Stage
 
             var systemItems = new List<IConfigItem>
             {
-                resolutionItem, fullscreenItem, vsyncItem, audioLatencyItem
+                resolutionItem, fullscreenItem, vsyncItem, inputAdjustItem
             };
             if (skinItem != null)
             {

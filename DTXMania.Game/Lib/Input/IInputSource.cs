@@ -24,16 +24,18 @@ namespace DTXMania.Game.Lib.Input
         public float Velocity { get; set; }
 
         /// <summary>
-        /// Timestamp when this state was captured
+        /// <see cref="InputClock"/> ticks when this state happened: when a MIDI note arrived
+        /// on the device thread, or when a key was polled or injected.
         /// </summary>
-        public DateTime Timestamp { get; set; }
+        public long Timestamp { get; set; }
 
-        public ButtonState(string id, bool isPressed, float velocity = 1.0f)
+        /// <param name="timestamp"><see cref="InputClock"/> ticks; defaults to now.</param>
+        public ButtonState(string id, bool isPressed, float velocity = 1.0f, long? timestamp = null)
         {
             Id = id;
             IsPressed = isPressed;
             Velocity = velocity;
-            Timestamp = DateTime.UtcNow;
+            Timestamp = timestamp ?? InputClock.Now();
         }
 
         public override string ToString()
@@ -91,15 +93,14 @@ namespace DTXMania.Game.Lib.Input
         public ButtonState Button { get; set; }
 
         /// <summary>
-        /// Timestamp when the hit occurred
+        /// <see cref="InputClock"/> ticks when the hit happened (the button's timestamp).
         /// </summary>
-        public DateTime Timestamp { get; set; }
+        public long Timestamp => Button.Timestamp;
 
         public LaneHitEventArgs(int lane, ButtonState button)
         {
             Lane = lane;
             Button = button;
-            Timestamp = DateTime.UtcNow;
         }
     }
 }

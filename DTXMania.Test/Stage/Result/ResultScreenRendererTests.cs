@@ -69,6 +69,35 @@ public class ResultScreenRendererTests
             Times.Once);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void DrawModelText_HitTiming_ShouldDrawBelowSaveStatusUnlessGuidanceTakesTheSlot(
+        bool saveFailed, int expectedDraws)
+    {
+        var smallFont = new Mock<IFont>();
+        var renderer = new ResultScreenRenderer(new Mock<IResourceManager>().Object, smallFont.Object, null, null);
+        var model = ResultScreenModel.Create(
+            new PerformanceSummary { AverageHitTimingMs = 12, FastCount = 1, SlowCount = 7 },
+            null,
+            0,
+            null,
+            null,
+            saveFailed ? new ResultSavePresentation(ResultSaveState.Failed, "database busy") : null);
+        var drawModelText = typeof(ResultScreenRenderer).GetMethod(
+            "DrawModelText",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+        drawModelText!.Invoke(renderer, new object?[] { null, model, 1.0f });
+
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            "TIMING: AVG +12 ms (FAST 1 / SLOW 7)",
+            ResultScreenRenderer.ResolvePlaybackHitTimingPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.HitTimingColor),
+            Times.Exactly(expectedDraws));
+    }
+
     [Fact]
     public void DrawModelText_WithThemedPlaybackOrigin_ShouldPlaceWholeGroupAtThemedCoordinates()
     {

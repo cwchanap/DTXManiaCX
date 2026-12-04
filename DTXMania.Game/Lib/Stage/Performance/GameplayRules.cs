@@ -18,6 +18,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private double? _chartEndReachedRealTimeSeconds;
         private int _fastCount;
         private int _slowCount;
+        private int _timedHitCount;
+        private double _timedHitDeltaSumMs;
 
         internal GameplayRules(ConfigData? config)
         {
@@ -27,6 +29,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Risky = RiskyRange.Clamp(config?.Risky ?? RiskyRange.Default);
             FailureEnabled = !(config?.NoFail ?? false);
             ShareCymbalLanes = config?.ShareCymbalLanes ?? false;
+            InputAdjustMs = InputAdjustRange.Clamp(config?.InputAdjustMs ?? InputAdjustRange.Default);
         }
 
         internal IReadOnlySet<int> AutoPlayLanes { get; }
@@ -35,6 +38,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal int Risky { get; }
         internal bool FailureEnabled { get; }
         internal bool ShareCymbalLanes { get; }
+        internal int InputAdjustMs { get; }
 
         internal ChartManager? ChartManager { get; private set; }
         internal JudgementManager? JudgementManager { get; private set; }
@@ -144,7 +148,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 PlayingSkill = playingSkill,
                 GameSkill = SongScore.CalculateGameSkill(playingSkill, chartLevel, chartLevelDec),
                 ChartLevel = chartLevel,
-                ChartLevelDec = chartLevelDec
+                ChartLevelDec = chartLevelDec,
+                AverageHitTimingMs = _timedHitCount > 0 ? _timedHitDeltaSumMs / _timedHitCount : null,
+                FastCount = _fastCount,
+                SlowCount = _slowCount
             };
         }
 
@@ -178,17 +185,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        internal void UpdateJudgement(double compensatedTimeMs) =>
-            JudgementManager?.Update(compensatedTimeMs, compensatedTimeMs);
+        internal void UpdateJudgement(double judgementTimeMs) =>
+            JudgementManager?.Update(judgementTimeMs, judgementTimeMs);
 
+        /// <summary>
+        /// The judgement clock for player hits and misses: song time plus Input Adjust, like
+        /// DTXManiaNX (lag = hit time + InputAdjustTime - chip time). Input Adjust is real
+        /// milliseconds, so it is scaled by the frozen play speed into chart time.
+        /// </summary>
         internal static double GetPlayerJudgementTimeMs(
-            double currentAudioClockMs, int offsetMs, PlaybackModifiers playbackModifiers)
+            double songTimeMs, int inputAdjustMs, PlaybackModifiers playbackModifiers)
         {
-            if (offsetMs <= 0)
-                return currentAudioClockMs;
-
             var speed = playbackModifiers.PlaySpeedPercent > 0 ? playbackModifiers.Speed : 1.0;
-            return Math.Max(0.0, currentAudioClockMs - offsetMs * speed);
+            return songTimeMs + inputAdjustMs * speed;
         }
 
         /// <summary>
@@ -253,6 +262,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 !e.IsHit() || AutoPlayLanes.Contains(e.Lane))
                 return;
 
+            _timedHitCount++;
+            _timedHitDeltaSumMs += e.DeltaMs;
             var rounded = PerformanceUILayout.HitTimingFeedback.ProjectDelta(e.DeltaMs).RoundedMilliseconds;
             if (rounded < 0)
                 _fastCount++;
@@ -276,7 +287,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         internal void InitializeGaugeAndSkill()
         {
-            _fastCount = _slowCount = 0;
+            ResetHitTiming();
             GaugeManager = new GaugeManager(GaugeManager.StartingLife, DamageLevel, Risky, FailureEnabled);
             SkillManager = new SkillManager(ChartManager!.TotalNotes, ComboManager!);
         }
@@ -287,7 +298,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             GaugeManager = null;
             SkillManager?.Dispose();
             SkillManager = null;
-            _fastCount = _slowCount = 0;
+            ResetHitTiming();
+        }
+
+        private void ResetHitTiming()
+        {
+            _fastCount = _slowCount = _timedHitCount = 0;
+            _timedHitDeltaSumMs = 0.0;
         }
 
         internal void ClearChart() => ChartManager = null;
