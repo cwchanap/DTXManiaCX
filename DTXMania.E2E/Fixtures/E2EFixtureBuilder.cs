@@ -221,7 +221,12 @@ public static class E2EFixtureBuilder
         {
             // Channel 54 = #AVI trigger: start at bar 0 and retrigger twice per bar
             // from bar 1 onward so the one-second video stays active across every
-            // two-second bar regardless of whether a tail is appended.
+            // two-second (120 BPM) bar. The tempo tail changes this premise for its
+            // tail bars: the video player spawns a fresh ffmpeg on every trigger,
+            // so with 240 BPM tail bars the second "01" would restart the clip
+            // every 500 ms (375 ms in bar 3) — before any frame can decode — and
+            // those bars emit a single bar-start trigger instead (see the drum
+            // tail below); at 120 BPM the twice-per-bar retrigger stays correct.
             lines.Add("#00054: 01");
             lines.Add("#00154: 0101");
         }
@@ -252,7 +257,11 @@ public static class E2EFixtureBuilder
             lines.Add($"#{bar:D3}13: 0000010000000000");
             if (includeBackgroundVideo)
             {
-                lines.Add($"#{bar:D3}54: 0101");
+                // Tempo-tail tail bars last at most 1000 ms (750 ms in bar 3), so
+                // one bar-start trigger plays the one-second clip across the whole
+                // bar and a decoded frame shows after ffmpeg startup; "0101" would
+                // restart the player before its first frame.
+                lines.Add(includeTempoTail ? $"#{bar:D3}54: 01" : $"#{bar:D3}54: 0101");
             }
         }
         // Each extra bar is two seconds at 120 BPM — one second when the tempo
