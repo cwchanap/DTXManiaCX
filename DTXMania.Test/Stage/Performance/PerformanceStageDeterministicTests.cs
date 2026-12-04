@@ -900,10 +900,17 @@ public class PerformanceStageDeterministicTests
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Position" }, 0, chart));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(1.0); // Consume the ready countdown; the clock anchors at total 1.0 s.
-        stage.Update(1.0); // 75 % speed advances the raw clock to exactly 750 ms.
+        config.PlaySpeedPercent = 100; // Live change after activation: the frame must keep the frozen 75 %.
+        stage.Update(1.0); // The frozen 75 % clock advances raw time by exactly 750 ms per second.
+        stage.Update(1.0); // Raw clock exactly 1500 ms: past the mid-bar tempo change and the bar 1 boundary.
 
-        var expected = ChartPosition.Resolve(chart, 750.0, 75);
-        Assert.True(expected.HasValue, "the oracle chart should resolve a position at 750 ms");
+        var expected = ChartPosition.Resolve(chart, 1500.0, 75);
+        Assert.True(expected.HasValue, "the oracle chart should resolve a position at 1500 ms");
+        Assert.Equal(100, config.PlaySpeedPercent);
+        // Both projection inputs must matter: 1500 ms resolves to measure 2 at 240 BPM
+        // unlike time 0 (measure 1 at 120), and only the frozen 75 % speed yields the
+        // expected effective BPM while the live config reads 100.
+        Assert.NotEqual(ChartPosition.Resolve(chart, 0.0, 75), expected.Value);
         var framePosition = stage.CurrentFrame.Position;
         Assert.True(framePosition.HasValue, "the published frame should carry the chart position");
         Assert.Equal(expected.Value, framePosition.Value);
