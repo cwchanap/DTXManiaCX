@@ -33,7 +33,8 @@ public static class E2EFixtureBuilder
         bool includeBackgroundVideo = false,
         bool useBundledDefaultSkin = false,
         int extraChartBars = 0,
-        int drumNoteTailBars = 0)
+        int drumNoteTailBars = 0,
+        bool includeTempoTail = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
@@ -68,7 +69,7 @@ public static class E2EFixtureBuilder
             noteDisplayStyle);
         File.WriteAllText(
             paths.ChartPath,
-            BuildChart(includeBackgroundVideo, extraChartBars, drumNoteTailBars),
+            BuildChart(includeBackgroundVideo, extraChartBars, drumNoteTailBars, includeTempoTail),
             Encoding.UTF8);
         var audioPath = Path.Combine(paths.SongDirectory, AudioFileName);
         WriteDeterministicWave(audioPath);
@@ -184,7 +185,8 @@ public static class E2EFixtureBuilder
     private static string BuildChart(
         bool includeBackgroundVideo = false,
         int extraChartBars = 0,
-        int drumNoteTailBars = 0)
+        int drumNoteTailBars = 0,
+        bool includeTempoTail = false)
     {
         var lines = new List<string>
         {
@@ -195,6 +197,10 @@ public static class E2EFixtureBuilder
             $"#WAV01: {AudioFileName}",
             $"#PREVIEW: {AudioFileName}",
         };
+        if (includeTempoTail)
+        {
+            lines.Add("#BPM01: 240");
+        }
         if (includeBackgroundVideo)
         {
             lines.Add($"#AVI01: {BackgroundVideoFileName}");
@@ -219,9 +225,25 @@ public static class E2EFixtureBuilder
             lines.Add("#00054: 01");
             lines.Add("#00154: 0101");
         }
+        if (includeTempoTail)
+        {
+            // Tempo tail (HPA-773 E2E sampling): bars 0–1 stay 120 BPM (2000 ms
+            // each, bar-1 video retrigger at 2000 ms unchanged). Channel 08 pair
+            // ticks are pairIndex/pairCount * 192, so the 01 of "0001" lands at
+            // bar 2 tick 96 = 5000 ms. Bar 2 then ends at 5500 ms, the 0.75
+            // measure length shortens bar 3 to 750 ms (5500–6250 ms), and the
+            // restored 1.0 carries forward so bar k >= 4 starts at
+            // 6250 + (k-4) * 1000 ms at 240 BPM. With a 12-bar drum tail the
+            // last note (bar 13 tick 48) lands at 15500 ms; 14 real measures.
+            lines.Add("#00208: 0001");
+            lines.Add("#00302: 0.75");
+            lines.Add("#00402: 1.0");
+        }
         // Drum-note tail bars keep unjudged notes on the staff well past the
         // bar-1 boundary, so a mid-song capture predicate cannot run out of
-        // notes while a slow screenshot round-trip is in flight.
+        // notes while a slow screenshot round-trip is in flight. With the tempo
+        // tail enabled the tail holds 240 BPM from bar 2 tick 96 onward, so the
+        // tail bars last 1000 ms each except the 750 ms bar 3.
         for (var bar = 2; bar < 2 + drumNoteTailBars; bar++)
         {
             lines.Add($"#{bar:D3}11: 0100000000000000");
@@ -232,9 +254,11 @@ public static class E2EFixtureBuilder
                 lines.Add($"#{bar:D3}54: 0101");
             }
         }
-        // Each extra bar is two seconds at 120 BPM, appended after any drum-note
-        // tail bars so the two extensions add up rather than overlap. Used by
-        // tests that need a Performance window wide enough for completion waits.
+        // Each extra bar is two seconds at 120 BPM — one second when the tempo
+        // tail holds 240 BPM from bar 2 tick 96 onward — appended after any
+        // drum-note tail bars so the two extensions add up rather than overlap.
+        // Used by tests that need a Performance window wide enough for
+        // completion waits.
         for (var bar = 2 + drumNoteTailBars; bar < 2 + drumNoteTailBars + extraChartBars; bar++)
         {
             lines.Add($"#{bar:D3}01: 0100000000000000");
