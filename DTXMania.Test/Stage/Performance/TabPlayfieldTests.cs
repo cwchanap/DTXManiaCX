@@ -211,6 +211,8 @@ public class TabPlayfieldTests
         || text.StartsWith("MEASURE ", StringComparison.Ordinal)
         || text.StartsWith("Chart ", StringComparison.Ordinal);
 
+    private static List<string> PanelTexts(IEnumerable<string> drawn) => drawn.Where(IsPanelLine).ToList();
+
     private static int CountMeasurements(Mock<IFont> font, string prefix) =>
         font.Invocations.Count(i =>
             i.Method.Name == nameof(IFont.MeasureString)
@@ -239,23 +241,27 @@ public class TabPlayfieldTests
     [Fact]
     public void DrawHud_PositionTransitions_ShouldUpdatePanelTextEachChange()
     {
+        var drawn = new List<string>();
         var font = new Mock<IFont>();
+        font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+            .Callback<SpriteBatch, string, Vector2, Color, float, Vector2, Vector2, SpriteEffects, float>(
+                (_, text, _, _, _, _, _, _, _) => drawn.Add(text));
         using var hud = CreateHud(font);
 
+        // Each frame's panel text is asserted exactly — the return to null must
+        // draw BOTH placeholders again, not only BPM --.
         hud.Draw(null, Frame(null), false);
-        hud.Draw(null, Frame(new ChartPosition(120, 120, 3, 24, 100)), false);
-        hud.Draw(null, Frame(new ChartPosition(120, 120, 3, 24, 100)), false);
-        hud.Draw(null, Frame(null), false);
+        Assert.Equal(new[] { "BPM --", "MEASURE --" }, PanelTexts(drawn));
 
-        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "BPM --", It.IsAny<Vector2>(), It.IsAny<Color>(),
-            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
-            Times.Exactly(2));
-        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "BPM 120", It.IsAny<Vector2>(), It.IsAny<Color>(),
-            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
-            Times.Exactly(2));
-        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "MEASURE 3 / 24", It.IsAny<Vector2>(), It.IsAny<Color>(),
-            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
-            Times.Exactly(2));
+        // Non-unity speed so the Chart subline row exists: exactly three value rows.
+        drawn.Clear();
+        hud.Draw(null, Frame(new ChartPosition(120, 90, 3, 24, 75)), false);
+        Assert.Equal(new[] { "BPM 90", "MEASURE 3 / 24", "Chart 120 | 0.75x" }, PanelTexts(drawn));
+
+        drawn.Clear();
+        hud.Draw(null, Frame(null), false);
+        Assert.Equal(new[] { "BPM --", "MEASURE --" }, PanelTexts(drawn));
     }
 
     [Fact]
@@ -302,34 +308,47 @@ public class TabPlayfieldTests
     [Fact]
     public void DrawHud_PanelLines_ShouldStayInsideThePositionPanel()
     {
-        var drawn = new List<(string Text, Vector2 Position)>();
+        var drawn = new List<(string Text, Vector2 Position, Vector2 Scale)>();
         var font = new Mock<IFont>();
         font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns<string>(s => new Vector2(s.Length * 5, 10));
         font.SetupGet(f => f.LineSpacing).Returns(10);
         font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
                 It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
             .Callback<SpriteBatch, string, Vector2, Color, float, Vector2, Vector2, SpriteEffects, float>(
-                (_, text, position, _, _, _, _, _, _) => drawn.Add((text, position)));
+                (_, text, position, _, _, _, scale, _, _) => drawn.Add((text, position, scale)));
         var hud = new TabHudDisplay(null, "Title", "Artist", null, null, null, null,
             (_, _) => font.Object, (_, _, _, _) => { }, (_, _, _, _, _) => { });
 
-        // Huge values force truncation: every drawn line must still fit.
-        hud.Draw(null, Frame(new ChartPosition(1e70, 1e70, 2147483647, 2147483647, 75)), false);
+        // Huge values with a non-unity speed: all three rows exist and the BPM /
+        // Chart rows are overlong, so every drawn row must be truncated inside.
+        var position = new ChartPosition(1e70, 1e70, 2147483647, 2147483647, 75);
+        hud.Draw(null, Frame(position), false);
         hud.Dispose();
 
+        var fitted = TabHudDisplay.FormatPositionPanel(position);
         var panel = new Rectangle(PerformanceUILayout.TabHud.PositionPanelLeft, PerformanceUILayout.TabHud.PositionPanelTop,
             PerformanceUILayout.TabHud.PositionPanelRight - PerformanceUILayout.TabHud.PositionPanelLeft,
             PerformanceUILayout.TabHud.PositionPanelBottom - PerformanceUILayout.TabHud.PositionPanelTop);
         var panelLines = drawn.Where(d => IsPanelLine(d.Text)).ToList();
-        Assert.NotEmpty(panelLines);
-        foreach (var (text, position) in panelLines)
+
+        // Exactly the three expected rows were drawn — none may spill or vanish.
+        Assert.Equal(3, panelLines.Count);
+        var bpmRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("BPM ", StringComparison.Ordinal)).ToList());
+        var measureRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("MEASURE ", StringComparison.Ordinal)).ToList());
+        var chartRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("Chart ", StringComparison.Ordinal)).ToList());
+
+        // The overlong BPM and Chart rows really were truncated/ellipsized; the
+        // MEASURE row fits even at int.MaxValue, so it keeps its full text.
+        Assert.NotEqual(fitted.BpmLine, bpmRow.Text);
+        Assert.Equal(fitted.MeasureLine, measureRow.Text);
+        Assert.NotEqual(fitted.SpeedLine, chartRow.Text);
+
+        foreach (var (text, pos, scale) in panelLines)
         {
-            var rect = new Rectangle(
-                (int)position.X,
-                (int)position.Y,
-                (int)MathF.Ceiling(text.Length * 5f),
-                10);
-            Assert.True(panel.Contains(rect), $"'{text}' at {position} (measured {rect.Width}x{rect.Height}) escapes the panel {panel}");
+            Vector2 size = font.Object.MeasureString(text) * scale;
+            Assert.True(pos.X >= panel.Left && pos.X + size.X <= panel.Right
+                && pos.Y >= panel.Top && pos.Y + size.Y <= panel.Bottom,
+                $"'{text}' at {pos} scale {scale} (measured {size.X}x{size.Y}) escapes the panel {panel}");
         }
     }
 

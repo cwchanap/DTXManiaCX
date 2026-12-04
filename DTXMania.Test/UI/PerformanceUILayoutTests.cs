@@ -496,8 +496,13 @@ namespace DTXMania.Test.UI
                 "the position panel must sit below the header band (y=82)");
             Assert.True(PerformanceUILayout.TabHud.PositionPanelBottom <= PerformanceUILayout.TabHud.LifeTop,
                 "the position panel must sit above the LIFE band");
-            Assert.True(PerformanceUILayout.TabHud.PositionPanelLeft >= PerformanceUILayout.TabHud.HitFeedbackCenterX,
-                "the position panel must stay clear of the centered hit-feedback column");
+            // The feedback words center on HitFeedbackCenterX, so compare against
+            // their maximum drawn extent, not the bare centerline: the widest
+            // centered content is a 10-digit 40pt Orbitron combo (~45 px/digit
+            // from the bundled 36 px@32pt advance the SCORE-panel test cites).
+            const int maxFeedbackHalfWidth = 10 * 45 / 2;
+            Assert.True(PerformanceUILayout.TabHud.PositionPanelLeft >= PerformanceUILayout.TabHud.HitFeedbackCenterX + maxFeedbackHalfWidth,
+                "the position panel must stay clear of the centered hit-feedback column's maximum drawn extent");
             Assert.True(PerformanceUILayout.TabHud.PositionPanelBottom > PerformanceUILayout.TabHud.PositionPanelTop);
             Assert.True(PerformanceUILayout.TabHud.PositionPanelInsetY >= 0);
             Assert.True(PerformanceUILayout.TabHud.PositionRowGap >= 0);
