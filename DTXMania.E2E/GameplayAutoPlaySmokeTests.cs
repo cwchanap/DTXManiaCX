@@ -359,8 +359,6 @@ public sealed class GameplayAutoPlaySmokeTests
                 TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100),
                 "mid-song Tab sample in measure 3 (5000–5500 ms) at the new 240 BPM",
                 cancellation.Token);
-            await E2EArtifactWriter.WriteJsonAsync(
-                fixture, "tempo-changed-measure3.json", afterTempoChangeMeasure3);
             AssertTempoTailSample(afterTempoChangeMeasure3);
 
             var afterTempoChangeMeasure4 = await Eventually.UntilAsync(
@@ -371,6 +369,8 @@ public sealed class GameplayAutoPlaySmokeTests
                 TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100),
                 "mid-song Tab sample in measure 4 (5500–6250 ms) at the new 240 BPM",
                 cancellation.Token);
+            await E2EArtifactWriter.WriteJsonAsync(
+                fixture, "tempo-changed-measure3.json", afterTempoChangeMeasure3);
             await E2EArtifactWriter.WriteJsonAsync(
                 fixture, "tempo-changed-measure4.json", afterTempoChangeMeasure4);
             AssertTempoTailSample(afterTempoChangeMeasure4);
