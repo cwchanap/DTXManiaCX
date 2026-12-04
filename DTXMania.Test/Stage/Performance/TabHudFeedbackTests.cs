@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Entities;
@@ -301,5 +303,67 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1.5, TabHudDisplay.ToSafeSeconds(1500));
             Assert.Equal(359999.0, TabHudDisplay.ToSafeSeconds(1e15));
         }
+
+        #region Position panel formatter (HPA-773)
+
+        [Fact]
+        public void FormatPositionPanel_UnitySpeed_ShouldShowBpmAndMeasureWithoutSubline()
+        {
+            var text = TabHudDisplay.FormatPositionPanel(new ChartPosition(120, 120, 3, 24, 100));
+
+            Assert.Equal("BPM 120", text.BpmLine);
+            Assert.Equal("MEASURE 3 / 24", text.MeasureLine);
+            Assert.Null(text.SpeedLine);
+        }
+
+        [Fact]
+        public void FormatPositionPanel_NonUnitySpeed_ShouldShowEffectiveBpmAndSpeedSubline()
+        {
+            var text = TabHudDisplay.FormatPositionPanel(new ChartPosition(120, 90, 3, 24, 75));
+
+            Assert.Equal("BPM 90", text.BpmLine);
+            Assert.Equal("MEASURE 3 / 24", text.MeasureLine);
+            Assert.Equal("Chart 120 | 0.75x", text.SpeedLine);
+        }
+
+        [Fact]
+        public void FormatPositionPanel_DecimalBpm_ShouldKeepAtMostThreeFractionalDigits()
+        {
+            var text = TabHudDisplay.FormatPositionPanel(new ChartPosition(120.5, 120.5, 1, 10, 100));
+
+            Assert.Equal("BPM 120.5", text.BpmLine);
+            Assert.Null(text.SpeedLine);
+        }
+
+        [Fact]
+        public void FormatPositionPanel_CommaDecimalCulture_ShouldStillUseInvariantDot()
+        {
+            var original = CultureInfo.CurrentCulture;
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            try
+            {
+                var text = TabHudDisplay.FormatPositionPanel(new ChartPosition(120.5, 90.375, 2, 16, 75));
+
+                Assert.Equal("BPM 90.375", text.BpmLine);
+                Assert.Equal("MEASURE 2 / 16", text.MeasureLine);
+                Assert.Equal("Chart 120.5 | 0.75x", text.SpeedLine);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = original;
+            }
+        }
+
+        [Fact]
+        public void FormatPositionPanel_NullPosition_ShouldShowPlaceholdersWithoutSubline()
+        {
+            var text = TabHudDisplay.FormatPositionPanel(null);
+
+            Assert.Equal("BPM --", text.BpmLine);
+            Assert.Equal("MEASURE --", text.MeasureLine);
+            Assert.Null(text.SpeedLine);
+        }
+
+        #endregion
     }
 }

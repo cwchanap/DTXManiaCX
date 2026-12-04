@@ -481,6 +481,38 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void TabHud_PositionPanel_ShouldMatchSpecBounds()
+        {
+            Assert.Equal(PerformanceUILayout.TabHud.ScorePanelLeft, PerformanceUILayout.TabHud.PositionPanelLeft);
+            Assert.Equal(PerformanceUILayout.TabHud.HeaderRight, PerformanceUILayout.TabHud.PositionPanelRight);
+            Assert.Equal(96, PerformanceUILayout.TabHud.PositionPanelTop);
+            Assert.Equal(196, PerformanceUILayout.TabHud.PositionPanelBottom);
+        }
+
+        [Fact]
+        public void TabHud_PositionPanel_ShouldNotOverlapHeaderHitFeedbackOrLife()
+        {
+            Assert.True(PerformanceUILayout.TabHud.PositionPanelTop >= PerformanceUILayout.TabHud.HeaderBottom,
+                "the position panel must sit below the header band (y=82)");
+            Assert.True(PerformanceUILayout.TabHud.PositionPanelBottom <= PerformanceUILayout.TabHud.LifeTop,
+                "the position panel must sit above the LIFE band");
+            Assert.True(PerformanceUILayout.TabHud.PositionPanelLeft >= PerformanceUILayout.TabHud.HitFeedbackCenterX,
+                "the position panel must stay clear of the centered hit-feedback column");
+            Assert.True(PerformanceUILayout.TabHud.PositionPanelBottom > PerformanceUILayout.TabHud.PositionPanelTop);
+            Assert.True(PerformanceUILayout.TabHud.PositionPanelInsetY >= 0);
+            Assert.True(PerformanceUILayout.TabHud.PositionRowGap >= 0);
+        }
+
+        [Fact]
+        public void TabHud_PositionPanel_ShouldStayWithinVirtualScreen()
+        {
+            Assert.InRange(PerformanceUILayout.TabHud.PositionPanelLeft, 0, PerformanceUILayout.ScreenWidth);
+            Assert.InRange(PerformanceUILayout.TabHud.PositionPanelRight, 0, PerformanceUILayout.ScreenWidth);
+            Assert.InRange(PerformanceUILayout.TabHud.PositionPanelTop, 0, PerformanceUILayout.ScreenHeight);
+            Assert.InRange(PerformanceUILayout.TabHud.PositionPanelBottom, 0, PerformanceUILayout.ScreenHeight);
+        }
+
+        [Fact]
         public void TabHud_HitFeedback_ShouldCenterOnStripHitMarker()
         {
             Assert.Equal(PerformanceUILayout.NotationStrip.HitMarkerX, PerformanceUILayout.TabHud.HitFeedbackCenterX);
