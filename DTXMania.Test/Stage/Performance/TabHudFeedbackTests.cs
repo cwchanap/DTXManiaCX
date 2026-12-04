@@ -326,12 +326,17 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal("Chart 120 | 0.75x", text.SpeedLine);
         }
 
-        [Fact]
-        public void FormatPositionPanel_DecimalBpm_ShouldKeepAtMostThreeFractionalDigits()
+        [Theory]
+        [InlineData(120.5, "BPM 120.5")]
+        [InlineData(120.1234, "BPM 120.123")]
+        [InlineData(120.1236, "BPM 120.124")]
+        public void FormatPositionPanel_DecimalBpm_ShouldKeepAtMostThreeFractionalDigits(
+            double bpm,
+            string expectedBpmLine)
         {
-            var text = TabHudDisplay.FormatPositionPanel(new ChartPosition(120.5, 120.5, 1, 10, 100));
+            var text = TabHudDisplay.FormatPositionPanel(new ChartPosition(bpm, bpm, 1, 10, 100));
 
-            Assert.Equal("BPM 120.5", text.BpmLine);
+            Assert.Equal(expectedBpmLine, text.BpmLine);
             Assert.Null(text.SpeedLine);
         }
 

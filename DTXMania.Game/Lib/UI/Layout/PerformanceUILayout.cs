@@ -645,8 +645,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int PositionPanelRight = HeaderRight;
             public const int PositionPanelTop = 96;
             public const int PositionPanelBottom = 196;
-            public const int PositionPanelInsetY = 12;
-            public const int PositionRowGap = 6;
+            public const int PositionPanelInsetY = 8;
+            public const int PositionRowGap = 4;
 
             // Hit feedback: combo + COMBO caption above the fixed strip hit marker, then
             // the newest-wins judgement popup with its per-hit fast/slow line above it.

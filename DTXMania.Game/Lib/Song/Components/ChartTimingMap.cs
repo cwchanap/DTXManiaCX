@@ -193,7 +193,7 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             bar = 0;
             bpm = 0.0;
-            totalBars = _throughBar;
+            totalBars = 0;
 
             if (!double.IsFinite(timeMs) || _throughBar <= 0 || _anchors.Count == 0)
                 return false;
@@ -225,6 +225,7 @@ namespace DTXMania.Game.Lib.Song.Components
             var playableAnchor = _anchors[result];
             bar = playableAnchor.Bar;
             bpm = playableAnchor.Bpm;
+            totalBars = _throughBar;
             return true;
         }
 

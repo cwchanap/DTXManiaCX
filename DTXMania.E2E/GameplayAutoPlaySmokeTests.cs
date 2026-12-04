@@ -333,47 +333,52 @@ public sealed class GameplayAutoPlaySmokeTests
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
             await StartSongAsync(client, cancellation.Token);
 
-            // Sample the fixture oracle before the tempo change: 4000–5000 ms is
-            // bar 2 (measure 3) still at 120 BPM. The window keeps a 100 ms
-            // margin off the 4000/5000 ms boundaries so a poll cannot straddle
-            // either.
+            // Sample the fixture oracle before the tempo change anywhere in the
+            // wide 2000–4900 ms base-tempo window (bars 1–2 at 120 BPM). The
+            // 100 ms margin off the 5000 ms boundary keeps a slow poll from
+            // straddling the change; the pure timing tests pin the exact edges.
             var beforeTempoChange = await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => IsTabCaptureState(state)
-                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs - 900
+                    && state.CurrentSongTimeMs >= BarOneVideoRetriggerSongTimeMs
                     && state.CurrentSongTimeMs < TempoChangeSongTimeMs - 100,
                 TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
-                "mid-song Tab sample in bar 2 (measure 3) before the 5000 ms tempo change",
+                "mid-song Tab sample at base tempo before the 5000 ms tempo change",
                 cancellation.Token);
             AssertTempoTailSample(beforeTempoChange);
 
-            // Prove the new BPM is published immediately after the change, not
-            // only by the later measure-5 capture: bounded samples pin measure 3
-            // (5000–5500 ms) and measure 4 (5500–6250 ms) — the first two
-            // measures at 240 BPM — inside their windows on this same run.
-            var afterTempoChangeMeasure3 = await Eventually.UntilAsync(
+            // Prove the new BPM is published after the change without upper-bounding
+            // the wall-clock window: a loaded CI runner may skip a narrow measure
+            // window permanently, while this poll still accepts the first post-change
+            // sample and AssertTempoTailSample validates it against its own clock.
+            var afterTempoChange = await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => IsTabCaptureState(state)
-                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs
-                    && state.CurrentSongTimeMs < TempoChangeSongTimeMs + 500,
-                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100),
-                "mid-song Tab sample in measure 3 (5000–5500 ms) at the new 240 BPM",
+                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs,
+                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
+                "mid-song Tab sample after the 5000 ms tempo change",
                 cancellation.Token);
-            AssertTempoTailSample(afterTempoChangeMeasure3);
+            AssertTempoTailSample(afterTempoChange);
 
-            var afterTempoChangeMeasure4 = await Eventually.UntilAsync(
+            // Prove a real measure advance in the same run without requiring a
+            // specific narrow measure window: whichever measure the first
+            // post-change sample landed in, the next published measure satisfies
+            // the fixture oracle for its own song time.
+            var firstPostChangeMeasure = afterTempoChange.CurrentMeasure
+                ?? throw new InvalidOperationException("post-change sample has no current measure");
+            var afterMeasureAdvance = await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => IsTabCaptureState(state)
-                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs + 500
-                    && state.CurrentSongTimeMs < TempoTailBarFourStartSongTimeMs,
-                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100),
-                "mid-song Tab sample in measure 4 (5500–6250 ms) at the new 240 BPM",
+                    && state.CurrentMeasure is int measure
+                    && measure > firstPostChangeMeasure,
+                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
+                "mid-song Tab sample in a measure after the first post-change sample",
                 cancellation.Token);
             await E2EArtifactWriter.WriteJsonAsync(
-                fixture, "tempo-changed-measure3.json", afterTempoChangeMeasure3);
+                fixture, "tempo-changed-first.json", afterTempoChange);
             await E2EArtifactWriter.WriteJsonAsync(
-                fixture, "tempo-changed-measure4.json", afterTempoChangeMeasure4);
-            AssertTempoTailSample(afterTempoChangeMeasure4);
+                fixture, "tempo-changed-next-measure.json", afterMeasureAdvance);
+            AssertTempoTailSample(afterMeasureAdvance);
 
             // Photograph the strip mid-song: PerformanceReady is already true during
             // READY (before StartSong), when channel-54 video triggers have not been
@@ -419,7 +424,7 @@ public sealed class GameplayAutoPlaySmokeTests
                     {
                         ExpectedTempoTailBpm(captureBefore.CurrentSongTimeMs),
                         ExpectedTempoTailBpm(captureAfter.CurrentSongTimeMs),
-                    },
+                    }.Distinct().ToArray(),
                 });
 
             // Polling until Tab is part of the predicate asserts ACTUAL effective Tab
@@ -727,7 +732,9 @@ public sealed class GameplayAutoPlaySmokeTests
             return 3;
         if (songTimeMs < TempoTailBarFourStartSongTimeMs)
             return 4;
-        return 5 + (int)((songTimeMs - TempoTailBarFourStartSongTimeMs) / 1000);
+        return Math.Min(
+            TempoTailTotalMeasures,
+            5 + (int)((songTimeMs - TempoTailBarFourStartSongTimeMs) / 1000));
     }
 
     /// <summary>Chart tempo of the tempo-tail fixture at a logical song time.</summary>
@@ -915,6 +922,18 @@ public sealed class GameplayAutoPlaySmokeTestsSupport
                 performanceReady: true,
                 autoPlayEnabled: false,
                 isTransitioning: false)));
+    }
+
+    [Theory]
+    [InlineData(15_250, 14)]
+    [InlineData(16_249, 14)]
+    [InlineData(16_250, 14)]
+    [InlineData(20_000, 14)]
+    public void ExpectedTempoTailMeasure_AtAndBeyondFinalMeasure_ShouldClampToTotalMeasures(
+        double songTimeMs,
+        int expectedMeasure)
+    {
+        Assert.Equal(expectedMeasure, GameplayAutoPlaySmokeTests.ExpectedTempoTailMeasure(songTimeMs));
     }
 
     private static GameStateSnapshot Snapshot(

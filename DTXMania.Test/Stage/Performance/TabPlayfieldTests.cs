@@ -337,6 +337,14 @@ public class TabPlayfieldTests
         var measureRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("MEASURE ", StringComparison.Ordinal)).ToList());
         var chartRow = Assert.Single(panelLines.Where(d => d.Text.StartsWith("Chart ", StringComparison.Ordinal)).ToList());
 
+        // Rows must be vertically separated in draw order, not merely inside the
+        // panel independently: the speed row is bottom-anchored, so insufficient
+        // inset/gap constants can overlap it with MEASURE at real font heights.
+        Assert.True(bpmRow.Position.Y + font.Object.LineSpacing * bpmRow.Scale.Y < measureRow.Position.Y,
+            $"BPM row at {bpmRow.Position} overlaps MEASURE row at {measureRow.Position}");
+        Assert.True(measureRow.Position.Y + font.Object.LineSpacing * measureRow.Scale.Y < chartRow.Position.Y,
+            $"MEASURE row at {measureRow.Position} overlaps speed row at {chartRow.Position}");
+
         // The overlong BPM and Chart rows really were truncated — and to the
         // LONGEST fitting prefix, not an arbitrary fallback like "BPM --"; the
         // MEASURE row fits even at int.MaxValue, so it keeps its full text.

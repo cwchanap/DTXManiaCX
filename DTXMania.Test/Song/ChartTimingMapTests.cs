@@ -346,6 +346,22 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public void TryGetPositionAtTimeMs_BackwardCrossBarSequence_ShouldResolveEachTimeIndependently()
+        {
+            var map = CreateOracleMap();
+
+            Assert.True(map.TryGetPositionAtTimeMs(3250.0, out var bar, out var bpm, out _));
+            Assert.Equal(3, bar);
+            Assert.Equal(240.0, bpm, 6);
+            Assert.True(map.TryGetPositionAtTimeMs(1500.0, out bar, out bpm, out _));
+            Assert.Equal(1, bar);
+            Assert.Equal(240.0, bpm, 6);
+            Assert.True(map.TryGetPositionAtTimeMs(0.0, out bar, out bpm, out _));
+            Assert.Equal(0, bar);
+            Assert.Equal(120.0, bpm, 6);
+        }
+
+        [Fact]
         public void TryGetPositionAtTimeMs_NegativeTime_ShouldClampToFirstPlayableAnchor()
         {
             var map = CreateOracleMap();
@@ -363,7 +379,8 @@ namespace DTXMania.Test.Song
         {
             var map = CreateOracleMap();
 
-            Assert.False(map.TryGetPositionAtTimeMs(timeMs, out _, out _, out _));
+            Assert.False(map.TryGetPositionAtTimeMs(timeMs, out _, out _, out var totalBars));
+            Assert.Equal(0, totalBars);
         }
 
         [Fact]
@@ -372,7 +389,8 @@ namespace DTXMania.Test.Song
             var map = new ChartTimingMap();
             map.SetTempoChange(0, 96, 240.0);
 
-            Assert.False(map.TryGetPositionAtTimeMs(1000.0, out _, out _, out _));
+            Assert.False(map.TryGetPositionAtTimeMs(1000.0, out _, out _, out var totalBars));
+            Assert.Equal(0, totalBars);
         }
 
         [Fact]

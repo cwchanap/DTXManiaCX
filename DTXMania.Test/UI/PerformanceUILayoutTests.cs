@@ -1,6 +1,9 @@
 using System;
+using System.IO;
 using Microsoft.Xna.Framework;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Test.Helpers;
 using Xunit;
 
 namespace DTXMania.Test.UI
@@ -487,6 +490,37 @@ namespace DTXMania.Test.UI
             Assert.Equal(PerformanceUILayout.TabHud.HeaderRight, PerformanceUILayout.TabHud.PositionPanelRight);
             Assert.Equal(96, PerformanceUILayout.TabHud.PositionPanelTop);
             Assert.Equal(196, PerformanceUILayout.TabHud.PositionPanelBottom);
+        }
+
+        [Fact]
+        public void TabHud_PositionPanelRows_WithBundledFontLineHeights_ShouldSeparateAndStayInside()
+        {
+            var valueAsset = ManagedFont.GetBestSpriteFontAssetName(
+                PerformanceUILayout.TabHud.DisplayFontFamily,
+                PerformanceUILayout.TabHud.ValueFontSizePt,
+                FontStyle.Regular).assetName;
+            var monoAsset = ManagedFont.GetBestSpriteFontAssetName(
+                PerformanceUILayout.TabHud.MonoFontFamily,
+                PerformanceUILayout.TabHud.MonoFontSizePt,
+                FontStyle.Regular).assetName;
+            var valueLineSpacing = SpriteFontXnb.ReadLineSpacing(
+                Path.Combine(AppContext.BaseDirectory, "Content", valueAsset + ".xnb"));
+            var monoLineSpacing = SpriteFontXnb.ReadLineSpacing(
+                Path.Combine(AppContext.BaseDirectory, "Content", monoAsset + ".xnb"));
+
+            var bpmY = PerformanceUILayout.TabHud.PositionPanelTop + PerformanceUILayout.TabHud.PositionPanelInsetY;
+            var measureY = bpmY + valueLineSpacing + PerformanceUILayout.TabHud.PositionRowGap;
+            var speedY = PerformanceUILayout.TabHud.PositionPanelBottom
+                - PerformanceUILayout.TabHud.PositionPanelInsetY - monoLineSpacing;
+
+            Assert.True(bpmY >= PerformanceUILayout.TabHud.PositionPanelTop,
+                $"BPM row top {bpmY} escapes the panel top {PerformanceUILayout.TabHud.PositionPanelTop}");
+            Assert.True(bpmY + valueLineSpacing < measureY,
+                $"BPM row bottom {bpmY + valueLineSpacing} overlaps the MEASURE row top {measureY}");
+            Assert.True(measureY + monoLineSpacing < speedY,
+                $"MEASURE row bottom {measureY + monoLineSpacing} overlaps the speed row top {speedY}");
+            Assert.True(speedY + monoLineSpacing <= PerformanceUILayout.TabHud.PositionPanelBottom,
+                $"speed row bottom {speedY + monoLineSpacing} escapes the panel bottom {PerformanceUILayout.TabHud.PositionPanelBottom}");
         }
 
         [Fact]
