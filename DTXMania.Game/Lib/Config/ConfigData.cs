@@ -66,7 +66,7 @@ namespace DTXMania.Game.Lib.Config
         /// value judges hits earlier, for players (or setups) that hit late. <c>0</c> is no
         /// adjustment. Autoplay, note visuals, BGM events and completion use the plain song clock.
         /// </summary>
-        public int InputAdjustMs { get; set; } = 0;
+        public int InputAdjustMs { get; set; } = InputAdjustRange.Default;
 
         // API settings
         /// <summary>
