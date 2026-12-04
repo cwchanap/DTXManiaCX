@@ -20,6 +20,16 @@ public sealed class GameplayAutoPlaySmokeTests
     // #AVI trigger lands here, restarting the one-second background video.
     private const double BarOneVideoRetriggerSongTimeMs = 2000.0;
 
+    // Tempo-tail fixture oracle at the default unity speed (see E2EFixtureBuilder):
+    // bars 0–1 at 120 BPM (2000 ms each, bar-1 video retrigger unchanged), the
+    // referenced #BPM01: 240 lands at bar 2 tick 96 = 5000 ms, bar 2 ends at
+    // 5500 ms, the 0.75-measure bar 3 spans 5500–6250 ms, and bar k >= 4 starts
+    // at 6250 + (k-4) * 1000 ms at 240 BPM. The last note (bar 13 tick 48) lands
+    // at 15500 ms and the chart reports 14 real measures (bars 0–13).
+    private const double TempoChangeSongTimeMs = 5000.0;
+    private const double TempoTailCaptureFloorSongTimeMs = 6250.0;
+    private const int TempoTailTotalMeasures = 14;
+
     [Fact(Timeout = 180_000)]
     public async Task GameplayBack_ShouldReturnToSettledSongSelectWithoutResult()
     {
@@ -288,10 +298,14 @@ public sealed class GameplayAutoPlaySmokeTests
             // The capture predicate also needs unjudged notes past the bar-1
             // retrigger: without a tail the last drum note judges at ~2.6s,
             // leaving under a second for the whole screenshot round-trip on a
-            // slow runner. The tail repeats the drum pattern (and restarts the
-            // one-second clip each bar) so the staff stays busy for ~8 more
-            // seconds of capture headroom.
-            drumNoteTailBars: 4);
+            // slow runner. The tempo tail repeats the drum pattern (and restarts
+            // the one-second clip each bar) across bars 2–13 while holding 240
+            // BPM from bar 2 tick 96 (5000 ms), so the staff stays busy until
+            // the last note at 15500 ms — ~9 s of capture headroom past the
+            // 6250 ms floor — while the run is sampled across a real tempo
+            // change and measure boundaries (14 real measures).
+            drumNoteTailBars: 12,
+            includeTempoTail: true);
         // Keep this test's logs, fixture copies and failure screenshot out of the
         // shared tour folder and out of the other tests' common artifact names.
         fixture = fixture with
@@ -308,19 +322,45 @@ public sealed class GameplayAutoPlaySmokeTests
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
             await StartSongAsync(client, cancellation.Token);
 
+            // Sample the fixture oracle before the tempo change: 4000–5000 ms is
+            // bar 2 (measure 3) still at 120 BPM. The window keeps a 100 ms
+            // margin off the 4000/5000 ms boundaries so a poll cannot straddle
+            // either.
+            var beforeTempoChange = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => IsTabCaptureState(state)
+                    && state.CurrentSongTimeMs >= TempoChangeSongTimeMs - 900
+                    && state.CurrentSongTimeMs < TempoChangeSongTimeMs - 100,
+                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
+                "mid-song Tab sample in bar 2 (measure 3) before the 5000 ms tempo change",
+                cancellation.Token);
+            AssertTempoTailSample(beforeTempoChange);
+
             // Photograph the strip mid-song: PerformanceReady is already true during
             // READY (before StartSong), when channel-54 video triggers have not been
-            // scheduled and the frame cannot prove strip-over-BGA order. Wait for the
-            // song clock to advance past the bar-1 #AVI retrigger (2000ms at 120 BPM;
-            // the drum-note tail keeps restarting the one-second video each second)
-            // while unjudged notes remain — after the last judgement the staff is
-            // empty.
-            await CaptureTabScreenshotAsync(
+            // scheduled and the frame cannot prove strip-over-BGA order. The 6250 ms
+            // floor (bar 4 start, one full measure past the 5000 ms tempo change to
+            // 240 BPM) keeps the capture bracketed inside the tempo-tail region
+            // while unjudged notes remain — the last note judges at 15500 ms.
+            var (captureBefore, captureAfter) = await CaptureTabScreenshotAsync(
                 client,
                 fixture,
                 "07-tab-performance.png",
                 tourRoot,
-                cancellation.Token);
+                cancellation.Token,
+                minSongTimeMs: TempoTailCaptureFloorSongTimeMs);
+
+            // Each bracketing state is asserted against the oracle computed from
+            // its own song clock, so a sample landing near a boundary cannot
+            // mismatch. The PNG pixels may show any state rendered between the
+            // Before and After reads: if a measure boundary lies between them the
+            // rendered value must be one of the two bracketing measures, else the
+            // single shared measure (judged visually from the artifacts).
+            AssertTempoTailSample(captureBefore);
+            AssertTempoTailSample(captureAfter);
+            var tourFixture = fixture with { ArtifactRoot = tourRoot };
+            await E2EArtifactWriter.WriteJsonAsync(tourFixture, "07-tab-performance-before.json", captureBefore);
+            await E2EArtifactWriter.WriteJsonAsync(tourFixture, "07-tab-performance-after.json", captureAfter);
 
             // Polling until Tab is part of the predicate asserts ACTUAL effective Tab
             // through the last judgement; a silent fallback to Lanes fails the poll.
@@ -585,26 +625,66 @@ public sealed class GameplayAutoPlaySmokeTests
     /// the capture. A fallback to Lanes, a finished staff, Result or a pending
     /// transition fails the run instead of publishing a green empty-staff PNG.
     /// </summary>
-    private static async Task CaptureTabScreenshotAsync(
+    private static async Task<(GameStateSnapshot Before, GameStateSnapshot After)> CaptureTabScreenshotAsync(
         JsonRpcGameClient client,
         E2EFixture fixture,
         string fileName,
         string destinationDirectory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        double minSongTimeMs = BarOneVideoRetriggerSongTimeMs)
     {
-        await CaptureMidSongScreenshotAsync(
+        return await CaptureMidSongScreenshotAsync(
             client,
             fixture,
             fileName,
             destinationDirectory,
             nameof(DrumsNoteDisplayStyle.Tab),
-            BarOneVideoRetriggerSongTimeMs,
+            minSongTimeMs,
             TimeSpan.FromSeconds(120),
             TimeSpan.FromMilliseconds(100),
             "effective Tab mid-song with unjudged notes past the video retrigger and no pending transition",
             cancellationToken,
             requireAutoPlay: true,
             requireBundledSkin: true);
+    }
+
+    /// <summary>
+    /// One-based measure implied by the tempo-tail fixture oracle for a logical
+    /// song time: bars 0–1 at 120 BPM, the tempo change to 240 lands mid-bar at
+    /// 5000 ms (bar 2 still shows measure 3), the shortened bar 3 spans
+    /// 5500–6250 ms (measure 4), and bar k >= 4 starts at 6250 + (k-4) * 1000 ms.
+    /// </summary>
+    internal static int ExpectedTempoTailMeasure(double songTimeMs)
+    {
+        if (songTimeMs < BarOneVideoRetriggerSongTimeMs)
+            return 1;
+        if (songTimeMs < 2 * BarOneVideoRetriggerSongTimeMs)
+            return 2;
+        if (songTimeMs < TempoChangeSongTimeMs + 500)
+            return 3;
+        if (songTimeMs < TempoTailCaptureFloorSongTimeMs)
+            return 4;
+        return 5 + (int)((songTimeMs - TempoTailCaptureFloorSongTimeMs) / 1000);
+    }
+
+    /// <summary>Chart tempo of the tempo-tail fixture at a logical song time.</summary>
+    internal static double ExpectedTempoTailBpm(double songTimeMs) =>
+        songTimeMs < TempoChangeSongTimeMs ? 120.0 : 240.0;
+
+    /// <summary>
+    /// Asserts a tempo-tail telemetry sample against the fixture oracle: the
+    /// four live position fields (chart/effective BPM, measure, total) plus
+    /// effective Tab notation at the unity speed the oracle assumes.
+    /// </summary>
+    private static void AssertTempoTailSample(GameStateSnapshot state)
+    {
+        Assert.Equal(nameof(DrumsNoteDisplayStyle.Tab), state.NoteDisplayStyle);
+        Assert.Equal(PlaySpeedRange.Default, state.PlaySpeedPercent);
+        var expectedBpm = ExpectedTempoTailBpm(state.CurrentSongTimeMs);
+        Assert.Equal(expectedBpm, state.ChartBpm);
+        Assert.Equal(expectedBpm, state.EffectiveBpm);
+        Assert.Equal(ExpectedTempoTailMeasure(state.CurrentSongTimeMs), state.CurrentMeasure);
+        Assert.Equal(TempoTailTotalMeasures, state.TotalMeasures);
     }
 
     /// <summary>

@@ -354,8 +354,10 @@ internal static class E2EStageHelpers
     /// <see cref="IsMidSongCaptureState"/> matches, asserts the predicate and
     /// optionally the bundled skin before capturing, captures a complete PNG,
     /// then re-asserts the predicate so a finished staff or stage change fails.
+    /// Returns the bracketing telemetry states read immediately before and
+    /// after the capture so callers can pin what the frame may show.
     /// </summary>
-    internal static async Task CaptureMidSongScreenshotAsync(
+    internal static async Task<(GameStateSnapshot Before, GameStateSnapshot After)> CaptureMidSongScreenshotAsync(
         JsonRpcGameClient client,
         E2EFixture fixture,
         string fileName,
@@ -397,12 +399,14 @@ internal static class E2EStageHelpers
         await CaptureRequiredScreenshotAsync(
             client, fixture, fileName, cancellationToken, destinationDirectory);
 
+        var afterState = await client.GetGameStateAsync(cancellationToken);
         AssertMidSongCaptureState(
-            await client.GetGameStateAsync(cancellationToken),
+            afterState,
             "after capture",
             expectedNoteDisplayStyle,
             minSongTimeMs,
             requireAutoPlay);
+        return (acceptedState, afterState);
     }
 
     internal static bool IsMidSongCaptureState(
