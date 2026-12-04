@@ -327,6 +327,7 @@ namespace DTXMania.Test.Song
         [InlineData(0.0, 0, 120.0)]
         [InlineData(999.9999999999, 0, 120.0)]
         [InlineData(1000.0, 0, 240.0)]
+        [InlineData(1000.0000000001, 0, 240.0)]
         [InlineData(1500.0, 1, 240.0)]
         [InlineData(2250.0, 2, 240.0)]
         [InlineData(3250.0, 3, 240.0)]
@@ -413,7 +414,19 @@ namespace DTXMania.Test.Song
             map.SetTempoChange(6, 96, 60.0);
             map.Rebuild(120.0, 6);
 
-            Assert.True(map.TryGetPositionAtTimeMs(1e12, out var bar, out var bpm, out _));
+            // Terminal bar 6 spans 6250–8500 ms (tick 0 → 480 BPM, tick 96 at
+            // 6500 ms → 60 BPM); every boundary must stay on playable bar 5.
+            Assert.True(map.TryGetPositionAtTimeMs(6249.9999999999, out var bar, out var bpm, out _));
+            Assert.Equal(5, bar);
+            Assert.Equal(240.0, bpm, 6);
+            Assert.True(map.TryGetPositionAtTimeMs(6250.0, out bar, out bpm, out _));
+            Assert.Equal(5, bar);
+            Assert.Equal(240.0, bpm, 6);
+            Assert.True(map.TryGetPositionAtTimeMs(6500.0, out bar, out bpm, out _));
+            Assert.Equal(5, bar);
+            Assert.Equal(240.0, bpm, 6);
+
+            Assert.True(map.TryGetPositionAtTimeMs(1e12, out bar, out bpm, out _));
             Assert.Equal(5, bar);
             Assert.Equal(240.0, bpm, 6);
         }
@@ -432,9 +445,51 @@ namespace DTXMania.Test.Song
             Assert.True(map.TryGetPositionAtTimeMs(2750.0, out var bar, out var bpm, out _));
             Assert.Equal(2, bar);
             Assert.Equal(180.0, bpm, 6);
+            Assert.True(map.TryGetPositionAtTimeMs(2750.0000000001, out bar, out bpm, out _));
+            Assert.Equal(2, bar);
+            Assert.Equal(180.0, bpm, 6);
             Assert.True(map.TryGetPositionAtTimeMs(2749.9999999999, out bar, out bpm, out _));
             Assert.Equal(2, bar);
             Assert.Equal(240.0, bpm, 6);
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_TickZeroTempoAtPlayableBar_ShouldOverrideIncomingTempo()
+        {
+            var map = new ChartTimingMap();
+            map.SetTempoChange(1, 0, 180.0);
+            map.Rebuild(120.0, 2);
+
+            Assert.True(map.TryGetPositionAtTimeMs(1999.9999999999, out var beforeBar, out var beforeBpm, out _));
+            Assert.Equal(0, beforeBar);
+            Assert.Equal(120.0, beforeBpm, 6);
+
+            // Bar 1 opens with its own tick-zero tempo; the incoming 120 must not win.
+            Assert.True(map.TryGetPositionAtTimeMs(2000.0, out var bar, out var bpm, out _));
+            Assert.Equal(1, bar);
+            Assert.Equal(180.0, bpm, 6);
+
+            Assert.True(map.TryGetPositionAtTimeMs(2000.0000000001, out bar, out bpm, out _));
+            Assert.Equal(1, bar);
+            Assert.Equal(180.0, bpm, 6);
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_UnspecifiedBarAfterShortBar_ShouldCarryMultiplierForward()
+        {
+            // Bar 1 = 0.75 × 2000 = 1500 ms; bar 2 stays unspecified and must carry
+            // the 0.75, so bar 3 starts at 5000 ms (3500 + 1500) — a 1.0 reset would
+            // put that boundary at 5500 ms instead.
+            var map = new ChartTimingMap();
+            map.SetMeasureLength(1, 0.75);
+            map.Rebuild(120.0, 4);
+
+            Assert.True(map.TryGetPositionAtTimeMs(4999.9999999999, out var bar, out _, out var totalBars));
+            Assert.Equal(2, bar);
+            Assert.Equal(4, totalBars);
+
+            Assert.True(map.TryGetPositionAtTimeMs(5000.0, out bar, out _, out _));
+            Assert.Equal(3, bar);
         }
 
         [Fact]

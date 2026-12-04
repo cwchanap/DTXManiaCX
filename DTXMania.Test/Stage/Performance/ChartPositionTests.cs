@@ -38,24 +38,28 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Theory]
-        [InlineData(0.0, 1)]
-        [InlineData(999.9999999999, 1)]
-        [InlineData(1000.0, 1)]
-        [InlineData(1500.0, 2)]
-        [InlineData(2250.0, 3)]
-        [InlineData(3250.0, 4)]
-        [InlineData(1e12, 6)]
+        [InlineData(0.0, 1, 90.0)]
+        [InlineData(999.9999999999, 1, 90.0)]
+        [InlineData(1000.0, 1, 180.0)]
+        [InlineData(1500.0, 2, 180.0)]
+        [InlineData(2250.0, 3, 180.0)]
+        [InlineData(3250.0, 4, 180.0)]
+        [InlineData(1e12, 6, 180.0)]
         public void Resolve_TimingOracleRows_ShouldProjectOneBasedMeasures(
             double timeMs,
-            int expectedMeasure)
+            int expectedMeasure,
+            double expectedEffectiveBpmAt75Percent)
         {
             var chart = CreateOracleChart();
 
             var position = ChartPosition.Resolve(chart, timeMs, 100);
+            var atSlowSpeed = ChartPosition.Resolve(chart, timeMs, 75);
 
             Assert.NotNull(position);
             Assert.Equal(expectedMeasure, position.Value.Measure);
             Assert.Equal(6, position.Value.TotalMeasures);
+            Assert.NotNull(atSlowSpeed);
+            Assert.Equal(expectedEffectiveBpmAt75Percent, atSlowSpeed.Value.EffectiveBpm, 6);
         }
 
         [Fact]
@@ -112,13 +116,22 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
-        public void Resolve_OverflowingEffectiveBpm_ShouldReturnNull()
+        public void Resolve_FiniteBpmOverflowAtSupportedSpeed_ShouldResolveAt100PercentAndNullAt150Percent()
         {
-            var chart = new ParsedChart { Bpm = 1e301 };
+            // double.MaxValue is a finite BPM that Rebuild accepts; 100% keeps the
+            // effective product finite while 150% overflows to Infinity, isolating
+            // the product guard on a speed the stage actually supplies.
+            var chart = new ParsedChart { Bpm = double.MaxValue };
             chart.AddNote(new Note(0, 0, 0, 0, "01"));
             chart.FinalizeChart();
 
-            Assert.Null(ChartPosition.Resolve(chart, 0.0, int.MaxValue));
+            var at100 = ChartPosition.Resolve(chart, 0.0, 100);
+
+            Assert.NotNull(at100);
+            Assert.Equal(double.MaxValue, at100.Value.ChartBpm);
+            Assert.Equal(double.MaxValue, at100.Value.EffectiveBpm);
+
+            Assert.Null(ChartPosition.Resolve(chart, 0.0, 150));
         }
     }
 }
