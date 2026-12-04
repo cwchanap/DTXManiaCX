@@ -25,6 +25,22 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void GetLogicalTimeMsAt_ShouldMapAnEarlierRealTimeWithoutMovingTheFrameClock()
+        {
+            var clock = new PlaybackClock(150);
+            Assert.Equal(0.0, clock.GetLogicalTimeMsAt(TimeSpan.FromMilliseconds(500)));
+            clock.Start(At(250));
+
+            Assert.Equal(1500.0, clock.GetLogicalTimeMs(At(1250)));
+            // A hit stamped 100 ms before the frame read maps to its own chart time...
+            Assert.Equal(1350.0, clock.GetLogicalTimeMsAt(TimeSpan.FromMilliseconds(1150)));
+            // ...one stamped before the start maps to the start...
+            Assert.Equal(0.0, clock.GetLogicalTimeMsAt(TimeSpan.FromMilliseconds(100)));
+            // ...and neither moves the monotonic frame clock back.
+            Assert.Equal(1500.0, clock.GetLogicalTimeMs(At(1250)));
+        }
+
+        [Fact]
         public void Pause_ThenResume_ShouldFreezeAndContinueWithoutJumping()
         {
             var clock = new PlaybackClock(150);
