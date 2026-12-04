@@ -865,6 +865,77 @@ public class PerformanceStageDeterministicTests
         }
     }
 
+    #region HPA-773 frame position telemetry
+
+    // Pure timing oracle as a finalized chart (mirrors ChartPositionTests): base
+    // 120 BPM; tempo 240 from bar 1 on; bars 1/2 shortened/lengthened; occupied
+    // through bar 5, so FinalizeChart builds the terminal bar 6.
+    private static ParsedChart CreatePositionOracleChart()
+    {
+        var chart = new ParsedChart("frame-position.dtx") { Bpm = 120.0 };
+        chart.AddNote(new Note(0, 0, 0, 0, "01"));
+        chart.AddNote(new Note(0, 5, 0, 0, "01"));
+        chart.TimingMap.SetTempoChange(0, 96, 240.0);
+        chart.TimingMap.SetMeasureLength(1, 0.75);
+        chart.TimingMap.SetMeasureLength(2, 1.0);
+        chart.FinalizeChart();
+        return chart;
+    }
+
+    [Theory]
+    [InlineData(DrumsNoteDisplayStyle.Lanes)]
+    [InlineData(DrumsNoteDisplayStyle.Tab)]
+    public void PublishTelemetryWhenChartBoundAtFrozenSpeed_ShouldProjectPositionRegardlessOfPlayfieldMode(
+        DrumsNoteDisplayStyle requestedStyle)
+    {
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        var config = new ConfigData { PlaySpeedPercent = 75, NoteDisplayStyle = requestedStyle };
+        var resources = requestedStyle == DrumsNoteDisplayStyle.Tab
+            ? CreateNotationResourceManager(completeBravura: true)
+            : null;
+        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
+            new StageTestLogger(), config, input, resources));
+        var chart = CreatePositionOracleChart();
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Position" }, 0, chart));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        stage.Update(1.0); // Consume the ready countdown; the clock anchors at total 1.0 s.
+        stage.Update(1.0); // 75 % speed advances the raw clock to exactly 750 ms.
+
+        var expected = ChartPosition.Resolve(chart, 750.0, 75);
+        Assert.True(expected.HasValue, "the oracle chart should resolve a position at 750 ms");
+        var framePosition = stage.CurrentFrame.Position;
+        Assert.True(framePosition.HasValue, "the published frame should carry the chart position");
+        Assert.Equal(expected.Value, framePosition.Value);
+
+        var telemetry = new GameTelemetrySnapshot();
+        stage.PopulateTelemetry(telemetry);
+        Assert.Equal(expected.Value.ChartBpm, telemetry.ChartBpm);
+        Assert.Equal(expected.Value.EffectiveBpm, telemetry.EffectiveBpm);
+        Assert.Equal(expected.Value.Measure, telemetry.CurrentMeasure);
+        Assert.Equal(expected.Value.TotalMeasures, telemetry.TotalMeasures);
+        stage.Deactivate();
+    }
+
+    [Fact]
+    public void PublishTelemetryBeforeChartBind_ShouldLeavePositionUnavailable()
+    {
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(
+            new StageTestLogger(), new ConfigData(), input));
+        stage.Activate();
+
+        var telemetry = new GameTelemetrySnapshot();
+        stage.PopulateTelemetry(telemetry);
+        Assert.Null(stage.CurrentFrame.Position);
+        Assert.Null(telemetry.ChartBpm);
+        Assert.Null(telemetry.EffectiveBpm);
+        Assert.Null(telemetry.CurrentMeasure);
+        Assert.Null(telemetry.TotalMeasures);
+        stage.Deactivate();
+    }
+
+    #endregion
+
     #region Final-review regressions: scroll speed apply and pad feedback during preparation
 
     [Fact]

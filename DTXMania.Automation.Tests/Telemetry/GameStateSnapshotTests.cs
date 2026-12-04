@@ -38,6 +38,10 @@ public sealed class GameStateSnapshotTests
                   "preparedAudioBytes":4096,
                   "autoPlayEnabled":false,
                   "currentSongTimeMs":1234.5,
+                  "chartBpm":120.0,
+                  "effectiveBpm":90.0,
+                  "currentMeasure":3,
+                  "totalMeasures":12,
                   "lastLaneHitLane":5,
                   "lastLaneHitButtonId":"MIDI.36",
                   "lastLaneHitSongTimeMs":1230.5,
@@ -71,6 +75,10 @@ public sealed class GameStateSnapshotTests
         Assert.Equal(4096L, state.PreparedAudioBytes);
         Assert.False(state.AutoPlayEnabled);
         Assert.Equal(1234.5, state.CurrentSongTimeMs);
+        Assert.Equal(120.0, state.ChartBpm);
+        Assert.Equal(90.0, state.EffectiveBpm);
+        Assert.Equal(3, state.CurrentMeasure);
+        Assert.Equal(12, state.TotalMeasures);
         Assert.Equal(5, state.LastLaneHitLane);
         Assert.Equal("MIDI.36", state.LastLaneHitButtonId);
         Assert.Equal(1230.5, state.LastLaneHitSongTimeMs);
@@ -104,6 +112,10 @@ public sealed class GameStateSnapshotTests
         Assert.Equal(0L, state.PreparedAudioBytes);
         Assert.False(state.AutoPlayEnabled);
         Assert.Equal(0.0, state.CurrentSongTimeMs);
+        Assert.Null(state.ChartBpm);
+        Assert.Null(state.EffectiveBpm);
+        Assert.Null(state.CurrentMeasure);
+        Assert.Null(state.TotalMeasures);
         Assert.Null(state.LastLaneHitLane);
         Assert.Null(state.LastLaneHitButtonId);
         Assert.Null(state.LastLaneHitSongTimeMs);
@@ -131,6 +143,10 @@ public sealed class GameStateSnapshotTests
                   "preparedAudioBytes":null,
                   "autoPlayEnabled":null,
                   "currentSongTimeMs":null,
+                  "chartBpm":"120",
+                  "effectiveBpm":null,
+                  "currentMeasure":true,
+                  "totalMeasures":"12",
                   "clearFlag":null,
                   "stageCompleted":null
                 }
@@ -153,6 +169,10 @@ public sealed class GameStateSnapshotTests
         Assert.Equal(0L, state.PreparedAudioBytes);
         Assert.False(state.AutoPlayEnabled);
         Assert.Equal(0.0, state.CurrentSongTimeMs);
+        Assert.Null(state.ChartBpm);
+        Assert.Null(state.EffectiveBpm);
+        Assert.Null(state.CurrentMeasure);
+        Assert.Null(state.TotalMeasures);
         Assert.False(state.ClearFlag);
         Assert.False(state.StageCompleted);
     }

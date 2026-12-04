@@ -82,6 +82,14 @@ public sealed class GameStateSnapshot
 
     public double CurrentSongTimeMs => GetTelemetryDouble("currentSongTimeMs") ?? 0.0;
 
+    public double? ChartBpm => GetTelemetryDouble("chartBpm");
+
+    public double? EffectiveBpm => GetTelemetryDouble("effectiveBpm");
+
+    public int? CurrentMeasure => GetTelemetryInt("currentMeasure");
+
+    public int? TotalMeasures => GetTelemetryInt("totalMeasures");
+
     public int? LastLaneHitLane => GetTelemetryInt("lastLaneHitLane");
 
     public string? LastLaneHitButtonId => GetTelemetryString("lastLaneHitButtonId");

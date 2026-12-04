@@ -51,5 +51,43 @@ namespace DTXMania.Test.GameApi
             Assert.Equal("Failed", root.GetProperty("scoreSaveStatus").GetString());
             Assert.Equal("database busy", root.GetProperty("scoreSaveError").GetString());
         }
+
+        [Fact]
+        public void Serialization_WithChartPosition_ShouldExposeCamelCaseMeasureFields()
+        {
+            var snapshot = new GameTelemetrySnapshot
+            {
+                ChartBpm = 120.0,
+                EffectiveBpm = 90.0,
+                CurrentMeasure = 3,
+                TotalMeasures = 12
+            };
+
+            var json = JsonSerializer.Serialize(
+                snapshot,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+
+            Assert.Equal(120.0, root.GetProperty("chartBpm").GetDouble());
+            Assert.Equal(90.0, root.GetProperty("effectiveBpm").GetDouble());
+            Assert.Equal(3, root.GetProperty("currentMeasure").GetInt32());
+            Assert.Equal(12, root.GetProperty("totalMeasures").GetInt32());
+        }
+
+        [Fact]
+        public void Serialization_WithoutChartPosition_ShouldExposeNullMeasureFields()
+        {
+            var json = JsonSerializer.Serialize(
+                new GameTelemetrySnapshot(),
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("chartBpm").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("effectiveBpm").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("currentMeasure").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("totalMeasures").ValueKind);
+        }
     }
 }
