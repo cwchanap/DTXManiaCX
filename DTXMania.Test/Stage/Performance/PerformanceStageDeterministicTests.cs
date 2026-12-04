@@ -869,13 +869,13 @@ public class PerformanceStageDeterministicTests
     #region HPA-773 frame position telemetry
 
     // Pure timing oracle as a finalized chart (mirrors ChartPositionTests): base
-    // 120 BPM; tempo 240 from bar 1 on; bars 1/2 shortened/lengthened; occupied
-    // through bar 5, so FinalizeChart builds the terminal bar 6.
+    // 120 BPM; tempo 240 from mid-bar 0 (tick 96) on; bar 1 shortened and bar 2
+    // restored; occupied through bar 5, so FinalizeChart builds the terminal bar 6.
     private static ParsedChart CreatePositionOracleChart()
     {
         var chart = new ParsedChart("frame-position.dtx") { Bpm = 120.0 };
-        chart.AddNote(new Note(0, 0, 0, 0, "01"));
-        chart.AddNote(new Note(0, 5, 0, 0, "01"));
+        chart.AddNote(new Note(1, 0, 0, 0x11, "01"));
+        chart.AddNote(new Note(1, 5, 0, 0x11, "01"));
         chart.TimingMap.SetTempoChange(0, 96, 240.0);
         chart.TimingMap.SetMeasureLength(1, 0.75);
         chart.TimingMap.SetMeasureLength(2, 1.0);
@@ -917,6 +917,7 @@ public class PerformanceStageDeterministicTests
 
         var telemetry = new GameTelemetrySnapshot();
         stage.PopulateTelemetry(telemetry);
+        Assert.Equal(requestedStyle.ToString(), telemetry.NoteDisplayStyle);
         Assert.Equal(expected.Value.ChartBpm, telemetry.ChartBpm);
         Assert.Equal(expected.Value.EffectiveBpm, telemetry.EffectiveBpm);
         Assert.Equal(expected.Value.Measure, telemetry.CurrentMeasure);
