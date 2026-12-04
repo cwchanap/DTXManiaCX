@@ -175,6 +175,59 @@ namespace DTXMania.Game.Lib.Song.Components
             return _anchors[FindAnchorIndex(bar, 0)].MeasureLengthMultiplier;
         }
 
+        /// <summary>
+        /// Resolves the playable chart position active at a logical playback time.
+        /// Exclusive-terminal-bar contract: <c>ParsedChart.FinalizeChart</c> builds
+        /// the map through the highest occupied bar + 1, so <paramref name="totalBars"/>
+        /// reports that terminal bar but no anchor inside it is ever returned — the
+        /// last playable bar stays active at arbitrarily late finite times. Rejects
+        /// non-finite times, empty/unbuilt maps (<c>_throughBar == -1</c>) and maps
+        /// with no playable bars (<c>_throughBar == 0</c>); negative times clamp to
+        /// the first anchor.
+        /// </summary>
+        internal bool TryGetPositionAtTimeMs(
+            double timeMs,
+            out int bar,
+            out double bpm,
+            out int totalBars)
+        {
+            bar = 0;
+            bpm = 0.0;
+            totalBars = _throughBar;
+
+            if (!double.IsFinite(timeMs) || _throughBar <= 0 || _anchors.Count == 0)
+                return false;
+
+            var clampedTimeMs = Math.Max(0.0, timeMs);
+            var low = 0;
+            var high = _anchors.Count - 1;
+            var result = -1;
+
+            while (low <= high)
+            {
+                var middle = low + ((high - low) / 2);
+                var anchor = _anchors[middle];
+
+                if (anchor.Bar < _throughBar && anchor.TimeMs <= clampedTimeMs)
+                {
+                    result = middle;
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle - 1;
+                }
+            }
+
+            if (result < 0)
+                return false;
+
+            var playableAnchor = _anchors[result];
+            bar = playableAnchor.Bar;
+            bpm = playableAnchor.Bpm;
+            return true;
+        }
+
         private static (int Bar, double Tick) NormalizeFractionalPosition(
             int bar,
             double tick)

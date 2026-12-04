@@ -310,6 +310,146 @@ namespace DTXMania.Test.Song
                 () => map.CalculateTimeMs(-1, 0));
         }
 
+        // Pure timing oracle: base 120 BPM; #BPM01: 240 via #00008: 0001 (bar 0,
+        // tick 96); #00102: 0.75 at bar 1; #00202: 1.0 at bar 2; occupied through
+        // bar 5, so FinalizeChart rebuilds through the terminal bar 6.
+        private static ChartTimingMap CreateOracleMap()
+        {
+            var map = new ChartTimingMap();
+            map.SetTempoChange(0, 96, 240.0);
+            map.SetMeasureLength(1, 0.75);
+            map.SetMeasureLength(2, 1.0);
+            map.Rebuild(120.0, 6);
+            return map;
+        }
+
+        [Theory]
+        [InlineData(0.0, 0, 120.0)]
+        [InlineData(999.9999999999, 0, 120.0)]
+        [InlineData(1000.0, 0, 240.0)]
+        [InlineData(1500.0, 1, 240.0)]
+        [InlineData(2250.0, 2, 240.0)]
+        [InlineData(3250.0, 3, 240.0)]
+        public void TryGetPositionAtTimeMs_TimingOracleBoundaries_ShouldResolveExactRows(
+            double timeMs,
+            int expectedBar,
+            double expectedBpm)
+        {
+            var map = CreateOracleMap();
+
+            Assert.True(map.TryGetPositionAtTimeMs(
+                timeMs, out var bar, out var bpm, out var totalBars));
+            Assert.Equal(expectedBar, bar);
+            Assert.Equal(expectedBpm, bpm, 6);
+            Assert.Equal(6, totalBars);
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_NegativeTime_ShouldClampToFirstPlayableAnchor()
+        {
+            var map = CreateOracleMap();
+
+            Assert.True(map.TryGetPositionAtTimeMs(-500.0, out var bar, out var bpm, out _));
+            Assert.Equal(0, bar);
+            Assert.Equal(120.0, bpm, 6);
+        }
+
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        public void TryGetPositionAtTimeMs_NonFiniteTime_ShouldReturnFalse(double timeMs)
+        {
+            var map = CreateOracleMap();
+
+            Assert.False(map.TryGetPositionAtTimeMs(timeMs, out _, out _, out _));
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_UnbuiltMap_ShouldReturnFalse()
+        {
+            var map = new ChartTimingMap();
+            map.SetTempoChange(0, 96, 240.0);
+
+            Assert.False(map.TryGetPositionAtTimeMs(1000.0, out _, out _, out _));
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_InvalidatedAfterRebuild_ShouldReturnFalse()
+        {
+            var map = CreateOracleMap();
+            Assert.True(map.TryGetPositionAtTimeMs(1500.0, out _, out _, out _));
+
+            map.SetMeasureLength(3, 1.5);
+
+            Assert.False(map.TryGetPositionAtTimeMs(1500.0, out _, out _, out _));
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_RebuildThroughBarZero_ShouldReturnFalse()
+        {
+            var map = new ChartTimingMap();
+            map.SetTempoChange(0, 96, 240.0);
+            map.Rebuild(120.0, 0);
+
+            Assert.False(map.TryGetPositionAtTimeMs(1000.0, out _, out _, out _));
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_LateFiniteTime_ShouldExcludeTerminalBar()
+        {
+            var map = CreateOracleMap();
+
+            Assert.True(map.TryGetPositionAtTimeMs(1e12, out var bar, out var bpm, out _));
+            Assert.Equal(5, bar);
+            Assert.Equal(240.0, bpm, 6);
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_TerminalBarTempoChange_ShouldStayOnLastPlayableBar()
+        {
+            var map = CreateOracleMap();
+            map.SetTempoChange(6, 0, 480.0);
+            map.SetTempoChange(6, 96, 60.0);
+            map.Rebuild(120.0, 6);
+
+            Assert.True(map.TryGetPositionAtTimeMs(1e12, out var bar, out var bpm, out _));
+            Assert.Equal(5, bar);
+            Assert.Equal(240.0, bpm, 6);
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_ReverseOrderSetterCalls_ShouldResolveSortedAnchors()
+        {
+            var map = new ChartTimingMap();
+            map.SetTempoChange(2, 96, 180.0);
+            map.SetTempoChange(0, 96, 240.0);
+            map.SetMeasureLength(1, 0.75);
+            map.SetMeasureLength(2, 1.0);
+            map.Rebuild(120.0, 6);
+
+            // Bar 2 starts at 2250 ms carrying 240 BPM; its tick-96 change lands at 2750 ms.
+            Assert.True(map.TryGetPositionAtTimeMs(2750.0, out var bar, out var bpm, out _));
+            Assert.Equal(2, bar);
+            Assert.Equal(180.0, bpm, 6);
+            Assert.True(map.TryGetPositionAtTimeMs(2749.9999999999, out bar, out bpm, out _));
+            Assert.Equal(2, bar);
+            Assert.Equal(240.0, bpm, 6);
+        }
+
+        [Fact]
+        public void TryGetPositionAtTimeMs_UniformMapWithoutTempoChanges_ShouldResolveEmptyBars()
+        {
+            var map = new ChartTimingMap();
+            map.Rebuild(120.0, 3);
+
+            Assert.True(map.TryGetPositionAtTimeMs(
+                2500.0, out var bar, out var bpm, out var totalBars));
+            Assert.Equal(1, bar);
+            Assert.Equal(120.0, bpm, 6);
+            Assert.Equal(3, totalBars);
+        }
+
         [Fact]
         public void CalculateTimeMs_TickOverflowingIntRange_ShouldThrow()
         {
