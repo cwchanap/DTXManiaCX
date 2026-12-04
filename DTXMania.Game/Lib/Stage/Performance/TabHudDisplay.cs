@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
@@ -88,6 +89,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly string[] _cachedStatValues = new string[9];
         private string? _cachedTimingText;
         private Vector2 _cachedTimingSize;
+
+        // Chart position panel (HPA-773): fitted rows cached per distinct
+        // ChartPosition. The initialized flag forces the very first draw to build
+        // the cache even when Position is null — null == null would otherwise skip
+        // the key comparison and leave the panel empty until a chart binds.
+        private bool _positionPanelInitialized;
+        private ChartPosition? _cachedPositionKey;
+        private string _cachedBpmText = string.Empty;
+        private string _cachedMeasureText = string.Empty;
+        private string? _cachedSpeedText;
 
         public TabHudDisplay(GraphicsDevice graphicsDevice, SongChart? chart, string? title, string? artist,
             Texture2D? whiteTexture = null, SkinPalette? palette = null, TabModeArt? art = null,
@@ -207,6 +218,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             DrawHeader(spriteBatch, state.Score);
+            DrawPositionPanel(spriteBatch, state);
             DrawCombo(spriteBatch, state, hideCombo);
             DrawTransientFeedback(spriteBatch);
             DrawLife(spriteBatch, state.Life);
@@ -384,6 +396,42 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 MathF.Max(captionRight + TabHud.ScoreCaptionGap, scorePanel.Right - TabHud.PanelPaddingX - _cachedScoreWidth),
                 scorePanel.Center.Y - _scoreFont!.LineSpacing / 2f);
             DrawGlowing(spriteBatch, _scoreFont!, _cachedScoreText, scorePosition, Palette.TextPrimary);
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawPositionPanel(SpriteBatch? spriteBatch, in PerformanceFrameState state)
+        {
+            var panel = new Rectangle(
+                TabHud.PositionPanelLeft,
+                TabHud.PositionPanelTop,
+                TabHud.PositionPanelRight - TabHud.PositionPanelLeft,
+                TabHud.PositionPanelBottom - TabHud.PositionPanelTop);
+            DrawPanel(spriteBatch, panel, TabHud.PanelChamfer);
+
+            if (!_positionPanelInitialized || state.Position != _cachedPositionKey)
+            {
+                var text = FormatPositionPanel(state.Position);
+                float maxWidth = panel.Width - 2 * TabHud.PanelPaddingX;
+                _cachedBpmText = TextHelper.TruncateToWidth(text.BpmLine, maxWidth, _valueFont!);
+                _cachedMeasureText = TextHelper.TruncateToWidth(text.MeasureLine, maxWidth, _monoFont!);
+                _cachedSpeedText = text.SpeedLine == null
+                    ? null
+                    : TextHelper.TruncateToWidth(text.SpeedLine, maxWidth, _monoFont!);
+                _cachedPositionKey = state.Position;
+                _positionPanelInitialized = true;
+            }
+
+            // BPM and MEASURE anchor to the panel top; the subline anchors to the
+            // panel bottom so its reserved slot never shifts between unity and
+            // non-unity speeds.
+            float textX = panel.X + TabHud.PanelPaddingX;
+            float bpmY = panel.Y + TabHud.PositionPanelInsetY;
+            float measureY = bpmY + _valueFont!.LineSpacing + TabHud.PositionRowGap;
+            float speedY = panel.Bottom - TabHud.PositionPanelInsetY - _monoFont!.LineSpacing;
+            DrawText(spriteBatch, _valueFont!, _cachedBpmText, new Vector2(textX, bpmY), Palette.TextPrimary);
+            DrawText(spriteBatch, _monoFont!, _cachedMeasureText, new Vector2(textX, measureY), Palette.TextSecondary);
+            if (_cachedSpeedText != null)
+                DrawText(spriteBatch, _monoFont!, _cachedSpeedText, new Vector2(textX, speedY), Palette.Accent);
         }
 
         [ExcludeFromCodeCoverage]
@@ -724,6 +772,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
             foreach (var (type, text) in JudgementTextPopupManager.JudgementTexts)
                 words[type] = text.ToUpperInvariant();
             return words;
+        }
+
+        /// <summary>Formatted Tab HUD position panel rows (HPA-773).</summary>
+        internal readonly record struct PositionPanelText(string BpmLine, string MeasureLine, string? SpeedLine);
+
+        /// <summary>
+        /// Pure formatter for the Tab HUD position panel (HPA-773): effective BPM in
+        /// invariant "0.###", the one-based measure over the chart total, and the
+        /// chart-BPM/speed subline only at non-unity speed (PlaySpeedRange.Format).
+        /// A null chart position (no chart bound yet) yields placeholder dashes.
+        /// </summary>
+        internal static PositionPanelText FormatPositionPanel(ChartPosition? position)
+        {
+            if (position is not ChartPosition value)
+                return new PositionPanelText("BPM --", "MEASURE --", null);
+
+            string? speedLine = value.PlaySpeedPercent == PlaySpeedRange.Default
+                ? null
+                : $"Chart {value.ChartBpm.ToString("0.###", CultureInfo.InvariantCulture)} | {PlaySpeedRange.Format(value.PlaySpeedPercent)}";
+            return new PositionPanelText(
+                "BPM " + value.EffectiveBpm.ToString("0.###", CultureInfo.InvariantCulture),
+                $"MEASURE {value.Measure.ToString(CultureInfo.InvariantCulture)} / {value.TotalMeasures.ToString(CultureInfo.InvariantCulture)}",
+                speedLine);
         }
 
         /// <summary>

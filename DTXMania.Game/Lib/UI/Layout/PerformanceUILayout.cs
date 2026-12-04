@@ -636,6 +636,18 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int ScoreCaptionGap = 12;
             public const int ScoreDigits = 7;
 
+            // Chart position panel (HPA-773): compact effective-BPM/measure readout
+            // in the unused upper-right band, aligned with the SCORE panel column.
+            // BPM and MEASURE rows anchor to the panel top; the speed subline's slot
+            // is reserved by anchoring it to the panel bottom, so rows never shift
+            // between unity (absent subline) and non-unity (drawn) speeds.
+            public const int PositionPanelLeft = ScorePanelLeft;
+            public const int PositionPanelRight = HeaderRight;
+            public const int PositionPanelTop = 96;
+            public const int PositionPanelBottom = 196;
+            public const int PositionPanelInsetY = 12;
+            public const int PositionRowGap = 6;
+
             // Hit feedback: combo + COMBO caption above the fixed strip hit marker, then
             // the newest-wins judgement popup with its per-hit fast/slow line above it.
             // The rising word (and the line riding above it) never reaches the caption.

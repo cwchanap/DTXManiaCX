@@ -201,4 +201,137 @@ public class TabPlayfieldTests
         first.Verify(f => f.Dispose(), Times.Once);
         second.Verify(f => f.Dispose(), Times.Once);
     }
+
+    #region Position panel drawing (HPA-773)
+
+    private static PerformanceFrameState Frame(ChartPosition? position) => new() { Position = position };
+
+    private static bool IsPanelLine(string text) =>
+        text.StartsWith("BPM ", StringComparison.Ordinal)
+        || text.StartsWith("MEASURE ", StringComparison.Ordinal)
+        || text.StartsWith("Chart ", StringComparison.Ordinal);
+
+    private static int CountMeasurements(Mock<IFont> font, string prefix) =>
+        font.Invocations.Count(i =>
+            i.Method.Name == nameof(IFont.MeasureString)
+            && i.Arguments[0] is string s
+            && s.StartsWith(prefix, StringComparison.Ordinal));
+
+    [Fact]
+    public void DrawHud_FirstFrameWithNullPosition_ShouldRenderPanelPlaceholders()
+    {
+        var font = new Mock<IFont>();
+        using var hud = CreateHud(font);
+
+        hud.Draw(null, Frame(null), hideCombo: true);
+
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "BPM --", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Once);
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "MEASURE --", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Once);
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.Is<string>(s => s.StartsWith("Chart ", StringComparison.Ordinal)),
+            It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawHud_PositionTransitions_ShouldUpdatePanelTextEachChange()
+    {
+        var font = new Mock<IFont>();
+        using var hud = CreateHud(font);
+
+        hud.Draw(null, Frame(null), false);
+        hud.Draw(null, Frame(new ChartPosition(120, 120, 3, 24, 100)), false);
+        hud.Draw(null, Frame(new ChartPosition(120, 120, 3, 24, 100)), false);
+        hud.Draw(null, Frame(null), false);
+
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "BPM --", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Exactly(2));
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "BPM 120", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Exactly(2));
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), "MEASURE 3 / 24", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public void DrawHud_RepeatedIdenticalFrames_ShouldMeasureEachPanelLineOnce()
+    {
+        var font = new Mock<IFont>();
+        using var hud = CreateHud(font);
+        var frame = Frame(new ChartPosition(120, 90, 3, 24, 75));
+
+        hud.Draw(null, frame, false);
+        hud.Draw(null, frame, false);
+
+        // The repeated draw must not re-fit any panel line: exactly one
+        // measurement per line across both draws (unrelated HUD strings are
+        // excluded by the prefixes).
+        font.Verify(f => f.MeasureString(It.Is<string>(s => s.StartsWith("BPM ", StringComparison.Ordinal))), Times.Once);
+        font.Verify(f => f.MeasureString(It.Is<string>(s => s.StartsWith("MEASURE ", StringComparison.Ordinal))), Times.Once);
+        font.Verify(f => f.MeasureString(It.Is<string>(s => s.StartsWith("Chart ", StringComparison.Ordinal))), Times.Once);
+    }
+
+    [Fact]
+    public void DrawHud_OverlongPosition_ShouldTruncateLinesAndSteadyStateReuseCache()
+    {
+        var font = new Mock<IFont>();
+        using var hud = CreateHud(font);
+        var frame = Frame(new ChartPosition(1e70, 1e70, 3, 24, 75));
+
+        hud.Draw(null, frame, false);
+        int bpmMeasurements = CountMeasurements(font, "BPM ");
+        int chartMeasurements = CountMeasurements(font, "Chart ");
+
+        // The overlong lines need the truncation helper's candidate search.
+        Assert.True(bpmMeasurements > 1, "expected several candidate measurements while truncating BPM");
+        Assert.True(chartMeasurements > 1, "expected several candidate measurements while truncating Chart");
+
+        hud.Draw(null, frame, false);
+
+        // A steady-state redraw of the identical frame reuses the cached fitted
+        // strings — per-line measurement counts stay unchanged.
+        Assert.Equal(bpmMeasurements, CountMeasurements(font, "BPM "));
+        Assert.Equal(chartMeasurements, CountMeasurements(font, "Chart "));
+    }
+
+    [Fact]
+    public void DrawHud_PanelLines_ShouldStayInsideThePositionPanel()
+    {
+        var drawn = new List<(string Text, Vector2 Position)>();
+        var font = new Mock<IFont>();
+        font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns<string>(s => new Vector2(s.Length * 5, 10));
+        font.SetupGet(f => f.LineSpacing).Returns(10);
+        font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+            .Callback<SpriteBatch, string, Vector2, Color, float, Vector2, Vector2, SpriteEffects, float>(
+                (_, text, position, _, _, _, _, _, _) => drawn.Add((text, position)));
+        var hud = new TabHudDisplay(null, "Title", "Artist", null, null, null, null,
+            (_, _) => font.Object, (_, _, _, _) => { }, (_, _, _, _, _) => { });
+
+        // Huge values force truncation: every drawn line must still fit.
+        hud.Draw(null, Frame(new ChartPosition(1e70, 1e70, 2147483647, 2147483647, 75)), false);
+        hud.Dispose();
+
+        var panel = new Rectangle(PerformanceUILayout.TabHud.PositionPanelLeft, PerformanceUILayout.TabHud.PositionPanelTop,
+            PerformanceUILayout.TabHud.PositionPanelRight - PerformanceUILayout.TabHud.PositionPanelLeft,
+            PerformanceUILayout.TabHud.PositionPanelBottom - PerformanceUILayout.TabHud.PositionPanelTop);
+        var panelLines = drawn.Where(d => IsPanelLine(d.Text)).ToList();
+        Assert.NotEmpty(panelLines);
+        foreach (var (text, position) in panelLines)
+        {
+            var rect = new Rectangle(
+                (int)position.X,
+                (int)position.Y,
+                (int)MathF.Ceiling(text.Length * 5f),
+                10);
+            Assert.True(panel.Contains(rect), $"'{text}' at {position} (measured {rect.Width}x{rect.Height}) escapes the panel {panel}");
+        }
+    }
+
+    #endregion
 }
