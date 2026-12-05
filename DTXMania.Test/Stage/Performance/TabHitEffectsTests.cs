@@ -246,8 +246,32 @@ namespace DTXMania.Test.Stage.Performance
             var (effects, _, _, _, _) = Create();
             effects.OnJudgement(JudgementType.Perfect, 3);
 
-            // 24 × 0.01 s = 0.24 s: one step short of the 0.25 s burst duration,
-            // at the exact late-curve scale and alpha.
+            // 4 × 0.05 s = 0.20 s: one step short of the 0.25 s burst duration,
+            // on the late curve — scale lerping 1 → 1.3 and alpha fading 1 → 0
+            // across 0.06 s → 0.25 s, at progress 0.14/0.19 of that span.
+            for (int i = 0; i < 4; i++)
+                effects.Update(0.05);
+            var burst = effects.BurstForTesting(3);
+            Assert.True(burst.Active);
+            Assert.Equal(1.22105f, burst.Scale, 5);
+            Assert.Equal(0.26316f, burst.Alpha, 5);
+
+            // The 5th step reaches the duration exactly (0.25 s meets the
+            // constant): retired, and it stays retired.
+            effects.Update(0.05);
+            Assert.False(effects.BurstForTesting(3).Active);
+            effects.Update(0.05);
+            Assert.False(effects.BurstForTesting(3).Active);
+        }
+
+        [Fact]
+        public void BurstLifecycle_WhenUpdatedInCentisecondSteps_ShouldPinNearExpiryCurveAndStopAtExactExpiry()
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(JudgementType.Perfect, 3);
+
+            // The same curve on finer steps: 24 × 0.01 s = 0.24 s, one step
+            // short of expiry.
             for (int i = 0; i < 24; i++)
                 effects.Update(0.01);
             var burst = effects.BurstForTesting(3);
@@ -468,10 +492,10 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(0.08333f, puff.Alpha, 5);
             Assert.Equal(7.5f, puff.DriftY, 5);
 
-            // The 16th step reaches the duration exactly (the double sum casts
-            // to 0.32f, meeting the constant — float accumulation, 16 × 0.02f =
-            // 0.31999999, would draw one extra step). It stays retired one
-            // step past expiry.
+            // The 16th step reaches the duration exactly: the accumulated sum
+            // casts to 0.32f, meeting the constant (float accumulation of
+            // 16 × 0.02f rounds to 0.32f too). It stays retired one step past
+            // expiry.
             effects.Update(0.02);
             Assert.False(effects.PuffForTesting(2).Active);
             effects.Update(0.02);
