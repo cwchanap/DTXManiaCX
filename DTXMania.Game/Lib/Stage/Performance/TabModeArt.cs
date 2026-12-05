@@ -68,18 +68,30 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return None;
 
             var acquired = new List<ITexture>();
+
+            // Local helper per the acquired-list pattern: records every
+            // successful non-null slot acquisition, in call order, in the list
+            // that becomes the owner's references (rollback and Release).
+            ITexture? Acquire(string key)
+            {
+                var texture = TryLoad(resourceManager, theme, key);
+                if (texture != null)
+                    acquired.Add(texture);
+                return texture;
+            }
+
             try
             {
                 return new TabModeArt(
                     acquired,
-                    Acquire(acquired, resourceManager, theme, StripKey),
-                    Acquire(acquired, resourceManager, theme, PanelKey),
-                    Acquire(acquired, resourceManager, theme, HitLineKey),
-                    Acquire(acquired, resourceManager, theme, HitBurstKey),
-                    Acquire(acquired, resourceManager, theme, HitFlareKey),
-                    Acquire(acquired, resourceManager, theme, HitCapKey),
-                    Acquire(acquired, resourceManager, theme, ComboRingKey),
-                    Acquire(acquired, resourceManager, theme, MissPuffKey));
+                    Acquire(StripKey),
+                    Acquire(PanelKey),
+                    Acquire(HitLineKey),
+                    Acquire(HitBurstKey),
+                    Acquire(HitFlareKey),
+                    Acquire(HitCapKey),
+                    Acquire(ComboRingKey),
+                    Acquire(MissPuffKey));
             }
             catch
             {
@@ -102,14 +114,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 catch (Exception ex) { firstFailure ??= ex; }
             }
             if (firstFailure != null) ExceptionDispatchInfo.Capture(firstFailure).Throw();
-        }
-
-        private static ITexture? Acquire(List<ITexture> acquired, IResourceManager resourceManager, ISkinTheme theme, string key)
-        {
-            var texture = TryLoad(resourceManager, theme, key);
-            if (texture != null)
-                acquired.Add(texture);
-            return texture;
         }
 
         private static ITexture? TryLoad(IResourceManager resourceManager, ISkinTheme theme, string key)

@@ -303,27 +303,42 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
-        public void Release_WhenFirstTextureThrows_ShouldStillReleaseOtherTextures()
+        public void Release_WhenMultipleRemovalsThrow_ShouldReleaseEverySlotAndRethrowTheFirstFailure()
         {
             var strip = Texture(1280, 290);
             var panel = Texture(128, 128);
             var hitLine = Texture(64, 290);
-            var failure = new InvalidOperationException("strip release");
-            strip.Setup(t => t.RemoveReference()).Throws(failure);
+            var hitBurst = Texture(256, 256);
+            var hitFlare = Texture(256, 256);
+            var hitCap = Texture(128, 32);
+            var comboRing = Texture(256, 256);
+            var missPuff = Texture(128, 128);
+            var firstFailure = new InvalidOperationException("strip release");
+            var secondFailure = new InvalidOperationException("burst release");
+            strip.Setup(t => t.RemoveReference()).Throws(firstFailure);
+            hitBurst.Setup(t => t.RemoveReference()).Throws(secondFailure);
             var resourceManager = new Mock<IResourceManager>();
-            var stripResult = strip.Object;
-            var panelResult = panel.Object;
-            var hitLineResult = hitLine.Object;
-            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_strip.png", out stripResult)).Returns(true);
-            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_panel.png", out panelResult)).Returns(true);
-            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_hitline.png", out hitLineResult)).Returns(true);
+            Loads(resourceManager, "Graphics/7_Tab_strip.png", strip.Object);
+            Loads(resourceManager, "Graphics/7_Tab_panel.png", panel.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitline.png", hitLine.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitburst.png", hitBurst.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitflare.png", hitFlare.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitcap.png", hitCap.Object);
+            Loads(resourceManager, "Graphics/7_Tab_comboring.png", comboRing.Object);
+            Loads(resourceManager, "Graphics/7_Tab_misspuff.png", missPuff.Object);
             var art = TabModeArt.Load(resourceManager.Object, ThemeWithAllArt());
 
-            Assert.Same(failure, Assert.Throws<InvalidOperationException>(art.Release));
+            // The FIRST failure (strip, not the later burst failure) is the one rethrown.
+            Assert.Same(firstFailure, Assert.Throws<InvalidOperationException>(art.Release));
 
             strip.Verify(t => t.RemoveReference(), Times.Once);
             panel.Verify(t => t.RemoveReference(), Times.Once);
             hitLine.Verify(t => t.RemoveReference(), Times.Once);
+            hitBurst.Verify(t => t.RemoveReference(), Times.Once);
+            hitFlare.Verify(t => t.RemoveReference(), Times.Once);
+            hitCap.Verify(t => t.RemoveReference(), Times.Once);
+            comboRing.Verify(t => t.RemoveReference(), Times.Once);
+            missPuff.Verify(t => t.RemoveReference(), Times.Once);
         }
 
         [Fact]
