@@ -398,29 +398,30 @@ public class TabPlayfieldTests
         return (art, ring);
     }
 
-    private static List<(string Text, Color Color, float Depth)> CaptureFontDraws(Mock<IFont> font)
+    // The optional sequence list records every DrawString text in call order so
+    // a texture draw can be ordered against the font draws (ring behind digits).
+    private static List<(string Text, Color Color, float Depth, Vector2 Position)> CaptureFontDraws(
+        Mock<IFont> font, List<string>? sequence = null)
     {
-        var draws = new List<(string, Color, float)>();
+        var draws = new List<(string, Color, float, Vector2)>();
         font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
                 It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
             .Callback<SpriteBatch, string, Vector2, Color, float, Vector2, Vector2, SpriteEffects, float>(
-                (_, text, _, color, _, _, _, _, depth) => draws.Add((text, color, depth)));
+                (_, text, position, color, _, _, _, _, depth) =>
+                {
+                    draws.Add((text, color, depth, position));
+                    sequence?.Add(text);
+                });
         return draws;
     }
 
-    // The documented ring destination: ComboRingSize × scale centered on the
-    // measured combo number's center ("100" measures 15×10 at the mock metrics,
-    // anchored at HitFeedbackCenterX / HitFeedbackTop → center (220, 95)).
-    private static Rectangle RingRect(float scale)
-    {
-        var center = new Vector2(PerformanceUILayout.TabHud.HitFeedbackCenterX, PerformanceUILayout.TabHud.HitFeedbackTop + 5f);
-        int size = (int)MathF.Round(PerformanceUILayout.TabHitEffects.ComboRingSize * scale);
-        return new Rectangle(
-            (int)MathF.Round(center.X - size / 2f),
-            (int)MathF.Round(center.Y - size / 2f),
-            size,
-            size);
-    }
+    // A draw sits in the combo-digit block when it is on the digit row (top 90)
+    // or its ±1.5 px glow plane, centered on the hit-feedback axis (220) for its
+    // mock-metrics width (len × 5 px): catches a gold "0"/stale digits AND their
+    // glow copies regardless of text, while stat-row zeros (other rows) stay allowed.
+    private static bool IsComboDigitDraw((string Text, Color Color, float Depth, Vector2 Position) d) =>
+        MathF.Abs(d.Position.Y - 90f) <= 1.5f
+        && MathF.Abs(d.Position.X - (220f - d.Text.Length * 2.5f)) <= 1.5f;
 
     [Fact]
     public void DrawHud_ComboMilestoneActive_ShouldDrawRingBehindGoldNumberWithGoldGlow()
@@ -428,14 +429,26 @@ public class TabPlayfieldTests
         var font = new Mock<IFont>();
         var (art, ring) = ArtWithRing();
         using var hud = CreateHud(font, art);
-        var draws = CaptureFontDraws(font);
+        var sequence = new List<string>();
+        var draws = CaptureFontDraws(font, sequence);
+        ring.Setup(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+            .Callback(() => sequence.Add("ring"));
         hud.NotifyCombo(100);
 
         hud.Draw(null, new PerformanceFrameState { Combo = 100 }, hideCombo: false);
 
-        ring.Verify(t => t.Draw(null!, RingRect(PerformanceUILayout.TabHitEffects.ComboRingStartScale),
-            null, hud.Palette.Perfect * 1f, 0f, Vector2.Zero, SpriteEffects.None,
-            PerformanceUILayout.TabHitEffects.DepthComboRing), Times.Once);
+        // Spawn point, pinned independently of the production constants: at the
+        // mock metrics "100" measures 15×10 px and sits at (220 − 7.5, 90), so
+        // its center is (220, 95); scale 0.35 gives 150 × 0.35 = 52.5 → 52 px
+        // rounded (MathF.Round halves to even), alpha 1 keeps the CX Neon gold
+        // 0xF7CA41 = (247, 202, 65, 255), and the ring plane is exactly depth
+        // 0.175 between the bar fill and the text shadow.
+        ring.Verify(t => t.Draw(null!, new Rectangle(194, 69, 52, 52), null,
+            new Color(247, 202, 65, 255), 0f, Vector2.Zero, SpriteEffects.None, 0.175f), Times.Once);
+        // The ring must render BEFORE the digits so it sits behind them.
+        Assert.True(sequence.IndexOf("ring") < sequence.IndexOf("100"),
+            "expected the ring draw before the first '100' digit draw");
 
         // Gold number: four gold glow copies on the shadow plane, then the gold text.
         var comboDraws = draws.Where(d => d.Text == "100").ToList();
@@ -468,17 +481,13 @@ public class TabPlayfieldTests
         hud.Update(0.25);
         hud.Draw(null, new PerformanceFrameState { Combo = 100 }, hideCombo: false);
 
-        float midScale = MathHelper.Lerp(
-            PerformanceUILayout.TabHitEffects.ComboRingStartScale,
-            PerformanceUILayout.TabHitEffects.ComboRingEndScale,
-            0.5f);
-        float midAlpha = MathHelper.Lerp(
-            PerformanceUILayout.TabHitEffects.StartAlpha,
-            PerformanceUILayout.TabHitEffects.EndAlpha,
-            0.5f);
-        ring.Verify(t => t.Draw(null!, RingRect(midScale), null, hud.Palette.Perfect * midAlpha,
-            0f, Vector2.Zero, SpriteEffects.None,
-            PerformanceUILayout.TabHitEffects.DepthComboRing), Times.Once);
+        // Midway (elapsed 0.25 s of the 0.5 s window), pinned independently:
+        // scale 0.35 + 0.95 × 0.5 = 0.825 → 150 × 0.825 = 123.75 → 124 px
+        // rounded, centered on (220, 95); alpha 0.5 gives CX Neon gold 0xF7CA41
+        // × 0.5 = ARGB 0x7F7B6520 — MonoGame's Color * float truncates, so the
+        // alpha lands on 127 (0x7F), not 128; depth still exactly 0.175.
+        ring.Verify(t => t.Draw(null!, new Rectangle(158, 33, 124, 124), null,
+            new Color(123, 101, 32, 127), 0f, Vector2.Zero, SpriteEffects.None, 0.175f), Times.Once);
     }
 
     [Fact]
@@ -560,6 +569,10 @@ public class TabPlayfieldTests
         // Neither gate draws the combo block at all (caption included); stat-row
         // "0" values are unrelated and still drawn.
         Assert.Equal(0, draws.Count(d => d.Text == "COMBO"));
+        // Positional guard: no digit may land in the combo block either — a gold
+        // "0" (5 px wide → x = 217.5) or stale digits with their glow copies
+        // would sit there while matching no expected text.
+        Assert.DoesNotContain(draws, IsComboDigitDraw);
     }
 
     [Fact]
@@ -593,6 +606,9 @@ public class TabPlayfieldTests
         Assert.True(hud.MilestoneActiveForTesting);
         Assert.Equal(100, hud.MilestonePreviousComboForTesting);
         Assert.Equal("PERFECT", hud.PopupForTesting!.Text); // popup predicate untouched
+        // Timing enabled with a non-zero delta: the fast/slow line rides the popup.
+        Assert.Equal("-12", hud.PopupTimingForTesting.Text);
+        Assert.False(hud.PopupTimingForTesting.IsSlow);
     }
 
     [Fact]
@@ -601,9 +617,12 @@ public class TabPlayfieldTests
         using var hud = CreateHud();
         using var field = Create(Resources(), hud, new HashSet<int> { 3 })!;
 
-        // Automated lane: popup suppressed, effects and milestone still fed.
-        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Great), new PerformanceFrameState { Combo = 100 }, false);
+        // Automated lane: the popup gate suppresses the word AND the fast/slow
+        // line even with timing enabled (showHitTiming: true, non-zero delta) —
+        // a gate leak would surface here as "GREAT" or "-12".
+        field.OnJudgement(new JudgementEvent(1, 3, -12, JudgementType.Great), new PerformanceFrameState { Combo = 100 }, true);
         Assert.Null(hud.PopupForTesting);
+        Assert.Null(hud.PopupTimingForTesting.Text);
         Assert.True(field.EffectsForTesting!.BurstForTesting(3).Active);
         Assert.True(hud.MilestoneActiveForTesting);
         double elapsed = hud.MilestoneElapsedForTesting;
@@ -611,6 +630,8 @@ public class TabPlayfieldTests
         // Manual lane: popup shown, and the milestone consumes the combo too.
         field.OnJudgement(new JudgementEvent(2, 5, -12, JudgementType.Good), new PerformanceFrameState { Combo = 101 }, true);
         Assert.Equal("GOOD", hud.PopupForTesting!.Text);
+        Assert.Equal("-12", hud.PopupTimingForTesting.Text);
+        Assert.False(hud.PopupTimingForTesting.IsSlow);
         Assert.True(field.EffectsForTesting!.BurstForTesting(5).Active);
         Assert.True(hud.MilestoneActiveForTesting);
         Assert.Equal(101, hud.MilestonePreviousComboForTesting);
@@ -623,13 +644,18 @@ public class TabPlayfieldTests
         using var hud = CreateHud();
         using var field = Create(Resources(), hud, Enumerable.Range(0, PerformanceUILayout.LaneCount).ToHashSet())!;
 
-        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Miss), new PerformanceFrameState { Combo = 100 }, false);
+        // Non-zero delta so a null timing line is meaningful: every lane is
+        // automated, and the stage gates per-hit timing off for automated lanes
+        // (PerformanceStage.showPerHitTiming), so the playfield never receives
+        // showHitTiming: true here — the popup word rides alone.
+        field.OnJudgement(new JudgementEvent(1, 3, -12, JudgementType.Miss), new PerformanceFrameState { Combo = 100 }, false);
 
         var effects = field.EffectsForTesting!;
         Assert.True(effects.PuffForTesting(3).Active);
         Assert.False(effects.CapTopForTesting().Active); // Miss never flares caps
         Assert.True(hud.MilestoneActiveForTesting);      // combo milestone ignores judgement type
         Assert.Equal("MISS", hud.PopupForTesting!.Text);
+        Assert.Null(hud.PopupTimingForTesting.Text);
     }
 
     [Fact]
