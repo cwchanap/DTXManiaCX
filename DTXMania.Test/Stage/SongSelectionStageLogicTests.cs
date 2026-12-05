@@ -1003,6 +1003,52 @@ namespace DTXMania.Test.Stage
             Assert.Equal("Song B", display.SelectedSong!.Title);
         }
 
+        [Fact]
+        public void OnUpdate_WhenMoveStartsScrollAsPreviewWaitEnds_ShouldNotLoadLeavingSongPreview()
+        {
+            var stage = CreateStage();
+            var previewPanel = new PreviewImagePanel();
+            var previewPath = CreateWorkspacePath("previews", $"{Guid.NewGuid():N}.wav");
+            Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);
+            File.WriteAllText(previewPath, "preview");
+            var resourceManager = new Mock<IResourceManager>();
+            var leavingSong = CreateScoreNode("Song A", chart: new SongChart
+            {
+                FilePath = Path.Combine(Path.GetDirectoryName(previewPath)!, "chart.dtx"),
+                PreviewFile = Path.GetFileName(previewPath),
+                HasDrumChart = true,
+                DrumLevel = 35
+            });
+            var display = new SongListDisplay
+            {
+                CurrentList = [leavingSong, CreateScoreNode("Song B")]
+            };
+            var inputManager = new UpdatingQueuedInputManager();
+
+            AttachCoreUi(stage, display: display, previewPanel: previewPanel);
+            AttachResourceManager(stage, resourceManager.Object);
+            SetPrivateField(stage, "_inputManager", inputManager);
+            SetPrivateField(stage, "_uiManager", new DTXMania.Game.Lib.UI.UIManager());
+            SetPrivateField(stage, "_selectionPhase", SongSelectionPhase.Normal);
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            InvokePrivateMethod(
+                stage,
+                "OnSongSelectionChanged",
+                display,
+                new SongSelectionChangedEventArgs(leavingSong, 0, isScrollComplete: true));
+            GetPrivateField<SongSelectionPreviewController>(stage, "_previewController")!
+                .Update(SongSelectionUILayout.Timing.PreviewSoundWaitSeconds - 0.01);
+
+            // The key that starts the scroll lands on the frame the rest wait would end.
+            inputManager.Enqueue(new InputCommand(InputCommandType.MoveDown, 0.0));
+            InvokePrivateMethod(stage, "OnUpdate", 0.05);
+
+            Assert.True(display.IsScrolling);
+            ISound? loaded;
+            resourceManager.Verify(x => x.TryLoadSound(It.IsAny<string>(), out loaded), Times.Never);
+            Assert.True(previewPanel.IsListMoving);
+        }
+
         [Theory]
         [InlineData(InputCommandType.MoveDown, false, 3.5, "B")]
         [InlineData(InputCommandType.MoveUp, true, 2.5, "A")]

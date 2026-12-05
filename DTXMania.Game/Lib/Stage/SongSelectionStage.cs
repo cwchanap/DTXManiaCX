@@ -2159,12 +2159,6 @@ namespace DTXMania.Game.Lib.Stage
         {
             _elapsedTime += deltaTime;
 
-            // Preview sound and image waits only count while the list is at rest (HPA-1224).
-            bool isListMoving = _songListDisplay?.IsScrolling == true;
-            _previewController.Update(deltaTime, isListMoving);
-            if (_previewImagePanel != null)
-                _previewImagePanel.IsListMoving = isListMoving;
-
             // Initializer, publication, tab-load and bookmark-rollback completions are
             // applied by BaseStage.Update's scope drain before this method runs (HPA-799).
 
@@ -2176,6 +2170,13 @@ namespace DTXMania.Game.Lib.Stage
             HandleInput();
             if (_currentPhase == StagePhase.Inactive)
                 return;
+
+            // Preview sound and image waits only count while the list is at rest (HPA-1224).
+            // Sampled after input so a key that starts a scroll this frame already stops them.
+            bool isListMoving = _songListDisplay?.IsScrolling == true;
+            _previewController.Update(deltaTime, isListMoving);
+            if (_previewImagePanel != null)
+                _previewImagePanel.IsListMoving = isListMoving;
 
             // Apply any pending tab list repopulate on the update thread.
             if (_tabs.TabListNeedsRefresh)
