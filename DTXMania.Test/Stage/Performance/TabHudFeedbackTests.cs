@@ -455,6 +455,20 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void NotifyCombo_NegativeInput_ShouldClampToZeroAndNeverTriggerAtZero()
+        {
+            using var display = CreateDisplay();
+
+            display.NotifyCombo(-100);
+            Assert.False(display.MilestoneActiveForTesting);
+            Assert.Equal(0, display.MilestonePreviousComboForTesting);
+
+            display.NotifyCombo(0);
+            Assert.False(display.MilestoneActiveForTesting);
+            Assert.Equal(0, display.MilestonePreviousComboForTesting);
+        }
+
+        [Fact]
         public void Update_ShouldExpireTheMilestoneExactlyAtTheHalfSecondDuration()
         {
             using var display = CreateDisplay();

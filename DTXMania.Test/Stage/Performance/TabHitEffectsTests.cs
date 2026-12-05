@@ -747,6 +747,36 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void Draw_WhenStripTexturesAreDisposed_ShouldSkipEveryLayer()
+        {
+            var (effects, burst, flare, cap, puff) = Create();
+            burst.SetupGet(t => t.IsDisposed).Returns(true);
+            flare.SetupGet(t => t.IsDisposed).Returns(true);
+            cap.SetupGet(t => t.IsDisposed).Returns(true);
+            puff.SetupGet(t => t.IsDisposed).Returns(true);
+            effects.OnJudgement(JudgementType.Perfect, 0);
+            effects.OnJudgement(JudgementType.Miss, 1);
+
+            effects.Draw(null!);
+
+            foreach (var texture in new[] { burst, flare, cap, puff })
+            {
+                texture.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+                    Times.Never);
+            }
+        }
+
+        [Fact]
+        public void CenteredDestination_WithNonPositiveTextureDimensions_ShouldFallBackToTheNominalAspect()
+        {
+            var destination = TabHitEffects.CenteredDestination(
+                new Vector2(100f, 50f), 80f, 40f, 0.5f, (0, 0));
+
+            Assert.Equal(new Rectangle(80, 40, 40, 20), destination);
+        }
+
+        [Fact]
         public void Effects_WhenArtIsMissing_ShouldKeepStateButDrawNothing()
         {
             var effects = new TabHitEffects(SkinPalette.Default, TabModeArt.None, EmptyChart);

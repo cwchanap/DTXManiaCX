@@ -274,6 +274,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         public void NotifyCombo(int combo)
         {
+            combo = Math.Max(0, combo);
             if (combo < _milestonePreviousCombo)
                 _milestoneActive = false;
             else if (combo / 100 > _milestonePreviousCombo / 100)
