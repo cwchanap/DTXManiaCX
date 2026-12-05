@@ -255,8 +255,8 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1.28421f, burst.Scale, 5);
             Assert.Equal(0.05263f, burst.Alpha, 5);
 
-            // The 25th step reaches the duration exactly (double sum
-            // 0.25000000000000006 ≥ (double)0.25f): retired, and it stays retired.
+            // The 25th step reaches the duration exactly (the double sum casts
+            // to 0.25f, meeting the constant): retired, and it stays retired.
             effects.Update(0.01);
             Assert.False(effects.BurstForTesting(3).Active);
             effects.Update(0.01);
@@ -316,9 +316,7 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1.075f, star.Scale, 5);
             Assert.Equal(0.5f, star.Alpha, 5);
 
-            // Decimal 0.28 s sits ~1.2e-9 below the promoted duration constant
-            // ((double)0.28f = 0.2800000011920929…), so this step goes to 0.29 s.
-            effects.Update(0.12);
+            effects.Update(0.11);
             Assert.False(effects.StarForTesting(6).Active);
         }
 
@@ -340,9 +338,9 @@ namespace DTXMania.Test.Stage.Performance
             var (effects, _, _, _, _) = Create();
             effects.OnJudgement(JudgementType.Perfect, 6);
 
-            // Decimal 0.28 s sits ~1.2e-9 below the promoted duration constant
-            // ((double)0.28f = 0.2800000011920929…), so 0.29 s crosses it.
-            effects.Update(0.29);
+            // The double literal 0.28 casts to the float constant itself:
+            // expired exactly at its own duration.
+            effects.Update(0.28);
 
             Assert.False(effects.StarForTesting(6).Active);
         }
@@ -362,17 +360,9 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1.13636f, star.Scale, 5);
             Assert.Equal(0.09091f, star.Alpha, 5);
 
-            // The 14th step lands on decimal 0.28 s, still ~1.2e-9 below the
-            // promoted constant ((double)0.28f = 0.2800000011920929…): the star
-            // draws its clamped final frame (scale 1.15, alpha 0).
-            effects.Update(0.02);
-            star = effects.StarForTesting(6);
-            Assert.True(star.Active);
-            Assert.Equal(1.15f, star.Scale, 5);
-            Assert.Equal(0f, star.Alpha, 5);
-
-            // The 15th step (0.3 s) crosses the constant: retired, and it stays
-            // retired one step past expiry.
+            // The 14th step reaches the duration exactly (the double sum casts
+            // to 0.28f, meeting the constant): retired — no clamped alpha-0
+            // frame is submitted — and it stays retired one step past expiry.
             effects.Update(0.02);
             Assert.False(effects.StarForTesting(6).Active);
             effects.Update(0.02);
@@ -416,10 +406,10 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1.125f, cap.Scale, 5);
             Assert.Equal(1f / 6f, cap.Alpha, 5);
 
-            // The 8th step reaches the duration exactly (double sum 0.16 ≥
-            // (double)0.16f = 0.1599999964…): retired — float accumulation
-            // (8 × 0.02f = 0.15999998 < 0.16f) would draw one extra step. It
-            // stays retired one step past expiry.
+            // The 8th step reaches the duration exactly (the double sum casts
+            // to 0.16f, meeting the constant — float accumulation, 8 × 0.02f =
+            // 0.15999998, would draw one extra step). It stays retired one
+            // step past expiry.
             effects.Update(0.02);
             Assert.False(effects.CapTopForTesting().Active);
             Assert.False(effects.CapBottomForTesting().Active);
@@ -478,10 +468,10 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(0.08333f, puff.Alpha, 5);
             Assert.Equal(7.5f, puff.DriftY, 5);
 
-            // The 16th step reaches the duration exactly (double sum 0.32 ≥
-            // (double)0.32f = 0.3199999928…): retired — float accumulation
-            // (16 × 0.02f = 0.31999999 < 0.32f) would draw one extra step. It
-            // stays retired one step past expiry.
+            // The 16th step reaches the duration exactly (the double sum casts
+            // to 0.32f, meeting the constant — float accumulation, 16 × 0.02f =
+            // 0.31999999, would draw one extra step). It stays retired one
+            // step past expiry.
             effects.Update(0.02);
             Assert.False(effects.PuffForTesting(2).Active);
             effects.Update(0.02);
@@ -634,8 +624,8 @@ namespace DTXMania.Test.Stage.Performance
             var (effects, burst, flare, cap, _) = Create();
             effects.OnJudgement(JudgementType.Perfect, 0);
 
-            // Decimal 0.28 s sits ~1.2e-9 below the star's promoted duration
-            // constant; 0.3 s crosses every layer's expiry.
+            // 0.3 s is past every layer's expiry (the star, 0.28 s, outlives
+            // the Perfect burst and caps).
             effects.Update(0.3);
 
             effects.Draw(null!);

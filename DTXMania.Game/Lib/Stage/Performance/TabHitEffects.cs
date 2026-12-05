@@ -42,8 +42,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly float[] _laneAnchorY = new float[PerformanceUILayout.LaneCount];
 
         // Elapsed timers accumulate as double straight from the double
-        // deltaTime; expiry is evaluated in double against the float duration
-        // constants (promoted), so fixed-step sums never undershoot them.
+        // deltaTime; expiry is decided in the constants' own precision — a
+        // slot is expired once (float)elapsed meets the float duration
+        // constant — so every fixed-step sum retires exactly on its intended
+        // frame (14 × 0.02 s ends the star too, where decimal 0.28 sits below
+        // the promoted constant) and an expired slot is never submitted to
+        // Draw. Projection still derives from the double elapsed, clamped.
         private readonly bool[] _laneActive = new bool[PerformanceUILayout.LaneCount];
         private readonly JudgementType[] _laneJudgement = new JudgementType[PerformanceUILayout.LaneCount];
         private readonly double[] _laneElapsed = new double[PerformanceUILayout.LaneCount];
@@ -85,13 +89,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (!_laneActive[lane])
                     continue;
                 _laneElapsed[lane] += deltaTime;
-                if (_laneElapsed[lane] >= SlotDuration(_laneJudgement[lane]))
+                if ((float)_laneElapsed[lane] >= SlotDuration(_laneJudgement[lane]))
                     _laneActive[lane] = false;
             }
             if (_capActive)
             {
                 _capElapsed += deltaTime;
-                if (_capElapsed >= CapDurationSeconds)
+                if ((float)_capElapsed >= CapDurationSeconds)
                     _capActive = false;
             }
         }
@@ -165,7 +169,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private TabHitEffectSnapshot? BurstEffect(int lane)
         {
             if (!_laneActive[lane] || _laneJudgement[lane] == JudgementType.Miss
-                || _laneElapsed[lane] >= BurstDurationSeconds)
+                || (float)_laneElapsed[lane] >= BurstDurationSeconds)
                 return null;
             var (scale, alpha) = Project(_laneElapsed[lane], BurstStartScale, BurstScaleOneTimeSeconds, BurstEndScale, BurstDurationSeconds);
             scale *= BurstScaleFactor(_laneJudgement[lane]);
@@ -177,7 +181,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private TabHitEffectSnapshot? StarEffect(int lane)
         {
             if (!_laneActive[lane] || _laneJudgement[lane] != JudgementType.Perfect
-                || _laneElapsed[lane] >= StarDurationSeconds)
+                || (float)_laneElapsed[lane] >= StarDurationSeconds)
                 return null;
             var (scale, alpha) = Project(_laneElapsed[lane], StarStartScale, StarScaleOneTimeSeconds, StarEndScale, StarDurationSeconds);
             return LaneSnapshot(lane, scale, alpha, 0f, _palette.Perfect,
@@ -188,7 +192,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private TabHitEffectSnapshot? PuffEffect(int lane)
         {
             if (!_laneActive[lane] || _laneJudgement[lane] != JudgementType.Miss
-                || _laneElapsed[lane] >= PuffDurationSeconds)
+                || (float)_laneElapsed[lane] >= PuffDurationSeconds)
                 return null;
             float drift = PuffDrift(_laneElapsed[lane]);
             var (scale, alpha) = Project(_laneElapsed[lane], PuffStartScale, PuffScaleOneTimeSeconds, PuffEndScale, PuffDurationSeconds);
@@ -199,7 +203,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private TabHitEffectSnapshot? CapEffect(float centerY)
         {
-            if (!_capActive || _capElapsed >= CapDurationSeconds)
+            if (!_capActive || (float)_capElapsed >= CapDurationSeconds)
                 return null;
             var (scale, alpha) = Project(_capElapsed, CapStartScale, CapScaleOneTimeSeconds, CapEndScale, CapDurationSeconds);
             return new TabHitEffectSnapshot(true, _capJudgement, _capElapsed, scale, alpha, 0f,
