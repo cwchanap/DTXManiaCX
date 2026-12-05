@@ -1068,6 +1068,24 @@ namespace DTXMania.Test.Stage
             Assert.Equal("A", display.SelectedSong!.Title);
         }
 
+        [Theory]
+        [InlineData(InputCommandType.MoveLeft)]
+        [InlineData(InputCommandType.MoveRight)]
+        public void ExecuteInputCommand_MoveLeftRightOnABox_ShouldNotChangeDifficulty(InputCommandType command)
+        {
+            var stage = CreateStage();
+            var box = CreateBoxNode("Folder", CreateScoreNode("Inside", CreateScores(0, 2)));
+            var display = new SongListDisplay { CurrentList = [box] };
+            AttachCoreUi(stage, display: display);
+            SetPrivateField(stage, "_selectedSong", box);
+            SetPrivateField(stage, "_currentDifficulty", 0);
+
+            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(command, 0.0));
+
+            Assert.Equal(0, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Same(box, display.SelectedSong);
+        }
+
         [Fact]
         public void ExecuteInputCommand_MoveRightOnSong_ShouldUseSongListDifficultyCycling()
         {
