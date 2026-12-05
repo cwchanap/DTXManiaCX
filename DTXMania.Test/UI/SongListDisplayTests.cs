@@ -11,6 +11,7 @@ using DTXMania.Test.Helpers;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.UI.Layout;
 using SongScore = DTXMania.Game.Lib.Song.Entities.SongScore;
+using DTXMania.Test.TestData;
 
 namespace DTXMania.Test.UI
 {
@@ -113,6 +114,11 @@ namespace DTXMania.Test.UI
             // Act
             display.MoveNext();
 
+            // The selection follows the centre bar, so it moves once the row arrives.
+            Assert.True(display.IsScrolling);
+            Assert.Equal(songs[0], display.SelectedSong);
+            display.FinishScroll();
+
             // Assert
             Assert.Equal(1, display.SelectedIndex);
             Assert.Equal(songs[1], display.SelectedSong);
@@ -133,6 +139,7 @@ namespace DTXMania.Test.UI
 
             // Act
             display.MoveNext();
+            display.FinishScroll();
 
             // Assert - Index continues infinitely, but SelectedSong wraps correctly
             Assert.Equal(2, display.SelectedIndex); // Index continues
@@ -154,6 +161,7 @@ namespace DTXMania.Test.UI
 
             // Act
             display.MovePrevious();
+            display.FinishScroll();
 
             // Assert
             Assert.Equal(0, display.SelectedIndex);
@@ -175,6 +183,7 @@ namespace DTXMania.Test.UI
 
             // Act
             display.MovePrevious();
+            display.FinishScroll();
 
             // Assert - Index continues infinitely, but SelectedSong wraps correctly
             Assert.Equal(-1, display.SelectedIndex); // Index continues
@@ -287,12 +296,15 @@ namespace DTXMania.Test.UI
 
             // Test navigation through different node types
             display.MoveNext();
+            display.FinishScroll();
             Assert.Equal(NodeType.Box, display.SelectedSong!.Type);
 
             display.MoveNext();
+            display.FinishScroll();
             Assert.Equal(NodeType.Random, display.SelectedSong!.Type);
 
             display.MoveNext();
+            display.FinishScroll();
             Assert.Equal(NodeType.BackBox, display.SelectedSong!.Type);
         }
 
