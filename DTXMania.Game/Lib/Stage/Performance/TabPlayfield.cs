@@ -21,6 +21,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private NotationStripRenderer? _strip;
         private TabHudDisplay? _hud;
         private TabModeArt? _art;
+        private TabHitEffects? _effects;
         private int _scrollSpeed = ScrollSpeedRange.Default;
         private bool _disposed;
 
@@ -41,6 +42,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var theme = resources.CurrentTheme;
                 var palette = SkinPalette.Resolve(theme);
                 field._art = TabModeArt.Load(resources, theme);
+                field._effects = new TabHitEffects(palette, field._art);
                 field._strip = new NotationStripRenderer(resources, chart, measureLines, palette, field._art, whitePixel);
                 if (field._strip.IsReady)
                     field._hud = createHud(palette, field._art);
@@ -59,7 +61,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         public DrumsNoteDisplayStyle Mode => DrumsNoteDisplayStyle.Tab;
-        public void Update(double deltaTime, bool gameplayActive) => _hud?.Update(deltaTime);
+
+        public void Update(double deltaTime, bool gameplayActive)
+        {
+            _hud?.Update(deltaTime);
+            _effects?.Update(deltaTime);
+        }
+
         public void OnChartPublished(double bpm, int scrollSpeedPercent) => _scrollSpeed = scrollSpeedPercent;
         public void OnScrollSpeedChanged(int scrollSpeedPercent) => _scrollSpeed = scrollSpeedPercent;
         public void OnLaneInput(int lane) => _hud?.TriggerKeyFlash(lane);
@@ -70,6 +78,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hud?.TriggerKeyFlash(judgement.Lane, isMiss: !judgement.IsHit());
             if (!_automatedLanes.Contains(judgement.Lane) || _automatedLanes.Count >= PerformanceUILayout.LaneCount)
                 _hud?.NotifyJudgement(judgement.Type, showHitTiming, judgement.DeltaMs);
+            // Every judged note spawns its effect and feeds the combo milestone,
+            // independently of the partial-autoplay popup predicate above; OnAutoHit
+            // stays silent so chords judged once never double-spawn.
+            _effects?.OnJudgement(judgement.Type, judgement.Lane);
+            _hud?.NotifyCombo(frame.Combo);
         }
 
         public void DrawBase(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs)
@@ -80,7 +93,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public void DrawOverlay(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs) { }
         public void DrawHud(SpriteBatch batch, PerformanceFrameState frame) => _hud?.Draw(batch, frame, _hideCombo);
-        public void DrawAdditive(SpriteBatch batch) { }
+        public void DrawAdditive(SpriteBatch batch) => _effects?.Draw(batch);
 
         public void Dispose()
         {
@@ -95,10 +108,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Release(() => _strip?.Dispose());
             Release(() => _hud?.Dispose());
             Release(() => _art?.Release());
+            // _effects borrows the art and palette and owns only animation
+            // state — nothing to release; drop the reference with the rest.
             _strip = null;
             _hud = null;
             _art = null;
+            _effects = null;
             if (firstFailure != null) ExceptionDispatchInfo.Capture(firstFailure).Throw();
         }
+
+        internal TabHitEffects? EffectsForTesting => _effects;
     }
 }
