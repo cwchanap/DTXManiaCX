@@ -43,6 +43,33 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void LeftAndRight_PickASide_UpAndDownToggle()
+        {
+            var prompt = OpenPrompt(acceptPads: true);
+            var input = new FakeInputManager();
+
+            void Move(InputCommandType command)
+            {
+                input.SetCommandPressed(command, true);
+                Assert.Equal(ConfirmPromptResult.None, prompt.Update(input, null, false));
+                input.SetCommandPressed(command, false);
+            }
+
+            Move(InputCommandType.MoveLeft);
+            Assert.False(prompt.ConfirmFocused); // CANCEL is on the left: Left never arms the confirm button
+            Move(InputCommandType.MoveRight);
+            Assert.True(prompt.ConfirmFocused);
+            Move(InputCommandType.MoveRight);
+            Assert.True(prompt.ConfirmFocused);
+            Move(InputCommandType.MoveUp);
+            Assert.False(prompt.ConfirmFocused);
+            Move(InputCommandType.MoveDown);
+            Assert.True(prompt.ConfirmFocused);
+            Move(InputCommandType.MoveLeft);
+            Assert.False(prompt.ConfirmFocused);
+        }
+
+        [Fact]
         public void ATomAndCymbalChord_OnlyMovesFocus_AndALaterCymbalConfirms()
         {
             var prompt = OpenPrompt(acceptPads: true);

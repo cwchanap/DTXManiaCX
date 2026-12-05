@@ -68,6 +68,8 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         private CaptureState _state;
         private string? _conflictMessage;
         private double _conflictTimer;
+        private string? _hintMessage;
+        private double _hintTimer;
 
         public bool IsActive { get; private set; }
         public event EventHandler? Closed;
@@ -90,6 +92,8 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
             _state = CaptureState.Browsing;
             _conflictMessage = null;
             _conflictTimer = 0;
+            _hintMessage = null;
+            _hintTimer = 0;
             IsActive = true;
         }
 
@@ -101,6 +105,13 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         public void Update(double deltaTime, KeyboardState current, KeyboardState previous)
         {
             if (!IsActive) return;
+
+            if (_hintTimer > 0)
+            {
+                _hintTimer -= deltaTime;
+                if (_hintTimer <= 0)
+                    _hintMessage = null;
+            }
 
             if (_state == CaptureState.ShowingConflict)
             {
@@ -130,10 +141,12 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                     CommitAndClose();
                 else if (_selectedIndex == FooterCancel)
                     CancelAndClose();
-                // Only a key can be bound here, so a pad's Activate on an action row does nothing
+                // Only a key can be bound here, so a pad's Activate on an action row only says so
                 // rather than leave a pad-only player waiting for a key.
                 else if (!_inputManager.IsPadCommandPressed(InputCommandType.Activate))
                     _state = CaptureState.AwaitingKey;
+                else
+                    ShowHint(PadAssignHint);
             }
             else if (IsCommandPressed(InputCommandType.Back))
                 CancelAndClose();
@@ -211,6 +224,17 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         {
             Deactivate();
             Closed?.Invoke(this, EventArgs.Empty);
+        }
+
+        internal const string PadAssignHint = "Only keyboard keys can be assigned here.";
+
+        /// <summary>The short-lived hint under the footer, or null.</summary>
+        internal string? HintMessage => _hintMessage;
+
+        private void ShowHint(string message)
+        {
+            _hintMessage = message;
+            _hintTimer = ConflictDuration;
         }
 
         private void ShowConflict(string message)
@@ -373,6 +397,11 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                 var msg = $"Conflict: {_conflictMessage}";
                 var size = font.MeasureString(msg);
                 font.DrawString(spriteBatch, msg, new Vector2(boardX + (boardW - size.X) / 2f, y), ConflictColor);
+            }
+            else if (_hintMessage != null && font != null)
+            {
+                var size = font.MeasureString(_hintMessage);
+                font.DrawString(spriteBatch, _hintMessage, new Vector2(boardX + (boardW - size.X) / 2f, y), InstructionColor);
             }
 
             // Instruction line pinned near the board bottom.

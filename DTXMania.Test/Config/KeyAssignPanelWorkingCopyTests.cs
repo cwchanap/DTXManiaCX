@@ -402,6 +402,10 @@ public class KeyAssignPanelWorkingCopyTests
 
         Assert.Equal("Browsing", GetStateName(panel));
         Assert.True(panel.IsActive);
+        Assert.Equal(SystemKeyAssignPanel.PadAssignHint, panel.HintMessage);
+
+        panel.Update(2.1, new KeyboardState(), new KeyboardState());
+        Assert.Null(panel.HintMessage);
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

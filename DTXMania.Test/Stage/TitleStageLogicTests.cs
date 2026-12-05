@@ -582,7 +582,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleInput_WhenBackTriggeredButTransitionBlocked_ShouldStillReturnWithoutMoving()
+        public void HandleInput_WhenBackTriggeredButTransitionBlocked_ShouldReturnWithoutMovingOrAsking()
         {
             var inputManager = new StubInputManager();
             var game = new InputOnlyStageGame(inputManager, canTransition: false);
@@ -595,7 +595,7 @@ namespace DTXMania.Test.Stage
 
             Assert.Equal(0, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
             Assert.Equal(0, game.MarkStageTransitionCount);
-            Assert.True(QuitPrompt(stage).IsOpen);
+            Assert.False(QuitPrompt(stage).IsOpen);
         }
 
         [Fact]

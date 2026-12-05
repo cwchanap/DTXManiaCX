@@ -388,6 +388,7 @@ namespace DTXMania.Test.Stage.DrumConfig
 
             Press(stage, input, CymbalPad);
             Assert.True(Capture(stage).IsListening);
+            Assert.Equal(": next hit is added. LC/Esc cancels.", Status(stage).Suffix);
 
             Press(stage, input, "MIDI.38");
 
