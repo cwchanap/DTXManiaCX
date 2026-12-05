@@ -41,14 +41,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // GetKeyColumnLabels allocates per call, so it is read exactly once.
         private readonly float[] _laneAnchorY = new float[PerformanceUILayout.LaneCount];
 
-        // Elapsed timers stay float so expiry compares against the float
-        // duration constants without a double/float rounding gap.
+        // Elapsed timers accumulate as double straight from the double
+        // deltaTime; expiry is evaluated in double against the float duration
+        // constants (promoted), so fixed-step sums never undershoot them.
         private readonly bool[] _laneActive = new bool[PerformanceUILayout.LaneCount];
         private readonly JudgementType[] _laneJudgement = new JudgementType[PerformanceUILayout.LaneCount];
-        private readonly float[] _laneElapsed = new float[PerformanceUILayout.LaneCount];
+        private readonly double[] _laneElapsed = new double[PerformanceUILayout.LaneCount];
         private bool _capActive;
         private JudgementType _capJudgement;
-        private float _capElapsed;
+        private double _capElapsed;
 
         internal TabHitEffects(SkinPalette palette, TabModeArt art)
         {
@@ -67,30 +68,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (lane < 0 || lane >= PerformanceUILayout.LaneCount)
                 return;
             _laneJudgement[lane] = type;
-            _laneElapsed[lane] = 0f;
+            _laneElapsed[lane] = 0;
             _laneActive[lane] = true;
             if (type == JudgementType.Miss)
                 return;
             _capJudgement = type;
-            _capElapsed = 0f;
+            _capElapsed = 0;
             _capActive = true;
         }
 
         /// <summary>Advance every slot by <paramref name="deltaTime"/> seconds; expired slots retire.</summary>
         internal void Update(double deltaTime)
         {
-            float dt = (float)deltaTime;
             for (int lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
             {
                 if (!_laneActive[lane])
                     continue;
-                _laneElapsed[lane] += dt;
+                _laneElapsed[lane] += deltaTime;
                 if (_laneElapsed[lane] >= SlotDuration(_laneJudgement[lane]))
                     _laneActive[lane] = false;
             }
             if (_capActive)
             {
-                _capElapsed += dt;
+                _capElapsed += deltaTime;
                 if (_capElapsed >= CapDurationSeconds)
                     _capActive = false;
             }
@@ -170,7 +170,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var (scale, alpha) = Project(_laneElapsed[lane], BurstStartScale, BurstScaleOneTimeSeconds, BurstEndScale, BurstDurationSeconds);
             scale *= BurstScaleFactor(_laneJudgement[lane]);
             return LaneSnapshot(lane, scale, alpha, 0f, PerformanceUILayout.GetLaneColor(lane),
-                CenteredDestination(LaneCenter(lane), BurstSize, BurstSize, scale));
+                CenteredDestination(LaneCenter(lane), BurstSize, BurstSize, scale,
+                    TextureDimensions(_art.HitBurst, BurstSize, BurstSize)));
         }
 
         private TabHitEffectSnapshot? StarEffect(int lane)
@@ -180,7 +181,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return null;
             var (scale, alpha) = Project(_laneElapsed[lane], StarStartScale, StarScaleOneTimeSeconds, StarEndScale, StarDurationSeconds);
             return LaneSnapshot(lane, scale, alpha, 0f, _palette.Perfect,
-                CenteredDestination(LaneCenter(lane), StarSize, StarSize, scale));
+                CenteredDestination(LaneCenter(lane), StarSize, StarSize, scale,
+                    TextureDimensions(_art.HitFlare, StarSize, StarSize)));
         }
 
         private TabHitEffectSnapshot? PuffEffect(int lane)
@@ -191,7 +193,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             float drift = PuffDrift(_laneElapsed[lane]);
             var (scale, alpha) = Project(_laneElapsed[lane], PuffStartScale, PuffScaleOneTimeSeconds, PuffEndScale, PuffDurationSeconds);
             return LaneSnapshot(lane, scale, alpha, drift, _palette.Miss,
-                CenteredDestination(new Vector2(HitMarkerX, _laneAnchorY[lane] + drift), PuffSize, PuffSize, scale));
+                CenteredDestination(new Vector2(HitMarkerX, _laneAnchorY[lane] + drift), PuffSize, PuffSize, scale,
+                    TextureDimensions(_art.MissPuff, PuffSize, PuffSize)));
         }
 
         private TabHitEffectSnapshot? CapEffect(float centerY)
@@ -201,20 +204,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var (scale, alpha) = Project(_capElapsed, CapStartScale, CapScaleOneTimeSeconds, CapEndScale, CapDurationSeconds);
             return new TabHitEffectSnapshot(true, _capJudgement, _capElapsed, scale, alpha, 0f,
                 _palette.ForJudgement(_capJudgement),
-                CenteredDestination(new Vector2(HitMarkerX, centerY), CapWidth, CapHeight, scale));
+                CenteredDestination(new Vector2(HitMarkerX, centerY), CapWidth, CapHeight, scale,
+                    TextureDimensions(_art.HitCap, CapWidth, CapHeight)));
         }
 
         // Linear interpolation between the named scale points, progress clamped:
         // start scale rises to 1 at the scale-1 time, then coasts to the end
         // scale; alpha holds StartAlpha through the scale-1 time, then fades
-        // linearly to EndAlpha at the duration.
-        private static (float Scale, float Alpha) Project(float elapsed, float startScale, float scaleOneTime, float endScale, float duration)
+        // linearly to EndAlpha at the duration. Progress derives from the
+        // double elapsed and only converts to float for the final draw values.
+        private static (float Scale, float Alpha) Project(double elapsed, float startScale, float scaleOneTime, float endScale, float duration)
         {
-            float t = Math.Clamp(elapsed, 0f, duration);
+            double t = Math.Clamp(elapsed, 0d, duration);
             bool holding = t <= scaleOneTime;
-            float progress = holding
+            float progress = (float)(holding
                 ? t / scaleOneTime
-                : (t - scaleOneTime) / (duration - scaleOneTime);
+                : (t - scaleOneTime) / (duration - scaleOneTime));
             float scale = holding
                 ? MathHelper.Lerp(startScale, 1f, progress)
                 : MathHelper.Lerp(1f, endScale, progress);
@@ -224,8 +229,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return (scale, alpha);
         }
 
-        private static float PuffDrift(float elapsed) =>
-            PuffDriftDistance * Math.Clamp(elapsed / PuffDurationSeconds, 0f, 1f);
+        private static float PuffDrift(double elapsed) =>
+            PuffDriftDistance * (float)Math.Clamp(elapsed / PuffDurationSeconds, 0d, 1d);
 
         private static float BurstScaleFactor(JudgementType type) => type switch
         {
@@ -244,18 +249,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _ => BurstDurationSeconds,
         };
 
-        // Whole-PNG destination at scale, rounded to pixels (NxAttackEffectManager's
+        // Whole-PNG destination for the nominal box (nominal size × scale) with
+        // the texture's own aspect ratio preserved: the entire texture is fitted
+        // inside the box (uniform factor min(boxW/texW, boxH/texH)) and centered
+        // on the anchor, rounded to pixels (NxAttackEffectManager's
         // centered-destination convention; ink never cropped or stretched).
-        private static Rectangle CenteredDestination(Vector2 center, float nominalWidth, float nominalHeight, float scale)
+        private static Rectangle CenteredDestination(Vector2 center, float nominalWidth, float nominalHeight, float scale, (int Width, int Height) texture)
         {
-            int width = Math.Max(1, (int)MathF.Round(nominalWidth * scale));
-            int height = Math.Max(1, (int)MathF.Round(nominalHeight * scale));
+            float boxWidth = nominalWidth * scale;
+            float boxHeight = nominalHeight * scale;
+            float fit = Math.Min(boxWidth / texture.Width, boxHeight / texture.Height);
+            int width = Math.Max(1, (int)MathF.Round(texture.Width * fit));
+            int height = Math.Max(1, (int)MathF.Round(texture.Height * fit));
             return new Rectangle(
                 (int)MathF.Round(center.X - width / 2f),
                 (int)MathF.Round(center.Y - height / 2f),
                 width,
                 height);
         }
+
+        // The layer's texture dimensions for the aspect fit; a missing sprite is
+        // never drawn, so its snapshot destination falls back to the nominal box.
+        private static (int Width, int Height) TextureDimensions(ITexture? texture, float nominalWidth, float nominalHeight) =>
+            texture is ITexture loaded ? (loaded.Width, loaded.Height) : ((int)nominalWidth, (int)nominalHeight);
 
         private Vector2 LaneCenter(int lane) => new(HitMarkerX, _laneAnchorY[lane]);
 

@@ -56,7 +56,10 @@ namespace DTXMania.Test.Stage.Performance
 
         private static (TabHitEffects Effects, Mock<ITexture> Burst, Mock<ITexture> Flare, Mock<ITexture> Cap, Mock<ITexture> Puff) Create()
         {
-            var burst = Texture(128, 128);
+            // Realistic shipped texture sizes (burst 256×256, flare/puff 128×128,
+            // cap 128×32) — same aspect as the nominal sizes, so destinations
+            // match the nominal boxes exactly.
+            var burst = Texture(256, 256);
             var flare = Texture(128, 128);
             var cap = Texture(128, 32);
             var puff = Texture(128, 128);
@@ -200,6 +203,22 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void CapFlare_WithNonFourToOneCapTexture_ShouldFitItsOwnAspectUnstretched()
+        {
+            // A 2:1 cap (128×64) inside the 4:1 nominal cap box (80×20): the
+            // whole texture is fitted with a uniform factor — never stretched
+            // to the nominal 4:1 and never cropped.
+            var cap = Texture(128, 64);
+            var effects = new TabHitEffects(SkinPalette.Default, Art(null, null, cap, null));
+            effects.OnJudgement(JudgementType.Good, 0);
+
+            // At the 0.7 spawn scale the box is 56×14; the 2:1 texture fills
+            // its height (14 px → 28 px wide), centered on each strip edge.
+            Assert.Equal(new Rectangle(206, 283, 28, 14), effects.CapTopForTesting().Destination);
+            Assert.Equal(new Rectangle(206, 573, 28, 14), effects.CapBottomForTesting().Destination);
+        }
+
+        [Fact]
         public void BurstLifecycle_ShouldPinSpawnScaleOneMidFadeExactAndPastExpiry()
         {
             var (effects, _, _, _, _) = Create();
@@ -218,6 +237,29 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(0.5f, burst.Alpha, 5);
 
             effects.Update(0.095);
+            Assert.False(effects.BurstForTesting(3).Active);
+        }
+
+        [Fact]
+        public void BurstLifecycle_WhenUpdatedInFixedSteps_ShouldPinNearExpiryCurveAndStopAtExactExpiry()
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(JudgementType.Perfect, 3);
+
+            // 24 × 0.01 s = 0.24 s: one step short of the 0.25 s burst duration,
+            // at the exact late-curve scale and alpha.
+            for (int i = 0; i < 24; i++)
+                effects.Update(0.01);
+            var burst = effects.BurstForTesting(3);
+            Assert.True(burst.Active);
+            Assert.Equal(1.28421f, burst.Scale, 5);
+            Assert.Equal(0.05263f, burst.Alpha, 5);
+
+            // The 25th step reaches the duration exactly (double sum
+            // 0.25000000000000006 ≥ (double)0.25f): retired, and it stays retired.
+            effects.Update(0.01);
+            Assert.False(effects.BurstForTesting(3).Active);
+            effects.Update(0.01);
             Assert.False(effects.BurstForTesting(3).Active);
         }
 
@@ -274,7 +316,9 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(1.075f, star.Scale, 5);
             Assert.Equal(0.5f, star.Alpha, 5);
 
-            effects.Update(0.11);
+            // Decimal 0.28 s sits ~1.2e-9 below the promoted duration constant
+            // ((double)0.28f = 0.2800000011920929…), so this step goes to 0.29 s.
+            effects.Update(0.12);
             Assert.False(effects.StarForTesting(6).Active);
         }
 
@@ -296,8 +340,42 @@ namespace DTXMania.Test.Stage.Performance
             var (effects, _, _, _, _) = Create();
             effects.OnJudgement(JudgementType.Perfect, 6);
 
-            effects.Update(0.28);
+            // Decimal 0.28 s sits ~1.2e-9 below the promoted duration constant
+            // ((double)0.28f = 0.2800000011920929…), so 0.29 s crosses it.
+            effects.Update(0.29);
 
+            Assert.False(effects.StarForTesting(6).Active);
+        }
+
+        [Fact]
+        public void StarLifecycle_WhenUpdatedInFixedSteps_ShouldPinNearExpiryCurveAndStopAtExactExpiry()
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(JudgementType.Perfect, 6);
+
+            // 13 × 0.02 s = 0.26 s: still burning, at the exact late-curve
+            // scale and alpha.
+            for (int i = 0; i < 13; i++)
+                effects.Update(0.02);
+            var star = effects.StarForTesting(6);
+            Assert.True(star.Active);
+            Assert.Equal(1.13636f, star.Scale, 5);
+            Assert.Equal(0.09091f, star.Alpha, 5);
+
+            // The 14th step lands on decimal 0.28 s, still ~1.2e-9 below the
+            // promoted constant ((double)0.28f = 0.2800000011920929…): the star
+            // draws its clamped final frame (scale 1.15, alpha 0).
+            effects.Update(0.02);
+            star = effects.StarForTesting(6);
+            Assert.True(star.Active);
+            Assert.Equal(1.15f, star.Scale, 5);
+            Assert.Equal(0f, star.Alpha, 5);
+
+            // The 15th step (0.3 s) crosses the constant: retired, and it stays
+            // retired one step past expiry.
+            effects.Update(0.02);
+            Assert.False(effects.StarForTesting(6).Active);
+            effects.Update(0.02);
             Assert.False(effects.StarForTesting(6).Active);
         }
 
@@ -320,6 +398,32 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(0.5f, cap.Alpha, 5);
 
             effects.Update(0.06);
+            Assert.False(effects.CapTopForTesting().Active);
+        }
+
+        [Fact]
+        public void CapLifecycle_WhenUpdatedInFixedSteps_ShouldPinNearExpiryCurveAndStopAtExactExpiry()
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(JudgementType.Perfect, 3);
+
+            // 7 × 0.02 s = 0.14 s: still burning one step short of the 0.16 s
+            // cap duration, at the exact late-curve scale and alpha.
+            for (int i = 0; i < 7; i++)
+                effects.Update(0.02);
+            var cap = effects.CapTopForTesting();
+            Assert.True(cap.Active);
+            Assert.Equal(1.125f, cap.Scale, 5);
+            Assert.Equal(1f / 6f, cap.Alpha, 5);
+
+            // The 8th step reaches the duration exactly (double sum 0.16 ≥
+            // (double)0.16f = 0.1599999964…): retired — float accumulation
+            // (8 × 0.02f = 0.15999998 < 0.16f) would draw one extra step. It
+            // stays retired one step past expiry.
+            effects.Update(0.02);
+            Assert.False(effects.CapTopForTesting().Active);
+            Assert.False(effects.CapBottomForTesting().Active);
+            effects.Update(0.02);
             Assert.False(effects.CapTopForTesting().Active);
         }
 
@@ -356,6 +460,31 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(5f, puff.DriftY, 5);
 
             effects.Update(0.12);
+            Assert.False(effects.PuffForTesting(2).Active);
+        }
+
+        [Fact]
+        public void PuffLifecycle_WhenUpdatedInFixedSteps_ShouldPinNearExpiryCurveAndStopAtExactExpiry()
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(JudgementType.Miss, 2);
+
+            // 15 × 0.02 s = 0.30 s: still smoking, drifted 7.5 px down.
+            for (int i = 0; i < 15; i++)
+                effects.Update(0.02);
+            var puff = effects.PuffForTesting(2);
+            Assert.True(puff.Active);
+            Assert.Equal(1.18333f, puff.Scale, 5);
+            Assert.Equal(0.08333f, puff.Alpha, 5);
+            Assert.Equal(7.5f, puff.DriftY, 5);
+
+            // The 16th step reaches the duration exactly (double sum 0.32 ≥
+            // (double)0.32f = 0.3199999928…): retired — float accumulation
+            // (16 × 0.02f = 0.31999999 < 0.32f) would draw one extra step. It
+            // stays retired one step past expiry.
+            effects.Update(0.02);
+            Assert.False(effects.PuffForTesting(2).Active);
+            effects.Update(0.02);
             Assert.False(effects.PuffForTesting(2).Active);
         }
 
@@ -504,7 +633,10 @@ namespace DTXMania.Test.Stage.Performance
         {
             var (effects, burst, flare, cap, _) = Create();
             effects.OnJudgement(JudgementType.Perfect, 0);
-            effects.Update(0.28);
+
+            // Decimal 0.28 s sits ~1.2e-9 below the star's promoted duration
+            // constant; 0.3 s crosses every layer's expiry.
+            effects.Update(0.3);
 
             effects.Draw(null!);
 
@@ -556,7 +688,7 @@ namespace DTXMania.Test.Stage.Performance
         [Fact]
         public void Draw_WhenOnlyBurstArtIsPresent_ShouldSkipOnlyTheMissingLayers()
         {
-            var burst = Texture(128, 128);
+            var burst = Texture(256, 256);
             var effects = new TabHitEffects(SkinPalette.Default, Art(burst, null, null, null));
             effects.OnJudgement(JudgementType.Perfect, 0);
 
