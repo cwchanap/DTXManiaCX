@@ -217,7 +217,7 @@ namespace DTXMania.Test.Stage
         #region PopulateTelemetry Tests
 
         [Fact]
-        public void PopulateTelemetry_WhenSongSelected_ShouldExposeTitleDifficultyAndPanelState()
+        public void PopulateTelemetry_WhenSongSelected_ShouldExposeTitleAndDifficulty()
         {
             // HPA-802: telemetry reads the preview controller, so the stage must be
             // constructor-built (an uninitialized object has no controller).
@@ -225,7 +225,6 @@ namespace DTXMania.Test.Stage
             var song = new SongListNode { Title = "My Song" };
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 3);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             var configManager = new ConfigManager();
             configManager.Config.PlaySpeedPercent = 75;
             configManager.Config.PitchSemitones = 3;
@@ -236,7 +235,6 @@ namespace DTXMania.Test.Stage
 
             Assert.Equal("My Song", telemetry.SelectedSongTitle);
             Assert.Equal(3, telemetry.SelectedDifficulty);
-            Assert.True(telemetry.InStatusPanel);
             Assert.Equal(75, telemetry.PlaySpeedPercent);
             Assert.Equal(3, telemetry.PitchSemitones);
             Assert.False(telemetry.PlaybackProfileFrozen);

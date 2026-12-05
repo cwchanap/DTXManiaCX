@@ -13,7 +13,9 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
 {
     /// <summary>
     /// Sub-panel for remapping keyboard keys to system navigation actions (MoveUp, MoveDown, etc.).
-    /// One key per action; edits a working copy until the user saves.
+    /// One key per action; edits a working copy until the user saves. Navigation reads the input
+    /// manager's commands, so drum pads (HT/LT/CY/RD/LC) move, pick and leave like the keys.
+    /// Key capture reads the raw keyboard, so a pad hit never binds and Backspace cancels.
     /// </summary>
     public class SystemKeyAssignPanel : IKeyAssignPanel
     {
@@ -81,8 +83,8 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
             // Clone current live system mapping to working copy
             _workingMapping = new Dictionary<Keys, InputCommandType>(
                 _workingMappingProvider?.Invoke() ?? _inputManager.GetKeyMappingSnapshot());
-            _navigationMapping = new Dictionary<Keys, InputCommandType>(
-                _navigationMappingProvider?.Invoke() ?? _inputManager.GetKeyMappingSnapshot());
+            // The live map the commands come from; the hint labels name its keys.
+            _navigationMapping = new Dictionary<Keys, InputCommandType>(_inputManager.GetKeyMappingSnapshot());
 
             _selectedIndex = 0;
             _state = CaptureState.Browsing;
@@ -118,11 +120,11 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
             }
 
             // Browsing
-            if (IsNavigationCommandPressed(current, previous, InputCommandType.MoveUp))
+            if (IsCommandPressed(InputCommandType.MoveUp))
                 _selectedIndex = (_selectedIndex - 1 + RowCount) % RowCount;
-            else if (IsNavigationCommandPressed(current, previous, InputCommandType.MoveDown))
+            else if (IsCommandPressed(InputCommandType.MoveDown))
                 _selectedIndex = (_selectedIndex + 1) % RowCount;
-            else if (IsNavigationCommandPressed(current, previous, InputCommandType.Activate))
+            else if (IsCommandPressed(InputCommandType.Activate))
             {
                 if (_selectedIndex == FooterSave)
                     CommitAndClose();
@@ -131,7 +133,7 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                 else
                     _state = CaptureState.AwaitingKey;
             }
-            else if (IsNavigationCommandPressed(current, previous, InputCommandType.Back))
+            else if (IsCommandPressed(InputCommandType.Back))
                 CancelAndClose();
             else if (IsUnbindPressed(current, previous) && _selectedIndex < ActionCount)
                 TryUnbindSelectedAction();
@@ -224,8 +226,6 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         // Injected by ConfigStage so this panel can check drum key conflicts.
         internal Func<IReadOnlyDictionary<string, int>>? _liveDrumBindingsProvider;
         internal Func<IReadOnlyDictionary<Keys, InputCommandType>>? _workingMappingProvider;
-        internal Func<IReadOnlyDictionary<Keys, InputCommandType>>? _navigationMappingProvider;
-        internal Func<InputCommandType, bool>? _commandPressedProvider;
 
         private IReadOnlyDictionary<string, int> GetLiveDrumBindings()
             => _liveDrumBindingsProvider?.Invoke() ?? new Dictionary<string, int>();
@@ -288,26 +288,13 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                 .Distinct());
         }
 
-        private bool IsNavigationCommandPressed(KeyboardState current, KeyboardState previous, InputCommandType command)
-        {
-            if (_commandPressedProvider?.Invoke(command) == true)
-            {
-                return true;
-            }
-
-            foreach (var kvp in _navigationMapping)
-            {
-                if (kvp.Value == command && IsJustPressed(current, previous, kvp.Key))
-                    return true;
-            }
-
-            return false;
-        }
+        /// <summary>A system command this frame: a mapped key, an injected key or a drum pad.</summary>
+        private bool IsCommandPressed(InputCommandType command) => _inputManager.IsCommandPressed(command);
 
         private bool IsUnbindPressed(KeyboardState current, KeyboardState previous)
         {
             return IsJustPressed(current, previous, Keys.Delete)
-                || IsNavigationCommandPressed(current, previous, InputCommandType.MoveLeft);
+                || IsCommandPressed(InputCommandType.MoveLeft);
         }
 
         public void Draw(SpriteBatch spriteBatch, IFont? font, IFont? boldFont, Texture2D? whitePixel,

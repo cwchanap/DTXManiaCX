@@ -77,6 +77,19 @@ namespace DTXMania.Game.Lib.Stage
         // the committed-installer state is terminal for the process.
         private bool _installerExitRequested;
 
+        // Quitting asks first, so a quick double Esc out of Config (or a stray cymbal on EXIT)
+        // cannot close the game. Pads may answer: CANCEL has focus, so quitting takes a move
+        // and a second hit.
+        private readonly ConfirmPrompt _quitPrompt = new(
+            "QUIT DTXMANIACX?",
+            "Close the game and return to the desktop.",
+            "QUIT",
+            acceptPads: true);
+        private IFont? _promptTitleFont;
+        private IFont? _promptBodyFont;
+        private IFont? _promptButtonFont;
+        private SkinPalette _palette = SkinPalette.Default;
+
         #endregion
 
         #region Properties
@@ -122,6 +135,9 @@ namespace DTXMania.Game.Lib.Stage
 
             // Load the font used for the version info line
             LoadVersionFont();
+            LoadPromptFonts();
+            _palette = SkinPalette.Resolve(_resourceManager?.CurrentTheme);
+            _quitPrompt.Close();
 
             // Load sound effects
             LoadSoundEffects();
@@ -183,6 +199,13 @@ namespace DTXMania.Game.Lib.Stage
             // Handle input
             if (_titlePhase == TitlePhase.Normal && _currentPhase == StagePhase.Normal)
             {
+                // The quit confirmation is modal: it owns input until answered.
+                if (_quitPrompt.IsOpen)
+                {
+                    HandleQuitPrompt();
+                    return;
+                }
+
                 // The crash-report notification owns input for the frame when its panel is open or
                 // it just opened (F8/banner click). This MUST run before the title's HandleInput(),
                 // whose Back-action path calls RequestExit(): an open panel's Back/Escape must close
@@ -247,6 +270,9 @@ namespace DTXMania.Game.Lib.Stage
             _updateNotification?.Draw(spriteBatch, _versionFont, _whitePixel);
             _crashReportNotification?.Draw(spriteBatch, _versionFont, _whitePixel);
 
+            if (_whitePixel != null)
+                _quitPrompt.Draw(spriteBatch, _whitePixel, _palette, _promptTitleFont, _promptBodyFont, _promptButtonFont);
+
             spriteBatch.End();
         }
 
@@ -264,6 +290,8 @@ namespace DTXMania.Game.Lib.Stage
             _previousMouseState = default;
             _currentMouseState = default;
             _hoveredMenuIndex = -1;
+            _quitPrompt.Close();
+            ReleasePromptFonts();
 
             // Drop only the stage-owned notification references; the inbox/update service they
             // forward are process-owned and must survive title deactivation.
@@ -313,6 +341,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Cleanup MonoGame resources - using reference counting for managed textures
                 _menuTexture?.RemoveReference();
                 _versionFont?.RemoveReference();
+                ReleasePromptFonts();
                 _whitePixelResource?.RemoveReference();
                 _spriteBatch?.Dispose();
                 // NOTE: _resourceManager is the shared game-level instance
@@ -387,6 +416,37 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Font is optional - version info simply isn't drawn without it
             }
+        }
+
+        private void LoadPromptFonts()
+        {
+            ReleasePromptFonts();
+            _promptTitleFont = TryLoadFont(ConfirmPrompt.DisplayFontFamily, ConfirmPrompt.TitleFontSize);
+            _promptBodyFont = TryLoadFont(ConfirmPrompt.BodyFontFamily, ConfirmPrompt.BodyFontSize);
+            _promptButtonFont = TryLoadFont(ConfirmPrompt.DisplayFontFamily, ConfirmPrompt.ButtonFontSize);
+        }
+
+        private IFont? TryLoadFont(string family, int size)
+        {
+            try
+            {
+                return _resourceManager?.LoadFont(family, size);
+            }
+            catch (Exception)
+            {
+                // Optional: the prompt still works with its text missing.
+                return null;
+            }
+        }
+
+        private void ReleasePromptFonts()
+        {
+            _promptTitleFont?.RemoveReference();
+            _promptBodyFont?.RemoveReference();
+            _promptButtonFont?.RemoveReference();
+            _promptTitleFont = null;
+            _promptBodyFont = null;
+            _promptButtonFont = null;
         }
 
         private void LoadSoundEffects()
@@ -466,14 +526,10 @@ namespace DTXMania.Game.Lib.Stage
 
         private void HandleInput()
         {
-            // Check for back action (ESC key or controller Back button) using consolidated method
+            // Back (Esc) asks before quitting. No pad reaches it: LC is ignored on Title.
             if (_game.InputManager?.IsBackActionTriggered() == true)
             {
-                if (_game.CanPerformStageTransition())
-                {
-                    _game.MarkStageTransition();
-                    _game.RequestExit();
-                }
+                OpenQuitPrompt();
                 return;
             }
 
@@ -570,10 +626,32 @@ namespace DTXMania.Game.Lib.Stage
                     break;
 
                 case 2: // EXIT
-                    _game.MarkStageTransition();
                     PlaySelectSound();
-                    _game.RequestExit();
+                    OpenQuitPrompt();
                     break;
+            }
+        }
+
+        private void OpenQuitPrompt()
+        {
+            _quitPrompt.Open();
+            PlayCursorMoveSound();
+        }
+
+        private void HandleQuitPrompt()
+        {
+            var result = _quitPrompt.Update(
+                _game.InputManager,
+                _game.MapMouseToVirtual(_currentMouseState.Position),
+                IsMouseButtonPressed(MouseButton.Left));
+            if (result == ConfirmPromptResult.Confirmed)
+            {
+                _game.MarkStageTransition();
+                _game.RequestExit();
+            }
+            else if (result == ConfirmPromptResult.Cancelled)
+            {
+                PlayCursorMoveSound();
             }
         }
 

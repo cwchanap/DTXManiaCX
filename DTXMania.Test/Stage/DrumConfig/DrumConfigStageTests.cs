@@ -7,6 +7,7 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.DrumConfig;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.Utilities;
 using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
@@ -117,6 +118,34 @@ namespace DTXMania.Test.Stage.DrumConfig
             input.Update(0.016);
         }
 
+        private static ConfirmPrompt ResetPrompt(DrumConfigStage stage) =>
+            ReflectionHelpers.GetPrivateField<ConfirmPrompt>(stage, "_resetPrompt")!;
+
+        /// <summary>One full frame with <paramref name="buttonId"/> pressed (key or pad), then released.</summary>
+        private static void Press(DrumConfigStage stage, InputManager input, string buttonId)
+        {
+            Assert.True(input.InjectButton(buttonId, isPressed: true));
+            input.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "Step", 0.016, MouseAt(0, 0, false));
+            input.InjectButton(buttonId, isPressed: false);
+            input.Update(0.016);
+        }
+
+        private const string LeftCymbalPad = "MIDI.49";
+        private const string HighTomPad = "MIDI.48";
+        private const string LowTomPad = "MIDI.45";
+        private const string CymbalPad = "MIDI.51";
+
+        /// <summary>Binds the LC/HT/LT/CY pads and the DrumConfig pad commands, as in game.</summary>
+        private static void BindMenuPads(DrumConfigStage stage, InputManager input)
+        {
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", LeftCymbalPad, 0);
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", HighTomPad, 4);
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", LowTomPad, 6);
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", CymbalPad, 8);
+            input.PadCommandResolver = lane => DrumPadSystemKeys.GetCommand(StageType.DrumConfig, lane);
+        }
+
         private static void StartListening(DrumConfigStage stage, int lane)
         {
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", lane, 0);
@@ -206,18 +235,157 @@ namespace DTXMania.Test.Stage.DrumConfig
         }
 
         [Fact]
-        public void Activate_OnReset_RestoresDefaultBindings()
+        public void Enter_OnReset_AsksFirst_ThenResetRestoresDefaults()
         {
             var (stage, cm, input) = CreateStage();
             ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Z", 3);
             ReflectionHelpers.SetPrivateField(stage, "_focusIndex", ResetFocus);
-            InjectKeyPress(input, Keys.Enter);
 
-            Browse(stage);
+            Press(stage, input, "Key.Enter");
 
+            Assert.True(ResetPrompt(stage).IsOpen);
+            Assert.False(ResetPrompt(stage).ConfirmFocused); // CANCEL is the safe default
+            Assert.True(cm.Config.KeyBindings.ContainsKey("Key.Z"));
+
+            Press(stage, input, "Key.Right");
+            Press(stage, input, "Key.Enter");
+
+            Assert.False(ResetPrompt(stage).IsOpen);
             Assert.False(cm.Config.KeyBindings.ContainsKey("Key.Z"));
             Assert.Equal(3, cm.Config.KeyBindings["Key.S"]);
             Assert.False(Capture(stage).IsListening);
+        }
+
+        [Fact]
+        public void Escape_InTheResetPrompt_KeepsTheBindings_AndStaysOnThePage()
+        {
+            var (stage, cm, input) = CreateStage();
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Z", 3);
+            ReflectionHelpers.SetPrivateField(stage, "_focusIndex", ResetFocus);
+            Press(stage, input, "Key.Enter");
+
+            Press(stage, input, "Key.Escape");
+
+            Assert.False(ResetPrompt(stage).IsOpen);
+            Assert.True(cm.Config.KeyBindings.ContainsKey("Key.Z"));
+            stageManager.Verify(m => m.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()), Times.Never);
+        }
+
+        [Fact]
+        public void CymbalPad_OnReset_ExplainsInsteadOfAsking()
+        {
+            var (stage, cm, input) = CreateStage();
+            BindMenuPads(stage, input);
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Z", 3);
+            ReflectionHelpers.SetPrivateField(stage, "_focusIndex", ResetFocus);
+
+            Press(stage, input, CymbalPad);
+
+            Assert.False(ResetPrompt(stage).IsOpen);
+            Assert.True(cm.Config.KeyBindings.ContainsKey("Key.Z"));
+            Assert.Contains("Reset needs Enter or a click", Notice(stage));
+        }
+
+        [Fact]
+        public void ResetPrompt_IgnoresPads()
+        {
+            var (stage, cm, input) = CreateStage();
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            BindMenuPads(stage, input);
+            ReflectionHelpers.SetPrivateField(stage, "_focusIndex", ResetFocus);
+            Press(stage, input, "Key.Enter");
+
+            Press(stage, input, HighTomPad);
+            Press(stage, input, CymbalPad);
+            Press(stage, input, LeftCymbalPad);
+
+            Assert.True(ResetPrompt(stage).IsOpen);
+            Assert.False(ResetPrompt(stage).ConfirmFocused);
+            Assert.Equal(8, cm.Config.KeyBindings[CymbalPad]); // nothing reset
+            stageManager.Verify(m => m.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()), Times.Never);
+        }
+
+        // ---- Drum pads ----
+
+        [Fact]
+        public void TomPads_WhileBrowsing_MoveFocus_AndFlashTheirLane()
+        {
+            var (stage, _, input) = CreateStage();
+            BindMenuPads(stage, input);
+            ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 0, 0);
+
+            Press(stage, input, LowTomPad);
+            Press(stage, input, LowTomPad);
+            Assert.Equal(2, Focus(stage));
+            Assert.True(FlashTimers(stage)[6] > 0);
+
+            Press(stage, input, HighTomPad);
+            Assert.Equal(1, Focus(stage));
+            Assert.False(Capture(stage).IsListening);
+        }
+
+        [Fact]
+        public void CymbalPad_WhileBrowsing_StartsListeningOnTheFocusedLane()
+        {
+            var (stage, _, input) = CreateStage();
+            BindMenuPads(stage, input);
+            ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 3, 0);
+
+            Press(stage, input, CymbalPad);
+
+            Assert.True(Capture(stage).IsListening);
+            Assert.Equal(3, Capture(stage).Lane);
+        }
+
+        [Fact]
+        public void LeftCymbalPad_WhileBrowsing_ReturnsToConfig()
+        {
+            var (stage, _, input) = CreateStage();
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            BindMenuPads(stage, input);
+
+            Press(stage, input, LeftCymbalPad);
+
+            stageManager.Verify(m => m.ChangeStage(StageType.Config, It.IsAny<IStageTransition>()), Times.Once);
+        }
+
+        [Fact]
+        public void PadsWhileListening_AreCaptured_NotCommands()
+        {
+            var (stage, cm, input) = CreateStage();
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            BindMenuPads(stage, input);
+            StartListening(stage, 3);
+
+            Press(stage, input, LeftCymbalPad);
+            Press(stage, input, LowTomPad);
+
+            Assert.True(Capture(stage).IsListening);
+            Assert.Equal(3, Focus(stage));
+            Assert.Equal(3, cm.Config.KeyBindings[LeftCymbalPad]);
+            Assert.Equal(3, cm.Config.KeyBindings[LowTomPad]);
+            stageManager.Verify(m => m.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()), Times.Never);
+
+            Press(stage, input, "Key.Escape");
+            Assert.False(Capture(stage).IsListening);
+        }
+
+        [Fact]
+        public void MovingALanesOnlyBinding_WarnsThatTheLaneIsUnbound()
+        {
+            var (stage, _, _) = CreateStage();
+            StartListening(stage, 1);
+
+            Listen(stage, "Key.S"); // Snare's only binding
+
+            var status = Status(stage);
+            Assert.Equal(DrumStatusTone.Danger, status.Tone);
+            Assert.Contains("Snare has no binding now", status.Text);
         }
 
         [Fact]
@@ -467,15 +635,34 @@ namespace DTXMania.Test.Stage.DrumConfig
         }
 
         [Fact]
-        public void ClickOnReset_RestoresDefaults()
+        public void ClickOnReset_AsksFirst_ThenClickingResetRestoresDefaults()
         {
             var (stage, cm, _) = CreateStage();
             ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Z", 3);
 
             Click(stage, L.ResetButton.Center);
 
-            Assert.False(cm.Config.KeyBindings.ContainsKey("Key.Z"));
+            Assert.True(ResetPrompt(stage).IsOpen);
             Assert.Equal(ResetFocus, Focus(stage));
+            Assert.True(cm.Config.KeyBindings.ContainsKey("Key.Z"));
+
+            Click(stage, ConfirmPrompt.ConfirmButton.Center);
+
+            Assert.False(ResetPrompt(stage).IsOpen);
+            Assert.False(cm.Config.KeyBindings.ContainsKey("Key.Z"));
+        }
+
+        [Fact]
+        public void ClickOutsideTheResetPrompt_Cancels()
+        {
+            var (stage, cm, _) = CreateStage();
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "Key.Z", 3);
+            Click(stage, L.ResetButton.Center);
+
+            Click(stage, new Point(10, 10));
+
+            Assert.False(ResetPrompt(stage).IsOpen);
+            Assert.True(cm.Config.KeyBindings.ContainsKey("Key.Z"));
         }
 
         // ---- MIDI device status ----

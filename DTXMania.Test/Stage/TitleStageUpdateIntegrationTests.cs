@@ -107,7 +107,7 @@ public sealed class TitleStageUpdateIntegrationTests
     }
 
     [Fact]
-    public void OnUpdate_WhenDownloading_ShouldStillAllowBackToExit()
+    public void OnUpdate_WhenDownloading_ShouldStillAllowBackToAskToQuit()
     {
         var service = MockService(Snap(GameUpdateState.Downloading, percent: 43));
         var input = new StubInputManager();
@@ -118,7 +118,19 @@ public sealed class TitleStageUpdateIntegrationTests
 
         ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
-        // The notification does not consume Back, so the title exit path stays reachable.
+        // The notification does not consume Back, so the title quit prompt stays reachable;
+        // quitting itself still waits for the answer.
+        var prompt = ReflectionHelpers.GetPrivateField<DTXMania.Game.Lib.UI.ConfirmPrompt>(stage, "_quitPrompt")!;
+        Assert.True(prompt.IsOpen);
+        Assert.Equal(0, GetGame(stage).ExitRequests);
+
+        input.SetBackTriggered(false);
+        input.SetPressedCommand(InputCommandType.MoveRight);
+        ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+        input.ClearPressedCommands();
+        input.SetPressedCommand(InputCommandType.Activate);
+        ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
         Assert.Equal(1, GetGame(stage).ExitRequests);
     }
 
@@ -268,5 +280,7 @@ public sealed class TitleStageUpdateIntegrationTests
         public void SetBackTriggered(bool value) => _backTriggered = value;
 
         public void SetPressedCommand(InputCommandType command) => _pressedCommands.Add(command);
+
+        public void ClearPressedCommands() => _pressedCommands.Clear();
     }
 }

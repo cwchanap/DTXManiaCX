@@ -93,9 +93,6 @@ namespace DTXMania.Game.Lib.Stage
         private bool _isProjectingPreparedSelection;
         private PreparedChartSelection? _preparedChartSelection;
 
-        // Status panel navigation state
-        private bool _isInStatusPanel = false;
-
         // Search/filter modal
         private SongSearchFilterModal? _searchFilterModal = null;
         private ITextInputSource? _textInputSource = null;
@@ -1680,7 +1677,6 @@ namespace DTXMania.Game.Lib.Stage
         private void ClearRemovedSelectionPresentation()
         {
             _selectedSong = null;
-            _isInStatusPanel = false;
             // HPA-802: removal routes through the prepared cleanup path so the
             // identity is cleared together with playback, even without a record
             // (the ordinary preview must still stop).
@@ -1763,7 +1759,7 @@ namespace DTXMania.Game.Lib.Stage
                 && (preparedSelection == null || leavingPreparedRow))
                 _previewController.Stop();
 
-            // Auto-manage status panel visibility and navigation mode based on selected item type
+            // The status panel shows whenever a song is selected
             if (e.SelectedSong != null && e.SelectedSong.Type == NodeType.Score)
             {
                 // Show status panel when on a song (to display song information)
@@ -1784,11 +1780,7 @@ namespace DTXMania.Game.Lib.Stage
             }
             else
             {
-                // Hide status panel and exit navigation mode when not on a song
-                if (_isInStatusPanel)
-                {
-                    _isInStatusPanel = false;
-                }
+                // Hide status panel when not on a song
                 if (_statusPanel != null)
                 {
                     _statusPanel.Visible = false;
@@ -2558,55 +2550,25 @@ namespace DTXMania.Game.Lib.Stage
             switch (command.Type)
             {
                 case InputCommandType.MoveUp:
-                    if (_isInStatusPanel)
-                    {
-                        // Navigate within status panel (could be between difficulty rows)
-                        // For now, keep it as song navigation to allow changing songs while in panel
-                        _songListDisplay.MovePrevious();
-                        _lastNavigationTime = _elapsedTime;
-                        PlayCursorMoveSound(); // Play navigation sound
-                    }
-                    else
-                    {
-                        // Normal song list navigation
-                        _songListDisplay.MovePrevious();
-                        _lastNavigationTime = _elapsedTime;
-                        PlayCursorMoveSound(); // Play navigation sound
-                    }
+                    _songListDisplay.MovePrevious();
+                    _lastNavigationTime = _elapsedTime;
+                    PlayCursorMoveSound();
                     break;
 
                 case InputCommandType.MoveDown:
-                    if (_isInStatusPanel)
-                    {
-                        // Navigate within status panel (could be between difficulty rows)
-                        // For now, keep it as song navigation to allow changing songs while in panel
-                        _songListDisplay.MoveNext();
-                        _lastNavigationTime = _elapsedTime;
-                        PlayCursorMoveSound(); // Play navigation sound
-                    }
-                    else
-                    {
-                        // Normal song list navigation
-                        _songListDisplay.MoveNext();
-                        _lastNavigationTime = _elapsedTime;
-                        PlayCursorMoveSound(); // Play navigation sound
-                    }
+                    _songListDisplay.MoveNext();
+                    _lastNavigationTime = _elapsedTime;
+                    PlayCursorMoveSound();
                     break;
+
+                // Left/Right step the difficulty of the selected song (no-op on boxes).
                 case InputCommandType.MoveLeft:
-                    if (_isInStatusPanel)
-                    {
-                        // Navigate in status panel (e.g., between difficulties)
+                    if (_selectedSong?.Type == NodeType.Score)
                         CycleDifficulty(-1);
-                    }
-                    // Note: Normal left navigation removed - use Activate (Enter) instead
                     break;
                 case InputCommandType.MoveRight:
-                    if (_isInStatusPanel)
-                    {
-                        // Navigate in status panel (e.g., between difficulties)
+                    if (_selectedSong?.Type == NodeType.Score)
                         CycleDifficulty(1);
-                    }
-                    // Note: Normal right navigation removed - use Activate (Enter) instead
                     break;
 
                 case InputCommandType.Activate:
@@ -2614,12 +2576,7 @@ namespace DTXMania.Game.Lib.Stage
                     return _currentPhase != StagePhase.Inactive;
 
                 case InputCommandType.Back:
-                    if (_isInStatusPanel)
-                    {
-                        // Exit status panel mode - no debounce needed for navigation
-                        _isInStatusPanel = false;
-                    }
-                    else if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _filteredView != null)
+                    if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _filteredView != null)
                     {
                         // Clear active filter so subsequent Back presses navigate normally.
                         // Drain remaining queued commands to prevent a stale second Back
@@ -2675,7 +2632,6 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (_tabs.ActiveTab != SongSelectionTab.AllSongs) return;
             if (_searchFilterModal == null) return;
-            _isInStatusPanel = false;
             // Reset mouse edge-detection state so the first click after the modal
             // opens is not swallowed (e.g. if the previous modal session ended
             // with a button press that left _previousMouseState as Pressed).
@@ -3088,13 +3044,12 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Cycles to the next tab. Invoked by the Tab key and the Floor Tom pad (wired
         /// in the input-handling path); tab state, loads and refresh requests are the
-        /// tabs owner's, sounds and status-panel exit stay here.
+        /// tabs owner's, sounds stay here.
         /// </summary>
         private void SwitchToNextTab() => SwitchToTab(_tabs.ActiveTab.Next());
 
         private void SwitchToTab(SongSelectionTab tab)
         {
-            _isInStatusPanel = false;
             _tabs.SwitchToTab(tab);
             PlayCursorMoveSound();
         }
@@ -3192,7 +3147,6 @@ namespace DTXMania.Game.Lib.Stage
             if (_quickSettingsPopup == null || _configManager == null)
                 return;
 
-            _isInStatusPanel = false;
             _quickSettingsPlaySpeedAtOpen = _configManager.Config.PlaySpeedPercent;
             _quickSettingsPopup.Open(QuickSettingsPopup.CreateItems(
                 _configManager,
@@ -3248,10 +3202,8 @@ namespace DTXMania.Game.Lib.Stage
         #region Handle Activate Input
 
         /// <summary>
-        /// Handle the Activate input (Enter key) with context-sensitive functionality:
-        /// - Navigate into folders/back boxes when in song list mode
-        /// - Enter status panel when on a song and not in status panel mode
-        /// - Select chart when in status panel mode (placeholder - stays in status panel)
+        /// Handle the Activate input (Enter, CY or RD). Like NX, one Activate on a song starts
+        /// it at the selected difficulty; on a box or back box it navigates.
         /// </summary>
         private void HandleActivateInput()
         {
@@ -3261,31 +3213,8 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
-            if (_isInStatusPanel)
-            {
-                // When in status panel, Enter should select the chart and transition to song transition stage
-                if (_selectedSong != null && _selectedSong.Type == NodeType.Score)
-                {
-                    SelectSong(_selectedSong);
-                }
-            }
-            else if (_selectedSong != null)
-            {                // Check if this is a song (Score type) - if so, enter status panel
-                if (_selectedSong.Type == NodeType.Score)
-                {
-                    // Enter status panel mode (no difficulty cycling)
-                    _isInStatusPanel = true;
-                    if (_statusPanel != null)
-                    {
-                        _statusPanel.Visible = true;
-                    }
-                }
-                else
-                {
-                    // For non-songs (folders, back boxes, etc.), handle normal activation
-                    HandleSongActivation(_selectedSong);
-                }
-            }
+            if (_selectedSong != null)
+                HandleSongActivation(_selectedSong);
         }
 
         #endregion
@@ -3298,7 +3227,6 @@ namespace DTXMania.Game.Lib.Stage
 
             telemetry.SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title;
             telemetry.SelectedDifficulty = _currentDifficulty;
-            telemetry.InStatusPanel = _isInStatusPanel;
             var config = _configManager?.Config ?? _game?.ConfigManager?.Config;
             telemetry.PlaySpeedPercent = PlaySpeedRange.SnapAndClamp(
                 config?.PlaySpeedPercent ?? PlaySpeedRange.Default);

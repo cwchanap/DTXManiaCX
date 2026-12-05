@@ -46,7 +46,7 @@ public sealed class MidiGameplaySmokeTests
             await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
             await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellation.Token);
 
-            await StartSongViaStatusPanelAsync(client, MidiSongTitle, cancellation.Token);
+            await StartSongAsync(client, MidiSongTitle, cancellation.Token);
 
             await WaitForPerformanceReadyAsync(client, TimeSpan.FromSeconds(60), cancellation.Token);
             await WaitForSongClockAsync(client, TimeSpan.FromSeconds(15), cancellation.Token);

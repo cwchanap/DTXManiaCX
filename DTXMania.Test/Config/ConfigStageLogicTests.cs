@@ -951,46 +951,6 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
-    public void IsPanelCommandPressed_RuntimeBindingPressedByKeyboard_ShouldReturnTrue()
-    {
-        var (stage, _, inputManager) = CreateStageWithConfig();
-        using (inputManager)
-        {
-            InitializeStageMenu(stage, includePanels: false);
-            SetupRuntimeSystemBindings(inputManager, new Dictionary<Keys, InputCommandType>
-            {
-                [Keys.W] = InputCommandType.MoveUp
-            });
-            SetKeyboardStates(stage, new KeyboardState(Keys.W), new KeyboardState());
-
-            var result = (bool)ReflectionHelpers.InvokePrivateMethod(
-                stage, "IsPanelCommandPressed", InputCommandType.MoveUp)!;
-
-            Assert.True(result);
-        }
-    }
-
-    [Fact]
-    public void IsPanelCommandPressed_NoMatchingBinding_ShouldReturnFalse()
-    {
-        var (stage, _, inputManager) = CreateStageWithConfig();
-        using (inputManager)
-        {
-            InitializeStageMenu(stage, includePanels: false);
-            SetupRuntimeSystemBindings(inputManager, new Dictionary<Keys, InputCommandType>
-            {
-                [Keys.W] = InputCommandType.MoveDown
-            });
-            SetKeyboardStates(stage, new KeyboardState(), new KeyboardState());
-
-            var result = (bool)ReflectionHelpers.InvokePrivateMethod(
-                stage, "IsPanelCommandPressed", InputCommandType.MoveUp)!;
-
-            Assert.False(result);
-        }
-    }
-
-    [Fact]
     public void OnPanelSaved_WithNullSender_ShouldNotMutateSystemBindings()
     {
         var (stage, _, inputManager) = CreateStageWithConfig();
@@ -1069,6 +1029,8 @@ public class ConfigStageLogicTests
             ReflectionHelpers.InvokePrivateMethod(stage, "OpenPanel", systemPanel!);
             var before = inputManager.GetKeyMappingSnapshot().Count;
 
+            inputManager.InjectButton("Key.Escape", isPressed: true);
+            inputManager.Update(0.016);
             systemPanel!.Update(0.016, new KeyboardState(Keys.Escape), new KeyboardState());
 
             Assert.False(systemPanel.IsActive);
@@ -1109,6 +1071,8 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(systemPanel!, "_selectedIndex",
                 ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterSave"));
 
+            inputManager.InjectButton("Key.Enter", isPressed: true);
+            inputManager.Update(0.016);
             systemPanel.Update(0.016, new KeyboardState(Keys.Enter), new KeyboardState());
 
             // Saved -> OnPanelSaved persisted the snapshot to Config and live-applied it.

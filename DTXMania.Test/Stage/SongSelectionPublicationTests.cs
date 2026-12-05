@@ -693,12 +693,10 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, previewPanel: preview, statusPanel: statusPanel);
             var song = Score("Selected", 1, "/songs/selected.dtx");
             SetPrivateField(stage, "_selectedSong", song);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             InvokePrivateMethod(stage, "ClearRemovedSelectionPresentation");
 
             Assert.Null(GetPrivateField<SongListNode>(stage, "_selectedSong"));
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
             Assert.False(statusPanel.Visible);
         }
 

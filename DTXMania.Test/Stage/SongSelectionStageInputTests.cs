@@ -100,7 +100,6 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             var selectedSong = CreateScoreNode("Queued transition");
             SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             SetPrivateField(stage, "_configManager", config.Object);
             SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
             stageManager
@@ -358,7 +357,6 @@ namespace DTXMania.Test.Stage
             var filteredView = new List<FilteredSongResult> { new(CreateScoreNode("S"), "folder") };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_filterCriteria",
                 new SongFilterCriteria("active", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
@@ -368,25 +366,6 @@ namespace DTXMania.Test.Stage
             Assert.Null(GetPrivateField<IReadOnlyList<FilteredSongResult>?>(stage, "_filteredView"));
             var criteria = GetPrivateField<SongFilterCriteria>(stage, "_filterCriteria");
             Assert.True(criteria.IsEmpty);
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_WhenInStatusPanelAndBackPressed_ShouldExitPanelOnly()
-        {
-            var stage = CreateStage();
-            var display = new SongListDisplay();
-            var filteredView = new List<FilteredSongResult> { new(CreateScoreNode("S"), "f") };
-
-            AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", true);
-            SetPrivateField(stage, "_filteredView", filteredView);
-            SetPrivateField(stage, "_filterCriteria",
-                new SongFilterCriteria("test", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
-
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.NotNull(GetPrivateField<IReadOnlyList<FilteredSongResult>?>(stage, "_filteredView"));
         }
 
         [Fact]
@@ -401,21 +380,6 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
 
             Assert.True(modal.IsOpen);
-        }
-
-        [Fact]
-        public void OpenSearchFilterModal_ShouldExitStatusPanel()
-        {
-            var stage = CreateStage();
-            var fakeTextSource = new Mock<ITextInputSource>();
-            var modal = new SongSearchFilterModal(fakeTextSource.Object);
-            SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
-            SetPrivateField(stage, "_isInStatusPanel", true);
-
-            InvokePrivateMethod(stage, "OpenSearchFilterModal");
-
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
         }
 
         [Fact]

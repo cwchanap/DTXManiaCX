@@ -473,7 +473,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void OnSongSelectionChanged_WhenNonScore_ShouldExitStatusPanelAndHideStatus()
+        public void OnSongSelectionChanged_WhenNonScore_ShouldHideStatus()
         {
             var stage = CreateStage();
             var display = new SongListDisplay();
@@ -484,7 +484,6 @@ namespace DTXMania.Test.Stage
             var folder = CreateBoxNode("Folder");
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             SetPrivateField(previewPanel, "_currentPreviewTexture", previewTexture.Object);
 
             InvokePrivateMethod(
@@ -494,7 +493,6 @@ namespace DTXMania.Test.Stage
                 new SongSelectionChangedEventArgs(folder, 0, isScrollComplete: true));
 
             previewTexture.Verify(x => x.RemoveReference(), Times.Once);
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
             Assert.False(statusPanel.Visible);
             Assert.Same(folder, GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
         }
@@ -529,7 +527,6 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
-            SetPrivateField(stage, "_isInStatusPanel", true);
             // Establish a really held preview sound: the first selection's ordinary
             // preview loads and starts once the cursor rests.
             InvokePrivateMethod(
@@ -549,7 +546,6 @@ namespace DTXMania.Test.Stage
             Assert.Null(exception);
             existingPreviewSound.Verify(x => x.RemoveReference(), Times.Once);
             Assert.Null(GetPrivateField<SongListNode>(stage, "_selectedSong"));
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
             Assert.False(statusPanel.Visible);
             Assert.Null(GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
             // The stop released the preview; nothing loads or starts again.
@@ -987,13 +983,10 @@ namespace DTXMania.Test.Stage
         }
 
         [Theory]
-        [InlineData(InputCommandType.MoveDown, false, false, 3.5, "B")]
-        [InlineData(InputCommandType.MoveUp, false, true, 2.5, "A")]
-        [InlineData(InputCommandType.MoveUp, true, true, 4.5, "A")]
-        [InlineData(InputCommandType.MoveDown, true, false, 5.5, "B")]
+        [InlineData(InputCommandType.MoveDown, false, 3.5, "B")]
+        [InlineData(InputCommandType.MoveUp, true, 2.5, "A")]
         public void ExecuteInputCommand_MoveNavigation_ShouldMoveSelectionAndPlayCursorSound(
             InputCommandType command,
-            bool isInStatusPanel,
             bool startAtSecondItem,
             double elapsedTime,
             string expectedSelectedTitle)
@@ -1011,7 +1004,6 @@ namespace DTXMania.Test.Stage
                 display.MoveNext();
             }
 
-            SetPrivateField(stage, "_isInStatusPanel", isInStatusPanel);
             SetPrivateField(stage, "_elapsedTime", elapsedTime);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
@@ -1023,7 +1015,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ExecuteInputCommand_MoveLeftInStatusPanel_ShouldCycleBackwardDifficulty()
+        public void ExecuteInputCommand_MoveLeftOnSong_ShouldCycleBackwardDifficulty()
         {
             var stage = CreateStage();
             var song = CreateScoreNode("Song", CreateScores(0, 2, 4));
@@ -1039,7 +1031,6 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
             SetPrivateField(stage, "_playHistoryPanel", historyPanel);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 4);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
@@ -1060,7 +1051,7 @@ namespace DTXMania.Test.Stage
         [Theory]
         [InlineData(InputCommandType.MoveLeft, 3)]
         [InlineData(InputCommandType.MoveRight, 1)]
-        public void ExecuteInputCommand_MoveOutsideStatusPanel_ShouldDoNothing(InputCommandType command, int initialDifficulty)
+        public void ExecuteInputCommand_MoveLeftRightWithNoSong_ShouldDoNothing(InputCommandType command, int initialDifficulty)
         {
             var stage = CreateStage();
             var display = new SongListDisplay
@@ -1078,7 +1069,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ExecuteInputCommand_MoveRightInStatusPanel_ShouldUseSongListDifficultyCycling()
+        public void ExecuteInputCommand_MoveRightOnSong_ShouldUseSongListDifficultyCycling()
         {
             var stage = CreateStage();
             var song = CreateScoreNode("Song", CreateScores(0, 2));
@@ -1092,7 +1083,6 @@ namespace DTXMania.Test.Stage
             display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
 
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 0);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
@@ -1104,23 +1094,6 @@ namespace DTXMania.Test.Stage
             Assert.Equal(2, display.CurrentDifficulty);
             Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             cursorSound.Verify(x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume), Times.Once);
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_BackInStatusPanel_ShouldOnlyExitStatusPanelMode()
-        {
-            var stage = CreateStage();
-            var stageManager = new Mock<IStageManager>();
-
-            stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_isInStatusPanel", true);
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
-
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            stageManager.Verify(
-                x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()),
-                Times.Never);
         }
 
         [Fact]
@@ -1194,41 +1167,28 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_WhenSongSelected_ShouldEnterStatusPanel()
-        {
-            var stage = CreateStage();
-            var statusPanel = new SongStatusPanel { Visible = false };
-            var selectedSong = CreateScoreNode("Song");
-
-            AttachCoreUi(stage, statusPanel: statusPanel);
-            SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_isInStatusPanel", false);
-
-            InvokePrivateMethod(stage, "HandleActivateInput");
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.True(statusPanel.Visible);
-        }
-
-        [Fact]
         public void ExecuteInputCommand_Activate_ShouldDelegateToActivateHandler()
         {
-            var stage = CreateStage();
-            var statusPanel = new SongStatusPanel { Visible = false };
+            var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var stage = CreateStage(game);
+            var stageManager = new Mock<IStageManager>();
             var selectedSong = CreateScoreNode("Song");
 
-            AttachCoreUi(stage, statusPanel: statusPanel);
+            stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_isInStatusPanel", false);
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Activate, 0.0));
 
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.True(statusPanel.Visible);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.SongTransition,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Once);
         }
 
         [Fact]
-        public void HandleActivateInput_WhenInStatusPanel_ShouldSelectSong()
+        public void HandleActivateInput_WhenSongSelected_ShouldStartTheSongInOneActivate()
         {
             var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var stage = CreateStage(game);
@@ -1238,7 +1198,6 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_selectedSong", selectedSong);
             SetPrivateField(stage, "_currentDifficulty", 1);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
@@ -1251,59 +1210,16 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_WhenInStatusPanelAndSelectedNodeIsNotScore_ShouldIgnoreActivation()
-        {
-            var stage = CreateStage();
-            var stageManager = new Mock<IStageManager>();
-            var display = new SongListDisplay();
-            var breadcrumbLabel = new UILabel();
-            var rootSong = CreateScoreNode("Root Song");
-            var folder = CreateBoxNode("Folder", CreateScoreNode("Child"));
-            var currentSongList = new List<SongListNode> { rootSong, folder };
-            var displayList = new List<SongListNode> { rootSong, folder };
-            var previousNavigationState = new SongListNode { Children = currentSongList, Title = "Genre" };
-
-            AttachCoreUi(stage, display: display, breadcrumb: breadcrumbLabel);
-            display.CurrentList = displayList;
-            stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_selectedSong", folder);
-            SetPrivateField(stage, "_currentSongList", currentSongList);
-            SetPrivateField(stage, "_currentBreadcrumb", "Genre");
-            SetPrivateField(stage, "_isInStatusPanel", true);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(previousNavigationState);
-            breadcrumbLabel.Text = "Genre";
-
-            InvokePrivateMethod(stage, "HandleActivateInput");
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.Same(folder, GetPrivateField<SongListNode>(stage, "_selectedSong"));
-            Assert.Same(currentSongList, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Genre", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            Assert.Same(previousNavigationState, GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Peek());
-            Assert.Same(displayList, display.CurrentList);
-            Assert.Equal("Genre", breadcrumbLabel.Text);
-            stageManager.Verify(
-                x => x.ChangeStage(
-                    It.IsAny<StageType>(),
-                    It.IsAny<IStageTransition>(),
-                    It.IsAny<StageTransitionPayload>()),
-                Times.Never);
-        }
-
-        [Fact]
-        public void HandleActivateInput_WhenInStatusPanelAndSelectionIsNull_ShouldKeepStatusPanelActive()
+        public void HandleActivateInput_WhenSelectionIsNull_ShouldNotChangeStage()
         {
             var stage = CreateStage();
             var stageManager = new Mock<IStageManager>();
 
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_selectedSong", null);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
             Assert.Null(GetPrivateField<SongListNode>(stage, "_selectedSong"));
             stageManager.Verify(
                 x => x.ChangeStage(
@@ -1493,7 +1409,6 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Genre");
-            SetPrivateField(stage, "_isInStatusPanel", true);
             // Hold a really loaded preview sound before the tested non-score scroll.
             InvokePrivateMethod(
                 stage,
@@ -1515,7 +1430,6 @@ namespace DTXMania.Test.Stage
             previewTexture.Verify(x => x.RemoveReference(), Times.Once);
             Assert.Same(folder, GetPrivateField<SongListNode>(stage, "_selectedSong"));
             Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
             Assert.False(statusPanel.Visible);
             Assert.Same(previousSong, GetPrivateField<SongListNode>(statusPanel, "_currentSong"));
             Assert.Equal(3, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
@@ -2778,46 +2692,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ExecuteInputCommand_MoveUpInStatusPanel_ShouldNavigatePrevious()
-        {
-            var stage = CreateStage();
-            var display = new SongListDisplay
-            {
-                CurrentList = [CreateScoreNode("A"), CreateScoreNode("B")]
-            };
-
-            AttachCoreUi(stage, display: display);
-            display.MoveNext();
-            SetPrivateField(stage, "_isInStatusPanel", true);
-            SetPrivateField(stage, "_elapsedTime", 7.0);
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveUp, 0.0));
-
-            Assert.Equal("A", display.SelectedSong!.Title);
-            Assert.Equal(7.0, GetPrivateField<double>(stage, "_lastNavigationTime"));
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_MoveDownInStatusPanel_ShouldNavigateNext()
-        {
-            var stage = CreateStage();
-            var display = new SongListDisplay
-            {
-                CurrentList = [CreateScoreNode("A"), CreateScoreNode("B")]
-            };
-
-            AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", true);
-            SetPrivateField(stage, "_elapsedTime", 4.0);
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveDown, 0.0));
-
-            Assert.Equal("B", display.SelectedSong!.Title);
-            Assert.Equal(4.0, GetPrivateField<double>(stage, "_lastNavigationTime"));
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_MoveLeftInStatusPanel_ShouldCycleDifficultyBackward()
+        public void ExecuteInputCommand_MoveLeft_ShouldCycleDifficultyBackward()
         {
             var stage = CreateStage();
             var song = CreateScoreNode("Song", CreateScores(0, 2, 4));
@@ -2826,7 +2701,6 @@ namespace DTXMania.Test.Stage
             var cursorSound = new Mock<ISound>();
 
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 4);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
@@ -2841,7 +2715,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ExecuteInputCommand_MoveRightInStatusPanel_ShouldCycleDifficultyForward()
+        public void ExecuteInputCommand_MoveRight_ShouldCycleDifficultyForward()
         {
             var stage = CreateStage();
             var song = CreateScoreNode("Song", CreateScores(0, 2));
@@ -2852,7 +2726,6 @@ namespace DTXMania.Test.Stage
             display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
 
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
-            SetPrivateField(stage, "_isInStatusPanel", true);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 0);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
@@ -2867,10 +2740,9 @@ namespace DTXMania.Test.Stage
         }
 
         [Theory]
-        [InlineData(false, 1.3, 2)] // two hits within 0.5 s on the song list
-        [InlineData(true, 1.3, 2)]  // also on the difficulty panel
-        [InlineData(false, 1.6, 0)] // too far apart
-        public void HandlePadLaneHit_HiHatTwice_StepsDifficulty(bool inStatusPanel, double secondHitTime, int expectedDifficulty)
+        [InlineData(1.3, 2)] // two hits within 0.5 s
+        [InlineData(1.6, 0)] // too far apart
+        public void HandlePadLaneHit_HiHatTwice_StepsDifficulty(double secondHitTime, int expectedDifficulty)
         {
             var stage = CreateStage();
             var song = CreateScoreNode("Song", CreateScores(0, 2));
@@ -2879,7 +2751,6 @@ namespace DTXMania.Test.Stage
             display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", inStatusPanel);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 0);
             display.CurrentDifficulty = 0;
@@ -3054,7 +2925,6 @@ namespace DTXMania.Test.Stage
             var display = new SongListDisplay { CurrentList = [CreateScoreNode("A")] };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_currentDifficulty", 3);
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveLeft, 0.0));
@@ -3063,50 +2933,17 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ExecuteInputCommand_MoveRightOutsideStatusPanel_ShouldDoNothing()
+        public void ExecuteInputCommand_MoveRightWithNoSong_ShouldDoNothing()
         {
             var stage = CreateStage();
             var display = new SongListDisplay { CurrentList = [CreateScoreNode("A")] };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_currentDifficulty", 1);
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveRight, 0.0));
 
             Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_Activate_ShouldDelegateToHandleActivateInput()
-        {
-            var stage = CreateStage();
-            var statusPanel = new SongStatusPanel { Visible = false };
-            var selectedSong = CreateScoreNode("Song");
-
-            AttachCoreUi(stage, statusPanel: statusPanel);
-            SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_isInStatusPanel", false);
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Activate, 0.0));
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.True(statusPanel.Visible);
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_BackInStatusPanel_ShouldExitStatusPanelMode()
-        {
-            var stage = CreateStage();
-            var stageManager = new Mock<IStageManager>();
-
-            stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_isInStatusPanel", true);
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
-
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            stageManager.Verify(x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()), Times.Never);
         }
 
         [Fact]
@@ -3257,7 +3094,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_InStatusPanelWithScore_ShouldSelectSong()
+        public void HandleActivateInput_WithScore_ShouldSelectSongAtTheSelectedDifficulty()
         {
             var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var stage = CreateStage(game);
@@ -3267,7 +3104,6 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_selectedSong", selectedSong);
             SetPrivateField(stage, "_currentDifficulty", 1);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
@@ -3283,61 +3119,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_InStatusPanelWithNonScoreNode_ShouldIgnore()
-        {
-            var stage = CreateStage();
-            var stageManager = new Mock<IStageManager>();
-            var folder = CreateBoxNode("Folder");
-
-            stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_selectedSong", folder);
-            SetPrivateField(stage, "_isInStatusPanel", true);
-
-            InvokePrivateMethod(stage, "HandleActivateInput");
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            stageManager.Verify(
-                x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()),
-                Times.Never);
-        }
-
-        [Fact]
-        public void HandleActivateInput_InStatusPanelWithNullSelection_ShouldDoNothing()
-        {
-            var stage = CreateStage();
-            var stageManager = new Mock<IStageManager>();
-
-            stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_selectedSong", null);
-            SetPrivateField(stage, "_isInStatusPanel", true);
-
-            InvokePrivateMethod(stage, "HandleActivateInput");
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            stageManager.Verify(
-                x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()),
-                Times.Never);
-        }
-
-        [Fact]
-        public void HandleActivateInput_NotInStatusPanelWithScore_ShouldEnterStatusPanel()
-        {
-            var stage = CreateStage();
-            var statusPanel = new SongStatusPanel { Visible = false };
-            var selectedSong = CreateScoreNode("Song");
-
-            AttachCoreUi(stage, statusPanel: statusPanel);
-            SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_isInStatusPanel", false);
-
-            InvokePrivateMethod(stage, "HandleActivateInput");
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.True(statusPanel.Visible);
-        }
-
-        [Fact]
-        public void HandleActivateInput_NotInStatusPanelWithBox_ShouldNavigateIntoBox()
+        public void HandleActivateInput_WithBox_ShouldNavigateIntoBox()
         {
             var stage = CreateStage();
             var display = new SongListDisplay();
@@ -3356,7 +3138,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_NotInStatusPanelWithBackBox_ShouldNavigateBack()
+        public void HandleActivateInput_WithBackBox_ShouldNavigateBack()
         {
             var stage = CreateStage();
             var display = new SongListDisplay();
@@ -3374,19 +3156,6 @@ namespace DTXMania.Test.Stage
 
             Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
             Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-        }
-
-        [Fact]
-        public void HandleActivateInput_WhenSelectedSongIsNullAndNotInStatusPanel_ShouldDoNothing()
-        {
-            var stage = CreateStage();
-            SetPrivateField(stage, "_selectedSong", null);
-            SetPrivateField(stage, "_isInStatusPanel", false);
-
-            var exception = Record.Exception(() => InvokePrivateMethod(stage, "HandleActivateInput"));
-
-            Assert.Null(exception);
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
         }
 
         [Fact]
@@ -3961,7 +3730,6 @@ namespace DTXMania.Test.Stage
             var filteredView = new List<FilteredSongResult> { new(CreateScoreNode("S"), "folder") };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria("test", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
 
@@ -3970,23 +3738,6 @@ namespace DTXMania.Test.Stage
             Assert.Null(GetPrivateField<System.Collections.Generic.IReadOnlyList<FilteredSongResult>?>(stage, "_filteredView"));
             var prop = typeof(SongSelectionStage).GetField("_filterCriteria", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Assert.True(((SongFilterCriteria)prop!.GetValue(stage)!).IsEmpty);
-        }
-
-        [Fact]
-        public void ExecuteInputCommand_BackWithFilteredViewAndInStatusPanel_ShouldExitStatusPanelOnly()
-        {
-            var stage = CreateStage();
-            var display = new SongListDisplay();
-            var filteredView = new List<FilteredSongResult> { new(CreateScoreNode("S"), "folder") };
-
-            AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", true);
-            SetPrivateField(stage, "_filteredView", filteredView);
-
-            InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
-
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.NotNull(GetPrivateField<System.Collections.Generic.IReadOnlyList<FilteredSongResult>?>(stage, "_filteredView"));
         }
 
         [Fact]
@@ -4009,13 +3760,11 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_searchFilterModal", modal);
             SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
             SetPrivateField(stage, "_libraryInitializationCompleted", true);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
 
             Assert.True(modal.IsLibraryReady);
             Assert.True(modal.IsOpen);
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
         }
 
         [Fact]
@@ -4549,7 +4298,6 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_isInStatusPanel", false);
 
             var exception = Record.Exception(() => InvokePrivateMethod(stage, "HandleActivateInput"));
 
@@ -4940,7 +4688,6 @@ namespace DTXMania.Test.Stage
             var filteredView = new List<FilteredSongResult> { new(CreateScoreNode("S"), "folder") };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria("test", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
 
@@ -4961,7 +4708,6 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             var result = InvokePrivateMethod<bool>(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
 
@@ -4980,7 +4726,6 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_inputManager", inputManager);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria("test", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
 

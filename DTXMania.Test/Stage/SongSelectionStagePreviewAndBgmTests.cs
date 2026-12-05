@@ -399,7 +399,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_WhenInStatusPanelWithScoreSong_ShouldCallSelectSong()
+        public void HandleActivateInput_WithScoreSong_ShouldStartTheSongInOneActivate()
         {
             var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
             var stage = new SongSelectionStage(game);
@@ -409,7 +409,6 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_selectedSong", selectedSong);
             SetPrivateField(stage, "_currentDifficulty", 0);
-            SetPrivateField(stage, "_isInStatusPanel", true);
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
@@ -422,24 +421,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleActivateInput_WhenNotInStatusPanelWithScoreSong_ShouldEnterStatusPanel()
-        {
-            var stage = CreateStage();
-            var statusPanel = new SongStatusPanel { Visible = false };
-            var selectedSong = CreateScoreNode("Song");
-
-            AttachCoreUi(stage, statusPanel: statusPanel);
-            SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_isInStatusPanel", false);
-
-            InvokePrivateMethod(stage, "HandleActivateInput");
-
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.True(statusPanel.Visible);
-        }
-
-        [Fact]
-        public void HandleActivateInput_WhenNotInStatusPanelWithNonScore_ShouldCallHandleSongActivation()
+        public void HandleActivateInput_WithNonScore_ShouldCallHandleSongActivation()
         {
             var stage = CreateStage();
             var display = new SongListDisplay();
@@ -448,7 +430,6 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
 
             InvokePrivateMethod(stage, "HandleActivateInput");
@@ -467,33 +448,37 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_isInStatusPanel", false);
             SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
             Assert.NotSame(box.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
         }
 
         [Fact]
-        public void HandleActivateInput_WhenFilteredViewActiveAndScoreSelected_ShouldEnterStatusPanel()
+        public void HandleActivateInput_WhenFilteredViewActiveAndScoreSelected_ShouldStartTheSong()
         {
-            var stage = CreateStage();
-            var statusPanel = new SongStatusPanel { Visible = false };
+            var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var stage = new SongSelectionStage(game);
+            var stageManager = new Mock<IStageManager>();
             var song = CreateScoreNode("Song");
             var display = new SongListDisplay { CurrentList = new List<SongListNode> { song } };
             var filteredView = new List<FilteredSongResult> { new(song, "f") };
 
-            AttachCoreUi(stage, display: display, statusPanel: statusPanel);
+            stage.StageManager = stageManager.Object;
+            AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_selectedSong", song);
-            SetPrivateField(stage, "_isInStatusPanel", false);
+            SetPrivateField(stage, "_currentDifficulty", 0);
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.True(GetPrivateField<bool>(stage, "_isInStatusPanel"));
-            Assert.True(statusPanel.Visible);
+            stageManager.Verify(
+                x => x.ChangeStage(
+                    StageType.SongTransition,
+                    It.IsAny<IStageTransition>(),
+                    It.IsAny<StageTransitionPayload>()),
+                Times.Once);
         }
 
         [Fact]
