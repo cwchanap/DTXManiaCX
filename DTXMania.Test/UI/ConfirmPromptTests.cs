@@ -43,6 +43,27 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void ATomAndCymbalChord_OnlyMovesFocus_AndALaterCymbalConfirms()
+        {
+            var prompt = OpenPrompt(acceptPads: true);
+            var input = new FakeInputManager();
+            foreach (var command in new[] { InputCommandType.MoveDown, InputCommandType.Activate })
+            {
+                input.SetCommandPressed(command, true);
+                input.SetPadCommandPressed(command, true);
+            }
+
+            Assert.Equal(ConfirmPromptResult.None, prompt.Update(input, null, false));
+            Assert.True(prompt.IsOpen);
+            Assert.True(prompt.ConfirmFocused);
+
+            input.SetCommandPressed(InputCommandType.MoveDown, false);
+            input.SetPadCommandPressed(InputCommandType.MoveDown, false);
+
+            Assert.Equal(ConfirmPromptResult.Confirmed, prompt.Update(input, null, false));
+        }
+
+        [Fact]
         public void WithoutPads_PadCommandsAreIgnored()
         {
             var prompt = OpenPrompt(acceptPads: false);

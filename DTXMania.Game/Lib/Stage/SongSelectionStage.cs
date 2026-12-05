@@ -3207,8 +3207,9 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void HandleActivateInput()
         {
-            // A tab switch earlier in this frame has not repopulated the list yet, so the
-            // selection still belongs to the old tab; one Activate must not start that song.
+            // The list is waiting to be repopulated (a tab switch earlier in this frame, a
+            // Recent/Bookmarks load landing, or an un-bookmark on the Bookmarks tab), so the
+            // selection may be stale; one Activate must not start that song.
             if (_tabs.TabListNeedsRefresh)
                 return;
 

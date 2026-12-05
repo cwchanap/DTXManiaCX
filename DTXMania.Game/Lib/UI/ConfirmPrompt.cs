@@ -25,7 +25,7 @@ namespace DTXMania.Game.Lib.UI
         public const int ButtonHeight = 34;
         public const int ButtonGap = 12;
         public const int Padding = 24;
-        public const string Hint = "Left/Right choose   Enter select   Esc cancel";
+        public const string Hint = "Move to switch   Select to pick   Back to cancel";
 
         // Fonts the CX Neon pages use (Drum Key Mapping loads the same three).
         public const string DisplayFontFamily = "Orbitron";
@@ -87,9 +87,15 @@ namespace DTXMania.Game.Lib.UI
                 && (_acceptPads || !input.IsPadCommandPressed(InputCommandType.Back)))
                 return Finish(ConfirmPromptResult.Cancelled);
 
+            // A move ends the frame: a tom + cymbal chord (MoveDown + Activate together) must
+            // not move to the confirm button and press it at once, so confirming always takes a
+            // later, separate Activate.
             if (Pressed(input, InputCommandType.MoveLeft) || Pressed(input, InputCommandType.MoveRight)
                 || Pressed(input, InputCommandType.MoveUp) || Pressed(input, InputCommandType.MoveDown))
+            {
                 ConfirmFocused = !ConfirmFocused;
+                return ConfirmPromptResult.None;
+            }
 
             if (Pressed(input, InputCommandType.Activate))
                 return Finish(ConfirmFocused ? ConfirmPromptResult.Confirmed : ConfirmPromptResult.Cancelled);

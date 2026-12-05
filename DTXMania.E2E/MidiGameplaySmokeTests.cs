@@ -15,6 +15,9 @@ public sealed class MidiGameplaySmokeTests
     private const int MidiNote = 36;
     private const int MidiLane = 5;
     private const int MidiVelocityThreshold = 20;
+    // A cymbal pad: on song select its hit is Activate (DrumPadSystemKeys), so one hit starts the song.
+    private const int CymbalMidiNote = 51;
+    private const int CymbalLane = 8;
     private const double TargetNoteTimeMs = 10_000.0;
     private const string MidiSongTitle = "E2E MIDI Gameplay Smoke";
 
@@ -46,7 +49,13 @@ public sealed class MidiGameplaySmokeTests
             await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
             await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellation.Token);
 
-            await StartSongAsync(client, MidiSongTitle, cancellation.Token);
+            // One CY hit through the simulated MIDI device starts the song: the production pad
+            // resolver turns the lane hit into Activate on song select.
+            await StartSongAsync(
+                client,
+                MidiSongTitle,
+                cancellation.Token,
+                token => client.SendMidiNoteAsync(CymbalMidiNote, velocity: 100, TimeSpan.FromMilliseconds(20), token));
 
             await WaitForPerformanceReadyAsync(client, TimeSpan.FromSeconds(60), cancellation.Token);
             await WaitForSongClockAsync(client, TimeSpan.FromSeconds(15), cancellation.Token);
@@ -111,6 +120,7 @@ public sealed class MidiGameplaySmokeTests
         {
             [$"MIDI.{MidiNote}"] = MidiLane.ToString(System.Globalization.CultureInfo.InvariantCulture),
             [$"MidiVelocity.{MidiNote}"] = MidiVelocityThreshold.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [$"MIDI.{CymbalMidiNote}"] = CymbalLane.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
         File.WriteAllText(fixture.ChartPath, BuildMidiChart(), Encoding.UTF8);
     }

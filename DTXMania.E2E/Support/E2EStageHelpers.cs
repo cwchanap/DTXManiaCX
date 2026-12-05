@@ -79,12 +79,14 @@ internal static class E2EStageHelpers
     /// type as soon as the transition completes, but the selected node can
     /// still be unset while the async song-list publication is applied on the
     /// update thread, and HandleActivateInput silently swallows Activate in
-    /// that window.
+    /// that window. <paramref name="activate"/> replaces the Enter press (the
+    /// MIDI smoke starts the song with one cymbal pad hit).
     /// </summary>
     internal static async Task StartSongAsync(
         JsonRpcGameClient client,
         string expectedSongTitle,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task>? activate = null)
     {
         await Eventually.UntilAsync(
             token => client.GetGameStateAsync(token),
@@ -99,7 +101,10 @@ internal static class E2EStageHelpers
         // Covers the 0.5s stage-transition debounce counted from the Title ->
         // SongSelect mark, so SelectSong cannot reject the Enter.
         await Task.Delay(500, cancellationToken);
-        await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
+        if (activate is not null)
+            await activate(cancellationToken);
+        else
+            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
     }
 
     /// <summary>

@@ -3145,7 +3145,7 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_selectedSong", CreateScoreNode("Old tab song", songId: 99));
             // Tab (or the FT pad) and Activate in one frame: the list refresh is still pending.
-            SetPrivateField(GetPrivateField<SongSelectionTabs>(stage, "_tabs")!, "_tabListNeedsRefresh", true);
+            InvokePrivateMethod(stage, "SwitchToNextTab");
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
