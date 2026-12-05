@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework.Audio;
 using Moq;
 using Xunit;
+using DTXMania.Test.Helpers;
 using static DTXMania.Test.Stage.SongSelectionStageTestFactory;
 using static DTXMania.Test.TestData.ReflectionHelpers;
 
@@ -20,28 +21,42 @@ namespace DTXMania.Test.Stage;
 
 // HPA-802: constructor-built tests for the extracted preview controller. The
 // controller owns only audio facts (managed sound/instance references, the
-// ordinary delayed start, stopped prepared playback, playback state and elapsed
+// ordinary rest-gated start, stopped prepared playback, playback state and elapsed
 // time); no songs, browse nodes or UI. The stage keeps selection facts and
 // recorder-facing APIs.
 //
 // HPA-802 review round 1: no test reaches into the controller's private fields.
 // MonoGame's SoundEffectInstance cannot be constructed headlessly, so tests use
 // the internal instance-creation delegate seam (production keeps the
-// two-argument constructor) to drive the real load/delay/start/stop paths with
-// fake ISound/ISoundInstance mocks.
+// three-argument constructor) to drive the real load/rest/start/stop paths with
+// fake ISound/ISoundInstance mocks. HPA-1224: ordinary previews load through a
+// FakeBackgroundAssetLoader that each test completes by hand.
 [Trait("Category", "Unit")]
 public sealed class SongSelectionPreviewControllerTests
 {
     private static SongSelectionPreviewController CreateController(
         Mock<IResourceManager>? resourceManager = null,
         Mock<ILogger>? logger = null,
-        Func<ISound?, ISoundInstance?>? createInstance = null)
+        Func<ISound?, ISoundInstance?>? createInstance = null,
+        FakeBackgroundAssetLoader? loader = null)
     {
         var rm = resourceManager;
         return new SongSelectionPreviewController(
             rm == null ? (Func<IResourceManager?>)(() => null) : () => rm.Object,
+            loader,
             logger?.Object ?? NullLogger.Instance,
             createInstance ?? (_ => null));
+    }
+
+    private const double PreviewWait = SongSelectionUILayout.Timing.PreviewSoundWaitSeconds;
+
+    /// <summary>Requests a preview, rests for the full wait and returns the issued load.</summary>
+    private static FakeBackgroundAssetLoader.SoundRequest RestUntilLoadRequested(
+        SongSelectionPreviewController controller, FakeBackgroundAssetLoader loader, string path)
+    {
+        controller.RequestPreview(path);
+        controller.Update(PreviewWait);
+        return Assert.Single(loader.SoundRequests, r => r.Path == path);
     }
 
     private static Mock<ISound> SetupSuccessfulLoad(Mock<IResourceManager> resourceManager, string path)
@@ -91,143 +106,131 @@ public sealed class SongSelectionPreviewControllerTests
         return (controller, instance, sound);
     }
 
-    #region Ordinary delayed start (LoadDelayed + Update)
+    #region Ordinary rest-gated start (RequestPreview + Update, HPA-1224)
 
     [Fact]
-    public void LoadDelayed_WhenLoadSucceeds_ShouldHoldSoundAndArmDelayWithoutStartingEarly()
+    public void RequestPreview_ShouldNotLoadUntilCursorRestsForPreviewWait()
     {
-        var resourceManager = new Mock<IResourceManager>();
-        var sound = SetupSuccessfulLoad(resourceManager, "/songs/preview.ogg");
+        var loader = new FakeBackgroundAssetLoader();
+        var controller = CreateController(loader: loader);
+
+        controller.RequestPreview("/songs/preview.ogg");
+        controller.Update(PreviewWait - 0.01);
+
+        Assert.True(controller.IsWaitingForRest);
+        Assert.Empty(loader.SoundRequests);
+
+        controller.Update(0.01);
+
+        Assert.False(controller.IsWaitingForRest);
+        Assert.Equal("/songs/preview.ogg", Assert.Single(loader.SoundRequests).Path);
+
+        // The wait fires once; later updates do not load again.
+        controller.Update(PreviewWait);
+        Assert.Single(loader.SoundRequests);
+    }
+
+    [Fact]
+    public void RequestPreview_WhenListMovesDuringWait_ShouldRestartWait()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var controller = CreateController(loader: loader);
+
+        controller.RequestPreview("/songs/preview.ogg");
+        controller.Update(PreviewWait - 0.1);
+        controller.Update(0.05, isListMoving: true);
+        controller.Update(PreviewWait - 0.1);
+        Assert.Empty(loader.SoundRequests);
+
+        controller.Update(0.1);
+        Assert.Single(loader.SoundRequests);
+    }
+
+    [Fact]
+    public void RequestPreview_WhenLoadCompletes_ShouldPlayLoopedAtPreviewVolume()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var sound = new Mock<ISound>();
         var instance = new Mock<ISoundInstance>();
-        var createCalls = 0;
-        var controller = CreateController(resourceManager, createInstance: loadedSound =>
-        {
-            createCalls++;
-            return ReferenceEquals(loadedSound, sound.Object) ? instance.Object : null;
-        });
+        var controller = CreateController(loader: loader,
+            createInstance: loaded => ReferenceEquals(loaded, sound.Object) ? instance.Object : null);
 
-        var result = controller.LoadDelayed("/songs/preview.ogg");
+        var request = RestUntilLoadRequested(controller, loader, "/songs/preview.ogg");
+        Assert.True(request.Complete(sound.Object));
 
-        Assert.True(result);
         Assert.True(controller.HasLoadedSound);
         Assert.Equal(SongSelectionPreviewState.None, controller.PreparedState);
-
-        // The armed delay starts only after it elapses.
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds - 0.01);
-        Assert.Equal(0, createCalls);
-        instance.Verify(x => x.Play(), Times.Never);
-
-        // Once it elapses, the ordinary start assigns preview volume/looping and
-        // plays through the instance-creation seam.
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
-
         instance.VerifySet(x => x.Volume = SongSelectionUILayout.Audio.PreviewSoundVolume);
         instance.VerifySet(x => x.IsLooped = true);
         instance.Verify(x => x.Play(), Times.Once);
-        Assert.Equal(1, createCalls);
     }
 
     [Fact]
-    public void LoadDelayed_WhenReplaced_ShouldReleasePreviousReferenceExactlyOnce()
+    public void RequestPreview_WhenSelectionMovesBeforeDecodeCompletes_ShouldDropLateSound()
     {
-        var resourceManager = new Mock<IResourceManager>();
-        var previous = SetupSuccessfulLoad(resourceManager, "/songs/first.ogg");
-        SetupSuccessfulLoad(resourceManager, "/songs/second.ogg");
-        var controller = CreateController(resourceManager);
-
-        Assert.True(controller.LoadDelayed("/songs/first.ogg"));
-        Assert.True(controller.LoadDelayed("/songs/second.ogg"));
-
-        previous.Verify(x => x.RemoveReference(), Times.Once);
-    }
-
-    [Fact]
-    public void LoadDelayed_WhenLoadReportsFalse_ShouldReleaseFallbackAndPreviousAndNotArm()
-    {
-        var resourceManager = new Mock<IResourceManager>();
-        var previous = SetupSuccessfulLoad(resourceManager, "/songs/first.ogg");
-        var fallback = new Mock<ISound>();
-        var fallbackObj = fallback.Object;
-        resourceManager.Setup(x => x.TryLoadSound("/songs/bad.ogg", out fallbackObj)).Returns(false);
+        var loader = new FakeBackgroundAssetLoader();
         var createCalls = 0;
-        var controller = CreateController(resourceManager, createInstance: _ =>
+        var controller = CreateController(loader: loader, createInstance: _ =>
         {
             createCalls++;
             return null;
         });
-        Assert.True(controller.LoadDelayed("/songs/first.ogg"));
 
-        var result = controller.LoadDelayed("/songs/bad.ogg");
+        var stale = RestUntilLoadRequested(controller, loader, "/songs/a.ogg");
+        controller.RequestPreview("/songs/b.ogg");
 
-        Assert.False(result);
+        Assert.False(stale.Complete(new Mock<ISound>().Object));
         Assert.False(controller.HasLoadedSound);
-        previous.Verify(x => x.RemoveReference(), Times.Once);
-        fallback.Verify(x => x.RemoveReference(), Times.Once);
-
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
         Assert.Equal(0, createCalls);
     }
 
     [Fact]
-    public void LoadDelayed_WhenLoadThrows_ShouldReleasePreviousAndReturnFalse()
+    public void RequestPreview_WhenReplacingPlayingPreview_ShouldStopAndReleaseItOnce()
     {
-        var resourceManager = new Mock<IResourceManager>();
-        var previous = SetupSuccessfulLoad(resourceManager, "/songs/first.ogg");
-        resourceManager
-            .Setup(x => x.TryLoadSound("/songs/boom.ogg", out It.Ref<ISound?>.IsAny))
-            .Throws(new IOException("boom"));
-        var controller = CreateController(resourceManager);
-        Assert.True(controller.LoadDelayed("/songs/first.ogg"));
+        var loader = new FakeBackgroundAssetLoader();
+        var sound = new Mock<ISound>();
+        var instance = new Mock<ISoundInstance>();
+        instance.SetupGet(x => x.State).Returns(SoundState.Playing);
+        var controller = CreateController(loader: loader, createInstance: _ => instance.Object);
+        RestUntilLoadRequested(controller, loader, "/songs/a.ogg").Complete(sound.Object);
 
-        var result = controller.LoadDelayed("/songs/boom.ogg");
+        controller.RequestPreview("/songs/b.ogg");
+        controller.RequestPreview("/songs/c.ogg");
 
-        Assert.False(result);
-        Assert.False(controller.HasLoadedSound);
-        previous.Verify(x => x.RemoveReference(), Times.Once);
-    }
-
-    [Fact]
-    public void LoadDelayed_WhenResourceManagerIsMissing_ShouldReturnFalseWithoutArming()
-    {
-        var controller = CreateController();
-
-        var result = controller.LoadDelayed("/songs/preview.ogg");
-
-        Assert.False(result);
-        Assert.False(controller.HasLoadedSound);
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
-    }
-
-    [Fact]
-    public void LoadDelayed_WhenLoadReturnsNullSound_ShouldReturnFalseWithoutArming()
-    {
-        var resourceManager = new Mock<IResourceManager>();
-        ISound? nullSound = null;
-        resourceManager.Setup(x => x.TryLoadSound("/songs/null.ogg", out nullSound)).Returns(true);
-        var controller = CreateController(resourceManager);
-
-        var result = controller.LoadDelayed("/songs/null.ogg");
-
-        Assert.False(result);
+        instance.Verify(x => x.Stop(), Times.Once);
+        instance.Verify(x => x.Dispose(), Times.Once);
+        sound.Verify(x => x.RemoveReference(), Times.Once);
         Assert.False(controller.HasLoadedSound);
     }
 
     [Fact]
-    public void Update_BeforeDelayElapses_ShouldAccumulateWithoutStarting()
+    public void RequestPreview_WhenDecodeFails_ShouldStaySilent()
     {
-        var resourceManager = new Mock<IResourceManager>();
-        SetupSuccessfulLoad(resourceManager, "/songs/preview.ogg");
+        var loader = new FakeBackgroundAssetLoader();
         var createCalls = 0;
-        var controller = CreateController(resourceManager, createInstance: _ =>
+        var controller = CreateController(loader: loader, createInstance: _ =>
         {
             createCalls++;
             return null;
         });
-        controller.LoadDelayed("/songs/preview.ogg");
 
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds - 0.01);
+        Assert.True(RestUntilLoadRequested(controller, loader, "/songs/bad.ogg").Complete(null));
 
+        Assert.False(controller.HasLoadedSound);
         Assert.Equal(0, createCalls);
+    }
+
+    [Fact]
+    public void RequestPreview_WithoutLoader_ShouldNeverLoad()
+    {
+        var resourceManager = new Mock<IResourceManager>(MockBehavior.Strict);
+        var controller = CreateController(resourceManager);
+
+        controller.RequestPreview("/songs/preview.ogg");
+        controller.Update(PreviewWait * 2);
+
+        Assert.False(controller.HasLoadedSound);
+        resourceManager.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -243,7 +246,7 @@ public sealed class SongSelectionPreviewControllerTests
         });
         Assert.True(controller.LoadStopped("/songs/prepared.ogg"));
 
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
+        controller.Update(PreviewWait);
 
         Assert.Equal(0, createCalls);
         sound.Verify(x => x.CreateInstance(), Times.Never);
@@ -252,50 +255,24 @@ public sealed class SongSelectionPreviewControllerTests
     }
 
     [Fact]
-    public void Update_WhenDelayFires_ShouldStartExactlyOnceAndNotRestartAfterwards()
-    {
-        var resourceManager = new Mock<IResourceManager>();
-        var sound = SetupSuccessfulLoad(resourceManager, "/songs/preview.ogg");
-        var instance = new Mock<ISoundInstance>();
-        instance.SetupGet(x => x.State).Returns(SoundState.Playing);
-        var createCalls = 0;
-        var controller = CreateController(resourceManager, createInstance: loadedSound =>
-        {
-            createCalls++;
-            return ReferenceEquals(loadedSound, sound.Object) ? instance.Object : null;
-        });
-        controller.LoadDelayed("/songs/preview.ogg");
-
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
-
-        Assert.Equal(1, createCalls);
-        instance.Verify(x => x.Play(), Times.Once);
-        Assert.Equal(SongSelectionPreviewState.None, controller.PreparedState);
-    }
-
-    [Fact]
-    public void Update_WhenCreateInstanceThrows_ShouldLogWarningOnceAndNotRetry()
+    public void RequestPreview_WhenCreateInstanceThrows_ShouldLogWarningOnceAndNotRetry()
     {
         var logger = new Mock<ILogger>();
         var failure = new InvalidOperationException("audio device lost");
-        var resourceManager = new Mock<IResourceManager>();
-        SetupSuccessfulLoad(resourceManager, "/songs/preview.ogg");
+        var loader = new FakeBackgroundAssetLoader();
+        var sound = new Mock<ISound>();
         var createCalls = 0;
         var controller = CreateController(
-            resourceManager,
-            logger,
-            _ =>
+            logger: logger,
+            loader: loader,
+            createInstance: _ =>
             {
                 createCalls++;
                 throw failure;
             });
-        controller.LoadDelayed("/songs/preview.ogg");
 
-        // The delay flag is cleared before playback starts, so a second tick
-        // must not retry the failed preview or log again.
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
+        RestUntilLoadRequested(controller, loader, "/songs/preview.ogg").Complete(sound.Object);
+        controller.Update(PreviewWait);
 
         logger.Verify(
             l => l.Log(
@@ -307,6 +284,7 @@ public sealed class SongSelectionPreviewControllerTests
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
         Assert.Equal(1, createCalls);
+        Assert.Single(loader.SoundRequests);
     }
 
     #endregion
@@ -339,24 +317,22 @@ public sealed class SongSelectionPreviewControllerTests
         Assert.Equal(SongSelectionPreviewState.Prepared, controller.PreparedState);
     }
 
-    // LoadStopped(A) → LoadDelayed(B) must not leave the controller reporting
-    // Prepared while the ordinary delayed preview of B starts — replacement resets
-    // to ordinary mode and the delay only ever runs in None.
     [Fact]
-    public void LoadDelayed_WhenReplacingStoppedPreparation_ShouldResumeOrdinaryModeInsteadOfReportingPrepared()
+    public void RequestPreview_WhenReplacingStoppedPreparation_ShouldResumeOrdinaryModeInsteadOfReportingPrepared()
     {
         var resourceManager = new Mock<IResourceManager>();
         var soundA = SetupSuccessfulLoad(resourceManager, "/songs/a.ogg");
-        var soundB = SetupSuccessfulLoad(resourceManager, "/songs/b.ogg");
+        var soundB = new Mock<ISound>();
         var instanceB = new Mock<ISoundInstance>();
+        var loader = new FakeBackgroundAssetLoader();
         var controller = CreateController(
             resourceManager,
+            loader: loader,
             createInstance: loadedSound => ReferenceEquals(loadedSound, soundB.Object) ? instanceB.Object : null);
 
         Assert.True(controller.LoadStopped("/songs/a.ogg"));
 
-        Assert.True(controller.LoadDelayed("/songs/b.ogg"));
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
+        RestUntilLoadRequested(controller, loader, "/songs/b.ogg").Complete(soundB.Object);
 
         Assert.Equal(SongSelectionPreviewState.None, controller.PreparedState);
         Assert.Equal(0d, controller.PlayedMs);
@@ -389,7 +365,7 @@ public sealed class SongSelectionPreviewControllerTests
         Assert.Equal(0, createCalls);
 
         // Prepared mode never auto-starts after the ordinary delay.
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds * 2);
+        controller.Update(PreviewWait * 2);
         Assert.Equal(0, createCalls);
         Assert.Equal(SongSelectionPreviewState.Prepared, controller.PreparedState);
     }
@@ -561,7 +537,7 @@ public sealed class SongSelectionPreviewControllerTests
 
         instance.SetupGet(x => x.State).Returns(SoundState.Stopped);
         controller.Update(1d);
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds * 2);
+        controller.Update(PreviewWait * 2);
 
         // Failed previews never restart themselves or fall back to the ordinary
         // delayed start.
@@ -648,29 +624,31 @@ public sealed class SongSelectionPreviewControllerTests
     }
 
     [Fact]
-    public void Stop_WhenIdleWithArmedDelay_ShouldClearDelayAndReleaseWithoutStarting()
+    public void Stop_WhileWaitingForRest_ShouldCancelPendingPreview()
     {
-        var resourceManager = new Mock<IResourceManager>();
-        var sound = SetupSuccessfulLoad(resourceManager, "/songs/preview.ogg");
-        var createCalls = 0;
-        var controller = CreateController(resourceManager, createInstance: _ =>
-        {
-            createCalls++;
-            return null;
-        });
-        Assert.True(controller.LoadDelayed("/songs/preview.ogg"));
+        var loader = new FakeBackgroundAssetLoader();
+        var controller = CreateController(loader: loader);
+        controller.RequestPreview("/songs/preview.ogg");
+
+        controller.Stop();
+        controller.Update(PreviewWait * 2);
+
+        Assert.False(controller.IsWaitingForRest);
+        Assert.Empty(loader.SoundRequests);
+        Assert.Equal(SongSelectionPreviewState.None, controller.PreparedState);
+    }
+
+    [Fact]
+    public void Stop_WhileDecodeInFlight_ShouldDropLateSound()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var controller = CreateController(loader: loader);
+        var request = RestUntilLoadRequested(controller, loader, "/songs/preview.ogg");
 
         controller.Stop();
 
-        Assert.Equal(SongSelectionPreviewState.None, controller.PreparedState);
-        Assert.Equal(0d, controller.PlayedMs);
+        Assert.False(request.Complete(new Mock<ISound>().Object));
         Assert.False(controller.HasLoadedSound);
-        sound.Verify(x => x.RemoveReference(), Times.Once);
-
-        // The armed delay was cleared: no delayed start fires afterwards.
-        controller.Update(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds);
-        Assert.Equal(0, createCalls);
-        sound.Verify(x => x.CreateInstance(), Times.Never);
     }
 
     #endregion
@@ -678,7 +656,7 @@ public sealed class SongSelectionPreviewControllerTests
     #region Lazy resource access
 
     [Fact]
-    public void LoadDelayed_ShouldResolveResourceManagerLazilyOnlyWhenLoading()
+    public void LoadStopped_ShouldResolveResourceManagerLazilyOnlyWhenLoading()
     {
         var calls = 0;
         var resourceManager = new Mock<IResourceManager>();
@@ -686,22 +664,24 @@ public sealed class SongSelectionPreviewControllerTests
         resourceManager.Setup(x => x.TryLoadSound("/songs/preview.ogg", out loaded)).Returns(true);
         var controller = new SongSelectionPreviewController(
             () => { calls++; return resourceManager.Object; },
+            loader: null,
             NullLogger.Instance);
 
-        // Constructor and Update never resolve the accessor.
-        controller.Update(1d);
+        // Constructor, ordinary requests and Update never resolve the accessor.
+        controller.RequestPreview("/songs/preview.ogg");
+        controller.Update(PreviewWait * 2);
         Assert.Equal(0, calls);
 
-        Assert.True(controller.LoadDelayed("/songs/preview.ogg"));
+        Assert.True(controller.LoadStopped("/songs/preview.ogg"));
         Assert.Equal(1, calls);
     }
 
-    // Headless stage: constructed without Activate; the manager is supplied
-    // afterwards and must be resolved lazily when a preview load runs.
+    // Headless stage: the ordinary preview goes through the stage's asset loader
+    // only after the cursor rests, and the stage's real update loop drives it.
     [Fact]
-    public void Stage_WithoutActivate_ShouldResolveSuppliedManagerLazilyForPreview()
+    public void Stage_OrdinaryPreview_ShouldLoadThroughAssetLoaderAfterRest()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"hpa802-headless-stage-{Guid.NewGuid():N}");
+        var root = Path.Combine(Path.GetTempPath(), $"hpa1224-headless-stage-{Guid.NewGuid():N}");
         var chartPath = Path.Combine(root, "chart.dtx");
         var previewPath = Path.Combine(root, "preview.wav");
 
@@ -710,11 +690,9 @@ public sealed class SongSelectionPreviewControllerTests
             Directory.CreateDirectory(root);
             File.WriteAllText(chartPath, "chart");
             File.WriteAllText(previewPath, "preview");
-            var stage = CreateStage();
-            var resourceManager = new Mock<IResourceManager>();
-            var sound = new Mock<ISound>();
-            var soundObj = sound.Object;
-            resourceManager.Setup(x => x.TryLoadSound(previewPath, out soundObj)).Returns(true);
+            var loader = new FakeBackgroundAssetLoader();
+            var stage = CreateStage(null, createPreviewInstance: null, assetLoader: loader);
+            var resourceManager = new Mock<IResourceManager>(MockBehavior.Strict);
             SetPrivateField(stage, "_resourceManager", resourceManager.Object);
             var statusPanel = new SongStatusPanel();
             AttachCoreUi(stage, statusPanel: statusPanel);
@@ -726,14 +704,18 @@ public sealed class SongSelectionPreviewControllerTests
                 new SongSelectionChangedEventArgs(
                     CreateNode("song", chartPath, previewFile: "preview.wav"), 0, true));
 
-            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
+            Assert.Empty(loader.SoundRequests);
 
-            // Drive the stage's REAL update loop (OnUpdate forwards the delta to the
-            // preview controller): the armed ordinary delay can only fire — creating the
-            // instance — while the loaded sound is still held by the stage's controller.
             SetPrivateField(stage, "_currentPhase", DTXMania.Game.Lib.Stage.StagePhase.Normal);
-            stage.Update(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.PreviewPlayDelaySeconds + 0.1);
+            stage.Update(PreviewWait + 0.1);
+            var request = Assert.Single(loader.SoundRequests);
+            Assert.Equal(Path.GetFullPath(previewPath), request.Path);
+
+            var sound = new Mock<ISound>();
+            Assert.True(request.Complete(sound.Object));
             sound.Verify(x => x.CreateInstance(), Times.Once);
+            // The ordinary preview never touches the resource manager.
+            resourceManager.VerifyNoOtherCalls();
         }
         finally
         {

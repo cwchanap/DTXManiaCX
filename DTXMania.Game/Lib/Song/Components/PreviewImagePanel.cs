@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Resources;
 
 namespace DTXMania.Game.Lib.Song.Components
@@ -42,9 +43,13 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private bool _hasStatusPanel = true; // Default to with status panel
 
-        // Display delay timing (moved from SongSelectionStage)
-        private double _displayDelay = 0.0;
-        private const double DISPLAY_DELAY_SECONDS = 0.5; // 500ms delay before showing preview
+        // HPA-1224: like NX's PreviewImageWait, the image is only loaded after the
+        // cursor has rested on the song; the file is found and decoded off the
+        // update thread. A newer selection discards an in-flight load.
+        private double _restSeconds;
+        private bool _loadPending;
+        private bool _loadComplete;
+        private int _requestVersion;
 
         // Published active song roots, ordered by the library snapshot that supplied
         // the selected node. This is intentionally a copied collection.
@@ -81,6 +86,18 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
+        /// Loads the preview image off the update thread. Without one the panel
+        /// shows the default preview.
+        /// </summary>
+        internal IBackgroundAssetLoader? AssetLoader { get; set; }
+
+        /// <summary>
+        /// Set by the stage each frame: while the song list is moving the rest
+        /// wait does not count, so no image is loaded mid-scroll.
+        /// </summary>
+        public bool IsListMoving { get; set; }
+
+        /// <summary>
         /// Ordered active song roots used only as a fallback for relative chart paths.
         /// Absolute chart paths remain authoritative.
         /// </summary>
@@ -115,7 +132,8 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Update the displayed song (DTXManiaNX t選択曲が変更された equivalent)
+        /// Update the displayed song (DTXManiaNX t選択曲が変更された equivalent).
+        /// Nothing is read here: the image loads once the cursor has rested.
         /// </summary>
         public void UpdateSelectedSong(SongListNode? song)
         {
@@ -123,21 +141,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             _currentSong = song;
-
-            // Reset display delay when selection changes
-            ResetDisplayDelay();
-
-            // Only load preview image if this is actually a song (not a folder or back bar)
-            if (song?.Type == NodeType.Score)
-            {
-                // Load preview image using comprehensive method
-                LoadPreviewImageComprehensive(song);
-            }
-            else
-            {
-                // Clear preview immediately when not on a song
-                ReleaseCurrentPreviewTexture();
-            }
+            ResetPreviewLoad(loadPending: song?.Type == NodeType.Score);
         }
 
         /// <summary>
@@ -148,22 +152,26 @@ namespace DTXMania.Game.Lib.Song.Components
         public void ClearSelectedSong()
         {
             _currentSong = null;
-            ResetDisplayDelay();
-            ReleaseCurrentPreviewTexture();
+            ResetPreviewLoad(loadPending: false);
         }
 
         /// <summary>
-        /// Update timing and delay logic (called from stage)
+        /// Advances the rest wait (called from stage) and starts the image load
+        /// once the cursor has rested for the NX preview image wait.
         /// </summary>
         public override void Update(double deltaTime)
         {
             base.Update(deltaTime);
 
-            // Update display delay counter
-            if (_displayDelay < DISPLAY_DELAY_SECONDS)
-            {
-                _displayDelay += deltaTime;
-            }
+            if (!_loadPending)
+                return;
+
+            _restSeconds = IsListMoving ? 0.0 : _restSeconds + Math.Max(0.0, deltaTime);
+            if (_restSeconds < SongSelectionUILayout.Timing.PreviewImageWaitSeconds)
+                return;
+
+            _loadPending = false;
+            BeginPreviewImageLoad();
         }
 
         #endregion
@@ -320,12 +328,13 @@ namespace DTXMania.Game.Lib.Song.Components
             UpdatePositionAndSize();
         }
 
-        /// <summary>
-        /// Reset display delay when selection changes
-        /// </summary>
-        private void ResetDisplayDelay()
+        private void ResetPreviewLoad(bool loadPending)
         {
-            _displayDelay = 0.0;
+            ReleaseCurrentPreviewTexture();
+            _requestVersion++;
+            _restSeconds = 0.0;
+            _loadPending = loadPending;
+            _loadComplete = false;
         }
 
         private void ReleaseCurrentPreviewTexture()
@@ -347,107 +356,65 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Check if preview should be displayed (after delay)
+        /// Check if preview should be displayed (once its load has finished)
         /// </summary>
         private bool ShouldDisplayPreview()
         {
-            return _displayDelay >= DISPLAY_DELAY_SECONDS &&
+            return _loadComplete &&
                    _currentSong?.Type == NodeType.Score &&
                    (_currentPreviewTexture != null || _defaultPreviewTexture != null);
         }
 
         /// <summary>
-        /// Load preview image for the selected song (comprehensive version from SongSelectionStage)
+        /// Starts the off-thread load of the selected song's preview image. The
+        /// song directory comes from node data on the update thread; finding the
+        /// file and decoding it run on the worker. No image (or a failed load)
+        /// shows the default preview.
         /// </summary>
-        private void LoadPreviewImageComprehensive(SongListNode songNode)
+        private void BeginPreviewImageLoad()
         {
-            // Check if resource manager is still valid
-            if (_resourceManager == null)
+            if (_currentSong?.Type != NodeType.Score)
+                return;
+
+            var songDirectory = GetSongDirectoryFromNode(_currentSong);
+            var activeRoots = _activeSongRootPaths;
+            var request = _requestVersion;
+
+            if (AssetLoader == null || string.IsNullOrEmpty(songDirectory))
             {
+                CompletePreviewImageLoad(null);
                 return;
             }
 
-            // Clear current preview reference (release reference count, don't dispose)
+            AssetLoader.LoadTexture(
+                () => FindPreviewImagePath(songDirectory, activeRoots),
+                () => request == _requestVersion,
+                result => CompletePreviewImageLoad(result.Texture));
+        }
+
+        private void CompletePreviewImageLoad(ITexture? texture)
+        {
             ReleaseCurrentPreviewTexture();
+            if (texture != null)
+                _currentPreviewTexture = texture;
+            else
+                AssignDefaultPreviewTexture();
+            _loadComplete = true;
+        }
 
-            // If not a song (folder, back button, etc.), don't load any preview
-            if (songNode?.Type != NodeType.Score)
-            {
-                return;
-            }
+        /// <summary>
+        /// Resolves the song directory and finds its preview image. Runs on the
+        /// worker thread: it only touches the file system and its arguments.
+        /// </summary>
+        internal static string? FindPreviewImagePath(string? songDirectory, IReadOnlyList<string> activeSongRootPaths)
+        {
+            if (string.IsNullOrEmpty(songDirectory))
+                return null;
 
-            try
-            {
-                // Get the song directory from the node
-                string? songDirectory = GetSongDirectoryFromNode(songNode);
-
-                if (string.IsNullOrEmpty(songDirectory))
-                {
-                    // Use default texture if available and not disposed
-                    if (_defaultPreviewTexture != null)
-                    {
-                        AssignDefaultPreviewTexture();
-                    }
-                    return;
-                }
-
-                // Resolve to absolute path
-                string resolvedDirectory = ResolveSongDirectoryPath(songDirectory);
-
-                // Verify directory exists before trying to find preview files
-                if (!System.IO.Directory.Exists(resolvedDirectory))
-                {
-                    if (_defaultPreviewTexture != null)
-                    {
-                        AssignDefaultPreviewTexture();
-                    }
-                    return;
-                }
-
-                // Find preview image file
-                string? previewPath = FindPreviewImageFile(resolvedDirectory);
-
-                if (previewPath != null)
-                {
-                    // Try to load the texture, with additional error handling
-                    try
-                    {
-                        _currentPreviewTexture = _resourceManager.LoadOptionalTexture(previewPath);
-                        if (_currentPreviewTexture == null)
-                        {
-                            AssignDefaultPreviewTexture();
-                        }
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        AssignDefaultPreviewTexture();
-                    }
-                }
-                else
-                {
-                    // Use default texture if available and not disposed
-                    if (_defaultPreviewTexture != null)
-                    {
-                        AssignDefaultPreviewTexture();
-                    }
-                    else
-                    {
-                        _currentPreviewTexture = null;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // Try to use default texture as fallback, but check if it's valid first
-                if (_defaultPreviewTexture != null)
-                {
-                    AssignDefaultPreviewTexture();
-                }
-                else
-                {
-                    _currentPreviewTexture = null;
-                }
-            }
+            var resolvedDirectory = ResolveSongDirectoryPath(songDirectory, activeSongRootPaths);
+            return System.IO.Directory.Exists(resolvedDirectory)
+                ? FindPreviewImageFile(resolvedDirectory)
+                : null;
         }
 
         /// <summary>
@@ -480,7 +447,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Resolve a song directory to an absolute path by checking multiple possible locations
         /// </summary>
-        private string ResolveSongDirectoryPath(string songDirectory)
+        private static string ResolveSongDirectoryPath(string songDirectory, IReadOnlyList<string> activeSongRootPaths)
         {
             // An absolute chart path comes from the selected score and must not be
             // remapped through a potentially newer library-root snapshot.
@@ -493,7 +460,7 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 var workingDir = Environment.CurrentDirectory;
                 var possiblePaths = new List<string>();
-                foreach (var activeRoot in _activeSongRootPaths)
+                foreach (var activeRoot in activeSongRootPaths)
                 {
                     if (!string.IsNullOrWhiteSpace(activeRoot))
                     {
@@ -522,7 +489,7 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 // Working directory can be unavailable (e.g., deleted temp dirs in
                 // tests). Preserve a deterministic root-first fallback in that case.
-                foreach (var activeRoot in _activeSongRootPaths)
+                foreach (var activeRoot in activeSongRootPaths)
                 {
                     try
                     {
@@ -552,7 +519,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Find a preview image file by searching for known preview filenames with supported extensions
         /// </summary>
-        private string? FindPreviewImageFile(string songDirectory)
+        private static string? FindPreviewImageFile(string songDirectory)
         {
             string[] previewExtensions = { ".jpg", ".jpeg", ".png", ".bmp" };
             string[] previewNames = { "preview", "jacket", "banner" };
@@ -603,7 +570,7 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             var contentBounds = GetContentBounds(bounds);
 
-            // Only show preview image if delay has passed and we should display it
+            // Only show the preview image once its load has finished
             ITexture? textureToUse = null;
             if (ShouldDisplayPreview())
             {
@@ -631,7 +598,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }
             else
             {
-                // Draw placeholder when no image is available or delay hasn't passed
+                // Draw placeholder while the image is waiting or loading
                 DrawPlaceholder(spriteBatch, contentBounds);
             }
         }

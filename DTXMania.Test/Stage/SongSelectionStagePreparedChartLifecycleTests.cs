@@ -62,7 +62,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             Assert.Equal("None", PreviewStateOf(stage));
             sound.Verify(x => x.RemoveReference(), Times.Once);
 
-            // The ordinary delayed preview of the (still selected) song is restored.
+            // The ordinary preview of the (still selected) song is restored after the rest wait.
             UpdateStage(stage, 1.5d);
             sound.Verify(x => x.CreateInstance(), Times.Once);
         }
@@ -114,7 +114,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             Assert.Equal("None", PreviewStateOf(stage));
             sound.Verify(x => x.RemoveReference(), Times.Never);
 
-            // The armed ordinary delay survived the difficulty change.
+            // The pending ordinary preview survived the difficulty change.
             UpdateStage(stage, 1.5d);
             sound.Verify(x => x.CreateInstance(), Times.Once);
         }
@@ -326,10 +326,10 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
     }
 
     // HPA-802 regression companion: after reconciliation removed the prepared chart,
-    // a subsequent ordinary selection must still arm the ordinary delayed preview
+    // a subsequent ordinary selection must still start the ordinary rest-gated preview
     // (and it must start after the delay — no stale prepared state blocks it).
     [Fact]
-    public void ReconcileLibrarySnapshot_AfterPreparedChartRemoved_ThenOrdinarySelection_ShouldRestartDelayedPreview()
+    public void ReconcileLibrarySnapshot_AfterPreparedChartRemoved_ThenOrdinarySelection_ShouldRestartRestGatedPreview()
     {
         var root = Path.Combine(Path.GetTempPath(), "hpa802-reconcile-ordinary");
         Directory.CreateDirectory(root);
@@ -361,7 +361,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
 
-            // The next ordinary selection loads and starts its delayed preview.
+            // The next ordinary selection loads and starts its preview after the rest wait.
             var ordinaryPreviewPath = Path.Combine(root, "ordinary.wav");
             File.WriteAllText(ordinaryPreviewPath, "preview");
             var ordinarySound = new Mock<ISound>();
@@ -387,11 +387,14 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
 
             resourceManager.Verify(
                 x => x.TryLoadSound(ordinaryPreviewPath, out It.Ref<ISound?>.IsAny),
-                Times.Once);
+                Times.Never);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
 
             UpdateStage(stage, 1.5d);
+            resourceManager.Verify(
+                x => x.TryLoadSound(ordinaryPreviewPath, out It.Ref<ISound?>.IsAny),
+                Times.Once);
             ordinarySound.Verify(x => x.CreateInstance(), Times.Once);
         }
         finally
@@ -506,7 +509,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
                 GetPrivateField<SongListDisplay>(stage, "_songListDisplay")!,
                 new SongSelectionChangedEventArgs(interactiveNode, 0, true));
 
-            // The interactive delayed preview starts and plays.
+            // The interactive preview loads and plays after the rest wait.
             UpdateStage(stage, 1.5d);
             interactiveInstance.Verify(x => x.Play(), Times.Once);
 
@@ -615,7 +618,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
     }
 
     [Fact]
-    public void PrepareVideoChart_WhenRequestedPreviewLoadFails_ShouldRestorePrimaryDelayedPreviewWithoutPreparation()
+    public void PrepareVideoChart_WhenRequestedPreviewLoadFails_ShouldRestorePrimaryPreviewWithoutPreparation()
     {
         var root = Path.Combine(Path.GetTempPath(), "hpa510-lifecycle-fallback-primary");
         Directory.CreateDirectory(root);
@@ -656,13 +659,13 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
 
             Assert.False(result.Success);
             resourceManager.Verify(x => x.TryLoadSound(requestedPreviewPath, out It.Ref<ISound?>.IsAny), Times.Once);
-            resourceManager.Verify(x => x.TryLoadSound(primaryPreviewPath, out It.Ref<ISound?>.IsAny), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(primaryPreviewPath, out It.Ref<ISound?>.IsAny), Times.Never);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
 
-            // The restored primary preview arms its ordinary delayed start (the armed
-            // delay can only fire while the loaded primary sound is still held).
+            // The restored primary preview loads and starts once the cursor rests.
             UpdateStage(stage, 1.5d);
+            resourceManager.Verify(x => x.TryLoadSound(primaryPreviewPath, out It.Ref<ISound?>.IsAny), Times.Once);
             primarySound.Verify(x => x.CreateInstance(), Times.Once);
         }
         finally
@@ -866,7 +869,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
                 sound,
                 loadedSound => ReferenceEquals(loadedSound, sound.Object) ? playingInstance.Object : null);
 
-            // The armed ordinary delay actually starts the preview first.
+            // The ordinary preview actually starts first, after the rest wait.
             UpdateStage(stage, 1.5d);
             playingInstance.Verify(x => x.Play(), Times.Once);
 
@@ -1080,12 +1083,14 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             InvokePrivateMethod(stage, "OnDifficultyChanged", stage, new DifficultyChangedEventArgs(node, 1));
 
             preparedSound.Verify(x => x.RemoveReference(), Times.Once);
-            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Exactly(2));
+            // Only the prepared load so far: the ordinary preview waits for the cursor to rest.
+            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
             Assert.Equal("None", PreviewStateOf(stage));
 
-            // The ordinary delayed preview for the song is restored.
+            // The ordinary preview for the song is restored after the rest wait.
             UpdateStage(stage, 1.5d);
+            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Exactly(2));
             preparedSound.Verify(x => x.CreateInstance(), Times.Once);
         }
         finally
@@ -1676,7 +1681,10 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
                 GetPrivateField<SongListDisplay>(stage, "_songListDisplay")!,
                 new SongSelectionChangedEventArgs(node, 0, true));
 
-            // With no prepared selection, the normal path should load the preview sound
+            // With no prepared selection, the normal path loads the preview sound once the
+            // cursor rests.
+            resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Never);
+            RestPreview(stage);
             resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
             Assert.Null(GetPrivateField<object>(stage, "_preparedChartSelection"));
         }

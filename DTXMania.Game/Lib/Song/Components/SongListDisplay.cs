@@ -17,10 +17,12 @@ namespace DTXMania.Game.Lib.Song.Components
     /// DTXManiaNX-compatible song list display with smooth scrolling and 13-item window
     /// Equivalent to CActSelectSongList from DTXManiaNX
     ///
-    /// CRITICAL FIX: Texture generation moved to Update phase to prevent screen blackouts
-    /// - RenderTarget switching during Draw phase causes screen blackouts
-    /// - Texture generation now queued during scroll and processed in Update phase only
-    /// - Circular buffer pattern: only regenerates textures for bars entering view
+    /// HPA-1224: one bounded bar cache, keyed by node, holds the visible bars plus
+    /// a margin. All cache work (title rendering, evictions, jacket requests) runs
+    /// in the Update phase; Draw only reads the cache. Titles render once into
+    /// pooled render targets (no GPU readback), and jackets decode off the update
+    /// thread only while the list is at rest. Scrolling uses NX's distance-based
+    /// easing on a fixed 2 ms step, so its speed does not depend on frame rate.
     /// </summary>
     public class SongListDisplay : UIElement
     {
@@ -30,9 +32,16 @@ namespace DTXMania.Game.Lib.Song.Components
         private const int VISIBLE_ITEMS = SongSelectionUILayout.SongBars.VisibleItems;
         private const int CENTER_INDEX = SongSelectionUILayout.SongBars.CenterIndex;
         private const int SCROLL_UNIT = SongSelectionUILayout.SongBars.ScrollUnit;
-        private const float SCROLL_ACCELERATION_THRESHOLD_1 = 200f;  // Increased from 100f
-        private const float SCROLL_ACCELERATION_THRESHOLD_2 = 600f;  // Increased from 300f  
-        private const float SCROLL_ACCELERATION_THRESHOLD_3 = 1000f; // Increased from 500f
+
+        // NX CActSelectSongList easing: the counter advances every 2 ms by a step
+        // that grows with the remaining distance (one row = SCROLL_UNIT counts).
+        private const double ScrollStepIntervalMs = 2.0;
+
+        // Rows cached above and below the visible bars so bars entering view
+        // already have their titles. Margin titles render a few per frame.
+        internal const int BarCacheMarginRows = 6;
+        internal const int MaxBarCacheEntries = VISIBLE_ITEMS + BarCacheMarginRows * 2;
+        private const int MaxMarginTitleRendersPerFrame = 2;
 
         // DTXManiaNX Current Implementation Coordinates - now centralized in SongSelectionUILayout
         // NOTE: Original curved X coordinates are present but DISABLED in current DTXManiaNX
@@ -91,8 +100,7 @@ namespace DTXMania.Game.Lib.Song.Components
         private int _selectedIndex;
         private int _targetScrollCounter;
         private int _currentScrollCounter;
-        private Dictionary<int, Texture2D> _titleBarCache;
-        private Dictionary<int, Texture2D> _previewImageCache;
+        private double _scrollStepElapsedMs;
         private int _currentDifficulty;
         private int _playSpeedPercent = PlaySpeedRange.Default;
         private SpriteFont? _font;
@@ -108,7 +116,6 @@ namespace DTXMania.Game.Lib.Song.Components
 
         // Enhanced Phase 4 components
         private SongBarRenderer? _barRenderer;
-        private readonly Dictionary<int, SongBar> _songBarCache;
         private bool _useEnhancedRendering = true;
         private DefaultGraphicsGenerator? _graphicsGenerator;
 
@@ -129,47 +136,18 @@ namespace DTXMania.Game.Lib.Song.Components
         private ITexture? _defaultBarPreview;
         private bool _skinBarTexturesLoaded;
 
-        // Basic-path preview cache for when no SongBarRenderer exists (enhanced
-        // init failed or no shared render target). Keyed by resolved preview
-        // path; each entry holds the single caller-owned reference returned by
-        // SongBarRenderer.LoadResolvedPreviewImage. Populated in Update only.
-        // SkinPathComparer matches SongBarRenderer's failed-path set: on
-        // Windows a casing variant of the same file must share the entry.
-        // The cache is FIFO-bounded — four visible windows of jackets — so a
-        // long scroll session cannot grow it without limit; eviction drops
-        // this cache's reference, and the ResourceManager reclaims the
-        // texture itself via CollectUnusedResources once no holder remains.
-        private const int MaxBasicPreviewCacheEntries = VISIBLE_ITEMS * 4;
-        private readonly Dictionary<string, ITexture> _basicPreviewCache = new(AppPaths.SkinPathComparer);
-        private readonly Queue<string> _basicPreviewCacheOrder = new();
-        private readonly HashSet<string> _failedBasicPreviewPaths = new(AppPaths.SkinPathComparer);
-        // UpdateBasicPreviewTextures resumes its visible-window scan here so
-        // permanently rejected paths cannot starve later rows of the
-        // per-frame load budget.
-        private int _basicPreviewScanStart;
-
-        // Phase 2 enhancements: Bar information caching. FIFO-bounded like
-        // the basic preview cache so a long scroll session cannot grow it
-        // without limit; entries key per (node, difficulty, play-speed), so
-        // the bound spans more difficulty cycling than the per-node preview
-        // bound. Eviction disposes the SongBarInfo, dropping its texture
-        // references — the renderer caches reclaim entries that no bar
-        // references, and CollectUnusedResources frees the GPU textures.
-        private const int MaxBarInfoCacheEntries = VISIBLE_ITEMS * 8;
-        private readonly Dictionary<string, SongBarInfo> _barInfoCache;
-        private readonly Queue<string> _barInfoCacheOrder = new();
-        // Draw-pass evictions only drop references; actual GPU reclamation
-        // waits for the next OnUpdate so the deferred SpriteBatch never
-        // holds a texture freed mid-traversal.
-        private bool _reclamationPending;        // Texture generation priority queue to prevent draw phase generation
-        private readonly List<TextureGenerationRequest> _textureGenerationQueue;
-        private readonly HashSet<int> _visibleBarIndices;
-
-        // Fast scroll optimization
-        private DateTime _lastInputTime = DateTime.MinValue;
-        private int _consecutiveInputCount = 0;
-        private const double FAST_SCROLL_WINDOW_MS = 500.0; // Time window for detecting rapid inputs
-        private const int FAST_SCROLL_THRESHOLD = 3; // Number of inputs to trigger fast scroll
+        // HPA-1224: the one bar cache. Entries live while their node is within the
+        // visible bars plus BarCacheMarginRows, so the cache never exceeds
+        // MaxBarCacheEntries. Title render targets return to the pool on eviction.
+        private readonly Dictionary<SongListNode, SongBarInfo> _barCache =
+            new(ReferenceEqualityComparer.Instance);
+        private readonly Stack<ITexture> _titleTargetPool = new();
+        // Jackets whose decode failed stay on the default preview until RefreshDisplay;
+        // a missing or guard-rejected file is not listed and is retried at the next rest.
+        private readonly HashSet<string> _failedPreviewImagePaths = new(AppPaths.SkinPathComparer);
+        // Per-frame scratch, reused so the update pass allocates nothing.
+        private readonly HashSet<SongListNode> _windowNodes = new(ReferenceEqualityComparer.Instance);
+        private readonly List<SongListNode> _evictedNodes = new();
 
         #endregion
 
@@ -207,19 +185,15 @@ namespace DTXMania.Game.Lib.Song.Components
                 if (_playSpeedPercent == value)
                     return;
 
+                // Cached clear lamps refresh on the next update pass.
                 _playSpeedPercent = value;
-                _textureGenerationQueue.Clear();
-                if (_barRenderer != null)
-                    _barRenderer.PlaySpeedPercent = value;
-                RefreshDisplay();
-                InvalidateVisuals();
             }
         }
 
         /// <summary>
-        /// Whether the list is currently scrolling
+        /// Whether the list is still moving toward the selected row
         /// </summary>
-        public bool IsScrolling => _targetScrollCounter != 0 || _currentScrollCounter != 0;
+        public bool IsScrolling => _targetScrollCounter != _currentScrollCounter;
 
         /// <summary>
         /// Whether scrolling has completed (target matches current position)
@@ -272,6 +246,7 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 _font = value;
                 _barRenderer?.SetFont(value);
+                ReleaseBarCache();
             }
         }
 
@@ -294,6 +269,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 _managedFont = value;
                 _font = value?.SpriteFont; // Update SpriteFont reference
                 _barRenderer?.SetFont(_font);
+                ReleaseBarCache();
             }
         }
 
@@ -311,9 +287,10 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Scroll speed multiplier (1.0 = normal, 2.0 = 2x faster, etc.)
+        /// Decodes bar jackets off the update thread. Without one, bars keep the
+        /// skin's default preview.
         /// </summary>
-        public float ScrollSpeedMultiplier { get; set; } = 1.0f;
+        internal IBackgroundAssetLoader? AssetLoader { get; set; }
 
         #endregion
 
@@ -341,20 +318,8 @@ namespace DTXMania.Game.Lib.Song.Components
         public SongListDisplay()
         {
             _currentList = new List<SongListNode>();
-            _titleBarCache = new Dictionary<int, Texture2D>();
-            _previewImageCache = new Dictionary<int, Texture2D>();
             _selectedIndex = 0;
             _currentDifficulty = 0;
-
-            // Initialize Phase 4 enhanced components
-            _songBarCache = new Dictionary<int, SongBar>();
-
-            // Initialize Phase 2 enhanced bar information caching
-            _barInfoCache = new Dictionary<string, SongBarInfo>();
-
-            // Initialize texture generation queue and tracking
-            _textureGenerationQueue = new List<TextureGenerationRequest>();
-            _visibleBarIndices = new HashSet<int>();
 
             Size = new Vector2(700, VISIBLE_ITEMS * _itemHeight);
         }
@@ -368,9 +333,6 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             if (_currentList == null || _currentList.Count == 0)
                 return;
-
-            // Track rapid input for fast scroll optimization
-            TrackRapidInput();
 
             // Move to next song without wrapping (infinite visual looping handled in display)
             _selectedIndex = _selectedIndex + 1;
@@ -388,9 +350,6 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             if (_currentList == null || _currentList.Count == 0)
                 return;
-
-            // Track rapid input for fast scroll optimization
-            TrackRapidInput();
 
             // Move to previous song without wrapping (infinite visual looping handled in display)
             _selectedIndex = _selectedIndex - 1;
@@ -463,71 +422,18 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         public void RefreshDisplay()
         {
-            _titleBarCache.Clear();
-            _previewImageCache.Clear();
-            _songBarCache.Clear();
-            _barRenderer?.ClearCache();
-
-            // Phase 2: Clear bar information cache
-            foreach (var barInfo in _barInfoCache.Values)
-            {
-                barInfo?.Dispose();
-            }
-            _barInfoCache.Clear();
-            _barInfoCacheOrder.Clear();
-
-            ReleaseBasicPreviewCache();
+            ReleaseBarCache();
+            _failedPreviewImagePaths.Clear();
         }
 
         /// <summary>
-        /// Get or create bar information for a song node (Phase 2 enhancement)
-        /// Equivalent to DTXManiaNX bar reconstruction system
+        /// Initialize enhanced rendering with SongBarRenderer
         /// </summary>
-        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, int difficulty, bool isSelected)
-        {
-            if (node == null || _barRenderer == null)
-                return null;
-
-            // Optimize cache key: exclude selection state to improve cache hit rate
-            var cacheKey = GetBarInfoCacheKey(
-                node,
-                difficulty,
-                PlaySpeedPercent);
-
-            if (_barInfoCache.TryGetValue(cacheKey, out var cachedInfo))
-            {
-                // Update state if needed (this is fast since textures are cached)
-                _barRenderer.UpdateBarInfo(
-                    cachedInfo,
-                    difficulty,
-                    PlaySpeedPercent,
-                    isSelected);
-                return cachedInfo;
-            }
-
-            // Generate new bar information
-            var barInfo = _barRenderer.GenerateBarInfo(
-                node,
-                difficulty,
-                PlaySpeedPercent,
-                isSelected);
-            if (barInfo != null)
-            {
-                _barRenderer.UpdateBarInfo(
-                    barInfo,
-                    difficulty,
-                    PlaySpeedPercent,
-                    isSelected);
-                SetBarInfoCacheEntry(cacheKey, barInfo);
-            }
-
-            return barInfo;
-        }        /// <summary>
-                 /// Initialize enhanced rendering with SongBarRenderer
-                 /// </summary>
         public void InitializeEnhancedRendering(GraphicsDevice graphicsDevice, IResourceManager resourceManager,
             RenderTarget2D? sharedRenderTarget)
         {
+            ReleaseBarCache();
+            DisposeTitleTargetPool();
             _barRenderer?.Dispose();
             _barRenderer = null;
             _resourceManager = resourceManager;
@@ -542,7 +448,6 @@ namespace DTXMania.Game.Lib.Song.Components
             ReleaseManagedTexture(ref _barOtherTexture);
             ReleaseManagedTexture(ref _barOtherSelectedTexture);
             ReleaseManagedTexture(ref _defaultBarPreview);
-            ReleaseBasicPreviewCache();
 
             // Comment bar, scrollbar, and skin bar textures feed the basic draw
             // path as well, so they must load even when no render target exists —
@@ -563,11 +468,10 @@ namespace DTXMania.Game.Lib.Song.Components
             if (sharedRenderTarget != null)
             {
                 _barRenderer = new SongBarRenderer(graphicsDevice, resourceManager, sharedRenderTarget);
-                _barRenderer.PlaySpeedPercent = PlaySpeedPercent;
             }
             else
             {
-                // Cannot create without RenderTarget - log error and disable enhanced rendering
+                // Cannot create without RenderTarget - disable enhanced rendering
                 _barRenderer = null;
                 return;
             }
@@ -575,7 +479,12 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_font != null)
             {
                 _barRenderer.SetFont(_font);
-            }            // Initialize graphics generator for default styling
+            }
+
+            // Clear lamps are generated once here, never while scrolling.
+            _barRenderer.PreGenerateClearLamps();
+
+            // Initialize graphics generator for default styling
             _graphicsGenerator?.Dispose();
             _graphicsGenerator = null;
             _graphicsGenerator = new DefaultGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!); // A null white pixel throws in the generator constructor, preserving the fail-fast.
@@ -585,12 +494,6 @@ namespace DTXMania.Game.Lib.Song.Components
                 panelWidth: 0, panelHeight: 0,
                 barWidth: SongSelectionUILayout.SongBars.BarWidth,
                 barHeight: SongSelectionUILayout.SongBars.BarHeight);
-
-            // Initialize graphics generators for cached song bars
-            foreach (var songBar in _songBarCache.Values)
-            {
-                songBar.InitializeGraphicsGenerator(graphicsDevice, sharedRenderTarget, WhitePixel!); // Same contract: the generator throws on a null white pixel.
-            }
         }
 
         /// <summary>
@@ -599,19 +502,6 @@ namespace DTXMania.Game.Lib.Song.Components
         public void SetEnhancedRendering(bool enabled)
         {
             _useEnhancedRendering = enabled;
-        }
-
-        /// <summary>
-        /// Force immediate visual invalidation and redraw
-        /// Used when selection changes to ensure immediate UI response
-        /// </summary>
-        public void InvalidateVisuals()
-        {
-            // Clear visible bar indices to force regeneration
-            _visibleBarIndices.Clear();
-
-            // Queue immediate texture generation for all currently visible items
-            QueueTextureGenerationForNewBars();
         }
 
         /// <summary>
@@ -698,21 +588,12 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             base.OnUpdate(deltaTime);
 
-            // Reclaim textures dropped by draw-pass evictions — after the
-            // previous frame's deferred SpriteBatch has flushed, so a queued
-            // draw never references a disposed texture.
-            if (_reclamationPending)
-            {
-                _reclamationPending = false;
-                _resourceManager?.CollectUnusedResources();
-            }
-            _barRenderer?.FlushDeferredReclamation();
-
-            // Update smooth scrolling animation
             UpdateScrollAnimation(deltaTime);
 
-            // Process pending texture generation requests (CRITICAL: Only in Update phase)
-            UpdatePendingTextures();
+            // All bar cache work happens here, never in Draw: render-target switches
+            // mid-draw black out the screen, and a texture released in Update can no
+            // longer be queued in a SpriteBatch.
+            UpdateBarCache();
         }
         protected override void OnDraw(SpriteBatch spriteBatch, double deltaTime)
         {
@@ -822,90 +703,40 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Track rapid input for fast scroll optimization
+        /// NX-style easing on a fixed 2 ms step, independent of frame rate.
         /// </summary>
-        private void TrackRapidInput()
-        {
-            var currentTime = DateTime.UtcNow;
-            var timeSinceLastInput = (currentTime - _lastInputTime).TotalMilliseconds;
-
-            if (timeSinceLastInput <= FAST_SCROLL_WINDOW_MS)
-            {
-                _consecutiveInputCount++;
-            }
-            else
-            {
-                _consecutiveInputCount = 1; // Reset counter
-            }
-
-            _lastInputTime = currentTime;
-        }
-
-        /// <summary>
-        /// Check if we're in fast scroll mode (rapid consecutive inputs)
-        /// </summary>
-        private bool IsFastScrollMode()
-        {
-            var timeSinceLastInput = (DateTime.UtcNow - _lastInputTime).TotalMilliseconds;
-            return _consecutiveInputCount >= FAST_SCROLL_THRESHOLD && timeSinceLastInput <= FAST_SCROLL_WINDOW_MS;
-        }
-
         private void UpdateScrollAnimation(double deltaTime)
         {
             if (_targetScrollCounter == _currentScrollCounter)
+            {
+                _scrollStepElapsedMs = 0.0;
                 return;
-
-            // Store previous scroll position to detect changes
-            int previousScrollPosition = _currentScrollCounter;
-
-            // Calculate scroll distance and acceleration
-            int distance = Math.Abs(_targetScrollCounter - _currentScrollCounter);
-            int acceleration = GetScrollAcceleration(distance);
-
-            // Apply frame-rate independent acceleration multiplier for smooth 60fps
-            var frameMultiplier = Math.Max(1.0, deltaTime * 60.0); // Ensure consistent speed at 60fps
-            acceleration = (int)(acceleration * frameMultiplier);
-
-            // Move towards target
-            if (_targetScrollCounter > _currentScrollCounter)
-            {
-                _currentScrollCounter = Math.Min(_targetScrollCounter, _currentScrollCounter + acceleration);
-            }
-            else
-            {
-                _currentScrollCounter = Math.Max(_targetScrollCounter, _currentScrollCounter - acceleration);
             }
 
-            // Optimized texture generation: Only trigger when crossing significant boundaries
-            int scrollDelta = Math.Abs(_currentScrollCounter - previousScrollPosition);
-            if (scrollDelta >= SCROLL_UNIT * 2) // Only trigger every 2 songs instead of every song
+            _scrollStepElapsedMs += Math.Max(0.0, deltaTime) * 1000.0;
+            while (_scrollStepElapsedMs >= ScrollStepIntervalMs && _targetScrollCounter != _currentScrollCounter)
             {
-                QueueTextureGenerationForNewBars();
+                _scrollStepElapsedMs -= ScrollStepIntervalMs;
+                int step = GetScrollStep(Math.Abs(_targetScrollCounter - _currentScrollCounter));
+                _currentScrollCounter = _targetScrollCounter > _currentScrollCounter
+                    ? Math.Min(_targetScrollCounter, _currentScrollCounter + step)
+                    : Math.Max(_targetScrollCounter, _currentScrollCounter - step);
             }
         }
-        private int GetScrollAcceleration(int distance)
+
+        /// <summary>
+        /// NX CActSelectSongList acceleration: counts per 2 ms step for the
+        /// remaining distance (one row = 100 counts).
+        /// </summary>
+        internal static int GetScrollStep(int distance)
         {
-            // Base acceleration values - significantly increased for responsive feel
-            int baseAcceleration;
-            if (distance <= SCROLL_ACCELERATION_THRESHOLD_1)
-                baseAcceleration = 15;  // Increased from 4 (3.75x faster for short distances)
-            else if (distance <= SCROLL_ACCELERATION_THRESHOLD_2)
-                baseAcceleration = 25;  // Increased from 6 (4x faster for medium distances)
-            else if (distance <= SCROLL_ACCELERATION_THRESHOLD_3)
-                baseAcceleration = 40;  // Increased from 8 (5x faster for long distances)
-            else
-                baseAcceleration = 60;  // Increased from 16 (3.75x faster for very long distances)
-
-            // Apply fast scroll multiplier for rapid consecutive inputs
-            if (IsFastScrollMode())
-            {
-                baseAcceleration = (int)(baseAcceleration * 2.0f); // 2x faster during rapid input
-            }
-
-            // Apply external scroll speed multiplier
-            baseAcceleration = (int)(baseAcceleration * ScrollSpeedMultiplier);
-
-            return Math.Max(1, baseAcceleration); // Ensure minimum acceleration of 1
+            if (distance <= 100)
+                return 2;
+            if (distance <= 300)
+                return 3;
+            if (distance <= 500)
+                return 4;
+            return 8;
         }
 
         /// <summary>
@@ -1034,8 +865,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawEnhancedSongItemWithPerspective(SpriteBatch spriteBatch, SongListNode node, Rectangle itemBounds, bool isSelected, bool isCenter, int barIndex, float scaleFactor, float opacityFactor)
         {
-            // Phase 2 Enhancement: Use bar information caching system with perspective effects
-            var barInfo = GetOrCreateBarInfo(node, _currentDifficulty, isSelected);
+            // Update fills the cache before Draw; a miss (the list changed since)
+            // gets an entry without a title texture, which draws its text directly.
+            var barInfo = GetOrCreateBarInfo(node, renderTitle: false);
 
             if (barInfo != null)
             {
@@ -1133,7 +965,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 spriteBatch.DrawString(_font, barInfo.TitleString, shadowPosition, shadowColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 
                 // Draw main text with perspective
-                var textColor = barInfo.TextColor * opacityFactor;
+                var textColor = (isSelected ? _selectedTextColor : barInfo.TextColor) * opacityFactor;
                 spriteBatch.DrawString(_font, barInfo.TitleString, textPosition, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
             }
 
@@ -1222,7 +1054,7 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // Draw song title text with perspective scaling and opacity
-            var text = GetDisplayText(node);
+            var text = SongBarRenderer.GetDisplayText(node);
             var baseTextColor = isCenter ? Color.White : (isSelected ? _selectedTextColor : _textColor);
             var textColor = baseTextColor * opacityFactor;
             var titleOffsetX = hasPreview
@@ -1299,41 +1131,16 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Resolve a score node's own preview jacket for the basic draw path, so
         /// real artwork is not replaced by the skin default. Pure cache read —
-        /// preview textures are generated in the Update phase by the texture-
-        /// generation queue (enhanced) or UpdateBasicPreviewTextures (no
-        /// renderer), so Draw never performs file I/O or image decode. Returns
-        /// null when no generated preview exists; the caller falls back to
-        /// _defaultBarPreview.
+        /// jackets load in the Update phase, so Draw never performs file I/O or
+        /// image decode. Returns null when no jacket is loaded; the caller falls
+        /// back to _defaultBarPreview.
         /// </summary>
         private ITexture? ResolveBasicScorePreview(SongListNode node)
         {
             if (node == null)
                 return null;
 
-            var cacheKey = GetBarInfoCacheKey(node, _currentDifficulty, PlaySpeedPercent);
-            if (_barInfoCache.TryGetValue(cacheKey, out var barInfo) && barInfo.PreviewImage != null)
-                return barInfo.PreviewImage;
-
-            var previewPath = SongBarRenderer.GetResolvedPreviewImagePath(node);
-            return previewPath != null && _basicPreviewCache.TryGetValue(previewPath, out var texture)
-                ? texture
-                : null;
-        }
-
-        private string GetDisplayText(SongListNode node)
-        {
-            switch (node.Type)
-            {
-                case NodeType.BackBox:
-                    return ".. (Back)";
-                case NodeType.Box:
-                    return $"[{node.DisplayTitle}]";
-                case NodeType.Random:
-                    return "*** RANDOM SELECT ***";
-                case NodeType.Score:
-                default:
-                    return node.DisplayTitle ?? "Unknown Song";
-            }
+            return _barCache.TryGetValue(node, out var barInfo) ? barInfo.PreviewImage : null;
         }
 
         /// <summary>
@@ -1562,339 +1369,219 @@ namespace DTXMania.Game.Lib.Song.Components
                 SelectedSong = null;
             }
 
-            if (SelectedSong != previousSong)
-            {
-                // Force immediate redraw by invalidating visuals
-                InvalidateVisuals();
-
-                // Immediate texture generation for selected song
-                GenerateSelectedSongTextureImmediately();
-
-                // Pre-generate textures for adjacent songs (±5 from current selection - increased per senior engineer feedback)
-                PreGenerateAdjacentSongTextures();
-
-            }
-
             if (SelectedSong != previousSong || forceSelectionEvent)
             {
                 SelectionChanged?.Invoke(this, new SongSelectionChangedEventArgs(SelectedSong, _currentDifficulty, IsScrollComplete));
             }
-        }        /// <summary>
-                 /// Immediately generate texture for the currently selected song without queuing
-                 /// </summary>
-        private void GenerateSelectedSongTextureImmediately()
-        {
-            if (_barRenderer == null || SelectedSong == null)
-                return;
-
-            // Generate bar info immediately for the selected song
-            var barInfo = _barRenderer.GenerateBarInfoWithPriority(
-                SelectedSong,
-                _currentDifficulty,
-                PlaySpeedPercent,
-                true);
-
-            // Cache the bar info if generation succeeded
-            if (barInfo != null)
-            {
-                var cacheKey = GetBarInfoCacheKey(
-                    SelectedSong,
-                    _currentDifficulty,
-                    PlaySpeedPercent);
-                SetBarInfoCacheEntry(cacheKey, barInfo);
-            }
-        }/// <summary>
-         /// Pre-generate textures for adjacent songs (±5 from current selection)
-         /// </summary>
-        private void PreGenerateAdjacentSongTextures()
-        {
-            if (_currentList == null || _currentList.Count == 0 || _selectedIndex < 0)
-                return;
-
-            // Pre-generate for ±5 songs around the current selection (increased per senior engineer feedback)
-            for (int offset = -5; offset <= 5; offset++)
-            {
-                if (offset == 0) // Skip the selected song itself (already generated immediately)
-                    continue;
-
-                int adjacentIndex = _selectedIndex + offset;
-
-                // Implement infinite looping: wrap adjacent index using modulo arithmetic
-                adjacentIndex = ((adjacentIndex % _currentList.Count) + _currentList.Count) % _currentList.Count;
-
-                var adjacentSong = _currentList[adjacentIndex];
-
-                // Check if we already have this texture cached
-                var cacheKey = GetBarInfoCacheKey(
-                    adjacentSong,
-                    _currentDifficulty,
-                    PlaySpeedPercent);
-                if (_barInfoCache.ContainsKey(cacheKey))
-                    continue; // Already cached, skip                // Add to texture generation queue with appropriate priority using sorted insertion
-                var request = new TextureGenerationRequest
-                {
-                    SongNode = adjacentSong,
-                    SongIndex = adjacentIndex,
-                    BarIndex = -1, // Not tied to a specific bar position
-                    Difficulty = _currentDifficulty,
-                    PlaySpeedPercent = PlaySpeedPercent,
-                    IsSelected = false,
-                    Priority = 75 - Math.Abs(offset) * 5 // Closer songs get higher priority
-                };
-
-                InsertTextureRequestSorted(request);
-            }
         }
 
         /// <summary>
-        /// Queue texture generation for bars entering view during scroll
-        /// Implements circular buffer pattern - only regenerate for ONE bar entering view
+        /// Brings the bar cache in line with the current scroll position. Entries
+        /// for nodes that left the window (visible bars plus the margin) are
+        /// released; visible bars always get their title, margin bars a few per
+        /// frame. Jackets are requested only while the list is at rest.
         /// </summary>
-        private void QueueTextureGenerationForNewBars()
+        private void UpdateBarCache()
         {
             if (_currentList == null || _currentList.Count == 0)
+            {
+                ReleaseBarCache();
                 return;
+            }
 
-            // Always pre-generate textures for ALL visible positions
+            int count = _currentList.Count;
             int centerSongIndex = _currentScrollCounter / SCROLL_UNIT;
+            bool hasMargin = count >= VISIBLE_ITEMS;
 
-            // Track which bar indices are currently visible
-            var newVisibleIndices = new HashSet<int>();
-            var pendingRequests = new Dictionary<string, TextureGenerationRequest>();
-
+            // 1. Window membership.
+            _windowNodes.Clear();
             for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
             {
-                if (!TryResolveVisibleSongIndex(
-                        centerSongIndex,
-                        barIndex,
-                        _currentList.Count,
-                        out int songIndex))
+                if (TryResolveVisibleSongIndex(centerSongIndex, barIndex, count, out int songIndex))
+                    _windowNodes.Add(_currentList[songIndex]);
+            }
+            if (hasMargin)
+            {
+                for (int row = 1; row <= BarCacheMarginRows; row++)
                 {
-                    continue;
+                    _windowNodes.Add(_currentList[GetMarginSongIndex(centerSongIndex, row, above: true, count)]);
+                    _windowNodes.Add(_currentList[GetMarginSongIndex(centerSongIndex, row, above: false, count)]);
                 }
+            }
 
-                newVisibleIndices.Add(songIndex);
-                var cacheKey = GetBarInfoCacheKey(
-                    _currentList[songIndex],
-                    _currentDifficulty,
-                    PlaySpeedPercent);
-                if (_barInfoCache.ContainsKey(cacheKey))
-                {
+            // 2. Evict entries that left the window.
+            _evictedNodes.Clear();
+            foreach (var node in _barCache.Keys)
+            {
+                if (!_windowNodes.Contains(node))
+                    _evictedNodes.Add(node);
+            }
+            foreach (var node in _evictedNodes)
+            {
+                if (_barCache.Remove(node, out var evicted))
+                    ReleaseBarInfo(evicted);
+            }
+
+            // 3. Fill: visible bars first, then the margin under a small budget.
+            bool atRest = !IsScrolling;
+            for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
+            {
+                if (!TryResolveVisibleSongIndex(centerSongIndex, barIndex, count, out int songIndex))
                     continue;
-                }
 
-                var request = new TextureGenerationRequest
+                var barInfo = GetOrCreateBarInfo(_currentList[songIndex], renderTitle: true);
+                if (atRest && barInfo != null)
+                    RequestPreviewImage(barInfo);
+            }
+
+            if (!hasMargin)
+                return;
+
+            int marginRenders = 0;
+            for (int row = 1; row <= BarCacheMarginRows && marginRenders < MaxMarginTitleRendersPerFrame; row++)
+            {
+                for (int side = 0; side < 2 && marginRenders < MaxMarginTitleRendersPerFrame; side++)
                 {
-                    SongNode = _currentList[songIndex],
-                    SongIndex = songIndex,
-                    BarIndex = barIndex,
-                    Difficulty = _currentDifficulty,
-                    PlaySpeedPercent = PlaySpeedPercent,
-                    IsSelected = (barIndex == CENTER_INDEX),
-                    Priority = 100 - Math.Abs(barIndex - CENTER_INDEX)
+                    var node = _currentList[GetMarginSongIndex(centerSongIndex, row, above: side == 0, count)];
+                    bool hadTitle = _barCache.TryGetValue(node, out var existing) && existing.TitleTexture != null;
+                    var barInfo = GetOrCreateBarInfo(node, renderTitle: true);
+                    if (!hadTitle && barInfo?.TitleTexture != null)
+                        marginRenders++;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Song index <paramref name="row"/> rows beyond the first (above) or last
+        /// (below) visible bar, wrapping like the visible bars do.
+        /// </summary>
+        private static int GetMarginSongIndex(int centerSongIndex, int row, bool above, int count)
+        {
+            int offset = above
+                ? -CENTER_INDEX - row
+                : (VISIBLE_ITEMS - 1 - CENTER_INDEX) + row;
+            int rawIndex = centerSongIndex + offset;
+            return ((rawIndex % count) + count) % count;
+        }
+
+        /// <summary>
+        /// Returns the node's cache entry, creating it when missing. With
+        /// <paramref name="renderTitle"/> the title is drawn into a pooled render
+        /// target (Update phase only). The clear lamp follows the current
+        /// difficulty and speed profile.
+        /// </summary>
+        private SongBarInfo? GetOrCreateBarInfo(SongListNode node, bool renderTitle)
+        {
+            if (node == null)
+                return null;
+
+            if (!_barCache.TryGetValue(node, out var barInfo))
+            {
+                barInfo = new SongBarInfo
+                {
+                    SongNode = node,
+                    BarType = SongBarRenderer.GetBarType(node),
+                    TitleString = SongBarRenderer.GetDisplayText(node),
+                    TextColor = SongBarRenderer.GetNodeTypeColor(node)
                 };
-
-                if (!pendingRequests.TryGetValue(cacheKey, out var existingRequest)
-                    || request.Priority > existingRequest.Priority
-                    || (request.Priority == existingRequest.Priority && request.IsSelected && !existingRequest.IsSelected))
-                {
-                    pendingRequests[cacheKey] = request;
-                }
+                _barCache[node] = barInfo;
             }
 
-            foreach (var request in pendingRequests.Values.OrderByDescending(item => item.Priority))
+            if (renderTitle && barInfo.TitleTexture == null && _barRenderer != null && _font != null)
             {
-                InsertTextureRequestSorted(request);
-            }
-            // Update visible bar indices
-            _visibleBarIndices.Clear();
-            foreach (var index in newVisibleIndices)
-            {
-                _visibleBarIndices.Add(index);
-            }
-        }        /// <summary>
-                 /// Process pending texture generation requests during Update phase with priority queue
-                 /// All texture generation moved to Update phase with no exceptions (per senior engineer feedback)
-                 /// </summary>
-        private void UpdatePendingTextures()
-        {
-            if (_barRenderer == null)
-            {
-                // Bar-info generation needs the renderer, so queued requests can
-                // never be fulfilled in basic mode. Drain them and populate
-                // basic-path previews instead, keeping Draw free of file I/O.
-                _textureGenerationQueue.Clear();
-                UpdateBasicPreviewTextures();
-                return;
-            }            // Performance metrics: Measure texture generation timing
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();            // Process more requests per frame during scrolling for smoother experience
-            int maxRequestsPerFrame = IsScrolling ? 10 : 6; // Increased during scrolling
-            int processedCount = 0;
-
-            // Queue is already sorted by priority (highest first) due to sorted insertion
-            // No need to sort entire list each frame - significant performance improvement
-
-            while (_textureGenerationQueue.Count > 0 && processedCount < maxRequestsPerFrame)
-            {
-                var request = _textureGenerationQueue[0];
-                _textureGenerationQueue.RemoveAt(0);
-
-                // Generate textures for this bar
-                var barInfo = _barRenderer.GenerateBarInfo(
-                    request.SongNode,
-                    request.Difficulty,
-                    request.PlaySpeedPercent,
-                    request.IsSelected);
-
-                // Cache the bar info if generation succeeded
-                if (barInfo != null)
-                {
-                    var cacheKey = GetBarInfoCacheKey(
-                        request.SongNode,
-                        request.Difficulty,
-                        request.PlaySpeedPercent);
-                    SetBarInfoCacheEntry(cacheKey, barInfo);
-                }
-
-                processedCount++;
-
-                // Break early if we're taking too long (prevent frame drops)
-                if (stopwatch.Elapsed.TotalMilliseconds > 8.0) // Max 8ms per frame
-                    break;
+                var target = RentTitleTarget();
+                if (target?.Texture is RenderTarget2D renderTarget && _barRenderer.RenderTitle(node, renderTarget))
+                    barInfo.TitleTexture = target;
+                else if (target != null)
+                    _titleTargetPool.Push(target);
             }
 
-            // Performance metrics logging
-            stopwatch.Stop();
-            if (processedCount > 0 && stopwatch.Elapsed.TotalMilliseconds > 5.0) // Log if processing takes more than 5ms
+            if (_barRenderer != null
+                && node.Type == NodeType.Score
+                && (barInfo.DifficultyLevel != _currentDifficulty || barInfo.PlaySpeedPercent != _playSpeedPercent))
             {
+                barInfo.ClearLamp = _barRenderer.GetClearLamp(node, _currentDifficulty, _playSpeedPercent);
+                barInfo.DifficultyLevel = _currentDifficulty;
+                barInfo.PlaySpeedPercent = _playSpeedPercent;
             }
+
+            return barInfo;
         }
 
         /// <summary>
-        /// Populate basic-path previews for visible score bars when no
-        /// SongBarRenderer exists (enhanced init failed or no shared render
-        /// target). Runs in the Update phase under the same per-frame budget as
-        /// UpdatePendingTextures, so Draw only ever reads populated caches.
-        /// Mirrors SongBarRenderer.GeneratePreviewImageTexture: resolved-path
-        /// cache keys, negative caching on genuine load failures, and the
-        /// fast-scroll load skip.
+        /// Starts the off-thread jacket decode for a score bar once. The result
+        /// is dropped if the bar left the cache meanwhile.
         /// </summary>
-        private void UpdateBasicPreviewTextures()
+        private void RequestPreviewImage(SongBarInfo barInfo)
         {
-            if (_resourceManager == null || _currentList == null || _currentList.Count == 0)
+            if (barInfo.PreviewImageRequested)
                 return;
 
-            // Skip preview image loading during fast scroll to prevent UI freezes
-            if (IsFastScrollMode())
+            barInfo.PreviewImageRequested = true;
+            if (barInfo.BarType != BarType.Score || AssetLoader == null)
                 return;
 
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            int maxLoadsPerFrame = IsScrolling ? 10 : 6;
-            int processedCount = 0;
-            int centerSongIndex = _currentScrollCounter / SCROLL_UNIT;
+            var path = SongBarRenderer.GetResolvedPreviewImagePath(barInfo.SongNode);
+            if (path == null || _failedPreviewImagePaths.Contains(path))
+                return;
 
-            // Resume where the last pass stopped: guard rejections (missing
-            // file, size caps) are not cached, so restarting at the first bar
-            // every frame would let a run of unfulfillable previews consume
-            // the whole load budget and starve later rows forever.
-            int startBarIndex = _basicPreviewScanStart % VISIBLE_ITEMS;
-            int lastScannedBarIndex = startBarIndex;
-            for (int i = 0; i < VISIBLE_ITEMS; i++)
-            {
-                int barIndex = (startBarIndex + i) % VISIBLE_ITEMS;
-                lastScannedBarIndex = barIndex;
-                if (!TryResolveVisibleSongIndex(
-                        centerSongIndex,
-                        barIndex,
-                        _currentList.Count,
-                        out int songIndex))
+            AssetLoader.LoadTexture(
+                () => path,
+                () => _barCache.TryGetValue(barInfo.SongNode, out var current) && ReferenceEquals(current, barInfo),
+                result =>
                 {
-                    continue;
-                }
+                    if (result.Texture != null)
+                    {
+                        barInfo.PreviewImage?.RemoveReference();
+                        barInfo.PreviewImage = result.Texture;
+                    }
+                    else if (result.CacheableFailure)
+                    {
+                        _failedPreviewImagePaths.Add(path);
+                    }
+                });
+        }
 
-                var node = _currentList[songIndex];
-                if (node?.Type != NodeType.Score)
-                    continue;
+        private ITexture? RentTitleTarget()
+        {
+            if (_titleTargetPool.Count > 0)
+                return _titleTargetPool.Pop();
 
-                var previewPath = SongBarRenderer.GetResolvedPreviewImagePath(node);
-                if (string.IsNullOrEmpty(previewPath)
-                    || _basicPreviewCache.ContainsKey(previewPath)
-                    || _failedBasicPreviewPaths.Contains(previewPath))
-                {
-                    continue;
-                }
-
-                var texture = SongBarRenderer.LoadResolvedPreviewImage(
-                    _resourceManager,
-                    previewPath,
-                    out var cacheableFailure);
-                if (texture != null)
-                {
-                    _basicPreviewCache[previewPath] = texture;
-                    _basicPreviewCacheOrder.Enqueue(previewPath);
-                    EvictBasicPreviewOverflow();
-                }
-                else if (cacheableFailure)
-                {
-                    _failedBasicPreviewPaths.Add(previewPath);
-                }
-
-                processedCount++;
-
-                if (processedCount >= maxLoadsPerFrame || stopwatch.Elapsed.TotalMilliseconds > 8.0)
-                    break;
-            }
-            _basicPreviewScanStart = (lastScannedBarIndex + 1) % VISIBLE_ITEMS;
+            var renderTarget = _barRenderer?.CreateTitleTarget();
+            return renderTarget == null
+                ? null
+                : new ManagedTexture(renderTarget.GraphicsDevice, renderTarget, "SongBarTitle");
         }
 
         /// <summary>
-        /// Evict the oldest basic-path previews while the cache exceeds its
-        /// bound. Eviction drops this cache's reference; the ResourceManager
-        /// path cache keeps the entry at refcount 0, so a follow-up
-        /// CollectUnusedResources is what actually frees the GPU texture —
-        /// it only reaps entries no holder references. The collection is
-        /// deferred to OnUpdate because an evicted texture may already be
-        /// queued in this frame's deferred SpriteBatch.
+        /// Releases one bar: the title target returns to the pool and the jacket
+        /// reference is dropped. Runs in the Update phase, so no SpriteBatch still
+        /// holds these textures.
         /// </summary>
-        private void EvictBasicPreviewOverflow()
+        private void ReleaseBarInfo(SongBarInfo barInfo)
         {
-            while (_basicPreviewCache.Count > MaxBasicPreviewCacheEntries
-                && _basicPreviewCacheOrder.Count > 0)
+            if (barInfo.TitleTexture != null)
             {
-                var oldestPath = _basicPreviewCacheOrder.Dequeue();
-                if (_basicPreviewCache.Remove(oldestPath, out var evictedTexture))
-                {
-                    evictedTexture?.RemoveReference();
-                    _reclamationPending = true;
-                }
+                _titleTargetPool.Push(barInfo.TitleTexture);
+                barInfo.TitleTexture = null;
             }
+
+            barInfo.PreviewImage?.RemoveReference();
+            barInfo.PreviewImage = null;
+            barInfo.ClearLamp = null;
         }
 
-        /// <summary>
-        /// Insert texture generation request maintaining sorted order by priority (highest first)
-        /// This avoids the need to sort the entire queue on every frame update
-        /// </summary>
-        private void InsertTextureRequestSorted(TextureGenerationRequest request)
+        private void ReleaseBarCache()
         {
-            // Binary search for insertion point to maintain sorted order (highest priority first)
-            int left = 0;
-            int right = _textureGenerationQueue.Count;
+            foreach (var barInfo in _barCache.Values)
+                ReleaseBarInfo(barInfo);
+            _barCache.Clear();
+        }
 
-            while (left < right)
-            {
-                int mid = left + (right - left) / 2;
-                if (_textureGenerationQueue[mid].Priority >= request.Priority)
-                {
-                    left = mid + 1;
-                }
-                else
-                {
-                    right = mid;
-                }
-            }
-
-            // Insert at the correct position to maintain sorted order
-            _textureGenerationQueue.Insert(left, request);
+        private void DisposeTitleTargetPool()
+        {
+            while (_titleTargetPool.Count > 0)
+                _titleTargetPool.Pop().Dispose();
         }
 
         private static void ReleaseManagedTexture(ref ITexture? texture)
@@ -1903,117 +1590,16 @@ namespace DTXMania.Game.Lib.Song.Components
             texture = null;
         }
 
-        /// <summary>
-        /// Release the basic-path preview cache. Each entry holds the
-        /// caller-owned reference returned by LoadResolvedPreviewImage, so
-        /// eviction is a RemoveReference, matching the other managed textures.
-        /// The negative cache clears with it so a corrected jacket can retry.
-        /// Dropped references only lower the refcount — CollectUnusedResources
-        /// performs the actual reclamation for entries nothing else holds.
-        /// </summary>
-        private void ReleaseBasicPreviewCache()
-        {
-            var released = _basicPreviewCache.Count;
-            foreach (var texture in _basicPreviewCache.Values)
-            {
-                texture?.RemoveReference();
-            }
-            _basicPreviewCache.Clear();
-            _basicPreviewCacheOrder.Clear();
-            _failedBasicPreviewPaths.Clear();
-            _basicPreviewScanStart = 0;
-            if (released > 0)
-            {
-                _resourceManager?.CollectUnusedResources();
-            }
-        }
-
-        private static string GetBarInfoCacheKey(
-            SongListNode node,
-            int difficulty,
-            int playSpeedPercent)
-        {
-            var legacyKey = $"{node.GetHashCode()}_{difficulty}";
-            return playSpeedPercent == PlaySpeedRange.Default
-                ? legacyKey
-                : $"{legacyKey}_{playSpeedPercent}";
-        }
-
-        private void SetBarInfoCacheEntry(string cacheKey, SongBarInfo barInfo)
-        {
-            var isNewKey = !_barInfoCache.TryGetValue(cacheKey, out var existingBarInfo);
-            if (!isNewKey && !ReferenceEquals(existingBarInfo, barInfo))
-            {
-                existingBarInfo?.Dispose();
-            }
-
-            _barInfoCache[cacheKey] = barInfo;
-            // Re-caching an existing key must not append another FIFO slot:
-            // EvictBarInfoOverflow only drains while the dictionary exceeds
-            // its bound, so duplicates would accumulate without limit.
-            if (isNewKey)
-            {
-                _barInfoCacheOrder.Enqueue(cacheKey);
-            }
-            EvictBarInfoOverflow();
-        }
-
-        /// <summary>
-        /// Evict the oldest bar infos while the cache exceeds its bound.
-        /// SongBarInfo.Dispose releases the texture references it holds, so an
-        /// evicted jacket stays alive only if another holder references it —
-        /// CollectUnusedResources then reclaims whatever hit zero. The
-        /// collection is deferred to OnUpdate: this runs inside the deferred
-        /// SpriteBatch during draw, and an evicted texture may already be
-        /// queued for drawing this frame. Mirrors EvictBasicPreviewOverflow
-        /// for the enhanced path.
-        /// </summary>
-        private void EvictBarInfoOverflow()
-        {
-            while (_barInfoCache.Count > MaxBarInfoCacheEntries
-                && _barInfoCacheOrder.Count > 0)
-            {
-                var oldestKey = _barInfoCacheOrder.Dequeue();
-                if (_barInfoCache.Remove(oldestKey, out var evictedBarInfo))
-                {
-                    evictedBarInfo?.Dispose();
-                    _reclamationPending = true;
-                }
-            }
-        }
-
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                ReleaseBarCache();
+                DisposeTitleTargetPool();
                 _barRenderer?.Dispose();
+                _barRenderer = null;
                 _graphicsGenerator?.Dispose();
-
-                foreach (var songBar in _songBarCache.Values)
-                {
-                    songBar?.Dispose();
-                }
-                _songBarCache.Clear();
-
-                foreach (var titleTexture in _titleBarCache.Values)
-                {
-                    titleTexture?.Dispose();
-                }
-                _titleBarCache.Clear();
-
-                foreach (var previewTexture in _previewImageCache.Values)
-                {
-                    previewTexture?.Dispose();
-                }
-                _previewImageCache.Clear();
-
-                // Phase 2: Dispose bar information cache
-                foreach (var barInfo in _barInfoCache.Values)
-                {
-                    barInfo?.Dispose();
-                }
-                _barInfoCache.Clear();
-                _barInfoCacheOrder.Clear();
+                _graphicsGenerator = null;
 
                 // Release reference-counted textures
                 ReleaseManagedTexture(ref _scrollbarTexture);
@@ -2025,12 +1611,6 @@ namespace DTXMania.Game.Lib.Song.Components
                 ReleaseManagedTexture(ref _barOtherSelectedTexture);
                 ReleaseManagedTexture(ref _defaultBarPreview);
                 ReleaseManagedTexture(ref _commentBarTexture);
-                ReleaseBasicPreviewCache();
-                if (_reclamationPending)
-                {
-                    _reclamationPending = false;
-                    _resourceManager?.CollectUnusedResources();
-                }
                 _skinBarTexturesLoaded = false;
             }
 
@@ -2078,18 +1658,6 @@ namespace DTXMania.Game.Lib.Song.Components
             Song = song;
             Difficulty = difficulty;
         }
-    }    /// <summary>
-         /// Request for texture generation during Update phase
-         /// </summary>
-    internal class TextureGenerationRequest
-    {
-        public SongListNode SongNode { get; set; } = null!;
-        public int SongIndex { get; set; }
-        public int BarIndex { get; set; }
-        public int Difficulty { get; set; }
-        public int PlaySpeedPercent { get; set; } = PlaySpeedRange.Default;
-        public bool IsSelected { get; set; }
-        public int Priority { get; set; } // Higher values = higher priority
     }
 
     #endregion

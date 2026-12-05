@@ -651,9 +651,11 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
-        public void Audio_PreviewPlayDelaySeconds_ShouldBePositive()
+        public void Timing_PreviewWaits_ShouldMatchNxDefaults()
         {
-            Assert.True(SongSelectionUILayout.Audio.PreviewPlayDelaySeconds > 0);
+            // NX: PreviewSoundWait 1000 ms, preimage panel 100 ms.
+            Assert.Equal(1.0, SongSelectionUILayout.Timing.PreviewSoundWaitSeconds);
+            Assert.Equal(0.1, SongSelectionUILayout.Timing.PreviewImageWaitSeconds);
         }
 
         [Fact]

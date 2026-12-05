@@ -39,23 +39,29 @@ namespace DTXMania.Game.Lib.Resources
         /// Create sound from file path
         /// </summary>
         public ManagedSound(string filePath, string? sourcePath = null)
+            : this(Decode(filePath, sourcePath), sourcePath ?? filePath)
         {
-            if (string.IsNullOrEmpty(filePath))
-                throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
+        }
 
-            _sourcePath = sourcePath ?? filePath;
+        /// <summary>
+        /// Create sound from audio decoded by <see cref="Decode"/> (HPA-1224).
+        /// The decode can run on a worker thread; this constructor creates the
+        /// SoundEffect and belongs on the update thread.
+        /// </summary>
+        internal ManagedSound(DecodedSound decoded, string sourcePath)
+        {
+            ArgumentNullException.ThrowIfNull(decoded);
+            _sourcePath = sourcePath ?? "Unknown";
 
             try
             {
-                LoadSoundFromFile(filePath);
-            }
-            catch (SoundLoadException)
-            {
-                throw;
+                _soundEffect = decoded.IsWaveFile
+                    ? SoundEffect.FromStream(new MemoryStream(decoded.Data, writable: false))
+                    : new SoundEffect(decoded.Data, decoded.SampleRate, decoded.Channels);
             }
             catch (Exception ex)
             {
-                throw new SoundLoadException(_sourcePath, $"Failed to load sound from {filePath}", ex);
+                throw new SoundLoadException(_sourcePath, $"Failed to create sound from {_sourcePath}", ex);
             }
         }
 
@@ -156,39 +162,44 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Private Methods
 
-        private void LoadSoundFromFile(string filePath)
+        /// <summary>
+        /// Reads and decodes an audio file to 16-bit PCM without touching the
+        /// audio device, so it can run on a worker thread (HPA-1224). WAV files
+        /// keep their bytes for SoundEffect.FromStream. Throws
+        /// <see cref="SoundLoadException"/> on failure.
+        /// </summary>
+        internal static DecodedSound Decode(string filePath, string? sourcePath = null)
         {
-            if (!File.Exists(filePath))
-                throw new FileNotFoundException($"Sound file not found: {filePath}");
+            if (string.IsNullOrEmpty(filePath))
+                throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
 
-            var extension = Path.GetExtension(filePath).ToLowerInvariant();
-
-            switch (extension)
+            var reportedPath = sourcePath ?? filePath;
+            try
             {
-                case ".wav":
-                    LoadWavFile(filePath);
-                    break;
-                case ".ogg":
-                    LoadOggFile(filePath);
-                    break;
-                case ".mp3":
-                    LoadMp3File(filePath);
-                    break;
-                case ".xa":
-                    LoadXaFile(filePath);
-                    break;
-                default:
-                    throw new NotSupportedException($"Audio format not supported: {extension}");
+                if (!File.Exists(filePath))
+                    throw new FileNotFoundException($"Sound file not found: {filePath}");
+
+                var extension = Path.GetExtension(filePath).ToLowerInvariant();
+                return extension switch
+                {
+                    ".wav" => new DecodedSound(File.ReadAllBytes(filePath), 0, AudioChannels.Stereo, isWaveFile: true),
+                    ".ogg" => DecodeOggFile(filePath),
+                    ".mp3" => DecodeMp3File(filePath, reportedPath),
+                    ".xa" => DecodeXaFile(filePath),
+                    _ => throw new NotSupportedException($"Audio format not supported: {extension}")
+                };
+            }
+            catch (SoundLoadException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new SoundLoadException(reportedPath, $"Failed to load sound from {filePath}", ex);
             }
         }
 
-        private void LoadWavFile(string filePath)
-        {
-            using var stream = File.OpenRead(filePath);
-            _soundEffect = SoundEffect.FromStream(stream);
-        }
-
-        private void LoadOggFile(string filePath)
+        private static DecodedSound DecodeOggFile(string filePath)
         {
             using var vorbisReader = new VorbisReader(filePath);
 
@@ -214,32 +225,25 @@ namespace DTXMania.Game.Lib.Resources
                 pcmData[i * 2 + 1] = (byte)((pcmSample >> 8) & 0xFF);
             }
 
-            // Create SoundEffect from PCM data
             var audioChannels = channels == 1 ? AudioChannels.Mono : AudioChannels.Stereo;
-            _soundEffect = new SoundEffect(pcmData, sampleRate, audioChannels);
+            return new DecodedSound(pcmData, sampleRate, audioChannels);
         }
 
-        private void LoadXaFile(string filePath)
+        private static DecodedSound DecodeXaFile(string filePath)
         {
             var decoded = XaDecoder.Decode(File.ReadAllBytes(filePath));
             var audioChannels = decoded.Channels == 1 ? AudioChannels.Mono : AudioChannels.Stereo;
-            _soundEffect = new SoundEffect(decoded.PcmData, decoded.SampleRate, audioChannels);
+            return new DecodedSound(decoded.PcmData, decoded.SampleRate, audioChannels);
         }
 
-        private void LoadMp3File(string filePath)
+        private static DecodedSound DecodeMp3File(string filePath, string reportedPath)
         {
             try
             {
-                // Check if file exists
-                if (!File.Exists(filePath))
-                {
-                    throw new FileNotFoundException($"MP3 file not found: {filePath}");
-                }
-
                 var runtime = FfmpegRuntime.EnsureConfigured();
                 if (!runtime.IsAvailable)
                 {
-                    throw new SoundLoadException(_sourcePath,
+                    throw new SoundLoadException(reportedPath,
                         $"Bundled FFmpeg runtime is not available: {runtime.DiagnosticReason} " +
                         $"Rebuild or reinstall CX to restore it.\n" +
                         $"Alternatively, convert {Path.GetFileName(filePath)} to WAV or OGG format.");
@@ -279,15 +283,10 @@ namespace DTXMania.Game.Lib.Resources
                     throw new InvalidOperationException("FFMpeg produced empty output stream");
                 }
 
-                // Get the raw PCM data
-                var pcmData = outputStream.ToArray();
-
-                // Create SoundEffect with appropriate channel configuration
-                const int sampleRate = 44100;
                 // Map channel count to MonoGame's AudioChannels enum (only supports Mono/Stereo)
+                const int sampleRate = 44100;
                 var audioChannels = targetChannels == 1 ? AudioChannels.Mono : AudioChannels.Stereo;
-
-                _soundEffect = new SoundEffect(pcmData, sampleRate, audioChannels);
+                return new DecodedSound(outputStream.ToArray(), sampleRate, audioChannels);
             }
             catch (SoundLoadException)
             {
@@ -295,14 +294,14 @@ namespace DTXMania.Game.Lib.Resources
             }
             catch (FileNotFoundException ex) when (ex.Message.Contains("ffmpeg"))
             {
-                throw new SoundLoadException(_sourcePath,
+                throw new SoundLoadException(reportedPath,
                     $"FFMpeg binary not found. The bundled platform FFmpeg runtime is missing or unusable. " +
                     $"Rebuild or reinstall CX to restore it.\n" +
                     $"Alternatively, convert {Path.GetFileName(filePath)} to WAV or OGG format.", ex);
             }
             catch (Exception ex)
             {
-                throw new SoundLoadException(_sourcePath,
+                throw new SoundLoadException(reportedPath,
                     $"Failed to convert MP3 file using bundled FFMpeg: {filePath}. " +
                     $"Error: {ex.Message}. Consider converting the file to WAV or OGG format for better compatibility.", ex);
             }
@@ -332,6 +331,27 @@ namespace DTXMania.Game.Lib.Resources
         }
 
         #endregion
+    }
+
+    /// <summary>
+    /// Audio read and decoded off the update thread (HPA-1224): 16-bit PCM, or
+    /// a WAV file's raw bytes. <see cref="ManagedSound"/> creates the
+    /// SoundEffect from it on the update thread.
+    /// </summary>
+    internal sealed class DecodedSound
+    {
+        public DecodedSound(byte[] data, int sampleRate, AudioChannels channels, bool isWaveFile = false)
+        {
+            Data = data ?? throw new ArgumentNullException(nameof(data));
+            SampleRate = sampleRate;
+            Channels = channels;
+            IsWaveFile = isWaveFile;
+        }
+
+        public byte[] Data { get; }
+        public int SampleRate { get; }
+        public AudioChannels Channels { get; }
+        public bool IsWaveFile { get; }
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using System;
@@ -20,9 +21,6 @@ namespace DTXMania.Test.UI
     [Collection("GraphicsTests")]
     public class SongBarRendererTests : IDisposable
     {
-        private static readonly byte[] OnePixelPng = Convert.FromBase64String(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
-
         private readonly MockResourceManager? _resourceManager;
         private readonly TestGraphicsDeviceService _graphicsService;
         private readonly SongBarRenderer? _renderer;
@@ -38,8 +36,6 @@ namespace DTXMania.Test.UI
                 if (_graphicsService.GraphicsDevice is { } graphicsDevice)
                 {
                     _resourceManager = new MockResourceManager(graphicsDevice);
-                    // CreateTitleTexture reads a 1020x76 region, so the shared target must be at
-                    // least that large (production passes the 1024x1024 stage target).
                     _sharedRenderTarget = new RenderTarget2D(graphicsDevice, 1024, 1024);
                     _renderer = new SongBarRenderer(graphicsDevice, _resourceManager, _sharedRenderTarget);
                     _renderer.SetFont(CreateTestFont());
@@ -133,184 +129,88 @@ namespace DTXMania.Test.UI
 
             var whitePixelResource = ReflectionHelpers.GetPrivateField<ITexture>(renderer, "_whitePixelResource");
             Assert.NotNull(whitePixelResource);
-            var rawPixel = ReflectionHelpers.GetPrivateField<Texture2D>(renderer, "_whitePixel");
-            Assert.Same(whitePixelResource.Texture, rawPixel);
 
             var generator = ReflectionHelpers.GetPrivateField<DefaultGraphicsGenerator>(renderer, "_graphicsGenerator");
             Assert.NotNull(generator);
-            Assert.Same(rawPixel, ReflectionHelpers.GetPrivateField<Texture2D>(generator, "_whitePixel"));
+            Assert.Same(whitePixelResource.Texture, ReflectionHelpers.GetPrivateField<Texture2D>(generator, "_whitePixel"));
         }
 
         [GraphicsFact]
-        public void GenerateTitleTexture_WithNullSongNode_ShouldReturnNull()
+        public void RenderTitle_WithNullSongNode_ShouldReturnFalse()
         {
-            // Act
-            var texture = Renderer.GenerateTitleTexture(null);
+            using var target = Renderer.CreateTitleTarget();
 
-            // Assert
-            Assert.Null(texture);
+            Assert.False(Renderer.RenderTitle(null!, target));
         }
 
         [GraphicsFact]
-        public void GenerateTitleTexture_WithoutFont_ShouldReturnNull()
+        public void RenderTitle_WithoutFont_ShouldReturnFalse()
         {
-            // Arrange - the fixture renderer has a font, so build one that does not.
+            using var renderer = new SongBarRenderer(_graphicsService.RequiredDevice, _resourceManager!, _sharedRenderTarget!);
+            using var target = renderer.CreateTitleTarget();
+
+            Assert.False(renderer.RenderTitle(_testSongNode, target));
+        }
+
+        [GraphicsFact]
+        public void CreateTitleTarget_ShouldMatchTitleTextureSize()
+        {
+            using var target = Renderer.CreateTitleTarget();
+
+            Assert.Equal(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.SongBars.TitleTextureWidth, target.Width);
+            Assert.Equal(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.SongBars.TitleTextureHeight, target.Height);
+        }
+
+        [GraphicsTheory]
+        [InlineData(NodeType.Score)]
+        [InlineData(NodeType.Box)]
+        [InlineData(NodeType.BackBox)]
+        [InlineData(NodeType.Random)]
+        public void RenderTitle_ShouldDrawTextAndRestorePreviousRenderTarget(NodeType nodeType)
+        {
             var graphicsDevice = _graphicsService.RequiredDevice;
-            using var renderer = new SongBarRenderer(graphicsDevice, _resourceManager!, _sharedRenderTarget!);
-
-            // Act
-            var texture = renderer.GenerateTitleTexture(_testSongNode);
-
-            // Assert
-            Assert.Null(texture);
-        }
-
-        [GraphicsFact]
-        public void GenerateTitleTexture_CalledTwice_ShouldReturnCachedTexture()
-        {
-            // Arrange - the fixture renderer already carries a usable font.
-
-            // Act
-            var texture1 = Renderer.GenerateTitleTexture(_testSongNode);
-            var texture2 = Renderer.GenerateTitleTexture(_testSongNode);
-
-            // Assert
-            Assert.NotNull(texture1);
-            Assert.NotNull(texture2);
-            Assert.Same(texture1, texture2); // Should be cached
-        }
-
-        [GraphicsFact]
-        public void GeneratePreviewImageTexture_WithValidNode_ShouldAttemptLoad()
-        {
-            var tempDir = Path.Combine(Path.GetTempPath(), $"SongBarRendererPreview_{Guid.NewGuid():N}");
-            Directory.CreateDirectory(tempDir);
-            try
+            using var target = Renderer.CreateTitleTarget();
+            using var outer = new RenderTarget2D(graphicsDevice, 4, 4);
+            var node = new SongListNode
             {
-                var previewPath = Path.Combine(tempDir, "preview.png");
-                File.WriteAllBytes(previewPath, OnePixelPng);
-
-                var node = new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = _testSongNode.Title,
-                    DatabaseSong = _testSongNode.DatabaseSong,
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(tempDir, "test.dtx"),
-                        Bpm = 120.0,
-                        DrumLevel = 85,
-                        PreviewImage = "preview.png"
-                    }
-                };
-
-                var texture1 = Renderer.GeneratePreviewImageTexture(node);
-                var texture2 = Renderer.GeneratePreviewImageTexture(node);
-
-                Assert.NotNull(texture1);
-                Assert.Same(texture1, texture2);
-                texture1.RemoveReference();
-                texture2!.RemoveReference();
-            }
-            finally
-            {
-                if (Directory.Exists(tempDir))
-                    Directory.Delete(tempDir, recursive: true);
-            }
-        }
-
-        [GraphicsFact]
-        public void GeneratePreviewImageTexture_WithMissingPreviewFileInSongDirectory_ShouldReturnNull()
-        {
-            var tempDir = Path.Combine(Path.GetTempPath(), $"SongBarRendererMissingPreview_{Guid.NewGuid():N}");
-            Directory.CreateDirectory(tempDir);
-            try
-            {
-                var node = new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = _testSongNode.Title,
-                    DatabaseSong = _testSongNode.DatabaseSong,
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(tempDir, "test.dtx"),
-                        Bpm = 120.0,
-                        DrumLevel = 85,
-                        PreviewImage = "missing-preview.png"
-                    }
-                };
-
-                var texture = Renderer.GeneratePreviewImageTexture(node);
-
-                Assert.Null(texture);
-            }
-            finally
-            {
-                if (Directory.Exists(tempDir))
-                    Directory.Delete(tempDir, recursive: true);
-            }
-        }
-
-        [GraphicsFact]
-        public void GeneratePreviewImageTexture_WithNullNode_ShouldReturnNull()
-        {
-            // Act
-            var texture = Renderer.GeneratePreviewImageTexture(null);
-
-            // Assert
-            Assert.Null(texture);
-        }
-
-        [GraphicsFact]
-        public void GeneratePreviewImageTexture_WithNodeWithoutPreviewImage_ShouldReturnNull()
-        {
-            // Arrange
-            var nodeWithoutPreview = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "No Preview Song",
-                DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song { Title = "No Preview Song" },
-                DatabaseChart = new SongChart()
+                Type = nodeType,
+                Title = nodeType == NodeType.Box ? "Test Box" : "Test Song"
             };
 
-            // Act
-            var texture = Renderer.GeneratePreviewImageTexture(nodeWithoutPreview);
+            graphicsDevice.SetRenderTarget(outer);
+            try
+            {
+                Assert.True(Renderer.RenderTitle(node, target));
 
-            // Assert
-            Assert.Null(texture);
+                var bindings = graphicsDevice.GetRenderTargets();
+                Assert.Single(bindings);
+                Assert.Same(outer, bindings[0].RenderTarget);
+            }
+            finally
+            {
+                graphicsDevice.SetRenderTarget(null);
+            }
+
+            var pixels = new Color[target.Width * target.Height];
+            target.GetData(pixels);
+            Assert.Contains(pixels, pixel => pixel.A > 0);
         }
 
         [GraphicsFact]
-        public void GenerateClearLampTexture_WithScoreNode_ShouldReturnTexture()
+        public void GetClearLamp_WithScoreNode_ShouldReturnSharedGeneratorTexture()
         {
-            // Act
-            var texture = Renderer.GenerateClearLampTexture(_testSongNode, 0);
+            var lamp = Renderer.GetClearLamp(_testSongNode, 0, PlaySpeedRange.Default);
 
-            // Assert
-            Assert.NotNull(texture);
+            Assert.NotNull(lamp);
+            // Same difficulty and status: the generator hands out the same texture.
+            Assert.Same(lamp, Renderer.GetClearLamp(_testSongNode, 0, PlaySpeedRange.Default));
         }
 
         [GraphicsFact]
-        public void GenerateClearLampTexture_WithNonScoreNode_ShouldReturnNull()
+        public void GetClearLamp_WithNonScoreOrNullNode_ShouldReturnNull()
         {
-            // Arrange
-            var boxNode = new SongListNode { Type = NodeType.Box, Title = "Test Box" };
-
-            // Act
-            var texture = Renderer.GenerateClearLampTexture(boxNode, 0);
-
-            // Assert
-            Assert.Null(texture);
-        }
-
-        [GraphicsFact]
-        public void GenerateClearLampTexture_WithNullNode_ShouldReturnNull()
-        {
-            // Act
-            var texture = Renderer.GenerateClearLampTexture(null, 0);
-
-            // Assert
-            Assert.Null(texture);
+            Assert.Null(Renderer.GetClearLamp(new SongListNode { Type = NodeType.Box, Title = "Test Box" }, 0, PlaySpeedRange.Default));
+            Assert.Null(Renderer.GetClearLamp(null, 0, PlaySpeedRange.Default));
         }
 
         [GraphicsTheory]
@@ -319,62 +219,10 @@ namespace DTXMania.Test.UI
         [InlineData(2)]
         [InlineData(3)]
         [InlineData(4)]
-        public void GenerateClearLampTexture_WithDifferentDifficulties_ShouldReturnTexture(int difficulty)
+        public void GetClearLamp_WithDifferentDifficulties_ShouldReturnTexture(int difficulty)
         {
-            // Act
-            var texture = Renderer.GenerateClearLampTexture(_testSongNode, difficulty);
-
-            // Assert
-            Assert.NotNull(texture);
+            Assert.NotNull(Renderer.GetClearLamp(_testSongNode, difficulty, PlaySpeedRange.Default));
         }
-
-
-
-        [GraphicsFact]
-        public void SetFont_ShouldClearTitleCache()
-        {
-            // Arrange - two distinct real fonts.
-            var font1 = CreateTestFont(lineSpacing: 30);
-            var font2 = CreateTestFont(lineSpacing: 40);
-
-            Renderer.SetFont(font1);
-            var texture1 = Renderer.GenerateTitleTexture(_testSongNode);
-
-            // Act
-            Renderer.SetFont(font2);
-            var texture2 = Renderer.GenerateTitleTexture(_testSongNode);
-
-            // Assert
-            Assert.NotNull(texture1);
-            Assert.NotNull(texture2);
-            Assert.NotSame(texture1, texture2);
-            // Textures should be different since font changed and cache was cleared
-        }
-        [GraphicsTheory]
-        [InlineData(NodeType.Score)]
-        [InlineData(NodeType.Box)]
-        [InlineData(NodeType.BackBox)]
-        [InlineData(NodeType.Random)]
-        public void GenerateTitleTexture_WithDifferentNodeTypes_ShouldGenerateAppropriateText(NodeType nodeType)
-        {
-            // Arrange - the fixture renderer already carries a usable font.
-            var node = new SongListNode
-            {
-                Type = nodeType,
-                Title = nodeType == NodeType.Box ? "Test Box" : "Test Song"
-            };
-
-            // Act
-            var texture = Renderer.GenerateTitleTexture(node);
-
-            // Assert
-            Assert.NotNull(texture);
-
-            // This test primarily verifies that different node types don't crash the renderer
-        }
-
-
-
 
         private SongBarRenderer Renderer =>
             _renderer ?? throw _graphicsService.CreateMissingDeviceException();
@@ -388,35 +236,19 @@ namespace DTXMania.Test.UI
 
 
 
-        // Phase 2 Enhancement Tests
-
-
-
-
-
-
-
         [Fact]
-        public void SongBarInfo_Properties_ShouldBeSettable()
+        public void SongBarInfo_Defaults_ShouldRequestFirstLampRefresh()
         {
-            // Test that SongBarInfo properties can be set
-            var barInfo = new SongBarInfo
-            {
-                SongNode = _testSongNode,
-                BarType = BarType.Score,
-                TitleString = "Test Title",
-                TextColor = Color.White,
-                DifficultyLevel = 2,
-                IsSelected = true
-            };
+            var barInfo = new SongBarInfo { SongNode = _testSongNode };
 
-            Assert.Equal(_testSongNode, barInfo.SongNode);
-            Assert.Equal(BarType.Score, barInfo.BarType);
-            Assert.Equal("Test Title", barInfo.TitleString);
-            Assert.Equal(Color.White, barInfo.TextColor);
-            Assert.Equal(2, barInfo.DifficultyLevel);
-            Assert.True(barInfo.IsSelected);
+            // -1 never matches a real difficulty, so the first update resolves a lamp.
+            Assert.Equal(-1, barInfo.DifficultyLevel);
+            Assert.Equal(PlaySpeedRange.Default, barInfo.PlaySpeedPercent);
+            Assert.Null(barInfo.TitleTexture);
+            Assert.Null(barInfo.PreviewImage);
+            Assert.Null(barInfo.ClearLamp);
         }
+
         public void Dispose()
         {
             _renderer?.Dispose();

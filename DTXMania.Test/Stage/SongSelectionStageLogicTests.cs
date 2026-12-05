@@ -385,14 +385,14 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
-            // Establish a really held preview sound: the first selection arms the
-            // ordinary preview before the tested scroll begins.
+            // Establish a really held preview sound: the first selection's ordinary
+            // preview loads once the cursor rests, before the tested scroll begins.
             InvokePrivateMethod(
                 stage,
                 "OnSongSelectionChanged",
                 display,
                 new SongSelectionChangedEventArgs(songWithPreview, 0, isScrollComplete: true));
-            GetTextureQueue(display).Clear();
+            RestPreview(stage);
 
             var selectedSong = CreateScoreNode("Selected");
             InvokePrivateMethod(
@@ -409,11 +409,10 @@ namespace DTXMania.Test.Stage
             Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             Assert.Same(selectedSong, GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
             Assert.Equal("Folder A", breadcrumbLabel.Text);
-            Assert.Empty(GetTextureQueue(display));
         }
 
         [Fact]
-        public void OnSongSelectionChanged_WhenScoreAndScrollComplete_ShouldInvalidateDisplayAndUpdatePanels()
+        public void OnSongSelectionChanged_WhenScoreAndScrollComplete_ShouldUpdatePanels()
         {
             var stage = CreateStage();
             var selectedSong = CreateScoreNode("Selected");
@@ -427,8 +426,6 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             SetPrivateField(stage, "_currentBreadcrumb", "");
-            GetTextureQueue(display).Clear();
-            GetVisibleIndices(display).Clear();
 
             InvokePrivateMethod(
                 stage,
@@ -441,8 +438,6 @@ namespace DTXMania.Test.Stage
             Assert.Equal(1, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             Assert.Same(selectedSong, GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
             Assert.Equal("Root", breadcrumbLabel.Text);
-            Assert.NotEmpty(GetTextureQueue(display));
-            Assert.NotEmpty(GetVisibleIndices(display));
         }
 
         [Fact]
@@ -535,16 +530,15 @@ namespace DTXMania.Test.Stage
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
             SetPrivateField(stage, "_isInStatusPanel", true);
-            // Establish a really held preview sound with an armed delay: the first
-            // selection arms the ordinary preview before the tested null selection.
+            // Establish a really held preview sound: the first selection's ordinary
+            // preview loads and starts once the cursor rests.
             InvokePrivateMethod(
                 stage,
                 "OnSongSelectionChanged",
                 display,
                 new SongSelectionChangedEventArgs(songWithPreview, 0, isScrollComplete: true));
-            GetTextureQueue(display).Clear();
-            GetVisibleIndices(display).Clear();
-            GetVisibleIndices(display).Clear();
+            RestPreview(stage);
+            existingPreviewSound.Verify(x => x.CreateInstance(), Times.Once);
 
             var exception = Record.Exception(() => InvokePrivateMethod(
                 stage,
@@ -558,12 +552,11 @@ namespace DTXMania.Test.Stage
             Assert.False(GetPrivateField<bool>(stage, "_isInStatusPanel"));
             Assert.False(statusPanel.Visible);
             Assert.Null(GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
-            // The armed ordinary delay was cleared by the stop: nothing starts.
+            // The stop released the preview; nothing loads or starts again.
             UpdateStage(stage, 1.5d);
-            existingPreviewSound.Verify(x => x.CreateInstance(), Times.Never);
+            existingPreviewSound.Verify(x => x.CreateInstance(), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny), Times.Once);
             Assert.Equal("Folder A", breadcrumbLabel.Text);
-            Assert.NotEmpty(GetTextureQueue(display));
-            Assert.NotEmpty(GetVisibleIndices(display));
         }
 
         [Fact]
@@ -1400,7 +1393,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void LoadPreviewSound_WhenPreviewFileExists_ShouldLoadSoundAndActivateDelay()
+        public void LoadPreviewSound_WhenPreviewFileExists_ShouldLoadSoundAfterRest()
         {
             var stage = CreateStage();
             var resourceManager = new Mock<IResourceManager>();
@@ -1421,7 +1414,7 @@ namespace DTXMania.Test.Stage
                 var previousSoundObj = previousSound.Object;
                 resourceManager.Setup(x => x.TryLoadSound(previousPreviewPath, out previousSoundObj)).Returns(true);
 
-                // Hold a really loaded previous preview first (armed ordinary delay).
+                // Hold a really loaded previous preview first.
                 var previousSong = CreateScoreNode(
                     "Previous",
                     chart: new SongChart
@@ -1432,6 +1425,7 @@ namespace DTXMania.Test.Stage
                         DrumLevel = 30
                     });
                 InvokePrivateMethod(stage, "LoadPreviewSound", previousSong);
+                RestPreview(stage);
 
                 var loaded = loadedSound.Object;
                 resourceManager.Setup(x => x.TryLoadSound(previewPath, out loaded)).Returns(true);
@@ -1449,13 +1443,13 @@ namespace DTXMania.Test.Stage
                 InvokePrivateMethod(stage, "LoadPreviewSound", song);
 
                 previousSound.Verify(x => x.RemoveReference(), Times.Once);
-                resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
+                // Nothing is read until the cursor rests on the new song.
+                resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Never);
 
-                // The replacement armed a fresh ordinary delay for the new sound;
-                // the released previous sound no longer starts.
                 UpdateStage(stage, 1.5d);
+                resourceManager.Verify(x => x.TryLoadSound(previewPath, out It.Ref<ISound?>.IsAny), Times.Once);
                 loadedSound.Verify(x => x.CreateInstance(), Times.Once);
-                previousSound.Verify(x => x.CreateInstance(), Times.Never);
+                previousSound.Verify(x => x.CreateInstance(), Times.Once);
             }
             finally
             {
@@ -1506,11 +1500,10 @@ namespace DTXMania.Test.Stage
                 "OnSongSelectionChanged",
                 display,
                 new SongSelectionChangedEventArgs(songWithPreview, 0, isScrollComplete: true));
+            RestPreview(stage);
             SetPrivateField(previewPanel, "_currentPreviewTexture", previewTexture.Object);
             SetPrivateField(statusPanel, "_currentSong", previousSong);
             SetPrivateField(statusPanel, "_currentDifficulty", 3);
-            GetTextureQueue(display).Clear();
-            GetVisibleIndices(display).Clear();
 
             InvokePrivateMethod(
                 stage,
@@ -1528,8 +1521,6 @@ namespace DTXMania.Test.Stage
             Assert.Equal(3, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             Assert.Same(folder, GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
             Assert.Equal("Genre", breadcrumbLabel.Text);
-            Assert.Empty(GetTextureQueue(display));
-            Assert.Empty(GetVisibleIndices(display));
         }
 
         [Fact]
@@ -1974,7 +1965,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void LoadPreviewSound_WhenPreviewFileBlankOrMissing_ShouldRemainNoOp()
+        public void LoadPreviewSound_WhenPreviewFileBlankOrMissing_ShouldNeverPlayIt()
         {
             var stage = CreateStage();
             var resourceManager = new Mock<IResourceManager>();
@@ -1997,7 +1988,10 @@ namespace DTXMania.Test.Stage
                     DrumLevel = 20
                 });
                 InvokePrivateMethod(stage, "LoadPreviewSound", armedSong);
+                RestPreview(stage);
+                existingPreviewSound.Verify(x => x.CreateInstance(), Times.Once);
 
+                // A blank preview reference is a no-op: the playing preview stays.
                 InvokePrivateMethod(stage, "LoadPreviewSound", CreateScoreNode("Blank", chart: new SongChart
                 {
                     FilePath = Path.Combine(baseDir, "blank.dtx"),
@@ -2005,6 +1999,9 @@ namespace DTXMania.Test.Stage
                     HasDrumChart = true,
                     DrumLevel = 20
                 }));
+                existingPreviewSound.Verify(x => x.RemoveReference(), Times.Never);
+
+                // A missing file replaces the preview; its load finds nothing and stays silent.
                 InvokePrivateMethod(stage, "LoadPreviewSound", CreateScoreNode("Missing", chart: new SongChart
                 {
                     FilePath = Path.Combine(baseDir, "missing.dtx"),
@@ -2013,12 +2010,9 @@ namespace DTXMania.Test.Stage
                     DrumLevel = 20
                 }));
 
-                // Only the initial armed load called the resource manager.
-                resourceManager.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny), Times.Once);
-                existingPreviewSound.Verify(x => x.RemoveReference(), Times.Never);
-
-                // The armed delay survived both no-op loads.
-                UpdateStage(stage, 1.5d);
+                existingPreviewSound.Verify(x => x.RemoveReference(), Times.Once);
+                RestPreview(stage);
+                Assert.False(GetPrivateField<SongSelectionPreviewController>(stage, "_previewController")!.HasLoadedSound);
                 existingPreviewSound.Verify(x => x.CreateInstance(), Times.Once);
             }
             finally
@@ -2140,7 +2134,7 @@ namespace DTXMania.Test.Stage
                 DrumLevel = 20
             });
 
-            // Hold a really loaded preview with an armed delay first.
+            // Hold a really loaded preview first.
             var armedSong = CreateScoreNode("Armed", chart: new SongChart
             {
                 FilePath = Path.Combine(Path.GetDirectoryName(armedPreviewPath)!, "armed.dtx"),
@@ -2149,15 +2143,17 @@ namespace DTXMania.Test.Stage
                 DrumLevel = 20
             });
             InvokePrivateMethod(stage, "LoadPreviewSound", armedSong);
+            RestPreview(stage);
 
             var ex = Record.Exception(() => InvokePrivateMethod(stage, "LoadPreviewSound", node));
 
             Assert.Null(ex);
             previewSound.Verify(x => x.RemoveReference(), Times.Once);
 
-            // The armed delay was cleared: nothing starts afterwards (no sound held).
+            // Nothing is pending: no further load or start afterwards.
             UpdateStage(stage, 1.5d);
-            previewSound.Verify(x => x.CreateInstance(), Times.Never);
+            previewSound.Verify(x => x.CreateInstance(), Times.Once);
+            resourceManager.Verify(x => x.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny), Times.Once);
         }
 
         [Fact]
@@ -2191,7 +2187,7 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_inputManager", sharedInputManager);
             SetPrivateField(stage, "_headerPanelTexture", headerTexture.Object);
             SetPrivateField(stage, "_footerPanelTexture", footerTexture.Object);
-            // Hold a really loaded preview sound (armed ordinary preview) before teardown.
+            // Hold a really loaded ordinary preview sound before teardown.
             var previewPath = CreateWorkspacePath("deactivate-previews", $"{Guid.NewGuid():N}.wav");
             Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);
             File.WriteAllText(previewPath, "preview");
@@ -2206,6 +2202,7 @@ namespace DTXMania.Test.Stage
                 HasDrumChart = true,
                 DrumLevel = 20
             }));
+            RestPreview(stage);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
             SetPrivateField(stage, "_gameStartSound", gameStartSound.Object);
             SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
@@ -2551,16 +2548,6 @@ namespace DTXMania.Test.Stage
         private static void AttachResourceManager(SongSelectionStage stage, IResourceManager resourceManager)
         {
             SetPrivateField(stage, "_resourceManager", resourceManager);
-        }
-
-        private static IList GetTextureQueue(SongListDisplay display)
-        {
-            return (IList)GetPrivateField<object>(display, "_textureGenerationQueue")!;
-        }
-
-        private static HashSet<int> GetVisibleIndices(SongListDisplay display)
-        {
-            return GetPrivateField<HashSet<int>>(display, "_visibleBarIndices")!;
         }
 
         private static SongListNode CreateScoreNode(

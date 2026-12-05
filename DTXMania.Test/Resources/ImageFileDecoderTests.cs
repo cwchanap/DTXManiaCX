@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using DTXMania.Game.Lib.Resources;
+using Xunit;
+
+namespace DTXMania.Test.Resources;
+
+[Trait("Category", "Unit")]
+public class ImageFileDecoderTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "ImageFileDecoderTests_" + Guid.NewGuid().ToString("N"));
+
+    public ImageFileDecoderTests()
+    {
+        Directory.CreateDirectory(_dir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir))
+            Directory.Delete(_dir, true);
+    }
+
+    [Fact]
+    public void TryDecode_WhenPathMissing_ShouldReturnNullAndStayRetryable()
+    {
+        Assert.Null(ImageFileDecoder.TryDecode(null, out var cacheable));
+        Assert.False(cacheable);
+        Assert.Null(ImageFileDecoder.TryDecode("", out cacheable));
+        Assert.False(cacheable);
+        Assert.Null(ImageFileDecoder.TryDecode(Path.Combine(_dir, "absent.png"), out cacheable));
+        Assert.False(cacheable);
+    }
+
+    [Fact]
+    public void TryDecode_WhenFileTooLarge_ShouldReturnNullAndStayRetryable()
+    {
+        var path = Path.Combine(_dir, "huge.png");
+        File.WriteAllBytes(path, new byte[ImageFileDecoder.MaxEncodedBytes + 1]);
+
+        Assert.Null(ImageFileDecoder.TryDecode(path, out var cacheable));
+        Assert.False(cacheable);
+    }
+
+    [Theory]
+    [InlineData("png")]
+    [InlineData("jpeg")]
+    [InlineData("gif")]
+    [InlineData("bmp")]
+    public void TryDecode_WhenDeclaredDimensionsExceedBudget_ShouldRejectBeforeDecoding(string format)
+    {
+        // A tiny file can declare 20000×20000 (≈1.5 GiB decoded); it must be
+        // rejected from the header alone and stay retryable.
+        var path = Path.Combine(_dir, "jacket.img");
+        File.WriteAllBytes(path, BuildImageHeader(format, 20000, 20000));
+
+        Assert.Null(ImageFileDecoder.TryDecode(path, out var cacheable));
+        Assert.False(cacheable);
+    }
+
+    [Theory]
+    [InlineData("png", 400, 400)]
+    [InlineData("jpeg", 400, 400)]
+    [InlineData("gif", 300, 200)]
+    [InlineData("bmp", 300, 200)]
+    public void TryReadImageDimensions_ShouldReadHeaderDimensions(string format, int width, int height)
+    {
+        var path = Path.Combine(_dir, "jacket.img");
+        File.WriteAllBytes(path, BuildImageHeader(format, width, height));
+
+        Assert.True(ImageFileDecoder.TryReadImageDimensions(path, out var readWidth, out var readHeight));
+        Assert.Equal(width, readWidth);
+        Assert.Equal(height, readHeight);
+    }
+
+    [Fact]
+    public void TryDecode_WhenFileIsCorrupt_ShouldReturnNullAsCacheableFailure()
+    {
+        var path = Path.Combine(_dir, "jacket.png");
+        File.WriteAllBytes(path, BuildImageHeader("png", 400, 400));
+
+        Assert.Null(ImageFileDecoder.TryDecode(path, out var cacheable));
+        Assert.True(cacheable);
+    }
+
+    [Fact]
+    public void TryDecode_WhenPngIsValid_ShouldReturnPremultipliedRgba()
+    {
+        var path = Path.Combine(_dir, "jacket.png");
+        File.WriteAllBytes(path, BuildPng(2, 1, [200, 100, 50, 255, 200, 100, 50, 128]));
+
+        var image = ImageFileDecoder.TryDecode(path, out _);
+
+        Assert.NotNull(image);
+        Assert.Equal(2, image!.Width);
+        Assert.Equal(1, image.Height);
+        // Opaque pixel unchanged; half-alpha pixel premultiplied like ManagedTexture.
+        Assert.Equal(new byte[] { 200, 100, 50, 255 }, image.Pixels[..4]);
+        Assert.Equal(new byte[] { (byte)(200 * (128 / 255f)), (byte)(100 * (128 / 255f)), (byte)(50 * (128 / 255f)), 128 },
+            image.Pixels[4..8]);
+    }
+
+    /// <summary>Minimal valid RGBA PNG (8-bit, no filtering).</summary>
+    private static byte[] BuildPng(int width, int height, byte[] rgba)
+    {
+        var raw = new List<byte>();
+        for (int y = 0; y < height; y++)
+        {
+            raw.Add(0); // filter: none
+            raw.AddRange(rgba.AsSpan(y * width * 4, width * 4).ToArray());
+        }
+
+        byte[] compressed;
+        using (var output = new MemoryStream())
+        {
+            using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+                zlib.Write(raw.ToArray());
+            compressed = output.ToArray();
+        }
+
+        var ihdr = new byte[13];
+        WriteBigEndian(ihdr, 0, width);
+        WriteBigEndian(ihdr, 4, height);
+        ihdr[8] = 8; // bit depth
+        ihdr[9] = 6; // RGBA
+
+        var png = new List<byte> { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        AppendChunk(png, "IHDR", ihdr);
+        AppendChunk(png, "IDAT", compressed);
+        AppendChunk(png, "IEND", []);
+        return png.ToArray();
+    }
+
+    private static void AppendChunk(List<byte> png, string type, byte[] data)
+    {
+        var length = new byte[4];
+        WriteBigEndian(length, 0, data.Length);
+        png.AddRange(length);
+        var typeAndData = new List<byte>(System.Text.Encoding.ASCII.GetBytes(type));
+        typeAndData.AddRange(data);
+        png.AddRange(typeAndData);
+        var crc = new byte[4];
+        WriteBigEndian(crc, 0, unchecked((int)Crc32(typeAndData.ToArray())));
+        png.AddRange(crc);
+    }
+
+    private static uint Crc32(byte[] bytes)
+    {
+        uint crc = 0xFFFFFFFF;
+        foreach (var b in bytes)
+        {
+            crc ^= b;
+            for (int k = 0; k < 8; k++)
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+        }
+
+        return ~crc;
+    }
+
+    /// <summary>
+    /// Minimal headers carrying real frame dimensions for the formats the
+    /// decoded-size guard parses — enough bytes for the sniff, not a valid image.
+    /// </summary>
+    private static byte[] BuildImageHeader(string format, int width, int height)
+    {
+        switch (format)
+        {
+            case "png":
+                {
+                    var bytes = new byte[33];
+                    bytes[0] = 0x89; bytes[1] = 0x50; bytes[2] = 0x4E; bytes[3] = 0x47;
+                    bytes[4] = 0x0D; bytes[5] = 0x0A; bytes[6] = 0x1A; bytes[7] = 0x0A;
+                    bytes[12] = (byte)'I'; bytes[13] = (byte)'H'; bytes[14] = (byte)'D'; bytes[15] = (byte)'R';
+                    WriteBigEndian(bytes, 16, width);
+                    WriteBigEndian(bytes, 20, height);
+                    return bytes;
+                }
+            case "jpeg":
+                {
+                    var bytes = new List<byte>
+                    {
+                        0xFF, 0xD8,             // SOI
+                        0xFF, 0xE0, 0x00, 0x10  // APP0, 16-byte segment
+                    };
+                    bytes.AddRange(new byte[14]);
+                    bytes.AddRange(new byte[]
+                    {
+                        0xFF, 0xC0,             // SOF0
+                        0x00, 0x11,             // 17-byte segment
+                        0x08,                   // sample precision
+                        (byte)(height >> 8), (byte)height,
+                        (byte)(width >> 8), (byte)width
+                    });
+                    return bytes.ToArray();
+                }
+            case "gif":
+                {
+                    var bytes = new byte[13];
+                    bytes[0] = (byte)'G'; bytes[1] = (byte)'I'; bytes[2] = (byte)'F';
+                    bytes[3] = (byte)'8'; bytes[4] = (byte)'9'; bytes[5] = (byte)'a';
+                    bytes[6] = (byte)width; bytes[7] = (byte)(width >> 8);
+                    bytes[8] = (byte)height; bytes[9] = (byte)(height >> 8);
+                    return bytes;
+                }
+            case "bmp":
+                {
+                    var bytes = new byte[30];
+                    bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+                    WriteLittleEndian(bytes, 18, width);
+                    WriteLittleEndian(bytes, 22, height);
+                    return bytes;
+                }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(format), format, null);
+        }
+    }
+
+    private static void WriteBigEndian(byte[] bytes, int offset, int value)
+    {
+        bytes[offset] = (byte)(value >> 24);
+        bytes[offset + 1] = (byte)(value >> 16);
+        bytes[offset + 2] = (byte)(value >> 8);
+        bytes[offset + 3] = (byte)value;
+    }
+
+    private static void WriteLittleEndian(byte[] bytes, int offset, int value)
+    {
+        bytes[offset] = (byte)value;
+        bytes[offset + 1] = (byte)(value >> 8);
+        bytes[offset + 2] = (byte)(value >> 16);
+        bytes[offset + 3] = (byte)(value >> 24);
+    }
+}
