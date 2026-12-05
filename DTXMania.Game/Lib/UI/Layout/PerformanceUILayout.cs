@@ -741,6 +741,80 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         #endregion
 
+        #region Tab-mode hit effects (HPA-724)
+
+        /// <summary>
+        /// Tab-mode judgement hit-effect layout (HPA-724): nominal destinations,
+        /// scale curves and timings for the burst/star/cap/puff layers, the
+        /// 100-combo gold ring, and the per-judgement burst scale factors.
+        /// ALL TIMES ARE SECONDS: the playfield Update passes seconds while the
+        /// design table is ms, so this is the single ms→s conversion point —
+        /// consumers interpolate directly, never converting per frame.
+        /// Every value comes from the HPA-724 design animation table on the
+        /// 1280×720 virtual canvas: linear interpolation between the named
+        /// points, progress clamped, drawing stops at elapsed >= duration.
+        /// Strip effects start at alpha 1, hold through their scale-1 time, then
+        /// fade linearly to 0 at expiry; the ring fades linearly from 1 at
+        /// spawn to 0 at expiry. Destinations describe the whole PNG canvas at
+        /// scale 1 including transparent margins (ink is never cropped or
+        /// aspect-stretched). Cap centers derive from the existing strip
+        /// constants (NotationStrip.HitMarkerX with StripTop/StripBottom).
+        /// </summary>
+        public static class TabHitEffects
+        {
+            // Nominal whole-PNG destination at scale 1 (px).
+            public const float BurstSize = 72f;
+            public const float StarSize = 80f;
+            public const float CapWidth = 80f;
+            public const float CapHeight = 20f;
+            public const float PuffSize = 96f;
+            public const float ComboRingSize = 150f;
+
+            // Strip-layer curves: start scale at spawn, scale 1 at the named
+            // time, end scale / expiry (alpha holds 1 through the scale-1 time,
+            // then fades linearly to 0 at the duration).
+            public const float BurstStartScale = 0.35f;
+            public const float BurstScaleOneTimeSeconds = 0.06f;
+            public const float BurstEndScale = 1.3f;
+            public const float BurstDurationSeconds = 0.25f;
+
+            public const float StarStartScale = 0.35f;
+            public const float StarScaleOneTimeSeconds = 0.06f;
+            public const float StarEndScale = 1.15f;
+            public const float StarDurationSeconds = 0.28f;
+
+            public const float CapStartScale = 0.7f;
+            public const float CapScaleOneTimeSeconds = 0.04f;
+            public const float CapEndScale = 1.15f;
+            public const float CapDurationSeconds = 0.16f;
+
+            public const float PuffStartScale = 0.6f;
+            public const float PuffScaleOneTimeSeconds = 0.08f;
+            public const float PuffEndScale = 1.2f;
+            public const float PuffDurationSeconds = 0.32f;
+            // Miss smoke drifts straight down this far over its lifetime.
+            public const float PuffDriftDistance = 8f;
+
+            // Combo ring: linear expansion from start to end scale over the
+            // duration (no separate peak phase), alpha fading linearly to 0.
+            public const float ComboRingStartScale = 0.35f;
+            public const float ComboRingEndScale = 1.3f;
+            public const float ComboRingDurationSeconds = 0.5f;
+            // Drawn behind the combo glow/text, in front of the panel/bar
+            // planes, in the UI AlphaBlend batch (BackToFront, larger = farther;
+            // between TabHud.DepthBarFill 0.18 and DepthTextShadow 0.17).
+            public const float DepthComboRing = 0.175f;
+
+            // Per-judgement burst scale multipliers applied to the burst curve
+            // only (never the star/cap curves): Perfect/Great/Good/Poor.
+            public const float PerfectBurstScaleFactor = 1.00f;
+            public const float GreatBurstScaleFactor = 0.85f;
+            public const float GoodBurstScaleFactor = 0.70f;
+            public const float PoorBurstScaleFactor = 0.55f;
+        }
+
+        #endregion
+
         #region Performance Component Constants
 
         /// <summary>

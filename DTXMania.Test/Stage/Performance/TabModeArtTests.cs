@@ -23,7 +23,18 @@ namespace DTXMania.Test.Stage.Performance
             "Tab.StripTexture=Graphics/7_Tab_strip.png",
             "Tab.PanelTexture=Graphics/7_Tab_panel.png",
             "Tab.HitLineTexture=Graphics/7_Tab_hitline.png",
+            "Tab.HitBurstTexture=Graphics/7_Tab_hitburst.png",
+            "Tab.HitFlareTexture=Graphics/7_Tab_hitflare.png",
+            "Tab.HitCapTexture=Graphics/7_Tab_hitcap.png",
+            "Tab.ComboRingTexture=Graphics/7_Tab_comboring.png",
+            "Tab.MissPuffTexture=Graphics/7_Tab_misspuff.png",
         });
+
+        private static void Loads(Mock<IResourceManager> resourceManager, string path, ITexture texture)
+        {
+            var value = texture;
+            resourceManager.Setup(r => r.TryLoadTexture(path, out value)).Returns(true);
+        }
 
         [Fact]
         public void Load_WhenThemeNamesNoTabArt_ShouldLoadNothing()
@@ -35,6 +46,11 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Null(art.Strip);
             Assert.Null(art.Panel);
             Assert.Null(art.HitLine);
+            Assert.Null(art.HitBurst);
+            Assert.Null(art.HitFlare);
+            Assert.Null(art.HitCap);
+            Assert.Null(art.ComboRing);
+            Assert.Null(art.MissPuff);
         }
 
         [Fact]
@@ -56,6 +72,11 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Null(art.Strip);
             Assert.Null(art.Panel);
             Assert.Null(art.HitLine);
+            Assert.Null(art.HitBurst);
+            Assert.Null(art.HitFlare);
+            Assert.Null(art.HitCap);
+            Assert.Null(art.ComboRing);
+            Assert.Null(art.MissPuff);
         }
 
         [Fact]
@@ -77,6 +98,108 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Same(strip.Object, art.Strip);
             Assert.Same(panel.Object, art.Panel);
             Assert.Same(hitLine.Object, art.HitLine);
+        }
+
+        [Fact]
+        public void Load_WhenThemeNamesAllEightSlots_ShouldHoldEachSlot()
+        {
+            var strip = Texture(1280, 290);
+            var panel = Texture(128, 128);
+            var hitLine = Texture(64, 290);
+            var burst = Texture(256, 256);
+            var flare = Texture(256, 256);
+            var cap = Texture(128, 32);
+            var ring = Texture(256, 256);
+            var puff = Texture(128, 128);
+            var resourceManager = new Mock<IResourceManager>();
+            Loads(resourceManager, "Graphics/7_Tab_strip.png", strip.Object);
+            Loads(resourceManager, "Graphics/7_Tab_panel.png", panel.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitline.png", hitLine.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitburst.png", burst.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitflare.png", flare.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitcap.png", cap.Object);
+            Loads(resourceManager, "Graphics/7_Tab_comboring.png", ring.Object);
+            Loads(resourceManager, "Graphics/7_Tab_misspuff.png", puff.Object);
+
+            var art = TabModeArt.Load(resourceManager.Object, ThemeWithAllArt());
+
+            Assert.Same(strip.Object, art.Strip);
+            Assert.Same(panel.Object, art.Panel);
+            Assert.Same(hitLine.Object, art.HitLine);
+            Assert.Same(burst.Object, art.HitBurst);
+            Assert.Same(flare.Object, art.HitFlare);
+            Assert.Same(cap.Object, art.HitCap);
+            Assert.Same(ring.Object, art.ComboRing);
+            Assert.Same(puff.Object, art.MissPuff);
+        }
+
+        [Fact]
+        public void Load_WhenOptionalLayersAreMissingOrInvalid_ShouldKeepValidSlotsAndRejectTheInvalidOne()
+        {
+            var strip = Texture(1280, 290);
+            var burst = Texture(256, 256);
+            var fallback = Texture(1, 1);
+            var resourceManager = new Mock<IResourceManager>();
+            Loads(resourceManager, "Graphics/7_Tab_strip.png", strip.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitburst.png", burst.Object);
+            var fallbackResult = fallback.Object;
+            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_hitcap.png", out fallbackResult)).Returns(false);
+
+            var art = TabModeArt.Load(resourceManager.Object, ThemeWithAllArt());
+
+            Assert.Same(strip.Object, art.Strip);
+            Assert.Same(burst.Object, art.HitBurst);
+            // Unnamed optional keys stay empty.
+            Assert.Null(art.HitFlare);
+            Assert.Null(art.ComboRing);
+            Assert.Null(art.MissPuff);
+            // The 1x1 fallback is disposed and its slot stays empty.
+            Assert.Null(art.HitCap);
+            fallback.Verify(t => t.Dispose(), Times.Once);
+        }
+
+        [Fact]
+        public void Load_WhenALateOptionalAcquisitionThrows_ShouldReleaseEveryAcquisitionAndPreserveTheFailure()
+        {
+            var strip = Texture(1280, 290);
+            var hitLine = Texture(64, 290);
+            var burst = Texture(256, 256);
+            var ring = new Mock<ITexture>();
+            var failure = new InvalidOperationException("ring dimensions");
+            ring.SetupGet(t => t.Width).Throws(failure);
+            var resourceManager = new Mock<IResourceManager>();
+            Loads(resourceManager, "Graphics/7_Tab_strip.png", strip.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitline.png", hitLine.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitburst.png", burst.Object);
+            var ringResult = ring.Object;
+            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_comboring.png", out ringResult)).Returns(true);
+
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
+                TabModeArt.Load(resourceManager.Object, ThemeWithAllArt())));
+
+            strip.Verify(t => t.RemoveReference(), Times.Once);
+            hitLine.Verify(t => t.RemoveReference(), Times.Once);
+            burst.Verify(t => t.RemoveReference(), Times.Once);
+            ring.Verify(t => t.RemoveReference(), Times.Once);
+        }
+
+        [Fact]
+        public void Load_WhenTwoKeysShareACachedTexture_ShouldOwnOneReferencePerAcquisition()
+        {
+            var shared = Texture(256, 256);
+            var resourceManager = new Mock<IResourceManager>();
+            var sharedResult = shared.Object;
+            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_hitburst.png", out sharedResult)).Returns(true);
+            resourceManager.Setup(r => r.TryLoadTexture("Graphics/7_Tab_hitflare.png", out sharedResult)).Returns(true);
+
+            var art = TabModeArt.Load(resourceManager.Object, ThemeWithAllArt());
+
+            Assert.Same(shared.Object, art.HitBurst);
+            Assert.Same(shared.Object, art.HitFlare);
+
+            art.Release();
+
+            shared.Verify(t => t.RemoveReference(), Times.Exactly(2));
         }
 
         [Fact]

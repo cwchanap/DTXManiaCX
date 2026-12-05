@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using Microsoft.Xna.Framework;
 using DTXMania.Game.Lib.Resources;
@@ -8,10 +9,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// <summary>
     /// Optional skin art for Tab mode, named by the active skin's Theme.ini:
     /// <c>Tab.StripTexture</c> (opaque strip backplate), <c>Tab.PanelTexture</c>
-    /// (nine-slice HUD panel with quarter-size borders) and <c>Tab.HitLineTexture</c>
-    /// (vertical hit-line beam). Each slot is independent: a missing key, a missing
-    /// file or LoadTexture's 1x1 fallback leaves it null and the strip/HUD draw that
-    /// part procedurally (in the theme palette) instead.
+    /// (nine-slice HUD panel with quarter-size borders), <c>Tab.HitLineTexture</c>
+    /// (vertical hit-line beam) and five optional HPA-724 hit-effect sprites
+    /// (<c>Tab.HitBurstTexture</c>, <c>Tab.HitFlareTexture</c>,
+    /// <c>Tab.HitCapTexture</c>, <c>Tab.ComboRingTexture</c>,
+    /// <c>Tab.MissPuffTexture</c>). Each slot is independent: a missing key, a
+    /// missing file or LoadTexture's 1x1 fallback leaves it null and the
+    /// strip/HUD/effect draw that part procedurally (in the theme palette)
+    /// instead.
     /// The Tab playfield owns the instance and calls <see cref="Release"/> on teardown.
     /// </summary>
     public sealed class TabModeArt
@@ -19,56 +24,92 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public const string StripKey = "Tab.StripTexture";
         public const string PanelKey = "Tab.PanelTexture";
         public const string HitLineKey = "Tab.HitLineTexture";
+        public const string HitBurstKey = "Tab.HitBurstTexture";
+        public const string HitFlareKey = "Tab.HitFlareTexture";
+        public const string HitCapKey = "Tab.HitCapTexture";
+        public const string ComboRingKey = "Tab.ComboRingTexture";
+        public const string MissPuffKey = "Tab.MissPuffTexture";
 
-        public static readonly TabModeArt None = new(null, null, null);
+        private static readonly List<ITexture> NoReferences = new();
 
-        private TabModeArt(ITexture? strip, ITexture? panel, ITexture? hitLine)
+        // Owned references in acquisition order; acquisitions are counted, not
+        // distinct identities (two keys sharing a cached texture own two
+        // references). The same list drives rollback and Release.
+        private readonly List<ITexture> _acquired;
+
+        public static readonly TabModeArt None = new(NoReferences, null, null, null, null, null, null, null, null);
+
+        private TabModeArt(List<ITexture> acquired, ITexture? strip, ITexture? panel, ITexture? hitLine,
+            ITexture? hitBurst, ITexture? hitFlare, ITexture? hitCap, ITexture? comboRing, ITexture? missPuff)
         {
+            _acquired = acquired;
             Strip = strip;
             Panel = panel;
             HitLine = hitLine;
+            HitBurst = hitBurst;
+            HitFlare = hitFlare;
+            HitCap = hitCap;
+            ComboRing = comboRing;
+            MissPuff = missPuff;
         }
 
         public ITexture? Strip { get; }
         public ITexture? Panel { get; }
         public ITexture? HitLine { get; }
+        public ITexture? HitBurst { get; }
+        public ITexture? HitFlare { get; }
+        public ITexture? HitCap { get; }
+        public ITexture? ComboRing { get; }
+        public ITexture? MissPuff { get; }
 
         public static TabModeArt Load(IResourceManager? resourceManager, ISkinTheme? theme)
         {
             if (resourceManager == null || theme == null)
                 return None;
 
-            ITexture? strip = null;
-            ITexture? panel = null;
+            var acquired = new List<ITexture>();
             try
             {
-                strip = TryLoad(resourceManager, theme, StripKey);
-                panel = TryLoad(resourceManager, theme, PanelKey);
-                return new TabModeArt(strip, panel, TryLoad(resourceManager, theme, HitLineKey));
+                return new TabModeArt(
+                    acquired,
+                    Acquire(acquired, resourceManager, theme, StripKey),
+                    Acquire(acquired, resourceManager, theme, PanelKey),
+                    Acquire(acquired, resourceManager, theme, HitLineKey),
+                    Acquire(acquired, resourceManager, theme, HitBurstKey),
+                    Acquire(acquired, resourceManager, theme, HitFlareKey),
+                    Acquire(acquired, resourceManager, theme, HitCapKey),
+                    Acquire(acquired, resourceManager, theme, ComboRingKey),
+                    Acquire(acquired, resourceManager, theme, MissPuffKey));
             }
             catch
             {
-                try { strip?.RemoveReference(); }
-                catch { }
-                try { panel?.RemoveReference(); }
-                catch { }
+                foreach (var texture in acquired)
+                {
+                    try { texture.RemoveReference(); }
+                    catch { }
+                }
                 throw;
             }
         }
 
-        /// <summary>Drops the references taken by <see cref="Load"/>.</summary>
+        /// <summary>Drops the references taken by <see cref="Load"/>, one per acquisition.</summary>
         public void Release()
         {
             Exception? firstFailure = null;
-            void Release(ITexture? texture)
+            foreach (var texture in _acquired)
             {
-                try { texture?.RemoveReference(); }
+                try { texture.RemoveReference(); }
                 catch (Exception ex) { firstFailure ??= ex; }
             }
-            Release(Strip);
-            Release(Panel);
-            Release(HitLine);
             if (firstFailure != null) ExceptionDispatchInfo.Capture(firstFailure).Throw();
+        }
+
+        private static ITexture? Acquire(List<ITexture> acquired, IResourceManager resourceManager, ISkinTheme theme, string key)
+        {
+            var texture = TryLoad(resourceManager, theme, key);
+            if (texture != null)
+                acquired.Add(texture);
+            return texture;
         }
 
         private static ITexture? TryLoad(IResourceManager resourceManager, ISkinTheme theme, string key)
