@@ -511,6 +511,13 @@ namespace DTXMania.Game.Lib.Input
             }
         }
 
+        /// <summary>
+        /// Like NX, only Up/Down repeat while held; every other command (Enter,
+        /// Esc, Left/Right, scroll speed) acts once per press.
+        /// </summary>
+        private static bool RepeatsWhileHeld(InputCommandType commandType) =>
+            commandType is InputCommandType.MoveUp or InputCommandType.MoveDown;
+
         private void UpdateKeyRepeatStates(KeyboardState currentKeyboardState, KeyboardState previousKeyboardState)
         {
             foreach (var kvp in _keyMapping)
@@ -539,7 +546,7 @@ namespace DTXMania.Game.Lib.Input
                 {
                     // Only a real rising edge arms repeats. This also prevents keys held
                     // since initialization from emitting a phantom repeat at interval zero.
-                    if (!state.IsPressed || state.Suppressed)
+                    if (!state.IsPressed || state.Suppressed || !RepeatsWhileHeld(commandType))
                         continue;
 
                     double timeSinceLastRepeat = _currentTime - state.LastRepeatTime;
