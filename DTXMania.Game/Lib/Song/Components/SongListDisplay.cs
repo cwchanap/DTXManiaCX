@@ -718,6 +718,10 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_targetScrollCounter == _currentScrollCounter)
             {
                 _scrollStepElapsedMs = 0.0;
+                // A reversal can stop the list on a row it already passed (the key
+                // moved the target onto the counter): settle that stop here.
+                if (_selectionMovedSinceRest)
+                    UpdateSelection();
                 return;
             }
 
@@ -1462,8 +1466,8 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             int count = _currentList.Count;
-            // The row the counter last passed; the bar sliding in below is the
-            // first margin row.
+            // The row the counter last passed (floor). A bar sliding in or out
+            // beyond the visible rows is the first margin row below.
             int centerSongIndex = FloorDiv(_currentScrollCounter, SCROLL_UNIT);
             bool hasMargin = count >= VISIBLE_ITEMS;
 

@@ -1542,6 +1542,39 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void ReversedScroll_WhenKeyMovesTargetOntoPassedRow_ShouldReportScrollComplete()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+        var events = new List<SongSelectionChangedEventArgs>();
+        display.SelectionChanged += (_, e) => events.Add(e);
+
+        // Down, Down: the second press lands the counter exactly on row 1 at a
+        // frame end (20 steps of 2, then 20 steps of 3).
+        display.MoveNext();
+        display.Update(0.0401);
+        Assert.Equal(40, GetField<int>(display, "_currentScrollCounter"));
+        display.MoveNext();
+        display.Update(0.0401);
+        Assert.Equal(100, GetField<int>(display, "_currentScrollCounter"));
+        Assert.False(Assert.Single(events).IsScrollComplete);
+
+        // Up moves the target onto the counter: the list stops on row 1 with no
+        // further step, and the stop must still reach the panels.
+        display.MovePrevious();
+        display.Update(1.0 / 60.0);
+
+        Assert.False(display.IsScrolling);
+        Assert.Equal(2, events.Count);
+        Assert.Same(display.CurrentList[1], events[1].SelectedSong);
+        Assert.True(events[1].IsScrollComplete);
+        Assert.Same(display.CurrentList[1], GetField<SongListNode?>(display, "_restSong"));
+    }
+
+    [Fact]
     public void SelectedIndex_WhenSetMidScroll_ShouldJumpAndReportScrollComplete()
     {
         var display = new SongListDisplay
