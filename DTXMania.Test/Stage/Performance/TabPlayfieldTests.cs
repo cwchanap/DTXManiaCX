@@ -573,6 +573,27 @@ public class TabPlayfieldTests
     }
 
     [Fact]
+    public void DrawHud_ComboMilestoneWithDisposedRing_ShouldSkipRingButKeepGoldDigits()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing();
+        ring.SetupGet(t => t.IsDisposed).Returns(true);
+        using var hud = CreateHud(font, art);
+        var draws = CaptureFontDraws(font);
+        hud.NotifyCombo(100);
+
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, false);
+
+        ring.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Never);
+        var comboDraws = draws.Where(d => d.Text == "100").ToList();
+        Assert.Equal(5, comboDraws.Count);
+        Assert.All(comboDraws.Take(4), d => Assert.Equal(hud.Palette.Perfect * TabHud.GlowAlpha, d.Color));
+        Assert.Equal(hud.Palette.Perfect, comboDraws[4].Color);
+    }
+
+    [Fact]
     public void DrawHud_Milestone_ShouldBeSuppressedByHideComboAndZeroCombo()
     {
         var font = new Mock<IFont>();

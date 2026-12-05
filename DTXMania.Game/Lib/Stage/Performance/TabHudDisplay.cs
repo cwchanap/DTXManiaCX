@@ -792,7 +792,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         [ExcludeFromCodeCoverage]
         private void DrawComboRing(SpriteBatch? spriteBatch, Vector2 position)
         {
-            if (_art.ComboRing is not ITexture ring)
+            if (_art.ComboRing is not ITexture ring || ring.IsDisposed)
                 return;
 
             float duration = PerformanceUILayout.TabHitEffects.ComboRingDurationSeconds;
