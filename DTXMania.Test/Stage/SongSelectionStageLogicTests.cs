@@ -2962,6 +2962,7 @@ namespace DTXMania.Test.Stage
 
             Assert.True(noFail);
             Assert.Equal(1, popup.SelectedIndex);
+            Assert.False(display.IsScrolling); // the song list did not start a scroll
             Assert.Equal("A", display.SelectedSong!.Title); // the song list did not move
         }
 
@@ -4505,7 +4506,9 @@ namespace DTXMania.Test.Stage
 
             // Modal should be open
             Assert.True(modal.IsOpen);
-            // Selection should NOT have moved (MoveDown was blocked)
+            // Selection should NOT have moved (MoveDown was blocked): a move only
+            // starts a scroll (HPA-1222), so check the list is not moving either.
+            Assert.False(display.IsScrolling);
             Assert.Equal("A", display.SelectedSong!.Title);
         }
 
@@ -4840,6 +4843,8 @@ namespace DTXMania.Test.Stage
             // The queued MoveDown was drained and NOT executed: selection stays on A.
             // (ProcessInputCommands copies+clears the manager queue before dispatch, so
             // queue emptiness would not prove suppression — the selection does.)
+            // A move only starts a scroll (HPA-1222), so check the list is not moving.
+            Assert.False(display.IsScrolling);
             Assert.Equal("A", display.SelectedSong!.Title);
         }
 
