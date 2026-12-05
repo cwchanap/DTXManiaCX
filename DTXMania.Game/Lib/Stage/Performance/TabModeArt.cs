@@ -14,9 +14,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// (<c>Tab.HitBurstTexture</c>, <c>Tab.HitFlareTexture</c>,
     /// <c>Tab.HitCapTexture</c>, <c>Tab.ComboRingTexture</c>,
     /// <c>Tab.MissPuffTexture</c>). Each slot is independent: a missing key, a
-    /// missing file or LoadTexture's 1x1 fallback leaves it null and the
-    /// strip/HUD/effect draw that part procedurally (in the theme palette)
-    /// instead.
+    /// missing file or LoadTexture's 1x1 fallback leaves it null. The
+    /// strip/panel/hit-line slots then draw that part procedurally (in the
+    /// theme palette); a missing hit-effect sprite skips only that layer (no
+    /// procedural fallback).
     /// The Tab playfield owns the instance and calls <see cref="Release"/> on teardown.
     /// </summary>
     public sealed class TabModeArt
