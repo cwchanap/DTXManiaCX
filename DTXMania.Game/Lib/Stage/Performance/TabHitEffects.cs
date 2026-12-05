@@ -32,7 +32,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// only animation state; every layer projects from the
     /// <see cref="PerformanceUILayout.TabHitEffects"/> constants (seconds) and
     /// draws through the stage's additive batch with NxAttackEffectManager's
-    /// tint-times-alpha convention. A missing sprite skips only that layer.
+    /// tint-times-alpha convention, whose rendered brightness follows alpha².
+    /// A missing sprite skips only that layer.
     /// </summary>
     internal sealed class TabHitEffects
     {
@@ -228,9 +229,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         // Linear interpolation between the named scale points, progress clamped:
         // start scale rises to 1 at the scale-1 time, then coasts to the end
-        // scale; alpha holds StartAlpha through the scale-1 time, then fades
-        // linearly to EndAlpha at the duration. Progress derives from the
-        // double elapsed and only converts to float for the final draw values.
+        // scale; alpha holds StartAlpha through the scale-1 time, then lerps
+        // linearly to EndAlpha at the duration. This is the projected alpha;
+        // additive brightness squares it under the Nx convention. Progress
+        // derives from the double elapsed and only converts to float for the
+        // final draw values.
         private static (float Scale, float Alpha) Project(double elapsed, float startScale, float scaleOneTime, float endScale, float duration)
         {
             double t = Math.Clamp(elapsed, 0d, duration);
