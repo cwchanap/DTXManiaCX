@@ -156,11 +156,13 @@ public sealed class GameProcessDriverTests
     public async Task WaitForExit_BurstOutput_ShouldDrainTerminalText()
     {
         using var fixture = CreateChildFixture();
+        BuildChild(fixture);
         await using var process = new GameProcessDriver();
         process.Start(CreateOptions(
             fixture,
             GameLaunchTarget.Project(fixture.ProjectPath),
-            new Dictionary<string, string?> { ["DTX_AUTOMATION_CHILD_MODE"] = "burst" }));
+            new Dictionary<string, string?> { ["DTX_AUTOMATION_CHILD_MODE"] = "burst" },
+            projectRunArguments: new[] { "--no-build", "--configuration", "Debug" }));
 
         var exitCode = await process.WaitForExitAsync(
             TimeSpan.FromSeconds(30),
