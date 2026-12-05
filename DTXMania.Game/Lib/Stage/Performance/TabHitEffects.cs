@@ -258,7 +258,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // inside the box (uniform factor min(boxW/texW, boxH/texH)) and centered
         // on the anchor, rounded to pixels (NxAttackEffectManager's
         // centered-destination convention; ink never cropped or stretched).
-        private static Rectangle CenteredDestination(Vector2 center, float nominalWidth, float nominalHeight, float scale, (int Width, int Height) texture)
+        internal static Rectangle CenteredDestination(Vector2 center, float nominalWidth, float nominalHeight, float scale, (int Width, int Height) texture)
         {
             float boxWidth = nominalWidth * scale;
             float boxHeight = nominalHeight * scale;

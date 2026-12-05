@@ -264,6 +264,36 @@ namespace DTXMania.Test.Stage.Performance
             Assert.False(effects.BurstForTesting(3).Active);
         }
 
+        [Theory]
+        [InlineData(JudgementType.Perfect, 1.22105f)]
+        [InlineData(JudgementType.Great, 1.03789f)]
+        [InlineData(JudgementType.Good, 0.85474f)]
+        [InlineData(JudgementType.Poor, 0.67158f)]
+        public void BurstLifecycle_WhenUpdatedInFixedSteps_ShouldPinTheWholeLifetimeForEveryNonMissGrade(JudgementType type, float expectedScale)
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(type, 3);
+
+            // 4 × 0.05 s = 0.20 s, one step short of the 0.25 s burst duration
+            // for EVERY non-Miss grade (they share the burst slot duration; the
+            // grade factor scales the whole curve — base 1.22105 at 0.20 s ×
+            // 1.00/0.85/0.70/0.55 — while the alpha fade is shared: lerp 1 → 0
+            // across 0.06 s → 0.25 s at progress 0.14/0.19 = 0.26316).
+            for (int i = 0; i < 4; i++)
+                effects.Update(0.05);
+            var burst = effects.BurstForTesting(3);
+            Assert.True(burst.Active);
+            Assert.Equal(expectedScale, burst.Scale, 5);
+            Assert.Equal(0.26316f, burst.Alpha, 5);
+
+            // The 5th step reaches the duration exactly (0.25 s meets the
+            // constant): retired, and it stays retired.
+            effects.Update(0.05);
+            Assert.False(effects.BurstForTesting(3).Active);
+            effects.Update(0.05);
+            Assert.False(effects.BurstForTesting(3).Active);
+        }
+
         [Fact]
         public void BurstLifecycle_WhenUpdatedInCentisecondSteps_ShouldPinNearExpiryCurveAndStopAtExactExpiry()
         {
