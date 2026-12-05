@@ -755,10 +755,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// Linear interpolation between the named
         /// points, progress clamped, drawing stops at elapsed >= duration.
         /// Strip effects start at alpha 1, hold through their scale-1 time, then
-        /// fade linearly to 0 at expiry; the ring fades linearly from 1 at
-        /// spawn to 0 at expiry. Destinations describe the whole PNG canvas at
-        /// scale 1 including transparent margins (ink is never cropped or
-        /// aspect-stretched). Cap centers derive from the existing strip
+        /// project alpha linearly to 0 at expiry. The additive batch's
+        /// tint-times-alpha plus SourceAlpha pipeline makes rendered strip
+        /// brightness follow the Nx alpha² convention; the alpha-blended ring
+        /// fades linearly from 1 at spawn to 0 at expiry. Destinations describe
+        /// the whole PNG canvas at scale 1 including transparent margins (ink
+        /// is never cropped or aspect-stretched). Cap centers derive from the existing strip
         /// constants (NotationStrip.HitMarkerX with StripTop/StripBottom).
         /// </summary>
         public static class TabHitEffects
@@ -771,9 +773,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float PuffSize = 96f;
             public const float ComboRingSize = 150f;
 
-            // Alpha ramp shared by every layer: the four strip layers hold
-            // StartAlpha through their scale-1 time then lerp linearly to
-            // EndAlpha at their duration; the combo ring lerps StartAlpha to
+            // Projected alpha ramp shared by every layer: the four strip layers
+            // hold StartAlpha through their scale-1 time then lerp linearly to
+            // EndAlpha at their duration (rendered additive brightness follows
+            // the Nx alpha² convention); the combo ring lerps StartAlpha to
             // EndAlpha from spawn to expiry.
             public const float StartAlpha = 1f;
             public const float EndAlpha = 0f;
