@@ -770,9 +770,16 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float PuffSize = 96f;
             public const float ComboRingSize = 150f;
 
+            // Alpha ramp shared by every layer: the four strip layers hold
+            // StartAlpha through their scale-1 time then lerp linearly to
+            // EndAlpha at their duration; the combo ring lerps StartAlpha to
+            // EndAlpha from spawn to expiry.
+            public const float StartAlpha = 1f;
+            public const float EndAlpha = 0f;
+
             // Strip-layer curves: start scale at spawn, scale 1 at the named
-            // time, end scale / expiry (alpha holds 1 through the scale-1 time,
-            // then fades linearly to 0 at the duration).
+            // time, end scale / expiry (alpha holds StartAlpha through the
+            // scale-1 time, then lerps linearly to EndAlpha at the duration).
             public const float BurstStartScale = 0.35f;
             public const float BurstScaleOneTimeSeconds = 0.06f;
             public const float BurstEndScale = 1.3f;
@@ -796,7 +803,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float PuffDriftDistance = 8f;
 
             // Combo ring: linear expansion from start to end scale over the
-            // duration (no separate peak phase), alpha fading linearly to 0.
+            // duration (no separate peak phase), alpha lerping StartAlpha to
+            // EndAlpha from spawn to expiry.
             public const float ComboRingStartScale = 0.35f;
             public const float ComboRingEndScale = 1.3f;
             public const float ComboRingDurationSeconds = 0.5f;
