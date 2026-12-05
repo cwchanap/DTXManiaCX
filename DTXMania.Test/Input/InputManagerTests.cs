@@ -216,7 +216,6 @@ public class InputManagerTests
 
         // Simulate initial press branch behavior: clearing Suppressed
         state.IsPressed = true;
-        state.InitialPressTime = 1.0;
         state.LastRepeatTime = 1.0;
         state.CurrentRepeatInterval = 0.2;
         state.HasStartedRepeating = false;

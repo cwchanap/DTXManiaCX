@@ -822,27 +822,18 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void ResolveBasicScorePreview_WhenPreviewPathHasInvalidChars_ShouldReturnNullWithoutThrowing()
+    public void UpdateBarCache_WhenPreviewPathHasInvalidChars_ShouldSkipThatJacketWithoutThrowing()
     {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        var display = new SongListDisplay();
-        var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-        SetField(display, "_resourceManager", rm.Object);
-        var node = new SongListNode
-        {
-            Type = NodeType.Score,
-            Title = "Song",
-            DatabaseChart = new SongChart
-            {
-                FilePath = Path.Combine(dir, "song.dtx"),
-                PreviewImage = "bad\0jacket.png"
-            }
-        };
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        var songs = CreateSongsWithJackets(2);
+        songs[0].DatabaseChart!.PreviewImage = "bad\0jacket.png";
+        display.CurrentList = songs;
 
-        var result = InvokePrivate<ITexture?>(display, "ResolveBasicScorePreview", node);
+        InvokePrivate<object?>(display, "UpdateBarCache");
 
-        Assert.Null(result);
-        rm.VerifyNoOtherCalls();
+        var request = Assert.Single(loader.TextureRequests);
+        Assert.EndsWith("jacket1.png", request.ResolvePath());
     }
 
     [Fact]
@@ -892,8 +883,11 @@ public class SongListDisplayLogicTests
 
         InvokePrivate<object?>(display, "UpdateBarCache");
 
-        // One request per score bar, and none repeated on the next pass.
+        // One request per score bar, shrunk to the 44 px bar thumbnail, and
+        // none repeated on the next pass.
         Assert.Equal(3, loader.TextureRequests.Count);
+        Assert.All(loader.TextureRequests,
+            r => Assert.Equal(SongSelectionUILayout.SongBars.PreviewImageSize, r.ThumbnailSize));
         InvokePrivate<object?>(display, "UpdateBarCache");
         Assert.Equal(3, loader.TextureRequests.Count);
 
@@ -904,19 +898,27 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void UpdateBarCache_WhileScrolling_ShouldNotRequestJackets()
+    public void UpdateBarCache_WhileScrolling_ShouldRequestJacketsForBarsEnteringWindow()
     {
         var loader = new FakeBackgroundAssetLoader();
         var display = new SongListDisplay { AssetLoader = loader };
-        display.CurrentList = CreateSongsWithJackets(20);
+        display.CurrentList = CreateSongsWithJackets(60);
+        display.Activate();
+        display.Update(0);
+
+        // The window is the visible bars plus the margin: songs -11..13.
+        Assert.Contains(loader.TextureRequests, r => r.ResolvePath()!.EndsWith("jacket13.png"));
+        Assert.DoesNotContain(loader.TextureRequests, r => r.ResolvePath()!.EndsWith("jacket14.png"));
+
         display.MoveNext();
+        display.MoveNext();
+        display.MoveNext();
+        display.Update(0.1); // past one row, still moving
+
+        // Like NX, a bar that enters asks for its jacket without waiting for
+        // the list to stop.
         Assert.True(display.IsScrolling);
-
-        InvokePrivate<object?>(display, "UpdateBarCache");
-
-        Assert.Empty(loader.TextureRequests);
-        // Bars are still cached, so titles render while the list moves.
-        Assert.NotEmpty(GetBarCache(display));
+        Assert.Contains(loader.TextureRequests, r => r.ResolvePath()!.EndsWith("jacket14.png"));
     }
 
     [Fact]

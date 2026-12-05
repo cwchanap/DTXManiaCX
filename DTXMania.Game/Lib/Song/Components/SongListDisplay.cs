@@ -21,7 +21,7 @@ namespace DTXMania.Game.Lib.Song.Components
     /// a margin. All cache work (title rendering, evictions, jacket requests) runs
     /// in the Update phase; Draw only reads the cache. Titles render once into
     /// pooled render targets (no GPU readback), and jackets decode off the update
-    /// thread only while the list is at rest. Scrolling uses NX's distance-based
+    /// thread as each bar scrolls in, as NX loads them. Scrolling uses NX's distance-based
     /// easing on a fixed 2 ms step, so its speed does not depend on frame rate.
     /// </summary>
     public class SongListDisplay : UIElement
@@ -722,6 +722,11 @@ namespace DTXMania.Game.Lib.Song.Components
                     ? Math.Min(_targetScrollCounter, _currentScrollCounter + step)
                     : Math.Max(_targetScrollCounter, _currentScrollCounter - step);
             }
+
+            // Time left over once the list arrives belongs to no animation; carried
+            // over, it would jump the next move ahead.
+            if (_targetScrollCounter == _currentScrollCounter)
+                _scrollStepElapsedMs = 0.0;
         }
 
         /// <summary>
@@ -865,11 +870,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawEnhancedSongItemWithPerspective(SpriteBatch spriteBatch, SongListNode node, Rectangle itemBounds, bool isSelected, bool isCenter, int barIndex, float scaleFactor, float opacityFactor)
         {
-            // Update fills the cache before Draw; a miss (the list changed since)
-            // gets an entry without a title texture, which draws its text directly.
-            var barInfo = GetOrCreateBarInfo(node, renderTitle: false);
-
-            if (barInfo != null)
+            // Update fills the cache before Draw, and Draw never adds to it: a
+            // miss (the list changed since) draws the basic bar for this frame.
+            if (_barCache.TryGetValue(node, out var barInfo))
             {
                 // Draw using cached bar information with perspective effects
                 DrawBarInfoWithPerspective(spriteBatch, barInfo, itemBounds, isSelected, isCenter, scaleFactor, opacityFactor);
@@ -1379,7 +1382,8 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Brings the bar cache in line with the current scroll position. Entries
         /// for nodes that left the window (visible bars plus the margin) are
         /// released; visible bars always get their title, margin bars a few per
-        /// frame. Jackets are requested only while the list is at rest.
+        /// frame. Every bar in the window requests its jacket once, scrolling or
+        /// not, as NX loads them; the decode runs off the update thread.
         /// </summary>
         private void UpdateBarCache()
         {
@@ -1423,30 +1427,36 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // 3. Fill: visible bars first, then the margin under a small budget.
-            bool atRest = !IsScrolling;
             for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
             {
                 if (!TryResolveVisibleSongIndex(centerSongIndex, barIndex, count, out int songIndex))
                     continue;
 
                 var barInfo = GetOrCreateBarInfo(_currentList[songIndex], renderTitle: true);
-                if (atRest && barInfo != null)
+                if (barInfo != null)
                     RequestPreviewImage(barInfo);
             }
 
             if (!hasMargin)
                 return;
 
+            // Margin bars request their jackets too, so a bar already has one
+            // when it scrolls into view.
             int marginRenders = 0;
-            for (int row = 1; row <= BarCacheMarginRows && marginRenders < MaxMarginTitleRendersPerFrame; row++)
+            for (int row = 1; row <= BarCacheMarginRows; row++)
             {
-                for (int side = 0; side < 2 && marginRenders < MaxMarginTitleRendersPerFrame; side++)
+                for (int side = 0; side < 2; side++)
                 {
                     var node = _currentList[GetMarginSongIndex(centerSongIndex, row, above: side == 0, count)];
+                    bool canRender = marginRenders < MaxMarginTitleRendersPerFrame;
                     bool hadTitle = _barCache.TryGetValue(node, out var existing) && existing.TitleTexture != null;
-                    var barInfo = GetOrCreateBarInfo(node, renderTitle: true);
-                    if (!hadTitle && barInfo?.TitleTexture != null)
+                    var barInfo = GetOrCreateBarInfo(node, renderTitle: canRender);
+                    if (barInfo == null)
+                        continue;
+
+                    if (canRender && !hadTitle && barInfo.TitleTexture != null)
                         marginRenders++;
+                    RequestPreviewImage(barInfo);
                 }
             }
         }
@@ -1509,8 +1519,9 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Starts the off-thread jacket decode for a score bar once. The result
-        /// is dropped if the bar left the cache meanwhile.
+        /// Starts the off-thread jacket decode for a score bar once, shrunk to
+        /// the bar's 44 px thumbnail like NX. The result is dropped if the bar
+        /// left the cache meanwhile.
         /// </summary>
         private void RequestPreviewImage(SongBarInfo barInfo)
         {
@@ -1539,7 +1550,8 @@ namespace DTXMania.Game.Lib.Song.Components
                     {
                         _failedPreviewImagePaths.Add(path);
                     }
-                });
+                },
+                SongSelectionUILayout.SongBars.PreviewImageSize);
         }
 
         private ITexture? RentTitleTarget()

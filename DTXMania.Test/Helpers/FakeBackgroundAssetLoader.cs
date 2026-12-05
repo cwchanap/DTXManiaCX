@@ -14,8 +14,9 @@ internal sealed class FakeBackgroundAssetLoader : IBackgroundAssetLoader
     public List<TextureRequest> TextureRequests { get; } = new();
     public List<SoundRequest> SoundRequests { get; } = new();
 
-    public void LoadTexture(Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded)
-        => TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded));
+    public void LoadTexture(
+        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0)
+        => TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded, thumbnailSize));
 
     public void LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
         => SoundRequests.Add(new SoundRequest(path, isStillWanted, onLoaded));
@@ -23,7 +24,8 @@ internal sealed class FakeBackgroundAssetLoader : IBackgroundAssetLoader
     internal sealed record TextureRequest(
         Func<string?> ResolvePath,
         Func<bool> IsStillWanted,
-        Action<TextureLoadResult> OnLoaded)
+        Action<TextureLoadResult> OnLoaded,
+        int ThumbnailSize = 0)
     {
         public bool Complete(ITexture? texture, bool cacheableFailure = false)
         {

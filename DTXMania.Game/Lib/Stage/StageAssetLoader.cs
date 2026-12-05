@@ -31,7 +31,8 @@ namespace DTXMania.Game.Lib.Stage
         public void LoadTexture(
             Func<string?> resolvePath,
             Func<bool> isStillWanted,
-            Action<TextureLoadResult> onLoaded)
+            Action<TextureLoadResult> onLoaded,
+            int thumbnailSize = 0)
         {
             var scope = _getScope();
             if (scope == null)
@@ -41,7 +42,7 @@ namespace DTXMania.Game.Lib.Stage
                 _ =>
                 {
                     var path = resolvePath();
-                    var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure);
+                    var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure, thumbnailSize);
                     return (Path: path, Image: image, CacheableFailure: cacheableFailure);
                 },
                 decoded =>

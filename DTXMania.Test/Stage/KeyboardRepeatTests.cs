@@ -17,7 +17,6 @@ public class KeyboardRepeatTests
         var state = new KeyRepeatState
         {
             IsPressed = true,
-            InitialPressTime = 1.0,
             LastRepeatTime = 2.0,
             CurrentRepeatInterval = 0.1,
             HasStartedRepeating = true
@@ -28,7 +27,6 @@ public class KeyboardRepeatTests
 
         // Assert
         Assert.False(state.IsPressed);
-        Assert.Equal(0, state.InitialPressTime);
         Assert.Equal(0, state.LastRepeatTime);
         Assert.Equal(0, state.CurrentRepeatInterval);
         Assert.False(state.HasStartedRepeating);
