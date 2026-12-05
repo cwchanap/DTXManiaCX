@@ -898,6 +898,22 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void UpdateBarCache_WhenLoaderArrivesAfterFirstUpdate_ShouldStillRequestJackets()
+    {
+        var display = new SongListDisplay();
+        display.CurrentList = CreateSongsWithJackets(1);
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        // A bar cached before the loader was set must not stay latched as
+        // "requested" forever.
+        var loader = new FakeBackgroundAssetLoader();
+        display.AssetLoader = loader;
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.Single(loader.TextureRequests);
+    }
+
+    [Fact]
     public void UpdateBarCache_WhileScrolling_ShouldRequestJacketsForBarsEnteringWindow()
     {
         var loader = new FakeBackgroundAssetLoader();

@@ -143,7 +143,8 @@ namespace DTXMania.Game.Lib.Song.Components
             new(ReferenceEqualityComparer.Instance);
         private readonly Stack<ITexture> _titleTargetPool = new();
         // Jackets whose decode failed stay on the default preview until RefreshDisplay;
-        // a missing or guard-rejected file is not listed and is retried at the next rest.
+        // a missing or guard-rejected file is not listed, so it is tried again once
+        // its bar leaves the cache window and comes back.
         private readonly HashSet<string> _failedPreviewImagePaths = new(AppPaths.SkinPathComparer);
         // Per-frame scratch, reused so the update pass allocates nothing.
         private readonly HashSet<SongListNode> _windowNodes = new(ReferenceEqualityComparer.Instance);
@@ -1528,9 +1529,10 @@ namespace DTXMania.Game.Lib.Song.Components
             if (barInfo.PreviewImageRequested)
                 return;
 
-            barInfo.PreviewImageRequested = true;
             if (barInfo.BarType != BarType.Score || AssetLoader == null)
                 return;
+
+            barInfo.PreviewImageRequested = true;
 
             var path = SongBarRenderer.GetResolvedPreviewImagePath(barInfo.SongNode);
             if (path == null || _failedPreviewImagePaths.Contains(path))
@@ -1538,7 +1540,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             AssetLoader.LoadTexture(
                 () => path,
-                () => _barCache.TryGetValue(barInfo.SongNode, out var current) && ReferenceEquals(current, barInfo),
+                () => !barInfo.Released,
                 result =>
                 {
                     if (result.Texture != null)
@@ -1572,6 +1574,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         private void ReleaseBarInfo(SongBarInfo barInfo)
         {
+            barInfo.Released = true;
             if (barInfo.TitleTexture != null)
             {
                 _titleTargetPool.Push(barInfo.TitleTexture);

@@ -82,6 +82,8 @@ public class PreviewImagePanelTests
         panel.Update(0.01);
         var request = Assert.Single(loader.TextureRequests);
         Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+        // Decoded at the panel's content size, not the image's full size.
+        Assert.InRange(request.ThumbnailSize, 1, 368);
 
         Assert.True(request.Complete(image.Object));
         Assert.Same(image.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));

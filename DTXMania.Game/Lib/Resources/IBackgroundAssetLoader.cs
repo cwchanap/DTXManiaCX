@@ -6,9 +6,12 @@ namespace DTXMania.Game.Lib.Resources
     /// Loads song-select assets without stalling the update thread (HPA-1224):
     /// file reads and decoding run on a worker, and the texture or sound is
     /// created on the update thread, which the DesktopGL build requires.
-    /// Completions arrive on the update thread. When
-    /// <c>isStillWanted</c> returns false at completion (the selection moved
-    /// on), nothing is created and the callback does not run.
+    /// Completions arrive on the update thread. <c>isStillWanted</c> is asked
+    /// on the worker before any file is touched, so a request that went stale
+    /// in the queue is skipped, and again on the update thread at completion:
+    /// when it returns false (the selection moved on), nothing is created and
+    /// the callback does not run. It must therefore be safe to call from any
+    /// thread.
     /// </summary>
     internal interface IBackgroundAssetLoader
     {

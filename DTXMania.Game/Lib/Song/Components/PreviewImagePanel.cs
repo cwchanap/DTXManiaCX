@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.UI;
@@ -386,10 +387,13 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
             }
 
+            // Shrunk on the worker to the panel's content size, so a large
+            // image never puts its full-size pixels on the managed heap.
             AssetLoader.LoadTexture(
                 () => FindPreviewImagePath(songDirectory, activeRoots),
-                () => request == _requestVersion,
-                result => CompletePreviewImageLoad(result.Texture));
+                () => request == Volatile.Read(ref _requestVersion),
+                result => CompletePreviewImageLoad(result.Texture),
+                GetPanelMetrics().ContentSize);
         }
 
         private void CompletePreviewImageLoad(ITexture? texture)

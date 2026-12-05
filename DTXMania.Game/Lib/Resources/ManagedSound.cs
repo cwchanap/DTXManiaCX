@@ -55,9 +55,15 @@ namespace DTXMania.Game.Lib.Resources
 
             try
             {
-                _soundEffect = decoded.IsWaveFile
-                    ? SoundEffect.FromStream(new MemoryStream(decoded.Data, writable: false))
-                    : new SoundEffect(decoded.Data, decoded.SampleRate, decoded.Channels);
+                if (decoded.IsWaveFile)
+                {
+                    using var wave = new MemoryStream(decoded.Data, writable: false);
+                    _soundEffect = SoundEffect.FromStream(wave);
+                }
+                else
+                {
+                    _soundEffect = new SoundEffect(decoded.Data, decoded.SampleRate, decoded.Channels);
+                }
             }
             catch (Exception ex)
             {

@@ -372,5 +372,17 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>A jacket load was started (or there is nothing to load).</summary>
         internal bool PreviewImageRequested { get; set; }
+
+        private volatile bool _released;
+
+        /// <summary>
+        /// Set when the bar leaves the cache. Volatile, so a jacket decode
+        /// still queued on a worker sees it and skips the work.
+        /// </summary>
+        internal bool Released
+        {
+            get => _released;
+            set => _released = value;
+        }
     }
 }
