@@ -81,13 +81,36 @@ public class InputManagerStateTests
         Assert.Equal("Key.A", laneHit.Button.Id);
         Assert.True(laneHit.Button.IsPressed);
 
+        // Like NX, a held Enter acts once and never repeats.
         manager.Update(0.1);
-        Assert.Empty(manager.GetInputCommands());
         manager.Update(0.101);
+        Assert.Empty(manager.GetInputCommands());
+    }
 
-        var repeat = Assert.Single(manager.GetInputCommands());
-        Assert.Equal(InputCommandType.Activate, repeat.Type);
-        Assert.True(repeat.IsRepeat);
+    [Theory]
+    [InlineData(Keys.Enter)]
+    [InlineData(Keys.Escape)]
+    [InlineData(Keys.Left)]
+    [InlineData(Keys.Right)]
+    [InlineData(Keys.PageUp)]
+    [InlineData(Keys.PageDown)]
+    public void Update_WhenNonNavigationKeyIsHeld_ShouldActOnceWithoutRepeatLikeNx(Keys key)
+    {
+        // A held Esc must not pop every folder level, nor a held Enter keep
+        // activating rows: NX only repeats Up/Down.
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+        keyboard.SetState(new KeyboardState(key));
+
+        var commands = new List<InputCommand>();
+        for (int i = 0; i < 100; i++)
+        {
+            manager.Update(0.01);
+            commands.AddRange(manager.GetInputCommands());
+        }
+
+        var command = Assert.Single(commands);
+        Assert.False(command.IsRepeat);
     }
 
     [Fact]
