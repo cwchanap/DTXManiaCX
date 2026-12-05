@@ -42,7 +42,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var theme = resources.CurrentTheme;
                 var palette = SkinPalette.Resolve(theme);
                 field._art = TabModeArt.Load(resources, theme);
-                field._effects = new TabHitEffects(palette, field._art);
+                field._effects = new TabHitEffects(palette, field._art, chart);
                 field._strip = new NotationStripRenderer(resources, chart, measureLines, palette, field._art, whitePixel);
                 if (field._strip.IsReady)
                     field._hud = createHud(palette, field._art);
@@ -81,7 +81,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Every judged note spawns its effect and feeds the combo milestone,
             // independently of the partial-autoplay popup predicate above; OnAutoHit
             // stays silent so chords judged once never double-spawn.
-            _effects?.OnJudgement(judgement.Type, judgement.Lane);
+            _effects?.OnJudgement(judgement.Type, judgement.Lane, judgement.NoteRef);
             _hud?.NotifyCombo(frame.Combo);
         }
 

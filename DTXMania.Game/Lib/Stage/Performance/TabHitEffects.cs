@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Notation;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
@@ -37,9 +39,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly SkinPalette _palette;
         private readonly TabModeArt _art;
 
-        // Lane → staff-row Y from the same anchor source the HUD key caps use;
-        // GetKeyColumnLabels allocates per call, so it is read exactly once.
+        // Lane fallback rows come from the same anchor source the HUD key caps
+        // use. Lane 2 merges pedal hi-hat and left bass, so a judged note's
+        // engraved row wins whenever its ID is in the notation chart.
         private readonly float[] _laneAnchorY = new float[PerformanceUILayout.LaneCount];
+        private readonly float[] _laneEffectY = new float[PerformanceUILayout.LaneCount];
+        private readonly Dictionary<int, float> _noteAnchorY = new();
 
         // Elapsed timers accumulate as double straight from the double
         // deltaTime; expiry is decided in the constants' own precision — a
@@ -55,7 +60,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private JudgementType _capJudgement;
         private double _capElapsed;
 
-        internal TabHitEffects(SkinPalette palette, TabModeArt art)
+        internal TabHitEffects(SkinPalette palette, TabModeArt art, NotationChart chart)
         {
             _palette = palette;
             _art = art;
@@ -64,14 +69,23 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (anchor.Lane >= 0 && anchor.Lane < _laneAnchorY.Length)
                     _laneAnchorY[anchor.Lane] = anchor.YPx;
             }
+            foreach (var measure in chart.Measures)
+            foreach (var entry in measure.Entries)
+            foreach (var head in entry.Heads)
+            {
+                float y = NotationStripLayout.StaffStepToY(head.Position.StaffStep);
+                foreach (var note in head.Notes)
+                    _noteAnchorY[note.Id] = y;
+            }
         }
 
         /// <summary>Record a judged hit: replace the lane slot and, for non-Miss, the shared cap slot.</summary>
-        internal void OnJudgement(JudgementType type, int lane)
+        internal void OnJudgement(JudgementType type, int lane, int noteRef = -1)
         {
             if (lane < 0 || lane >= PerformanceUILayout.LaneCount)
                 return;
             _laneJudgement[lane] = type;
+            _laneEffectY[lane] = _noteAnchorY.TryGetValue(noteRef, out float noteY) ? noteY : _laneAnchorY[lane];
             _laneElapsed[lane] = 0;
             _laneActive[lane] = true;
             if (type == JudgementType.Miss)
@@ -197,7 +211,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             float drift = PuffDrift(_laneElapsed[lane]);
             var (scale, alpha) = Project(_laneElapsed[lane], PuffStartScale, PuffScaleOneTimeSeconds, PuffEndScale, PuffDurationSeconds);
             return LaneSnapshot(lane, scale, alpha, drift, _palette.Miss,
-                CenteredDestination(new Vector2(HitMarkerX, _laneAnchorY[lane] + drift), PuffSize, PuffSize, scale,
+                CenteredDestination(new Vector2(HitMarkerX, LaneCenter(lane).Y + drift), PuffSize, PuffSize, scale,
                     TextureDimensions(_art.MissPuff, PuffSize, PuffSize)));
         }
 
@@ -277,7 +291,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private static (int Width, int Height) TextureDimensions(ITexture? texture, float nominalWidth, float nominalHeight) =>
             texture is ITexture loaded ? (loaded.Width, loaded.Height) : ((int)nominalWidth, (int)nominalHeight);
 
-        private Vector2 LaneCenter(int lane) => new(HitMarkerX, _laneAnchorY[lane]);
+        private Vector2 LaneCenter(int lane) => new(HitMarkerX, _laneEffectY[lane]);
 
         private TabHitEffectSnapshot LaneSnapshot(int lane, float scale, float alpha, float driftY, Color tint, Rectangle destination) =>
             new(true, _laneJudgement[lane], _laneElapsed[lane], scale, alpha, driftY, tint, destination);
