@@ -10,6 +10,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
+using DTXMania.Test.Helpers;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 
 namespace DTXMania.Test.UI;
@@ -49,41 +50,101 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
-    public void ClearSelectedSong_ShouldReleasePreviewAndResetSelectionDelay()
+    public void ClearSelectedSong_ShouldReleasePreviewAndCancelPendingLoad()
     {
-        var panel = new PreviewImagePanel();
-        var song = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
         var preview = new Mock<ITexture>();
-        SetField(panel, "_currentSong", song);
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
         SetField(panel, "_currentPreviewTexture", preview.Object);
-        SetField(panel, "_displayDelay", 0.5d);
 
-        var clear = typeof(PreviewImagePanel).GetMethod("ClearSelectedSong");
-
-        Assert.NotNull(clear);
-        clear!.Invoke(panel, null);
+        panel.ClearSelectedSong();
+        panel.Update(PreviewImageWait * 2);
 
         Assert.Null(GetField<SongListNode>(panel, "_currentSong"));
         Assert.Null(GetField<ITexture>(panel, "_currentPreviewTexture"));
-        Assert.Equal(0d, GetField<double>(panel, "_displayDelay"));
+        Assert.Empty(loader.TextureRequests);
         preview.Verify(texture => texture.RemoveReference(), Times.Once);
     }
 
     [Fact]
-    public void Update_ShouldIncreaseDelay_AndShouldDisplayPreviewAfterThreshold()
+    public void Update_ShouldLoadImageOnlyAfterCursorRestsForPreviewImageWait()
     {
-        var panel = new PreviewImagePanel();
-        SetField(panel, "_currentSong", new SongListNode { Type = NodeType.Score, Title = "Song" });
-        SetField(panel, "_defaultPreviewTexture", new Mock<ITexture>().Object);
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var image = new Mock<ITexture>();
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
 
-        panel.Update(0.3);
-        panel.Update(0.3);
+        panel.Update(PreviewImageWait - 0.01);
+        Assert.Empty(loader.TextureRequests);
+        Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
 
-        var delay = GetField<double>(panel, "_displayDelay");
-        Assert.True(delay >= 0.5);
+        panel.Update(0.01);
+        var request = Assert.Single(loader.TextureRequests);
+        Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
 
-        var shouldDisplay = InvokePrivate<bool>(panel, "ShouldDisplayPreview");
-        Assert.True(shouldDisplay);
+        Assert.True(request.Complete(image.Object));
+        Assert.Same(image.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+        Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+
+        // The load fires once per selection.
+        panel.Update(PreviewImageWait);
+        Assert.Single(loader.TextureRequests);
+    }
+
+    [Fact]
+    public void Update_WhileListMoving_ShouldRestartRestWait()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+
+        panel.Update(PreviewImageWait - 0.02);
+        panel.IsListMoving = true;
+        panel.Update(0.05);
+        panel.IsListMoving = false;
+        panel.Update(PreviewImageWait - 0.02);
+        Assert.Empty(loader.TextureRequests);
+
+        panel.Update(0.02);
+        Assert.Single(loader.TextureRequests);
+    }
+
+    [Fact]
+    public void UpdateSelectedSong_WhenSelectionMovesDuringLoad_ShouldDropLateImage()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var lateImage = new Mock<ITexture>();
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+        panel.Update(PreviewImageWait);
+        var stale = Assert.Single(loader.TextureRequests);
+
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+
+        Assert.False(stale.Complete(lateImage.Object));
+        Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
+        Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Update_WhenLoadFindsNoImage_ShouldShowDefaultOrPlaceholder(bool hasDefault)
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var defaultTexture = new Mock<ITexture>();
+        if (hasDefault)
+            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+        panel.Update(PreviewImageWait);
+
+        Assert.True(Assert.Single(loader.TextureRequests).Complete(null));
+
+        Assert.Same(hasDefault ? defaultTexture.Object : null, GetFieldValue(panel, "_currentPreviewTexture"));
+        defaultTexture.Verify(x => x.AddReference(), hasDefault ? Times.Once() : Times.Never());
+        Assert.Equal(hasDefault, InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
     }
 
     [Fact]
@@ -122,7 +183,7 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
-    public void ShouldDisplayPreview_ShouldRequireScoreNodeDelayAndTexture()
+    public void ShouldDisplayPreview_ShouldRequireScoreNodeFinishedLoadAndTexture()
     {
         var panel = new PreviewImagePanel();
         var texture = new Mock<ITexture>().Object;
@@ -130,10 +191,10 @@ public class PreviewImagePanelTests
         SetField(panel, "_currentSong", new SongListNode { Type = NodeType.Score, Title = "Song" });
         SetField(panel, "_currentPreviewTexture", texture);
 
-        SetField(panel, "_displayDelay", 0.49);
+        SetField(panel, "_loadComplete", false);
         Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
 
-        SetField(panel, "_displayDelay", 0.5);
+        SetField(panel, "_loadComplete", true);
         Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
 
         SetField(panel, "_currentSong", new SongListNode { Type = NodeType.Box, Title = "Folder" });
@@ -141,50 +202,24 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
-    public void LoadPreviewImageComprehensive_WhenSongDirectoryMissing_ShouldUseDefaultTexture()
+    public void Update_WhenSongHasNoDirectory_ShouldUseDefaultTextureWithoutLoading()
     {
-        var panel = new PreviewImagePanel();
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
         var defaultTexture = new Mock<ITexture>();
-        var rm = new Mock<IResourceManager>();
-        var scoreNode = new SongListNode { Type = NodeType.Score, Title = "NoPathSong" };
-
-        SetField(panel, "_resourceManager", rm.Object);
         SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
 
-        InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
+        panel.UpdateSelectedSong(new SongListNode { Type = NodeType.Score, Title = "NoPathSong" });
+        panel.Update(PreviewImageWait);
 
+        Assert.Empty(loader.TextureRequests);
         defaultTexture.Verify(x => x.AddReference(), Times.Once);
         Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
     }
 
     [Fact]
-    public void LoadPreviewImageComprehensive_WhenDirectoryDoesNotExist_ShouldUseDefaultTexture()
+    public void FindPreviewImagePath_ShouldFindExistingPreviewAndSkipMissingDirectory()
     {
-        var panel = new PreviewImagePanel();
-        var defaultTexture = new Mock<ITexture>();
-        var rm = new Mock<IResourceManager>();
-        var scoreNode = new SongListNode
-        {
-            Type = NodeType.Score,
-            Title = "MissingDirSong",
-            DirectoryPath = Path.Combine(Path.GetTempPath(), "dtx-preview-missing", Guid.NewGuid().ToString("N"))
-        };
-
-        SetField(panel, "_resourceManager", rm.Object);
-        SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
-
-        InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-        defaultTexture.Verify(x => x.AddReference(), Times.Once);
-        Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
-    }
-
-    [Fact]
-    public void LoadPreviewImageComprehensive_WhenPreviewExists_ShouldLoadTexture()
-    {
-        var panel = new PreviewImagePanel();
-        var rm = new Mock<IResourceManager>();
-        var loadedTexture = new Mock<ITexture>().Object;
         var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-load", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
 
@@ -193,21 +228,9 @@ public class PreviewImagePanelTests
             var previewPath = Path.Combine(dir, "preview.jpg");
             File.WriteAllText(previewPath, "x");
 
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "PreviewSong",
-                DirectoryPath = dir
-            };
-
-            var loadedTextureResult = loadedTexture;
-            rm.Setup(x => x.TryLoadTexture(previewPath, out loadedTextureResult)).Returns(true);
-            SetField(panel, "_resourceManager", rm.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            rm.Verify(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny), Times.Once);
-            Assert.Same(loadedTexture, GetField<ITexture>(panel, "_currentPreviewTexture"));
+            Assert.Equal(previewPath, PreviewImagePanel.FindPreviewImagePath(dir, Array.Empty<string>()));
+            Assert.Null(PreviewImagePanel.FindPreviewImagePath(Path.Combine(dir, "missing"), Array.Empty<string>()));
+            Assert.Null(PreviewImagePanel.FindPreviewImagePath(null, Array.Empty<string>()));
         }
         finally
         {
@@ -218,270 +241,37 @@ public class PreviewImagePanelTests
         }
     }
 
-    [Fact]
-    public void LoadPreviewImageComprehensive_WhenTextureLoadThrows_ShouldFallbackToDefaultTexture()
-    {
-        var panel = new PreviewImagePanel();
-        var rm = new Mock<IResourceManager>();
-        var defaultTexture = new Mock<ITexture>();
-        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-throw", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
 
-        try
-        {
-            var previewPath = Path.Combine(dir, "preview.jpg");
-            File.WriteAllText(previewPath, "x");
-
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "ThrowSong",
-                DirectoryPath = dir
-            };
-
-            rm.Setup(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny)).Throws(new ObjectDisposedException("ITexture"));
-            SetField(panel, "_resourceManager", rm.Object);
-            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            defaultTexture.Verify(x => x.AddReference(), Times.Once);
-            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
 
     [Fact]
-    public void LoadPreviewImageComprehensive_WhenDecodeFails_ShouldDisposeFallbackAndUseDefaultTexture()
+    public void UpdateSelectedSong_WhenNodeIsNotScore_ShouldReleaseCurrentPreviewAndSkipLoading()
     {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
-        var whiteFallback = new Mock<ITexture>();
-        var defaultTexture = new Mock<ITexture>();
-        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-corrupt", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-
-        try
-        {
-            var previewPath = Path.Combine(dir, "preview.jpg");
-            File.WriteAllText(previewPath, "corrupt");
-
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "CorruptPreviewSong",
-                DirectoryPath = dir
-            };
-
-            var whiteFallbackResult = whiteFallback.Object;
-            resourceManager.Setup(x => x.TryLoadTexture(previewPath, out whiteFallbackResult)).Returns(false);
-            SetField(panel, "_resourceManager", resourceManager.Object);
-            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            defaultTexture.Verify(x => x.AddReference(), Times.Once);
-            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
-            whiteFallback.Verify(x => x.Dispose(), Times.Once);
-            whiteFallback.Verify(x => x.RemoveReference(), Times.Never);
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public void LoadPreviewImageComprehensive_WhenPreviewMissingAndDefaultTextureUnavailable_ShouldClearCurrentPreview()
-    {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
         var existingPreview = new Mock<ITexture>();
-        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-empty", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-
-        try
-        {
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "NoPreviewSong",
-                DirectoryPath = dir
-            };
-
-            SetField(panel, "_resourceManager", resourceManager.Object);
-            SetField(panel, "_currentPreviewTexture", existingPreview.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            existingPreview.Verify(x => x.RemoveReference(), Times.Once);
-            Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public void LoadPreviewImageComprehensive_WhenNodeIsNotScore_ShouldReleaseCurrentPreviewAndSkipLoading()
-    {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
-        var existingPreview = new Mock<ITexture>();
-
-        SetField(panel, "_resourceManager", resourceManager.Object);
         SetField(panel, "_currentPreviewTexture", existingPreview.Object);
 
-        InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", new SongListNode { Type = NodeType.Box, Title = "Folder" });
+        panel.UpdateSelectedSong(new SongListNode { Type = NodeType.Box, Title = "Folder" });
+        panel.Update(PreviewImageWait * 2);
 
         existingPreview.Verify(x => x.RemoveReference(), Times.Once);
         Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
-        resourceManager.Verify(x => x.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny), Times.Never);
+        Assert.Empty(loader.TextureRequests);
     }
 
     [Fact]
-    public void LoadPreviewImageComprehensive_WhenPreviewMissingAndDefaultTextureExists_ShouldAssignDefaultTexture()
+    public void UpdateSelectedSong_WhenSongUnchanged_ShouldNotResetWaitOrReloadPreview()
     {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
-        var defaultTexture = new Mock<ITexture>();
-        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-default", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-
-        try
-        {
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "DefaultPreviewSong",
-                DirectoryPath = dir
-            };
-
-            SetField(panel, "_resourceManager", resourceManager.Object);
-            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            defaultTexture.Verify(x => x.AddReference(), Times.Once);
-            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public void LoadPreviewImageComprehensive_WhenUnexpectedLoadFailureOccurs_ShouldFallbackToDefaultTexture()
-    {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
-        var defaultTexture = new Mock<ITexture>();
-        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-invalid-op", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-
-        try
-        {
-            var previewPath = Path.Combine(dir, "preview.jpg");
-            File.WriteAllText(previewPath, "x");
-
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "FallbackSong",
-                DirectoryPath = dir
-            };
-
-            resourceManager.Setup(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny)).Throws(new InvalidOperationException("broken preview"));
-            SetField(panel, "_resourceManager", resourceManager.Object);
-            SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            defaultTexture.Verify(x => x.AddReference(), Times.Once);
-            Assert.Same(defaultTexture.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public void LoadPreviewImageComprehensive_WhenUnexpectedLoadFailureOccursWithoutDefault_ShouldClearPreview()
-    {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
-        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-invalid-op-null", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-
-        try
-        {
-            var previewPath = Path.Combine(dir, "preview.jpg");
-            File.WriteAllText(previewPath, "x");
-
-            var scoreNode = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "NoDefaultFallbackSong",
-                DirectoryPath = dir
-            };
-
-            resourceManager.Setup(x => x.TryLoadTexture(previewPath, out It.Ref<ITexture>.IsAny)).Throws(new InvalidOperationException("broken preview"));
-            SetField(panel, "_resourceManager", resourceManager.Object);
-
-            InvokePrivate<object?>(panel, "LoadPreviewImageComprehensive", scoreNode);
-
-            Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
-        }
-        finally
-        {
-            if (Directory.Exists(dir))
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
-    public void UpdateSelectedSong_WhenSongUnchanged_ShouldNotResetDelayOrReloadPreview()
-    {
-        var panel = new PreviewImagePanel();
-        var resourceManager = new Mock<IResourceManager>();
-        var song = new SongListNode
-        {
-            Type = NodeType.Score,
-            Title = "Song",
-            DatabaseSong = new SongEntity { Charts = new List<SongChart>() }
-        };
-
-        SetField(panel, "_resourceManager", resourceManager.Object);
-        SetField(panel, "_currentSong", song);
-        SetField(panel, "_displayDelay", 0.25);
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var song = CreateScoreNodeInDirectory(Path.GetTempPath());
 
         panel.UpdateSelectedSong(song);
+        panel.Update(PreviewImageWait - 0.02);
+        panel.UpdateSelectedSong(song);
+        panel.Update(0.02);
 
-        Assert.Equal(0.25, GetField<double>(panel, "_displayDelay"), 3);
-        resourceManager.Verify(x => x.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny), Times.Never);
+        Assert.Single(loader.TextureRequests);
     }
 
     [Fact]
@@ -535,7 +325,7 @@ public class PreviewImagePanelTests
             .Throws(new ObjectDisposedException("preview"));
 
         SetField(panel, "_currentSong", new SongListNode { Type = NodeType.Score, Title = "Song" });
-        SetField(panel, "_displayDelay", 0.5);
+        SetField(panel, "_loadComplete", true);
         SetField(panel, "_defaultPreviewTexture", disposedTexture.Object);
 
         InvokePrivateVoid(panel, "DrawPreviewContent", null!, new Rectangle(250, 34, 308, 308));
@@ -564,7 +354,7 @@ public class PreviewImagePanelTests
             .Throws(new ObjectDisposedException("preview"));
 
         SetField(panel, "_currentSong", new SongListNode { Type = NodeType.Score, Title = "Song" });
-        SetField(panel, "_displayDelay", 0.5);
+        SetField(panel, "_loadComplete", true);
         SetField(panel, "_currentPreviewTexture", disposedPreview.Object);
         SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
 
@@ -615,7 +405,7 @@ public class PreviewImagePanelTests
         {
             panel.ActiveSongRootPaths = [root];
 
-            var resolved = InvokePrivate<string>(panel, "ResolveSongDirectoryPath", relative);
+            var resolved = ResolveDirectory(panel, relative);
 
             Assert.Equal(Path.GetFullPath(expected), resolved);
         }
@@ -647,10 +437,7 @@ public class PreviewImagePanelTests
         {
             panel.ActiveSongRootPaths = [firstRoot, secondRoot];
 
-            var resolved = InvokePrivate<string>(
-                panel,
-                "ResolveSongDirectoryPath",
-                relative);
+            var resolved = ResolveDirectory(panel, relative);
 
             Assert.Equal(Path.GetFullPath(firstExpected), resolved);
         }
@@ -669,7 +456,7 @@ public class PreviewImagePanelTests
 
         panel.ActiveSongRootPaths = [Path.GetTempPath()];
 
-        var resolved = InvokePrivate<string>(panel, "ResolveSongDirectoryPath", invalidPath);
+        var resolved = ResolveDirectory(panel, invalidPath);
 
         Assert.Equal(invalidPath, resolved);
     }
@@ -686,7 +473,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "jacket.jpg"), "x");
             File.WriteAllText(Path.Combine(dir, "preview.bmp"), "x");
 
-            var found = InvokePrivate<string>(panel, "FindPreviewImageFile", dir);
+            var found = InvokeStatic<string>("FindPreviewImageFile", dir);
 
             Assert.EndsWith(Path.Combine("preview.bmp"), found);
         }
@@ -710,7 +497,7 @@ public class PreviewImagePanelTests
         {
             File.WriteAllText(Path.Combine(dir, "notes.txt"), "x");
 
-            var found = InvokePrivate<string?>(panel, "FindPreviewImageFile", dir);
+            var found = InvokeStatic<string?>("FindPreviewImageFile", dir);
 
             Assert.Null(found);
         }
@@ -771,7 +558,7 @@ public class PreviewImagePanelTests
             .Throws(new InvalidOperationException("boom"));
 
         SetField(panel, "_currentSong", new SongListNode { Type = NodeType.Score, Title = "Song" });
-        SetField(panel, "_displayDelay", 0.5);
+        SetField(panel, "_loadComplete", true);
         SetField(panel, "_currentPreviewTexture", previewTexture.Object);
 
         var exception = Record.Exception(() => InvokePrivateVoid(panel, "DrawPreviewContent", null!, new Rectangle(250, 34, 308, 308)));
@@ -955,7 +742,7 @@ public class PreviewImagePanelTests
         {
             panel.ActiveSongRootPaths = [root];
 
-            var result = InvokePrivate<string>(panel, "ResolveSongDirectoryPath", relative);
+            var result = ResolveDirectory(panel, relative);
 
             Assert.Equal(Path.GetFullPath(expected), result);
         }
@@ -980,7 +767,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "jacket.png"), "jacket");
             File.WriteAllText(Path.Combine(dir, "banner.jpg"), "banner");
 
-            var found = InvokePrivate<string>(panel, "FindPreviewImageFile", dir);
+            var found = InvokeStatic<string>("FindPreviewImageFile", dir);
 
             Assert.EndsWith(Path.Combine(dir, "jacket.png"), found);
         }
@@ -1005,7 +792,7 @@ public class PreviewImagePanelTests
             File.WriteAllText(Path.Combine(dir, "preview.png"), "preview");
             File.WriteAllText(Path.Combine(dir, "jacket.jpg"), "jacket");
 
-            var found = InvokePrivate<string>(panel, "FindPreviewImageFile", dir);
+            var found = InvokeStatic<string>("FindPreviewImageFile", dir);
 
             Assert.EndsWith(Path.Combine(dir, "preview.png"), found);
         }
@@ -1127,6 +914,21 @@ public class PreviewImagePanelTests
         return (T)method!.Invoke(target, args)!;
     }
 
+    private static T InvokeStatic<T>(string methodName, params object[] args)
+    {
+        var method = typeof(PreviewImagePanel).GetMethod(methodName, BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        return (T)method!.Invoke(null, args)!;
+    }
+
+    private static string ResolveDirectory(PreviewImagePanel panel, string songDirectory)
+        => InvokeStatic<string>("ResolveSongDirectoryPath", songDirectory, panel.ActiveSongRootPaths);
+
+    private const double PreviewImageWait = DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Timing.PreviewImageWaitSeconds;
+
+    private static SongListNode CreateScoreNodeInDirectory(string directory)
+        => new() { Type = NodeType.Score, Title = "Song", DirectoryPath = directory };
+
     private static void InvokePrivateVoid(object target, string methodName, params object?[] args)
     {
         var method = target.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
@@ -1177,7 +979,7 @@ public class PreviewImagePanelTests
             // An absolute path must be returned as-is, ignoring ActiveSongRootPaths.
             panel.ActiveSongRootPaths = new[] { "/some/other/root" };
 
-            var resolved = InvokePrivate<string>(panel, "ResolveSongDirectoryPath", absoluteDir);
+            var resolved = ResolveDirectory(panel, absoluteDir);
 
             Assert.Equal(absoluteDir, resolved);
         }
@@ -1198,7 +1000,7 @@ public class PreviewImagePanelTests
         // and the catch block's active-root fallback also cannot resolve it,
         // so the original value is returned unchanged.
         var invalidRelative = "genre/song\0";
-        var resolved = InvokePrivate<string>(panel, "ResolveSongDirectoryPath", invalidRelative);
+        var resolved = ResolveDirectory(panel, invalidRelative);
 
         Assert.Equal(invalidRelative, resolved);
     }
@@ -1216,7 +1018,7 @@ public class PreviewImagePanelTests
         {
             panel.ActiveSongRootPaths = new[] { root };
 
-            var resolved = InvokePrivate<string>(panel, "ResolveSongDirectoryPath", relative);
+            var resolved = ResolveDirectory(panel, relative);
 
             Assert.Equal(Path.GetFullPath(expected), resolved);
         }

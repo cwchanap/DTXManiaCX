@@ -134,6 +134,11 @@ namespace DTXMania.Game.Lib.Stage
         // selection record.
         private readonly SongSelectionPreviewController _previewController;
 
+        // HPA-1224: decodes preview sounds, the preview image and bar jackets on a
+        // worker through this activation's background scope; textures and sounds
+        // are created when the scope drains on the update thread.
+        private readonly IBackgroundAssetLoader _assetLoader;
+
         // Library publication intake (HPA-802): owns the publication subscription, the
         // applied snapshot/score-identity index/version marker, active roots, flat-row
         // eligibility and the library-empty classification. The library is resolved
@@ -194,14 +199,16 @@ namespace DTXMania.Game.Lib.Stage
         // in tests), the tabs-owner factory so stage-level tests can own the owner
         // instance (constructor seam, not owner-field reflection), and the tabs
         // loader/writer seams so stage-level tests can gate bookmark loads/writes
-        // without touching owner state. Production uses the single-argument constructor.
+        // without touching owner state, and the asset loader so tests decide when a
+        // background decode completes. Production uses the single-argument constructor.
         internal SongSelectionStage(
             IStageGame game,
             Func<ISound?, ISoundInstance?>? createPreviewInstance,
             Func<SongSelectionLibraryIntake, Func<StageBackgroundWorkScope?>, ILogger, SongSelectionTabs>? createTabs = null,
             Func<Task<List<SongListNode>>>? loadRecentPlaysAsync = null,
             Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
-            Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null) : base(game)
+            Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null,
+            IBackgroundAssetLoader? assetLoader = null) : base(game)
         {
             if (createTabs != null
                 && (loadRecentPlaysAsync != null || loadBookmarkedNodesAsync != null || setBookmarkAsync != null))
@@ -212,11 +219,14 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             _navigationStack = new Stack<SongListNode>();
+            // HPA-1224: preview sound, preview image and bar jackets decode on the
+            // stage's background scope; tests may pass a loader they complete by hand.
+            _assetLoader = assetLoader ?? new StageAssetLoader(() => BackgroundWork, () => _game.GraphicsDevice, Logger);
             // HPA-802: the preview controller resolves the resource manager lazily,
             // only when a preview loads — construction does no filesystem work.
             _previewController = createPreviewInstance == null
-                ? new SongSelectionPreviewController(() => _resourceManager, Logger)
-                : new SongSelectionPreviewController(() => _resourceManager, Logger, createPreviewInstance);
+                ? new SongSelectionPreviewController(() => _resourceManager, _assetLoader, Logger)
+                : new SongSelectionPreviewController(() => _resourceManager, _assetLoader, Logger, createPreviewInstance);
             // HPA-802: the intake resolves the game-owned library lazily —
             // construction does no database or filesystem work.
             _intake = new SongSelectionLibraryIntake(() => Library);
@@ -575,7 +585,8 @@ namespace DTXMania.Game.Lib.Stage
                 Size = SongSelectionUILayout.SongListDisplay.Size,
                 Font = uiFont?.SpriteFont,
                 ManagedFont = uiFont,
-                WhitePixel = _whitePixel
+                WhitePixel = _whitePixel,
+                AssetLoader = _assetLoader
             };            // Initialize Phase 2 enhanced rendering
             try
             {
@@ -607,7 +618,8 @@ namespace DTXMania.Game.Lib.Stage
             {
                 HasStatusPanel = true, // We have a status panel, so use right-side positioning
                 WhitePixel = _whitePixel,
-                ActiveSongRootPaths = Array.Empty<string>()
+                ActiveSongRootPaths = Array.Empty<string>(),
+                AssetLoader = _assetLoader
             };
 
             // Initialize graphics generator for status panel
@@ -1760,12 +1772,13 @@ namespace DTXMania.Game.Lib.Stage
                     _statusPanel.Visible = true;
                 }
 
-                // Update preview image panel immediately for songs so it knows about the new song
+                // Tell the preview image panel about the new song; it loads the image
+                // once the cursor rests (HPA-1224).
                 _previewImagePanel?.UpdateSelectedSong(e.SelectedSong);
 
-                // Start preview sound loading - load immediately but delay playback.
-                // The prepared projection owns its preview resource and must not be
-                // replaced by the normal primary-chart preview path.
+                // Request the preview sound; it loads only once the cursor rests
+                // (HPA-1224). The prepared projection owns its preview resource and
+                // must not be replaced by the normal primary-chart preview path.
                 if (!_isProjectingPreparedSelection && (preparedSelection == null || leavingPreparedRow))
                     LoadPreviewSound(e.SelectedSong);
             }
@@ -1807,10 +1820,6 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // After scrolling completes - update everything
-            // Process all selection changes immediately (debounce removed per senior engineer feedback)
-
-            // Force immediate visual update
-            _songListDisplay?.InvalidateVisuals();
 
             // Update status panel (now cached for performance)
             _statusPanel?.UpdateSongInfo(
@@ -2191,8 +2200,11 @@ namespace DTXMania.Game.Lib.Stage
         {
             _elapsedTime += deltaTime;
 
-            // Update preview sound timers
-            _previewController.Update(deltaTime);
+            // Preview sound and image waits only count while the list is at rest (HPA-1224).
+            bool isListMoving = _songListDisplay?.IsScrolling == true;
+            _previewController.Update(deltaTime, isListMoving);
+            if (_previewImagePanel != null)
+                _previewImagePanel.IsListMoving = isListMoving;
 
             // Initializer, publication, tab-load and bookmark-rollback completions are
             // applied by BaseStage.Update's scope drain before this method runs (HPA-799).
@@ -2993,8 +3005,9 @@ namespace DTXMania.Game.Lib.Stage
         #region Preview Sound Management
 
         /// <summary>
-        /// Load preview sound for the selected song using direct ResourceManager loading
-        /// MP3 files are now supported via FFMpegCore integration in ManagedSound
+        /// Request the preview sound for the selected song. Only the path is built
+        /// here; the file is read and decoded off the update thread once the cursor
+        /// rests (HPA-1224). MP3 previews decode through the bundled FFmpeg runtime.
         /// </summary>
         private void LoadPreviewSound(SongListNode selectedNode)
         {
@@ -3012,17 +3025,12 @@ namespace DTXMania.Game.Lib.Stage
                 // the preview state.
                 string previewPath = Path.Combine(chartDirectory!, selectedNode.DatabaseChart.PreviewFile);
 
-                // Convert to absolute path to avoid ResourceManager's skin-based path resolution
-                string absolutePreviewPath = Path.GetFullPath(previewPath);
-
-                if (File.Exists(absolutePreviewPath))
-                {
-                    _previewController.LoadDelayed(absolutePreviewPath);
-                }
+                // Absolute path, so the load bypasses the skin-based path resolution.
+                _previewController.RequestPreview(Path.GetFullPath(previewPath));
             }
             catch (Exception)
             {
-                // Clear the failed sound reference and any armed delay.
+                // Clear any previous preview and pending request.
                 _previewController.Stop();
             }
         }

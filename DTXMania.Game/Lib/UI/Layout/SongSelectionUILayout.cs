@@ -611,6 +611,14 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             // Task timeout settings
             public const int TaskTimeoutMilliseconds = 500; // 500ms timeout for task completion
+
+            // NX PreviewSoundWait default: the cursor must rest this long on a
+            // song before its preview sound is loaded and played (HPA-1224).
+            public const double PreviewSoundWaitSeconds = 1.0;
+
+            // NX PreviewImageWait default: the cursor must rest this long on a
+            // song before the preview image panel loads its image (HPA-1224).
+            public const double PreviewImageWaitSeconds = 0.1;
         }
 
         #endregion
@@ -626,8 +634,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float PreviewSoundVolume = 0.8f;  // 80% volume for preview sounds
             public const float NavigationSoundVolume = 0.7f; // 70% volume for navigation sounds
             public const float GameStartSoundVolume = 0.9f;  // 90% volume for game start sound
-
-            public const double PreviewPlayDelaySeconds = 1.0; // 1 second delay
         }
 
         #endregion

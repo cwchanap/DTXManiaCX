@@ -297,32 +297,6 @@ namespace DTXMania.Test.UI
 
         #endregion
 
-        #region SongBar Size Integration (Steps 1-2)
-
-        [Fact]
-        public void SongBar_DefaultSize_ShouldUseNXDimensions()
-        {
-            var bar = new SongBar();
-            Assert.Equal(SongSelectionUILayout.SongBars.BarWidth, (int)bar.Size.X);
-            Assert.Equal(DTXManiaVisualTheme.Layout.SongBarHeight, (int)bar.Size.Y);
-        }
-
-        [Fact]
-        public void SongBar_DefaultSize_HeightShouldBe48()
-        {
-            var bar = new SongBar();
-            Assert.Equal(48, (int)bar.Size.Y);
-        }
-
-        [Fact]
-        public void SongBar_DefaultSize_WidthShouldBe510()
-        {
-            var bar = new SongBar();
-            Assert.Equal(510, (int)bar.Size.X);
-        }
-
-        #endregion
-
         #region SongListDisplay Item Counter and Scrollbar (Steps 8-10)
 
         [Fact]
@@ -384,21 +358,6 @@ namespace DTXMania.Test.UI
             // Index = -2, actual = (-2 % 3 + 3) % 3 = 1
             Assert.Equal(-2, display.SelectedIndex);
             Assert.Equal(songs[1], display.SelectedSong);
-        }
-
-        [Fact]
-        public void SongListDisplay_ScrollSpeedMultiplier_DefaultIsOne()
-        {
-            var display = new SongListDisplay();
-            Assert.Equal(1.0f, display.ScrollSpeedMultiplier);
-        }
-
-        [Fact]
-        public void SongListDisplay_ScrollSpeedMultiplier_CanBeSet()
-        {
-            var display = new SongListDisplay();
-            display.ScrollSpeedMultiplier = 2.5f;
-            Assert.Equal(2.5f, display.ScrollSpeedMultiplier);
         }
 
         #endregion
@@ -552,46 +511,6 @@ namespace DTXMania.Test.UI
         public void ClearStatus_AllValues_ShouldBeDefined(ClearStatus status)
         {
             Assert.True(System.Enum.IsDefined(typeof(ClearStatus), status));
-        }
-
-        [Fact]
-        public void SongBarInfo_ShouldBeDisposable()
-        {
-            var barInfo = new SongBarInfo
-            {
-                TitleString = "Test",
-                BarType = BarType.Score,
-                TextColor = Color.White
-            };
-
-            // Should not throw on dispose even with null textures
-            var ex = Record.Exception(() => barInfo.Dispose());
-            Assert.Null(ex);
-        }
-
-        [Fact]
-        public void SongBarInfo_AllProperties_ShouldBeSettable()
-        {
-            var node = new SongListNode { Type = NodeType.Score, Title = "Test" };
-            using var barInfo = new SongBarInfo
-            {
-                SongNode = node,
-                BarType = BarType.Box,
-                TitleString = "Title",
-                TextColor = Color.Cyan,
-                DifficultyLevel = 3,
-                IsSelected = true
-            };
-
-            Assert.Equal(node, barInfo.SongNode);
-            Assert.Equal(BarType.Box, barInfo.BarType);
-            Assert.Equal("Title", barInfo.TitleString);
-            Assert.Equal(Color.Cyan, barInfo.TextColor);
-            Assert.Equal(3, barInfo.DifficultyLevel);
-            Assert.True(barInfo.IsSelected);
-            Assert.Null(barInfo.TitleTexture);
-            Assert.Null(barInfo.PreviewImage);
-            Assert.Null(barInfo.ClearLamp);
         }
 
         #endregion
@@ -850,14 +769,6 @@ namespace DTXMania.Test.UI
             var ex = Record.Exception(() => display.SetEnhancedRendering(false));
             Assert.Null(ex);
             ex = Record.Exception(() => display.SetEnhancedRendering(true));
-            Assert.Null(ex);
-        }
-
-        [Fact]
-        public void SongListDisplay_InvalidateVisuals_ShouldNotThrow()
-        {
-            var display = new SongListDisplay();
-            var ex = Record.Exception(() => display.InvalidateVisuals());
             Assert.Null(ex);
         }
 

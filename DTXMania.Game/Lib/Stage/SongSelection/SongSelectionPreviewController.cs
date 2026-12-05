@@ -21,40 +21,52 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
     /// <summary>
     /// Owns the song-select preview audio facts (HPA-802): the managed preview
-    /// sound/instance references, the ordinary delayed start, stopped prepared
+    /// sound/instance references, the ordinary rest-gated start, stopped prepared
     /// playback, playback state and elapsed playback time. Accepts audio paths
-    /// only — no songs, charts or UI. The resource manager is resolved lazily
-    /// through the constructor-supplied accessor, only when a preview loads.
+    /// only — no songs, charts or UI.
+    ///
+    /// HPA-1224: like NX's PreviewSoundWait, an ordinary preview is only loaded
+    /// once the cursor has rested on the song for
+    /// <see cref="SongSelectionUILayout.Timing.PreviewSoundWaitSeconds"/>; the
+    /// decode runs on a worker through <see cref="IBackgroundAssetLoader"/> and the
+    /// result is discarded if the selection moved on meanwhile. The prepared-chart
+    /// path still loads synchronously through the resource manager, because the
+    /// prepare command reports whether the preview loaded.
     /// </summary>
     internal sealed class SongSelectionPreviewController
     {
         private readonly Func<IResourceManager?> _getResourceManager;
+        private readonly IBackgroundAssetLoader? _loader;
         private readonly ILogger _logger;
         private readonly Func<ISound?, ISoundInstance?> _createInstance;
         private ISound? _sound;
         private ISoundInstance? _instance;
-        private double _playDelaySeconds;
-        private bool _isPlayDelayActive;
+        private string? _pendingPath;
+        private double _restSeconds;
+        private int _requestVersion;
         private double _playedMs;
         private SongSelectionPreviewState _state = SongSelectionPreviewState.None;
 
         public SongSelectionPreviewController(
             Func<IResourceManager?> getResourceManager,
+            IBackgroundAssetLoader? loader,
             ILogger logger)
-            : this(getResourceManager, logger, CreateProductionInstance)
+            : this(getResourceManager, loader, logger, CreateProductionInstance)
         {
         }
 
         // HPA-802 review: narrow test seam — MonoGame's SoundEffectInstance cannot be
         // constructed headlessly, so tests supply this delegate to drive the real
         // successful-play path with fake instances. Production keeps the
-        // two-argument constructor and always wraps the real instance.
+        // three-argument constructor and always wraps the real instance.
         internal SongSelectionPreviewController(
             Func<IResourceManager?> getResourceManager,
+            IBackgroundAssetLoader? loader,
             ILogger logger,
             Func<ISound?, ISoundInstance?> createInstance)
         {
             _getResourceManager = getResourceManager ?? throw new ArgumentNullException(nameof(getResourceManager));
+            _loader = loader;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _createInstance = createInstance ?? throw new ArgumentNullException(nameof(createInstance));
         }
@@ -74,14 +86,28 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>True while a managed preview sound reference is held.</summary>
         public bool HasLoadedSound => _sound != null;
 
+        /// <summary>True while an ordinary preview waits for the cursor to rest.</summary>
+        public bool IsWaitingForRest => _pendingPath != null;
+
         /// <summary>
-        /// Loads the preview for the ordinary interactive path and arms the delayed
-        /// start. Fully resets any previous preview first (the controller is
-        /// single-voice, so a caller that skipped Stop cannot leave a previous
-        /// instance audible or the delay armed over a prepared state); a failed or
-        /// throwing load releases any fallback and reports false without arming.
+        /// Requests the ordinary interactive preview. Fully resets any previous
+        /// preview first (the controller is single-voice, so a caller that skipped
+        /// Stop cannot leave a previous instance audible); nothing is read until
+        /// the cursor has rested for the preview wait (HPA-1224).
         /// </summary>
-        public bool LoadDelayed(string previewPath)
+        public void RequestPreview(string previewPath)
+        {
+            Stop();
+            _pendingPath = previewPath;
+        }
+
+        /// <summary>
+        /// Loads the prepared preview synchronously but keeps it stopped: a
+        /// successful load publishes the <see cref="SongSelectionPreviewState.Prepared"/>
+        /// state with a zeroed elapsed time; a failed or throwing load releases
+        /// any fallback and reports false.
+        /// </summary>
+        public bool LoadStopped(string previewPath)
         {
             Stop();
 
@@ -94,9 +120,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     && resourceManager.TryLoadSound(previewPath, out _sound)
                     && _sound != null)
                 {
-                    // Successfully loaded
-                    _playDelaySeconds = 0.0;
-                    _isPlayDelayActive = true;
+                    _playedMs = 0.0;
+                    _state = SongSelectionPreviewState.Prepared;
                     return true;
                 }
 
@@ -108,23 +133,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 ReleaseSoundReference();
                 return false;
             }
-        }
-
-        /// <summary>
-        /// Loads the prepared preview but keeps it stopped: no delayed start is
-        /// armed and a successful load publishes the <see cref="SongSelectionPreviewState.Prepared"/>
-        /// state with a zeroed elapsed time.
-        /// </summary>
-        public bool LoadStopped(string previewPath)
-        {
-            if (!LoadDelayed(previewPath))
-                return false;
-
-            _playDelaySeconds = 0.0;
-            _isPlayDelayActive = false;
-            _playedMs = 0.0;
-            _state = SongSelectionPreviewState.Prepared;
-            return true;
         }
 
         /// <summary>
@@ -172,11 +180,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         /// <summary>
         /// Stop contract: stop/dispose the current preview instance, release the
-        /// managed sound reference, clear the ordinary delay and reset the playback
-        /// state to None and the elapsed time to zero. Idempotent.
+        /// managed sound reference, drop any waiting or in-flight ordinary load and
+        /// reset the playback state to None and the elapsed time to zero. Idempotent.
         /// </summary>
         public void Stop()
         {
+            // An in-flight load for the old request is discarded on arrival.
+            _requestVersion++;
+            _pendingPath = null;
+            _restSeconds = 0.0;
+
             // Stop preview sound instance
             if (_instance != null)
             {
@@ -199,9 +212,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             // Release managed preview sound reference.
             ReleaseSoundReference();
 
-            // Reset timers and prepared playback state.
-            _playDelaySeconds = 0.0;
-            _isPlayDelayActive = false;
+            // Reset prepared playback state.
             _state = SongSelectionPreviewState.None;
             _playedMs = 0.0;
         }
@@ -209,11 +220,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>
         /// Advances prepared playback time (only while actually playing; a
         /// negative delta clamps to zero, an unexpected stop marks the state Failed
-        /// without restarting) and fires the ordinary delayed start. Prepared,
-        /// Playing and Failed states never auto-start or fall back: the delay is
-        /// only armed by the ordinary <see cref="LoadDelayed"/> path.
+        /// without restarting) and the ordinary rest wait. The wait only counts
+        /// while <paramref name="isListMoving"/> is false; once it reaches the
+        /// preview wait, the requested preview is decoded off the update thread and
+        /// starts as soon as it arrives. Prepared, Playing and Failed states never
+        /// auto-start or fall back: the wait is only armed by <see cref="RequestPreview"/>.
         /// </summary>
-        public void Update(double deltaTime)
+        public void Update(double deltaTime, bool isListMoving = false)
         {
             if (_state == SongSelectionPreviewState.Playing)
             {
@@ -224,50 +237,50 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 else
                 {
                     // Explicitly-started prepared previews never restart themselves or fall
-                    // back to the ordinary delayed primary-chart preview after an unexpected
-                    // stop.
+                    // back to the ordinary primary-chart preview after an unexpected stop.
                     _state = SongSelectionPreviewState.Failed;
                 }
             }
 
-            // Update preview play delay timer. The ordinary delayed start only ever
-            // runs in None mode: prepared, playing and failed states never auto-start
-            // or fall back after the delay.
-            if (_isPlayDelayActive && _state == SongSelectionPreviewState.None)
+            if (_pendingPath == null || _state != SongSelectionPreviewState.None)
+                return;
+
+            _restSeconds = isListMoving ? 0.0 : _restSeconds + Math.Max(0.0, deltaTime);
+            if (_restSeconds < SongSelectionUILayout.Timing.PreviewSoundWaitSeconds)
+                return;
+
+            var path = _pendingPath;
+            _pendingPath = null;
+            if (_loader == null)
+                return;
+
+            var request = _requestVersion;
+            _loader.LoadSound(path, () => request == _requestVersion, OnPreviewLoaded);
+        }
+
+        private void OnPreviewLoaded(ISound? sound)
+        {
+            if (sound == null)
+                return;
+
+            ReleaseSoundReference();
+            _sound = sound;
+
+            try
             {
-                _playDelaySeconds += deltaTime;
-
-                // Start preview after delay ends
-                if (_playDelaySeconds >= SongSelectionUILayout.Audio.PreviewPlayDelaySeconds && _sound != null)
+                DisposeInstance();
+                _instance = _createInstance(_sound);
+                if (_instance != null)
                 {
-                    _isPlayDelayActive = false;
-
-                    try
-                    {
-                        // Check if preview sound instance is available and not already playing
-                        if (_instance == null || _instance.State != SoundState.Playing)
-                        {
-                            if (_instance != null)
-                            {
-                                _instance.Dispose();
-                                _instance = null;
-                            }
-
-                            _instance = _createInstance(_sound);
-                            if (_instance != null)
-                            {
-                                _instance.Volume = SongSelectionUILayout.Audio.PreviewSoundVolume;
-                                _instance.IsLooped = true; // Enable looping
-                                _instance.Play();
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Song preview playback failed");
-                        DisposeInstance();
-                    }
+                    _instance.Volume = SongSelectionUILayout.Audio.PreviewSoundVolume;
+                    _instance.IsLooped = true;
+                    _instance.Play();
                 }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Song preview playback failed");
+                DisposeInstance();
             }
         }
 

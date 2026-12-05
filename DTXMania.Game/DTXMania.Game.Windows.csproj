@@ -37,6 +37,7 @@
     <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.*" />
     <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.*" />
     <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
   </ItemGroup>
 

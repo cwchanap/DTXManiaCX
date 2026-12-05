@@ -1,0 +1,119 @@
+using System;
+using DTXMania.Game.Lib.Resources;
+using Microsoft.Extensions.Logging;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace DTXMania.Game.Lib.Stage
+{
+    /// <summary>
+    /// <see cref="IBackgroundAssetLoader"/> over the active stage's
+    /// <see cref="StageBackgroundWorkScope"/> (HPA-1224): the decode runs on
+    /// the thread pool and the completion is applied by the scope's drain at
+    /// the start of the stage update. Work started by a retired activation is
+    /// dropped with it. Without a live scope or graphics device nothing loads.
+    /// </summary>
+    internal sealed class StageAssetLoader : IBackgroundAssetLoader
+    {
+        private readonly Func<StageBackgroundWorkScope?> _getScope;
+        private readonly Func<GraphicsDevice?> _getGraphicsDevice;
+        private readonly ILogger _logger;
+
+        public StageAssetLoader(
+            Func<StageBackgroundWorkScope?> getScope,
+            Func<GraphicsDevice?> getGraphicsDevice,
+            ILogger logger)
+        {
+            _getScope = getScope ?? throw new ArgumentNullException(nameof(getScope));
+            _getGraphicsDevice = getGraphicsDevice ?? throw new ArgumentNullException(nameof(getGraphicsDevice));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        }
+
+        public void LoadTexture(
+            Func<string?> resolvePath,
+            Func<bool> isStillWanted,
+            Action<TextureLoadResult> onLoaded)
+        {
+            var scope = _getScope();
+            if (scope == null)
+                return;
+
+            scope.Run(
+                _ =>
+                {
+                    var path = resolvePath();
+                    var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure);
+                    return (Path: path, Image: image, CacheableFailure: cacheableFailure);
+                },
+                decoded =>
+                {
+                    if (!isStillWanted())
+                        return;
+
+                    ITexture? texture = null;
+                    var cacheableFailure = decoded.CacheableFailure;
+                    var graphicsDevice = _getGraphicsDevice();
+                    if (decoded.Image != null && graphicsDevice != null)
+                    {
+                        try
+                        {
+                            texture = ImageFileDecoder.CreateTexture(graphicsDevice, decoded.Image, decoded.Path!);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "Preview image could not be created: {Path}", decoded.Path);
+                            cacheableFailure = true;
+                        }
+                    }
+
+                    onLoaded(new TextureLoadResult(texture, decoded.Path, texture == null && cacheableFailure));
+                },
+                ex =>
+                {
+                    _logger.LogWarning(ex, "Preview image load failed");
+                    if (isStillWanted())
+                        onLoaded(new TextureLoadResult(null, null, false));
+                });
+        }
+
+        public void LoadSound(
+            string path,
+            Func<bool> isStillWanted,
+            Action<ISound?> onLoaded)
+        {
+            var scope = _getScope();
+            if (scope == null)
+                return;
+
+            scope.Run(
+                // A missing preview file is ordinary metadata drift, not a failure.
+                _ => System.IO.File.Exists(path) ? ManagedSound.Decode(path) : null,
+                decoded =>
+                {
+                    if (!isStillWanted())
+                        return;
+
+                    ISound? sound = null;
+                    if (decoded != null)
+                    {
+                        try
+                        {
+                            sound = new ManagedSound(decoded, path);
+                            sound.AddReference();
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "Preview sound could not be created: {Path}", path);
+                        }
+                    }
+
+                    onLoaded(sound);
+                },
+                ex =>
+                {
+                    _logger.LogWarning(ex, "Preview sound could not be decoded: {Path}", path);
+                    if (isStillWanted())
+                        onLoaded(null);
+                });
+        }
+    }
+}

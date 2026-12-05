@@ -51,14 +51,41 @@ namespace DTXMania.Test.Stage
             TestTempArtifactTracker.RegisterFile(databasePath);
             SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(databasePath)));
             EnsureSharedInputManager(game);
-            return new SongSelectionStage(game);
+            return CreateWithResourceManagerLoader(game, createPreviewInstance: null);
+        }
+
+        // HPA-1224: factory stages resolve ordinary preview loads synchronously through
+        // the stage's resource manager once the real rest wait elapses, so tests keep
+        // stubbing TryLoadSound. Tests that need to hold a load open pass their own loader.
+        private static SongSelectionStage CreateWithResourceManagerLoader(
+            BaseGame game,
+            Func<DTXMania.Game.Lib.Resources.ISound?, DTXMania.Game.Lib.Resources.ISoundInstance?>? createPreviewInstance)
+        {
+            SongSelectionStage? stage = null;
+            var loader = new ResourceManagerAssetLoader(() => stage == null
+                ? null
+                : GetPrivateField<DTXMania.Game.Lib.Resources.IResourceManager>(stage, "_resourceManager"));
+            stage = new SongSelectionStage(game, createPreviewInstance, assetLoader: loader);
+            return stage;
+        }
+
+        /// <summary>
+        /// HPA-1224: rests the stage's preview controller for the full preview wait, so
+        /// a requested ordinary preview loads (through the factory loader) and starts.
+        /// Drives only the controller, not the whole stage update.
+        /// </summary>
+        public static void RestPreview(SongSelectionStage stage)
+        {
+            GetPrivateField<SongSelectionPreviewController>(stage, "_previewController")!
+                .Update(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Timing.PreviewSoundWaitSeconds);
         }
 
         // HPA-802 review: stage whose preview controller uses a fake instance-creation
         // delegate so tests can drive the real successful-play path headlessly.
         public static SongSelectionStage CreateStage(
             BaseGame? game,
-            Func<DTXMania.Game.Lib.Resources.ISound?, DTXMania.Game.Lib.Resources.ISoundInstance?>? createPreviewInstance)
+            Func<DTXMania.Game.Lib.Resources.ISound?, DTXMania.Game.Lib.Resources.ISoundInstance?>? createPreviewInstance,
+            DTXMania.Game.Lib.Resources.IBackgroundAssetLoader? assetLoader = null)
         {
             game ??= CreateGame();
             var databasePath = Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
@@ -66,7 +93,9 @@ namespace DTXMania.Test.Stage
             TestTempArtifactTracker.RegisterFile(databasePath);
             SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(databasePath)));
             EnsureSharedInputManager(game);
-            return new SongSelectionStage(game, createPreviewInstance);
+            return assetLoader == null
+                ? CreateWithResourceManagerLoader(game, createPreviewInstance)
+                : new SongSelectionStage(game, createPreviewInstance, assetLoader: assetLoader);
         }
 
         /// <summary>

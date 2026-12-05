@@ -65,7 +65,7 @@ namespace DTXMania.Test.Stage.Performance
                 return; // Opt-in benchmark: no-op unless DTXMANIA_RUN_BENCHMARKS=1.
 
             // Default profile (1.00x / 0 st) exercises the serial ManagedSound loader
-            // path: one ffmpeg spawn per MP3 source (via ManagedSound.LoadMp3File),
+            // path: one ffmpeg spawn per MP3 source (via ManagedSound.DecodeMp3File),
             // awaited one at a time. This is the path the review flagged as sitting
             // right at the 30 s dense-chart gate.
             var modifiers = new PlaybackModifiers(100, 0);

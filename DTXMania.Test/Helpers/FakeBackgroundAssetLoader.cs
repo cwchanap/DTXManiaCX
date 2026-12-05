@@ -1,0 +1,49 @@
+using System;
+using System.Collections.Generic;
+using DTXMania.Game.Lib.Resources;
+
+namespace DTXMania.Test.Helpers;
+
+/// <summary>
+/// Records background load requests so a test decides when (and with what)
+/// each one completes. Completion mirrors StageAssetLoader: a result is
+/// delivered only while the request is still wanted.
+/// </summary>
+internal sealed class FakeBackgroundAssetLoader : IBackgroundAssetLoader
+{
+    public List<TextureRequest> TextureRequests { get; } = new();
+    public List<SoundRequest> SoundRequests { get; } = new();
+
+    public void LoadTexture(Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded)
+        => TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded));
+
+    public void LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
+        => SoundRequests.Add(new SoundRequest(path, isStillWanted, onLoaded));
+
+    internal sealed record TextureRequest(
+        Func<string?> ResolvePath,
+        Func<bool> IsStillWanted,
+        Action<TextureLoadResult> OnLoaded)
+    {
+        public bool Complete(ITexture? texture, bool cacheableFailure = false)
+        {
+            if (!IsStillWanted())
+                return false;
+
+            OnLoaded(new TextureLoadResult(texture, ResolvePath(), cacheableFailure));
+            return true;
+        }
+    }
+
+    internal sealed record SoundRequest(string Path, Func<bool> IsStillWanted, Action<ISound?> OnLoaded)
+    {
+        public bool Complete(ISound? sound)
+        {
+            if (!IsStillWanted())
+                return false;
+
+            OnLoaded(sound);
+            return true;
+        }
+    }
+}

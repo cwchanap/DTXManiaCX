@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Xunit;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -10,10 +9,9 @@ using DTXMania.Test.TestData;
 namespace DTXMania.Test.UI
 {
     /// <summary>
-    /// GPU-opt-in tests for the SongListDisplay borrowed-white-pixel chain (HPA-796):
+    /// GPU-opt-in tests for the SongListDisplay borrowed white pixel (HPA-796):
     /// InitializeEnhancedRendering must lend the display's WhitePixel to its own
-    /// DefaultGraphicsGenerator and, via SongBar.InitializeGraphicsGenerator, to the
-    /// generator inside every cached SongBar — no SongBar may allocate its own pixel.
+    /// DefaultGraphicsGenerator instead of allocating a pixel.
     /// </summary>
     [Trait("Category", "UI")]
     [Collection("GraphicsTests")]
@@ -22,7 +20,7 @@ namespace DTXMania.Test.UI
         private readonly TestGraphicsDeviceService _graphicsService = new();
 
         [GraphicsFact]
-        public void InitializeEnhancedRendering_ShouldLendSameWhitePixelToEachCachedSongBarGenerator()
+        public void InitializeEnhancedRendering_ShouldLendWhitePixelToGraphicsGenerator()
         {
             var graphicsDevice = _graphicsService.RequiredDevice;
             using var sharedRT = new RenderTarget2D(graphicsDevice, 512, 512);
@@ -31,25 +29,12 @@ namespace DTXMania.Test.UI
 
             using var display = new SongListDisplay { WhitePixel = borrowedPixel };
 
-            // Seed one cached bar: production forwards through the same cache the loop reads.
-            var songBar = new SongBar();
-            var cache = ReflectionHelpers.GetPrivateField<Dictionary<int, SongBar>>(display, "_songBarCache");
-            Assert.NotNull(cache);
-            cache![0] = songBar;
-
             display.InitializeEnhancedRendering(graphicsDevice, new MockResourceManager(graphicsDevice), sharedRT);
 
-            // The display's own generator borrows the same pixel...
+            // The display's own generator borrows the same pixel.
             var displayGenerator = ReflectionHelpers.GetPrivateField<DefaultGraphicsGenerator>(display, "_graphicsGenerator");
             Assert.NotNull(displayGenerator);
             Assert.Same(borrowedPixel, ReflectionHelpers.GetPrivateField<Texture2D>(displayGenerator!, "_whitePixel"));
-
-            // ...and the SongBar.InitializeGraphicsGenerator path hands the SAME borrowed
-            // instance to the generator inside each cached SongBar (dropping or replacing
-            // the forwarded pixel fails here).
-            var barGenerator = ReflectionHelpers.GetPrivateField<DefaultGraphicsGenerator>(songBar, "_graphicsGenerator");
-            Assert.NotNull(barGenerator);
-            Assert.Same(borrowedPixel, ReflectionHelpers.GetPrivateField<Texture2D>(barGenerator!, "_whitePixel"));
         }
 
         [GraphicsFact]

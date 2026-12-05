@@ -22,31 +22,6 @@ namespace DTXMania.Test.UI;
 [Trait("Category", "UI")]
 public class SongListDisplayLogicTests
 {
-    [Theory]
-    [InlineData(NodeType.BackBox, ".. (Back)")]
-    [InlineData(NodeType.Box, "[Folder]")]
-    [InlineData(NodeType.Random, "*** RANDOM SELECT ***")]
-    [InlineData(NodeType.Score, "Song")]
-    public void GetDisplayText_ShouldMapNodeTypes(NodeType nodeType, string expected)
-    {
-        var display = new SongListDisplay();
-        var node = new SongListNode { Type = nodeType, Title = nodeType == NodeType.Box ? "Folder" : "Song" };
-
-        var text = InvokePrivate<string>(display, "GetDisplayText", node);
-
-        Assert.Equal(expected, text);
-    }
-
-    [Fact]
-    public void GetDisplayText_WhenScoreTitleMissing_ShouldFallbackToUnknownSong()
-    {
-        var display = new SongListDisplay();
-
-        var text = InvokePrivate<string>(display, "GetDisplayText", new SongListNode { Type = NodeType.Score, Title = null });
-
-        Assert.Equal("Unknown", text);
-    }
-
     [Fact]
     public void TruncateTextToWidth_ShouldReturnOriginalOrTruncated()
     {
@@ -96,48 +71,57 @@ public class SongListDisplayLogicTests
         Assert.All(lines, line => Assert.True(font.MeasureString(line).X <= 30f));
     }
 
-    [Fact]
-    public void GetScrollAcceleration_ShouldRespectThresholdsFastModeAndMultiplier()
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(100, 2)]
+    [InlineData(101, 3)]
+    [InlineData(300, 3)]
+    [InlineData(301, 4)]
+    [InlineData(500, 4)]
+    [InlineData(501, 8)]
+    [InlineData(5000, 8)]
+    public void GetScrollStep_ShouldMatchNxAccelerationTable(int distance, int expectedStep)
     {
-        var display = new SongListDisplay();
-
-        Assert.Equal(15, InvokePrivate<int>(display, "GetScrollAcceleration", 100));
-        Assert.Equal(25, InvokePrivate<int>(display, "GetScrollAcceleration", 300));
-        Assert.Equal(40, InvokePrivate<int>(display, "GetScrollAcceleration", 800));
-        Assert.Equal(60, InvokePrivate<int>(display, "GetScrollAcceleration", 1200));
-
-        SetField(display, "_consecutiveInputCount", 3);
-        SetField(display, "_lastInputTime", DateTime.UtcNow);
-        Assert.Equal(30, InvokePrivate<int>(display, "GetScrollAcceleration", 100));
-
-        display.ScrollSpeedMultiplier = 2.0f;
-        Assert.Equal(60, InvokePrivate<int>(display, "GetScrollAcceleration", 100));
+        Assert.Equal(expectedStep, SongListDisplay.GetScrollStep(distance));
     }
 
     [Fact]
-    public void RapidInputHelpers_ShouldToggleFastScrollMode()
+    public void UpdateScrollAnimation_ShouldNotDependOnFrameRate()
     {
+        var at60 = new SongListDisplay();
+        var at240 = new SongListDisplay();
+        foreach (var display in new[] { at60, at240 })
+        {
+            SetField(display, "_currentScrollCounter", 0);
+            SetField(display, "_targetScrollCounter", 700);
+        }
+
+        for (int frame = 0; frame < 6; frame++)
+        {
+            InvokePrivate<object?>(at60, "UpdateScrollAnimation", 1.0 / 60.0);
+            for (int sub = 0; sub < 4; sub++)
+                InvokePrivate<object?>(at240, "UpdateScrollAnimation", 1.0 / 240.0);
+        }
+
+        var position = GetField<int>(at60, "_currentScrollCounter");
+        Assert.InRange(position, 1, 699);
+        Assert.Equal(position, GetField<int>(at240, "_currentScrollCounter"));
+    }
+
+    [Fact]
+    public void UpdateScrollAnimation_WhenOneRowAway_ShouldSettleInNxTime()
+    {
+        // NX: 2 counts per 2 ms over the last 100 counts, so one row takes 100 ms.
         var display = new SongListDisplay();
+        SetField(display, "_currentScrollCounter", 0);
+        SetField(display, "_targetScrollCounter", 100);
 
-        // stale input should not be fast mode
-        SetField(display, "_consecutiveInputCount", 5);
-        SetField(display, "_lastInputTime", DateTime.UtcNow.AddSeconds(-2));
-        Assert.False(InvokePrivate<bool>(display, "IsFastScrollMode"));
+        InvokePrivate<object?>(display, "UpdateScrollAnimation", 0.098);
+        Assert.True(display.IsScrolling);
 
-        // rapid input should be fast mode
-        SetField(display, "_consecutiveInputCount", 3);
-        SetField(display, "_lastInputTime", DateTime.UtcNow);
-        Assert.True(InvokePrivate<bool>(display, "IsFastScrollMode"));
-
-        // TrackRapidInput should increment within the window and reset when outside window
-        SetField(display, "_lastInputTime", DateTime.UtcNow);
-        SetField(display, "_consecutiveInputCount", 1);
-        InvokePrivate<object?>(display, "TrackRapidInput");
-        Assert.Equal(2, GetField<int>(display, "_consecutiveInputCount"));
-
-        SetField(display, "_lastInputTime", DateTime.UtcNow.AddSeconds(-2));
-        InvokePrivate<object?>(display, "TrackRapidInput");
-        Assert.Equal(1, GetField<int>(display, "_consecutiveInputCount"));
+        InvokePrivate<object?>(display, "UpdateScrollAnimation", 0.002);
+        Assert.False(display.IsScrolling);
+        Assert.Equal(100, GetField<int>(display, "_currentScrollCounter"));
     }
 
     [Fact]
@@ -160,27 +144,6 @@ public class SongListDisplayLogicTests
         InvokePrivate<object?>(display, "UpdateScrollAnimation", 1.0 / 60.0);
         var backward = GetField<int>(display, "_currentScrollCounter");
         Assert.InRange(backward, -300, -1);
-    }
-
-    [Fact]
-    public void UpdateScrollAnimation_WhenCrossingTwoBars_ShouldQueueTextureGenerationForVisibleBars()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(12)
-        };
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        SetField(display, "_selectedIndex", 5);
-        SetField(display, "_currentDifficulty", 1);
-        SetField(display, "_currentScrollCounter", 0);
-        SetField(display, "_targetScrollCounter", 300);
-
-        InvokePrivate<object?>(display, "UpdateScrollAnimation", 1.0);
-
-        Assert.Equal(300, GetField<int>(display, "_currentScrollCounter"));
-        Assert.NotEmpty(queue);
     }
 
     [Fact]
@@ -220,7 +183,7 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void IsScrolling_ShouldBeFalseWhenBothCountersAreZero_AndTrueOtherwise()
+    public void IsScrolling_ShouldBeTrueOnlyWhileCountersDiffer()
     {
         var display = new SongListDisplay();
 
@@ -228,12 +191,12 @@ public class SongListDisplayLogicTests
         SetField(display, "_currentScrollCounter", 0);
         Assert.False(display.IsScrolling);
 
-        SetField(display, "_targetScrollCounter", 1);
+        SetField(display, "_targetScrollCounter", 500);
         Assert.True(display.IsScrolling);
 
-        SetField(display, "_targetScrollCounter", 0);
-        SetField(display, "_currentScrollCounter", -1);
-        Assert.True(display.IsScrolling);
+        // At rest on any row other than the first, the list is not moving.
+        SetField(display, "_currentScrollCounter", 500);
+        Assert.False(display.IsScrolling);
     }
 
     [Fact]
@@ -299,303 +262,23 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void PreGenerateAdjacentSongTextures_ShouldQueueAroundSelectedIndex_AndSkipWhenNegative()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(20)
-        };
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        SetField(display, "_selectedIndex", 10);
-        SetField(display, "_currentDifficulty", 1);
-        InvokePrivate<object?>(display, "PreGenerateAdjacentSongTextures");
-        Assert.Equal(10, queue.Count);
-
-        queue.Clear();
-        SetField(display, "_selectedIndex", -1);
-        InvokePrivate<object?>(display, "PreGenerateAdjacentSongTextures");
-        Assert.Empty(queue);
-    }
-
-    [Fact]
-    public void PreGenerateAdjacentSongTextures_ShouldSkipAlreadyCachedAdjacentSong()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(20)
-        };
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache.Clear();
-
-        SetField(display, "_selectedIndex", 10);
-        SetField(display, "_currentDifficulty", 1);
-
-        var cachedSong = display.CurrentList[9]; // offset -1 song around selection
-        barInfoCache[$"{cachedSong.GetHashCode()}_1"] = new SongBarInfo();
-
-        InvokePrivate<object?>(display, "PreGenerateAdjacentSongTextures");
-
-        Assert.Equal(9, queue.Count);
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_ShouldTrackVisibleIndicesAndQueueRequests()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(3)
-        };
-
-        SetField(display, "_currentScrollCounter", 0);
-        SetField(display, "_currentDifficulty", 0);
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache.Clear();
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        var visible = GetField<HashSet<int>>(display, "_visibleBarIndices");
-        Assert.Equal(3, visible.Count);
-        Assert.True(queue.Count > 0);
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_WhenCurrentListIsNull_ShouldDoNothing()
-    {
-        var display = new SongListDisplay();
-        SetField(display, "_currentList", null);
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        Assert.Empty(GetTextureGenerationQueue(display));
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_WhenCurrentListIsEmpty_ShouldDoNothing()
-    {
-        var display = new SongListDisplay();
-        SetField(display, "_currentList", new List<SongListNode>());
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        Assert.Empty(GetTextureGenerationQueue(display));
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_WhenAllVisibleCached_ShouldNotQueueRequests()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(3)
-        };
-
-        SetField(display, "_currentScrollCounter", 0);
-        SetField(display, "_currentDifficulty", 0);
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache.Clear();
-        foreach (var song in display.CurrentList)
-        {
-            barInfoCache[$"{song.GetHashCode()}_0"] = new SongBarInfo();
-        }
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        Assert.Empty(queue);
-        var visible = GetField<HashSet<int>>(display, "_visibleBarIndices");
-        Assert.Equal(3, visible.Count);
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_WhenOnlyOneSongExists_ShouldQueueSingleSelectedRequest()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(1)
-        };
-
-        SetField(display, "_currentScrollCounter", 0);
-        SetField(display, "_currentDifficulty", 2);
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache.Clear();
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        var request = Assert.Single(queue);
-        Assert.Equal(display.CurrentList[0], request.SongNode);
-        Assert.Equal(0, request.SongIndex);
-        Assert.Equal(2, request.Difficulty);
-        Assert.True(request.IsSelected);
-        Assert.Equal(100, request.Priority);
-
-        var visible = GetField<HashSet<int>>(display, "_visibleBarIndices");
-        Assert.Equal(new[] { 0 }, visible.OrderBy(index => index));
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_WhenScrollWrapsNegative_ShouldQueueWrappedSelectedRequestFirst()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(3)
-        };
-
-        SetField(display, "_currentScrollCounter", -100);
-        SetField(display, "_currentDifficulty", 2);
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache.Clear();
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        Assert.NotEmpty(queue);
-
-        var firstRequest = queue[0];
-        Assert.Equal(display.CurrentList[2], firstRequest.SongNode);
-        Assert.Equal(2, firstRequest.SongIndex);
-        Assert.Equal(2, firstRequest.Difficulty);
-        Assert.True(firstRequest.IsSelected);
-        Assert.Equal(100, firstRequest.Priority);
-
-        var queuedIndices = queue
-            .Select(item => item.SongIndex)
-            .Distinct()
-            .OrderBy(index => index)
-            .ToArray();
-        Assert.Equal(new[] { 0, 1, 2 }, queuedIndices);
-    }
-
-    [Fact]
-    public void QueueTextureGenerationForNewBars_WhenOnlyDifferentDifficultyCached_ShouldQueueCurrentDifficultyRequests()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(3)
-        };
-
-        SetField(display, "_currentScrollCounter", 0);
-        SetField(display, "_currentDifficulty", 1);
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache.Clear();
-        foreach (var song in display.CurrentList)
-        {
-            barInfoCache[$"{song.GetHashCode()}_0"] = new SongBarInfo();
-        }
-
-        InvokePrivate<object?>(display, "QueueTextureGenerationForNewBars");
-
-        // Deduplication: each unique song is enqueued at most once, so queue size equals unique song count
-        Assert.Equal(display.CurrentList.Count, queue.Count);
-
-        var queuedSongIndices = queue
-            .Select(item => item.SongIndex)
-            .OrderBy(index => index)
-            .ToArray();
-        Assert.Equal(new[] { 0, 1, 2 }, queuedSongIndices);
-
-        Assert.All(queue, item =>
-        {
-            Assert.Equal(1, item.Difficulty);
-        });
-    }
-
-    [Fact]
-    public void InsertTextureRequestSorted_ShouldKeepDescendingPriorityOrder()
-    {
-        var display = new SongListDisplay();
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        static TextureGenerationRequest CreateRequest(int priority) => new()
-        {
-            SongNode = new SongListNode { Type = NodeType.Score, Title = "S" + priority },
-            SongIndex = priority,
-            BarIndex = 0,
-            Difficulty = 0,
-            IsSelected = false,
-            Priority = priority
-        };
-
-        InvokePrivate<object?>(display, "InsertTextureRequestSorted", CreateRequest(50));
-        InvokePrivate<object?>(display, "InsertTextureRequestSorted", CreateRequest(100));
-        InvokePrivate<object?>(display, "InsertTextureRequestSorted", CreateRequest(75));
-
-        Assert.Equal(new[] { 100, 75, 50 }, queue.Select(item => item.Priority).ToArray());
-    }
-
-    [Fact]
-    public void GetOrCreateBarInfo_WhenCachedEntryExists_ShouldReuseAndUpdateCachedInfo()
+    public void GetOrCreateBarInfo_ShouldCreateOneEntryPerNodeAndReuseIt()
     {
         var display = new SongListDisplay();
         var node = new SongListNode { Type = NodeType.Box, Title = "Folder" };
-        var fakeRenderer = (SongBarRenderer)RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer));
-        var cachedInfo = new SongBarInfo
-        {
-            SongNode = node,
-            DifficultyLevel = 0,
-            IsSelected = false,
-            TextColor = Color.White
-        };
 
-        SetField(display, "_barRenderer", fakeRenderer);
-        GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache")[$"{node.GetHashCode()}_2"] = cachedInfo;
+        var created = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+        var reused = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
 
-        var result = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, 2, true);
-
-        Assert.Same(cachedInfo, result);
-        Assert.Equal(2, cachedInfo.DifficultyLevel);
-        Assert.True(cachedInfo.IsSelected);
-        Assert.Equal(Color.Yellow, cachedInfo.TextColor);
-    }
-
-    [Fact]
-    public void GetOrCreateBarInfo_WhenCacheMissForSelectedNode_ShouldGenerateCacheAndHighlightBarInfo()
-    {
-        var display = new SongListDisplay();
-        var node = new SongListNode { Type = NodeType.Box, Title = "Folder" };
-        var fakeRenderer = (SongBarRenderer)RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer));
-        var titleTexture = new Mock<ITexture>();
-        var titleCache = new CacheManager<string, ITexture>();
-        titleCache.Add($"{node.Type}_{node.DisplayTitle}_{node.GetHashCode()}", titleTexture.Object);
-
-        SetField(fakeRenderer, "_titleTextureCache", titleCache);
-        SetField(display, "_barRenderer", fakeRenderer);
-
-        var result = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, 2, true);
-
-        Assert.NotNull(result);
-        Assert.Same(node, result!.SongNode);
-        Assert.Equal(BarType.Box, result.BarType);
-        Assert.Equal("[Folder]", result.TitleString);
-        Assert.Equal(2, result.DifficultyLevel);
-        Assert.True(result.IsSelected);
-        Assert.Equal(Color.Yellow, result.TextColor);
-        Assert.Same(result, GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache")[$"{node.GetHashCode()}_2"]);
-        titleTexture.Verify(x => x.AddReference(), Times.Once);
+        Assert.NotNull(created);
+        Assert.Same(created, reused);
+        Assert.Same(node, created!.SongNode);
+        Assert.Equal(BarType.Box, created.BarType);
+        Assert.Equal("[Folder]", created.TitleString);
+        Assert.Equal(Color.Cyan, created.TextColor);
+        // No renderer: no title texture, the bar draws its text directly.
+        Assert.Null(created.TitleTexture);
+        Assert.Single(GetBarCache(display));
     }
 
     [Fact]
@@ -620,48 +303,6 @@ public class SongListDisplayLogicTests
         Assert.Same(box, InvokePrivate<ITexture?>(display, "GetSkinBarTexture", BarType.Box, false));
         Assert.Same(selected, InvokePrivate<ITexture?>(display, "GetSkinBarTexture", BarType.Other, true));
         Assert.Same(score, InvokePrivate<ITexture?>(display, "GetSkinBarTexture", BarType.Other, false));
-    }
-
-    [Fact]
-    public void UpdatePendingTextures_WhenRendererIsNull_ShouldNotThrow()
-    {
-        var display = new SongListDisplay();
-
-        var ex = Record.Exception(() => InvokePrivate<object?>(display, "UpdatePendingTextures"));
-
-        Assert.Null(ex);
-    }
-
-    [Theory]
-    [InlineData(false, 8, 2)]
-    [InlineData(true, 12, 2)]
-    public void UpdatePendingTextures_ShouldRespectPerFrameProcessingLimit(bool isScrolling, int queuedCount, int expectedRemaining)
-    {
-        var display = new SongListDisplay();
-        var fakeRenderer = (SongBarRenderer)RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer));
-        var queue = GetTextureGenerationQueue(display);
-
-        SetField(display, "_barRenderer", fakeRenderer);
-        SetField(display, "_currentScrollCounter", 0);
-        SetField(display, "_targetScrollCounter", isScrolling ? 100 : 0);
-        queue.Clear();
-
-        for (int i = 0; i < queuedCount; i++)
-        {
-            queue.Add(new TextureGenerationRequest
-            {
-                SongNode = null!,
-                SongIndex = i,
-                Difficulty = 0,
-                IsSelected = false,
-                Priority = queuedCount - i
-            });
-        }
-
-        InvokePrivate<object?>(display, "UpdatePendingTextures");
-
-        Assert.Equal(expectedRemaining, queue.Count);
-        Assert.Empty(GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache"));
     }
 
     [Fact]
@@ -697,35 +338,6 @@ public class SongListDisplayLogicTests
 
         display.Font = null;
 
-        Assert.Same(managedFont.Object, display.ManagedFont);
-        Assert.Null(display.Font);
-    }
-
-    [Fact]
-    public void FontSetter_WhenBarRendererIsPresentButUninitialized_ShouldThrow()
-    {
-        var display = new SongListDisplay();
-        var fakeRenderer = (SongBarRenderer)RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer));
-        SetField(display, "_barRenderer", fakeRenderer);
-
-        var ex = Record.Exception(() => display.Font = null);
-
-        Assert.IsType<NullReferenceException>(ex);
-        Assert.Null(display.Font);
-    }
-
-    [Fact]
-    public void ManagedFontSetter_WhenBarRendererIsPresentButUninitialized_ShouldThrow()
-    {
-        var display = new SongListDisplay();
-        var fakeRenderer = (SongBarRenderer)RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer));
-        SetField(display, "_barRenderer", fakeRenderer);
-        var managedFont = new Mock<IFont>();
-        managedFont.SetupGet(x => x.SpriteFont).Returns((Microsoft.Xna.Framework.Graphics.SpriteFont?)null);
-
-        var ex = Record.Exception(() => display.ManagedFont = managedFont.Object);
-
-        Assert.IsType<NullReferenceException>(ex);
         Assert.Same(managedFont.Object, display.ManagedFont);
         Assert.Null(display.Font);
     }
@@ -802,14 +414,6 @@ public class SongListDisplayLogicTests
     {
         var display = new SongListDisplay();
         var previousRenderer = (SongBarRenderer)RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer));
-        SetField(previousRenderer, "_pendingDispose", new Queue<ITexture>());
-        SetField(previousRenderer, "_titleTextureCache", new CacheManager<string, ITexture>());
-        SetField(previousRenderer, "_previewImageCache", new CacheManager<string, ITexture>());
-        SetField(previousRenderer, "_clearLampCache", new CacheManager<string, ITexture>());
-        SetField(previousRenderer, "_titleTextureCacheOrder", new Queue<string>());
-        SetField(previousRenderer, "_previewImageCacheOrder", new Queue<string>());
-        SetField(previousRenderer, "_clearLampCacheOrder", new Queue<string>());
-        SetField(previousRenderer, "_failedPreviewPaths", new HashSet<string>());
         SetField(display, "_barRenderer", previousRenderer);
         var graphicsDevice = (GraphicsDevice)RuntimeHelpers.GetUninitializedObject(typeof(GraphicsDevice));
         GC.SuppressFinalize(graphicsDevice);
@@ -844,61 +448,32 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void InvalidateVisuals_ShouldClearVisibleIndices_AndQueueVisibleRequests()
-    {
-        var display = new SongListDisplay
-        {
-            CurrentList = CreateSongs(3)
-        };
-
-        var visible = GetField<HashSet<int>>(display, "_visibleBarIndices");
-        visible.Add(999);
-
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
-
-        display.InvalidateVisuals();
-
-        Assert.DoesNotContain(999, visible);
-        Assert.Equal(3, visible.Count);
-        Assert.True(queue.Count > 0);
-    }
-
-    [Fact]
-    public void RefreshDisplay_ShouldClearCachesAndDisposeBarInfoTextures()
+    public void RefreshDisplay_ShouldReleaseBarsAndReturnTitlesToPool()
     {
         var display = new SongListDisplay();
-
-        var titleCache = (IDictionary)GetField<object>(display, "_titleBarCache");
-        titleCache[1] = null;
-
-        var previewCache = (IDictionary)GetField<object>(display, "_previewImageCache");
-        previewCache[1] = null;
-
-        var songBarCache = (IDictionary)GetField<object>(display, "_songBarCache");
-        songBarCache[1] = null;
-
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
         var title = new Mock<ITexture>();
         var preview = new Mock<ITexture>();
         var lamp = new Mock<ITexture>();
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache["k"] = new SongBarInfo
+        GetBarCache(display)[node] = new SongBarInfo
         {
+            SongNode = node,
             TitleTexture = title.Object,
             PreviewImage = preview.Object,
             ClearLamp = lamp.Object
         };
+        GetField<HashSet<string>>(display, "_failedPreviewImagePaths").Add("broken.png");
 
         display.RefreshDisplay();
 
-        Assert.Empty(titleCache);
-        Assert.Empty(previewCache);
-        Assert.Empty(songBarCache);
-        Assert.Empty(barInfoCache);
-
-        title.Verify(x => x.RemoveReference(), Times.Once);
+        Assert.Empty(GetBarCache(display));
+        Assert.Empty(GetField<HashSet<string>>(display, "_failedPreviewImagePaths"));
+        // The bar owned the jacket; the title target is pooled and the lamp belongs
+        // to the renderer, so neither is released.
         preview.Verify(x => x.RemoveReference(), Times.Once);
-        lamp.Verify(x => x.RemoveReference(), Times.Once);
+        title.Verify(x => x.RemoveReference(), Times.Never);
+        lamp.Verify(x => x.RemoveReference(), Times.Never);
+        Assert.Contains(title.Object, GetField<Stack<ITexture>>(display, "_titleTargetPool"));
     }
 
     [Fact]
@@ -1128,55 +703,6 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void DrawBasicSongItemWithPerspective_DuringFastScroll_ShouldKeepDefaultPreview()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var previewPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(previewPath, new byte[16]);
-
-            var display = new SongListDisplay { ManagedFont = CreateManagedFont().Object };
-            var fallback = CreateTexture(400, 400);
-            var skin = CreateTexture();
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            SetField(display, "_resourceManager", rm.Object);
-            SetField(display, "_defaultBarPreview", fallback.Object);
-            SetField(display, "_skinBarTexturesLoaded", true);
-            SetField(display, "_barScoreTexture", skin.Object);
-            SetField(display, "_barScoreSelectedTexture", skin.Object);
-            // Three rapid inputs inside the window put the wheel in fast-scroll mode.
-            SetField(display, "_consecutiveInputCount", 3);
-            SetField(display, "_lastInputTime", DateTime.UtcNow);
-            var node = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "Song",
-                DatabaseChart = new SongChart
-                {
-                    FilePath = Path.Combine(dir, "song.dtx"),
-                    PreviewImage = "jacket.png"
-                }
-            };
-            var bounds = new Rectangle(665, 269, 510, 48);
-            var slot = new Rectangle(672, 266, 44, 44);
-
-            InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
-                node, bounds, true, true, 0, 1f, 0.5f);
-
-            fallback.Verify(x => x.Draw(null!, slot, null, Color.White * 0.5f,
-                0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
-            rm.Verify(x => x.LoadTexture(It.IsAny<string>()), Times.Never);
-            rm.VerifyNoOtherCalls();
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Fact]
     public void DrawBasicSongItemWithPerspective_WhenNodeHasNoChart_ShouldKeepDefaultPreview()
     {
         var display = new SongListDisplay { ManagedFont = CreateManagedFont().Object };
@@ -1257,8 +783,7 @@ public class SongListDisplayLogicTests
         SetField(display, "_barScoreTexture", skin.Object);
         SetField(display, "_barScoreSelectedTexture", skin.Object);
         var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
-        GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache")[$"{node.GetHashCode()}_0"] =
-            new SongBarInfo { SongNode = node, PreviewImage = barPreview.Object };
+        GetBarCache(display)[node] = new SongBarInfo { SongNode = node, PreviewImage = barPreview.Object };
         var bounds = new Rectangle(665, 269, 510, 48);
         var slot = new Rectangle(672, 266, 44, 44);
 
@@ -1281,106 +806,14 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void LoadResolvedPreviewImage_WhenManagerOrPathMissing_ShouldReturnNull()
+    public void ResolveBasicScorePreview_WhenJacketCached_ShouldServeItWithoutLoading()
     {
-        var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-
-        // Guard rejections are not load attempts, so callers must not
-        // negative-cache them.
-        Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(null, "preview.png", out var cacheable));
-        Assert.False(cacheable);
-        Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(rm.Object, null, out cacheable));
-        Assert.False(cacheable);
-        Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(rm.Object, "", out cacheable));
-        Assert.False(cacheable);
-        Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(rm.Object,
-            Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".png"), out cacheable));
-        Assert.False(cacheable);
-        rm.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public void LoadResolvedPreviewImage_WhenFileTooLarge_ShouldReturnNullWithoutLoading()
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".png");
-        try
-        {
-            // The guard rejects only pathological files; 8 MiB + 1 trips it.
-            File.WriteAllBytes(path, new byte[8 * 1024 * 1024 + 1]);
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-
-            Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(rm.Object, path, out var cacheable));
-            Assert.False(cacheable);
-            rm.VerifyNoOtherCalls();
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void LoadResolvedPreviewImage_WhenLoadThrows_ShouldReturnNull()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var path = Path.Combine(dir, "jacket.png");
-            File.WriteAllBytes(path, new byte[16]);
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            rm.Setup(x => x.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
-                .Throws(new InvalidOperationException("io"));
-
-            // An attempted load that threw is a real load failure — safe to
-            // negative-cache so the throw is not repeated every regeneration.
-            Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(rm.Object, path, out var cacheable));
-            Assert.True(cacheable);
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Fact]
-    public void RefreshDisplay_ShouldDisposeCachedBarInfoPreviews()
-    {
-        var display = new SongListDisplay();
-        var preview = CreateTexture();
-        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
-        GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache")[$"{node.GetHashCode()}_0"] =
-            new SongBarInfo { SongNode = node, PreviewImage = preview.Object };
-
-        display.RefreshDisplay();
-
-        Assert.Empty(GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache"));
-        preview.Verify(x => x.RemoveReference(), Times.Once);
-    }
-
-    [Fact]
-    public void ResolveBasicScorePreview_DuringFastScroll_ShouldStillServeCachedJacket()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var display = new SongListDisplay();
         var rm = new Mock<IResourceManager>(MockBehavior.Strict);
         var cached = CreateTexture();
         SetField(display, "_resourceManager", rm.Object);
-        // Three rapid inputs inside the window put the wheel in fast-scroll mode.
-        SetField(display, "_consecutiveInputCount", 3);
-        SetField(display, "_lastInputTime", DateTime.UtcNow);
-        var node = new SongListNode
-        {
-            Type = NodeType.Score,
-            Title = "Song",
-            DatabaseChart = new SongChart
-            {
-                FilePath = Path.Combine(dir, "song.dtx"),
-                PreviewImage = "jacket.png"
-            }
-        };
-        GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache")[$"{node.GetHashCode()}_0"] =
-            new SongBarInfo { SongNode = node, PreviewImage = cached.Object };
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        GetBarCache(display)[node] = new SongBarInfo { SongNode = node, PreviewImage = cached.Object };
 
         var result = InvokePrivate<ITexture?>(display, "ResolveBasicScorePreview", node);
 
@@ -1450,519 +883,147 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void UpdatePendingTextures_WhenRendererUnavailable_ShouldPopulateBasicPreviewCache()
+    public void UpdateBarCache_AtRest_ShouldLoadVisibleJacketsOffThread()
     {
-        // With no SongBarRenderer the bar-info queue can never fill, so the
-        // Update-phase fallback path must load visible jackets itself.
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        var jacket = CreateTexture(400, 400);
+        display.CurrentList = CreateSongsWithJackets(3);
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        // One request per score bar, and none repeated on the next pass.
+        Assert.Equal(3, loader.TextureRequests.Count);
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        Assert.Equal(3, loader.TextureRequests.Count);
+
+        var request = loader.TextureRequests.Single(r => r.ResolvePath()!.EndsWith("jacket0.png"));
+        Assert.True(request.Complete(jacket.Object));
+        Assert.Same(jacket.Object,
+            InvokePrivate<ITexture?>(display, "ResolveBasicScorePreview", display.CurrentList[0]));
+    }
+
+    [Fact]
+    public void UpdateBarCache_WhileScrolling_ShouldNotRequestJackets()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        display.CurrentList = CreateSongsWithJackets(20);
+        display.MoveNext();
+        Assert.True(display.IsScrolling);
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.Empty(loader.TextureRequests);
+        // Bars are still cached, so titles render while the list moves.
+        Assert.NotEmpty(GetBarCache(display));
+    }
+
+    [Fact]
+    public void UpdateBarCache_WhenBarLeavesWindow_ShouldEvictAndDropLateJacket()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        var songs = CreateSongsWithJackets(100);
+        display.CurrentList = songs;
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var firstRequest = loader.TextureRequests.Single(r => r.ResolvePath()!.EndsWith("jacket0.png"));
+        var loadedJacket = CreateTexture();
+        var lateJacket = CreateTexture();
+        var otherRequest = loader.TextureRequests.Single(r => r.ResolvePath()!.EndsWith("jacket1.png"));
+        Assert.True(otherRequest.Complete(loadedJacket.Object));
+
+        // Jump far enough that songs 0 and 1 leave the window.
+        display.SelectedIndex = 50;
+        SetField(display, "_currentScrollCounter", GetField<int>(display, "_targetScrollCounter"));
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        var cache = GetBarCache(display);
+        Assert.False(cache.ContainsKey(songs[0]));
+        Assert.False(cache.ContainsKey(songs[1]));
+        loadedJacket.Verify(x => x.RemoveReference(), Times.Once);
+        // A decode that finishes after its bar left is not delivered.
+        Assert.False(firstRequest.Complete(lateJacket.Object));
+    }
+
+    [Fact]
+    public void UpdateBarCache_WhileScrollingThroughLargeList_ShouldStayBounded()
+    {
+        var display = new SongListDisplay();
+        display.CurrentList = CreateSongs(600);
+        display.Activate();
+
+        for (int step = 0; step < 300; step++)
         {
-            var previewPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(previewPath, new byte[16]);
-
-            var display = new SongListDisplay();
-            var jacket = CreateTexture(400, 400);
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            var jacketResult = jacket.Object;
-            rm.Setup(x => x.TryLoadTexture(previewPath, out jacketResult)).Returns(true);
-            SetField(display, "_resourceManager", rm.Object);
-            display.CurrentList = new List<SongListNode>
-            {
-                new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = "Song",
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(dir, "song.dtx"),
-                        PreviewImage = "jacket.png"
-                    }
-                }
-            };
-
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-
-            Assert.Same(jacket.Object,
-                GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache")[previewPath]);
-            Assert.Same(jacket.Object,
-                InvokePrivate<ITexture?>(display, "ResolveBasicScorePreview", display.CurrentList[0]));
-            rm.Verify(x => x.TryLoadTexture(previewPath, out jacketResult), Times.Once);
-            rm.VerifyNoOtherCalls();
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
+            display.MoveNext();
+            display.Update(1.0 / 60.0);
+            Assert.InRange(GetBarCache(display).Count, 1, SongListDisplay.MaxBarCacheEntries);
         }
     }
 
     [Fact]
-    public void UpdatePendingTextures_WhenRendererUnavailableDuringFastScroll_ShouldSkipPreviewLoads()
+    public void UpdateBarCache_WhenListIsSmall_ShouldCacheOnlyItsNodes()
     {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var previewPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(previewPath, new byte[16]);
+        var display = new SongListDisplay();
+        display.CurrentList = CreateSongs(3);
 
-            var display = new SongListDisplay();
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            SetField(display, "_resourceManager", rm.Object);
-            // Three rapid inputs inside the window put the wheel in fast-scroll mode.
-            SetField(display, "_consecutiveInputCount", 3);
-            SetField(display, "_lastInputTime", DateTime.UtcNow);
-            display.CurrentList = new List<SongListNode>
-            {
-                new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = "Song",
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(dir, "song.dtx"),
-                        PreviewImage = "jacket.png"
-                    }
-                }
-            };
+        InvokePrivate<object?>(display, "UpdateBarCache");
 
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-
-            Assert.Empty(GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache"));
-            rm.VerifyNoOtherCalls();
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
+        Assert.Equal(3, GetBarCache(display).Count);
     }
 
     [Fact]
-    public void UpdatePendingTextures_WhenBasicPreviewLoadFails_ShouldNegativeCacheUntilRefresh()
+    public void UpdateBarCache_WhenJacketDecodeFails_ShouldNotRetryUntilRefresh()
     {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var previewPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(previewPath, new byte[16]);
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader };
+        display.CurrentList = CreateSongsWithJackets(1);
 
-            var display = new SongListDisplay();
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            ITexture failedResult = null!;
-            rm.Setup(x => x.TryLoadTexture(previewPath, out failedResult)).Returns(false);
-            SetField(display, "_resourceManager", rm.Object);
-            display.CurrentList = new List<SongListNode>
-            {
-                new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = "Song",
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(dir, "song.dtx"),
-                        PreviewImage = "jacket.png"
-                    }
-                }
-            };
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var request = Assert.Single(loader.TextureRequests);
+        Assert.True(request.Complete(null, cacheableFailure: true));
+        var path = request.ResolvePath()!;
+        Assert.Contains(path, GetField<HashSet<string>>(display, "_failedPreviewImagePaths"));
 
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
+        // Even a fresh bar entry for the same jacket does not retry it.
+        GetBarCache(display).Clear();
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        Assert.Single(loader.TextureRequests);
 
-            Assert.Contains(previewPath,
-                GetField<HashSet<string>>(display, "_failedBasicPreviewPaths"));
-            rm.Verify(x => x.TryLoadTexture(previewPath, out failedResult), Times.Once);
-
-            display.RefreshDisplay();
-            Assert.Empty(GetField<HashSet<string>>(display, "_failedBasicPreviewPaths"));
-
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-
-            rm.Verify(x => x.TryLoadTexture(previewPath, out failedResult), Times.Exactly(2));
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
+        display.RefreshDisplay();
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        Assert.Equal(2, loader.TextureRequests.Count);
     }
 
     [Fact]
     public void DrawBasicSongItemWithPerspective_WhenRendererUnavailable_ShouldDrawLoadedPreview()
     {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var previewPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(previewPath, new byte[16]);
-
-            var display = new SongListDisplay { ManagedFont = CreateManagedFont().Object };
-            var jacket = CreateTexture(400, 400);
-            var fallback = CreateTexture(400, 400);
-            var skin = CreateTexture();
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            var jacketResult = jacket.Object;
-            rm.Setup(x => x.TryLoadTexture(previewPath, out jacketResult)).Returns(true);
-            SetField(display, "_resourceManager", rm.Object);
-            SetField(display, "_defaultBarPreview", fallback.Object);
-            SetField(display, "_skinBarTexturesLoaded", true);
-            SetField(display, "_barScoreTexture", skin.Object);
-            SetField(display, "_barScoreSelectedTexture", skin.Object);
-            var node = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = "Song",
-                DatabaseChart = new SongChart
-                {
-                    FilePath = Path.Combine(dir, "song.dtx"),
-                    PreviewImage = "jacket.png"
-                }
-            };
-            display.CurrentList = new List<SongListNode> { node };
-            var bounds = new Rectangle(665, 269, 510, 48);
-            var slot = new Rectangle(672, 266, 44, 44);
-
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-            InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
-                node, bounds, true, true, 0, 1f, 0.5f);
-
-            jacket.Verify(x => x.Draw(null!, slot, null, Color.White * 0.5f,
-                0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
-            fallback.Verify(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), null,
-                It.IsAny<Color>(), 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Never);
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Fact]
-    public void RefreshDisplay_WhenBasicPreviewCached_ShouldReleaseIt()
-    {
-        var display = new SongListDisplay();
-        var jacket = CreateTexture();
-        GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache")["preview.png"] = jacket.Object;
-        GetField<HashSet<string>>(display, "_failedBasicPreviewPaths").Add("missing.png");
-
-        display.RefreshDisplay();
-
-        Assert.Empty(GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache"));
-        Assert.Empty(GetField<HashSet<string>>(display, "_failedBasicPreviewPaths"));
-        jacket.Verify(x => x.RemoveReference(), Times.Once);
-
-        display.Dispose();
-        jacket.Verify(x => x.RemoveReference(), Times.Once);
-    }
-
-    [Theory]
-    [InlineData("png")]
-    [InlineData("jpeg")]
-    [InlineData("gif")]
-    [InlineData("bmp")]
-    public void LoadResolvedPreviewImage_WhenDeclaredDimensionsExceedBudget_ShouldReturnNullWithoutLoading(string format)
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            // A tiny encoded file can still declare huge dimensions; the
-            // decoded footprint (20000×20000×4 ≈ 1.5 GiB) must be rejected
-            // before the decoder allocates it.
-            var path = Path.Combine(dir, "jacket.img");
-            File.WriteAllBytes(path, BuildImageHeader(format, 20000, 20000));
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-
-            Assert.Null(SongBarRenderer.LoadResolvedPreviewImage(rm.Object, path, out var cacheable));
-            // Guard rejections stay retryable rather than negative-caching.
-            Assert.False(cacheable);
-            rm.VerifyNoOtherCalls();
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Theory]
-    [InlineData("png", 400, 400)]
-    [InlineData("jpeg", 400, 400)]
-    [InlineData("gif", 300, 200)]
-    [InlineData("bmp", 300, 200)]
-    public void LoadResolvedPreviewImage_WithReasonableDimensions_ShouldAttemptLoad(string format, int width, int height)
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var path = Path.Combine(dir, "jacket.img");
-            File.WriteAllBytes(path, BuildImageHeader(format, width, height));
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            var texture = CreateTexture(400, 400).Object;
-            rm.Setup(x => x.TryLoadTexture(path, out texture)).Returns(true);
-
-            Assert.Same(texture, SongBarRenderer.LoadResolvedPreviewImage(rm.Object, path, out _));
-            rm.Verify(x => x.TryLoadTexture(path, out texture), Times.Once);
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Fact]
-    public void UpdatePendingTextures_WhenRejectionsRunAhead_ShouldStillReachLaterRows()
-    {
-        // Missing preview files are retryable guard rejections — never
-        // negative-cached — so each visible row consumes a load-attempt slot
-        // on every pass. The scan must resume where it stopped or a run of
-        // unfulfillable previews starves the rows behind them.
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var validPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(validPath, new byte[16]);
-
-            var display = new SongListDisplay();
-            var jacket = CreateTexture(400, 400);
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            var jacketResult = jacket.Object;
-            rm.Setup(x => x.TryLoadTexture(validPath, out jacketResult)).Returns(true);
-            SetField(display, "_resourceManager", rm.Object);
-
-            // 13 score rows fill the window; only song 6's preview exists.
-            // Centered at index 0 the first pass scans songs 8-12 then 0-5 —
-            // six guard rejections that exhaust the stationary frame budget.
-            var nodes = new List<SongListNode>();
-            for (var i = 0; i < 13; i++)
-            {
-                nodes.Add(new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = $"Song {i}",
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(dir, $"song{i}.dtx"),
-                        PreviewImage = i == 6 ? "jacket.png" : $"missing{i}.png"
-                    }
-                });
-            }
-            display.CurrentList = nodes;
-
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-            rm.Verify(x => x.TryLoadTexture(validPath, out jacketResult), Times.Never);
-
-            // A time-budgeted pass can stop early, so allow one pass per visible row.
-            for (var pass = 0; pass < SongSelectionUILayout.SongBars.VisibleItems; pass++)
-                InvokePrivate<object?>(display, "UpdatePendingTextures");
-            rm.Verify(x => x.TryLoadTexture(validPath, out jacketResult), Times.Once);
-            Assert.Same(jacket.Object,
-                GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache")[validPath]);
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Fact]
-    public void UpdatePendingTextures_WhenBasicPreviewCacheOverflows_ShouldEvictOldestAndReclaim()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var previewPath = Path.GetFullPath(Path.Combine(dir, "jacket.png"));
-            File.WriteAllBytes(previewPath, new byte[16]);
-            const int cacheCap = SongSelectionUILayout.SongBars.VisibleItems * 4;
-
-            var display = new SongListDisplay();
-            var jacket = CreateTexture(400, 400);
-            var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-            var jacketResult = jacket.Object;
-            rm.Setup(x => x.TryLoadTexture(previewPath, out jacketResult)).Returns(true);
-            rm.Setup(x => x.CollectUnusedResources());
-            SetField(display, "_resourceManager", rm.Object);
-            display.CurrentList = new List<SongListNode>
-            {
-                new SongListNode
-                {
-                    Type = NodeType.Score,
-                    Title = "Song",
-                    DatabaseChart = new SongChart
-                    {
-                        FilePath = Path.Combine(dir, "song.dtx"),
-                        PreviewImage = "jacket.png"
-                    }
-                }
-            };
-
-            // Fill the cache to its bound so the next load must evict.
-            var cache = GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache");
-            var order = GetField<Queue<string>>(display, "_basicPreviewCacheOrder");
-            var evicted = CreateTexture(400, 400);
-            cache["oldest.png"] = evicted.Object;
-            order.Enqueue("oldest.png");
-            for (var i = 1; i < cacheCap; i++)
-            {
-                cache[$"cached{i}.png"] = CreateTexture().Object;
-                order.Enqueue($"cached{i}.png");
-            }
-
-            InvokePrivate<object?>(display, "UpdatePendingTextures");
-
-            Assert.Equal(cacheCap, cache.Count);
-            Assert.False(cache.ContainsKey("oldest.png"));
-            Assert.Same(jacket.Object, cache[previewPath]);
-            evicted.Verify(x => x.RemoveReference(), Times.Once);
-            // Eviction drops the reference inline, but reclamation waits for
-            // the update-phase drain — the evicted texture may already be
-            // queued in this frame's deferred SpriteBatch.
-            rm.Verify(x => x.CollectUnusedResources(), Times.Never);
-
-            InvokePrivate<object?>(display, "OnUpdate", 1.0 / 60.0);
-
-            // The ResourceManager must reap the zero-refcount texture to
-            // free GPU memory once the batch has flushed.
-            rm.Verify(x => x.CollectUnusedResources(), Times.Once);
-        }
-        finally
-        {
-            Directory.Delete(dir, true);
-        }
-    }
-
-    [Fact]
-    public void SetBarInfoCacheEntry_WhenBarInfoCacheOverflows_ShouldEvictOldestAndReclaim()
-    {
-        var display = new SongListDisplay();
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { ManagedFont = CreateManagedFont().Object, AssetLoader = loader };
+        var jacket = CreateTexture(400, 400);
+        var fallback = CreateTexture(400, 400);
+        var skin = CreateTexture();
         var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-        rm.Setup(x => x.CollectUnusedResources());
         SetField(display, "_resourceManager", rm.Object);
-        const int cacheCap = SongSelectionUILayout.SongBars.VisibleItems * 8;
+        SetField(display, "_defaultBarPreview", fallback.Object);
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+        display.CurrentList = CreateSongsWithJackets(1);
+        var node = display.CurrentList[0];
+        var bounds = new Rectangle(665, 269, 510, 48);
+        var slot = new Rectangle(672, 266, 44, 44);
 
-        // Fill the cache to its bound so the next insert must evict.
-        var cache = GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache");
-        var order = GetField<Queue<string>>(display, "_barInfoCacheOrder");
-        var evictedTexture = CreateTexture();
-        cache["oldest"] = new SongBarInfo { PreviewImage = evictedTexture.Object };
-        order.Enqueue("oldest");
-        for (var i = 1; i < cacheCap; i++)
-        {
-            cache[$"cached{i}"] = new SongBarInfo();
-            order.Enqueue($"cached{i}");
-        }
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        Assert.Single(loader.TextureRequests).Complete(jacket.Object);
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, bounds, true, true, 0, 1f, 0.5f);
 
-        var added = new SongBarInfo();
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "newEntry", added);
-
-        Assert.Equal(cacheCap, cache.Count);
-        Assert.False(cache.ContainsKey("oldest"));
-        Assert.Same(added, cache["newEntry"]);
-        // Eviction releases the bar's texture reference without disposing it.
-        evictedTexture.Verify(x => x.RemoveReference(), Times.Once);
-        evictedTexture.Verify(x => x.Dispose(), Times.Never);
-        // GPU reclamation is deferred to the update phase — the evicted
-        // texture may already be queued in this frame's deferred SpriteBatch.
-        rm.Verify(x => x.CollectUnusedResources(), Times.Never);
-
-        InvokePrivate<object?>(display, "OnUpdate", 1.0 / 60.0);
-
-        rm.Verify(x => x.CollectUnusedResources(), Times.Once);
-
-        display.Dispose();
-    }
-
-    [Fact]
-    public void RefreshDisplay_WhenBasicPreviewCached_ShouldReclaimUnusedResources()
-    {
-        var display = new SongListDisplay();
-        var rm = new Mock<IResourceManager>(MockBehavior.Strict);
-        rm.Setup(x => x.CollectUnusedResources());
-        SetField(display, "_resourceManager", rm.Object);
-        var jacket = CreateTexture();
-        GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache")["preview.png"] = jacket.Object;
-
-        display.RefreshDisplay();
-
-        Assert.Empty(GetField<Dictionary<string, ITexture>>(display, "_basicPreviewCache"));
-        jacket.Verify(x => x.RemoveReference(), Times.Once);
-        rm.Verify(x => x.CollectUnusedResources(), Times.Once);
-    }
-
-    /// <summary>
-    /// Minimal headers carrying real frame dimensions for the formats the
-    /// decoded-size guard parses — enough bytes for the sniff, not a valid image.
-    /// </summary>
-    private static byte[] BuildImageHeader(string format, int width, int height)
-    {
-        switch (format)
-        {
-            case "png":
-                {
-                    var bytes = new byte[33];
-                    bytes[0] = 0x89; bytes[1] = 0x50; bytes[2] = 0x4E; bytes[3] = 0x47;
-                    bytes[4] = 0x0D; bytes[5] = 0x0A; bytes[6] = 0x1A; bytes[7] = 0x0A;
-                    bytes[12] = (byte)'I'; bytes[13] = (byte)'H'; bytes[14] = (byte)'D'; bytes[15] = (byte)'R';
-                    WriteBigEndian(bytes, 16, width);
-                    WriteBigEndian(bytes, 20, height);
-                    return bytes;
-                }
-            case "jpeg":
-                {
-                    var bytes = new List<byte>
-                {
-                    0xFF, 0xD8,             // SOI
-                    0xFF, 0xE0, 0x00, 0x10  // APP0, 16-byte segment
-                };
-                    bytes.AddRange(new byte[14]);
-                    bytes.AddRange(new byte[]
-                    {
-                    0xFF, 0xC0,             // SOF0
-                    0x00, 0x11,             // 17-byte segment
-                    0x08,                   // sample precision
-                    (byte)(height >> 8), (byte)height,
-                    (byte)(width >> 8), (byte)width
-                    });
-                    return bytes.ToArray();
-                }
-            case "gif":
-                {
-                    var bytes = new byte[13];
-                    bytes[0] = (byte)'G'; bytes[1] = (byte)'I'; bytes[2] = (byte)'F';
-                    bytes[3] = (byte)'8'; bytes[4] = (byte)'9'; bytes[5] = (byte)'a';
-                    bytes[6] = (byte)width; bytes[7] = (byte)(width >> 8);
-                    bytes[8] = (byte)height; bytes[9] = (byte)(height >> 8);
-                    return bytes;
-                }
-            case "bmp":
-                {
-                    var bytes = new byte[30];
-                    bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
-                    WriteLittleEndian(bytes, 18, width);
-                    WriteLittleEndian(bytes, 22, height);
-                    return bytes;
-                }
-            default:
-                throw new ArgumentOutOfRangeException(nameof(format), format, null);
-        }
-    }
-
-    private static void WriteBigEndian(byte[] bytes, int offset, int value)
-    {
-        bytes[offset] = (byte)(value >> 24);
-        bytes[offset + 1] = (byte)(value >> 16);
-        bytes[offset + 2] = (byte)(value >> 8);
-        bytes[offset + 3] = (byte)value;
-    }
-
-    private static void WriteLittleEndian(byte[] bytes, int offset, int value)
-    {
-        bytes[offset] = (byte)value;
-        bytes[offset + 1] = (byte)(value >> 8);
-        bytes[offset + 2] = (byte)(value >> 16);
-        bytes[offset + 3] = (byte)(value >> 24);
+        jacket.Verify(x => x.Draw(null!, slot, null, Color.White * 0.5f,
+            0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+        fallback.Verify(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), null,
+            It.IsAny<Color>(), 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Never);
+        rm.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -2017,84 +1078,12 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void GetOrCreateBarInfo_WhenNodeIsNullOrRendererMissing_ShouldReturnNull()
+    public void GetOrCreateBarInfo_WhenNodeIsNull_ShouldReturnNull()
     {
         var display = new SongListDisplay();
 
-        var nullNode = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", null, 0, false);
-        var nonNullNode = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", new SongListNode { Type = NodeType.Score, Title = "A" }, 0, false);
-
-        Assert.Null(nullNode);
-        Assert.Null(nonNullNode);
-    }
-
-    [Fact]
-    public void SetBarInfoCacheEntry_WhenReplacingExistingEntry_ShouldDisposePreviousBarInfo()
-    {
-        var display = new SongListDisplay();
-
-        var oldTitle = new Mock<ITexture>();
-        var oldPreview = new Mock<ITexture>();
-        var oldLamp = new Mock<ITexture>();
-        var oldBarInfo = new SongBarInfo
-        {
-            TitleTexture = oldTitle.Object,
-            PreviewImage = oldPreview.Object,
-            ClearLamp = oldLamp.Object
-        };
-
-        var newBarInfo = new SongBarInfo();
-
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", oldBarInfo);
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", newBarInfo);
-
-        oldTitle.Verify(x => x.RemoveReference(), Times.Once);
-        oldPreview.Verify(x => x.RemoveReference(), Times.Once);
-        oldLamp.Verify(x => x.RemoveReference(), Times.Once);
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        Assert.Same(newBarInfo, barInfoCache["cache-key"]);
-    }
-
-    [Fact]
-    public void SetBarInfoCacheEntry_WhenReplacingWithSameReference_ShouldKeepExistingBarInfo()
-    {
-        var display = new SongListDisplay();
-        var title = new Mock<ITexture>();
-        var preview = new Mock<ITexture>();
-        var lamp = new Mock<ITexture>();
-        var barInfo = new SongBarInfo
-        {
-            TitleTexture = title.Object,
-            PreviewImage = preview.Object,
-            ClearLamp = lamp.Object
-        };
-
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", barInfo);
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", barInfo);
-
-        title.Verify(x => x.RemoveReference(), Times.Never);
-        preview.Verify(x => x.RemoveReference(), Times.Never);
-        lamp.Verify(x => x.RemoveReference(), Times.Never);
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        Assert.Same(barInfo, barInfoCache["cache-key"]);
-    }
-
-    [Fact]
-    public void SetBarInfoCacheEntry_WhenReplacingExistingKey_ShouldNotAppendDuplicateOrderSlot()
-    {
-        var display = new SongListDisplay();
-        var order = GetField<Queue<string>>(display, "_barInfoCacheOrder");
-
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", new SongBarInfo());
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", new SongBarInfo());
-        InvokePrivate<object?>(display, "SetBarInfoCacheEntry", "cache-key", new SongBarInfo());
-
-        // Re-caching an existing key must not grow the FIFO — a list smaller
-        // than the bound would otherwise accumulate slots without limit.
-        Assert.Single(order);
-        Assert.Equal("cache-key", order.Dequeue());
+        Assert.Null(InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", null, true));
+        Assert.Empty(GetBarCache(display));
     }
 
     [Fact]
@@ -2846,7 +1835,7 @@ public class SongListDisplayLogicTests
 
         SetField(display, "_useEnhancedRendering", true);
         SetField(display, "_barRenderer", fakeRenderer);
-        GetField<Dictionary<string, SongBarInfo>>(display, "_barInfoCache")[$"{node.GetHashCode()}_0"] = new SongBarInfo
+        GetBarCache(display)[node] = new SongBarInfo
         {
             SongNode = node,
             BarType = BarType.Box,
@@ -2946,11 +1935,9 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void UpdateScrollAnimation_WhenTargetAlreadyReached_ShouldLeaveQueueAndPositionUntouched()
+    public void UpdateScrollAnimation_WhenTargetAlreadyReached_ShouldLeavePositionUntouched()
     {
         var display = new SongListDisplay();
-        var queue = GetTextureGenerationQueue(display);
-        queue.Clear();
 
         SetField(display, "_currentScrollCounter", 200);
         SetField(display, "_targetScrollCounter", 200);
@@ -2958,7 +1945,7 @@ public class SongListDisplayLogicTests
         InvokePrivate<object?>(display, "UpdateScrollAnimation", 1.0 / 60.0);
 
         Assert.Equal(200, GetField<int>(display, "_currentScrollCounter"));
-        Assert.Empty(queue);
+        Assert.False(display.IsScrolling);
     }
 
     [Fact]
@@ -3112,10 +2099,9 @@ public class SongListDisplayLogicTests
         var otherSelected = new Mock<ITexture>();
         var comment = new Mock<ITexture>();
         var title = new Mock<ITexture>();
+        var pooledTitle = new Mock<ITexture>();
         var preview = new Mock<ITexture>();
         var lamp = new Mock<ITexture>();
-        var cachedTitleTexture = (TrackingTexture2D)RuntimeHelpers.GetUninitializedObject(typeof(TrackingTexture2D));
-        var cachedPreviewTexture = (TrackingTexture2D)RuntimeHelpers.GetUninitializedObject(typeof(TrackingTexture2D));
 
         SetField(display, "_scrollbarTexture", scrollbar.Object);
         SetField(display, "_barScoreTexture", score.Object);
@@ -3127,22 +2113,15 @@ public class SongListDisplayLogicTests
         SetField(display, "_commentBarTexture", comment.Object);
         SetField(display, "_skinBarTexturesLoaded", true);
 
-        var songBarCache = (IDictionary)GetField<object>(display, "_songBarCache");
-        songBarCache[1] = new SongBar();
-
-        var barInfoCache = (IDictionary)GetField<object>(display, "_barInfoCache");
-        barInfoCache["info"] = new SongBarInfo
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        GetBarCache(display)[node] = new SongBarInfo
         {
+            SongNode = node,
             TitleTexture = title.Object,
             PreviewImage = preview.Object,
             ClearLamp = lamp.Object
         };
-
-        var titleBarCache = (IDictionary)GetField<object>(display, "_titleBarCache");
-        titleBarCache[1] = cachedTitleTexture;
-
-        var previewImageCache = (IDictionary)GetField<object>(display, "_previewImageCache");
-        previewImageCache[1] = cachedPreviewTexture;
+        GetField<Stack<ITexture>>(display, "_titleTargetPool").Push(pooledTitle.Object);
 
         display.Dispose();
 
@@ -3154,15 +2133,13 @@ public class SongListDisplayLogicTests
         other.Verify(x => x.RemoveReference(), Times.Once);
         otherSelected.Verify(x => x.RemoveReference(), Times.Once);
         comment.Verify(x => x.RemoveReference(), Times.Once);
-        title.Verify(x => x.RemoveReference(), Times.Once);
         preview.Verify(x => x.RemoveReference(), Times.Once);
-        lamp.Verify(x => x.RemoveReference(), Times.Once);
-        Assert.True(cachedTitleTexture.WasDisposed);
-        Assert.True(cachedPreviewTexture.WasDisposed);
-        Assert.Empty((IDictionary)GetField<object>(display, "_titleBarCache"));
-        Assert.Empty((IDictionary)GetField<object>(display, "_previewImageCache"));
-        Assert.Empty((IDictionary)GetField<object>(display, "_songBarCache"));
-        Assert.Empty((IDictionary)GetField<object>(display, "_barInfoCache"));
+        lamp.Verify(x => x.RemoveReference(), Times.Never);
+        // Pooled title targets are owned by the display and disposed with it.
+        title.Verify(x => x.Dispose(), Times.Once);
+        pooledTitle.Verify(x => x.Dispose(), Times.Once);
+        Assert.Empty(GetBarCache(display));
+        Assert.Empty(GetField<Stack<ITexture>>(display, "_titleTargetPool"));
         Assert.False(GetField<bool>(display, "_skinBarTexturesLoaded"));
     }
 
@@ -3251,14 +2228,37 @@ public class SongListDisplayLogicTests
             culture: null)!;
     }
 
+    private static List<SongListNode> CreateSongsWithJackets(int count)
+    {
+        // Paths only: the fake loader never touches the file system.
+        var dir = Path.Combine(Path.GetTempPath(), "hpa1224-jackets");
+        var songs = new List<SongListNode>();
+        for (int i = 0; i < count; i++)
+        {
+            songs.Add(new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = $"Song {i}",
+                Scores = new SongScore[5],
+                DatabaseChart = new SongChart
+                {
+                    FilePath = Path.Combine(dir, $"song{i}", "song.dtx"),
+                    PreviewImage = $"jacket{i}.png"
+                }
+            });
+        }
+
+        return songs;
+    }
+
+    private static Dictionary<SongListNode, SongBarInfo> GetBarCache(SongListDisplay display)
+    {
+        return GetField<Dictionary<SongListNode, SongBarInfo>>(display, "_barCache");
+    }
+
     private static SpriteFont CreateSpriteFontStub()
     {
         return (SpriteFont)RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont));
-    }
-
-    private static List<TextureGenerationRequest> GetTextureGenerationQueue(SongListDisplay display)
-    {
-        return GetField<List<TextureGenerationRequest>>(display, "_textureGenerationQueue");
     }
 
     private static T InvokePrivate<T>(object target, string methodName, params object[] args)

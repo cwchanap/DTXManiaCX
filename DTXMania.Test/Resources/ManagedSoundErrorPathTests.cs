@@ -107,8 +107,8 @@ namespace DTXMania.Test.Resources
         /// This exercises:
         /// - <see cref="ManagedSound"/> constructor's
         ///   <c>catch (SoundLoadException) { throw; }</c> rethrow
-        /// - <see cref="ManagedSound.LoadMp3File"/>'s runtime-unavailable throw
-        /// - <see cref="ManagedSound.LoadMp3File"/>'s
+        /// - <see cref="ManagedSound.DecodeMp3File"/>'s runtime-unavailable throw
+        /// - <see cref="ManagedSound.DecodeMp3File"/>'s
         ///   <c>catch (SoundLoadException) { throw; }</c> rethrow
         /// </summary>
         [Fact]
@@ -126,7 +126,7 @@ namespace DTXMania.Test.Resources
             // Act
             var ex = Assert.Throws<SoundLoadException>(() => new ManagedSound(mp3File));
 
-            // Assert — the SoundLoadException from LoadMp3File's runtime check
+            // Assert — the SoundLoadException from DecodeMp3File's runtime check
             // must propagate unchanged through both rethrow catch blocks.
             Assert.Contains("Bundled FFmpeg runtime is not available", ex.Message);
             Assert.Contains("Test: bundled runtime unavailable", ex.Message);
