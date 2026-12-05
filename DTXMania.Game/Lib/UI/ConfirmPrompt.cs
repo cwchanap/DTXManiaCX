@@ -12,7 +12,8 @@ namespace DTXMania.Game.Lib.UI
     /// <summary>
     /// A two-button modal in the CX Neon look, centered on the 1280x720 virtual screen, for
     /// actions that are hard to undo (Reset to defaults, quitting). CANCEL has focus when it
-    /// opens, so a stray Enter or pad hit dismisses it. Left/Right or Up/Down move the focus,
+    /// opens, so a stray Enter or pad hit dismisses it. Left picks CANCEL, Right the confirm
+    /// button and Up/Down toggle; a move ends the frame, so an Activate with it is ignored.
     /// Activate picks the focused button, Back cancels, and a click picks a button (a click
     /// outside the panel cancels). Without <c>acceptPads</c>, pad commands are ignored so only
     /// the keyboard or mouse can answer.
@@ -90,10 +91,14 @@ namespace DTXMania.Game.Lib.UI
             // A move ends the frame: a tom + cymbal chord (MoveDown + Activate together) must
             // not move to the confirm button and press it at once, so confirming always takes a
             // later, separate Activate.
-            if (Pressed(input, InputCommandType.MoveLeft) || Pressed(input, InputCommandType.MoveRight)
-                || Pressed(input, InputCommandType.MoveUp) || Pressed(input, InputCommandType.MoveDown))
+            // Left/Right point at a side (CANCEL is on the left), so Left never arms the confirm
+            // button; Up/Down toggle, which is all the HT/LT pads have.
+            bool left = Pressed(input, InputCommandType.MoveLeft);
+            bool right = Pressed(input, InputCommandType.MoveRight);
+            bool toggle = Pressed(input, InputCommandType.MoveUp) || Pressed(input, InputCommandType.MoveDown);
+            if (left || right || toggle)
             {
-                ConfirmFocused = !ConfirmFocused;
+                ConfirmFocused = left ? false : right || !ConfirmFocused;
                 return ConfirmPromptResult.None;
             }
 

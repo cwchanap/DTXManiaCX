@@ -218,7 +218,8 @@ public sealed class DrumMappingStageSmokeTests
                 await Task.Delay(300, cancellation.Token);
             }
 
-            // CY starts a one-hit listen on Hi-Hat; let the one-frame capture skip clear.
+            // CY starts a one-hit listen on Hi-Hat (that frame only browses, so CY itself is
+            // not captured); let the listen start before the next hit.
             await HitAsync(cymbalNote, cancellation.Token);
             await Task.Delay(700, cancellation.Token);
 

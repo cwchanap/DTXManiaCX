@@ -528,11 +528,16 @@ namespace DTXMania.Game.Lib.Stage
 
         private void HandleInput()
         {
-            // Back (Esc) asks before quitting. No pad reaches it: LC is ignored on Title.
+            // Back (Esc) asks before quitting. No pad reaches it: LC is ignored on Title. Like
+            // EXIT it waits out the transition debounce, so a double Esc out of Config or song
+            // select doesn't flash the prompt.
             if (_game.InputManager?.IsBackActionTriggered() == true)
             {
-                PlayCursorMoveSound();
-                OpenQuitPrompt();
+                if (_game.CanPerformStageTransition())
+                {
+                    PlayCursorMoveSound();
+                    OpenQuitPrompt();
+                }
                 return;
             }
 

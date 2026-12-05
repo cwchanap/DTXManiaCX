@@ -464,7 +464,8 @@ namespace DTXMania.Game.Lib.Stage
                 return new DrumStatusLine(_notice, _noticeTone);
             if (_capture.IsListening)
                 return new DrumStatusLine("Listening for ", DrumStatusTone.Accent,
-                    KeyBindings.GetLaneName(_capture.Lane), ": hit a pad or key to add it. Esc stops.");
+                    KeyBindings.GetLaneName(_capture.Lane),
+                    _oneShotListen ? ": next hit is added. LC/Esc cancels." : ": hit a pad or key to add it. Esc stops.");
             return new DrumStatusLine("Test any pad or key. Pads: HT/LT lane, CY/RD add, LC exit.", DrumStatusTone.Hint);
         }
 
