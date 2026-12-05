@@ -427,12 +427,47 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 
 > Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. UI panel plate on transparent background: rounded-chamfered rectangle, #1E293B surface at ~92% opacity, 1px neon cyan edge stroke with soft outer glow, faint inner grid texture. Performance-stage skill panel plate (no baked LEVEL/PLAY rows; the play screen draws the difficulty badge + level digits there). Referenced by Theme.ini Performance.SkillPanelTexture.
 
+## `Graphics/7_Tab_comboring.png`
+
+- **Target size:** 256x256 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, neutral white and greyscale ink on a fully transparent background, soft glow falloff, crisp vector-like edges, high contrast, no color hues, no dark background, no text, no watermark, no logo. Tintable additive hit-effect sprite on a fully transparent background: pure white or greyscale ink only, no color hues and no dark background — a soft silhouette with a hot white core and smooth alpha falloff; the game tints it per lane and judgement at runtime, so it must survive any color multiply. Tab mode 100-combo celebration ring 256x256: thin glowing ring with soft falloff filling the canvas, drawn behind the combo number and tinted gold at runtime. Referenced by Theme.ini Tab.ComboRingTexture.
+
+## `Graphics/7_Tab_hitburst.png`
+
+- **Target size:** 256x256 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, neutral white and greyscale ink on a fully transparent background, soft glow falloff, crisp vector-like edges, high contrast, no color hues, no dark background, no text, no watermark, no logo. Tintable additive hit-effect sprite on a fully transparent background: pure white or greyscale ink only, no color hues and no dark background — a soft silhouette with a hot white core and smooth alpha falloff; the game tints it per lane and judgement at runtime, so it must survive any color multiply. Tab mode per-hit radial burst 256x256: centered soft white burst with a hot core filling roughly the middle third of the canvas; it reads as a lane-colored flash after runtime tinting. Referenced by Theme.ini Tab.HitBurstTexture.
+
+## `Graphics/7_Tab_hitcap.png`
+
+- **Target size:** 128x32 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, neutral white and greyscale ink on a fully transparent background, soft glow falloff, crisp vector-like edges, high contrast, no color hues, no dark background, no text, no watermark, no logo. Tintable additive hit-effect sprite on a fully transparent background: pure white or greyscale ink only, no color hues and no dark background — a soft silhouette with a hot white core and smooth alpha falloff; the game tints it per lane and judgement at runtime, so it must survive any color multiply. Tab mode shared hit-line cap flare 128x32: horizontally symmetric soft glow bar centered on the strip's top or bottom frame edge; the same unflipped sprite serves both caps. Referenced by Theme.ini Tab.HitCapTexture.
+
+## `Graphics/7_Tab_hitflare.png`
+
+- **Target size:** 256x256 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, neutral white and greyscale ink on a fully transparent background, soft glow falloff, crisp vector-like edges, high contrast, no color hues, no dark background, no text, no watermark, no logo. Tintable additive hit-effect sprite on a fully transparent background: pure white or greyscale ink only, no color hues and no dark background — a soft silhouette with a hot white core and smooth alpha falloff; the game tints it per lane and judgement at runtime, so it must survive any color multiply. Tab mode perfect-hit star flare 256x256: broad thin horizontal four-point star across the middle (wide, thin ink) with a small vertical span, white with soft falloff; it reads gold after runtime tinting. Referenced by Theme.ini Tab.HitFlareTexture.
+
 ## `Graphics/7_Tab_hitline.png`
 
 - **Target size:** 64x290 (generate at 2x or larger)
 - **Prompt:**
 
 > Synthwave arcade game UI asset, neon cyan #22D3EE and magenta #E879F9 accents, soft neon outer glow, crisp vector-like edges, high contrast, no text, no watermark, no logo. Single vertical neon light beam on transparent background (alpha-blended, not additive), centered and running the full height. Tab mode hit-line beam 64x290: near-white core, cyan glow, faint magenta halo, brighter nodes at both ends. Referenced by Theme.ini Tab.HitLineTexture.
+
+## `Graphics/7_Tab_misspuff.png`
+
+- **Target size:** 128x128 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, neutral white and greyscale ink on a fully transparent background, soft glow falloff, crisp vector-like edges, high contrast, no color hues, no dark background, no text, no watermark, no logo. Tintable additive hit-effect sprite on a fully transparent background: pure white or greyscale ink only, no color hues and no dark background — a soft silhouette with a hot white core and smooth alpha falloff; the game tints it per lane and judgement at runtime, so it must survive any color multiply. Tab mode miss smoke puff 128x128: soft irregular greyscale smoke cloud covering roughly half the canvas and centered on it; it reads red after runtime tinting and drifts downward. Referenced by Theme.ini Tab.MissPuffTexture.
 
 ## `Graphics/7_Tab_panel.png`
 

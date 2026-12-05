@@ -2512,6 +2512,42 @@
       },
       "width": 257
     },
+    "Graphics/7_Tab_comboring.png": {
+      "height": 256,
+      "optional": false,
+      "recipe": {
+        "source": "7_Tab_comboring.png",
+        "type": "copy"
+      },
+      "width": 256
+    },
+    "Graphics/7_Tab_hitburst.png": {
+      "height": 256,
+      "optional": false,
+      "recipe": {
+        "source": "7_Tab_hitburst.png",
+        "type": "copy"
+      },
+      "width": 256
+    },
+    "Graphics/7_Tab_hitcap.png": {
+      "height": 32,
+      "optional": false,
+      "recipe": {
+        "source": "7_Tab_hitcap.png",
+        "type": "copy"
+      },
+      "width": 128
+    },
+    "Graphics/7_Tab_hitflare.png": {
+      "height": 256,
+      "optional": false,
+      "recipe": {
+        "source": "7_Tab_hitflare.png",
+        "type": "copy"
+      },
+      "width": 256
+    },
     "Graphics/7_Tab_hitline.png": {
       "height": 290,
       "optional": false,
@@ -2520,6 +2556,15 @@
         "type": "copy"
       },
       "width": 64
+    },
+    "Graphics/7_Tab_misspuff.png": {
+      "height": 128,
+      "optional": false,
+      "recipe": {
+        "source": "7_Tab_misspuff.png",
+        "type": "copy"
+      },
+      "width": 128
     },
     "Graphics/7_Tab_panel.png": {
       "height": 128,
