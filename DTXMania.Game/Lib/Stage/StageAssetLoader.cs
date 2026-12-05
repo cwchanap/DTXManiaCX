@@ -39,8 +39,13 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             scope.Run(
-                _ =>
+                token =>
                 {
+                    // A request that went stale while queued (the bar scrolled
+                    // away, the stage left) is skipped before touching the disk.
+                    if (token.IsCancellationRequested || !isStillWanted())
+                        return (Path: null, Image: null, CacheableFailure: false);
+
                     var path = resolvePath();
                     var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure, thumbnailSize);
                     return (Path: path, Image: image, CacheableFailure: cacheableFailure);
@@ -86,8 +91,12 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             scope.Run(
-                // A missing preview file is ordinary metadata drift, not a failure.
-                _ => System.IO.File.Exists(path) ? ManagedSound.Decode(path) : null,
+                // A stale request is skipped before any decode (an MP3 starts
+                // FFmpeg). A missing preview file is ordinary metadata drift,
+                // not a failure.
+                token => !token.IsCancellationRequested && isStillWanted() && System.IO.File.Exists(path)
+                    ? ManagedSound.Decode(path)
+                    : null,
                 decoded =>
                 {
                     if (!isStillWanted())

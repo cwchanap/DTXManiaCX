@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Extensions.Logging;
@@ -255,7 +256,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 return;
 
             var request = _requestVersion;
-            _loader.LoadSound(path, () => request == _requestVersion, OnPreviewLoaded);
+            _loader.LoadSound(path, () => request == Volatile.Read(ref _requestVersion), OnPreviewLoaded);
         }
 
         private void OnPreviewLoaded(ISound? sound)

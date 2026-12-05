@@ -75,6 +75,12 @@ namespace DTXMania.Game.Lib.Resources
                     return null;
                 }
 
+                if (info.Value.Width <= 0 || info.Value.Height <= 0)
+                {
+                    cacheableFailure = true;
+                    return null;
+                }
+
                 if ((long)info.Value.Width * info.Value.Height > MaxDecodedBytes / 4)
                     return null;
 
@@ -146,12 +152,13 @@ namespace DTXMania.Game.Lib.Resources
                 var pixels = new byte[outWidth * outHeight * 4];
                 for (int ty = 0; ty < outHeight; ty++)
                 {
-                    int y0 = ty * height / outHeight;
-                    int y1 = Math.Max(y0 + 1, (ty + 1) * height / outHeight);
+                    // long math: an extreme aspect (1×16M) overflows int here.
+                    int y0 = (int)((long)ty * height / outHeight);
+                    int y1 = Math.Max(y0 + 1, (int)((long)(ty + 1) * height / outHeight));
                     for (int tx = 0; tx < outWidth; tx++)
                     {
-                        int x0 = tx * width / outWidth;
-                        int x1 = Math.Max(x0 + 1, (tx + 1) * width / outWidth);
+                        int x0 = (int)((long)tx * width / outWidth);
+                        int x1 = Math.Max(x0 + 1, (int)((long)(tx + 1) * width / outWidth));
                         long r = 0, g = 0, b = 0, a = 0;
                         for (int y = y0; y < y1; y++)
                         {
