@@ -138,6 +138,31 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(NoteStatus.Pending, judgementManager.GetNoteRuntimeData(0)!.Status);
         }
 
+        [Fact]
+        public void TimestampedHitsDrainedOutOfOrder_ShouldBeJudgedInHitTimeOrder()
+        {
+            // One frame drains keyboard before MIDI, so a later key strike can arrive first.
+            var input = new FakeInputManager();
+            var chart = new ParsedChart("out-of-order.dtx");
+            chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
+            chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1120 });
+            var judgementManager = new JudgementManager(input, new ChartManager(chart))
+            {
+                IsActive = true,
+                PlayerHitClock = ticks => ticks, // Stamps are milliseconds here.
+            };
+            var judged = new List<(double DeltaMs, JudgementType Type)>();
+            judgementManager.JudgementMade += (_, e) => judged.Add((e.DeltaMs, e.Type));
+
+            input.TriggerLaneHit(0, new DTXMania.Game.Lib.Input.ButtonState("Key.Snare", true, timestamp: 1050));
+            input.TriggerLaneHit(0, new DTXMania.Game.Lib.Input.ButtonState("MIDI.38", true, timestamp: 1000));
+            judgementManager.Update(1060.0, 0.0);
+
+            // MIDI at 1000 hits the first note; the key at 1050 reaches the 1120 note.
+            Assert.Equal(new[] { (0.0, JudgementType.Perfect), (-70.0, JudgementType.Good) }, judged);
+            judgementManager.Dispose();
+        }
+
         #region Helper Methods
 
         private static JudgementManager CreateJudgementManager(ChartManager chartManager) =>

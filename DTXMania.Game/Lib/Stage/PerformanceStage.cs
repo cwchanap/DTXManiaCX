@@ -1233,7 +1233,11 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Start the song timer - this provides the master clock for notes and BGM events
                 Rules?.ResetSongEndBuffer();
-                bool playbackStarted = _audioSession.Start(_currentGameTime, _parsedChart);
+                // Anchor the real-time clock when the audio starts, not at this frame's earlier sample.
+                var startTime = _realTimeClock != null
+                    ? new GameTime(Stopwatch.GetElapsedTime(_clockOriginTicks, _realTimeClock()), TimeSpan.Zero)
+                    : _currentGameTime;
+                bool playbackStarted = _audioSession.Start(startTime, _parsedChart);
 
                 if (!playbackStarted)
                 {

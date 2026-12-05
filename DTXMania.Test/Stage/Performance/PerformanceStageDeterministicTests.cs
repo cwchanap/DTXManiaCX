@@ -2848,6 +2848,48 @@ public class PerformanceStageDeterministicTests
         stage.Deactivate();
     }
 
+    [Fact]
+    public void RealTimeClock_StallAfterSongStart_ShouldStartTimeZeroBgmFirstAndAnchorAtTheStart()
+    {
+        long now = 0;
+        var startAnchorMs = 0.0;
+        void AdvanceTo(double realMs) => now = (long)Math.Round(realMs * Stopwatch.Frequency / 1000.0);
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(
+            out _, clock: () => now);
+        // The countdown-ending frame samples the clock at 1000 ms; the song starts 5 ms later.
+        using var stage = new HeadlessPerformanceStage(
+            CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input),
+            () =>
+            {
+                var ticks = now;
+                if (startAnchorMs > 0)
+                    AdvanceTo(startAnchorMs);
+                return ticks;
+            });
+        var chart = new ParsedChart("bgm-start.dtx") { DurationMs = 10000 };
+        chart.Notes.Add(new Note { LaneIndex = 3, TimeMs = 2000 });
+        chart.AddBGMEvent(new BGMEvent { WavId = "01", TimeMs = 0, AudioFilePath = "bgm.wav" });
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        var session = stage.AudioSession!;
+        Assert.Single(session.ScheduledBgmEvents);
+
+        AdvanceTo(1000);
+        startAnchorMs = 1005;
+        stage.Update(1.1);
+        startAnchorMs = 0;
+
+        // The time-zero BGM went out with the song start, before any stall.
+        Assert.True(session.IsPlaying);
+        Assert.Empty(session.ScheduledBgmEvents);
+
+        // A 500 ms stall: the chart advances by real time since the song start.
+        AdvanceTo(1505);
+        stage.Update(0.016);
+        Assert.Equal(500, stage.CurrentFrame.ElapsedMs, 3);
+        stage.Deactivate();
+    }
+
     [AudioFact]
     public async Task GameplayFrameFrozenInputAdjustAndSpeed_ShouldApplyToManualChipHitAndMiss()
     {

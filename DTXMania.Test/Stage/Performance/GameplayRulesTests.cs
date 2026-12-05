@@ -328,6 +328,35 @@ public class GameplayRulesTests
         rules.ClearGaugeAndSkill();
     }
 
+    [Theory]
+    [InlineData(50)]
+    [InlineData(100)]
+    [InlineData(150)]
+    public void Summary_ShouldReportAverageHitTimingInRealMilliseconds(int playSpeedPercent)
+    {
+        // A player 20 real ms late: at play speed s that is 20 * s chart ms on the judgement clock.
+        using var input = new FakeInputManager();
+        var chart = new ParsedChart("calibration.dtx");
+        chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
+        chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 2000 });
+        var rules = CreatePlayingRules(null, chart, input);
+        var modifiers = new PlaybackModifiers(playSpeedPercent, 0);
+        var lateChartMs = 20 * modifiers.Speed;
+        foreach (var note in chart.Notes)
+        {
+            rules.JudgementManager!.EnqueueLaneHit(note.LaneIndex);
+            rules.JudgementManager.Update(note.TimeMs + lateChartMs, 0);
+        }
+
+        var summary = rules.BuildSummary(CompletionReason.SongComplete, modifiers, 0, 0);
+
+        Assert.Equal(20, summary.AverageHitTimingMs!.Value, 6);
+        Assert.Equal(2, summary.SlowCount);
+        rules.ClearJudgement();
+        rules.ClearScoreAndCombo();
+        rules.ClearGaugeAndSkill();
+    }
+
     [Fact]
     public void Summary_ShouldUseNoteStatusesAndFrozenPolicyWithAllJudgementsAndChartLevel()
     {
@@ -371,8 +400,9 @@ public class GameplayRulesTests
         Assert.Equal(SongScore.CalculateGameSkill(summary.PlayingSkill, 78, 33), summary.GameSkill);
         Assert.Equal(78, summary.ChartLevel);
         Assert.Equal(33, summary.ChartLevelDec);
-        // Player hits on lanes 0-3 (0, +40, +100, +100 ms); the empty hit and misses don't count.
-        Assert.Equal(60, summary.AverageHitTimingMs);
+        // Player hits on lanes 0-3 (0, +40, +100, +100 chart ms); the empty hit and misses don't
+        // count. The 60 chart-ms mean is 80 real ms at 75% speed.
+        Assert.Equal(80, summary.AverageHitTimingMs!.Value, 6);
         Assert.Equal(0, summary.FastCount);
         Assert.Equal(3, summary.SlowCount);
         rules.ClearJudgement();

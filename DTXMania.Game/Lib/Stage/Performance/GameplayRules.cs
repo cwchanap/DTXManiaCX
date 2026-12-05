@@ -149,7 +149,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 GameSkill = SongScore.CalculateGameSkill(playingSkill, chartLevel, chartLevelDec),
                 ChartLevel = chartLevel,
                 ChartLevelDec = chartLevelDec,
-                AverageHitTimingMs = _timedHitCount > 0 ? _timedHitDeltaSumMs / _timedHitCount : null,
+                // Hit deltas are chart (logical) ms; report real ms, the unit Input Adjust uses.
+                AverageHitTimingMs = _timedHitCount > 0
+                    ? _timedHitDeltaSumMs / _timedHitCount / RealTimeSpeed(playbackModifiers)
+                    : null,
                 FastCount = _fastCount,
                 SlowCount = _slowCount
             };
@@ -200,9 +203,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal static double GetPlayerJudgementTimeMs(
             double songTimeMs, int inputAdjustMs, PlaybackModifiers playbackModifiers)
         {
-            var speed = playbackModifiers.PlaySpeedPercent > 0 ? playbackModifiers.Speed : 1.0;
-            return songTimeMs + inputAdjustMs * speed;
+            return songTimeMs + inputAdjustMs * RealTimeSpeed(playbackModifiers);
         }
+
+        /// <summary>Chart milliseconds per real millisecond at the run's play speed.</summary>
+        private static double RealTimeSpeed(PlaybackModifiers playbackModifiers) =>
+            playbackModifiers.PlaySpeedPercent > 0 ? playbackModifiers.Speed : 1.0;
 
         /// <summary>
         /// The note whose chip sound a player hit plays: the note the hit judged, or for an
