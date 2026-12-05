@@ -160,6 +160,103 @@ public sealed class DrumMappingStageSmokeTests
     }
 
     /// <summary>
+    /// Pads-only smoke for the drum-mapping stage through the simulated MIDI device and the
+    /// production pad resolver: LT, LT, HT move the focus from Left Cymbal to Hi-Hat, a CY hit
+    /// starts a one-hit listen, an unbound note is captured onto Hi-Hat, and an LC hit leaves
+    /// (save &amp; exit). No keyboard input is sent after the stage jump, so the persisted row can
+    /// only come from the pad route.
+    /// </summary>
+    [Fact(Timeout = 240_000)]
+    public async Task DrumMapping_PadsOnly_MoveListenCaptureAndLeave_PersistsBinding()
+    {
+        const int highTomNote = 48, lowTomNote = 45, cymbalNote = 51, leftCymbalNote = 49;
+        const int capturedNote = 46;
+        const int hiHatLane = 1;
+        var capturedButtonId = $"MIDI.{capturedNote}";
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var repoRoot = E2EGameLaunch.ResolveRepoRoot();
+        var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-drum-pads-" + Guid.NewGuid().ToString("N"));
+        var apiPort = E2EGameLaunch.ResolveApiPort();
+        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        E2EConfigPersistence.SeedRows(fixture, new Dictionary<string, string>
+        {
+            [$"MIDI.{leftCymbalNote}"] = 0.ToString(invariant),
+            [$"MIDI.{highTomNote}"] = 4.ToString(invariant),
+            [$"MIDI.{lowTomNote}"] = 6.ToString(invariant),
+            [$"MIDI.{cymbalNote}"] = 8.ToString(invariant),
+        });
+        Assert.False(E2EConfigPersistence.LoadRows(fixture).ContainsKey(capturedButtonId));
+
+        await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
+        var process = bundle.Process;
+        var client = bundle.Client;
+
+        Task HitAsync(int note, CancellationToken token) =>
+            client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.FromMilliseconds(20), token);
+
+        try
+        {
+            process.Start(E2EGameLaunch.CreateOptions(fixture, enableSimulatedMidi: true));
+            await process.WaitForStartupAsync(
+                client.GetHealthAsync,
+                TimeSpan.FromSeconds(60),
+                TimeSpan.FromMilliseconds(500),
+                cancellation.Token);
+
+            await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
+            await client.ChangeStageAsync("DrumConfig", cancellation.Token);
+            await WaitForStageAsync(client, "DrumConfig", TimeSpan.FromSeconds(45), cancellation.Token);
+            // Settle past the fade + OnActivate (focus init) before sending input.
+            await Task.Delay(500, cancellation.Token);
+
+            // Focus starts on Left Cymbal (row 0): LT, LT, HT ends on Hi-Hat (row 1).
+            foreach (var note in new[] { lowTomNote, lowTomNote, highTomNote })
+            {
+                await HitAsync(note, cancellation.Token);
+                await Task.Delay(300, cancellation.Token);
+            }
+
+            // CY starts a one-hit listen on Hi-Hat; let the one-frame capture skip clear.
+            await HitAsync(cymbalNote, cancellation.Token);
+            await Task.Delay(700, cancellation.Token);
+
+            // The unbound note is captured onto Hi-Hat and the pad-started listen stops.
+            await HitAsync(capturedNote, cancellation.Token);
+            await Task.Delay(700, cancellation.Token);
+
+            // LC = Back while browsing: flush the save and leave.
+            await HitAsync(leftCymbalNote, cancellation.Token);
+            await WaitForStageAsync(client, "Config", TimeSpan.FromSeconds(45), cancellation.Token);
+
+            var persistedRows = E2EConfigPersistence.LoadRows(fixture);
+            await E2EArtifactWriter.WriteTextAsync(
+                fixture,
+                "drum-pads-config-bindings.txt",
+                FormatKeyBindings(persistedRows));
+
+            Assert.True(persistedRows.TryGetValue(capturedButtonId, out var capturedLane));
+            Assert.Equal(hiHatLane.ToString(invariant), capturedLane);
+            // The navigation pads kept their lanes: none was captured as a binding.
+            Assert.Equal(0.ToString(invariant), persistedRows[$"MIDI.{leftCymbalNote}"]);
+            Assert.Equal(4.ToString(invariant), persistedRows[$"MIDI.{highTomNote}"]);
+            Assert.Equal(6.ToString(invariant), persistedRows[$"MIDI.{lowTomNote}"]);
+            Assert.Equal(8.ToString(invariant), persistedRows[$"MIDI.{cymbalNote}"]);
+        }
+        catch (Exception ex)
+        {
+            await WriteFailureArtifactsAsync(fixture, ex, client, "drum-pads");
+            throw;
+        }
+        finally
+        {
+            E2EArtifactWriter.CopyFixtureFiles(fixture);
+            await WriteProcessLogsAsync(fixture, process, "drum-pads");
+        }
+    }
+
+    /// <summary>
     /// Black-box smoke for the keyboard-reachable Reset-to-defaults flow on the drum-mapping
     /// stage: bind a non-default key to the default focused lane, advance keyboard focus onto the
     /// Reset action, Activate to open the confirmation, move to RESET and Activate to reset Config
