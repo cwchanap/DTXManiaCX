@@ -234,7 +234,9 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 HandleInput();
-                HandleMouseInput();
+                // Back or EXIT may have just opened the quit prompt, which owns input from here.
+                if (!_quitPrompt.IsOpen)
+                    HandleMouseInput();
             }
         }
 
