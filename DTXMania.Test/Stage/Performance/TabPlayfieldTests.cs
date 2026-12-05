@@ -13,18 +13,19 @@ using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 using MeasureLine = DTXMania.Game.Lib.Song.Components.MeasureLine;
+using TabHud = DTXMania.Game.Lib.UI.Layout.PerformanceUILayout.TabHud;
 
 namespace DTXMania.Test.Stage.Performance;
 
 [Trait("Category", "Unit")]
 public class TabPlayfieldTests
 {
-    internal static TabHudDisplay CreateHud(Mock<IFont>? font = null)
+    internal static TabHudDisplay CreateHud(Mock<IFont>? font = null, TabModeArt? art = null)
     {
         font ??= new Mock<IFont>();
         font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns<string>(s => new Vector2(s.Length * 5, 10));
         font.SetupGet(f => f.LineSpacing).Returns(10);
-        return new TabHudDisplay(null, "Title", "Artist", null, null, null, null,
+        return new TabHudDisplay(null, "Title", "Artist", null, null, art, null,
             (_, _) => font.Object, (_, _, _, _) => { }, (_, _, _, _, _) => { });
     }
 
@@ -371,6 +372,313 @@ public class TabPlayfieldTests
         Assert.True(drawn.Length * 5 <= budget, $"'{drawn}' measures {drawn.Length * 5}px, over the {budget}px budget");
         Assert.True((drawn.Length + 1) * 5 > budget,
             $"one more character before the ellipsis ({(drawn.Length + 1) * 5}px) still fits the {budget}px budget — not the longest fitting prefix");
+    }
+
+    #endregion
+
+    #region Combo milestone ring + TabHitEffects wiring (HPA-724)
+
+    private static Mock<ITexture> Texture(int width, int height)
+    {
+        var texture = new Mock<ITexture>();
+        texture.SetupGet(t => t.Width).Returns(width);
+        texture.SetupGet(t => t.Height).Returns(height);
+        return texture;
+    }
+
+    // Ring-only art: the optional combo-ring slot pointing at a mock texture.
+    internal static (TabModeArt Art, Mock<ITexture> Ring) ArtWithRing()
+    {
+        var ring = Texture(150, 150);
+        var resources = new Mock<IResourceManager>();
+        ITexture value = ring.Object;
+        resources.Setup(r => r.TryLoadTexture("Graphics/7_Tab_comboring.png", out value)).Returns(true);
+        var art = TabModeArt.Load(resources.Object,
+            SkinTheme.Parse(new[] { "Tab.ComboRingTexture=Graphics/7_Tab_comboring.png" }));
+        return (art, ring);
+    }
+
+    private static List<(string Text, Color Color, float Depth)> CaptureFontDraws(Mock<IFont> font)
+    {
+        var draws = new List<(string, Color, float)>();
+        font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+            .Callback<SpriteBatch, string, Vector2, Color, float, Vector2, Vector2, SpriteEffects, float>(
+                (_, text, _, color, _, _, _, _, depth) => draws.Add((text, color, depth)));
+        return draws;
+    }
+
+    // The documented ring destination: ComboRingSize × scale centered on the
+    // measured combo number's center ("100" measures 15×10 at the mock metrics,
+    // anchored at HitFeedbackCenterX / HitFeedbackTop → center (220, 95)).
+    private static Rectangle RingRect(float scale)
+    {
+        var center = new Vector2(PerformanceUILayout.TabHud.HitFeedbackCenterX, PerformanceUILayout.TabHud.HitFeedbackTop + 5f);
+        int size = (int)MathF.Round(PerformanceUILayout.TabHitEffects.ComboRingSize * scale);
+        return new Rectangle(
+            (int)MathF.Round(center.X - size / 2f),
+            (int)MathF.Round(center.Y - size / 2f),
+            size,
+            size);
+    }
+
+    [Fact]
+    public void DrawHud_ComboMilestoneActive_ShouldDrawRingBehindGoldNumberWithGoldGlow()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing();
+        using var hud = CreateHud(font, art);
+        var draws = CaptureFontDraws(font);
+        hud.NotifyCombo(100);
+
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, hideCombo: false);
+
+        ring.Verify(t => t.Draw(null!, RingRect(PerformanceUILayout.TabHitEffects.ComboRingStartScale),
+            null, hud.Palette.Perfect * 1f, 0f, Vector2.Zero, SpriteEffects.None,
+            PerformanceUILayout.TabHitEffects.DepthComboRing), Times.Once);
+
+        // Gold number: four gold glow copies on the shadow plane, then the gold text.
+        var comboDraws = draws.Where(d => d.Text == "100").ToList();
+        Assert.Equal(5, comboDraws.Count);
+        Assert.All(comboDraws.Take(4), d =>
+        {
+            Assert.Equal(hud.Palette.Perfect * TabHud.GlowAlpha, d.Color);
+            Assert.Equal(TabHud.DepthTextShadow, d.Depth);
+        });
+        Assert.Equal(hud.Palette.Perfect, comboDraws[4].Color);
+        Assert.Equal(TabHud.DepthText, comboDraws[4].Depth);
+
+        // Score glow stays Accent in the same frame; caption word unchanged.
+        var scoreDraws = draws.Where(d => d.Text == "0000000").ToList(); // D7-formatted zero score
+        Assert.Equal(5, scoreDraws.Count);
+        Assert.All(scoreDraws.Take(4), d => Assert.Equal(hud.Palette.Accent * TabHud.GlowAlpha, d.Color));
+        Assert.Equal(hud.Palette.TextPrimary, scoreDraws[4].Color);
+        Assert.Equal(2, draws.Count(d => d.Text == "COMBO"));
+    }
+
+    [Fact]
+    public void DrawHud_ComboMilestoneMidway_ShouldExpandRingAndFadeItsTint()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing();
+        using var hud = CreateHud(font, art);
+        hud.NotifyCombo(100);
+
+        // Halfway through the 0.5 s ring: linear expansion and fade, no peak phase.
+        hud.Update(0.25);
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, hideCombo: false);
+
+        float midScale = MathHelper.Lerp(
+            PerformanceUILayout.TabHitEffects.ComboRingStartScale,
+            PerformanceUILayout.TabHitEffects.ComboRingEndScale,
+            0.5f);
+        float midAlpha = MathHelper.Lerp(
+            PerformanceUILayout.TabHitEffects.StartAlpha,
+            PerformanceUILayout.TabHitEffects.EndAlpha,
+            0.5f);
+        ring.Verify(t => t.Draw(null!, RingRect(midScale), null, hud.Palette.Perfect * midAlpha,
+            0f, Vector2.Zero, SpriteEffects.None,
+            PerformanceUILayout.TabHitEffects.DepthComboRing), Times.Once);
+    }
+
+    [Fact]
+    public void DrawHud_ComboMilestoneExpired_ShouldRestoreNormalNumberAndAccentGlow()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing();
+        using var hud = CreateHud(font, art);
+        var draws = CaptureFontDraws(font);
+        hud.NotifyCombo(100);
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, false);
+        ring.Invocations.Clear();
+        font.Invocations.Clear();
+        draws.Clear();
+
+        hud.Update(0.5); // the ring duration exactly — retired
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, false);
+
+        ring.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Never);
+        var comboDraws = draws.Where(d => d.Text == "100").ToList();
+        Assert.Equal(5, comboDraws.Count);
+        Assert.All(comboDraws.Take(4), d => Assert.Equal(hud.Palette.Accent * TabHud.GlowAlpha, d.Color));
+        Assert.Equal(hud.Palette.TextPrimary, comboDraws[4].Color);
+    }
+
+    [Fact]
+    public void DrawHud_WithoutMilestone_ShouldDrawNormalNumberAndNeverTheRing()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing();
+        using var hud = CreateHud(font, art);
+        var draws = CaptureFontDraws(font);
+
+        hud.Draw(null, new PerformanceFrameState { Combo = 17 }, false);
+
+        ring.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Never);
+        var comboDraws = draws.Where(d => d.Text == "17").ToList();
+        Assert.Equal(5, comboDraws.Count);
+        Assert.All(comboDraws.Take(4), d => Assert.Equal(hud.Palette.Accent * TabHud.GlowAlpha, d.Color));
+        Assert.Equal(hud.Palette.TextPrimary, comboDraws[4].Color);
+    }
+
+    [Fact]
+    public void DrawHud_MilestoneWithoutRingTexture_ShouldStillDrawGoldDigitsAndGlow()
+    {
+        var font = new Mock<IFont>();
+        using var hud = CreateHud(font); // art defaults to TabModeArt.None: no ring slot
+        var draws = CaptureFontDraws(font);
+        hud.NotifyCombo(100);
+
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, false);
+
+        var comboDraws = draws.Where(d => d.Text == "100").ToList();
+        Assert.Equal(5, comboDraws.Count);
+        Assert.All(comboDraws.Take(4), d => Assert.Equal(hud.Palette.Perfect * TabHud.GlowAlpha, d.Color));
+        Assert.Equal(hud.Palette.Perfect, comboDraws[4].Color);
+    }
+
+    [Fact]
+    public void DrawHud_Milestone_ShouldBeSuppressedByHideComboAndZeroCombo()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing();
+        using var hud = CreateHud(font, art);
+        var draws = CaptureFontDraws(font);
+        hud.NotifyCombo(100);
+
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, hideCombo: true);
+        hud.Draw(null, new PerformanceFrameState { Combo = 0 }, hideCombo: false);
+
+        ring.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Never);
+        Assert.DoesNotContain(draws, d => d.Text == "100");
+        // Neither gate draws the combo block at all (caption included); stat-row
+        // "0" values are unrelated and still drawn.
+        Assert.Equal(0, draws.Count(d => d.Text == "COMBO"));
+    }
+
+    [Fact]
+    public void OnLaneInput_ShouldOnlyFlashTheKey()
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud)!;
+
+        field.OnLaneInput(5);
+
+        Assert.Equal(1f, hud.FlashTimersForTesting[5]);
+        Assert.False(hud.MilestoneActiveForTesting);
+        Assert.Equal(0, hud.MilestonePreviousComboForTesting);
+        var effects = field.EffectsForTesting!;
+        Assert.False(effects.BurstForTesting(5).Active);
+        Assert.False(effects.StarForTesting(5).Active);
+        Assert.False(effects.PuffForTesting(5).Active);
+    }
+
+    [Fact]
+    public void OnJudgement_Manual_ShouldSpawnEffectsAndFeedTheMilestone()
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud)!;
+
+        field.OnJudgement(new JudgementEvent(1, 3, -12, JudgementType.Perfect), new PerformanceFrameState { Combo = 100 }, true);
+
+        var effects = field.EffectsForTesting!;
+        Assert.True(effects.BurstForTesting(3).Active);
+        Assert.True(effects.StarForTesting(3).Active);
+        Assert.True(hud.MilestoneActiveForTesting);
+        Assert.Equal(100, hud.MilestonePreviousComboForTesting);
+        Assert.Equal("PERFECT", hud.PopupForTesting!.Text); // popup predicate untouched
+    }
+
+    [Fact]
+    public void OnJudgement_PartialAutoplay_ShouldSpawnEffectsAndFeedMilestoneForEveryJudgement()
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud, new HashSet<int> { 3 })!;
+
+        // Automated lane: popup suppressed, effects and milestone still fed.
+        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Great), new PerformanceFrameState { Combo = 100 }, false);
+        Assert.Null(hud.PopupForTesting);
+        Assert.True(field.EffectsForTesting!.BurstForTesting(3).Active);
+        Assert.True(hud.MilestoneActiveForTesting);
+        double elapsed = hud.MilestoneElapsedForTesting;
+
+        // Manual lane: popup shown, and the milestone consumes the combo too.
+        field.OnJudgement(new JudgementEvent(2, 5, -12, JudgementType.Good), new PerformanceFrameState { Combo = 101 }, true);
+        Assert.Equal("GOOD", hud.PopupForTesting!.Text);
+        Assert.True(field.EffectsForTesting!.BurstForTesting(5).Active);
+        Assert.True(hud.MilestoneActiveForTesting);
+        Assert.Equal(101, hud.MilestonePreviousComboForTesting);
+        Assert.Equal(elapsed, hud.MilestoneElapsedForTesting, 6); // 101 does not restart
+    }
+
+    [Fact]
+    public void OnJudgement_FullAutoplay_ShouldSpawnEffectsAndFeedTheMilestone()
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud, Enumerable.Range(0, PerformanceUILayout.LaneCount).ToHashSet())!;
+
+        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Miss), new PerformanceFrameState { Combo = 100 }, false);
+
+        var effects = field.EffectsForTesting!;
+        Assert.True(effects.PuffForTesting(3).Active);
+        Assert.False(effects.CapTopForTesting().Active); // Miss never flares caps
+        Assert.True(hud.MilestoneActiveForTesting);      // combo milestone ignores judgement type
+        Assert.Equal("MISS", hud.PopupForTesting!.Text);
+    }
+
+    [Fact]
+    public void Create_ShouldStartWithNoEffectsAndNoMilestone()
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud)!;
+
+        var effects = field.EffectsForTesting!;
+        for (int lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            Assert.False(effects.BurstForTesting(lane).Active);
+        Assert.False(effects.CapTopForTesting().Active);
+        Assert.False(hud.MilestoneActiveForTesting);
+        Assert.Equal(0, hud.MilestonePreviousComboForTesting);
+    }
+
+    [Fact]
+    public void Update_ShouldDriveBothHudMilestoneAndEffects()
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud)!;
+        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Perfect), new PerformanceFrameState { Combo = 100 }, false);
+
+        // One playfield Update reaches both the HUD milestone and the effects:
+        // after 0.28 s the Perfect star retired but the 0.5 s ring still runs.
+        field.Update(0.28, gameplayActive: true);
+        Assert.False(field.EffectsForTesting!.StarForTesting(3).Active);
+        Assert.True(hud.MilestoneActiveForTesting);
+
+        field.Update(0.22, gameplayActive: true); // 0.5 s total — ring retired
+        Assert.False(hud.MilestoneActiveForTesting);
+    }
+
+    [Fact]
+    public void DrawAdditive_ShouldForwardToTheEffects()
+    {
+        var burst = Texture(256, 256);
+        var resources = Resources();
+        ITexture burstValue = burst.Object;
+        resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "Tab.HitBurstTexture=Graphics/7_Tab_hitburst.png" }));
+        resources.Setup(r => r.TryLoadTexture("Graphics/7_Tab_hitburst.png", out burstValue)).Returns(true);
+        using var hud = CreateHud();
+        using var field = Create(resources, hud)!;
+
+        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Great), default, false);
+        field.DrawAdditive(null!);
+
+        burst.Verify(t => t.Draw(null!, It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
     }
 
     #endregion

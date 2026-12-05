@@ -370,5 +370,109 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         #endregion
+
+        #region Combo milestone ring timer (HPA-724)
+
+        [Fact]
+        public void NotifyCombo_99To100_ShouldTriggerTheMilestone()
+        {
+            using var display = CreateDisplay();
+
+            display.NotifyCombo(99);
+            Assert.False(display.MilestoneActiveForTesting);
+
+            display.NotifyCombo(100);
+
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.0, display.MilestoneElapsedForTesting, 6);
+            Assert.Equal(100, display.MilestonePreviousComboForTesting);
+        }
+
+        [Fact]
+        public void NotifyCombo_100To101_ShouldNotRestartTheTimer()
+        {
+            using var display = CreateDisplay();
+            display.NotifyCombo(100);
+            display.Update(0.2);
+
+            display.NotifyCombo(101);
+
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.2, display.MilestoneElapsedForTesting, 6);
+        }
+
+        [Fact]
+        public void NotifyCombo_Duplicate100_ShouldNotRetrigger()
+        {
+            using var display = CreateDisplay();
+            display.NotifyCombo(100);
+            display.Update(0.2);
+
+            display.NotifyCombo(100);
+
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.2, display.MilestoneElapsedForTesting, 6);
+        }
+
+        [Fact]
+        public void NotifyCombo_199To200_ShouldTriggerTheNextMilestone()
+        {
+            using var display = CreateDisplay();
+            display.NotifyCombo(99);
+            display.NotifyCombo(100);
+            display.Update(0.6); // first ring long expired
+            Assert.False(display.MilestoneActiveForTesting);
+
+            // 199 stays inside the first threshold's bucket: no restart.
+            display.NotifyCombo(199);
+            Assert.False(display.MilestoneActiveForTesting);
+
+            display.NotifyCombo(200);
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.0, display.MilestoneElapsedForTesting, 6);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(7)]
+        public void NotifyCombo_ComboDrop_ShouldCancelAndANewStreakCanReach100Again(int dropped)
+        {
+            using var display = CreateDisplay();
+            display.NotifyCombo(150);
+            display.Update(0.1);
+            Assert.True(display.MilestoneActiveForTesting);
+
+            display.NotifyCombo(dropped);
+            Assert.False(display.MilestoneActiveForTesting);
+            Assert.Equal(dropped, display.MilestonePreviousComboForTesting);
+
+            // A later new streak reaching 100 triggers again from zero.
+            display.NotifyCombo(99);
+            Assert.False(display.MilestoneActiveForTesting);
+            display.NotifyCombo(100);
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.0, display.MilestoneElapsedForTesting, 6);
+        }
+
+        [Fact]
+        public void Update_ShouldExpireTheMilestoneExactlyAtTheHalfSecondDuration()
+        {
+            using var display = CreateDisplay();
+            display.NotifyCombo(100);
+
+            // 9 × 0.05 s = 0.45 s: one step short of the 0.5 s ring duration.
+            for (int i = 0; i < 9; i++)
+                display.Update(0.05);
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.45, display.MilestoneElapsedForTesting, 6);
+
+            // The 10th step reaches the duration exactly: retired, stays retired.
+            display.Update(0.05);
+            Assert.False(display.MilestoneActiveForTesting);
+            display.Update(0.05);
+            Assert.False(display.MilestoneActiveForTesting);
+        }
+
+        #endregion
     }
 }

@@ -63,6 +63,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private bool _popupTimingIsSlow;
         private readonly ILogger<TabHudDisplay>? _logger;
 
+        // Combo milestone (HPA-724): this display alone owns the remembered
+        // previous combo and the ring timer. NotifyCombo consumes the post-rules
+        // value (decrease → cancel, a positive 100-crossing → trigger, always
+        // store); Update advances the timer; DrawCombo renders from the flag —
+        // no draw-time milestone detection, no MaxCombo, no second counter.
+        private int _milestonePreviousCombo;
+        private bool _milestoneActive;
+        private double _milestoneElapsed;
+
         // Per-lane key flash slots (HPA-509): one timer+color per lane, overwritten by
         // manual input / judged hits (lane color) / Miss (danger) — never a queue.
         // Each lane lights the key cap its strip label sits in.
@@ -238,12 +247,41 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _popupTimingText = null;
             }
 
+            if (_milestoneActive)
+            {
+                // Task 2 time convention: accumulate double seconds straight
+                // from the double deltaTime; the ring retires when the float
+                // elapsed meets the float duration constant.
+                _milestoneElapsed += deltaTime;
+                if ((float)_milestoneElapsed >= PerformanceUILayout.TabHitEffects.ComboRingDurationSeconds)
+                    _milestoneActive = false;
+            }
+
             float decay = (float)deltaTime * PerformanceUILayout.Animation.FlashDecayRate;
             for (int lane = 0; lane < _flashTimers.Length; lane++)
             {
                 if (_flashTimers[lane] > 0f)
                     _flashTimers[lane] = MathF.Max(0f, _flashTimers[lane] - decay);
             }
+        }
+
+        /// <summary>
+        /// Feed the post-rules current combo (HPA-724): a decrease (combo reset)
+        /// cancels the milestone, a positive 100-combo threshold crossing in
+        /// integer-division terms triggers it, and every call stores the count
+        /// as the remembered previous combo. No judgement-type branch — the
+        /// milestone is independent of how the combo was gained.
+        /// </summary>
+        public void NotifyCombo(int combo)
+        {
+            if (combo < _milestonePreviousCombo)
+                _milestoneActive = false;
+            else if (combo / 100 > _milestonePreviousCombo / 100)
+            {
+                _milestoneActive = true;
+                _milestoneElapsed = 0;
+            }
+            _milestonePreviousCombo = combo;
         }
 
         /// <summary>
@@ -450,7 +488,20 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Vector2 position = new(
                 TabHud.HitFeedbackCenterX - _cachedComboSize.X / 2f,
                 TabHud.HitFeedbackTop);
-            DrawGlowing(spriteBatch, _comboFont!, _cachedComboText, position, Palette.TextPrimary);
+
+            // Gold number and optional ring only while the milestone timer runs;
+            // a missing ring texture skips just the ring.
+            bool milestone = _milestoneActive;
+            if (milestone)
+                DrawComboRing(spriteBatch, position);
+
+            DrawGlowing(
+                spriteBatch,
+                _comboFont!,
+                _cachedComboText,
+                position,
+                milestone ? Palette.Perfect : Palette.TextPrimary,
+                milestone ? Palette.Perfect : null);
 
             const string caption = "COMBO";
             float captionWidth = _captionFont!.MeasureString(caption).X;
@@ -711,14 +762,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>
         /// Big digits (score, combo) with a soft accent glow: four faint accent copies
-        /// offset around the text on the shadow plane, then the text itself.
+        /// offset around the text on the shadow plane, then the text itself. The combo
+        /// milestone passes <paramref name="glowColor"/> to gild the glow too; every
+        /// other caller keeps the accent default and its draw counts.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        private void DrawGlowing(SpriteBatch? spriteBatch, IFont font, string text, Vector2 position, Color color)
+        private void DrawGlowing(SpriteBatch? spriteBatch, IFont font, string text, Vector2 position, Color color, Color? glowColor = null)
         {
             // Same non-nullable IFont contract as DrawText: capture once for the loop.
             var batch = spriteBatch!;
-            Color glow = Palette.Accent * TabHud.GlowAlpha;
+            Color glow = (glowColor ?? Palette.Accent) * TabHud.GlowAlpha;
             float o = TabHud.GlowOffset;
             for (int i = 0; i < 4; i++)
             {
@@ -726,6 +779,44 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 font.DrawString(batch, text, position + offset, glow, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, TabHud.DepthTextShadow);
             }
             DrawText(spriteBatch, font, text, position, color);
+        }
+
+        /// <summary>
+        /// The optional HPA-724 milestone ring centered behind the combo number,
+        /// expanding <see cref="PerformanceUILayout.TabHitEffects.ComboRingStartScale"/> →
+        /// end scale while fading from spawn to expiry (linear, no peak phase — the
+        /// strip layers' hold-then-fade curve does not apply). Drawn through
+        /// ITexture.Draw in the existing BackToFront AlphaBlend UI batch at
+        /// DepthComboRing, between the bar-fill and text-shadow planes.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void DrawComboRing(SpriteBatch? spriteBatch, Vector2 position)
+        {
+            if (_art.ComboRing is not ITexture ring)
+                return;
+
+            float duration = PerformanceUILayout.TabHitEffects.ComboRingDurationSeconds;
+            double elapsed = Math.Clamp(_milestoneElapsed, 0d, (double)duration);
+            float progress = (float)(elapsed / duration);
+            float scale = MathHelper.Lerp(
+                PerformanceUILayout.TabHitEffects.ComboRingStartScale,
+                PerformanceUILayout.TabHitEffects.ComboRingEndScale,
+                progress);
+            float alpha = MathHelper.Lerp(
+                PerformanceUILayout.TabHitEffects.StartAlpha,
+                PerformanceUILayout.TabHitEffects.EndAlpha,
+                progress);
+            int size = (int)MathF.Round(PerformanceUILayout.TabHitEffects.ComboRingSize * scale);
+            var center = new Vector2(position.X + _cachedComboSize.X / 2f, position.Y + _cachedComboSize.Y / 2f);
+            var destination = new Rectangle(
+                (int)MathF.Round(center.X - size / 2f),
+                (int)MathF.Round(center.Y - size / 2f),
+                size,
+                size);
+            // MonoGame's draw call is non-nullable; the '!' records the headless seam
+            // (tests drive Draw with a null batch through mock textures).
+            ring.Draw(spriteBatch!, destination, null, Palette.Perfect * alpha, 0f, Vector2.Zero, SpriteEffects.None,
+                PerformanceUILayout.TabHitEffects.DepthComboRing);
         }
 
         /// <summary>
@@ -826,6 +917,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal IReadOnlyList<float> FlashTimersForTesting => _flashTimers;
         internal IReadOnlyList<Color> FlashColorsForTesting => _flashColors;
         internal IReadOnlyList<Rectangle> KeyCapsByLaneForTesting => _keyCapsByLane;
+
+        // HPA-724 test accessors: the milestone state is plain state (no GPU),
+        // so tests observe it directly.
+        internal bool MilestoneActiveForTesting => _milestoneActive;
+        internal double MilestoneElapsedForTesting => _milestoneElapsed;
+        internal int MilestonePreviousComboForTesting => _milestonePreviousCombo;
 
         public void Dispose()
         {
