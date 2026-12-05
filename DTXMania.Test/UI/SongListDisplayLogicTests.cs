@@ -898,6 +898,31 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void UpdateBarCache_WhenTitleRenderFails_ShouldNotRetryEachFrameAndShouldChargeMarginBudget()
+    {
+        // A renderer without a font fails every title render, like a title
+        // with a glyph the font lacks (HPA-736).
+        var display = new SongListDisplay();
+        SetField(display, "_font", RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont)));
+        SetField(display, "_barRenderer", RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer)));
+        var target = new Mock<ITexture>();
+        target.Setup(x => x.Texture).Returns((RenderTarget2D)RuntimeHelpers.GetUninitializedObject(typeof(RenderTarget2D)));
+        GetField<Stack<ITexture>>(display, "_titleTargetPool").Push(target.Object);
+        display.CurrentList = CreateSongs(60);
+
+        // First pass: every visible bar tries once, the margin only up to its
+        // per-frame budget.
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        int visibleAndBudget = 13 + 2;
+        target.VerifyGet(x => x.Texture, Times.Exactly(visibleAndBudget));
+
+        // Idle passes try only the next margin bars, never the failed ones again.
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        target.VerifyGet(x => x.Texture, Times.Exactly(visibleAndBudget + 2));
+        Assert.Single(GetField<Stack<ITexture>>(display, "_titleTargetPool"));
+    }
+
+    [Fact]
     public void UpdateBarCache_WhenLoaderArrivesAfterFirstUpdate_ShouldStillRequestJackets()
     {
         var display = new SongListDisplay();

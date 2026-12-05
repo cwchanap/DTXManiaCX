@@ -373,6 +373,13 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>A jacket load was started (or there is nothing to load).</summary>
         internal bool PreviewImageRequested { get; set; }
 
+        /// <summary>
+        /// The title was rendered once, successfully or not. A failed render
+        /// (a glyph the font lacks) is not retried every frame; the bar draws
+        /// its direct-text fallback until it leaves the cache.
+        /// </summary>
+        internal bool TitleRenderAttempted { get; set; }
+
         private volatile bool _released;
 
         /// <summary>
