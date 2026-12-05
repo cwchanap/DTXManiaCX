@@ -806,13 +806,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 PerformanceUILayout.TabHitEffects.StartAlpha,
                 PerformanceUILayout.TabHitEffects.EndAlpha,
                 progress);
-            int size = (int)MathF.Round(PerformanceUILayout.TabHitEffects.ComboRingSize * scale);
             var center = new Vector2(position.X + _cachedComboSize.X / 2f, position.Y + _cachedComboSize.Y / 2f);
-            var destination = new Rectangle(
-                (int)MathF.Round(center.X - size / 2f),
-                (int)MathF.Round(center.Y - size / 2f),
-                size,
-                size);
+            // The strip's shared aspect-fit helper keeps non-square custom ring
+            // textures unstretched (whole PNG fitted, centered, rounded).
+            var destination = TabHitEffects.CenteredDestination(
+                center,
+                PerformanceUILayout.TabHitEffects.ComboRingSize,
+                PerformanceUILayout.TabHitEffects.ComboRingSize,
+                scale,
+                (ring.Width, ring.Height));
             // MonoGame's draw call is non-nullable; the '!' records the headless seam
             // (tests drive Draw with a null batch through mock textures).
             ring.Draw(spriteBatch!, destination, null, Palette.Perfect * alpha, 0f, Vector2.Zero, SpriteEffects.None,

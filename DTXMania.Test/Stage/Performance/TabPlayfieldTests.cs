@@ -386,10 +386,11 @@ public class TabPlayfieldTests
         return texture;
     }
 
-    // Ring-only art: the optional combo-ring slot pointing at a mock texture.
-    internal static (TabModeArt Art, Mock<ITexture> Ring) ArtWithRing()
+    // Ring-only art: the optional combo-ring slot pointing at a mock texture
+    // (square 150×150 by default; the aspect test passes a non-square size).
+    internal static (TabModeArt Art, Mock<ITexture> Ring) ArtWithRing(int width = 150, int height = 150)
     {
-        var ring = Texture(150, 150);
+        var ring = Texture(width, height);
         var resources = new Mock<IResourceManager>();
         ITexture value = ring.Object;
         resources.Setup(r => r.TryLoadTexture("Graphics/7_Tab_comboring.png", out value)).Returns(true);
@@ -487,6 +488,27 @@ public class TabPlayfieldTests
         // × 0.5 = ARGB 0x7F7B6520 — MonoGame's Color * float truncates, so the
         // alpha lands on 127 (0x7F), not 128; depth still exactly 0.175.
         ring.Verify(t => t.Draw(null!, new Rectangle(158, 33, 124, 124), null,
+            new Color(123, 101, 32, 127), 0f, Vector2.Zero, SpriteEffects.None, 0.175f), Times.Once);
+    }
+
+    [Fact]
+    public void DrawHud_ComboMilestoneMidway_NonSquareRing_ShouldKeepItsOwnAspectRatio()
+    {
+        var font = new Mock<IFont>();
+        var (art, ring) = ArtWithRing(200, 100);
+        using var hud = CreateHud(font, art);
+        hud.NotifyCombo(100);
+
+        // Same midpoint as the square-ring case: 0.25 s of the 0.5 s window.
+        hud.Update(0.25);
+        hud.Draw(null, new PerformanceFrameState { Combo = 100 }, hideCombo: false);
+
+        // A 2:1 custom ring is aspect-fit into the 123.75 px box, never
+        // stretched square: uniform factor min(123.75/200, 123.75/100) =
+        // 0.61875 → 200 × 0.61875 = 123.75 → 124 px wide, 100 × 0.61875 =
+        // 61.875 → 62 px tall, centered on the number center (220, 95):
+        // (158, 64); alpha 0.5 → ARGB 0x7F7B6520, depth 0.175.
+        ring.Verify(t => t.Draw(null!, new Rectangle(158, 64, 124, 62), null,
             new Color(123, 101, 32, 127), 0f, Vector2.Zero, SpriteEffects.None, 0.175f), Times.Once);
     }
 
@@ -648,14 +670,39 @@ public class TabPlayfieldTests
         // automated, and the stage gates per-hit timing off for automated lanes
         // (PerformanceStage.showPerHitTiming), so the playfield never receives
         // showHitTiming: true here — the popup word rides alone.
-        field.OnJudgement(new JudgementEvent(1, 3, -12, JudgementType.Miss), new PerformanceFrameState { Combo = 100 }, false);
+        field.OnJudgement(new JudgementEvent(1, 3, -12, JudgementType.Perfect), new PerformanceFrameState { Combo = 100 }, false);
 
         var effects = field.EffectsForTesting!;
-        Assert.True(effects.PuffForTesting(3).Active);
-        Assert.False(effects.CapTopForTesting().Active); // Miss never flares caps
+        Assert.True(effects.BurstForTesting(3).Active);
+        Assert.True(effects.StarForTesting(3).Active);
         Assert.True(hud.MilestoneActiveForTesting);      // combo milestone ignores judgement type
-        Assert.Equal("MISS", hud.PopupForTesting!.Text);
+        Assert.Equal("PERFECT", hud.PopupForTesting!.Text);
         Assert.Null(hud.PopupTimingForTesting.Text);
+    }
+
+    [Theory]
+    [InlineData(JudgementType.Poor)]
+    [InlineData(JudgementType.Miss)]
+    public void OnJudgement_ComboResetToZero_ShouldCancelTheMilestoneButStillSpawnEffects(JudgementType type)
+    {
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud)!;
+
+        // The milestone lights on a Perfect crossing the 100 threshold...
+        field.OnJudgement(new JudgementEvent(1, 3, 0, JudgementType.Perfect), new PerformanceFrameState { Combo = 100 }, false);
+        Assert.True(hud.MilestoneActiveForTesting);
+
+        // ...then a Poor/Miss leaves the post-rules combo at 0: the decrease
+        // cancels the milestone, while the judged note still spawns its own
+        // effect (burst for Poor, smoke for Miss, never a star).
+        field.OnJudgement(new JudgementEvent(2, 5, 0, type), new PerformanceFrameState { Combo = 0 }, false);
+
+        Assert.False(hud.MilestoneActiveForTesting);
+        Assert.Equal(0, hud.MilestonePreviousComboForTesting);
+        var effects = field.EffectsForTesting!;
+        Assert.Equal(type == JudgementType.Miss, effects.PuffForTesting(5).Active);
+        Assert.Equal(type != JudgementType.Miss, effects.BurstForTesting(5).Active);
+        Assert.False(effects.StarForTesting(5).Active);
     }
 
     [Fact]
