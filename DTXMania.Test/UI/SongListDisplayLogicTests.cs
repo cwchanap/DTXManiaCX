@@ -1892,7 +1892,25 @@ public class SongListDisplayLogicTests
         selectedBarTexture.Verify(x => x.Draw(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
         clearLampTexture.Verify(x => x.Draw(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
         previewTexture.Verify(x => x.Draw(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
-        titleTexture.Verify(x => x.Draw(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<float>(), It.IsAny<Vector2>()), Times.Once);
+        titleTexture.Verify(x => x.Draw(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+    }
+
+    [Fact]
+    public void DrawBarInfoWithPerspective_WhenBarIsFading_ShouldFadeCachedTitleTexture()
+    {
+        var titleTexture = CreateTexture(width: 1020, height: 76);
+        var display = new SongListDisplay();
+        var barInfo = new SongBarInfo
+        {
+            SongNode = CreateSongsForDraw()[0],
+            BarType = BarType.Score,
+            TitleTexture = titleTexture.Object,
+            TitleString = "Song 0"
+        };
+
+        InvokePrivate<object?>(display, "DrawBarInfoWithPerspective", null!, barInfo, new Rectangle(673, 100, 510, 48), false, false, 1f, 0.25f);
+
+        titleTexture.Verify(x => x.Draw(null!, It.Is<Rectangle>(r => r.Width == 510 && r.Height == 38), null, Color.White * 0.25f, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
     }
 
     [Fact]
@@ -2118,7 +2136,7 @@ public class SongListDisplayLogicTests
             1f,
             1f);
 
-        titleTexture.Verify(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<float>(), It.IsAny<Vector2>()), Times.Once);
+        titleTexture.Verify(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
     }
 
     [Fact]
