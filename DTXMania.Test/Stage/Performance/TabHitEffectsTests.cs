@@ -70,9 +70,9 @@ namespace DTXMania.Test.Stage.Performance
         // Odd pixel sizes shift the rect center by ±0.5px (round-half-even on odd
         // half-widths), matching NxAttackEffectManager's centered-destination
         // convention; lane Ys are multiples of 10, so the offsets are uniform.
-        private static Rectangle BurstSpawnRect(int lane) => new(208, (int)LaneAnchorY[lane] - 12, 25, 25);
+        private static Rectangle BurstSpawnRect(int lane) => new(202, (int)LaneAnchorY[lane] - 18, 35, 35);
 
-        private static Rectangle StarSpawnRect(int lane) => new(206, (int)LaneAnchorY[lane] - 14, 28, 28);
+        private static Rectangle StarSpawnRect(int lane) => new(195, (int)LaneAnchorY[lane] - 25, 50, 50);
 
         private static Rectangle PuffSpawnRect(int lane) => new(191, (int)LaneAnchorY[lane] - 29, 58, 58);
 
@@ -151,10 +151,10 @@ namespace DTXMania.Test.Stage.Performance
 
             effects.OnJudgement(JudgementType.Perfect, 0);
 
-            Assert.Equal(new Rectangle(208, 388, 25, 25), effects.BurstForTesting(0).Destination);
-            Assert.Equal(new Rectangle(206, 386, 28, 28), effects.StarForTesting(0).Destination);
-            Assert.Equal(new Rectangle(192, 283, 56, 14), effects.CapTopForTesting().Destination);
-            Assert.Equal(new Rectangle(192, 573, 56, 14), effects.CapBottomForTesting().Destination);
+            Assert.Equal(new Rectangle(202, 382, 35, 35), effects.BurstForTesting(0).Destination);
+            Assert.Equal(new Rectangle(195, 375, 50, 50), effects.StarForTesting(0).Destination);
+            Assert.Equal(new Rectangle(175, 279, 90, 22), effects.CapTopForTesting().Destination);
+            Assert.Equal(new Rectangle(175, 569, 90, 22), effects.CapBottomForTesting().Destination);
         }
 
         [Fact]
@@ -198,24 +198,24 @@ namespace DTXMania.Test.Stage.Performance
             effects.OnJudgement(JudgementType.Good, 5);
 
             // Even pixel sizes keep the pixel-center exactly on the anchor.
-            Assert.Equal(new Rectangle(192, 283, 56, 14), effects.CapTopForTesting().Destination);
-            Assert.Equal(new Rectangle(192, 573, 56, 14), effects.CapBottomForTesting().Destination);
+            Assert.Equal(new Rectangle(175, 279, 90, 22), effects.CapTopForTesting().Destination);
+            Assert.Equal(new Rectangle(175, 569, 90, 22), effects.CapBottomForTesting().Destination);
         }
 
         [Fact]
         public void CapFlare_WithNonFourToOneCapTexture_ShouldFitItsOwnAspectUnstretched()
         {
-            // A 2:1 cap (128×64) inside the 4:1 nominal cap box (80×20): the
+            // A 2:1 cap (128×64) inside the 4:1 nominal cap box (128×32): the
             // whole texture is fitted with a uniform factor — never stretched
             // to the nominal 4:1 and never cropped.
             var cap = Texture(128, 64);
             var effects = new TabHitEffects(SkinPalette.Default, Art(null, null, cap, null));
             effects.OnJudgement(JudgementType.Good, 0);
 
-            // At the 0.7 spawn scale the box is 56×14; the 2:1 texture fills
-            // its height (14 px → 28 px wide), centered on each strip edge.
-            Assert.Equal(new Rectangle(206, 283, 28, 14), effects.CapTopForTesting().Destination);
-            Assert.Equal(new Rectangle(206, 573, 28, 14), effects.CapBottomForTesting().Destination);
+            // At the 0.7 spawn scale the box is ≈90×22; the 2:1 texture fills
+            // its height (22 px → 45 px wide), centered on each strip edge.
+            Assert.Equal(new Rectangle(198, 279, 45, 22), effects.CapTopForTesting().Destination);
+            Assert.Equal(new Rectangle(198, 569, 45, 22), effects.CapBottomForTesting().Destination);
         }
 
         [Fact]
@@ -614,13 +614,13 @@ namespace DTXMania.Test.Stage.Performance
 
             effects.Draw(null!);
 
-            burst.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(208, 448, 25, 25), null,
+            burst.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(202, 442, 35, 35), null,
                 PerformanceUILayout.GetLaneColor(3), 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
-            flare.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(206, 446, 28, 28), null,
+            flare.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(195, 435, 50, 50), null,
                 SkinPalette.Default.Perfect, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
-            cap.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(192, 283, 56, 14), null,
+            cap.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(175, 279, 90, 22), null,
                 SkinPalette.Default.Perfect, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
-            cap.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(192, 573, 56, 14), null,
+            cap.Verify(t => t.Draw((SpriteBatch)null!, new Rectangle(175, 569, 90, 22), null,
                 SkinPalette.Default.Perfect, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
             puff.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
                 It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),

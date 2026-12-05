@@ -15,10 +15,10 @@ namespace DTXMania.Test.UI
         [Fact]
         public void TabHitEffects_ShouldPinNominalDestinations()
         {
-            Assert.Equal(72f, PerformanceUILayout.TabHitEffects.BurstSize);
-            Assert.Equal(80f, PerformanceUILayout.TabHitEffects.StarSize);
-            Assert.Equal(80f, PerformanceUILayout.TabHitEffects.CapWidth);
-            Assert.Equal(20f, PerformanceUILayout.TabHitEffects.CapHeight);
+            Assert.Equal(100f, PerformanceUILayout.TabHitEffects.BurstSize);
+            Assert.Equal(144f, PerformanceUILayout.TabHitEffects.StarSize);
+            Assert.Equal(128f, PerformanceUILayout.TabHitEffects.CapWidth);
+            Assert.Equal(32f, PerformanceUILayout.TabHitEffects.CapHeight);
             Assert.Equal(96f, PerformanceUILayout.TabHitEffects.PuffSize);
             Assert.Equal(150f, PerformanceUILayout.TabHitEffects.ComboRingSize);
         }

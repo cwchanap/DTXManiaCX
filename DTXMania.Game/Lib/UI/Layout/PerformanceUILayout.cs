@@ -751,7 +751,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// design table is ms, so this is the single ms→s conversion point —
         /// consumers interpolate directly, never converting per frame.
         /// Every value comes from the HPA-724 design animation table on the
-        /// 1280×720 virtual canvas: linear interpolation between the named
+        /// 1280×720 virtual canvas — except the strip sizes, tuned after the
+        /// HPA-724 real-game visual gate so the sprites' visible ink matches
+        /// the concept mockups at the bright phase.
+        /// Linear interpolation between the named
         /// points, progress clamped, drawing stops at elapsed >= duration.
         /// Strip effects start at alpha 1, hold through their scale-1 time, then
         /// fade linearly to 0 at expiry; the ring fades linearly from 1 at
@@ -763,10 +766,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class TabHitEffects
         {
             // Nominal whole-PNG destination at scale 1 (px).
-            public const float BurstSize = 72f;
-            public const float StarSize = 80f;
-            public const float CapWidth = 80f;
-            public const float CapHeight = 20f;
+            public const float BurstSize = 100f;
+            public const float StarSize = 144f;
+            public const float CapWidth = 128f;
+            public const float CapHeight = 32f;
             public const float PuffSize = 96f;
             public const float ComboRingSize = 150f;
 
