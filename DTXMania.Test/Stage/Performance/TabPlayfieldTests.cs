@@ -44,8 +44,8 @@ public class TabPlayfieldTests
     }
 
     internal static TabPlayfield? Create(Mock<IResourceManager> resources, TabHudDisplay? hud,
-        IReadOnlySet<int>? automated = null, bool hideCombo = false) =>
-        TabPlayfield.Create(resources.Object, new NotationChart(Array.Empty<NotationMeasure>()),
+        IReadOnlySet<int>? automated = null, bool hideCombo = false, NotationChart? chart = null) =>
+        TabPlayfield.Create(resources.Object, chart ?? new NotationChart(Array.Empty<NotationMeasure>()),
             new[] { new MeasureLine { Bar = 0, TimeMs = 0 } }, null,
             automated ?? new HashSet<int>(), hideCombo, (_, _) => hud);
 
@@ -612,6 +612,30 @@ public class TabPlayfieldTests
         Assert.False(effects.BurstForTesting(5).Active);
         Assert.False(effects.StarForTesting(5).Active);
         Assert.False(effects.PuffForTesting(5).Active);
+    }
+
+    [Fact]
+    public void OnJudgement_LeftBassNote_ShouldCenterEffectsOnTheEngravedBassRow()
+    {
+        var note = new Note(2, 0, 0, 0x1C, "01") { Id = 42 };
+        var head = new NotationHead(DrumStaffMapping.GetPosition(0x1C), new[] { note });
+        var entry = new NotationEntry(0, 48, 0.0, new[] { head });
+        var chart = new NotationChart(new[]
+        {
+            new NotationMeasure(0, 192, new[] { entry }, Array.Empty<NotationTuplet>())
+        });
+        using var hud = CreateHud();
+        using var field = Create(Resources(), hud, chart: chart)!;
+
+        field.OnJudgement(new JudgementEvent(42, 2, 0, JudgementType.Perfect), default, false);
+
+        var effects = field.EffectsForTesting!;
+        Assert.Equal(new Rectangle(202, 482, 35, 35), effects.BurstForTesting(2).Destination);
+        Assert.Equal(new Rectangle(195, 475, 50, 50), effects.StarForTesting(2).Destination);
+
+        field.OnJudgement(new JudgementEvent(42, 2, 0, JudgementType.Miss), default, false);
+
+        Assert.Equal(new Rectangle(191, 471, 58, 58), effects.PuffForTesting(2).Destination);
     }
 
     [Fact]

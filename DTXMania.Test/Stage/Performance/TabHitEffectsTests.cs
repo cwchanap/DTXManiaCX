@@ -1,5 +1,6 @@
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Notation;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
@@ -17,6 +18,7 @@ namespace DTXMania.Test.Stage.Performance
         // staff (LC B5 400, HH G5 420, LP D4 520, SN C5 460, HT E5 440, BD F4 500,
         // LT D5 450, FT A4 480, CY A5 410, RD F5 430) at hit-marker X 220.
         private static readonly float[] LaneAnchorY = { 400f, 420f, 520f, 460f, 440f, 500f, 450f, 480f, 410f, 430f };
+        private static readonly NotationChart EmptyChart = new(Array.Empty<NotationMeasure>());
 
         private static Mock<ITexture> Texture(int width, int height)
         {
@@ -63,7 +65,7 @@ namespace DTXMania.Test.Stage.Performance
             var flare = Texture(256, 256);
             var cap = Texture(128, 32);
             var puff = Texture(128, 128);
-            var effects = new TabHitEffects(SkinPalette.Default, Art(burst, flare, cap, puff));
+            var effects = new TabHitEffects(SkinPalette.Default, Art(burst, flare, cap, puff), EmptyChart);
             return (effects, burst, flare, cap, puff);
         }
 
@@ -209,7 +211,7 @@ namespace DTXMania.Test.Stage.Performance
             // whole texture is fitted with a uniform factor — never stretched
             // to the nominal 4:1 and never cropped.
             var cap = Texture(128, 64);
-            var effects = new TabHitEffects(SkinPalette.Default, Art(null, null, cap, null));
+            var effects = new TabHitEffects(SkinPalette.Default, Art(null, null, cap, null), EmptyChart);
             effects.OnJudgement(JudgementType.Good, 0);
 
             // At the 0.7 spawn scale the box is 89.6×22.4 px; the 2:1 texture
@@ -734,7 +736,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Draw_WhenOnlyBurstArtIsPresent_ShouldSkipOnlyTheMissingLayers()
         {
             var burst = Texture(256, 256);
-            var effects = new TabHitEffects(SkinPalette.Default, Art(burst, null, null, null));
+            var effects = new TabHitEffects(SkinPalette.Default, Art(burst, null, null, null), EmptyChart);
             effects.OnJudgement(JudgementType.Perfect, 0);
 
             effects.Draw(null!);
@@ -747,7 +749,7 @@ namespace DTXMania.Test.Stage.Performance
         [Fact]
         public void Effects_WhenArtIsMissing_ShouldKeepStateButDrawNothing()
         {
-            var effects = new TabHitEffects(SkinPalette.Default, TabModeArt.None);
+            var effects = new TabHitEffects(SkinPalette.Default, TabModeArt.None, EmptyChart);
             effects.OnJudgement(JudgementType.Perfect, 0);
             effects.OnJudgement(JudgementType.Miss, 1);
 
