@@ -967,7 +967,8 @@ namespace DTXMania.Game.Lib.Song.Components
                 var backgroundTexture = _graphicsGenerator.GenerateBarTypeBackground(itemBounds.Width, itemBounds.Height, barInfo.BarType, isSelected, isCenter);
                 if (backgroundTexture != null)
                 {
-                    backgroundTexture.Draw(spriteBatch, new Vector2(itemBounds.X, itemBounds.Y), null);
+                    var backgroundRect = new Rectangle(itemBounds.X, itemBounds.Y, backgroundTexture.Width, backgroundTexture.Height);
+                    backgroundTexture.Draw(spriteBatch, backgroundRect, null, opacity, 0f, Vector2.Zero, SpriteEffects.None, 0f);
                 }
             }
 
@@ -1007,9 +1008,9 @@ namespace DTXMania.Game.Lib.Song.Components
                 var displayScale = SongSelectionUILayout.SongBars.TitleDisplayScale;
                 var displayHeight = barInfo.TitleTexture.Height * displayScale;
                 var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - (int)displayHeight) / 2;
-                var textPosition = new Vector2(textX, textY);
-                var textScale = new Vector2(displayScale, displayScale);
-                barInfo.TitleTexture.Draw(spriteBatch, textPosition, textScale, 0f, Vector2.Zero);
+                // Rectangle overload so the title fades with the rest of a sliding bar.
+                var titleRect = new Rectangle(textX, textY, (int)(barInfo.TitleTexture.Width * displayScale), (int)displayHeight);
+                barInfo.TitleTexture.Draw(spriteBatch, titleRect, null, opacity, 0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
             else if (_font != null)
             {
