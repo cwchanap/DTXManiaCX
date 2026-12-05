@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using DTXMania.Game.Lib.Resources;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework.Graphics;
@@ -14,6 +15,16 @@ namespace DTXMania.Game.Lib.Stage
     /// </summary>
     internal sealed class StageAssetLoader : IBackgroundAssetLoader
     {
+        /// <summary>
+        /// Image decodes that may run at once. Entering a box asks for a jacket
+        /// per cached bar (up to 25); stb decodes each at full size in native
+        /// memory before thumbnailing, so this caps that peak and leaves cores
+        /// for the update thread. Queued requests that go stale are skipped
+        /// when they get a slot.
+        /// </summary>
+        internal const int MaxConcurrentImageDecodes = 2;
+
+        private readonly SemaphoreSlim _imageDecodeSlots = new(MaxConcurrentImageDecodes, MaxConcurrentImageDecodes);
         private readonly Func<StageBackgroundWorkScope?> _getScope;
         private readonly Func<GraphicsDevice?> _getGraphicsDevice;
         private readonly ILogger _logger;
@@ -38,17 +49,25 @@ namespace DTXMania.Game.Lib.Stage
             if (scope == null)
                 return;
 
-            scope.Run(
-                token =>
+            scope.RunAsync<(string? Path, DecodedImage? Image, bool CacheableFailure)>(
+                async token =>
                 {
-                    // A request that went stale while queued (the bar scrolled
-                    // away, the stage left) is skipped before touching the disk.
-                    if (token.IsCancellationRequested || !isStillWanted())
-                        return (Path: null, Image: null, CacheableFailure: false);
+                    await _imageDecodeSlots.WaitAsync(token).ConfigureAwait(false);
+                    try
+                    {
+                        // A request that went stale while queued (the bar scrolled
+                        // away, the stage left) is skipped before touching the disk.
+                        if (token.IsCancellationRequested || !isStillWanted())
+                            return (null, null, false);
 
-                    var path = resolvePath();
-                    var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure, thumbnailSize);
-                    return (Path: path, Image: image, CacheableFailure: cacheableFailure);
+                        var path = resolvePath();
+                        var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure, thumbnailSize);
+                        return (path, image, cacheableFailure);
+                    }
+                    finally
+                    {
+                        _imageDecodeSlots.Release();
+                    }
                 },
                 decoded =>
                 {
