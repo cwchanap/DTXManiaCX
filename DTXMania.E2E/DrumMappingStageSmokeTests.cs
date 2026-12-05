@@ -162,7 +162,8 @@ public sealed class DrumMappingStageSmokeTests
     /// <summary>
     /// Black-box smoke for the keyboard-reachable Reset-to-defaults flow on the drum-mapping
     /// stage: bind a non-default key to the default focused lane, advance keyboard focus onto the
-    /// Reset action, Activate to reset Config back to defaults (live-applied), then Back (= flush
+    /// Reset action, Activate to open the confirmation, move to RESET and Activate to reset Config
+    /// back to defaults (live-applied), then Back (= flush
     /// &amp; exit), and assert the custom binding was NOT persisted (i.e. Reset overwrote it before
     /// the flush). Exercises the live focus + Activate-dispatch + reset + flush round-trip the
     /// headless unit suite cannot reach.
@@ -223,7 +224,12 @@ public sealed class DrumMappingStageSmokeTests
                 await Task.Delay(60, cancellation.Token);
             }
 
-            // Activate on the focused Reset action live-applies the default bindings to Config.
+            // Activate on the focused Reset action asks first (CANCEL has focus). Right moves to
+            // RESET and Activate there live-applies the default bindings to Config.
+            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellation.Token);
+            await Task.Delay(200, cancellation.Token);
+            await client.SendKeyAsync("Right", TimeSpan.FromMilliseconds(50), cancellation.Token);
+            await Task.Delay(200, cancellation.Token);
             await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellation.Token);
             await Task.Delay(500, cancellation.Token);
 
@@ -486,7 +492,7 @@ public sealed class DrumMappingStageSmokeTests
 
         await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellationToken);
         await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
-        await StartSongViaStatusPanelAsync(client, E2EFixtureBuilder.SongTitle, cancellationToken);
+        await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellationToken);
 
         await Eventually.UntilAsync(
             token => client.GetGameStateAsync(token),

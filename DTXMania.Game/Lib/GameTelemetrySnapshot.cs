@@ -13,7 +13,6 @@ public sealed class GameTelemetrySnapshot
 
     public string? SelectedSongTitle { get; set; }
     public int? SelectedDifficulty { get; set; }
-    public bool? InStatusPanel { get; set; }
     public bool? ChartLoaded { get; set; }
 
     public bool? PerformanceReady { get; set; }

@@ -104,6 +104,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         public const int ListeningDotSize = 8;
         public const int ListeningDotGap = 6;
         public const string ListeningLabel = "LISTENING...";
+        /// <summary>Shown in place of the chips on a lane with no binding.</summary>
+        public const string UnboundLabel = "NO BINDING";
         public const int FlashTextRightInset = 14;
         public static readonly Vector2 StatusPosition = new(716, 628);
 

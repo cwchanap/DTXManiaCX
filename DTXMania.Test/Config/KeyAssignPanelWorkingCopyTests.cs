@@ -3,12 +3,14 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.KeyAssign;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Moq;
+using LaneType = DTXMania.Game.Lib.UI.Layout.PerformanceUILayout.LaneType;
 namespace DTXMania.Test.Config;
 
 [Trait("Category", "Config")]
@@ -25,12 +27,12 @@ public class KeyAssignPanelWorkingCopyTests
 
         for (int i = 0; i < 5; i++)
         {
-            PressKey(systemPanel, Keys.Down);
+            PressKey(inputManager, systemPanel, Keys.Down);
         }
 
-        PressKey(systemPanel, Keys.Delete);
-        PressKey(systemPanel, Keys.Down);
-        PressKey(systemPanel, Keys.Enter);
+        PressKey(inputManager, systemPanel, Keys.Delete);
+        PressKey(inputManager, systemPanel, Keys.Down);
+        PressKey(inputManager, systemPanel, Keys.Enter);
 
         var liveSnapshot = inputManager.GetKeyMappingSnapshot();
         Assert.Equal(InputCommandType.Back, liveSnapshot[Keys.Escape]);
@@ -56,8 +58,8 @@ public class KeyAssignPanelWorkingCopyTests
         // Navigate to FooterSave (index = ActionCount)
         var footerSave = ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterSave");
         for (int i = 0; i < footerSave; i++)
-            PressKey(panel, Keys.Down);
-        PressKey(panel, Keys.Enter);
+            PressKey(inputManager, panel, Keys.Down);
+        PressKey(inputManager, panel, Keys.Enter);
 
         Assert.True(savedFired);
         Assert.True(closedFired);
@@ -78,7 +80,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Saved += (_, _) => savedFired = true;
         panel.Closed += (_, _) => closedFired = true;
 
-        PressKey(panel, Keys.Escape);
+        PressKey(inputManager, panel, Keys.Escape);
 
         Assert.False(savedFired);
         Assert.True(closedFired);
@@ -96,7 +98,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Activate();
 
         // Row 0 (MoveUp) selected; Enter to enter AwaitingKey
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
 
         // Press Escape — in SystemPanel Escape is bindable, not a cancel key
         panel.Update(0.0, new KeyboardState(Keys.Escape), new KeyboardState());
@@ -114,7 +116,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
         panel.Activate();
 
-        PressKey(panel, Keys.Enter);   // Enter AwaitingKey for row 0 (MoveUp)
+        PressKey(inputManager, panel, Keys.Enter);   // Enter AwaitingKey for row 0 (MoveUp)
 
         // Press Backspace — should cancel capture, not bind
         panel.Update(0.0, new KeyboardState(Keys.Back), new KeyboardState());
@@ -133,13 +135,13 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Activate();
 
         for (int i = 0; i < 4; i++)
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
 
         var before = panel.GetWorkingMappingSnapshot();
         Assert.True(before.ContainsKey(Keys.Enter));
         Assert.Equal(InputCommandType.Activate, before[Keys.Enter]);
 
-        PressKey(panel, Keys.Delete);
+        PressKey(inputManager, panel, Keys.Delete);
 
         var after = panel.GetWorkingMappingSnapshot();
         Assert.True(after.ContainsKey(Keys.Enter));
@@ -160,9 +162,9 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Activate();
 
         for (int i = 0; i < selectedIndex; i++)
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
 
-        PressKey(panel, Keys.Delete);
+        PressKey(inputManager, panel, Keys.Delete);
 
         var snapshot = panel.GetWorkingMappingSnapshot();
         Assert.True(snapshot.ContainsKey(expectedKey));
@@ -180,13 +182,13 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Activate();
 
         for (int i = 0; i < selectedIndex; i++)
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
 
         var before = panel.GetWorkingMappingSnapshot();
         Assert.True(before.ContainsKey(expectedKey));
         Assert.Equal(command, before[expectedKey]);
 
-        PressKey(panel, Keys.Delete);
+        PressKey(inputManager, panel, Keys.Delete);
 
         var after = panel.GetWorkingMappingSnapshot();
         Assert.False(after.ContainsKey(expectedKey),
@@ -207,9 +209,9 @@ public class KeyAssignPanelWorkingCopyTests
 
         var footerSave = ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterSave");
         for (int i = 0; i < footerSave; i++)
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
 
         var snapshot = panel.GetWorkingMappingSnapshot();
         Assert.Equal(InputCommandType.Activate, snapshot[Keys.Enter]);
@@ -229,9 +231,9 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Activate();
 
         for (int i = 0; i < 4; i++)
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
         panel.Update(0.0, new KeyboardState(Keys.Enter), new KeyboardState());
 
         var snapshot = panel.GetWorkingMappingSnapshot();
@@ -245,16 +247,18 @@ public class KeyAssignPanelWorkingCopyTests
         using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
-        panel._navigationMappingProvider = CreateNavigationMapping;
+        var defaults = inputManager.GetKeyMappingSnapshot();
+        panel._workingMappingProvider = () => defaults;
+        RemapSystemKeys(inputManager, CreateNavigationMapping());
 
         bool savedFired = false;
         panel.Saved += (_, _) => savedFired = true;
 
         panel.Activate();
 
-        PressKey(panel, Keys.S);
-        PressKey(panel, Keys.S);
-        PressKey(panel, Keys.A);
+        PressKey(inputManager, panel, Keys.S);
+        PressKey(inputManager, panel, Keys.S);
+        PressKey(inputManager, panel, Keys.A);
 
         var snapshotAfterUnbindAttempt = panel.GetWorkingMappingSnapshot();
         Assert.Equal(InputCommandType.MoveLeft, snapshotAfterUnbindAttempt[Keys.Left]);
@@ -264,9 +268,9 @@ public class KeyAssignPanelWorkingCopyTests
         // From row 2 (MoveLeft), FooterSave - 2 MoveDown presses land on SAVE.
         var downsToSave = ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterSave") - 2;
         for (int i = 0; i < downsToSave; i++)
-            PressKey(panel, Keys.S);
+            PressKey(inputManager, panel, Keys.S);
 
-        PressKey(panel, Keys.F);
+        PressKey(inputManager, panel, Keys.F);
 
         Assert.True(savedFired);
         Assert.False(panel.IsActive);
@@ -278,13 +282,13 @@ public class KeyAssignPanelWorkingCopyTests
         using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
-        panel._navigationMappingProvider = CreateNavigationMapping;
+        RemapSystemKeys(inputManager, CreateNavigationMapping());
 
         bool closedFired = false;
         panel.Closed += (_, _) => closedFired = true;
 
         panel.Activate();
-        PressKey(panel, Keys.Q);
+        PressKey(inputManager, panel, Keys.Q);
 
         Assert.True(closedFired);
         Assert.False(panel.IsActive);
@@ -296,7 +300,7 @@ public class KeyAssignPanelWorkingCopyTests
         using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
-        panel._navigationMappingProvider = CreateNavigationMapping;
+        RemapSystemKeys(inputManager, CreateNavigationMapping());
 
         panel.Activate();
 
@@ -310,12 +314,12 @@ public class KeyAssignPanelWorkingCopyTests
         using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
-        panel._navigationMappingProvider = () => new System.Collections.Generic.Dictionary<Keys, InputCommandType>
+        RemapSystemKeys(inputManager, new System.Collections.Generic.Dictionary<Keys, InputCommandType>
         {
             [Keys.W] = InputCommandType.MoveUp,
             [Keys.S] = InputCommandType.MoveDown,
             [Keys.F] = InputCommandType.Activate,
-        };
+        });
 
         panel.Activate();
 
@@ -324,14 +328,12 @@ public class KeyAssignPanelWorkingCopyTests
     }
 
     [Fact]
-    public void SystemPanel_CommandProvider_ShouldNavigateAndSaveWithoutKeyboardState()
+    public void SystemPanel_DrumPads_ShouldNavigateAndSave()
     {
         using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        BindMenuPads(inputManager);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
-
-        InputCommandType? pressedCommand = null;
-        panel._commandPressedProvider = command => pressedCommand == command;
 
         bool savedFired = false;
         panel.Saved += (_, _) => savedFired = true;
@@ -340,25 +342,113 @@ public class KeyAssignPanelWorkingCopyTests
 
         var footerSave = ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterSave");
         for (int i = 0; i < footerSave; i++)
-        {
-            pressedCommand = InputCommandType.MoveDown;
-            panel.Update(0.0, new KeyboardState(), new KeyboardState());
-            pressedCommand = null;
-        }
+            HitPad(inputManager, panel, LowTomPad);
 
-        pressedCommand = InputCommandType.Activate;
-        panel.Update(0.0, new KeyboardState(), new KeyboardState());
-        pressedCommand = null;
+        HitPad(inputManager, panel, CymbalPad);
 
         Assert.True(savedFired);
         Assert.False(panel.IsActive);
     }
 
+    [Fact]
+    public void SystemPanel_LeftCymbalPad_ShouldCloseWithoutSaving()
+    {
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        BindMenuPads(inputManager);
+        var panel = new SystemKeyAssignPanel(inputManager);
+        bool savedFired = false;
+        panel.Saved += (_, _) => savedFired = true;
+        panel.Activate();
+
+        HitPad(inputManager, panel, LeftCymbalPad);
+
+        Assert.False(savedFired);
+        Assert.False(panel.IsActive);
+    }
+
+    [Fact]
+    public void SystemPanel_AwaitingKey_ShouldIgnorePads()
+    {
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        BindMenuPads(inputManager);
+        var panel = new SystemKeyAssignPanel(inputManager);
+        panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
+        panel.Activate();
+        var before = panel.GetWorkingMappingSnapshot();
+
+        PressKey(inputManager, panel, Keys.Enter); // starts waiting for a key on Move Up
+        Assert.Equal("AwaitingKey", GetStateName(panel));
+
+        HitPad(inputManager, panel, LowTomPad);
+        HitPad(inputManager, panel, LeftCymbalPad);
+        HitPad(inputManager, panel, CymbalPad);
+
+        Assert.Equal("AwaitingKey", GetStateName(panel));
+        Assert.True(panel.IsActive);
+        Assert.Equal(before, panel.GetWorkingMappingSnapshot());
+    }
+
+    [Fact]
+    public void SystemPanel_CymbalPadOnAnActionRow_ShouldNotWaitForAKey()
+    {
+        // Only a key can be bound here, so a pad must not park a pad-only player in the wait.
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        BindMenuPads(inputManager);
+        var panel = new SystemKeyAssignPanel(inputManager);
+        panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
+        panel.Activate();
+
+        HitPad(inputManager, panel, CymbalPad);
+
+        Assert.Equal("Browsing", GetStateName(panel));
+        Assert.True(panel.IsActive);
+    }
+
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
-    private static void PressKey(IKeyAssignPanel panel, Keys key)
+    private const string LeftCymbalPad = "MIDI.49";
+    private const string LowTomPad = "MIDI.45";
+    private const string CymbalPad = "MIDI.51";
+
+    /// <summary>
+    /// One frame with <paramref name="key"/> pressed: the injected press drives the input
+    /// manager's commands (navigation) and the raw state drives key capture.
+    /// </summary>
+    private static void PressKey(InputManager inputManager, IKeyAssignPanel panel, Keys key)
     {
+        Assert.True(inputManager.InjectButton($"Key.{key}", isPressed: true));
+        inputManager.Update(0.016);
         panel.Update(0.0, new KeyboardState(key), new KeyboardState());
+        inputManager.InjectButton($"Key.{key}", isPressed: false);
+        inputManager.Update(0.016);
+    }
+
+    /// <summary>One frame with a drum pad hit; the raw keyboard stays empty.</summary>
+    private static void HitPad(InputManager inputManager, IKeyAssignPanel panel, string buttonId)
+    {
+        Assert.True(inputManager.InjectButton(buttonId, isPressed: true));
+        inputManager.Update(0.016);
+        panel.Update(0.0, new KeyboardState(), new KeyboardState());
+        inputManager.InjectButton(buttonId, isPressed: false);
+        inputManager.Update(0.016);
+    }
+
+    /// <summary>Binds LC, LT and CY pads and the Config stage's pad commands, as in game.</summary>
+    private static void BindMenuPads(InputManager inputManager)
+    {
+        inputManager.KeyBindings.BindButton(LeftCymbalPad, (int)LaneType.LC);
+        inputManager.KeyBindings.BindButton(LowTomPad, (int)LaneType.LT);
+        inputManager.KeyBindings.BindButton(CymbalPad, (int)LaneType.CY);
+        inputManager.PadCommandResolver = lane => DrumPadSystemKeys.GetCommand(StageType.Config, lane);
+    }
+
+    /// <summary>Replaces the live system-key map (navigation and its labels).</summary>
+    private static void RemapSystemKeys(InputManager inputManager, IReadOnlyDictionary<Keys, InputCommandType> mapping)
+    {
+        foreach (var key in inputManager.GetKeyMappingSnapshot().Keys)
+            inputManager.RemoveKeyMapping(key);
+        foreach (var (key, command) in mapping)
+            inputManager.AddKeyMapping(key, command);
     }
 
     private static IReadOnlyDictionary<Keys, InputCommandType> CreateNavigationMapping()
@@ -405,7 +495,7 @@ public class KeyAssignPanelWorkingCopyTests
         var panel = new SystemKeyAssignPanel(inputManager);
         panel.Activate();
 
-        PressKey(panel, Keys.Up);
+        PressKey(inputManager, panel, Keys.Up);
 
         Assert.Equal(ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterCancel"), ReflectionHelpers.GetPrivateField<int>(panel, "_selectedIndex"));
     }
@@ -424,10 +514,10 @@ public class KeyAssignPanelWorkingCopyTests
 
         for (int i = 0; i < ReflectionHelpers.GetStaticIntField(typeof(SystemKeyAssignPanel), "FooterCancel"); i++)
         {
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
         }
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
 
         Assert.False(saved);
         Assert.True(closed);
@@ -442,7 +532,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
         panel.Update(0.0, new KeyboardState(Keys.A), new KeyboardState(Keys.A));
 
         Assert.Equal("AwaitingKey", GetStateName(panel));
@@ -481,7 +571,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
         panel.Update(0.0, new KeyboardState(Keys.W), new KeyboardState());
 
         var snapshot = panel.GetWorkingMappingSnapshot();
@@ -742,7 +832,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
         Assert.Equal("AwaitingKey", GetStateName(panel));
 
         panel.Update(0.0, new KeyboardState(Keys.Back), new KeyboardState());
@@ -763,7 +853,7 @@ public class KeyAssignPanelWorkingCopyTests
         var before = panel.GetWorkingMappingSnapshot();
         Assert.Equal(InputCommandType.MoveUp, before[Keys.Up]);
 
-        PressKey(panel, Keys.Enter);
+        PressKey(inputManager, panel, Keys.Enter);
         panel.Update(0.0, new KeyboardState(Keys.Up), new KeyboardState());
 
         Assert.Equal("Browsing", GetStateName(panel));
@@ -779,7 +869,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
         panel.Activate();
 
-        PressKey(panel, Keys.Delete);
+        PressKey(inputManager, panel, Keys.Delete);
 
         Assert.Equal("ShowingConflict", GetStateName(panel));
         Assert.NotNull(ReflectionHelpers.GetPrivateField<string>(panel, "_conflictMessage"));
@@ -791,21 +881,23 @@ public class KeyAssignPanelWorkingCopyTests
         using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
         var panel = new SystemKeyAssignPanel(inputManager);
         panel._liveDrumBindingsProvider = () => new Dictionary<string, int>();
-        panel._navigationMappingProvider = () => new Dictionary<Keys, InputCommandType>
+        var defaults = inputManager.GetKeyMappingSnapshot();
+        panel._workingMappingProvider = () => defaults;
+        RemapSystemKeys(inputManager, new Dictionary<Keys, InputCommandType>
         {
             [Keys.Down] = InputCommandType.MoveDown,
             [Keys.Q] = InputCommandType.MoveLeft
-        };
+        });
 
         panel.Activate();
 
         for (int i = 0; i < 7; i++)
-            PressKey(panel, Keys.Down);
+            PressKey(inputManager, panel, Keys.Down);
 
         var before = panel.GetWorkingMappingSnapshot();
         Assert.True(before.ContainsKey(Keys.PageUp));
 
-        panel.Update(0.0, new KeyboardState(Keys.Q), new KeyboardState());
+        PressKey(inputManager, panel, Keys.Q);
 
         var after = panel.GetWorkingMappingSnapshot();
         Assert.False(after.ContainsKey(Keys.PageUp));

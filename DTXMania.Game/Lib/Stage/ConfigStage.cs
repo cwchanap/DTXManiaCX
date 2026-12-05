@@ -1095,9 +1095,6 @@ namespace DTXMania.Game.Lib.Stage
                 () => new Dictionary<Keys, InputCommandType>(inputManager.GetKeyMappingSnapshot());
             _systemPanel._liveDrumBindingsProvider =
                 () => new Dictionary<string, int>(inputManager.KeyBindings.ButtonToLane);
-            _systemPanel._navigationMappingProvider =
-                () => new Dictionary<Keys, InputCommandType>(inputManager.GetKeyMappingSnapshot());
-            _systemPanel._commandPressedProvider = IsPanelCommandPressed;
             _systemPanel.Saved += OnPanelSaved;
             _systemPanel.Closed += OnPanelClosed;
 
@@ -1710,15 +1707,6 @@ namespace DTXMania.Game.Lib.Stage
                 kvp.Value == command &&
                 _currentKeyboardState.IsKeyDown(kvp.Key) &&
                 !_previousKeyboardState.IsKeyDown(kvp.Key));
-        }
-
-        private bool IsPanelCommandPressed(InputCommandType command)
-        {
-            var systemMap = _game.InputManager?.GetKeyMappingSnapshot();
-            return systemMap != null && systemMap.Any(kvp =>
-                kvp.Value == command &&
-                ((_game.InputManager?.IsKeyPressed((int)kvp.Key) == true)
-                 || (_currentKeyboardState.IsKeyDown(kvp.Key) && !_previousKeyboardState.IsKeyDown(kvp.Key))));
         }
 
         #endregion

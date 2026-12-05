@@ -9,6 +9,7 @@ using Microsoft.Xna.Framework.Input;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Stage.DrumConfig;
+using DTXMania.Game.Lib.UI;
 using L = DTXMania.Game.Lib.UI.Layout.DrumConfigUILayout;
 using InputButtonState = DTXMania.Game.Lib.Input.ButtonState;
 using XnaButtonState = Microsoft.Xna.Framework.Input.ButtonState;
@@ -23,6 +24,11 @@ namespace DTXMania.Game.Lib.Stage
     /// input lights its lane (a live hit test). Config is the single source of truth: every
     /// edit goes straight through ConfigManager (live-apply + deferred save) and Back flushes
     /// the save on the way out. There is no working copy.
+    /// Pads double as system keys while browsing (<see cref="DrumPadSystemKeys"/>: HT/LT move,
+    /// CY/RD listen for one hit, LC leaves) and still light their lane. While listening every
+    /// hit is a capture, so pad commands are ignored. Reset to defaults asks first and only the keyboard
+    /// or mouse can reset or answer: CX ships no default MIDI bindings, so a stray cymbal there
+    /// would strand a drum-only player.
     /// </summary>
     public class DrumConfigStage : BaseStage
     {
@@ -31,6 +37,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private readonly IConfigManager _configManager;
         private readonly DrumCaptureSession _capture;
+        private bool _oneShotListen;
         private IInputManager? _input;
 
         private SpriteBatch? _spriteBatch;
@@ -56,6 +63,12 @@ namespace DTXMania.Game.Lib.Stage
         private MouseState _previousMouse;
         private IReadOnlyList<DrumBindingRow> _rows = Array.Empty<DrumBindingRow>();
 
+        private readonly ConfirmPrompt _resetPrompt = new(
+            "RESET DRUM BINDINGS?",
+            "Every lane goes back to its default keyboard key.\nAll MIDI pad bindings and velocity thresholds are removed.",
+            "RESET",
+            acceptPads: false);
+
         public override StageType Type => StageType.DrumConfig;
 
         public DrumConfigStage(IStageGame game) : base(game)
@@ -77,6 +90,7 @@ namespace DTXMania.Game.Lib.Stage
             _input = _game.InputManager;
 
             _capture.Stop();
+            _resetPrompt.Close();
             SelectLane(0);
             _hoveredLane = -1;
             _resetHovered = false;
@@ -108,15 +122,20 @@ namespace DTXMania.Game.Lib.Stage
             // The page is drawn into the 1280x720 virtual target and letterboxed, so map the window
             // mouse into virtual space. A point on the letterbox bars maps to null (no hit).
             var point = _game.MapMouseToVirtual(mouse.Position);
-            _hoveredLane = point is { } hp ? HitTestLane(hp) : -1;
-            _resetHovered = point is { } rp && L.ResetButton.Contains(rp);
+            _hoveredLane = point is { } hp && !_resetPrompt.IsOpen ? HitTestLane(hp) : -1;
+            _resetHovered = point is { } rp && !_resetPrompt.IsOpen && L.ResetButton.Contains(rp);
 
             // Every press this frame (keys, pads, MIDI), including MCP/E2E-injected ones whose
-            // release lands in the same frame. Drained once and shared by both modes.
+            // release lands in the same frame. Drained once and shared by every mode.
             var pressed = _input?.ConsumePressedButtons()
                           ?? Array.Empty<InputButtonState>();
 
-            if (_capture.IsListening)
+            if (_resetPrompt.IsOpen)
+            {
+                if (_resetPrompt.Update(_input, point, leftClick) == ConfirmPromptResult.Confirmed)
+                    ResetDrumBindingsToDefault();
+            }
+            else if (_capture.IsListening)
                 StepListening(pressed, leftClick, rightClick, point);
             else
                 StepBrowsing(pressed, leftClick, point);
@@ -132,7 +151,8 @@ namespace DTXMania.Game.Lib.Stage
             var drumMap = _input?.KeyBindings.ButtonToLane;
             foreach (var button in pressed)
             {
-                // A bound input only lights its lane, so a drum key never doubles as an edit key.
+                // A bound input lights its lane and is never an edit key. A pad may also have
+                // raised a system command (HT/LT/CY/RD/LC), which the checks below read.
                 if (drumMap != null && drumMap.TryGetValue(button.Id, out var lane))
                 {
                     Flash(lane, button);
@@ -183,10 +203,12 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_input?.IsCommandPressed(InputCommandType.Activate) == true)
             {
-                if (_focusIndex == ResetFocusIndex)
-                    ResetDrumBindingsToDefault();
+                if (_focusIndex != ResetFocusIndex)
+                    StartListening(_focusIndex, oneShot: _input.IsPadCommandPressed(InputCommandType.Activate));
+                else if (_input.IsPadCommandPressed(InputCommandType.Activate))
+                    ShowNotice("Reset needs Enter or a click, not a pad.", DrumStatusTone.Hint);
                 else
-                    StartListening(_focusIndex);
+                    OpenResetPrompt();
             }
         }
 
@@ -195,8 +217,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (L.ResetButton.Contains(p))
             {
-                _focusIndex = ResetFocusIndex;
-                ResetDrumBindingsToDefault();
+                OpenResetPrompt();
                 return true;
             }
 
@@ -234,7 +255,11 @@ namespace DTXMania.Game.Lib.Stage
 
         private void StepListening(IReadOnlyList<InputButtonState> pressed, bool leftClick, bool rightClick, Point? point)
         {
-            if (rightClick || _input?.IsBackActionTriggered() == true)
+            // Every pad hit is a capture while an Enter or click listen is on, so there only Esc
+            // stops it. A pad-started listen also stops on LC, the pad's Back everywhere else,
+            // rather than unbind it; such a listen can't move the LC pad (Enter or a click can).
+            if (rightClick || (_input?.IsBackActionTriggered() == true
+                               && (_oneShotListen || !_input.IsPadCommandPressed(InputCommandType.Back))))
             {
                 StopListening();
                 return;
@@ -245,8 +270,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (L.ResetButton.Contains(p))
                 {
                     StopListening();
-                    _focusIndex = ResetFocusIndex;
-                    ResetDrumBindingsToDefault();
+                    OpenResetPrompt();
                     return;
                 }
 
@@ -263,8 +287,14 @@ namespace DTXMania.Game.Lib.Stage
             {
                 int lane = _capture.Lane;
                 var outcome = _capture.TryCapture(button);
-                if (outcome == DrumCaptureOutcome.Captured)
-                    OnCaptured(button, lane);
+                if (outcome != DrumCaptureOutcome.Captured)
+                    continue;
+                OnCaptured(button, lane);
+                if (_oneShotListen)
+                {
+                    StopListening();
+                    break;
+                }
             }
         }
 
@@ -277,6 +307,9 @@ namespace DTXMania.Game.Lib.Stage
             var label = FormatButton(button.Id);
             if (previousLane == lane)
                 ShowNotice($"{label} is already on {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Hint);
+            else if (previousLane >= 0 && GetBindings(previousLane).Count == 0)
+                ShowNotice($"Moved {label} from {KeyBindings.GetLaneName(previousLane)} to {KeyBindings.GetLaneName(lane)}. "
+                    + $"{KeyBindings.GetLaneName(previousLane)} has no binding now.", DrumStatusTone.Danger);
             else if (previousLane >= 0)
                 ShowNotice($"Moved {label} from {KeyBindings.GetLaneName(previousLane)} to {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Success);
             else
@@ -326,9 +359,16 @@ namespace DTXMania.Game.Lib.Stage
             return _chipIndex < bindings.Count ? bindings[_chipIndex] : null;
         }
 
-        private void StartListening(int lane)
+        /// <summary>
+        /// Keyboard and mouse listens stay on until Esc, so several pads can go on one lane. A
+        /// listen a pad started (CY/RD) takes one hit and stops, so a pad-only player can bind
+        /// and then leave with LC, and a stray hit moves at most one pad (NX also stops after
+        /// one capture).
+        /// </summary>
+        private void StartListening(int lane, bool oneShot = false)
         {
             _capture.Start(lane);
+            _oneShotListen = oneShot;
             _notice = null;
         }
 
@@ -352,7 +392,11 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             int lane = _focusIndex;
             RemoveBindingFromConfig(id);
-            ShowNotice($"Removed {FormatButton(id)} from {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Hint);
+            if (GetBindings(lane).Count == 0)
+                ShowNotice($"Removed {FormatButton(id)} from {KeyBindings.GetLaneName(lane)}. "
+                    + $"{KeyBindings.GetLaneName(lane)} has no binding now.", DrumStatusTone.Danger);
+            else
+                ShowNotice($"Removed {FormatButton(id)} from {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Hint);
             SelectLane(lane, _chipIndex);
         }
 
@@ -421,7 +465,7 @@ namespace DTXMania.Game.Lib.Stage
             if (_capture.IsListening)
                 return new DrumStatusLine("Listening for ", DrumStatusTone.Accent,
                     KeyBindings.GetLaneName(_capture.Lane), ": hit a pad or key to add it. Esc stops.");
-            return new DrumStatusLine("Not listening: hit any pad or key to see which lane it lands on.", DrumStatusTone.Hint);
+            return new DrumStatusLine("Test any pad or key. Pads: HT/LT lane, CY/RD add, LC exit.", DrumStatusTone.Hint);
         }
 
         /// <summary>Header MIDI status: the first device name (plus a count), or none.</summary>
@@ -488,6 +532,7 @@ namespace DTXMania.Game.Lib.Stage
                 FlashText = _flashTexts,
                 Status = BuildStatusLine(),
                 Midi = FormatMidiDeviceStatus(_input?.ConnectedMidiDeviceNames),
+                ResetPrompt = _resetPrompt,
             };
 
             _spriteBatch.Begin();
@@ -539,6 +584,13 @@ namespace DTXMania.Game.Lib.Stage
             _configManager.SetMidiVelocityThreshold(noteNumber, next);
         }
 
+        private void OpenResetPrompt()
+        {
+            _focusIndex = ResetFocusIndex;
+            _chipIndex = -1;
+            _resetPrompt.Open();
+        }
+
         private void ResetDrumBindingsToDefault()
         {
             if (_input == null) return;
@@ -583,6 +635,7 @@ namespace DTXMania.Game.Lib.Stage
             // Back already flushes via ExitStage; this covers other deactivation paths.
             _configManager.FlushPendingSave();
             _capture.Stop();
+            _resetPrompt.Close();
             ReleaseGraphics();
         }
 

@@ -135,19 +135,18 @@ public sealed class DefaultSkinFirstRunSmokeTests
             await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
-                    && !state.InStatusPanel
                     && string.Equals(
                         state.SelectedSongTitle,
                         E2EFixtureBuilder.SongTitle,
                         StringComparison.Ordinal),
                 TimeSpan.FromSeconds(45),
                 TimeSpan.FromMilliseconds(250),
-                $"SongSelect showing '{E2EFixtureBuilder.SongTitle}' before the status panel",
+                $"SongSelect showing '{E2EFixtureBuilder.SongTitle}'",
                 cancellation.Token);
             await CaptureRequiredScreenshotAsync(
                 client, fixture, "04-song-select.png", cancellation.Token, tourRoot);
 
-            await StartSongViaStatusPanelAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
+            await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
 
             await CaptureLanesScreenshotAsync(
                 client,
