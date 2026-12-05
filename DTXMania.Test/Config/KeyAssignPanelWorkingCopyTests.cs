@@ -376,7 +376,7 @@ public class KeyAssignPanelWorkingCopyTests
         panel.Activate();
         var before = panel.GetWorkingMappingSnapshot();
 
-        HitPad(inputManager, panel, CymbalPad); // starts waiting for a key on Move Up
+        PressKey(inputManager, panel, Keys.Enter); // starts waiting for a key on Move Up
         Assert.Equal("AwaitingKey", GetStateName(panel));
 
         HitPad(inputManager, panel, LowTomPad);
@@ -386,6 +386,22 @@ public class KeyAssignPanelWorkingCopyTests
         Assert.Equal("AwaitingKey", GetStateName(panel));
         Assert.True(panel.IsActive);
         Assert.Equal(before, panel.GetWorkingMappingSnapshot());
+    }
+
+    [Fact]
+    public void SystemPanel_CymbalPadOnAnActionRow_ShouldNotWaitForAKey()
+    {
+        // Only a key can be bound here, so a pad must not park a pad-only player in the wait.
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        BindMenuPads(inputManager);
+        var panel = new SystemKeyAssignPanel(inputManager);
+        panel._liveDrumBindingsProvider = () => new System.Collections.Generic.Dictionary<string, int>();
+        panel.Activate();
+
+        HitPad(inputManager, panel, CymbalPad);
+
+        Assert.Equal("Browsing", GetStateName(panel));
+        Assert.True(panel.IsActive);
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

@@ -130,7 +130,9 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                     CommitAndClose();
                 else if (_selectedIndex == FooterCancel)
                     CancelAndClose();
-                else
+                // Only a key can be bound here, so a pad's Activate on an action row does nothing
+                // rather than leave a pad-only player waiting for a key.
+                else if (!_inputManager.IsPadCommandPressed(InputCommandType.Activate))
                     _state = CaptureState.AwaitingKey;
             }
             else if (IsCommandPressed(InputCommandType.Back))

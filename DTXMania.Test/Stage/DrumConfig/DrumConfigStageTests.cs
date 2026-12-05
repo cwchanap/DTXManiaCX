@@ -149,7 +149,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         private static void StartListening(DrumConfigStage stage, int lane)
         {
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", lane, 0);
-            ReflectionHelpers.InvokePrivateMethod(stage, "StartListening", lane);
+            ReflectionHelpers.InvokePrivateMethod(stage, "StartListening", lane, false); // as Enter or a click
         }
 
         // ---- Focus and navigation ----
@@ -354,7 +354,7 @@ namespace DTXMania.Test.Stage.DrumConfig
         }
 
         [Fact]
-        public void PadsWhileListening_AreCaptured_NotCommands()
+        public void PadsWhileAKeyboardListenIsOn_AreCaptured_NotCommands()
         {
             var (stage, cm, input) = CreateStage();
             var stageManager = new Mock<IStageManager>();
@@ -373,6 +373,32 @@ namespace DTXMania.Test.Stage.DrumConfig
 
             Press(stage, input, "Key.Escape");
             Assert.False(Capture(stage).IsListening);
+        }
+
+        [Fact]
+        public void APadStartedListen_TakesOneHit_ThenTheLeftCymbalLeaves()
+        {
+            // Pads only: CY listens on the focused lane, one hit binds, LC then leaves.
+            var (stage, cm, input) = CreateStage();
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            BindMenuPads(stage, input);
+            ReflectionHelpers.InvokePrivateMethod(stage, "ApplyCapture", "MIDI.38", 1); // a snare pad on Hi-Hat
+            ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 3, 0);
+
+            Press(stage, input, CymbalPad);
+            Assert.True(Capture(stage).IsListening);
+
+            Press(stage, input, "MIDI.38");
+
+            Assert.Equal(3, cm.Config.KeyBindings["MIDI.38"]);
+            Assert.False(Capture(stage).IsListening);
+            Assert.Contains("Moved MIDI 38 from Hi-Hat to Snare", Notice(stage));
+
+            Press(stage, input, LeftCymbalPad);
+
+            Assert.Equal(0, cm.Config.KeyBindings[LeftCymbalPad]); // left, not captured
+            stageManager.Verify(m => m.ChangeStage(StageType.Config, It.IsAny<IStageTransition>()), Times.Once);
         }
 
         [Fact]
