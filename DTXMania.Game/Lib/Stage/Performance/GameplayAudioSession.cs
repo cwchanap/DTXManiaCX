@@ -244,7 +244,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Starts song playback. Applies the BGM mute/per-WAV volume/pan
+        /// Starts song playback and any BGM due at time zero. Applies the BGM mute/per-WAV volume/pan
         /// policy after the timer starts, exactly as the stage did.
         /// Returns false when the timer is missing or playback failed to start;
         /// the logical clock still advances on its GameTime fallback in that
@@ -283,6 +283,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     _songTimer.Volume = 1.0f; // Ensure background audio is audible
                 }
             }
+
+            // BGM due at time zero starts with the clock: a stall before the next frame
+            // would otherwise start it late and leave it behind the notes for the whole song.
+            Advance(0.0);
 
             return playbackStarted;
         }

@@ -185,6 +185,27 @@ public class GameplayAudioSessionTests
     }
 
     [Fact]
+    public void Start_ShouldPlayTimeZeroBgmWithTheClockAndKeepLaterEventsScheduled()
+    {
+        var played = new List<string>();
+        Mock<ISound> CreateSound(string wavId)
+        {
+            var sound = new Mock<ISound>();
+            sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
+                .Callback(() => played.Add(wavId))
+                .Returns(CreateSoundEffectInstance());
+            return sound;
+        }
+        var session = CreateBgmSession(("01", 0.0, CreateSound("01").Object), ("02", 500.0, CreateSound("02").Object));
+
+        session.Start(new GameTime(TimeSpan.FromSeconds(1), TimeSpan.Zero), null);
+
+        // Without waiting for the next frame's Advance, which a stall could delay.
+        Assert.Equal(new[] { "01" }, played);
+        Assert.Equal("02", Assert.Single(session.ScheduledBgmEvents).WavId);
+    }
+
+    [Fact]
     public void Advance_ShouldFireBgmEventAtItsExactBoundaryTime()
     {
         var played = new List<string>();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework.Input;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Song.Components;
@@ -335,7 +336,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Processes pending lane hit events in arrival order, each at its own judgement time
+        /// Processes pending lane hit events in judgement-time order, each at its own judgement time
         /// </summary>
         /// <param name="frameJudgementTimeMs">Judgement clock for hits without their own time</param>
         private void ProcessPendingLaneHits(double frameJudgementTimeMs)
@@ -350,14 +351,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             var hitClock = PlayerHitClock;
-            foreach (var hit in pending)
+            // One frame drains injected, keyboard and MIDI input in turn, so judge the batch in
+            // hit-time order (stable: same-time hits keep arrival order).
+            var timedHits = pending
+                .Select(hit => (hit.Args, TimeMs: hit.UseOwnTime && hitClock != null
+                    ? hitClock(hit.Args.Timestamp)
+                    : frameJudgementTimeMs))
+                .OrderBy(hit => hit.TimeMs);
+            foreach (var (args, judgementTimeMs) in timedHits)
             {
                 if (_disposed)
                     break;
-                var judgementTimeMs = hit.UseOwnTime && hitClock != null
-                    ? hitClock(hit.Args.Timestamp)
-                    : frameJudgementTimeMs;
-                ProcessLaneInput(hit.Args, judgementTimeMs);
+                ProcessLaneInput(args, judgementTimeMs);
                 if (_disposed)
                     break;
             }
