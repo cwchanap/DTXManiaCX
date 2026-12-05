@@ -1450,12 +1450,13 @@ namespace DTXMania.Game.Lib.Song.Components
                 {
                     var node = _currentList[GetMarginSongIndex(centerSongIndex, row, above: side == 0, count)];
                     bool canRender = marginRenders < MaxMarginTitleRendersPerFrame;
-                    bool hadTitle = _barCache.TryGetValue(node, out var existing) && existing.TitleTexture != null;
+                    bool attemptedBefore = _barCache.TryGetValue(node, out var existing) && existing.TitleRenderAttempted;
                     var barInfo = GetOrCreateBarInfo(node, renderTitle: canRender);
                     if (barInfo == null)
                         continue;
 
-                    if (canRender && !hadTitle && barInfo.TitleTexture != null)
+                    // Failed renders count too, so the budget bounds the work.
+                    if (canRender && !attemptedBefore && barInfo.TitleRenderAttempted)
                         marginRenders++;
                     RequestPreviewImage(barInfo);
                 }
@@ -1498,8 +1499,9 @@ namespace DTXMania.Game.Lib.Song.Components
                 _barCache[node] = barInfo;
             }
 
-            if (renderTitle && barInfo.TitleTexture == null && _barRenderer != null && _font != null)
+            if (renderTitle && !barInfo.TitleRenderAttempted && _barRenderer != null && _font != null)
             {
+                barInfo.TitleRenderAttempted = true;
                 var target = RentTitleTarget();
                 if (target?.Texture is RenderTarget2D renderTarget && _barRenderer.RenderTitle(node, renderTarget))
                     barInfo.TitleTexture = target;
