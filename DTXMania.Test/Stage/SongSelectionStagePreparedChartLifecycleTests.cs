@@ -248,6 +248,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             // The instance stops outside the stage's control; OnUpdate must keep the
             // Failed state paired with the record instead of failing the invariant.
             preparedInstance.SetupGet(x => x.State).Returns(SoundState.Stopped);
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
             InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
             Assert.Equal("Failed", PreviewStateOf(stage));

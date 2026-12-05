@@ -1526,8 +1526,7 @@ public class SongListDisplayLogicTests
 
         display.MoveNext();
         display.MoveNext();
-        while (display.SelectedIndex == 0)
-            display.Update(1.0 / 60.0);
+        UpdateUntilFirstRowArrives(display);
         Assert.False(Assert.Single(events).IsScrollComplete);
 
         // Back up onto the row that already passed: the list stops there without
@@ -1587,8 +1586,7 @@ public class SongListDisplayLogicTests
 
         display.MoveNext();
         display.MoveNext();
-        while (display.SelectedIndex == 0)
-            display.Update(1.0 / 60.0);
+        UpdateUntilFirstRowArrives(display);
 
         display.SelectedIndex = 1;
 
@@ -1610,8 +1608,7 @@ public class SongListDisplayLogicTests
 
         display.MoveNext();
         display.MoveNext();
-        while (display.SelectedIndex == 0)
-            display.Update(1.0 / 60.0);
+        UpdateUntilFirstRowArrives(display);
 
         Assert.Same(display.CurrentList[1], display.SelectedSong);
         Assert.Same(display.CurrentList[0], GetField<SongListNode?>(display, "_restSong"));
@@ -2468,6 +2465,19 @@ public class SongListDisplayLogicTests
         font.Setup(x => x.MeasureString(It.IsAny<string>())).Returns((string text) => new Vector2(text.Length * 8, 16));
         font.Setup(x => x.DrawString(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>()));
         return font;
+    }
+
+    /// <summary>
+    /// Updates a list scrolling down from row 0 until row 1 reaches the centre,
+    /// bounded so a regression fails instead of hanging.
+    /// </summary>
+    private static void UpdateUntilFirstRowArrives(SongListDisplay display)
+    {
+        for (int frame = 0; frame < 60 && display.SelectedIndex == 0; frame++)
+            display.Update(1.0 / 60.0);
+
+        Assert.Equal(1, display.SelectedIndex);
+        Assert.True(display.IsScrolling);
     }
 
     private static Mock<ITexture> CreateTexture(int width = 64, int height = 64)
