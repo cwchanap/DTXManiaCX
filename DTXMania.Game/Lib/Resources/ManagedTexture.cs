@@ -203,12 +203,20 @@ namespace DTXMania.Game.Lib.Resources
             Interlocked.Increment(ref _referenceCount);
         }
 
+        /// <summary>
+        /// Set for textures no cache holds (song select jackets, HPA-1224):
+        /// releasing the last reference disposes them.
+        /// </summary>
+        internal bool DisposeWhenUnreferenced { get; init; }
+
         public void RemoveReference()
         {
             var newCount = Interlocked.Decrement(ref _referenceCount);
-            // Don't automatically dispose when reference count reaches 0
-            // Let the ResourceManager handle cleanup via CollectUnusedResources()
-            // This prevents textures from being disposed while still cached
+            // Cached textures are not disposed at zero references: the
+            // ResourceManager cleans them up via CollectUnusedResources(), so a
+            // texture is never disposed while still cached.
+            if (newCount <= 0 && DisposeWhenUnreferenced)
+                Dispose();
         }
 
         #endregion

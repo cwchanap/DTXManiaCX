@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -49,30 +50,27 @@ public class ImageFileDecoderTests : IDisposable
     [InlineData("jpeg")]
     [InlineData("gif")]
     [InlineData("bmp")]
+    [InlineData("tga")]
     public void TryDecode_WhenDeclaredDimensionsExceedBudget_ShouldRejectBeforeDecoding(string format)
     {
-        // A tiny file can declare 20000×20000 (≈1.5 GiB decoded); it must be
-        // rejected from the header alone and stay retryable.
+        // A tiny file can declare 10000×10000 (≈381 MiB decoded); it must be
+        // rejected from the header alone, in every format stb_image accepts, and
+        // stay retryable.
         var path = Path.Combine(_dir, "jacket.img");
-        File.WriteAllBytes(path, BuildImageHeader(format, 20000, 20000));
+        File.WriteAllBytes(path, BuildImageHeader(format, 10000, 10000));
 
         Assert.Null(ImageFileDecoder.TryDecode(path, out var cacheable));
         Assert.False(cacheable);
     }
 
-    [Theory]
-    [InlineData("png", 400, 400)]
-    [InlineData("jpeg", 400, 400)]
-    [InlineData("gif", 300, 200)]
-    [InlineData("bmp", 300, 200)]
-    public void TryReadImageDimensions_ShouldReadHeaderDimensions(string format, int width, int height)
+    [Fact]
+    public void TryDecode_WhenContentIsNotAnImage_ShouldReturnNullAsCacheableFailure()
     {
-        var path = Path.Combine(_dir, "jacket.img");
-        File.WriteAllBytes(path, BuildImageHeader(format, width, height));
+        var path = Path.Combine(_dir, "notes.png");
+        File.WriteAllText(path, "not an image at all");
 
-        Assert.True(ImageFileDecoder.TryReadImageDimensions(path, out var readWidth, out var readHeight));
-        Assert.Equal(width, readWidth);
-        Assert.Equal(height, readHeight);
+        Assert.Null(ImageFileDecoder.TryDecode(path, out var cacheable));
+        Assert.True(cacheable);
     }
 
     [Fact]
@@ -100,6 +98,63 @@ public class ImageFileDecoderTests : IDisposable
         Assert.Equal(new byte[] { 200, 100, 50, 255 }, image.Pixels[..4]);
         Assert.Equal(new byte[] { (byte)(200 * (128 / 255f)), (byte)(100 * (128 / 255f)), (byte)(50 * (128 / 255f)), 128 },
             image.Pixels[4..8]);
+    }
+
+    [Fact]
+    public void TryDecode_WithThumbnailSize_ShouldAverageEachBlockPremultiplied()
+    {
+        // 4x4 image in 2x2 quadrants, shrunk to 2x2: each output pixel is its
+        // quadrant's premultiplied average.
+        byte[] red = [255, 0, 0, 255], blue = [0, 0, 255, 255], half = [200, 100, 50, 128], clear = [9, 9, 9, 0];
+        byte[][] rows =
+        [
+            [.. red, .. blue, .. half, .. half],
+            [.. blue, .. red, .. half, .. half],
+            [.. clear, .. clear, .. red, .. red],
+            [.. clear, .. clear, .. red, .. red],
+        ];
+        var path = Path.Combine(_dir, "quadrants.png");
+        File.WriteAllBytes(path, BuildPng(4, 4, rows.SelectMany(row => row).ToArray()));
+
+        var image = ImageFileDecoder.TryDecode(path, out _, thumbnailSize: 2);
+
+        Assert.NotNull(image);
+        Assert.Equal(2, image!.Width);
+        Assert.Equal(2, image.Height);
+        Assert.Equal(new byte[] { 127, 0, 127, 255 }, image.Pixels[..4]);
+        Assert.Equal(new byte[] { 100, 50, 25, 128 }, image.Pixels[4..8]);
+        Assert.Equal(new byte[] { 0, 0, 0, 0 }, image.Pixels[8..12]);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, image.Pixels[12..16]);
+    }
+
+    [Theory]
+    [InlineData(2, 1, 44, 2, 1)]     // already small: kept at its own size
+    [InlineData(100, 10, 44, 44, 10)] // only the long side shrinks
+    public void TryDecode_WithThumbnailSize_ShouldCapEachSide(
+        int width, int height, int size, int expectedWidth, int expectedHeight)
+    {
+        var path = Path.Combine(_dir, $"{width}x{height}.png");
+        var rgba = Enumerable.Repeat(new byte[] { 200, 100, 50, 128 }, width * height).SelectMany(p => p).ToArray();
+        File.WriteAllBytes(path, BuildPng(width, height, rgba));
+
+        var image = ImageFileDecoder.TryDecode(path, out _, size);
+
+        Assert.NotNull(image);
+        Assert.Equal(expectedWidth, image!.Width);
+        Assert.Equal(expectedHeight, image.Height);
+        Assert.Equal(new byte[] { 100, 50, 25, 128 }, image.Pixels[..4]);
+    }
+
+    [Fact]
+    public void TryDecode_WithThumbnailSize_WhenFileIsCorrupt_ShouldReturnNullAsCacheableFailure()
+    {
+        var path = Path.Combine(_dir, "corrupt.png");
+        File.WriteAllBytes(path, [0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+        var image = ImageFileDecoder.TryDecode(path, out var cacheable, thumbnailSize: 44);
+
+        Assert.Null(image);
+        Assert.True(cacheable);
     }
 
     /// <summary>Minimal valid RGBA PNG (8-bit, no filtering).</summary>
@@ -163,18 +218,27 @@ public class ImageFileDecoderTests : IDisposable
     /// Minimal headers carrying real frame dimensions for the formats the
     /// decoded-size guard parses — enough bytes for the sniff, not a valid image.
     /// </summary>
+    /// <summary>
+    /// Header-only image files whose declared size stb_image reads without
+    /// any pixel data following.
+    /// </summary>
     private static byte[] BuildImageHeader(string format, int width, int height)
     {
         switch (format)
         {
             case "png":
                 {
-                    var bytes = new byte[33];
-                    bytes[0] = 0x89; bytes[1] = 0x50; bytes[2] = 0x4E; bytes[3] = 0x47;
-                    bytes[4] = 0x0D; bytes[5] = 0x0A; bytes[6] = 0x1A; bytes[7] = 0x0A;
-                    bytes[12] = (byte)'I'; bytes[13] = (byte)'H'; bytes[14] = (byte)'D'; bytes[15] = (byte)'R';
+                    // IHDR (CRC left zero: stb_image skips it), then the header
+                    // of an empty IDAT, where stb_image's header scan stops.
+                    var bytes = new byte[41];
+                    new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(bytes, 0);
+                    WriteBigEndian(bytes, 8, 13); // IHDR length
+                    System.Text.Encoding.ASCII.GetBytes("IHDR").CopyTo(bytes, 12);
                     WriteBigEndian(bytes, 16, width);
                     WriteBigEndian(bytes, 20, height);
+                    bytes[24] = 8; // bit depth
+                    bytes[25] = 6; // RGBA
+                    System.Text.Encoding.ASCII.GetBytes("IDAT").CopyTo(bytes, 37);
                     return bytes;
                 }
             case "jpeg":
@@ -191,25 +255,39 @@ public class ImageFileDecoderTests : IDisposable
                         0x00, 0x11,             // 17-byte segment
                         0x08,                   // sample precision
                         (byte)(height >> 8), (byte)height,
-                        (byte)(width >> 8), (byte)width
+                        (byte)(width >> 8), (byte)width,
+                        0x03,                   // three components
+                        0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00
                     });
                     return bytes.ToArray();
                 }
             case "gif":
                 {
                     var bytes = new byte[13];
-                    bytes[0] = (byte)'G'; bytes[1] = (byte)'I'; bytes[2] = (byte)'F';
-                    bytes[3] = (byte)'8'; bytes[4] = (byte)'9'; bytes[5] = (byte)'a';
+                    System.Text.Encoding.ASCII.GetBytes("GIF89a").CopyTo(bytes, 0);
                     bytes[6] = (byte)width; bytes[7] = (byte)(width >> 8);
                     bytes[8] = (byte)height; bytes[9] = (byte)(height >> 8);
                     return bytes;
                 }
             case "bmp":
                 {
-                    var bytes = new byte[30];
+                    var bytes = new byte[54];
                     bytes[0] = (byte)'B'; bytes[1] = (byte)'M';
+                    WriteLittleEndian(bytes, 10, 54); // pixel data offset
+                    WriteLittleEndian(bytes, 14, 40); // BITMAPINFOHEADER
                     WriteLittleEndian(bytes, 18, width);
                     WriteLittleEndian(bytes, 22, height);
+                    bytes[26] = 1;  // planes
+                    bytes[28] = 24; // bits per pixel
+                    return bytes;
+                }
+            case "tga":
+                {
+                    var bytes = new byte[18];
+                    bytes[2] = 2; // uncompressed true-color
+                    bytes[12] = (byte)width; bytes[13] = (byte)(width >> 8);
+                    bytes[14] = (byte)height; bytes[15] = (byte)(height >> 8);
+                    bytes[16] = 32; // bits per pixel
                     return bytes;
                 }
             default:

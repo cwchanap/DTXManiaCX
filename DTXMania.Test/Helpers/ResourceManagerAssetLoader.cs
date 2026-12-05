@@ -18,7 +18,8 @@ internal sealed class ResourceManagerAssetLoader : IBackgroundAssetLoader
         _getResourceManager = getResourceManager;
     }
 
-    public void LoadTexture(Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded)
+    public void LoadTexture(
+        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0)
     {
         if (isStillWanted())
             onLoaded(new TextureLoadResult(null, resolvePath(), CacheableFailure: false));

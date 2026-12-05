@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework.Graphics;
 using StbImageSharp;
 
@@ -38,8 +39,8 @@ namespace DTXMania.Game.Lib.Resources
 
         // The encoded-size cap does not bound decoded size: a highly
         // compressible file can stay under it while declaring dimensions that
-        // explode on decode (width × height × 4 bytes). Header-declared
-        // dimensions are checked against this budget before decoding. 256 MiB
+        // explode on decode (width × height × 4 bytes). The dimensions stb_image
+        // reads from the header are checked against this budget first. 256 MiB
         // admits an 8192×8192 jacket, already at the GPU texture ceiling.
         internal const long MaxDecodedBytes = 256L * 1024 * 1024;
 
@@ -48,9 +49,11 @@ namespace DTXMania.Game.Lib.Resources
         /// null when the file is missing, over a size guard, or not decodable.
         /// <paramref name="cacheableFailure"/> is set only once a decode was
         /// genuinely attempted, so callers may negative-cache that path; a
-        /// missing or guard-rejected file stays retryable.
+        /// missing or guard-rejected file stays retryable. A positive
+        /// <paramref name="thumbnailSize"/> shrinks the image so neither side
+        /// exceeds it, without a full-size managed buffer.
         /// </summary>
-        public static DecodedImage? TryDecode(string? path, out bool cacheableFailure)
+        public static DecodedImage? TryDecode(string? path, out bool cacheableFailure, int thumbnailSize = 0)
         {
             cacheableFailure = false;
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
@@ -61,14 +64,25 @@ namespace DTXMania.Game.Lib.Resources
                 if (new FileInfo(path).Length > MaxEncodedBytes)
                     return null;
 
-                if (TryReadImageDimensions(path, out var width, out var height)
-                    && (long)width * height > MaxDecodedBytes / 4)
+                using var stream = File.OpenRead(path);
+
+                // stb_image reads the declared size from the header of every
+                // format it decodes; content it cannot identify is not an image.
+                var info = ImageInfo.FromStream(stream);
+                if (info == null)
                 {
+                    cacheableFailure = true;
                     return null;
                 }
 
+                if ((long)info.Value.Width * info.Value.Height > MaxDecodedBytes / 4)
+                    return null;
+
+                stream.Position = 0;
                 cacheableFailure = true;
-                using var stream = File.OpenRead(path);
+                if (thumbnailSize > 0)
+                    return DecodeThumbnail(stream, thumbnailSize);
+
                 var image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
                 if (image?.Data == null || image.Width <= 0 || image.Height <= 0)
                     return null;
@@ -84,8 +98,9 @@ namespace DTXMania.Game.Lib.Resources
 
         /// <summary>
         /// Creates the texture on the update thread. The returned texture
-        /// carries one reference owned by the caller (release with
-        /// RemoveReference). It is not in any ResourceManager cache.
+        /// carries one reference owned by the caller. It is not in any
+        /// ResourceManager cache, so releasing the last reference
+        /// (RemoveReference) disposes it.
         /// </summary>
         public static ITexture CreateTexture(GraphicsDevice graphicsDevice, DecodedImage image, string sourcePath)
         {
@@ -100,9 +115,74 @@ namespace DTXMania.Game.Lib.Resources
                 throw;
             }
 
-            var texture = new ManagedTexture(graphicsDevice, texture2D, sourcePath);
+            var texture = new ManagedTexture(graphicsDevice, texture2D, sourcePath) { DisposeWhenUnreferenced = true };
             texture.AddReference();
             return texture;
+        }
+
+        /// <summary>
+        /// Decodes into stb_image's native buffer and box-filters it down to at
+        /// most <paramref name="size"/> per side, premultiplied. Jackets are
+        /// decoded for every bar that scrolls in, so this keeps the full-size
+        /// pixels off the managed heap: a large-object allocation per bar would
+        /// trigger Gen2 collections while a key is held.
+        /// </summary>
+        private static unsafe DecodedImage? DecodeThumbnail(Stream stream, int size)
+        {
+            int width, height, components;
+            byte* source = StbImage.stbi__load_and_postprocess_8bit(
+                new StbImage.stbi__context(stream), &width, &height, &components,
+                (int)ColorComponents.RedGreenBlueAlpha);
+            if (source == null)
+                return null;
+
+            try
+            {
+                if (width <= 0 || height <= 0)
+                    return null;
+
+                int outWidth = Math.Min(width, size);
+                int outHeight = Math.Min(height, size);
+                var pixels = new byte[outWidth * outHeight * 4];
+                for (int ty = 0; ty < outHeight; ty++)
+                {
+                    int y0 = ty * height / outHeight;
+                    int y1 = Math.Max(y0 + 1, (ty + 1) * height / outHeight);
+                    for (int tx = 0; tx < outWidth; tx++)
+                    {
+                        int x0 = tx * width / outWidth;
+                        int x1 = Math.Max(x0 + 1, (tx + 1) * width / outWidth);
+                        long r = 0, g = 0, b = 0, a = 0;
+                        for (int y = y0; y < y1; y++)
+                        {
+                            byte* pixel = source + ((long)y * width + x0) * 4;
+                            for (int x = x0; x < x1; x++, pixel += 4)
+                            {
+                                int alpha = pixel[3];
+                                r += pixel[0] * alpha;
+                                g += pixel[1] * alpha;
+                                b += pixel[2] * alpha;
+                                a += alpha;
+                            }
+                        }
+
+                        long count = (long)(x1 - x0) * (y1 - y0);
+                        int o = (ty * outWidth + tx) * 4;
+                        pixels[o] = (byte)(r / (255 * count));
+                        pixels[o + 1] = (byte)(g / (255 * count));
+                        pixels[o + 2] = (byte)(b / (255 * count));
+                        pixels[o + 3] = (byte)(a / count);
+                    }
+                }
+
+                return new DecodedImage(outWidth, outHeight, pixels);
+            }
+            finally
+            {
+                // StbImageSharp 2.30 allocates results with Marshal.AllocHGlobal
+                // (its internal CRuntime.malloc), so this is its stbi_image_free.
+                Marshal.FreeHGlobal((IntPtr)source);
+            }
         }
 
         /// <summary>Same premultiply as ManagedTexture.ApplyPremultipliedAlpha.</summary>
@@ -120,135 +200,5 @@ namespace DTXMania.Game.Lib.Resources
                 rgba[i + 2] = (byte)(rgba[i + 2] * factor);
             }
         }
-
-        /// <summary>
-        /// Read a file's declared pixel dimensions from its header without
-        /// decoding it, covering the formats jacket art uses (PNG, GIF, BMP,
-        /// JPEG). Returns false for unrecognized or unparseable files so the
-        /// decoder can decide.
-        /// </summary>
-        internal static bool TryReadImageDimensions(string path, out int width, out int height)
-        {
-            width = 0;
-            height = 0;
-            try
-            {
-                using var stream = File.OpenRead(path);
-                var header = new byte[32];
-                var read = stream.Read(header, 0, header.Length);
-                if (read < 10)
-                    return false;
-
-                // PNG: 8-byte signature, then the first chunk must be IHDR —
-                // length (4B BE), type (4B), width/height (4B BE each).
-                if (read >= 24
-                    && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
-                    && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A
-                    && header[12] == 'I' && header[13] == 'H' && header[14] == 'D' && header[15] == 'R')
-                {
-                    width = ReadBigEndianInt32(header, 16);
-                    height = ReadBigEndianInt32(header, 20);
-                    return width > 0 && height > 0;
-                }
-
-                // GIF: "GIF87a"/"GIF89a", logical screen width/height as
-                // little-endian uint16 at offsets 6 and 8.
-                if (read >= 10
-                    && header[0] == 'G' && header[1] == 'I' && header[2] == 'F'
-                    && header[3] == '8' && (header[4] == '7' || header[4] == '9') && header[5] == 'a')
-                {
-                    width = header[6] | (header[7] << 8);
-                    height = header[8] | (header[9] << 8);
-                    return width > 0 && height > 0;
-                }
-
-                // BMP: "BM", width/height as little-endian int32 at 18/22
-                // inside the BITMAPINFOHEADER; a negative height marks a
-                // top-down row order.
-                if (read >= 26 && header[0] == 'B' && header[1] == 'M')
-                {
-                    width = ReadLittleEndianInt32(header, 18);
-                    var rawHeight = ReadLittleEndianInt32(header, 22);
-                    height = rawHeight == int.MinValue ? 0 : Math.Abs(rawHeight);
-                    return width > 0 && height > 0;
-                }
-
-                // JPEG: SOI then length-prefixed marker segments; the frame
-                // dimensions live in the first SOF segment.
-                if (header[0] == 0xFF && header[1] == 0xD8)
-                    return TryReadJpegDimensions(stream, out width, out height);
-            }
-            catch (Exception)
-            {
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Walk JPEG marker segments until the first SOF segment and return
-        /// its frame dimensions. Each segment is skipped by its declared
-        /// length, so payload bytes are never mistaken for markers; SOF
-        /// always precedes the entropy-coded scan data.
-        /// </summary>
-        private static bool TryReadJpegDimensions(Stream stream, out int width, out int height)
-        {
-            width = 0;
-            height = 0;
-            stream.Seek(2, SeekOrigin.Begin); // skip the SOI marker
-            while (stream.Position < stream.Length)
-            {
-                // A segment boundary must start with a marker prefix; anything
-                // else means the stream is not well-formed JPEG.
-                if (stream.ReadByte() != 0xFF)
-                    return false;
-                int marker;
-                do
-                {
-                    marker = stream.ReadByte(); // skip marker fill bytes
-                } while (marker == 0xFF);
-                if (marker <= 0)
-                    return false;
-                // Standalone markers (SOI, EOI, TEM, RST0-7) carry no payload.
-                if (marker == 0xD8 || marker == 0xD9 || marker == 0x01
-                    || (marker >= 0xD0 && marker <= 0xD7))
-                    continue;
-
-                var lengthHi = stream.ReadByte();
-                var lengthLo = stream.ReadByte();
-                if (lengthHi < 0 || lengthLo < 0)
-                    return false;
-                var segmentLength = (lengthHi << 8) | lengthLo; // includes its own 2 bytes
-                if (segmentLength < 2)
-                    return false;
-
-                // SOF markers are C0-CF except DHT (C4), reserved JPG (C8),
-                // and DAC (CC).
-                if (marker >= 0xC0 && marker <= 0xCF
-                    && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
-                {
-                    if (segmentLength < 7)
-                        return false;
-                    stream.ReadByte(); // sample precision
-                    var hHi = stream.ReadByte();
-                    var hLo = stream.ReadByte();
-                    var wHi = stream.ReadByte();
-                    var wLo = stream.ReadByte();
-                    if ((hHi | hLo | wHi | wLo) < 0)
-                        return false;
-                    height = (hHi << 8) | hLo;
-                    width = (wHi << 8) | wLo;
-                    return width > 0 && height > 0;
-                }
-
-                stream.Seek(segmentLength - 2, SeekOrigin.Current);
-            }
-            return false;
-        }
-
-        private static int ReadBigEndianInt32(byte[] bytes, int offset) =>
-            (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
-
-        private static int ReadLittleEndianInt32(byte[] bytes, int offset) =>
-            bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24);
     }
 }

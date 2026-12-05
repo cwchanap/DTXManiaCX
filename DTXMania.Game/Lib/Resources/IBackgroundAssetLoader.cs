@@ -17,11 +17,14 @@ namespace DTXMania.Game.Lib.Resources
         /// (null means "no image"), decodes it, and hands an owned texture
         /// (release with RemoveReference) to <paramref name="onLoaded"/>, or a
         /// null texture when there was nothing to load or the load failed.
+        /// A positive <paramref name="thumbnailSize"/> shrinks the image on the
+        /// worker so neither side of the texture exceeds it.
         /// </summary>
         void LoadTexture(
             Func<string?> resolvePath,
             Func<bool> isStillWanted,
-            Action<TextureLoadResult> onLoaded);
+            Action<TextureLoadResult> onLoaded,
+            int thumbnailSize = 0);
 
         /// <summary>
         /// Decodes the sound on the worker and hands an owned sound (release

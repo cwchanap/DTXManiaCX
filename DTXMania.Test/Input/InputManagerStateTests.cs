@@ -1,3 +1,4 @@
+using System.Linq;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework.Input;
@@ -117,32 +118,28 @@ public class InputManagerStateTests
     }
 
     [Fact]
-    public void Update_WhenPhysicalKeyIsHeld_ShouldRepeatThenAccelerate()
+    public void Update_WhenPhysicalKeyIsHeld_ShouldRepeatAfter200msThenEvery30msLikeNx()
     {
         var keyboard = new ScriptedKeyboardStateProvider();
         using var manager = CreateManager(keyboard);
         keyboard.SetState(new KeyboardState(Keys.Up));
 
         var commands = new List<InputCommand>();
-        for (int i = 0; i < 45 && commands.Count < 3; i++)
+        for (int i = 0; i < 45 && commands.Count < 4; i++)
         {
             manager.Update(0.01);
             commands.AddRange(manager.GetInputCommands());
         }
 
-        Assert.Equal(3, commands.Count);
+        Assert.Equal(4, commands.Count);
         Assert.False(commands[0].IsRepeat);
-        Assert.True(commands[1].IsRepeat);
-        Assert.True(commands[2].IsRepeat);
+        Assert.All(commands.Skip(1), command => Assert.True(command.IsRepeat));
 
-        // The 10ms update grid quantizes repeat timing; float lerp can push a
-        // boundary across one tick, so allow one tick of slack around the
-        // 200ms initial delay and the accelerated ~170ms second interval.
-        var firstGap = commands[1].Timestamp - commands[0].Timestamp;
-        var secondGap = commands[2].Timestamp - commands[1].Timestamp;
-        Assert.InRange(firstGap, 0.19, 0.22);
-        Assert.InRange(secondGap, 0.15, 0.20);
-        Assert.True(secondGap < firstGap);
+        // The 10ms update grid quantizes repeat timing, so allow one tick of
+        // slack around NX's 200ms first delay and 30ms interval.
+        Assert.InRange(commands[1].Timestamp - commands[0].Timestamp, 0.19, 0.22);
+        Assert.InRange(commands[2].Timestamp - commands[1].Timestamp, 0.029, 0.041);
+        Assert.InRange(commands[3].Timestamp - commands[2].Timestamp, 0.029, 0.041);
     }
 
     [Fact]

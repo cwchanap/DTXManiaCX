@@ -47,7 +47,6 @@ namespace DTXMania.Game.Lib.Input
     public class KeyRepeatState
     {
         public bool IsPressed { get; set; }
-        public double InitialPressTime { get; set; }
         public double LastRepeatTime { get; set; }
         public double CurrentRepeatInterval { get; set; }
         public bool HasStartedRepeating { get; set; }
@@ -71,7 +70,6 @@ namespace DTXMania.Game.Lib.Input
         public void Reset()
         {
             IsPressed = false;
-            InitialPressTime = 0;
             LastRepeatTime = 0;
             CurrentRepeatInterval = 0;
             HasStartedRepeating = false;
@@ -86,7 +84,6 @@ namespace DTXMania.Game.Lib.Input
         public void Suppress()
         {
             IsPressed = false;
-            InitialPressTime = 0;
             LastRepeatTime = 0;
             CurrentRepeatInterval = 0;
             HasStartedRepeating = false;
@@ -128,9 +125,10 @@ namespace DTXMania.Game.Lib.Input
         private double _lastDeviceScanTime;
         private volatile bool _disposed;
 
+        // NX key repeat (CCounter.tRepeatKey): the first repeat after 200 ms,
+        // then one every 30 ms while the key stays down.
         private const double INITIAL_REPEAT_DELAY = 0.2; // 200ms
-        private const double FINAL_REPEAT_DELAY = 0.05;  // 50ms
-        private const double ACCELERATION_TIME = 1.0;    // 1000ms
+        private const double REPEAT_INTERVAL = 0.03;     // 30ms
 
         /// <summary>
         /// Raised when a lane is hit by a routed source or an accepted injected input.
@@ -530,7 +528,6 @@ namespace DTXMania.Game.Lib.Input
                 if (isCurrentlyPressed && !wasPressed)
                 {
                     state.IsPressed = true;
-                    state.InitialPressTime = _currentTime;
                     state.LastRepeatTime = _currentTime;
                     state.CurrentRepeatInterval = INITIAL_REPEAT_DELAY;
                     state.HasStartedRepeating = false;
@@ -545,19 +542,13 @@ namespace DTXMania.Game.Lib.Input
                     if (!state.IsPressed || state.Suppressed)
                         continue;
 
-                    double timeSinceInitialPress = _currentTime - state.InitialPressTime;
                     double timeSinceLastRepeat = _currentTime - state.LastRepeatTime;
 
                     if (timeSinceLastRepeat >= state.CurrentRepeatInterval)
                     {
                         state.LastRepeatTime = _currentTime;
                         state.HasStartedRepeating = true;
-
-                        double accelerationProgress = Math.Min(1.0, timeSinceInitialPress / ACCELERATION_TIME);
-                        state.CurrentRepeatInterval = MathHelper.Lerp(
-                            (float)INITIAL_REPEAT_DELAY,
-                            (float)FINAL_REPEAT_DELAY,
-                            (float)accelerationProgress);
+                        state.CurrentRepeatInterval = REPEAT_INTERVAL;
 
                         _inputCommandQueue.Enqueue(new InputCommand(commandType, _currentTime, true));
                     }

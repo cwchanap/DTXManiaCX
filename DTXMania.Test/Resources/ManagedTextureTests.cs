@@ -351,6 +351,25 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void RemoveReference_WhenUncachedTextureLosesLastReference_ShouldDispose()
+        {
+            // Textures created outside the resource cache (ImageFileDecoder) have
+            // no CollectUnusedResources pass, so the last release frees them.
+            var managedTexture = CreateManagedTexture();
+            typeof(ManagedTexture).GetProperty(nameof(ManagedTexture.DisposeWhenUnreferenced),
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(managedTexture, true);
+
+            managedTexture.AddReference();
+            managedTexture.AddReference();
+            managedTexture.RemoveReference();
+            Assert.False(managedTexture.IsDisposed);
+
+            managedTexture.RemoveReference();
+            Assert.True(managedTexture.IsDisposed);
+        }
+
+        [Fact]
         public void AddReference_WhenDisposed_ShouldThrowObjectDisposedException()
         {
             var managedTexture = CreateManagedTexture(disposed: true);
