@@ -16,6 +16,8 @@ namespace DTXMania.Test.TestData
 
             for (int frame = 0; frame < 600 && display.IsScrolling; frame++)
                 display.Update(1.0 / 60.0);
+
+            Xunit.Assert.False(display.IsScrolling, "The song list did not come to rest within 600 frames.");
         }
     }
 }
