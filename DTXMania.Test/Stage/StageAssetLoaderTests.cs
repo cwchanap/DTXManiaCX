@@ -58,6 +58,54 @@ public class StageAssetLoaderTests
         Assert.False(result.Value.CacheableFailure);
     }
 
+    [Fact]
+    public void LoadTexture_WhenManyRequestsArriveAtOnce_ShouldDecodeAtMostTwoAtATime()
+    {
+        // Entering a box asks for a jacket per cached bar at once; each decode
+        // holds a full-size buffer, so only a bounded number may run together.
+        const int requests = 5;
+        var scope = new StageBackgroundWorkScope();
+        var loader = CreateLoader(scope);
+        var release = new ManualResetEventSlim(false);
+        var counterLock = new object();
+        int running = 0;
+        int peak = 0;
+        int completed = 0;
+
+        try
+        {
+            for (int i = 0; i < requests; i++)
+            {
+                loader.LoadTexture(
+                    () =>
+                    {
+                        lock (counterLock) { running++; peak = Math.Max(peak, running); }
+                        release.Wait(TimeSpan.FromSeconds(5));
+                        lock (counterLock) { running--; }
+                        return null;
+                    },
+                    () => true,
+                    _ => completed++);
+            }
+
+            Assert.True(SpinWait.SpinUntil(
+                () => { lock (counterLock) { return running == StageAssetLoader.MaxConcurrentImageDecodes; } },
+                TimeSpan.FromSeconds(5)), "The first decodes never started.");
+            Thread.Sleep(100); // let an unbounded worker show itself
+            lock (counterLock) { Assert.Equal(StageAssetLoader.MaxConcurrentImageDecodes, peak); }
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        WaitForCompletionQueued(scope, requests);
+        scope.Drain();
+
+        Assert.Equal(requests, completed);
+        Assert.Equal(StageAssetLoader.MaxConcurrentImageDecodes, peak);
+    }
+
     private static StageAssetLoader CreateLoader(StageBackgroundWorkScope scope) =>
         new(() => scope, () => null, NullLogger.Instance);
 
@@ -65,12 +113,12 @@ public class StageAssetLoaderTests
     /// The worker enqueues its completion under the scope's gate, so the
     /// pending item count shows deterministically that the work has ended.
     /// </summary>
-    private static void WaitForCompletionQueued(StageBackgroundWorkScope scope)
+    private static void WaitForCompletionQueued(StageBackgroundWorkScope scope, int count = 1)
     {
         var field = typeof(StageBackgroundWorkScope).GetField("_queue", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(field);
         var queue = Assert.IsAssignableFrom<ICollection>(field!.GetValue(scope));
-        Assert.True(SpinWait.SpinUntil(() => queue.Count > 0, TimeSpan.FromSeconds(5)),
+        Assert.True(SpinWait.SpinUntil(() => queue.Count >= count, TimeSpan.FromSeconds(5)),
             "The worker never queued its completion.");
     }
 }
