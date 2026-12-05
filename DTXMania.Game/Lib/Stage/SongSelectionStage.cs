@@ -665,7 +665,11 @@ namespace DTXMania.Game.Lib.Stage
 
             // Wire up events
             _songListDisplay.SelectionChanged += OnSongSelectionChanged;
-            _songListDisplay.SelectionChanged += (_, _) => UpdateStatusPanelFolderHint();
+            _songListDisplay.SelectionChanged += (_, e) =>
+            {
+                if (e.IsScrollComplete)
+                    UpdateStatusPanelFolderHint();
+            };
             _songListDisplay.SongActivated += OnSongActivated;
             _songListDisplay.DifficultyChanged += OnDifficultyChanged;
 
@@ -1739,10 +1743,6 @@ namespace DTXMania.Game.Lib.Stage
                 && !ReferenceEquals(preparedSelection.Node, e.SelectedSong);
             _selectedSong = e.SelectedSong;
             _currentDifficulty = e.CurrentDifficulty;
-            _playHistoryPanel?.UpdateSongInfo(
-                e.SelectedSong,
-                e.CurrentDifficulty,
-                playSpeedPercent);
 
             // Prepared projection raises the normal selection event while the row is
             // being rebuilt. Keep presentation updates, but suppress preview teardown
@@ -1759,69 +1759,36 @@ namespace DTXMania.Game.Lib.Stage
                 && (preparedSelection == null || leavingPreparedRow))
                 _previewController.Stop();
 
-            // The status panel shows whenever a song is selected
-            if (e.SelectedSong != null && e.SelectedSong.Type == NodeType.Score)
-            {
-                // Show status panel when on a song (to display song information)
-                if (_statusPanel != null)
-                {
-                    _statusPanel.Visible = true;
-                }
+            // The preview image and sound load only once the cursor rests
+            // (HPA-1224), so they follow every row the list passes.
+            _previewImagePanel?.UpdateSelectedSong(e.SelectedSong);
 
-                // Tell the preview image panel about the new song; it loads the image
-                // once the cursor rests (HPA-1224).
-                _previewImagePanel?.UpdateSelectedSong(e.SelectedSong);
+            // The prepared projection owns its preview resource and must not be
+            // replaced by the normal primary-chart preview path.
+            if (e.SelectedSong?.Type == NodeType.Score
+                && !_isProjectingPreparedSelection
+                && (preparedSelection == null || leavingPreparedRow))
+                LoadPreviewSound(e.SelectedSong);
 
-                // Request the preview sound; it loads only once the cursor rests
-                // (HPA-1224). The prepared projection owns its preview resource and
-                // must not be replaced by the normal primary-chart preview path.
-                if (!_isProjectingPreparedSelection && (preparedSelection == null || leavingPreparedRow))
-                    LoadPreviewSound(e.SelectedSong);
-            }
-            else
-            {
-                // Hide status panel when not on a song
-                if (_statusPanel != null)
-                {
-                    _statusPanel.Visible = false;
-                }
-
-                // Update preview image panel immediately for non-songs so it clears the preview
-                _previewImagePanel?.UpdateSelectedSong(e.SelectedSong);
-            }
-
-            // DTXManiaNX-style navigation debouncing
-            if (!e.IsScrollComplete)
-            {
-                // During scrolling - only update lightweight UI
-                UpdateBreadcrumb();
-
-                // Always update status panel content even during scrolling (critical for song display)
-                if (e.SelectedSong != null && e.SelectedSong.Type == NodeType.Score)
-                {
-                    _statusPanel?.UpdateSongInfo(
-                        e.SelectedSong,
-                        e.CurrentDifficulty,
-                        playSpeedPercent);
-                }
-
-                // Every exit of this handler is a stable boundary, including the
-                // scroll-incomplete early return.
-                RepairPreparedSelectionStatePairing();
-                return; // Skip other heavy updates during scrolling
-            }
-
-            // After scrolling completes - update everything
-
-            // Update status panel (now cached for performance)
-            _statusPanel?.UpdateSongInfo(
-                e.SelectedSong,
-                e.CurrentDifficulty,
-                playSpeedPercent);
-
-            // Update breadcrumb (lightweight operation)
             UpdateBreadcrumb();
 
+            // Like NX, the status and history panels change once the scroll
+            // completes, not as each row passes the centre (HPA-1222).
+            if (e.IsScrollComplete)
+            {
+                if (_statusPanel != null)
+                    _statusPanel.Visible = e.SelectedSong?.Type == NodeType.Score;
+                _statusPanel?.UpdateSongInfo(
+                    e.SelectedSong,
+                    e.CurrentDifficulty,
+                    playSpeedPercent);
+                _playHistoryPanel?.UpdateSongInfo(
+                    e.SelectedSong,
+                    e.CurrentDifficulty,
+                    playSpeedPercent);
+            }
+
+            // Every exit of this handler is a stable boundary.
             RepairPreparedSelectionStatePairing();
         }
 

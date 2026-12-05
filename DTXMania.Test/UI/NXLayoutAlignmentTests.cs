@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Song.Entities;
 using System.Collections.Generic;
 using System.Linq;
 using SongScore = DTXMania.Game.Lib.Song.Entities.SongScore;
+using DTXMania.Test.TestData;
 
 namespace DTXMania.Test.UI
 {
@@ -313,6 +314,7 @@ namespace DTXMania.Test.UI
             // Navigate to index 10
             for (int i = 0; i < 10; i++)
                 display.MoveNext();
+            display.FinishScroll();
 
             Assert.Equal(10, display.SelectedIndex);
             Assert.Equal(songs[10], display.SelectedSong);
@@ -333,6 +335,7 @@ namespace DTXMania.Test.UI
             // Move forward 5 times (wraps around)
             for (int i = 0; i < 5; i++)
                 display.MoveNext();
+            display.FinishScroll();
 
             // Index = 5, actual = 5 % 3 = 2
             Assert.Equal(5, display.SelectedIndex);
@@ -354,6 +357,7 @@ namespace DTXMania.Test.UI
             // Move backward 2 times
             display.MovePrevious();
             display.MovePrevious();
+            display.FinishScroll();
 
             // Index = -2, actual = (-2 % 3 + 3) % 3 = 1
             Assert.Equal(-2, display.SelectedIndex);

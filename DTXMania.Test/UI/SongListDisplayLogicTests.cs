@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Resources;
@@ -11,6 +12,7 @@ using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Utilities;
 using DTXMania.Test.Helpers;
+using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
@@ -125,13 +127,9 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void UpdateScrollTarget_AndUpdateScrollAnimation_ShouldMoveTowardsTarget()
+    public void UpdateScrollAnimation_ShouldMoveTowardsTarget()
     {
         var display = new SongListDisplay();
-
-        SetField(display, "_selectedIndex", 7);
-        InvokePrivate<object?>(display, "UpdateScrollTarget");
-        Assert.Equal(700, GetField<int>(display, "_targetScrollCounter"));
 
         SetField(display, "_currentScrollCounter", 0);
         SetField(display, "_targetScrollCounter", 300);
@@ -1413,50 +1411,181 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void MoveNext_ShouldAdvanceSelectionAndRaiseIncompleteSelectionEvent()
+    public void MoveNext_ShouldStartScrollAndSelectSongWhenRowArrives()
     {
         var display = new SongListDisplay
         {
-            CurrentList = CreateSongs(3)
+            CurrentList = CreateSongs(20)
         };
-        SongSelectionChangedEventArgs? args = null;
-
-        display.SelectionChanged += (_, e) => args = e;
-        SetField(display, "_selectedIndex", 0);
-        SetField(display, "_targetScrollCounter", 0);
-        SetField(display, "_currentScrollCounter", 0);
+        display.Activate();
+        var events = new List<SongSelectionChangedEventArgs>();
+        display.SelectionChanged += (_, e) => events.Add(e);
 
         display.MoveNext();
 
-        Assert.Equal(1, GetField<int>(display, "_selectedIndex"));
+        // The key only moves the target; the centre bar has not moved yet.
         Assert.Equal(100, GetField<int>(display, "_targetScrollCounter"));
+        Assert.Equal(0, display.SelectedIndex);
+        Assert.Same(display.CurrentList[0], display.SelectedSong);
+        Assert.Empty(events);
+
+        // The bars start sliding on the next update, before the row arrives.
+        display.Update(1.0 / 60.0);
+        Assert.InRange(GetField<int>(display, "_currentScrollCounter"), 1, 99);
+        Assert.Same(display.CurrentList[0], display.SelectedSong);
+        Assert.Empty(events);
+
+        display.Update(1.0);
+
+        Assert.Equal(1, display.SelectedIndex);
         Assert.Same(display.CurrentList[1], display.SelectedSong);
-        Assert.NotNull(args);
-        Assert.Same(display.CurrentList[1], args!.SelectedSong);
-        Assert.False(args.IsScrollComplete);
+        var arrived = Assert.Single(events);
+        Assert.Same(display.CurrentList[1], arrived.SelectedSong);
+        Assert.True(arrived.IsScrollComplete);
     }
 
     [Fact]
-    public void MovePrevious_WhenAtFirstSong_ShouldSelectLastSongAndRaiseSelectionEvent()
+    public void MovePrevious_WhenAtFirstSong_ShouldSelectLastSongOnceRowArrives()
     {
         var display = new SongListDisplay
         {
             CurrentList = CreateSongs(3)
         };
+        display.Activate();
         SongSelectionChangedEventArgs? args = null;
-
         display.SelectionChanged += (_, e) => args = e;
-        SetField(display, "_selectedIndex", 0);
-        SetField(display, "_targetScrollCounter", 0);
-        SetField(display, "_currentScrollCounter", 0);
 
         display.MovePrevious();
-
-        Assert.Equal(-1, GetField<int>(display, "_selectedIndex"));
         Assert.Equal(-100, GetField<int>(display, "_targetScrollCounter"));
+        Assert.Same(display.CurrentList[0], display.SelectedSong);
+
+        display.Update(1.0);
+
+        Assert.Equal(-1, display.SelectedIndex);
         Assert.Same(display.CurrentList[2], display.SelectedSong);
         Assert.NotNull(args);
         Assert.Same(display.CurrentList[2], args!.SelectedSong);
+        Assert.True(args.IsScrollComplete);
+    }
+
+    [Fact]
+    public void HeldScroll_ShouldReportEachRowAsIncompleteAndTheStopAsComplete()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+        var events = new List<SongSelectionChangedEventArgs>();
+        display.SelectionChanged += (_, e) => events.Add(e);
+
+        display.MoveNext();
+        display.MoveNext();
+        display.MoveNext();
+        for (int frame = 0; frame < 120 && display.IsScrolling; frame++)
+            display.Update(1.0 / 60.0);
+
+        Assert.Equal(
+            new[] { display.CurrentList[1], display.CurrentList[2], display.CurrentList[3] },
+            events.Select(e => e.SelectedSong).ToArray());
+        Assert.Equal(new[] { false, false, true }, events.Select(e => e.IsScrollComplete).ToArray());
+    }
+
+    [Fact]
+    public void ReversedScroll_WhenNoRowPassed_ShouldRaiseNoSelectionEvent()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+        var fired = false;
+        display.SelectionChanged += (_, _) => fired = true;
+
+        display.MoveNext();
+        display.Update(0.02);
+        Assert.InRange(GetField<int>(display, "_currentScrollCounter"), 1, 99);
+        display.MovePrevious();
+        display.Update(1.0);
+
+        Assert.False(display.IsScrolling);
+        Assert.Equal(0, display.SelectedIndex);
+        Assert.False(fired);
+    }
+
+    [Fact]
+    public void ReversedScroll_WhenStoppingOnPassedRow_ShouldReportScrollComplete()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+        var events = new List<SongSelectionChangedEventArgs>();
+        display.SelectionChanged += (_, e) => events.Add(e);
+
+        display.MoveNext();
+        display.MoveNext();
+        while (display.SelectedIndex == 0)
+            display.Update(1.0 / 60.0);
+        Assert.False(Assert.Single(events).IsScrollComplete);
+
+        // Back up onto the row that already passed: the list stops there without
+        // the selection changing again, and the panels still need the stop.
+        display.MovePrevious();
+        display.Update(1.0);
+
+        Assert.Equal(1, display.SelectedIndex);
+        Assert.Equal(2, events.Count);
+        Assert.Same(display.CurrentList[1], events[1].SelectedSong);
+        Assert.True(events[1].IsScrollComplete);
+    }
+
+    [Fact]
+    public void SelectedIndex_WhenSetMidScroll_ShouldJumpAndReportScrollComplete()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+        var events = new List<SongSelectionChangedEventArgs>();
+        display.SelectionChanged += (_, e) => events.Add(e);
+
+        display.MoveNext();
+        display.MoveNext();
+        while (display.SelectedIndex == 0)
+            display.Update(1.0 / 60.0);
+
+        display.SelectedIndex = 1;
+
+        Assert.False(display.IsScrolling);
+        Assert.Equal(100, GetField<int>(display, "_currentScrollCounter"));
+        Assert.Equal(2, events.Count);
+        Assert.Same(display.CurrentList[1], events[1].SelectedSong);
+        Assert.True(events[1].IsScrollComplete);
+    }
+
+    [Fact]
+    public void CommentBarSong_ShouldChangeOnlyWhenListStops()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+
+        display.MoveNext();
+        display.MoveNext();
+        while (display.SelectedIndex == 0)
+            display.Update(1.0 / 60.0);
+
+        Assert.Same(display.CurrentList[1], display.SelectedSong);
+        Assert.Same(display.CurrentList[0], GetField<SongListNode?>(display, "_restSong"));
+
+        display.FinishScroll();
+
+        Assert.Same(display.CurrentList[2], GetField<SongListNode?>(display, "_restSong"));
     }
 
     [Fact]
@@ -1470,13 +1599,70 @@ public class SongListDisplayLogicTests
 
         display.SelectionChanged += (_, _) => fired = true;
         SetField(display, "_selectedIndex", 1);
-        SetField(display, "_targetScrollCounter", 150);
+        SetField(display, "_targetScrollCounter", 100);
+        SetField(display, "_currentScrollCounter", 100);
 
         display.SelectedIndex = 1;
 
         Assert.False(fired);
         Assert.Equal(1, GetField<int>(display, "_selectedIndex"));
-        Assert.Equal(150, GetField<int>(display, "_targetScrollCounter"));
+        Assert.Equal(100, GetField<int>(display, "_targetScrollCounter"));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 5f, 0)]
+    [InlineData(50, 0, 4.5f, 0)]
+    [InlineData(50, -5, -0.5f, 15)]
+    [InlineData(50, 8, 12.5f, 8)]
+    [InlineData(-50, 0, 4.5f, 19)]
+    [InlineData(150, 1, 5.5f, 2)]
+    public void TryResolveSlidingBar_ShouldPlaceBarsBetweenRows(
+        int scrollCounter, int slot, float expectedRow, int expectedSongIndex)
+    {
+        Assert.True(SongListDisplay.TryResolveSlidingBar(
+            scrollCounter, slot, 20, out int songIndex, out float row, out float alpha));
+
+        Assert.Equal(expectedSongIndex, songIndex);
+        Assert.Equal(expectedRow, row, 3);
+        Assert.Equal(1f, alpha);
+    }
+
+    [Theory]
+    [InlineData(0, -6)] // above the top row
+    [InlineData(0, 8)]  // the bar that slides in below is off screen at rest
+    [InlineData(-50, -6)]
+    public void TryResolveSlidingBar_ShouldSkipBarsOffScreen(int scrollCounter, int slot)
+    {
+        Assert.False(SongListDisplay.TryResolveSlidingBar(
+            scrollCounter, slot, 20, out _, out _, out _));
+    }
+
+    [Fact]
+    public void TryResolveSlidingBar_WhenListIsSmall_ShouldFadeBarsAcrossWindowEdge()
+    {
+        // Three songs fill the rows next to the centre (offsets -1..1). Halfway
+        // down, the top bar is fading out and the next one fading in below.
+        Assert.True(SongListDisplay.TryResolveSlidingBar(50, -1, 3, out _, out _, out float leaving));
+        Assert.True(SongListDisplay.TryResolveSlidingBar(50, 0, 3, out _, out _, out float centre));
+        Assert.True(SongListDisplay.TryResolveSlidingBar(50, 2, 3, out int enteringSong, out _, out float entering));
+        Assert.False(SongListDisplay.TryResolveSlidingBar(0, 2, 3, out _, out _, out _));
+
+        Assert.Equal(0.5f, leaving, 3);
+        Assert.Equal(1f, centre, 3);
+        Assert.Equal(0.5f, entering, 3);
+        Assert.Equal(2, enteringSong);
+    }
+
+    [Theory]
+    [InlineData(0f, 5)]
+    [InlineData(5f, 270)]
+    [InlineData(12f, 668)]
+    [InlineData(4.5f, 240)]
+    [InlineData(-1f, -46)]
+    [InlineData(13f, 719)]
+    public void GetBarY_ShouldBlendRowsAndExtendPastEdges(float row, int expectedY)
+    {
+        Assert.Equal(expectedY, SongListDisplay.GetBarY(row));
     }
 
     [Fact]

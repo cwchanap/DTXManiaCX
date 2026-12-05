@@ -5,6 +5,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song;
 using System.Collections.Generic;
 using System.Linq;
+using DTXMania.Test.TestData;
 
 namespace DTXMania.Test.UI
 {
@@ -110,6 +111,7 @@ namespace DTXMania.Test.UI
 
             // Act
             _songListDisplay.MoveNext();
+            _songListDisplay.FinishScroll();
 
             // Assert
             Assert.Equal(initialIndex + 1, _songListDisplay.SelectedIndex);
@@ -124,6 +126,7 @@ namespace DTXMania.Test.UI
 
             // Act
             _songListDisplay.MovePrevious();
+            _songListDisplay.FinishScroll();
 
             // Assert
             Assert.Equal(4, _songListDisplay.SelectedIndex);
@@ -139,6 +142,7 @@ namespace DTXMania.Test.UI
 
             // Act
             _songListDisplay.MoveNext();
+            _songListDisplay.FinishScroll();
 
             // Assert - Index continues infinitely, but SelectedSong wraps correctly
             Assert.Equal(_testSongs.Count, _songListDisplay.SelectedIndex); // Index continues
@@ -155,6 +159,7 @@ namespace DTXMania.Test.UI
 
             // Act
             _songListDisplay.MovePrevious();
+            _songListDisplay.FinishScroll();
 
             // Assert - Index continues infinitely, but SelectedSong wraps correctly
             Assert.Equal(-1, _songListDisplay.SelectedIndex); // Index continues

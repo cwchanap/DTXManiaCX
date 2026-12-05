@@ -23,6 +23,11 @@ namespace DTXMania.Game.Lib.Song.Components
     /// pooled render targets (no GPU readback), and jackets decode off the update
     /// thread as each bar scrolls in, as NX loads them. Scrolling uses NX's distance-based
     /// easing on a fixed 2 ms step, so its speed does not depend on frame rate.
+    ///
+    /// HPA-1222: bars slide between rows as the scroll counter moves, and the
+    /// selection follows the centre bar: it moves once a row fully arrives, and
+    /// the selection event reports the scroll as complete only when the list
+    /// stops, so the stage refreshes its panels at rest like NX.
     /// </summary>
     public class SongListDisplay : UIElement
     {
@@ -32,6 +37,11 @@ namespace DTXMania.Game.Lib.Song.Components
         private const int VISIBLE_ITEMS = SongSelectionUILayout.SongBars.VisibleItems;
         private const int CENTER_INDEX = SongSelectionUILayout.SongBars.CenterIndex;
         private const int SCROLL_UNIT = SongSelectionUILayout.SongBars.ScrollUnit;
+
+        // Bar slots relative to the row the scroll counter last passed. The last
+        // slot is the bar sliding in below (or out at the bottom) while the list moves.
+        private const int FirstBarSlot = -CENTER_INDEX;
+        private const int LastBarSlot = VISIBLE_ITEMS - CENTER_INDEX;
 
         // NX CActSelectSongList easing: the counter advances every 2 ms by a step
         // that grows with the remaining distance (one row = SCROLL_UNIT counts).
@@ -97,9 +107,15 @@ namespace DTXMania.Game.Lib.Song.Components
         #region Fields
 
         private List<SongListNode> _currentList;
+        // Row at the centre (NX rSelectedSong). While scrolling it trails the
+        // target and moves once the counter reaches the next row.
         private int _selectedIndex;
         private int _targetScrollCounter;
         private int _currentScrollCounter;
+        // The song the list last stopped on: the comment bar shows it, and an
+        // in-scroll selection event since then means the stop must report again.
+        private SongListNode? _restSong;
+        private bool _selectionMovedSinceRest;
         private double _scrollStepElapsedMs;
         private int _currentDifficulty;
         private int _playSpeedPercent = PlaySpeedRange.Default;
@@ -211,12 +227,14 @@ namespace DTXMania.Game.Lib.Song.Components
                 _selectedIndex = 0;
                 _targetScrollCounter = 0;
                 _currentScrollCounter = 0;
+                _scrollStepElapsedMs = 0.0;
                 UpdateSelection();
             }
         }
 
         /// <summary>
-        /// Selected index in the current list
+        /// Index of the row at the centre. Setting it jumps straight to that row
+        /// (list rebuilds and restores); only MoveNext/MovePrevious scroll.
         /// </summary>
         public int SelectedIndex
         {
@@ -227,12 +245,8 @@ namespace DTXMania.Game.Lib.Song.Components
                     return;
 
                 // Allow infinite navigation - don't clamp the index
-                if (value != _selectedIndex)
-                {
-                    _selectedIndex = value;
-                    UpdateScrollTarget();
-                    UpdateSelection();
-                }
+                if (value != _selectedIndex || IsScrolling)
+                    JumpToRow(value, forceSelectionEvent: false);
             }
         }
 
@@ -328,37 +342,27 @@ namespace DTXMania.Game.Lib.Song.Components
         #endregion
 
         #region Public Methods        /// <summary>
-        /// Move selection to next song (DTXManiaNX curved layout style)
+        /// Scrolls one row down (NX tMoveToNext). The bars start sliding on the
+        /// next update; the selection follows once the row arrives.
         /// </summary>
         public void MoveNext()
         {
             if (_currentList == null || _currentList.Count == 0)
                 return;
 
-            // Move to next song without wrapping (infinite visual looping handled in display)
-            _selectedIndex = _selectedIndex + 1;
-
-            // Update scroll target immediately for responsive feel
-            _targetScrollCounter = _selectedIndex * SCROLL_UNIT;
-
-            UpdateSelection();
+            // No wrapping: the display loops the list infinitely.
+            _targetScrollCounter += SCROLL_UNIT;
         }
 
         /// <summary>
-        /// Move selection to previous song (DTXManiaNX curved layout style)
+        /// Scrolls one row up (NX tMoveToPrevious).
         /// </summary>
         public void MovePrevious()
         {
             if (_currentList == null || _currentList.Count == 0)
                 return;
 
-            // Move to previous song without wrapping (infinite visual looping handled in display)
-            _selectedIndex = _selectedIndex - 1;
-
-            // Update scroll target immediately for responsive feel
-            _targetScrollCounter = _selectedIndex * SCROLL_UNIT;
-
-            UpdateSelection();
+            _targetScrollCounter -= SCROLL_UNIT;
         }
 
         /// <summary>
@@ -376,15 +380,25 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
             }
 
-            _selectedIndex = index;
             _currentDifficulty = Math.Clamp(difficulty, 0, 4);
 
-            // The projection is already at its final row, so keep the current and
-            // target counters aligned and report a scroll-complete selection event.
+            // The projection is already at its final row: report a scroll-complete
+            // selection event even when the row did not change.
+            JumpToRow(index, forceSelectionEvent: true);
+        }
+
+        /// <summary>
+        /// Puts <paramref name="index"/> at the centre with no scroll, stopping any
+        /// scroll in progress.
+        /// </summary>
+        private void JumpToRow(int index, bool forceSelectionEvent)
+        {
+            _selectedIndex = index;
             _targetScrollCounter = index * SCROLL_UNIT;
             _currentScrollCounter = _targetScrollCounter;
+            _scrollStepElapsedMs = 0.0;
 
-            UpdateSelectionCore(forceSelectionEvent: true);
+            UpdateSelectionCore(forceSelectionEvent);
         }
 
         /// <summary>
@@ -696,13 +710,6 @@ namespace DTXMania.Game.Lib.Song.Components
         internal static Color ResolveScrollbarIndicatorColor(ISkinTheme theme) =>
             theme.GetColor("SongSelect.ScrollbarIndicator", theme.GetColor("UI.Accent", Color.White));
 
-        private void UpdateScrollTarget()
-        {
-            // In DTXManiaNX curved layout, the target scroll counter directly corresponds to the selected song
-            // The center position (bar 5) always shows the selected song
-            _targetScrollCounter = _selectedIndex * SCROLL_UNIT;
-        }
-
         /// <summary>
         /// NX-style easing on a fixed 2 ms step, independent of frame rate.
         /// </summary>
@@ -728,6 +735,23 @@ namespace DTXMania.Game.Lib.Song.Components
             // over, it would jump the next move ahead.
             if (_targetScrollCounter == _currentScrollCounter)
                 _scrollStepElapsedMs = 0.0;
+
+            // NX moves the selection once the counter reaches the next row in the
+            // direction of travel, and tells the panels when the scroll completes.
+            int previousIndex = _selectedIndex;
+            if (_currentScrollCounter >= (_selectedIndex + 1) * SCROLL_UNIT)
+                _selectedIndex = FloorDiv(_currentScrollCounter, SCROLL_UNIT);
+            else if (_currentScrollCounter <= (_selectedIndex - 1) * SCROLL_UNIT)
+                _selectedIndex = -FloorDiv(-_currentScrollCounter, SCROLL_UNIT);
+
+            if (_selectedIndex != previousIndex || IsScrollComplete)
+                UpdateSelection();
+        }
+
+        private static int FloorDiv(int value, int divisor)
+        {
+            int quotient = value / divisor;
+            return (value % divisor != 0 && (value < 0) != (divisor < 0)) ? quotient - 1 : quotient;
         }
 
         /// <summary>
@@ -746,7 +770,7 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Resolves the logical song shown in one of the fixed 13 bar slots.
+        /// Resolves the logical song shown in one of the fixed 13 bar slots at rest.
         /// Small lists occupy only as many slots as they have nodes, keeping the
         /// selected node at the center and leaving the remaining slots empty instead
         /// of repeating the same songs/RANDOM row around the wheel. Navigation still
@@ -758,22 +782,71 @@ namespace DTXMania.Game.Lib.Song.Components
             int songCount,
             out int songIndex)
         {
+            return TryResolveSlidingBar(
+                centerSongIndex * SCROLL_UNIT,
+                barIndex - CENTER_INDEX,
+                songCount,
+                out songIndex,
+                out _,
+                out _);
+        }
+
+        /// <summary>
+        /// Resolves one bar while the list slides (NX CActSelectSongList): the
+        /// bar <paramref name="slot"/> rows below the row the counter last passed
+        /// sits at fractional screen row <paramref name="row"/> (CENTER_INDEX is the
+        /// centre). Bars beyond the top and bottom rows slide off screen. Small
+        /// lists fade a bar out as it leaves the rows around the centre and in as
+        /// it enters them (<paramref name="alpha"/>).
+        /// </summary>
+        internal static bool TryResolveSlidingBar(
+            int scrollCounter,
+            int slot,
+            int songCount,
+            out int songIndex,
+            out float row,
+            out float alpha)
+        {
             songIndex = -1;
-            if (songCount <= 0 || barIndex < 0 || barIndex >= VISIBLE_ITEMS)
+            alpha = 0f;
+            int baseRow = FloorDiv(scrollCounter, SCROLL_UNIT);
+            float offset = slot - (scrollCounter - baseRow * SCROLL_UNIT) / (float)SCROLL_UNIT;
+            row = CENTER_INDEX + offset;
+            if (songCount <= 0 || row <= -1f || row >= VISIBLE_ITEMS)
                 return false;
 
-            int offset = barIndex - CENTER_INDEX;
+            alpha = 1f;
             if (songCount < VISIBLE_ITEMS)
             {
                 int firstOffset = -Math.Min(CENTER_INDEX, (songCount - 1) / 2);
                 int lastOffset = firstOffset + songCount - 1;
-                if (offset < firstOffset || offset > lastOffset)
+                alpha = 1f - Math.Max(0f, Math.Max(firstOffset - offset, offset - lastOffset));
+                if (alpha <= 0f)
                     return false;
             }
 
-            int rawIndex = centerSongIndex + offset;
+            int rawIndex = baseRow + slot;
             songIndex = ((rawIndex % songCount) + songCount) % songCount;
             return true;
+        }
+
+        /// <summary>
+        /// Bar Y for a fractional screen row: NX blends between the neighbouring
+        /// rows, and the end rows' spacing carries on past the top and bottom.
+        /// </summary>
+        internal static int GetBarY(float row)
+        {
+            int lower = Math.Clamp((int)MathF.Floor(row), 0, OriginalCurvedCoordinates.Length - 2);
+            float y0 = OriginalCurvedCoordinates[lower].Y;
+            float y1 = OriginalCurvedCoordinates[lower + 1].Y;
+            return (int)MathF.Round(y0 + (y1 - y0) * (row - lower));
+        }
+
+        private static float BlendRows(float[] values, float row)
+        {
+            float clamped = Math.Clamp(row, 0f, values.Length - 1);
+            int lower = Math.Min((int)clamped, values.Length - 2);
+            return MathHelper.Lerp(values[lower], values[lower + 1], clamped - lower);
         }
 
         private void DrawSongItems(SpriteBatch spriteBatch, Rectangle bounds)
@@ -807,52 +880,35 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
             }
 
-            // Calculate center song index based on scroll position
-            int centerSongIndex = _currentScrollCounter / SCROLL_UNIT;
-
-            // Draw 13 visible bars using DTXManiaNX current implementation (vertical list layout)
-            for (int barIndex = 0; barIndex < VISIBLE_ITEMS; barIndex++)
+            // NX draws the selected bar only at rest; while the list slides every
+            // bar, the one passing the centre included, is a plain bar between rows.
+            bool atRest = IsScrollComplete;
+            var barHeight = (int)_itemHeight;
+            for (int slot = FirstBarSlot; slot <= LastBarSlot; slot++)
             {
-                if (!TryResolveVisibleSongIndex(
-                        centerSongIndex,
-                        barIndex,
+                if (!TryResolveSlidingBar(
+                        _currentScrollCounter,
+                        slot,
                         _currentList.Count,
-                        out int songIndex))
+                        out int songIndex,
+                        out float row,
+                        out float alpha))
                 {
                     continue;
                 }
 
                 var node = _currentList[songIndex];
+                bool isCenter = atRest && slot == 0;
 
-                // DTXManiaNX Current Implementation: Vertical List Layout
-                // Selected bar (index 5): X:665, Y:269 (special position, curves out from list)
-                // Unselected bars: Fixed X:673 (vertical list formation)
-                int barX, barY;
-                if (barIndex == CENTER_INDEX)
-                {
-                    // Selected bar uses special position
-                    barX = SELECTED_BAR_X;
-                    barY = SELECTED_BAR_Y;
-                }
-                else
-                {
-                    // Unselected bars use fixed X position with Y from original coordinates
-                    barX = UNSELECTED_BAR_X;
-                    barY = OriginalCurvedCoordinates[barIndex].Y;
-                }
+                // Selected bar (centre at rest): X:665, Y:269, curving out from the
+                // list. Other bars: fixed X:673, Y blended between rows.
+                var itemBounds = isCenter
+                    ? new Rectangle(SELECTED_BAR_X, SELECTED_BAR_Y, BAR_WIDTH, barHeight)
+                    : new Rectangle(UNSELECTED_BAR_X, GetBarY(row), BAR_WIDTH, barHeight);
+                var scaleFactor = BlendRows(BarScaleFactors, row);
+                var opacityFactor = BlendRows(BarOpacityFactors, row) * alpha;
 
-                // Apply minimal visual effects (current implementation uses simplified effects)
-                var scaleFactor = BarScaleFactors[barIndex];
-                var opacityFactor = BarOpacityFactors[barIndex];
-
-                // Calculate dimensions (current implementation uses fixed width)
-                var barWidth = BAR_WIDTH;
-                var barHeight = (int)_itemHeight;                // Create item bounds using vertical list coordinates
-                var itemBounds = new Rectangle(barX, barY, barWidth, barHeight);                // Bar 5 (CENTER_INDEX) is always the selected position in DTXManiaNX
-                bool isSelected = (barIndex == CENTER_INDEX);
-                bool isCenter = isSelected; // Center bar is the selected bar
-
-                DrawSongItemWithPerspective(spriteBatch, node, itemBounds, isSelected, isCenter, barIndex, scaleFactor, opacityFactor);
+                DrawSongItemWithPerspective(spriteBatch, node, itemBounds, isCenter, isCenter, slot + CENTER_INDEX, scaleFactor, opacityFactor);
             }
         }
 
@@ -1233,7 +1289,9 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         private void DrawCommentBar(SpriteBatch spriteBatch)
         {
-            if (SelectedSong == null || SelectedSong.Type != NodeType.Score)
+            // Like NX, the comment changes when the list stops, not as rows pass.
+            var song = _restSong;
+            if (song == null || song.Type != NodeType.Score)
                 return;
 
             // Try to load texture if we don't have it yet and resource manager is available
@@ -1266,9 +1324,9 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // Draw comment text (using original DTXManiaNX coordinates)
-            if (!string.IsNullOrEmpty(SelectedSong.DatabaseSong?.Comment))
+            if (!string.IsNullOrEmpty(song.DatabaseSong?.Comment))
             {
-                DrawCommentBarCommentText(spriteBatch, SelectedSong.DatabaseSong.Comment);
+                DrawCommentBarCommentText(spriteBatch, song.DatabaseSong.Comment);
             }
         }
 
@@ -1373,10 +1431,19 @@ namespace DTXMania.Game.Lib.Song.Components
                 SelectedSong = null;
             }
 
-            if (SelectedSong != previousSong || forceSelectionEvent)
-            {
-                SelectionChanged?.Invoke(this, new SongSelectionChangedEventArgs(SelectedSong, _currentDifficulty, IsScrollComplete));
-            }
+            // While scrolling, an event goes out for each new song at the centre;
+            // when the list stops, one with IsScrollComplete settles the panels.
+            bool scrollComplete = IsScrollComplete;
+            bool raise = SelectedSong != previousSong
+                || forceSelectionEvent
+                || (scrollComplete && _selectionMovedSinceRest);
+            if (scrollComplete)
+                _restSong = SelectedSong;
+            if (!raise)
+                return;
+
+            _selectionMovedSinceRest = !scrollComplete;
+            SelectionChanged?.Invoke(this, new SongSelectionChangedEventArgs(SelectedSong, _currentDifficulty, scrollComplete));
         }
 
         /// <summary>
@@ -1395,7 +1462,9 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             int count = _currentList.Count;
-            int centerSongIndex = _currentScrollCounter / SCROLL_UNIT;
+            // The row the counter last passed; the bar sliding in below is the
+            // first margin row.
+            int centerSongIndex = FloorDiv(_currentScrollCounter, SCROLL_UNIT);
             bool hasMargin = count >= VISIBLE_ITEMS;
 
             // 1. Window membership.

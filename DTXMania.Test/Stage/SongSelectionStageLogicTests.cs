@@ -28,6 +28,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using static DTXMania.Test.Stage.SongSelectionStageTestFactory;
 using static DTXMania.Test.TestData.ReflectionHelpers;
+using DTXMania.Test.TestData;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 using SongScore = DTXMania.Game.Lib.Song.Entities.SongScore;
 namespace DTXMania.Test.Stage
@@ -357,7 +358,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void OnSongSelectionChanged_WhenScoreAndScrollIncomplete_ShouldUpdateLightweightUiOnly()
+        public void OnSongSelectionChanged_WhenScoreAndScrollIncomplete_ShouldLeaveStatusAndHistoryUntilScrollCompletes()
         {
             var stage = CreateStage();
             var statusPanel = new SongStatusPanel { Visible = false };
@@ -394,21 +395,40 @@ namespace DTXMania.Test.Stage
                 new SongSelectionChangedEventArgs(songWithPreview, 0, isScrollComplete: true));
             RestPreview(stage);
 
-            var selectedSong = CreateScoreNode("Selected");
+            var historyPanel = new PlayHistoryPanel();
+            SetPrivateField(stage, "_playHistoryPanel", historyPanel);
+            var scores = CreateScores(2);
+            scores[2]!.PlayHistoryLines = ["1.26/6/13 Cleared (A: 85.00)"];
+            var selectedSong = CreateScoreNode("Selected", scores);
             InvokePrivateMethod(
                 stage,
                 "OnSongSelectionChanged",
                 display,
                 new SongSelectionChangedEventArgs(selectedSong, 2, isScrollComplete: false));
 
+            // Rows passing the centre move the selection and the rest-gated previews...
             existingPreviewSound.Verify(x => x.RemoveReference(), Times.Once);
             Assert.Same(selectedSong, GetPrivateField<SongListNode>(stage, "_selectedSong"));
             Assert.Equal(2, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.True(statusPanel.Visible);
-            Assert.Same(selectedSong, GetPrivateField<SongListNode>(statusPanel, "_currentSong"));
-            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             Assert.Same(selectedSong, GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
             Assert.Equal("Folder A", breadcrumbLabel.Text);
+            // ...but, like NX, the status and history panels wait for the list to stop.
+            Assert.True(statusPanel.Visible);
+            Assert.Same(songWithPreview, GetPrivateField<SongListNode>(statusPanel, "_currentSong"));
+            Assert.Equal(0, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Empty(GetPrivateField<string[]>(historyPanel, "_historyLines"));
+
+            InvokePrivateMethod(
+                stage,
+                "OnSongSelectionChanged",
+                display,
+                new SongSelectionChangedEventArgs(selectedSong, 2, isScrollComplete: true));
+
+            Assert.Same(selectedSong, GetPrivateField<SongListNode>(statusPanel, "_currentSong"));
+            Assert.Equal(2, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
+            Assert.Equal(
+                new[] { "1.26/6/13 Cleared (A: 85.00)" },
+                GetPrivateField<string[]>(historyPanel, "_historyLines"));
         }
 
         [Fact]
@@ -979,6 +999,7 @@ namespace DTXMania.Test.Stage
             Assert.False(inputManager.UpdateCalled);
             Assert.Equal(SongSelectionPhase.Normal, GetPrivateField<SongSelectionPhase>(stage, "_selectionPhase"));
             Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+            display.FinishScroll();
             Assert.Equal("Song B", display.SelectedSong!.Title);
         }
 
@@ -1001,13 +1022,14 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             if (startAtSecondItem)
             {
-                display.MoveNext();
+                display.SelectedIndex = 1;
             }
 
             SetPrivateField(stage, "_elapsedTime", elapsedTime);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(command, 0.0));
+            display.FinishScroll();
 
             Assert.Equal(expectedSelectedTitle, display.SelectedSong!.Title);
             Assert.Equal(elapsedTime, GetPrivateField<double>(stage, "_lastNavigationTime"));
@@ -1281,6 +1303,7 @@ namespace DTXMania.Test.Stage
             inputManager.Enqueue(new InputCommand(InputCommandType.MoveDown, 0.0));
 
             InvokePrivateMethod(stage, "ProcessInputCommands");
+            display.FinishScroll();
 
             Assert.Equal("B", display.SelectedSong!.Title);
             Assert.Null(inputManager.GetNextCommand());
@@ -1303,6 +1326,7 @@ namespace DTXMania.Test.Stage
             inputManager.Enqueue(new InputCommand(InputCommandType.MoveUp, 0.0));
 
             InvokePrivateMethod(stage, "ProcessInputCommands");
+            display.FinishScroll();
 
             Assert.Equal("B", display.SelectedSong!.Title);
             Assert.Null(inputManager.GetNextCommand());
@@ -1318,7 +1342,7 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display: display);
-            display.MoveNext();
+            display.SelectedIndex = 1;
             SetPrivateField(stage, "_inputManager", null);
 
             InvokePrivateMethod(stage, "ProcessInputCommands");
@@ -1395,7 +1419,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void OnSongSelectionChanged_WhenNonScoreAndScrollIncomplete_ShouldHideStatusAndSkipHeavyRefresh()
+        public void OnSongSelectionChanged_WhenNonScoreAndScrollIncomplete_ShouldLeaveStatusPanelUntilScrollCompletes()
         {
             var stage = CreateStage();
             SongListDisplay display;
@@ -1448,7 +1472,8 @@ namespace DTXMania.Test.Stage
             previewTexture.Verify(x => x.RemoveReference(), Times.Once);
             Assert.Same(folder, GetPrivateField<SongListNode>(stage, "_selectedSong"));
             Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
-            Assert.False(statusPanel.Visible);
+            // Like NX, the status panel changes only once the list stops (HPA-1222).
+            Assert.True(statusPanel.Visible);
             Assert.Same(previousSong, GetPrivateField<SongListNode>(statusPanel, "_currentSong"));
             Assert.Equal(3, GetPrivateField<int>(statusPanel, "_currentDifficulty"));
             Assert.Same(folder, GetPrivateField<SongListNode>(previewPanel, "_currentSong"));
@@ -2619,6 +2644,7 @@ namespace DTXMania.Test.Stage
             inputManager.Enqueue(new InputCommand(InputCommandType.MoveDown, 0.0));
 
             InvokePrivateMethod(stage, "HandleInput");
+            display.FinishScroll();
 
             Assert.Equal("B", display.SelectedSong!.Title);
         }
@@ -2650,6 +2676,7 @@ namespace DTXMania.Test.Stage
             inputManager.Enqueue(new InputCommand(InputCommandType.MoveDown, 0.0));
 
             InvokePrivateMethod(stage, "ProcessInputCommands");
+            display.FinishScroll();
 
             Assert.Equal("C", display.SelectedSong!.Title);
             Assert.Null(inputManager.GetNextCommand());
@@ -2677,11 +2704,12 @@ namespace DTXMania.Test.Stage
             var cursorSound = new Mock<ISound>();
 
             AttachCoreUi(stage, display: display);
-            display.MoveNext();
+            display.SelectedIndex = 1;
             SetPrivateField(stage, "_elapsedTime", 5.0);
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveUp, 0.0));
+            display.FinishScroll();
 
             Assert.Equal("A", display.SelectedSong!.Title);
             Assert.Equal(5.0, GetPrivateField<double>(stage, "_lastNavigationTime"));
@@ -2703,6 +2731,7 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveDown, 0.0));
+            display.FinishScroll();
 
             Assert.Equal("B", display.SelectedSong!.Title);
             Assert.Equal(3.0, GetPrivateField<double>(stage, "_lastNavigationTime"));
@@ -4842,6 +4871,7 @@ namespace DTXMania.Test.Stage
             // Search is unavailable off All Songs: the modal stays closed...
             Assert.False(modal.IsOpen);
             // ...and the queued MoveDown still executes: selection moves to B.
+            display.FinishScroll();
             Assert.Equal("B", display.SelectedSong!.Title);
         }
 
