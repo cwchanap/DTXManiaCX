@@ -665,11 +665,6 @@ namespace DTXMania.Game.Lib.Stage
 
             // Wire up events
             _songListDisplay.SelectionChanged += OnSongSelectionChanged;
-            _songListDisplay.SelectionChanged += (_, e) =>
-            {
-                if (e.IsScrollComplete)
-                    UpdateStatusPanelFolderHint();
-            };
             _songListDisplay.SongActivated += OnSongActivated;
             _songListDisplay.DifficultyChanged += OnDifficultyChanged;
 
@@ -1772,8 +1767,8 @@ namespace DTXMania.Game.Lib.Stage
 
             UpdateBreadcrumb();
 
-            // Like NX, the status and history panels change once the scroll
-            // completes, not as each row passes the centre (HPA-1222).
+            // Like NX, the status and history panels and the folder hint change once
+            // the scroll completes, not as each row passes the centre (HPA-1222).
             if (e.IsScrollComplete)
             {
                 if (_statusPanel != null)
@@ -1786,6 +1781,7 @@ namespace DTXMania.Game.Lib.Stage
                     e.SelectedSong,
                     e.CurrentDifficulty,
                     playSpeedPercent);
+                UpdateStatusPanelFolderHint();
             }
 
             // Every exit of this handler is a stable boundary.

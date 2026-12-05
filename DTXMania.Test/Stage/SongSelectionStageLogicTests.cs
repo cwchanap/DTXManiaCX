@@ -358,6 +358,38 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void OnSongSelectionChanged_ShouldRefreshFolderHintOnlyWhenScrollCompletes()
+        {
+            var stage = CreateStage();
+            var statusPanel = new SongStatusPanel { FolderHint = "Previous / Folder" };
+            var passingSong = CreateScoreNode("Song B");
+            var display = new SongListDisplay
+            {
+                CurrentList = [CreateScoreNode("Song A"), passingSong]
+            };
+            display.SelectedIndex = 1;
+            AttachCoreUi(stage, display, statusPanel);
+            SetPrivateField(stage, "_filteredView", new List<FilteredSongResult>
+            {
+                new(passingSong, "Rock / 90s")
+            });
+
+            InvokePrivateMethod(
+                stage,
+                "OnSongSelectionChanged",
+                display,
+                new SongSelectionChangedEventArgs(passingSong, 0, isScrollComplete: false));
+            Assert.Equal("Previous / Folder", statusPanel.FolderHint);
+
+            InvokePrivateMethod(
+                stage,
+                "OnSongSelectionChanged",
+                display,
+                new SongSelectionChangedEventArgs(passingSong, 0, isScrollComplete: true));
+            Assert.Equal("Rock / 90s", statusPanel.FolderHint);
+        }
+
+        [Fact]
         public void OnSongSelectionChanged_WhenScoreAndScrollIncomplete_ShouldLeaveStatusAndHistoryUntilScrollCompletes()
         {
             var stage = CreateStage();

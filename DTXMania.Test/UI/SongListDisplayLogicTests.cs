@@ -1598,6 +1598,34 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void SelectedIndex_WhenSetBeforeReversalStopSettles_ShouldReportScrollComplete()
+    {
+        var display = new SongListDisplay
+        {
+            CurrentList = CreateSongs(20)
+        };
+        display.Activate();
+        var events = new List<SongSelectionChangedEventArgs>();
+        display.SelectionChanged += (_, e) => events.Add(e);
+
+        // Down, Down, then Up lands the target on the counter at row 1: the list
+        // has stopped but the stop settles only on the next update.
+        display.MoveNext();
+        display.Update(0.0401);
+        display.MoveNext();
+        display.Update(0.0401);
+        display.MovePrevious();
+        Assert.False(display.IsScrolling);
+        Assert.False(Assert.Single(events).IsScrollComplete);
+
+        display.SelectedIndex = 1;
+
+        Assert.Equal(2, events.Count);
+        Assert.Same(display.CurrentList[1], events[1].SelectedSong);
+        Assert.True(events[1].IsScrollComplete);
+    }
+
+    [Fact]
     public void CommentBarSong_ShouldChangeOnlyWhenListStops()
     {
         var display = new SongListDisplay

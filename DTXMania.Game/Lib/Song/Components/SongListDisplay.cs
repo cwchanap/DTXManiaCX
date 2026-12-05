@@ -244,8 +244,9 @@ namespace DTXMania.Game.Lib.Song.Components
                 if (_currentList == null || _currentList.Count == 0)
                     return;
 
-                // Allow infinite navigation - don't clamp the index
-                if (value != _selectedIndex || IsScrolling)
+                // Allow infinite navigation - don't clamp the index. A stop that
+                // has not settled yet (a reversal just met the counter) jumps too.
+                if (value != _selectedIndex || IsScrolling || _selectionMovedSinceRest)
                     JumpToRow(value, forceSelectionEvent: false);
             }
         }
