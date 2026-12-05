@@ -25,8 +25,8 @@ namespace DTXMania.Game.Lib.Stage
     /// edit goes straight through ConfigManager (live-apply + deferred save) and Back flushes
     /// the save on the way out. There is no working copy.
     /// Pads double as system keys while browsing (<see cref="DrumPadSystemKeys"/>: HT/LT move,
-    /// CY/RD listen, LC leaves) and still light their lane. While listening every hit is a
-    /// capture, so pad commands are ignored. Reset to defaults asks first and only the keyboard
+    /// CY/RD listen for one hit, LC leaves) and still light their lane. While listening every
+    /// hit is a capture, so pad commands are ignored. Reset to defaults asks first and only the keyboard
     /// or mouse can reset or answer: CX ships no default MIDI bindings, so a stray cymbal there
     /// would strand a drum-only player.
     /// </summary>
@@ -37,6 +37,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private readonly IConfigManager _configManager;
         private readonly DrumCaptureSession _capture;
+        private bool _oneShotListen;
         private IInputManager? _input;
 
         private SpriteBatch? _spriteBatch;
@@ -203,7 +204,7 @@ namespace DTXMania.Game.Lib.Stage
             if (_input?.IsCommandPressed(InputCommandType.Activate) == true)
             {
                 if (_focusIndex != ResetFocusIndex)
-                    StartListening(_focusIndex);
+                    StartListening(_focusIndex, oneShot: _input.IsPadCommandPressed(InputCommandType.Activate));
                 else if (_input.IsPadCommandPressed(InputCommandType.Activate))
                     ShowNotice("Reset needs Enter or a click, not a pad.", DrumStatusTone.Hint);
                 else
@@ -284,8 +285,14 @@ namespace DTXMania.Game.Lib.Stage
             {
                 int lane = _capture.Lane;
                 var outcome = _capture.TryCapture(button);
-                if (outcome == DrumCaptureOutcome.Captured)
-                    OnCaptured(button, lane);
+                if (outcome != DrumCaptureOutcome.Captured)
+                    continue;
+                OnCaptured(button, lane);
+                if (_oneShotListen)
+                {
+                    StopListening();
+                    break;
+                }
             }
         }
 
@@ -350,9 +357,16 @@ namespace DTXMania.Game.Lib.Stage
             return _chipIndex < bindings.Count ? bindings[_chipIndex] : null;
         }
 
-        private void StartListening(int lane)
+        /// <summary>
+        /// Keyboard and mouse listens stay on until Esc, so several pads can go on one lane. A
+        /// listen a pad started (CY/RD) takes one hit and stops, so a pad-only player can bind
+        /// and then leave with LC, and a stray hit moves at most one pad (NX also stops after
+        /// one capture).
+        /// </summary>
+        private void StartListening(int lane, bool oneShot = false)
         {
             _capture.Start(lane);
+            _oneShotListen = oneShot;
             _notice = null;
         }
 
