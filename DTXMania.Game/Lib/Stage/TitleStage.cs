@@ -529,6 +529,7 @@ namespace DTXMania.Game.Lib.Stage
             // Back (Esc) asks before quitting. No pad reaches it: LC is ignored on Title.
             if (_game.InputManager?.IsBackActionTriggered() == true)
             {
+                PlayCursorMoveSound();
                 OpenQuitPrompt();
                 return;
             }
@@ -632,11 +633,7 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void OpenQuitPrompt()
-        {
-            _quitPrompt.Open();
-            PlayCursorMoveSound();
-        }
+        private void OpenQuitPrompt() => _quitPrompt.Open();
 
         private void HandleQuitPrompt()
         {

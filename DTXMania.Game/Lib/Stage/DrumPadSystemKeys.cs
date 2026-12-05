@@ -26,7 +26,7 @@ namespace DTXMania.Game.Lib.Stage
                 LaneType.HT => InputCommandType.MoveUp,
                 LaneType.LT => InputCommandType.MoveDown,
                 LaneType.CY or LaneType.RD => InputCommandType.Activate,
-                // Back on Title quits the game, so a stray cymbal hit must not reach it (NX ignores LC there too).
+                // Back on Title asks to quit, so a stray crash hit must not keep opening that (NX ignores LC there too).
                 LaneType.LC when stage != StageType.Title => InputCommandType.Back,
                 _ => null
             };
