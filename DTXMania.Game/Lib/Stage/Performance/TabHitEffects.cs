@@ -164,12 +164,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawCaps(SpriteBatch? spriteBatch)
         {
-            if (_art.HitCap is not ITexture texture || texture.IsDisposed || CapEffect(StripTop) is not { } top)
+            if (_art.HitCap is not ITexture texture || texture.IsDisposed || CapState() is not { } state)
                 return;
-            DrawLayer(texture, spriteBatch, top);
-            if (CapEffect(StripBottom) is not { } bottom)
-                return;
-            DrawLayer(texture, spriteBatch, bottom);
+            var dimensions = TextureDimensions(texture, CapWidth, CapHeight);
+            DrawLayer(texture, spriteBatch, CapSnapshot(StripTop, state, dimensions));
+            DrawLayer(texture, spriteBatch, CapSnapshot(StripBottom, state, dimensions));
         }
 
         // MonoGame's draw call is non-nullable; the '!' records the headless seam
@@ -218,14 +217,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private TabHitEffectSnapshot? CapEffect(float centerY)
         {
+            if (CapState() is not { } state)
+                return null;
+            return CapSnapshot(centerY, state, TextureDimensions(_art.HitCap, CapWidth, CapHeight));
+        }
+
+        private (float Scale, float Alpha, Color Tint)? CapState()
+        {
             if (!_capActive || (float)_capElapsed >= CapDurationSeconds)
                 return null;
             var (scale, alpha) = Project(_capElapsed, CapStartScale, CapScaleOneTimeSeconds, CapEndScale, CapDurationSeconds);
-            return new TabHitEffectSnapshot(true, _capJudgement, _capElapsed, scale, alpha, 0f,
-                _palette.ForJudgement(_capJudgement),
-                CenteredDestination(new Vector2(HitMarkerX, centerY), CapWidth, CapHeight, scale,
-                    TextureDimensions(_art.HitCap, CapWidth, CapHeight)));
+            return (scale, alpha, _palette.ForJudgement(_capJudgement));
         }
+
+        private TabHitEffectSnapshot CapSnapshot(float centerY, (float Scale, float Alpha, Color Tint) state, (int Width, int Height) texture) =>
+            new(true, _capJudgement, _capElapsed, state.Scale, state.Alpha, 0f, state.Tint,
+                CenteredDestination(new Vector2(HitMarkerX, centerY), CapWidth, CapHeight, state.Scale, texture));
 
         // Linear interpolation between the named scale points, progress clamped:
         // start scale rises to 1 at the scale-1 time, then coasts to the end
@@ -279,9 +286,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             float boxWidth = nominalWidth * scale;
             float boxHeight = nominalHeight * scale;
-            float fit = Math.Min(boxWidth / texture.Width, boxHeight / texture.Height);
-            int width = Math.Max(1, (int)MathF.Round(texture.Width * fit));
-            int height = Math.Max(1, (int)MathF.Round(texture.Height * fit));
+            int textureWidth = texture.Width > 0 ? texture.Width : Math.Max(1, (int)nominalWidth);
+            int textureHeight = texture.Height > 0 ? texture.Height : Math.Max(1, (int)nominalHeight);
+            float fit = Math.Min(boxWidth / textureWidth, boxHeight / textureHeight);
+            int width = Math.Max(1, (int)MathF.Round(textureWidth * fit));
+            int height = Math.Max(1, (int)MathF.Round(textureHeight * fit));
             return new Rectangle(
                 (int)MathF.Round(center.X - width / 2f),
                 (int)MathF.Round(center.Y - height / 2f),
