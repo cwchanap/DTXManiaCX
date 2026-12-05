@@ -186,9 +186,7 @@ namespace DTXMania.Test.Stage
                 // 0 -> 1. The write below must not disturb this selection and the
                 // post-navigation reconciliation must preserve it.
                 SetPrivateField(stage, "_selectedSong", node);
-                SetPrivateField(stage, "_isInStatusPanel", true);
                 InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.MoveLeft, 0.0));
-                SetPrivateField(stage, "_isInStatusPanel", false);
                 Assert.Equal(1, display.CurrentDifficulty);
                 Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
 

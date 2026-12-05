@@ -18,6 +18,8 @@ public sealed class DrumPadSystemKeysTests
     {
         Assert.Equal(expected, DrumPadSystemKeys.GetCommand(StageType.SongSelect, (int)lane));
         Assert.Equal(expected, DrumPadSystemKeys.GetCommand(StageType.Config, (int)lane));
+        // Drum Key Mapping too (NX parity: LC leaves it); the stage ignores them while listening.
+        Assert.Equal(expected, DrumPadSystemKeys.GetCommand(StageType.DrumConfig, (int)lane));
     }
 
     [Theory]
@@ -31,13 +33,11 @@ public sealed class DrumPadSystemKeysTests
         Assert.Null(DrumPadSystemKeys.GetCommand(StageType.SongSelect, (int)lane));
     }
 
-    [Theory]
-    [InlineData(StageType.Performance)]
-    [InlineData(StageType.DrumConfig)]
-    public void GetCommand_DuringGameplayOrDrumBinding_IgnoresPads(StageType stage)
+    [Fact]
+    public void GetCommand_DuringGameplay_IgnoresPads()
     {
-        Assert.Null(DrumPadSystemKeys.GetCommand(stage, (int)LaneType.LC));
-        Assert.Null(DrumPadSystemKeys.GetCommand(stage, (int)LaneType.CY));
+        Assert.Null(DrumPadSystemKeys.GetCommand(StageType.Performance, (int)LaneType.LC));
+        Assert.Null(DrumPadSystemKeys.GetCommand(StageType.Performance, (int)LaneType.CY));
     }
 
     [Fact]

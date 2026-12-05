@@ -150,7 +150,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void SelectCurrentMenuItem_WhenExitAndTransitionAllowed_ShouldExitGame()
+        public void SelectCurrentMenuItem_OnExit_ShouldAskBeforeQuitting()
         {
             var game = ReflectionHelpers.CreateGame(totalGameTime: 1.4, lastStageTransitionTime: 0.0);
             var selectSound = CreateSoundReturningInstance();
@@ -161,7 +161,8 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.InvokePrivateMethod(stage, "SelectCurrentMenuItem");
 
             selectSound.Verify(x => x.Play(0.8f), Times.Once);
-            Assert.Equal(1.4, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
+            Assert.True(QuitPrompt(stage).IsOpen);
+            Assert.Equal(0.0, ReflectionHelpers.GetPrivateField<double>(game, "_lastStageTransitionTime"));
         }
 
         [Fact]
@@ -563,7 +564,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void HandleInput_WhenBackTriggeredAndTransitionAllowed_ShouldReturnBeforeOtherInput()
+        public void HandleInput_WhenBackTriggered_ShouldAskBeforeQuittingAndIgnoreOtherInput()
         {
             var inputManager = new StubInputManager();
             var game = new InputOnlyStageGame(inputManager, canTransition: true);
@@ -575,7 +576,9 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.Equal(0, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
-            Assert.Equal(1, game.MarkStageTransitionCount);
+            Assert.True(QuitPrompt(stage).IsOpen);
+            Assert.Equal(0, game.ExitRequests);
+            Assert.Equal(0, game.MarkStageTransitionCount);
         }
 
         [Fact]
@@ -592,6 +595,7 @@ namespace DTXMania.Test.Stage
 
             Assert.Equal(0, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
             Assert.Equal(0, game.MarkStageTransitionCount);
+            Assert.True(QuitPrompt(stage).IsOpen);
         }
 
         [Fact]
@@ -612,11 +616,65 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.Equal(1, ReflectionHelpers.GetPrivateField<int>(stage, "_currentMenuIndex"));
-            Assert.Equal(1, game.MarkStageTransitionCount);
+            Assert.Equal(0, game.MarkStageTransitionCount);
             stageManager.Verify(
                 x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()),
                 Times.Never);
             selectSound.Verify(x => x.Play(It.IsAny<float>()), Times.Never);
+        }
+
+        [Fact]
+        public void QuitPrompt_ActivateOnCancel_ShouldCloseWithoutQuitting()
+        {
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
+            var stage = CreateStage(game);
+            QuitPrompt(stage).Open();
+
+            inputManager.SetPressedCommand(InputCommandType.Activate);
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleQuitPrompt");
+
+            Assert.False(QuitPrompt(stage).IsOpen);
+            Assert.Equal(0, game.ExitRequests);
+        }
+
+        [Fact]
+        public void QuitPrompt_BackAgain_ShouldCancelInsteadOfQuitting()
+        {
+            // The double Esc out of Config: the second Esc lands on the prompt.
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
+            var stage = CreateStage(game);
+            QuitPrompt(stage).Open();
+
+            inputManager.SetBackTriggered(true);
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleQuitPrompt");
+
+            Assert.False(QuitPrompt(stage).IsOpen);
+            Assert.Equal(0, game.ExitRequests);
+        }
+
+        [Fact]
+        public void QuitPrompt_PadsCanMoveToQuitAndConfirm()
+        {
+            // A drum-only player: LT (MoveDown) moves focus to QUIT, CY (Activate) confirms.
+            var inputManager = new StubInputManager();
+            var game = new InputOnlyStageGame(inputManager, canTransition: true);
+            var stage = CreateStage(game);
+            QuitPrompt(stage).Open();
+
+            inputManager.SetCommandPressed(InputCommandType.MoveDown, true);
+            inputManager.SetPadCommandPressed(InputCommandType.MoveDown, true);
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleQuitPrompt");
+            inputManager.SetCommandPressed(InputCommandType.MoveDown, false);
+            inputManager.SetPadCommandPressed(InputCommandType.MoveDown, false);
+            Assert.True(QuitPrompt(stage).ConfirmFocused);
+
+            inputManager.SetCommandPressed(InputCommandType.Activate, true);
+            inputManager.SetPadCommandPressed(InputCommandType.Activate, true);
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleQuitPrompt");
+
+            Assert.Equal(1, game.ExitRequests);
         }
 
         [Fact]
@@ -1060,8 +1118,12 @@ namespace DTXMania.Test.Stage
             public void MarkStageTransition() => MarkStageTransitionCount++;
             public Point? MapMouseToVirtual(Point windowPoint) => windowPoint;
             public ITextInputSource? GetTextInputSource() => null;
-            public void RequestExit() { }
+            public int ExitRequests { get; private set; }
+            public void RequestExit() => ExitRequests++;
         }
+
+        private static DTXMania.Game.Lib.UI.ConfirmPrompt QuitPrompt(TitleStage stage) =>
+            ReflectionHelpers.GetPrivateField<DTXMania.Game.Lib.UI.ConfirmPrompt>(stage, "_quitPrompt")!;
 
         private sealed class NullGraphicsStageGame : IStageGame
         {

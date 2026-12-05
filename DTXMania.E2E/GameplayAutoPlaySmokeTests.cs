@@ -58,7 +58,7 @@ public sealed class GameplayAutoPlaySmokeTests
         try
         {
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
-            await StartSongAsync(client, cancellation.Token);
+            await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
 
             // A running clock beyond one second also places Back past the 0.5s transition debounce.
             var clockStart = await Eventually.UntilAsync(
@@ -243,7 +243,7 @@ public sealed class GameplayAutoPlaySmokeTests
         {
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
             await SaveScreenshotAsync(client, fixture, "song-select-fullautoplay.png", cancellation.Token);
-            await StartSongAsync(client, cancellation.Token);
+            await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
 
             var fullyJudged = await WaitForAllNotesJudgedAsync(client, cancellation.Token);
 
@@ -331,7 +331,7 @@ public sealed class GameplayAutoPlaySmokeTests
         try
         {
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
-            await StartSongAsync(client, cancellation.Token);
+            await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
 
             // Sample the fixture oracle before the tempo change anywhere in the
             // wide 2000–4900 ms base-tempo window (bars 1–2 at 120 BPM). The
@@ -490,7 +490,7 @@ public sealed class GameplayAutoPlaySmokeTests
                 $"song-select-{artifactSuffix}.png",
                 cancellationToken);
 
-            await StartSongViaStatusPanelAsync(client, E2EFixtureBuilder.SongTitle, cancellationToken);
+            await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellationToken);
 
             await WaitForStageAsync(client, "Performance", TimeSpan.FromSeconds(60), cancellationToken);
             var performanceState = await Eventually.UntilAsync(
@@ -675,14 +675,6 @@ public sealed class GameplayAutoPlaySmokeTests
         await WaitForStageAsync(bundle.Client, "Title", TimeSpan.FromSeconds(45), cancellationToken);
         await bundle.Client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
         await WaitForStageAsync(bundle.Client, "SongSelect", TimeSpan.FromSeconds(45), cancellationToken);
-    }
-
-    /// <summary>Selects the highlighted song and difficulty, entering Performance.</summary>
-    private static async Task StartSongAsync(
-        JsonRpcGameClient client,
-        CancellationToken cancellationToken)
-    {
-        await StartSongViaStatusPanelAsync(client, E2EFixtureBuilder.SongTitle, cancellationToken);
     }
 
     /// <summary>

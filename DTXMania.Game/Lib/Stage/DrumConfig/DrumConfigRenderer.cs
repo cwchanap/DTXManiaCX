@@ -37,6 +37,8 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         public IReadOnlyList<string?> FlashText { get; init; } = Array.Empty<string?>();
         public DrumStatusLine Status { get; init; }
         public (string Text, bool Connected) Midi { get; init; }
+        /// <summary>The Reset to defaults confirmation; drawn over everything while open.</summary>
+        public ConfirmPrompt? ResetPrompt { get; init; }
         public bool Listening => ListeningLane >= 0;
         public float FlashOf(int lane) => lane >= 0 && lane < Flash.Count ? Flash[lane] : 0f;
         public string? FlashTextOf(int lane) => lane >= 0 && lane < FlashText.Count ? FlashText[lane] : null;
@@ -108,6 +110,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             DrawKit(sb, view);
             DrawBindings(sb, view);
             DrawFooter(sb, view);
+            view.ResetPrompt?.Draw(sb, _white, _palette, _titleFont, _monoFont, _labelFont);
         }
 
         // ---- Sections ----
@@ -255,12 +258,17 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             foreach (var chip in row.Chips)
                 DrawChip(sb, chip);
 
+            // A lane nothing can hit: flag it where its chips would be.
+            if (row.Chips.Count == 0)
+                DrawUnboundFlag(sb, r);
+
             if (row.HiddenCount > 0)
                 SmallText(sb, $"+{row.HiddenCount}", row.OverflowPosition.X, r.Center.Y, _palette.TextTertiary);
 
             // Live hit readout at the row's right end, over a backing plate so it stays legible
-            // on a full row.
-            if (flash > 0 && view.FlashTextOf(lane) is { } flashText)
+            // on a full row. Not on the listening row: there every hit is a capture the status
+            // line reports, and the plate would cover the LISTENING chip.
+            if (flash > 0 && lane != view.ListeningLane && view.FlashTextOf(lane) is { } flashText)
             {
                 float w = MeasureMono(flashText) * L.SmallTextScale;
                 int plateX = r.Right - L.FlashTextRightInset - (int)MathF.Ceiling(w) - 8;
@@ -268,6 +276,18 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
                 var readout = Color.Lerp(laneColor, Color.White, 0.35f) * Math.Min(1f, flash * 1.5f);
                 SmallText(sb, flashText, plateX + 8, r.Center.Y, readout);
             }
+        }
+
+        private void DrawUnboundFlag(SpriteBatch sb, Rectangle row)
+        {
+            float textWidth = MeasureMono(L.UnboundLabel);
+            var flag = new Rectangle(row.X + L.ChipsOffsetX, row.Y + L.ChipsOffsetY,
+                (int)MathF.Ceiling(textWidth) + L.ChipPadX * 2 + L.ListeningDotSize + L.ListeningDotGap, L.ChipHeight);
+            ChamferedBox.Draw(sb, _white, flag, L.ChipChamfer, L.RemoveFill, _palette.Danger);
+            int dotX = flag.X + L.ChipPadX;
+            var dot = new Rectangle(dotX, flag.Center.Y - (L.ListeningDotSize / 2), L.ListeningDotSize, L.ListeningDotSize);
+            sb.Draw(_circle, dot, _palette.Danger);
+            TextCenteredY(sb, _monoFont, L.UnboundLabel, dotX + L.ListeningDotSize + L.ListeningDotGap, flag.Center.Y, _palette.Danger);
         }
 
         private void DrawChip(SpriteBatch sb, DrumChip chip)
