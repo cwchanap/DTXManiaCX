@@ -402,6 +402,23 @@ namespace DTXMania.Test.Stage.DrumConfig
         }
 
         [Fact]
+        public void LeftCymbalPad_DuringAPadStartedListen_CancelsIt_WithoutMovingThePad()
+        {
+            var (stage, cm, input) = CreateStage();
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            BindMenuPads(stage, input);
+            ReflectionHelpers.InvokePrivateMethod(stage, "SelectLane", 3, 0);
+            Press(stage, input, CymbalPad);
+
+            Press(stage, input, LeftCymbalPad);
+
+            Assert.False(Capture(stage).IsListening);
+            Assert.Equal(0, cm.Config.KeyBindings[LeftCymbalPad]);
+            stageManager.Verify(m => m.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>()), Times.Never);
+        }
+
+        [Fact]
         public void MovingALanesOnlyBinding_WarnsThatTheLaneIsUnbound()
         {
             var (stage, _, _) = CreateStage();

@@ -255,9 +255,11 @@ namespace DTXMania.Game.Lib.Stage
 
         private void StepListening(IReadOnlyList<InputButtonState> pressed, bool leftClick, bool rightClick, Point? point)
         {
-            // Every pad hit is a capture here, so only Esc (not an LC hit) stops listening.
+            // Every pad hit is a capture while an Enter or click listen is on, so there only Esc
+            // stops it. A pad-started listen also stops on LC, the pad's Back everywhere else,
+            // rather than unbind it; such a listen can't move the LC pad (Enter or a click can).
             if (rightClick || (_input?.IsBackActionTriggered() == true
-                               && !_input.IsPadCommandPressed(InputCommandType.Back)))
+                               && (_oneShotListen || !_input.IsPadCommandPressed(InputCommandType.Back))))
             {
                 StopListening();
                 return;
