@@ -3207,6 +3207,11 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void HandleActivateInput()
         {
+            // A tab switch earlier in this frame has not repopulated the list yet, so the
+            // selection still belongs to the old tab; one Activate must not start that song.
+            if (_tabs.TabListNeedsRefresh)
+                return;
+
             if (_filteredView != null && _songListDisplay?.SelectedSong?.Type != NodeType.Score)
             {
                 // Filter is active; only Score nodes are valid targets in flat mode.

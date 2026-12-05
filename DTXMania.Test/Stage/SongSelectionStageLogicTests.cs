@@ -3137,6 +3137,24 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void HandleActivateInput_RightAfterATabSwitch_ShouldNotStartTheOldTabsSong()
+        {
+            var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            var stage = CreateStage(game);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            SetPrivateField(stage, "_selectedSong", CreateScoreNode("Old tab song", songId: 99));
+            // Tab (or the FT pad) and Activate in one frame: the list refresh is still pending.
+            SetPrivateField(GetPrivateField<SongSelectionTabs>(stage, "_tabs")!, "_tabListNeedsRefresh", true);
+
+            InvokePrivateMethod(stage, "HandleActivateInput");
+
+            stageManager.Verify(
+                x => x.ChangeStage(It.IsAny<StageType>(), It.IsAny<IStageTransition>(), It.IsAny<SongPlayRequest>()),
+                Times.Never);
+        }
+
+        [Fact]
         public void HandleActivateInput_WithBox_ShouldNavigateIntoBox()
         {
             var stage = CreateStage();
