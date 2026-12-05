@@ -751,9 +751,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// design table is ms, so this is the single ms→s conversion point —
         /// consumers interpolate directly, never converting per frame.
         /// Every value comes from the HPA-724 design animation table on the
-        /// 1280×720 virtual canvas — except the strip sizes, tuned after the
-        /// HPA-724 real-game visual gate so the sprites' visible ink matches
-        /// the concept mockups at the bright phase.
+        /// 1280×720 virtual canvas.
         /// Linear interpolation between the named
         /// points, progress clamped, drawing stops at elapsed >= duration.
         /// Strip effects start at alpha 1, hold through their scale-1 time, then

@@ -56,11 +56,11 @@ namespace DTXMania.Test.Stage.Performance
 
         private static (TabHitEffects Effects, Mock<ITexture> Burst, Mock<ITexture> Flare, Mock<ITexture> Cap, Mock<ITexture> Puff) Create()
         {
-            // Realistic shipped texture sizes (burst 256×256, flare/puff 128×128,
+            // Realistic shipped texture sizes (burst/flare 256×256, puff 128×128,
             // cap 128×32) — same aspect as the nominal sizes, so destinations
             // match the nominal boxes exactly.
             var burst = Texture(256, 256);
-            var flare = Texture(128, 128);
+            var flare = Texture(256, 256);
             var cap = Texture(128, 32);
             var puff = Texture(128, 128);
             var effects = new TabHitEffects(SkinPalette.Default, Art(burst, flare, cap, puff));
@@ -212,8 +212,9 @@ namespace DTXMania.Test.Stage.Performance
             var effects = new TabHitEffects(SkinPalette.Default, Art(null, null, cap, null));
             effects.OnJudgement(JudgementType.Good, 0);
 
-            // At the 0.7 spawn scale the box is ≈90×22; the 2:1 texture fills
-            // its height (22 px → 45 px wide), centered on each strip edge.
+            // At the 0.7 spawn scale the box is 89.6×22.4 px; the 2:1 texture
+            // fills its height (22.4 px high → 44.8 px wide unrounded, rounding
+            // to 22 / 45), centered on each strip edge.
             Assert.Equal(new Rectangle(198, 279, 45, 22), effects.CapTopForTesting().Destination);
             Assert.Equal(new Rectangle(198, 569, 45, 22), effects.CapBottomForTesting().Destination);
         }
