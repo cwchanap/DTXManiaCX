@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace DTXMania.Automation.Telemetry;
@@ -34,6 +35,8 @@ public sealed class GameStateSnapshot
     /// </summary>
     public bool IsTransitioning => GetTelemetryBool("isTransitioning") ?? false;
 
+    public string? StagePhase => GetTelemetryString("stagePhase");
+
     public string? CompletionReason => GetTelemetryString("completionReason");
 
     public string? ScoreSaveStatus => GetTelemetryString("scoreSaveStatus");
@@ -47,6 +50,14 @@ public sealed class GameStateSnapshot
     public int Score => GetTelemetryInt("score") ?? 0;
 
     public int MaxCombo => GetTelemetryInt("maxCombo") ?? 0;
+
+    public int PerfectCount => GetTelemetryInt("perfectCount") ?? 0;
+
+    public int GreatCount => GetTelemetryInt("greatCount") ?? 0;
+
+    public int GoodCount => GetTelemetryInt("goodCount") ?? 0;
+
+    public int PoorCount => GetTelemetryInt("poorCount") ?? 0;
 
     public int MissCount => GetTelemetryInt("missCount") ?? 0;
 
@@ -101,6 +112,20 @@ public sealed class GameStateSnapshot
     /// a selected custom skin).
     /// </summary>
     public string? SkinPath => GetTelemetryString("skinPath");
+
+    /// <summary>
+    /// Compact one-line summary of the fields that explain a failed wait, so a
+    /// timeout message ("Last value: ...") carries the facts in the job log.
+    /// </summary>
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"stage={StageType} phase={StagePhase ?? "-"} transitioning={IsTransitioning} " +
+            $"songMs={CurrentSongTimeMs:0.#} ready={PerformanceReady} completed={StageCompleted} " +
+            $"autoPlay={AutoPlayEnabled} style={NoteDisplayStyle ?? "-"} " +
+            $"notes={TotalNotes} judged={TotalJudgements} score={Score} " +
+            $"perfect/great/good/poor/miss={PerfectCount}/{GreatCount}/{GoodCount}/{PoorCount}/{MissCount} " +
+            $"reason={CompletionReason ?? "-"} " +
+            $"lastHit={(LastLaneHitLane is int lane ? $"lane{lane}:{LastLaneHitButtonId}" : "-")}");
 
     private string? GetTelemetryString(string propertyName) =>
         Telemetry.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String

@@ -22,6 +22,13 @@ public static class Eventually
         var stopwatch = Stopwatch.StartNew();
         T last = default!;
         Exception? lastException = null;
+        // Timeout diagnostics: a failure log must show whether the caller was
+        // blind (long gaps between answers, failed probes) or the polled state
+        // simply never matched.
+        var answered = 0;
+        var failed = 0;
+        var longestGap = TimeSpan.Zero;
+        var lastAnswerAt = TimeSpan.Zero;
 
         while (true)
         {
@@ -55,6 +62,7 @@ public static class Eventually
                 // Synchronous probe failure (HTTP error, timeout, JSON-RPC
                 // error) — treat as "predicate not yet satisfied" and retry.
                 lastException = ex;
+                failed++;
                 await DelayCappedAsync(interval, timeout - stopwatch.Elapsed, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -63,6 +71,10 @@ public static class Eventually
             {
                 last = await probeTask.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
                 lastException = null;
+                var answeredAt = stopwatch.Elapsed;
+                if (answered++ > 0 && answeredAt - lastAnswerAt > longestGap)
+                    longestGap = answeredAt - lastAnswerAt;
+                lastAnswerAt = answeredAt;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -82,6 +94,7 @@ public static class Eventually
                 if (probeTask.IsFaulted)
                 {
                     lastException = ex;
+                    failed++;
                     await DelayCappedAsync(interval, timeout - stopwatch.Elapsed, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
@@ -98,6 +111,7 @@ public static class Eventually
                 // Transient probe failure (HTTP error, timeout, JSON-RPC error) —
                 // treat as "predicate not yet satisfied" and retry.
                 lastException = ex;
+                failed++;
                 await DelayCappedAsync(interval, timeout - stopwatch.Elapsed, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -108,7 +122,9 @@ public static class Eventually
             await DelayCappedAsync(interval, timeout - stopwatch.Elapsed, cancellationToken).ConfigureAwait(false);
         }
 
-        var baseMessage = $"Timed out waiting for {description}. Last value: {last}";
+        var baseMessage =
+            $"Timed out waiting for {description} ({answered} probes answered, {failed} failed, " +
+            $"longest gap between answers {longestGap.TotalMilliseconds:0} ms). Last value: {last}";
         throw lastException is not null
             ? new TimeoutException($"{baseMessage}. Last error: {lastException.Message}", lastException)
             : new TimeoutException(baseMessage);
