@@ -96,43 +96,52 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Difficulty badge (7_Difficulty.png). NX draws the 60x60 cell for the chart's difficulty
             // label at (14 + n本体X, 266 + n本体Y), which equals DifficultyIcon.Bounds. The level number
-            // is drawn on top of it just below.
+            // is drawn on top of its lower band, behind the explicit badge depth so equal-depth
+            // submission order cannot hide the digits.
             if (_difficultyPanelTexture != null)
             {
                 var iconBounds = PerformanceUILayout.SkillPanel.DifficultyIcon.Bounds;
                 _difficultyPanelTexture.Draw(
                     spriteBatch,
-                    new Vector2(iconBounds.X, iconBounds.Y),
-                    GetDifficultyPanelSourceRect(_difficultyLabel));
+                    iconBounds,
+                    GetDifficultyPanelSourceRect(_difficultyLabel),
+                    Color.White,
+                    0f,
+                    Vector2.Zero,
+                    SpriteEffects.None,
+                    PerformanceUILayout.SkillPanel.DifficultyIcon.BadgeDepth);
             }
 
             string levelText = FormatLevelText(level, levelDec);
             if (_levelNumbersTexture != null && CanRenderWithLevelTexture(levelText))
             {
-                DrawLevelNumberText(spriteBatch, levelText, PerformanceUILayout.SkillPanel.LevelNumber.StartPosition);
+                DrawLevelNumberText(spriteBatch, levelText);
             }
             else
             {
-                DrawFallbackText(spriteBatch, levelText, PerformanceUILayout.SkillPanel.LevelNumber.StartPosition);
+                DrawFallbackText(spriteBatch, levelText, PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition);
             }
 
             string skillText = FormatSkillText(state.Achievement);
+            var rateScale = PerformanceUILayout.SkillPanel.SkillPercent.GetRunScale(skillText);
             if (_largeRateNumbersTexture != null)
             {
-                DrawLargeRateText(spriteBatch, skillText, PerformanceUILayout.SkillPanel.SkillPercent.NumbersPosition);
+                DrawAchievementText(spriteBatch, skillText, rateScale);
             }
             else
             {
-                DrawFallbackText(spriteBatch, skillText, PerformanceUILayout.SkillPanel.SkillPercent.NumbersPosition);
+                DrawFallbackText(spriteBatch, skillText, PerformanceUILayout.SkillPanel.SkillPercent.FallbackPosition);
             }
 
+            var percentDestination = PerformanceUILayout.SkillPanel.SkillPercent.GetPercentDestination(rateScale);
             if (_ratePercentTexture != null)
             {
-                _ratePercentTexture.Draw(spriteBatch, PerformanceUILayout.SkillPanel.SkillPercent.PercentPosition);
+                _ratePercentTexture.Draw(spriteBatch, percentDestination, null, Color.White,
+                    0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
             else
             {
-                DrawFallbackText(spriteBatch, "%", PerformanceUILayout.SkillPanel.SkillPercent.PercentPosition);
+                DrawFallbackText(spriteBatch, "%", percentDestination.Location.ToVector2());
             }
 
             // Game skill ("曲別SKILL"): the level-weighted skill value NX draws near the bottom of
@@ -152,8 +161,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             if (state.IsMaxSkill && _maxBadgeTexture != null)
             {
-                _maxBadgeTexture.Draw(spriteBatch,
-                    PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgePosition);
+                // Fit the badge into its own slot (aspect-fit handles custom skin sizes too).
+                var maxBadgeDestination = LayoutGeometry.ComputeAspectFit(
+                    PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgeSlot,
+                    _maxBadgeTexture.Width,
+                    _maxBadgeTexture.Height);
+                _maxBadgeTexture.Draw(spriteBatch, maxBadgeDestination, null, Color.White,
+                    0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
         }
 
@@ -326,23 +340,99 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     _largeRateNumbersTexture!.Draw(spriteBatch, new Vector2(x, position.Y), source.Value);
                 }
 
-                x += ch == '.' ? 12 : 29;
+                x += PerformanceUILayout.SkillPanel.SkillPercent.GetAdvance(ch);
             }
         }
 
-        private void DrawLevelNumberText(SpriteBatch spriteBatch, string text, Vector2 position)
+        /// <summary>
+        /// Draw the achievement group right-aligned in its slot: fixed scaled advances
+        /// (leading format padding is not projected) with the percent drawn separately
+        /// as the last glyph of the group.
+        /// </summary>
+        private void DrawAchievementText(SpriteBatch spriteBatch, string text, double scale)
         {
-            var x = position.X;
+            var run = PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination(text, scale);
+
+            var advance = 0;
+            foreach (var ch in text.TrimStart())
+            {
+                var source = GetLargeRateSourceRectangle(ch);
+                if (source.HasValue)
+                {
+                    // Common scaled edges keep rounding from overflowing the run.
+                    var left = run.X + (int)Math.Round(advance * scale);
+                    var right = run.X + (int)Math.Round((advance + source.Value.Width) * scale);
+                    _largeRateNumbersTexture!.Draw(
+                        spriteBatch,
+                        new Rectangle(left, run.Y, right - left, run.Height),
+                        source.Value,
+                        Color.White,
+                        0f,
+                        Vector2.Zero,
+                        SpriteEffects.None,
+                        0f);
+                }
+
+                advance += PerformanceUILayout.SkillPanel.SkillPercent.GetAdvance(ch);
+            }
+        }
+
+        private void DrawLevelNumberText(SpriteBatch spriteBatch, string text)
+        {
+            var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+            var runWidth = GetLevelTextWidth(text);
+
+            double scale;
+            Rectangle run;
+            if (runWidth > slot.Width)
+            {
+                // Longer formatted levels (e.g. hundredths-encoded "99.99") shrink only
+                // when the native run cannot fit the band.
+                run = LayoutGeometry.ComputeAspectFit(slot, runWidth, PerformanceUILayout.SkillPanel.LevelNumber.DigitHeight);
+                scale = run.Width / (double)runWidth;
+            }
+            else
+            {
+                scale = 1.0;
+                run = new Rectangle(
+                    slot.X + (slot.Width - runWidth) / 2,
+                    slot.Y,
+                    runWidth,
+                    PerformanceUILayout.SkillPanel.LevelNumber.DigitHeight);
+            }
+
+            var advance = 0;
             foreach (var ch in text)
             {
                 var source = GetLevelNumberSourceRectangle(ch);
                 if (source.HasValue)
                 {
-                    _levelNumbersTexture!.Draw(spriteBatch, new Vector2(x, position.Y), source.Value);
+                    var left = run.X + (int)Math.Round(advance * scale);
+                    var right = run.X + (int)Math.Round((advance + source.Value.Width) * scale);
+                    _levelNumbersTexture!.Draw(
+                        spriteBatch,
+                        new Rectangle(left, run.Y, right - left, run.Height),
+                        source.Value,
+                        Color.White,
+                        0f,
+                        Vector2.Zero,
+                        SpriteEffects.None,
+                        0f);
+                    advance += source.Value.Width;
                 }
-
-                x += ch == '.' ? 5 : 16;
             }
+        }
+
+        /// <summary>Native width of a level run, from the same cell widths the draw path uses.</summary>
+        private static int GetLevelTextWidth(string text)
+        {
+            var width = 0;
+            foreach (var ch in text)
+            {
+                width += GetLevelNumberSourceRectangle(ch)?.Width ?? 0;
+            }
+
+            return width;
         }
 
         private static Rectangle? GetSmallRateSourceRectangle(char ch)

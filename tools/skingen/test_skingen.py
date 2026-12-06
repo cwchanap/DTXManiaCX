@@ -167,6 +167,81 @@ class LagAtlasTests(unittest.TestCase):
                 )
 
 
+class LevelNumberAtlasTests(unittest.TestCase):
+    """The level atlas's 5 px period cell must stay visible.
+
+    The composer's default width-derived padding left only 4 supersampled pixels
+    for the '.' cell, so it rendered at a nearly invisible size (max alpha
+    19/255). The sheet recipe now allows a narrow-cell horizontal padding and
+    places the period on the digits' ink baseline (a box ending above the cell
+    bottom), not at the bottom of the whole 32 px cell.
+    """
+
+    REL = "Graphics/7_LevelNumber.png"
+    DIGIT_WIDTH = 16
+    DOT_X = 160
+    DOT_WIDTH = 5
+    HEIGHT = 32
+    CORE_ALPHA = 128
+
+    def _compose_actual_recipe(self, tmp):
+        """Compose the real manifest entry into a temporary pack."""
+        manifest = skingen.load_manifest(skingen.MANIFEST_PATH)
+        manifest_path = os.path.join(tmp, "manifest.json")
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            json.dump({"assets": {self.REL: manifest["assets"][self.REL]}}, f)
+        out = os.path.join(tmp, "out")
+        source = os.path.join(os.path.dirname(skingen.MANIFEST_PATH), "source")
+        skingen.compose(manifest_path, source, out)
+        return os.path.join(out, "Graphics", "7_LevelNumber.png")
+
+    def _assert_atlas_contract(self, image):
+        self.assertEqual(image.size, (165, self.HEIGHT))
+        alpha = image.getchannel("A")
+
+        def rows(x0, x1):
+            return {
+                y: max(alpha.getpixel((x, y)) for x in range(x0, x1))
+                for y in range(self.HEIGHT)
+            }
+
+        # Digit cells keep one shared glyph size: same visible core band, full ink.
+        bands = set()
+        for digit in range(10):
+            cell = rows(digit * self.DIGIT_WIDTH, (digit + 1) * self.DIGIT_WIDTH)
+            core = [y for y, value in cell.items() if value > self.CORE_ALPHA]
+            self.assertTrue(core, "digit %d has no visible core" % digit)
+            self.assertGreaterEqual(len(core), 8, "digit %d shrank" % digit)
+            self.assertGreater(max(cell.values()), 200, "digit %d is faint" % digit)
+            bands.add((core[0], core[-1]))
+        self.assertEqual(len(bands), 1, "digits render at different sizes: %s" % sorted(bands))
+        core_top, core_bottom = bands.pop()
+
+        # The period core sits in the lower half of the digit ink band, above the
+        # cell's bottom rows (not clipped by the 32 px cell edge).
+        dot = rows(self.DOT_X, self.DOT_X + self.DOT_WIDTH)
+        dot_core = [y for y, value in dot.items() if value > self.CORE_ALPHA]
+        self.assertTrue(dot_core, "period cell has no visible core")
+        self.assertGreater(max(dot.values()), 200, "period is faint")
+        self.assertGreaterEqual(
+            min(dot_core), core_top + (core_bottom - core_top) // 2,
+            "period core sits above the lower digit ink band")
+        self.assertLessEqual(
+            max(dot_core), core_bottom + 1,
+            "period core sits below the digit baseline")
+        for y in range(core_bottom + 3, self.HEIGHT):
+            self.assertEqual(dot[y], 0, "period ink reaches the cell bottom at y=%d" % y)
+
+    def test_composed_and_bundled_level_atlas_keep_visible_period_and_digits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            composed = self._compose_actual_recipe(tmp)
+            bundled = os.path.join(skingen.REPO_ROOT, "System", "Graphics", "7_LevelNumber.png")
+            for path in (composed, bundled):
+                with self.subTest(path=path), Image.open(path) as image:
+                    image.load()
+                    self._assert_atlas_contract(image)
+
+
 class ValidateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

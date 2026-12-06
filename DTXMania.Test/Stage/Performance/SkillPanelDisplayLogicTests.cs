@@ -31,6 +31,8 @@ namespace DTXMania.Test.Stage.Performance
         [InlineData(80, 50, "8.50")]
         [InlineData(78, 33, "8.13")]
         [InlineData(50, 0, "5.00")]
+        [InlineData(500, 0, "5.00")]   // hundredths encoding of the same 5.00
+        [InlineData(815, 0, "8.15")]
         [InlineData(850, 0, "8.50")]
         [InlineData(0, 0, "--")]
         [InlineData(-1, 0, "--")]
@@ -327,6 +329,86 @@ namespace DTXMania.Test.Stage.Performance
 
         #region Draw Guard Tests
 
+        private sealed record TextureDraw(Rectangle Destination, Rectangle Source, float Depth);
+
+        private static List<TextureDraw> CaptureFullDraws(Mock<ITexture> texture)
+        {
+            var draws = new List<TextureDraw>();
+            texture
+                .Setup(t => t.Draw(
+                    It.IsAny<SpriteBatch>(),
+                    It.IsAny<Rectangle>(),
+                    It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(),
+                    It.IsAny<float>(),
+                    It.IsAny<Vector2>(),
+                    It.IsAny<SpriteEffects>(),
+                    It.IsAny<float>()))
+                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
+                    (_, destination, source, _, _, _, _, depth) =>
+                        draws.Add(new TextureDraw(destination, source ?? Rectangle.Empty, depth)));
+            return draws;
+        }
+
+        private sealed record DrawHarness(
+            SkillPanelDisplay Display,
+            List<TextureDraw> Level,
+            List<TextureDraw> Rate,
+            List<TextureDraw> Percent,
+            List<TextureDraw> MaxBadge,
+            List<TextureDraw> DifficultyPanel);
+
+        /// <summary>
+        /// Builds a panel whose atlas textures are mocks; only the full destination-rectangle
+        /// draw overload is captured (the game-skill row still draws natively at its position).
+        /// </summary>
+        private static DrawHarness CreateDrawHarness(int level = 0, int levelDec = 0)
+        {
+            var levelTexture = new Mock<ITexture>();
+            var rateTexture = new Mock<ITexture>();
+            var percentTexture = new Mock<ITexture>();
+            var maxBadgeTexture = new Mock<ITexture>();
+            var difficultyTexture = new Mock<ITexture>();
+
+            var levelDraws = CaptureFullDraws(levelTexture);
+            var rateDraws = CaptureFullDraws(rateTexture);
+            var percentDraws = CaptureFullDraws(percentTexture);
+            var maxBadgeDraws = CaptureFullDraws(maxBadgeTexture);
+            var difficultyDraws = CaptureFullDraws(difficultyTexture);
+
+            maxBadgeTexture.SetupGet(t => t.Width).Returns(100);
+            maxBadgeTexture.SetupGet(t => t.Height).Returns(42);
+
+            var levelValue = levelTexture.Object;
+            var rateValue = rateTexture.Object;
+            var percentValue = percentTexture.Object;
+            var maxBadgeValue = maxBadgeTexture.Object;
+            var difficultyValue = difficultyTexture.Object;
+
+            var resources = new Mock<IResourceManager>();
+            resources.Setup(r => r.TryLoadTexture(TexturePath.LevelNumbers, out levelValue)).Returns(true);
+            resources.Setup(r => r.TryLoadTexture(TexturePath.RateNumbersLarge, out rateValue)).Returns(true);
+            resources.Setup(r => r.TryLoadTexture(TexturePath.RatePercent, out percentValue)).Returns(true);
+            resources.Setup(r => r.TryLoadTexture(TexturePath.SkillMax, out maxBadgeValue)).Returns(true);
+            resources.Setup(r => r.TryLoadTexture(TexturePath.PerformanceDifficultyPanel, out difficultyValue)).Returns(true);
+
+            var chart = new SongChart { DrumLevel = level, DrumLevelDec = levelDec };
+            var display = WithManagedFontUnavailable(() =>
+                new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(), chart));
+
+            return new DrawHarness(display, levelDraws, rateDraws, percentDraws, maxBadgeDraws, difficultyDraws);
+        }
+
+        private static Rectangle GetExpectedLargeRateSource(char ch)
+            => ch == '.'
+                ? new Rectangle(280, 0, 10, 42)
+                : new Rectangle((ch - '0') * 28, 0, 28, 42);
+
+        private static Rectangle GetExpectedLevelSource(char ch)
+            => ch == '.'
+                ? new Rectangle(160, 0, 5, 32)
+                : new Rectangle((ch - '0') * 16, 0, 16, 32);
+
         [Fact]
         public void Draw_UsesRulesSnapshotForCountsPercentSkillAndMaxBadge()
         {
@@ -343,17 +425,10 @@ namespace DTXMania.Test.Stage.Performance
             var frame = rules.BuildFrameState(1000);
 
             var small = new Mock<ITexture>();
-            var large = new Mock<ITexture>();
-            var badge = new Mock<ITexture>();
-            var smallTexture = small.Object;
-            var largeTexture = large.Object;
-            var badgeTexture = badge.Object;
-            var resources = new Mock<IResourceManager>();
-            resources.Setup(r => r.TryLoadTexture(TexturePath.RateNumbersSmall, out smallTexture)).Returns(true);
-            resources.Setup(r => r.TryLoadTexture(TexturePath.RateNumbersLarge, out largeTexture)).Returns(true);
-            resources.Setup(r => r.TryLoadTexture(TexturePath.SkillMax, out badgeTexture)).Returns(true);
-            using var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(), null));
+            var harness = CreateDrawHarness();
+            using var display = harness.Display;
+            // The harness display owns its own resource manager; swap in the small-rate texture.
+            SetPrivateField(display, "_smallRateNumbersTexture", small.Object);
             var batch = CreateUninitialized<SpriteBatch>();
 
             display.Draw(batch, frame);
@@ -362,13 +437,300 @@ namespace DTXMania.Test.Stage.Performance
             var percent = PerformanceUILayout.SkillPanel.JudgementCounts.PerfectPercentPos;
             small.Verify(t => t.Draw(batch, counts + new Vector2(60, 0), new Rectangle(20, 0, 20, 26)), Times.Once);
             small.Verify(t => t.Draw(batch, percent, new Rectangle(20, 0, 20, 26)), Times.Once);
-            var skill = PerformanceUILayout.SkillPanel.SkillPercent.NumbersPosition;
-            large.Verify(t => t.Draw(batch, skill, new Rectangle(28, 0, 28, 42)), Times.Once);
-            badge.Verify(t => t.Draw(batch, PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgePosition), Times.Once);
+            Assert.NotEmpty(harness.Rate);
+            var slot = PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot;
+            Assert.All(harness.Rate, d => Assert.True(slot.Contains(d.Destination)));
+            Assert.Equal(slot.Right, Assert.Single(harness.Percent).Destination.Right);
+            Assert.Single(harness.MaxBadge);
             rules.ClearJudgement();
             rules.ClearScoreAndCombo();
             rules.ClearGaugeAndSkill();
         }
+
+        [Fact]
+        public void Draw_LevelRun_ShouldCenterNativeFiftyThreePixelRunInLowerBand()
+        {
+            foreach (var (level, levelDec) in new[] { (50, 0), (500, 0) })
+            {
+                var harness = CreateDrawHarness(level, levelDec);
+                using var display = harness.Display;
+                var batch = CreateUninitialized<SpriteBatch>();
+                display.Draw(batch, default);
+
+                var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+                Assert.Equal(4, harness.Level.Count);
+                Assert.Equal(
+                    new[]
+                    {
+                        GetExpectedLevelSource('5'),
+                        GetExpectedLevelSource('.'),
+                        GetExpectedLevelSource('0'),
+                        GetExpectedLevelSource('0'),
+                    },
+                    harness.Level.Select(d => d.Source).ToArray());
+                Assert.Equal(slot.X + (slot.Width - 53) / 2, harness.Level[0].Destination.X);
+                Assert.Equal(53, harness.Level.Sum(d => d.Destination.Width));
+                Assert.All(harness.Level, d =>
+                {
+                    Assert.Equal(slot.Y, d.Destination.Y);
+                    Assert.Equal(slot.Height, d.Destination.Height);
+                    Assert.True(slot.Contains(d.Destination));
+                });
+            }
+        }
+
+        [Fact]
+        public void Draw_LongerLevel_ShouldFitScaledRunInsideSlotWithoutOverflow()
+        {
+            // 9999 is hundredths-encoded "99.99": a 69 px native run in a 60 px slot.
+            var harness = CreateDrawHarness(9999, 0);
+            using var display = harness.Display;
+            var batch = CreateUninitialized<SpriteBatch>();
+            display.Draw(batch, default);
+
+            var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+            Assert.Equal(5, harness.Level.Count);
+            Assert.All(harness.Level, d => Assert.True(slot.Contains(d.Destination)));
+            Assert.Equal(slot.X, harness.Level[0].Destination.X);
+            Assert.Equal(slot.Right, harness.Level[^1].Destination.Right);
+            Assert.All(harness.Level, d => Assert.True(d.Destination.Width < 16));
+            Assert.All(harness.Level, d => Assert.True(d.Destination.Height < slot.Height));
+            Assert.Equal(
+                new[]
+                {
+                    GetExpectedLevelSource('9'),
+                    GetExpectedLevelSource('9'),
+                    GetExpectedLevelSource('.'),
+                    GetExpectedLevelSource('9'),
+                    GetExpectedLevelSource('9'),
+                },
+                harness.Level.Select(d => d.Source).ToArray());
+        }
+
+        [Fact]
+        public void Draw_UnknownLevel_ShouldFallBackAtSlotOriginWithoutAtlasGlyphs()
+        {
+            var harness = CreateDrawHarness(0, 0);
+            using var display = harness.Display;
+            var batch = CreateUninitialized<SpriteBatch>();
+            display.Draw(batch, default);
+
+            Assert.Empty(harness.Level);
+            var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+            Assert.Equal(new Vector2(slot.X, slot.Y), PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition);
+        }
+
+        [Fact]
+        public void Draw_ShouldDrawBadgeBehindLevelDigits()
+        {
+            var harness = CreateDrawHarness(50, 0);
+            using var display = harness.Display;
+            var batch = CreateUninitialized<SpriteBatch>();
+            display.Draw(batch, default);
+
+            var badge = Assert.Single(harness.DifficultyPanel);
+            Assert.Equal(PerformanceUILayout.SkillPanel.DifficultyIcon.Bounds, badge.Destination);
+            // BackToFront: larger depth = farther, so the badge sits behind its digits.
+            Assert.Equal(PerformanceUILayout.SkillPanel.DifficultyIcon.BadgeDepth, badge.Depth);
+            Assert.All(harness.Level, d => Assert.True(d.Depth < badge.Depth));
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(9.99)]
+        [InlineData(50.0)]
+        [InlineData(50.5)]
+        [InlineData(99.99)]
+        [InlineData(100.0)]
+        public void Draw_AchievementValues_ShouldShareOneScaleAndRightAlignCompleteGroup(double achievement)
+        {
+            var harness = CreateDrawHarness(50, 0);
+            using var display = harness.Display;
+            var batch = CreateUninitialized<SpriteBatch>();
+            display.Draw(batch, new PerformanceFrameState { Achievement = achievement });
+
+            var slot = PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot;
+            var scale = PerformanceUILayout.SkillPanel.SkillPercent.Scale;
+            var text = SkillPanelDisplay.FormatSkillText(achievement).TrimStart(); // leading format padding is not projected
+
+            Assert.Equal(text.Length, harness.Rate.Count);
+            Assert.Equal(
+                text.Select(GetExpectedLargeRateSource).ToArray(),
+                harness.Rate.Select(d => d.Source).ToArray());
+
+            var digitHeight = (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.DigitHeight * scale);
+            Assert.All(harness.Rate, d =>
+            {
+                Assert.Equal(digitHeight, d.Destination.Height);
+                Assert.Equal(slot.Bottom, d.Destination.Bottom);
+                Assert.True(slot.Contains(d.Destination));
+            });
+            Assert.Equal(
+                slot.Right - (int)Math.Round(
+                    PerformanceUILayout.SkillPanel.SkillPercent.ComputeGroupWidth(text + "%") * scale),
+                harness.Rate[0].Destination.X);
+
+            var percent = Assert.Single(harness.Percent);
+            Assert.Equal(slot.Bottom, percent.Destination.Bottom);
+            Assert.Equal(slot.Right, percent.Destination.Right);
+            Assert.Equal((int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentHeight * scale),
+                percent.Destination.Height);
+            Assert.True(slot.Contains(percent.Destination));
+        }
+
+        [Theory]
+        [InlineData(100.0, false)]
+        [InlineData(100.0, true)]
+        [InlineData(0.0, false)]
+        [InlineData(0.0, true)]
+        public void Draw_MaxSkill_ShouldKeepAchievementScaleAndFitBadgeIntoItsSlot(double achievement, bool isMaxSkill)
+        {
+            var harness = CreateDrawHarness(500, 0);
+            using var display = harness.Display;
+            var batch = CreateUninitialized<SpriteBatch>();
+            display.Draw(batch, new PerformanceFrameState { Achievement = achievement, IsMaxSkill = isMaxSkill });
+
+            var slot = PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgeSlot;
+            if (!isMaxSkill)
+            {
+                Assert.Empty(harness.MaxBadge);
+                return;
+            }
+
+            var badge = Assert.Single(harness.MaxBadge);
+            var expected = LayoutGeometry.ComputeAspectFit(slot, 100, 42);
+            Assert.Equal(expected, badge.Destination);
+            Assert.True(slot.Contains(badge.Destination));
+
+            // The MAX transition does not resize the achievement group: same digit height,
+            // same percent scale, same right alignment.
+            var digitHeight = (int)Math.Round(
+                PerformanceUILayout.SkillPanel.SkillPercent.DigitHeight
+                    * PerformanceUILayout.SkillPanel.SkillPercent.Scale);
+            Assert.All(harness.Rate, d => Assert.Equal(digitHeight, d.Destination.Height));
+            var percent = Assert.Single(harness.Percent);
+            Assert.Equal(
+                (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentHeight
+                    * PerformanceUILayout.SkillPanel.SkillPercent.Scale),
+                percent.Destination.Height);
+            Assert.Equal(PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot.Right,
+                percent.Destination.Right);
+        }
+
+        [Fact]
+        public void Draw_MaxSkillWithoutBadgeTexture_ShouldNotDrawBadge()
+        {
+            var harness = CreateDrawHarness(50, 0);
+            using var display = harness.Display;
+            SetPrivateField(display, "_maxBadgeTexture", null);
+            var batch = CreateUninitialized<SpriteBatch>();
+
+            var exception = Record.Exception(() =>
+                display.Draw(batch, new PerformanceFrameState { Achievement = 100.0, IsMaxSkill = true }));
+
+            Assert.Null(exception);
+            Assert.Empty(harness.MaxBadge);
+        }
+
+        [Fact]
+        public void SkillPanelLayout_ShouldMatchDesignSlots()
+        {
+            Assert.Equal(new Rectangle(36, 516, 60, 60), PerformanceUILayout.SkillPanel.DifficultyIcon.Bounds);
+            Assert.Equal(new Rectangle(36, 540, 60, 32), PerformanceUILayout.SkillPanel.LevelNumber.Slot);
+            Assert.Equal(new Rectangle(104, 527, 165, 42), PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot);
+            Assert.Equal(new Rectangle(169, 579, 100, 28), PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgeSlot);
+            Assert.Equal(new Vector2(110, 613), PerformanceUILayout.SkillPanel.GameSkill.NumbersPosition);
+            Assert.Equal(53, PerformanceUILayout.SkillPanel.LevelNumber.ReferenceWidth);
+
+            // One constant scale pinned by the widest complete group, derived from the
+            // actual advances (5 digits, period, percent) rather than an approximate width.
+            Assert.Equal(PerformanceUILayout.SkillPanel.SkillPercent.ReferenceGroup,
+                SkillPanelDisplay.FormatSkillText(100.0) + "%");
+            Assert.Equal(
+                5 * PerformanceUILayout.SkillPanel.SkillPercent.DigitAdvance
+                    + PerformanceUILayout.SkillPanel.SkillPercent.PeriodAdvance
+                    + PerformanceUILayout.SkillPanel.SkillPercent.PercentWidth,
+                PerformanceUILayout.SkillPanel.SkillPercent.ReferenceWidth);
+            Assert.Equal(
+                PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot.Width / 185.0,
+                PerformanceUILayout.SkillPanel.SkillPercent.Scale, 6);
+        }
+
+        [Fact]
+        public void SkillPanelLayout_LevelSlot_ShouldBeContainedInCardBelowTierBand()
+        {
+            var card = PerformanceUILayout.SkillPanel.DifficultyIcon.Bounds;
+            var level = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+
+            Assert.True(card.Contains(level));
+            Assert.True(level.Y >= card.Y + PerformanceUILayout.SkillPanel.DifficultyIcon.TierLabelHeight);
+        }
+
+        [Fact]
+        public void SkillPanelLayout_CardAchievementMaxAndGameSkill_ShouldBeDisjointInsidePanel()
+        {
+            var panel = PerformanceUILayout.SkillPanel.PanelBounds;
+            var card = PerformanceUILayout.SkillPanel.DifficultyIcon.Bounds;
+            var level = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+            var achievement = PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot;
+            var maxBadge = PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgeSlot;
+            // Widest drawn game-skill row ("100.00") at the fixed (110,613) origin.
+            var gameSkill = new Rectangle(
+                110, 613,
+                PerformanceUILayout.SkillPanel.SkillPercent.ComputeGroupWidth("100.00%")
+                    - PerformanceUILayout.SkillPanel.SkillPercent.PercentWidth,
+                42);
+
+            foreach (var slot in new[] { card, achievement, maxBadge, gameSkill })
+            {
+                Assert.True(panel.Contains(slot));
+            }
+
+            var disjoint = new[] { card, achievement, maxBadge, gameSkill };
+            for (var i = 0; i < disjoint.Length; i++)
+            {
+                for (var j = i + 1; j < disjoint.Length; j++)
+                {
+                    Assert.False(disjoint[i].Intersects(disjoint[j]),
+                        $"slots {disjoint[i]} and {disjoint[j]} must not overlap");
+                }
+            }
+
+            // The level slot is intentionally contained in the card, not disjoint from it.
+            Assert.True(card.Contains(level));
+        }
+
+        [Fact]
+        public void SkillPanelLayout_JudgementCounts_ShouldStayClearOfNewSlots()
+        {
+            var achievement = PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot;
+            var maxBadge = PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgeSlot;
+            var positions = new[]
+            {
+                PerformanceUILayout.SkillPanel.JudgementCounts.PerfectCountPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.GreatCountPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.GoodCountPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.PoorCountPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.MissCountPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.MaxComboCountPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.PerfectPercentPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.GreatPercentPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.GoodPercentPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.PoorPercentPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.MissPercentPos,
+                PerformanceUILayout.SkillPanel.JudgementCounts.MaxComboPercentPos,
+            };
+
+            foreach (var position in positions)
+            {
+                var slot = new Rectangle((int)position.X, (int)position.Y,
+                    (int)PerformanceUILayout.SkillPanel.JudgementCounts.DigitSize.X,
+                    (int)PerformanceUILayout.SkillPanel.JudgementCounts.DigitSize.Y);
+                Assert.False(slot.Intersects(achievement));
+                Assert.False(slot.Intersects(maxBadge));
+            }
+        }
+
 
         [Fact]
         public void Draw_WhenDisposed_ShouldReturnImmediately()
