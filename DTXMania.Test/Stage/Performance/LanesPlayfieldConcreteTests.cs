@@ -317,15 +317,18 @@ public class LanesPlayfieldConcreteTests
         field.DrawBase(batch, manager, true, 1000);
         field.DrawOverlay(batch, manager, true, 1000);
 
-        VerifyFeedbackDraw(spriteTexture, Times.Never());
-        VerifyFeedbackDraw(timingTexture, Times.Never());
+        Assert.Equal(0, DrawCallCount(spriteTexture));
+        Assert.Equal(0, DrawCallCount(timingTexture));
         Assert.Equal(1, visuals.SpritePopups!.ActivePopupCount);
         Assert.Equal(1, visuals.Timing.ActiveLaneCountForTesting);
 
         field.DrawHud(batch, default);
 
+        var glyphCount = visuals.Timing.ActiveStatesForTesting[2]!.GlyphCount;
+        Assert.Equal(1, DrawCallCount(spriteTexture));
+        Assert.Equal(glyphCount, DrawCallCount(timingTexture));
         VerifyFeedbackDraw(spriteTexture, Times.Once());
-        VerifyFeedbackDraw(timingTexture, Times.AtLeastOnce());
+        VerifyFeedbackDraw(timingTexture, Times.Exactly(glyphCount));
         Assert.Equal(showCombo ? 1 : 0, visuals.Combo.DrawCount);
         Assert.Equal(1, visuals.SpritePopups.ActivePopupCount);
     }
@@ -347,8 +350,11 @@ public class LanesPlayfieldConcreteTests
         field.DrawBase(batch, null, true, 0);
         field.DrawOverlay(batch, null, true, 0);
 
-        VerifyFontFallback(font, "Perfect", Times.Never());
+        Assert.Equal(0, DrawStringCallCount(font));
+
         field.DrawHud(batch, default);
+
+        Assert.Equal(1, DrawStringCallCount(font));
         VerifyFontFallback(font, "Perfect", Times.Once());
     }
 
@@ -386,7 +392,9 @@ public class LanesPlayfieldConcreteTests
 
         field.DrawHud(CreateBatch(), default);
 
-        Assert.Equal(new[] { "sprite", "font", "timing" }, order.Distinct());
+        var expectedOrder = new List<string> { "sprite", "font" };
+        expectedOrder.AddRange(Enumerable.Repeat("timing", visuals.Timing.ActiveStatesForTesting[2]!.GlyphCount));
+        Assert.Equal(expectedOrder, order);
         Assert.Equal(0, visuals.SpritePopups.ActivePopupCount);
         Assert.Equal(1, visuals.FontPopups.ActivePopupCount);
         Assert.Equal(1, visuals.Timing.ActiveLaneCountForTesting);
@@ -400,6 +408,12 @@ public class LanesPlayfieldConcreteTests
         var value = new Mock<ITexture>().Object;
         resources.Setup(r => r.TryLoadTexture(TexturePath.LaneStrips, out value)).Returns(true);
     }
+
+    private static int DrawCallCount(Mock<ITexture> texture) =>
+        texture.Invocations.Count(i => i.Method.Name == "Draw");
+
+    private static int DrawStringCallCount(Mock<IFont> font) =>
+        font.Invocations.Count(i => i.Method.Name == "DrawString");
 
     private static void VerifyFeedbackDraw(Mock<ITexture> texture, Times times) =>
         texture.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
