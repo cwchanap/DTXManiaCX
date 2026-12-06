@@ -84,7 +84,7 @@ public sealed class EventuallyTests
                 return attempt;
             },
             _ => false,
-            TimeSpan.FromMilliseconds(500),
+            TimeSpan.FromSeconds(2),
             TimeSpan.FromMilliseconds(5),
             "hung probe",
             CancellationToken.None));
@@ -94,7 +94,7 @@ public sealed class EventuallyTests
         var gap = Regex.Match(exception.Message, @"longest gap without an answer (\d+) ms");
         Assert.True(gap.Success, exception.Message);
         // The only closing event of the final blind spell is the deadline itself.
-        Assert.True(int.Parse(gap.Groups[1].Value) >= 250, exception.Message);
+        Assert.True(int.Parse(gap.Groups[1].Value) >= 1000, exception.Message);
     }
 
     [Fact]

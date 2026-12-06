@@ -54,11 +54,10 @@ public sealed class ChartBackgroundVideoSmokeTests
 
             await WaitForPerformanceReadyAsync(client, TimeSpan.FromSeconds(60), cancellation.Token);
 
-            // The second #AVI01 trigger sits at bar 1 (2000ms at 120 BPM). Poll for
-            // the song clock to cross it, then capture the screenshot while the
-            // video should have just restarted from media zero (the fixture is one
-            // second long, so the evidence window closes at ~3000ms). The screenshot
-            // is evidence only, so a late capture is fine.
+            // An #AVI01 trigger sits at bar 1 (2000ms at 120 BPM). Poll for the song
+            // clock to cross it, then capture the screenshot while the video plays
+            // (the one-second clip restarts every half bar). The screenshot is
+            // evidence only, so a late capture is fine.
             await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
@@ -128,15 +127,16 @@ public sealed class ChartBackgroundVideoSmokeTests
             $"#PREVIEW: {E2EFixtureBuilder.AudioFileName}",
             $"#AVI01: {VideoFileName}",
             string.Empty,
-            "; Whole-file background video trigger at every bar start (the clip restarts each bar).",
+            "; Whole-file background video trigger every half bar (the one-second clip restarts each second).",
             string.Empty,
         };
-        // One note and one video trigger per bar for bars 0..6 (~12 s): Performance outlives the
+        // One note and two video triggers per bar for bars 0..6 (~14 s): Performance outlives the
         // bar-1 retrigger by ~10 s, so the clock poll cannot run out of Performance behind a slow
-        // runner, and a late screenshot still lands soon after a trigger.
+        // runner. The one-second clip restarts every half bar at 120 BPM, so a late screenshot
+        // still shows video.
         lines.AddRange(Enumerable.Range(0, 7).SelectMany(bar => new[]
         {
-            $"#{bar:D3}54: 01",
+            $"#{bar:D3}54: 0101",
             $"#{bar:D3}11: 0100000000000000",
         }));
         lines.Add(string.Empty);
