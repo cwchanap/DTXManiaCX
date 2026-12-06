@@ -206,7 +206,7 @@ def _load_label_font(pixel_size):
 
 
 def _render_text_cell(w, h, text, accent_hex, size_fraction=0.6, anchor="center", fit=None,
-                      ink=False):
+                      ink=False, pad_x=None):
     """Neon label: near-white glyph core over a soft accent-colored halo in a
     transparent cell. size_fraction is the target glyph height as a fraction of
     the cell height (digits that must fill their cell use ~0.85); anchor places
@@ -215,6 +215,10 @@ def _render_text_cell(w, h, text, accent_hex, size_fraction=0.6, anchor="center"
     size is computed against, so every cell of a digit strip renders at ONE
     size — without it, wide digits shrink to the cell width while a narrow '1'
     keeps the full size fraction and looks oversized.
+    pad_x is an explicit horizontal padding in native pixels for narrow cells:
+    the default width-derived padding would otherwise consume most of a 5 px
+    period cell and shrink its glyph to an invisible size. Vertical placement
+    keeps the default padding.
     Rendered supersampled, then downsized."""
     s = _CELL_SUPERSAMPLE
     big_w, big_h = w * s, h * s
@@ -222,13 +226,14 @@ def _render_text_cell(w, h, text, accent_hex, size_fraction=0.6, anchor="center"
     measure = ImageDraw.Draw(img)
 
     pad = max(2 * s, big_w // 24)
+    pad_h = pad if pad_x is None else int(round(pad_x * s))
 
     def fits(f):
         # With fit: every reference glyph must fit the cell individually.
         # Without: the actual text (possibly multi-glyph) must fit as one line.
         for probe in (fit or [text]):
             left, top, right, bottom = measure.textbbox((0, 0), probe, font=f)
-            if right - left > big_w - 2 * pad or bottom - top > int(big_h * 0.92):
+            if right - left > big_w - 2 * pad_h or bottom - top > int(big_h * 0.92):
                 return False
         return True
 
@@ -377,7 +382,7 @@ def _build_sheet_cell(cell, source_root):
     if "text" in cell:
         label = _render_text_cell(w, h, cell["text"], color,
                                   cell.get("size", 0.6), cell.get("anchor", "center"),
-                                  cell.get("fit"), cell.get("ink", False))
+                                  cell.get("fit"), cell.get("ink", False), cell.get("pad_x"))
         if panel is None:
             panel = label
         else:

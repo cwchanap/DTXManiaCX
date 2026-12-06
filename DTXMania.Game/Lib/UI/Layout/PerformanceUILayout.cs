@@ -381,7 +381,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public static class SkillPanel
         {
-            public static readonly Vector2 PanelPosition = new Vector2(22, 250);
+            /// <summary>Panel art bounds (7_SkillPanel.png 257×439 at (22,250)).</summary>
+            public static readonly Rectangle PanelBounds = new Rectangle(22, 250, 257, 439);
+
+            public static readonly Vector2 PanelPosition = new Vector2(PanelBounds.X, PanelBounds.Y);
 
             /// <summary>
             /// Difficulty icon configuration
@@ -390,27 +393,126 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 public static readonly Rectangle Bounds = new Rectangle(36, 516, 60, 60);
                 public static readonly Vector2 CellSize = new Vector2(60, 60);
+
+                /// <summary>Height of the tier label band at the top of the badge cell.</summary>
+                public const int TierLabelHeight = 22;
+
+                /// <summary>
+                /// Badge draws behind its level digits: explicit 0.1 depth in the
+                /// BackToFront batch while the digits draw at 0 (equal-depth order is unstable).
+                /// </summary>
+                public const float BadgeDepth = 0.1f;
             }
 
             /// <summary>
-            /// Difficulty level number configuration
+            /// Difficulty level number configuration: the level slot lies inside the
+            /// difficulty card's lower band, below the 22 px tier label.
             /// </summary>
             public static class LevelNumber
             {
-                public static readonly Vector2 StartPosition = new Vector2(40, 540); // classic: (48, 540)
-                public static readonly Vector2 DigitSize = new Vector2(16, 19); // estimated
-                public const int DigitSpacing = 16;
+                public static readonly Rectangle Slot = new Rectangle(36, 540, 60, 32);
+
+                public const int DigitWidth = 16;
+                public const int DigitHeight = 32;
+
+                /// <summary>Period cell in the existing atlas (5 px) and its advance.</summary>
+                public const int PeriodWidth = 5;
+
+                /// <summary>Native width of the complete "5.00" run (16+5+16+16).</summary>
+                public const int ReferenceWidth = 3 * DigitWidth + PeriodWidth;
+
+                /// <summary>Fallback text origin ('--' or missing sprite) at the slot origin.</summary>
+                public static readonly Vector2 FallbackPosition = new Vector2(Slot.X, Slot.Y);
             }
 
             /// <summary>
-            /// Large skill percentage display (達成率 / achievement rate)
+            /// Large skill percentage display (達成率 / achievement rate) and MAX badge.
+            /// The achievement group is right-aligned in its slot at one constant scale
+            /// pinned by the widest supported group, "100.00%".
             /// </summary>
             public static class SkillPercent
             {
-                public static readonly Vector2 NumbersPosition = new Vector2(80, 527);
-                public static readonly Vector2 PercentPosition = new Vector2(239, 537);
-                public static readonly Vector2 MaxBadgePosition = new Vector2(149, 527);
+                /// <summary>Achievement digits + percent slot.</summary>
+                public static readonly Rectangle AchievementSlot = new Rectangle(104, 527, 165, 42);
+
+                /// <summary>MAX badge slot (drawn only when IsMaxSkill).</summary>
+                public static readonly Rectangle MaxBadgeSlot = new Rectangle(169, 579, 100, 28);
+
                 public const int DigitWidth = 28;
+                public const int DigitHeight = 42;
+
+                /// <summary>Existing native advance per large-rate digit.</summary>
+                public const int DigitAdvance = 29;
+
+                /// <summary>Existing native advance for the large-rate period.</summary>
+                public const int PeriodAdvance = 12;
+
+                public const int PercentWidth = 28;
+                public const int PercentHeight = 32;
+
+                /// <summary>Widest supported group; it pins the one scale used by every value.</summary>
+                public const string ReferenceGroup = "100.00%";
+
+                /// <summary>Native group width from the actual advances (185 px), incl. the percent cell.</summary>
+                public static readonly int ReferenceWidth = ComputeGroupWidth(ReferenceGroup);
+
+                /// <summary>Constant scale shared by 0.00–100.00% (no digit/percent size jump).</summary>
+                public static readonly double Scale = Math.Min(
+                    AchievementSlot.Width / (double)ReferenceWidth,
+                    AchievementSlot.Height / (double)DigitHeight);
+
+                /// <summary>Fallback text origin (missing sprites) at the slot origin.</summary>
+                public static readonly Vector2 FallbackPosition = new Vector2(AchievementSlot.X, AchievementSlot.Y);
+
+                /// <summary>Native advance consumed by <paramref name="ch"/> (digits, period, percent).</summary>
+                public static int GetAdvance(char ch)
+                {
+                    if (ch == '.') return PeriodAdvance;
+                    if (ch == '%') return PercentWidth;
+                    return DigitAdvance;
+                }
+
+                /// <summary>
+                /// Native width of a formatted run, including the trailing percent cell:
+                /// the group always ends with '%', whose advance equals its cell, so the
+                /// advance sum is the exact painted width (leading format spaces ignored).
+                /// </summary>
+                public static int ComputeGroupWidth(string text)
+                {
+                    var width = 0;
+                    foreach (var ch in text.TrimStart())
+                        width += GetAdvance(ch);
+                    return width;
+                }
+
+                /// <summary>
+                /// Scale used for a formatted achievement run (SkillPanelDisplay.FormatSkillText
+                /// output, no percent). Stays at the constant <see cref="Scale"/> through 100.00
+                /// and only shrinks for out-of-range groups that would overflow the slot.
+                /// </summary>
+                public static double GetRunScale(string text)
+                {
+                    var width = ComputeGroupWidth(text.TrimStart() + "%");
+                    return width * Scale > AchievementSlot.Width
+                        ? AchievementSlot.Width / (double)width
+                        : Scale;
+                }
+
+                /// <summary>Right-aligned destination of the complete run (digits + percent) at <paramref name="scale"/>.</summary>
+                public static Rectangle GetRunDestination(string text, double scale)
+                {
+                    var width = (int)Math.Round(ComputeGroupWidth(text.TrimStart() + "%") * scale);
+                    var height = (int)Math.Round(DigitHeight * scale);
+                    return new Rectangle(AchievementSlot.Right - width, AchievementSlot.Bottom - height, width, height);
+                }
+
+                /// <summary>Right-aligned percent destination at <paramref name="scale"/> (last glyph of the group).</summary>
+                public static Rectangle GetPercentDestination(double scale)
+                {
+                    var width = (int)Math.Round(PercentWidth * scale);
+                    var height = (int)Math.Round(PercentHeight * scale);
+                    return new Rectangle(AchievementSlot.Right - width, AchievementSlot.Bottom - height, width, height);
+                }
             }
 
             /// <summary>
