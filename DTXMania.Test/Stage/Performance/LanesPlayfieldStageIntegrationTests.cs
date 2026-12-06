@@ -777,15 +777,21 @@ public class LanesPlayfieldStageIntegrationTests
         stage.DrawPlayfieldBase(batch);
         stage.DrawPlayfieldOverlay(batch);
 
-        VerifyDraw(spriteTexture, 0.5f, Times.Never);
-        VerifyDraw(timingTexture, 0.5f, Times.Never);
+        Assert.Equal(0, DrawCallCount(spriteTexture));
+        Assert.Equal(0, DrawCallCount(timingTexture));
 
         stage.DrawPlayfieldHud(batch);
 
+        var glyphCount = visuals.Timing.ActiveStatesForTesting[2]!.GlyphCount;
+        Assert.Equal(1, DrawCallCount(spriteTexture));
+        Assert.Equal(glyphCount, DrawCallCount(timingTexture));
         VerifyDraw(spriteTexture, 0.5f);
-        VerifyDraw(timingTexture, 0.5f, Times.AtLeastOnce);
+        VerifyDraw(timingTexture, 0.5f, () => Times.Exactly(glyphCount));
         Assert.Equal(1, visuals.Combo.DrawCount);
     }
+
+    private static int DrawCallCount(Mock<ITexture> texture) =>
+        texture.Invocations.Count(i => i.Method.Name == "Draw");
 
     private static void InjectLaneHit(IInputManager input, int lane)
     {
