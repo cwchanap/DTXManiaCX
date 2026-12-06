@@ -469,7 +469,16 @@ jobs:
           exit 1
         }
 
-        $failed = @(Get-TrxResult ./TestResults/e2e |
+        # Only plain test failures are retried. Any other non-pass outcome (Error,
+        # Timeout, Aborted, ...) fails the step as it stands.
+        $initial = @(Get-TrxResult ./TestResults/e2e)
+        $unexpected = @($initial | Where-Object { $_.outcome -notin @('Passed', 'Failed', 'NotExecuted') })
+        if ($unexpected.Count -gt 0) {
+          Write-Host "::error::E2E run had non-retryable outcome(s): $(($unexpected | ForEach-Object { "$($_.testName)=$($_.outcome)" }) -join ', '); not retrying."
+          exit 1
+        }
+
+        $failed = @($initial |
           Where-Object { $_.outcome -eq 'Failed' } |
           ForEach-Object { $_.testName -replace '\(.*$', '' } |
           Sort-Object -Unique)
@@ -486,12 +495,18 @@ jobs:
           exit 1
         }
 
-        # A filter that matches no tests also exits 0: require a pass for every retried
-        # test (theory cases may add more) and nothing but passes.
+        # A filter that matches no tests also exits 0, and a retried theory reports one
+        # result per case, so check names, not counts: every retried test needs a
+        # passing result and nothing may fail.
         $retried = @(Get-TrxResult ./TestResults/e2e/retry)
-        $passed = @($retried | Where-Object { $_.outcome -eq 'Passed' }).Count
-        if ($passed -lt $failed.Count -or $passed -ne $retried.Count) {
-          Write-Host "::error::E2E retry reported $passed passed of $($retried.Count) result(s) for $($failed.Count) retried test(s): $($failed -join ', ')"
+        $nonPassed = @($retried | Where-Object { $_.outcome -ne 'Passed' })
+        $passedNames = @($retried |
+          Where-Object { $_.outcome -eq 'Passed' } |
+          ForEach-Object { $_.testName -replace '\(.*$', '' } |
+          Sort-Object -Unique)
+        $missing = @($failed | Where-Object { $_ -notin $passedNames })
+        if ($nonPassed.Count -gt 0 -or $missing.Count -gt 0) {
+          Write-Host "::error::E2E retry did not pass every retried test (no pass for: $($missing -join ', '); $($nonPassed.Count) of $($retried.Count) result(s) not passed)."
           exit 1
         }
         Write-Host "::warning title=Flaky E2E tests::Passed only on retry: $($failed -join ', ')"
