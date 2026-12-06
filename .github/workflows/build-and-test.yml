@@ -457,7 +457,8 @@ jobs:
         # TestResults/e2e/retry. Theory arguments are stripped so the filter matches.
         function Get-TrxResult([string]$Directory) {
           Get-ChildItem $Directory -Filter *.trx -ErrorAction SilentlyContinue |
-            ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun.Results.UnitTestResult }
+            ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun.Results.UnitTestResult } |
+            Where-Object { $_ }
         }
 
         # A crashed test host leaves only the results reported before the crash, so

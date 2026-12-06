@@ -237,6 +237,10 @@ public sealed class AutomationContractTests
         Assert.Equal(12, state.TotalMeasures);
         Assert.Equal(95000, state.Score);
         Assert.Equal(88, state.MaxCombo);
+        Assert.Equal(180, state.PerfectCount);
+        Assert.Equal(15, state.GreatCount);
+        Assert.Equal(3, state.GoodCount);
+        Assert.Equal(1, state.PoorCount);
         Assert.Equal(1, state.MissCount);
         Assert.Equal(200, state.TotalNotes);
         Assert.Equal(5, state.LastLaneHitLane);
