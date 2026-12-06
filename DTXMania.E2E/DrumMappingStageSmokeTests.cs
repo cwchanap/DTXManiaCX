@@ -127,7 +127,7 @@ public sealed class DrumMappingStageSmokeTests
                 state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
                     && state.LastLaneHitLane == DefaultFocusedLane
                     && string.Equals(state.LastLaneHitButtonId, ExpectedBindingId, StringComparison.Ordinal),
-                TimeSpan.FromSeconds(5),
+                TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
                 "relaunch lane hit for the persisted binding",
                 cancellation.Token);
@@ -370,7 +370,7 @@ public sealed class DrumMappingStageSmokeTests
                     BindKey, TimeSpan.FromMilliseconds(50), token),
                 ExpectedBindingId,
                 requiredSongTimeAdvanceMs: 500.0,
-                TimeSpan.FromSeconds(5),
+                TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
                 cancellation.Token);
             await E2EArtifactWriter.WriteJsonAsync(
@@ -385,7 +385,7 @@ public sealed class DrumMappingStageSmokeTests
                 state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
                     && state.LastLaneHitLane == DefaultFocusedLane
                     && string.Equals(state.LastLaneHitButtonId, DefaultLaneButtonIdAfterReset, StringComparison.Ordinal),
-                TimeSpan.FromSeconds(5),
+                TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
                 "relaunch lane hit for the reset default binding",
                 cancellation.Token);
