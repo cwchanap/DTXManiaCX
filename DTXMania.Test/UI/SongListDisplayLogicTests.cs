@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Utilities;
 using DTXMania.Test.Helpers;
@@ -1936,6 +1937,29 @@ public class SongListDisplayLogicTests
         InvokePrivate<object?>(display, "DrawBarInfoWithPerspective", null!, barInfo, new Rectangle(673, 100, 510, 48), false, false, 1f, 0.25f);
 
         titleTexture.Verify(x => x.Draw(null!, It.Is<Rectangle>(r => r.Width == 510 && r.Height == 38), null, Color.White * 0.25f, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+    }
+
+    [Fact]
+    public void DrawBarInfoWithPerspective_WhenBarIsFadingWithoutSkinBars_ShouldFadeGeneratedBackground()
+    {
+        var background = CreateTexture(width: 510, height: 48);
+        var generator = (DefaultGraphicsGenerator)RuntimeHelpers.GetUninitializedObject(typeof(DefaultGraphicsGenerator));
+        SetField(generator, "_generatedTextures", new Dictionary<string, ITexture>
+        {
+            ["BarType_510x48_Score_False_False"] = background.Object
+        });
+        var display = new SongListDisplay();
+        SetField(display, "_graphicsGenerator", generator);
+        var barInfo = new SongBarInfo
+        {
+            SongNode = CreateSongsForDraw()[0],
+            BarType = BarType.Score,
+            TitleString = "Song 0"
+        };
+
+        InvokePrivate<object?>(display, "DrawBarInfoWithPerspective", null!, barInfo, new Rectangle(673, 100, 510, 48), false, false, 1f, 0.25f);
+
+        background.Verify(x => x.Draw(null!, new Rectangle(673, 100, 510, 48), null, Color.White * 0.25f, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
     }
 
     [Fact]
