@@ -455,8 +455,20 @@ jobs:
         # failed, once. The retry shares the artifact root (a retried test overwrites
         # its own files, including its hpa-797-tour PNGs) but writes its .trx to
         # TestResults/e2e/retry. Theory arguments are stripped so the filter matches.
-        $failed = @(Get-ChildItem ./TestResults/e2e -Filter *.trx |
-          ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun.Results.UnitTestResult } |
+        function Get-TrxResult([string]$Directory) {
+          Get-ChildItem $Directory -Filter *.trx -ErrorAction SilentlyContinue |
+            ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun.Results.UnitTestResult }
+        }
+
+        # A crashed test host leaves only the results reported before the crash, so
+        # retrying just those failures could go green while later tests never ran.
+        if (Get-ChildItem ./TestResults/e2e -Filter *.trx -ErrorAction SilentlyContinue |
+            Select-String -SimpleMatch 'test run was aborted' -Quiet) {
+          Write-Host '::error::E2E test host aborted ("test run was aborted" in the .trx), so later tests may not have run; not retrying.'
+          exit 1
+        }
+
+        $failed = @(Get-TrxResult ./TestResults/e2e |
           Where-Object { $_.outcome -eq 'Failed' } |
           ForEach-Object { $_.testName -replace '\(.*$', '' } |
           Sort-Object -Unique)
@@ -470,6 +482,15 @@ jobs:
         dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug --no-build --verbosity normal --logger trx --results-directory ./TestResults/e2e/retry --filter $filter
         if ($LASTEXITCODE -ne 0) {
           Write-Host "::error::E2E tests failed again on retry: $($failed -join ', ')"
+          exit 1
+        }
+
+        # A filter that matches no tests also exits 0: require a pass for every retried
+        # test (theory cases may add more) and nothing but passes.
+        $retried = @(Get-TrxResult ./TestResults/e2e/retry)
+        $passed = @($retried | Where-Object { $_.outcome -eq 'Passed' }).Count
+        if ($passed -lt $failed.Count -or $passed -ne $retried.Count) {
+          Write-Host "::error::E2E retry reported $passed passed of $($retried.Count) result(s) for $($failed.Count) retried test(s): $($failed -join ', ')"
           exit 1
         }
         Write-Host "::warning title=Flaky E2E tests::Passed only on retry: $($failed -join ', ')"
