@@ -280,18 +280,35 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var stride = cellWidth - PerformanceUILayout.Combo.DigitOverlap;
             var runWidth = digits.Count * cellWidth - (digits.Count - 1) * PerformanceUILayout.Combo.DigitOverlap;
 
-            var scale = PerformanceUILayout.Combo.DigitScale;
-            if (runWidth * scale > PerformanceUILayout.Combo.NumberSlot.Width)
+            Rectangle runDestination;
+            double scale;
+            if (runWidth * PerformanceUILayout.Combo.DigitScale > PerformanceUILayout.Combo.NumberSlot.Width)
             {
-                scale = PerformanceUILayout.Combo.NumberSlot.Width / (double)runWidth;
+                // Longer alt-atlas runs only shrink; route the overflowing run
+                // through the shared fit geometry instead of a bespoke scale.
+                runDestination = LayoutGeometry.ComputeAspectFit(
+                    PerformanceUILayout.Combo.NumberSlot, runWidth, cellHeight);
+                scale = runDestination.Width / (double)runWidth;
+            }
+            else
+            {
+                scale = PerformanceUILayout.Combo.DigitScale;
+                runDestination = new Rectangle(
+                    0,
+                    0,
+                    (int)Math.Round(runWidth * scale),
+                    (int)Math.Round(cellHeight * scale));
+                runDestination.Offset(
+                    PerformanceUILayout.Combo.NumberSlot.X
+                        + (PerformanceUILayout.Combo.NumberSlot.Width - runDestination.Width) / 2,
+                    PerformanceUILayout.Combo.NumberSlot.Y
+                        + (PerformanceUILayout.Combo.NumberSlot.Height - runDestination.Height) / 2);
             }
 
-            var width = (int)Math.Round(runWidth * scale);
-            var height = (int)Math.Round(cellHeight * scale);
-            var left = PerformanceUILayout.Combo.NumberSlot.X
-                + (PerformanceUILayout.Combo.NumberSlot.Width - width) / 2;
-            var top = PerformanceUILayout.Combo.NumberSlot.Y
-                + (PerformanceUILayout.Combo.NumberSlot.Height - height) / 2;
+            var width = runDestination.Width;
+            var height = runDestination.Height;
+            var left = runDestination.X;
+            var top = runDestination.Y;
             var texturePath = useSmallDigits ? TexturePath.ComboDisplayAlt : TexturePath.ComboDisplay;
 
             // digits are least-significant first; edges are rounded from one shared
