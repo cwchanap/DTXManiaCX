@@ -455,21 +455,25 @@ jobs:
         # failed, once. The retry shares the artifact root (a retried test overwrites
         # its own files, including its hpa-797-tour PNGs) but writes its .trx to
         # TestResults/e2e/retry. Theory arguments are stripped so the filter matches.
-        function Get-TrxResult([string]$Directory) {
+        function Read-Trx([string]$Directory) {
           Get-ChildItem $Directory -Filter *.trx -ErrorAction SilentlyContinue |
-            ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun.Results.UnitTestResult } |
-            Where-Object { $_ }
+            ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun }
+        }
+        function Get-TrxResult([string]$Directory) {
+          Read-Trx $Directory | ForEach-Object { $_.Results.UnitTestResult } | Where-Object { $_ }
+        }
+        # VSTest records run-level errors (a crashed host, adapter or attachment errors)
+        # as error RunInfos, next to the "<test> [FAIL]" line xUnit logs for each failed test.
+        function Get-RunError([string]$Directory) {
+          Read-Trx $Directory | ForEach-Object {
+            if ($_.ResultSummary.outcome -notin @('Completed', 'Failed')) { "ResultSummary outcome $($_.ResultSummary.outcome)" }
+            $_.ResultSummary.RunInfos.RunInfo |
+              Where-Object { $_ -and $_.outcome -eq 'Error' } |
+              ForEach-Object { "$($_.Text)".Trim() }
+          }
         }
 
-        # A crashed test host leaves only the results reported before the crash, so
-        # retrying just those failures could go green while later tests never ran.
-        if (Get-ChildItem ./TestResults/e2e -Filter *.trx -ErrorAction SilentlyContinue |
-            Select-String -SimpleMatch 'test run was aborted' -Quiet) {
-          Write-Host '::error::E2E test host aborted ("test run was aborted" in the .trx), so later tests may not have run; not retrying.'
-          exit 1
-        }
-
-        # Only plain test failures are retried. Any other non-pass outcome (Error,
+        # Only plain test failures are retried. Any other non-pass test outcome (Error,
         # Timeout, Aborted, ...) fails the step as it stands.
         $initial = @(Get-TrxResult ./TestResults/e2e)
         $unexpected = @($initial | Where-Object { $_.outcome -notin @('Passed', 'Failed', 'NotExecuted') })
@@ -487,6 +491,17 @@ jobs:
           exit 1
         }
 
+        # A run-level error other than a failed test's [FAIL] line also fails it: a crashed host
+        # leaves only the results reported before the crash, so a retry of just those
+        # failures could go green while later tests never ran.
+        $runErrors = @(Get-RunError ./TestResults/e2e | Where-Object {
+            -not ($_ -match '^\[xUnit\.net [^\]]*\]\s+(.+) \[FAIL\]$' -and ($Matches[1] -replace '\(.*$', '') -in $failed)
+          })
+        if ($runErrors.Count -gt 0) {
+          Write-Host "::error::E2E run had run-level error(s); not retrying: $(($runErrors | ForEach-Object { ($_ -split '\r?\n')[0] }) -join ' | ')"
+          exit 1
+        }
+
         Write-Host "Retrying $($failed.Count) failed E2E test(s) once: $($failed -join ', ')"
         $filter = ($failed | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
         dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug --no-build --verbosity normal --logger trx --results-directory ./TestResults/e2e/retry --filter $filter
@@ -497,16 +512,17 @@ jobs:
 
         # A filter that matches no tests also exits 0, and a retried theory reports one
         # result per case, so check names, not counts: every retried test needs a
-        # passing result and nothing may fail.
+        # passing result and nothing may fail, at test or run level.
         $retried = @(Get-TrxResult ./TestResults/e2e/retry)
+        $retryErrors = @(Get-RunError ./TestResults/e2e/retry)
         $nonPassed = @($retried | Where-Object { $_.outcome -ne 'Passed' })
         $passedNames = @($retried |
           Where-Object { $_.outcome -eq 'Passed' } |
           ForEach-Object { $_.testName -replace '\(.*$', '' } |
           Sort-Object -Unique)
         $missing = @($failed | Where-Object { $_ -notin $passedNames })
-        if ($nonPassed.Count -gt 0 -or $missing.Count -gt 0) {
-          Write-Host "::error::E2E retry did not pass every retried test (no pass for: $($missing -join ', '); $($nonPassed.Count) of $($retried.Count) result(s) not passed)."
+        if ($nonPassed.Count -gt 0 -or $missing.Count -gt 0 -or $retryErrors.Count -gt 0) {
+          Write-Host "::error::E2E retry did not pass every retried test (no pass for: $($missing -join ', '); $($nonPassed.Count) of $($retried.Count) result(s) not passed; $($retryErrors.Count) run-level error(s))."
           exit 1
         }
         Write-Host "::warning title=Flaky E2E tests::Passed only on retry: $($failed -join ', ')"
