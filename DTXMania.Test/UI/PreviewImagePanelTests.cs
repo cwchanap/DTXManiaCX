@@ -113,6 +113,31 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
+    public void Update_WhenListStartsMovingDuringLoad_ShouldDropImageAndReloadAtRest()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var image = new Mock<ITexture>();
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+        panel.Update(PreviewImageWait);
+        var inFlight = Assert.Single(loader.TextureRequests);
+
+        // The list starts moving before the decode lands; it completes mid-scroll.
+        panel.IsListMoving = true;
+        panel.Update(0.016);
+        Assert.False(inFlight.Complete(image.Object));
+        Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
+        Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+
+        // A reversal stops on the same song: once rested, the image loads again.
+        panel.IsListMoving = false;
+        panel.Update(PreviewImageWait);
+        Assert.Equal(2, loader.TextureRequests.Count);
+        Assert.True(loader.TextureRequests[1].Complete(image.Object));
+        Assert.Same(image.Object, GetField<ITexture>(panel, "_currentPreviewTexture"));
+    }
+
+    [Fact]
     public void UpdateSelectedSong_WhenSelectionMovesDuringLoad_ShouldDropLateImage()
     {
         var loader = new FakeBackgroundAssetLoader();
