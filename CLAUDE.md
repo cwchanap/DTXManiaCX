@@ -199,6 +199,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 - `JsonRpcGameClient` and `GameStateSnapshot` come from `DTXMania.Automation`; `Eventually.UntilAsync` polls game state until a stage/condition is reached, and failures dump artifacts (logs, final state, screenshot) via `E2EArtifactWriter` (`Support/`)
 - Smoke flow: launch → wait for Title → Enter → SongSelect → Enter → Performance → assert Result reports a cleared run
 - Env vars: `DTXMANIA_E2E_GAME_PROJECT` (which game csproj to launch), `DTXMANIA_E2E_API_PORT` (else an ephemeral port is chosen), `DTXMANIA_E2E_ARTIFACT_ROOT` (artifact output dir)
+- Flake policy: the gameplay song clock is real-time, so a runner hitch skips song time and Performance telemetry is stale meanwhile. E2E tests must not depend on catching a song-time window shorter than ~10 s; prefer facts that persist (Result totals, counters) over a transient Performance state. The Windows gameplay E2E job re-runs failed E2E tests once and emits a `::warning::` for any that pass only on retry.
 
 **Automation and Recorder** (`DTXMania.Automation/`, `DTXMania.VideoRecorder/`)
 - `DTXMania.Automation` holds the shared game process driver, JSON-RPC client, telemetry snapshots and `Eventually` polling helpers used by E2E and the recorder
