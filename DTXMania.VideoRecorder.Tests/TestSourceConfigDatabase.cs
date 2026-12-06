@@ -12,6 +12,33 @@ internal static class TestSourceConfigDatabase
 {
     public const string DatabaseFileName = "config.db";
 
+    /// <summary>
+    /// Best-effort cleanup of a temp directory that held config.db files. A pooled
+    /// SQLite handle (or a scanner) can keep config.db locked on Windows for a moment
+    /// after the connection disposes, so clear the pools and retry briefly; a handle
+    /// that outlives the retries must never fail a test over leftover temp files.
+    /// </summary>
+    internal static void DeleteDirectory(string path)
+    {
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            SqliteConnection.ClearAllPools();
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == maxAttempts)
+                    return;
+                Thread.Sleep(100);
+            }
+        }
+    }
+
     internal static string Create(
         string sourceRoot,
         IReadOnlyDictionary<string, string> rows,
