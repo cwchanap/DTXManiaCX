@@ -4,7 +4,34 @@ namespace DTXMania.Test.Helpers;
 
 internal static class SpriteFontXnb
 {
-    internal static int ReadLineSpacing(string path)
+    /// <summary>Baked metrics of the font asset's SpriteFont payload (no GPU upload).</summary>
+    internal readonly record struct Metrics(
+        int LineSpacing,
+        float Spacing,
+        IReadOnlyDictionary<char, float> Advances);
+
+    internal static int ReadLineSpacing(string path) => ReadMetrics(path).LineSpacing;
+
+    /// <summary>
+    /// Advance width of <paramref name="text"/> from the asset's baked kerning table:
+    /// every glyph's left bearing + width + right bearing, plus inter-character spacing.
+    /// This is a bound for SpriteFont.MeasureString, not a request for a GPU atlas.
+    /// </summary>
+    internal static float ReadTextWidth(string path, string text)
+    {
+        var metrics = ReadMetrics(path);
+        var width = 0f;
+        foreach (var c in text)
+        {
+            Assert.True(metrics.Advances.TryGetValue(c, out var advance),
+                $"'{c}' is not in the baked character map of {path}");
+            width += advance + metrics.Spacing;
+        }
+
+        return width;
+    }
+
+    internal static Metrics ReadMetrics(string path)
     {
         // Read the built asset's SpriteFontReader payload without uploading its atlas to a GPU.
         // shortcut: supports the project's uncompressed XNB v5 fonts; use a full XNB reader if compression changes.
@@ -41,10 +68,27 @@ internal static class SpriteFontXnb
         }
         Assert.Contains("System.Char,", typeReaders[reader.Read7BitEncodedInt() - 1]);
         var characterCount = reader.ReadInt32();
+        var characters = new char[characterCount];
         for (var i = 0; i < characterCount; i++)
-            reader.ReadChar(); // XNB chars use variable-width UTF-8, not UInt16.
+            characters[i] = reader.ReadChar(); // XNB chars use variable-width UTF-8, not UInt16.
         var lineSpacing = reader.ReadInt32();
         Assert.True(lineSpacing > 0, $"Invalid SpriteFont line spacing in {path}");
-        return lineSpacing;
+        var spacing = reader.ReadSingle();
+
+        // Kerning entries are index-aligned with the character map; each Vector3 is
+        // (left side bearing, glyph width, right side bearing).
+        Assert.Contains(".Vector3,", typeReaders[reader.Read7BitEncodedInt() - 1]);
+        var advanceCount = reader.ReadInt32();
+        Assert.Equal(characterCount, advanceCount);
+        var advances = new Dictionary<char, float>(advanceCount);
+        for (var i = 0; i < advanceCount; i++)
+        {
+            var leftSideBearing = reader.ReadSingle();
+            var glyphWidth = reader.ReadSingle();
+            var rightSideBearing = reader.ReadSingle();
+            advances[characters[i]] = leftSideBearing + glyphWidth + rightSideBearing;
+        }
+
+        return new Metrics(lineSpacing, spacing, advances);
     }
 }

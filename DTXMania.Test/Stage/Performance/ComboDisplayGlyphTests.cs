@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
 using Xunit;
 
@@ -186,12 +188,38 @@ namespace DTXMania.Test.Stage.Performance
             Assert.False(PerformanceUILayout.Combo.NumberSlot.Intersects(bar));
             Assert.False(PerformanceUILayout.Combo.LabelSlot.Intersects(bar));
 
-            // The metric value starts at the bar's left edge and moves vertically
-            // over 0–100; its column must stay left of both combo slots.
-            var valueLeft = (int)(PerformanceUILayout.SkillMeter.BackgroundPosition.X
+            // The metric value moves vertically over 0–100 but keeps a fixed left
+            // edge. Bound its widest formatted text ("100.00") with the baked
+            // production font asset's advances plus the standard shadow offset, so
+            // 100.00 reaching either combo slot fails this test.
+            var fontAsset = ManagedFont.GetBestSpriteFontAssetName(
+                "NotoSerifJP", 12, FontStyle.Bold).assetName;
+            var fontPath = Path.Combine(AppContext.BaseDirectory, "Content", fontAsset + ".xnb");
+            var metrics = SpriteFontXnb.ReadMetrics(fontPath);
+            var widestValue = string.Format(CultureInfo.InvariantCulture, "{0,5:##0.00}", 100.0);
+            Assert.Equal("100.00", widestValue);
+            var textWidth = SpriteFontXnb.ReadTextWidth(fontPath, widestValue);
+            // Guards the asset parse: six narrow glyphs cannot be shorter than one
+            // line nor wider than a full line per character.
+            Assert.InRange(textWidth, metrics.LineSpacing, 6f * metrics.LineSpacing);
+
+            var textLeft = (int)(PerformanceUILayout.SkillMeter.BackgroundPosition.X
                 + PerformanceUILayout.SkillMeter.GaugeOffset.X) - 1;
-            Assert.True(PerformanceUILayout.Combo.NumberSlot.Left > valueLeft + PerformanceUILayout.SkillMeter.GaugeWidth);
-            Assert.True(PerformanceUILayout.Combo.LabelSlot.Left > valueLeft + PerformanceUILayout.SkillMeter.GaugeWidth);
+            var textRight = textLeft
+                + (int)Math.Ceiling(textWidth)
+                + (int)PerformanceUILayout.Visual.StandardShadowOffset.X;
+            var textTop = SkillMeterDisplay.ComputeBarTopY(100.0)
+                + PerformanceUILayout.SkillMeter.NumberOffsetFromTopOfBar;
+            var textBottom = SkillMeterDisplay.ComputeBarTopY(0.0)
+                + PerformanceUILayout.SkillMeter.NumberOffsetFromTopOfBar
+                + metrics.LineSpacing
+                + (int)PerformanceUILayout.Visual.StandardShadowOffset.Y;
+            var widestTextBounds = new Rectangle(textLeft, textTop, textRight - textLeft, textBottom - textTop);
+
+            Assert.False(widestTextBounds.Intersects(PerformanceUILayout.Combo.NumberSlot),
+                $"widest meter value {widestTextBounds} reaches the combo number slot {PerformanceUILayout.Combo.NumberSlot}");
+            Assert.False(widestTextBounds.Intersects(PerformanceUILayout.Combo.LabelSlot),
+                $"widest meter value {widestTextBounds} reaches the COMBO label slot {PerformanceUILayout.Combo.LabelSlot}");
 
             var currentLabel = new Rectangle(
                 (int)PerformanceUILayout.SkillMeter.LabelPosition.X,
