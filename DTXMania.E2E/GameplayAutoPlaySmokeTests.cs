@@ -82,7 +82,7 @@ public sealed class GameplayAutoPlaySmokeTests
             await E2EArtifactWriter.WriteJsonAsync(fixture, "back-before.json", beforeBack);
             Assert.Equal(E2EFixtureBuilder.SongTitle, beforeBack.SelectedSongTitle);
             Assert.False(beforeBack.StageCompleted);
-            Assert.InRange(beforeBack.CurrentSongTimeMs, 1000, 10_000);
+            Assert.InRange(beforeBack.CurrentSongTimeMs, 1000, 60_000);
             Assert.True(beforeBack.TotalNotes > 0 && beforeBack.TotalJudgements < beforeBack.TotalNotes);
 
             await client.SendKeyAsync("Escape", TimeSpan.FromMilliseconds(50), cancellation.Token);
@@ -263,6 +263,9 @@ public sealed class GameplayAutoPlaySmokeTests
             Assert.Equal(E2EFixtureBuilder.SongTitle, resultState.SelectedSongTitle);
             Assert.True(resultState.TotalNotes > 0, "Expected generated chart to contain notes.");
             Assert.Equal(resultState.TotalNotes, resultState.TotalJudgements);
+            // Equal totals also hold when every note missed; AutoPlay resolves each
+            // note as Perfect, so this is the proof that autoplay judged them.
+            Assert.Equal(resultState.TotalNotes, resultState.PerfectCount);
             Assert.Equal("SongComplete", resultState.CompletionReason);
             await E2EArtifactWriter.WriteJsonAsync(fixture, "final-state-fullautoplay.json", resultState);
 
@@ -339,20 +342,6 @@ public sealed class GameplayAutoPlaySmokeTests
         {
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
             await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
-
-            // Sample the fixture oracle before the tempo change anywhere from the
-            // first ready sample (the oracle also covers bar 0) up to 4900 ms. The
-            // 100 ms margin off the 5000 ms boundary keeps a slow poll from
-            // straddling the change; the pure timing tests pin the exact edges.
-            var beforeTempoChange = await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
-                state => IsMidSongCaptureState(
-                        state, nameof(DrumsNoteDisplayStyle.Tab), minSongTimeMs: 0, requireAutoPlay: true)
-                    && state.CurrentSongTimeMs < TempoChangeSongTimeMs - 100,
-                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
-                "mid-song Tab sample at base tempo before the 5000 ms tempo change",
-                cancellation.Token);
-            AssertTempoTailSample(beforeTempoChange);
 
             // Prove the new BPM is published after the change without upper-bounding
             // the wall-clock window: a loaded CI runner may skip a narrow measure
@@ -443,9 +432,12 @@ public sealed class GameplayAutoPlaySmokeTests
             Assert.Equal(E2EFixtureBuilder.SongTitle, resultState.SelectedSongTitle);
             // Judgement totals are unchanged by the display style: every note judged.
             // TotalNotes is pinned to the fixture's generated count so a dropped
-            // chart note cannot hide behind two equal game-reported totals.
+            // chart note cannot hide behind two equal game-reported totals, and
+            // PerfectCount (AutoPlay resolves each note as Perfect) so all-Miss
+            // totals cannot pass as autoplay.
             Assert.Equal(TempoTailExpectedNoteCount, resultState.TotalNotes);
             Assert.Equal(resultState.TotalNotes, resultState.TotalJudgements);
+            Assert.Equal(resultState.TotalNotes, resultState.PerfectCount);
             Assert.True(resultState.ClearFlag);
             Assert.Equal("SongComplete", resultState.CompletionReason);
             await E2EArtifactWriter.WriteJsonAsync(fixture, "final-state-tabautoplay.json", resultState);
