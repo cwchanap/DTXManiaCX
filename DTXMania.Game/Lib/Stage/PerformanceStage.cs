@@ -405,7 +405,7 @@ namespace DTXMania.Game.Lib.Stage
             // video (0.95f) must stay behind the strip's opaque background (0.90f) so
             // BGA video can never paint over the notation.
 
-            // Base pass: Background → playfield (Lanes or Tab strip) → Judgement Texts
+            // Base pass: Background → playfield (Lanes or Tab strip)
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
 
             // Draw background (furthest back - highest depth value)

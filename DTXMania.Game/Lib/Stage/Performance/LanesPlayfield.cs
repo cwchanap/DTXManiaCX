@@ -141,9 +141,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (transportActive && chart != null)
                 _notes.DrawNotes(batch, chart.GetActiveNotes(songTimeMs, NoteLookAhead()), songTimeMs);
             DrawJudgementLine(batch, _lineTexture, _line, _hideJudgementLine);
-            _spritePopups.Draw(batch);
-            _fontPopups.Draw(batch);
-            _timing.Draw(batch);
         }
 
         public void DrawOverlay(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs)
@@ -165,6 +162,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
             DrawGauge(batch, _gaugeBase, _gaugeFill, frame.Life);
             _score.Draw(batch);
             if (!_hideCombo) _combo.Draw(batch);
+            // Judgement feedback rides the HUD pass so it stays above the note overlays
+            // drawn in the earlier pass; sprite failure migrates to the font fallback
+            // before that fallback draws in this same pass.
+            _spritePopups.Draw(batch);
+            _fontPopups.Draw(batch);
+            _timing.Draw(batch);
         }
 
         internal static void DrawLaneBackgrounds(SpriteBatch batch, ITexture? texture,
