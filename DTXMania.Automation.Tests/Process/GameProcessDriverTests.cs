@@ -21,6 +21,8 @@ public sealed class GameProcessDriverTests
 
         try
         {
+            // Prebuilt so the exit wait below measures the child, not a `dotnet run` build.
+            BuildChild(fixture);
             Environment.SetEnvironmentVariable(RemovedVariableName, "inherited-value");
             await using var process = new GameProcessDriver();
             var options = CreateOptions(
@@ -30,7 +32,8 @@ public sealed class GameProcessDriverTests
                 {
                     [SetVariableName] = "override-value",
                     [RemovedVariableName] = null
-                });
+                },
+                projectRunArguments: new[] { "--no-build", "--configuration", "Debug" });
 
             process.Start(options);
 
@@ -333,7 +336,9 @@ public sealed class GameProcessDriverTests
 
         try
         {
-            var completed = await Task.WhenAny(startup, Task.Delay(TimeSpan.FromSeconds(2)));
+            // Only proves the 100 ms startup timeout fires instead of hanging; the wall-clock
+            // bound is generous so a loaded runner cannot lose the race.
+            var completed = await Task.WhenAny(startup, Task.Delay(TimeSpan.FromSeconds(30)));
             Assert.Same(startup, completed);
             await Assert.ThrowsAsync<TimeoutException>(() => startup);
         }

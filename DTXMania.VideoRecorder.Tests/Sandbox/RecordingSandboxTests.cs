@@ -304,7 +304,7 @@ public sealed class RecordingSandboxTests
         Directory.CreateDirectory(Path.Combine(sourceRoot, "CrashReports"));
 
         SqliteConnection.ClearAllPools();
-        var sourceDatabaseBefore = File.ReadAllBytes(sourceDatabasePath);
+        var sourceDatabaseBefore = ReadAllBytesShared(sourceDatabasePath);
 
         RecordingSandbox? sandbox = null;
         try
@@ -330,7 +330,7 @@ public sealed class RecordingSandboxTests
             {
                 // Source-database assertions run after cleanup completes, but
                 // sourceRoot deletion must still happen if they fail.
-                Assert.Equal(sourceDatabaseBefore, File.ReadAllBytes(sourceDatabasePath));
+                Assert.Equal(sourceDatabaseBefore, ReadAllBytesShared(sourceDatabasePath));
                 Assert.False(File.Exists(sourceDatabasePath + "-wal"));
                 Assert.False(File.Exists(sourceDatabasePath + "-shm"));
             }
@@ -526,7 +526,7 @@ public sealed class RecordingSandboxTests
             }
 
             Assert.False(File.Exists(walPath));
-            var dbBytesBefore = File.ReadAllBytes(databasePath);
+            var dbBytesBefore = ReadAllBytesShared(databasePath);
             // SQLite header bytes 18 and 19 record WAL mode without reopening the source.
             Assert.Equal(2, dbBytesBefore[18]);
             Assert.Equal(2, dbBytesBefore[19]);
@@ -540,7 +540,7 @@ public sealed class RecordingSandboxTests
             Assert.Equal(sourceRows["SystemSkinRoot"], rows["SystemSkinRoot"]);
             Assert.Equal(sourceRows["SkinPath"], rows["SkinPath"]);
             Assert.Equal("True", rows["EnableGameApi"]);
-            Assert.Equal(dbBytesBefore, File.ReadAllBytes(databasePath));
+            Assert.Equal(dbBytesBefore, ReadAllBytesShared(databasePath));
             // SQLite may delete the sidecar on close; any retained WAL must be empty.
             if (File.Exists(walPath))
                 Assert.Equal(0L, new FileInfo(walPath).Length);
@@ -608,15 +608,5 @@ public sealed class RecordingSandboxTests
         return TestSourceConfigDatabase.BuildValidRows(fixtureRoot, overrides);
     }
 
-    private static void Delete(string path)
-    {
-        // RecordingSandbox.Create opens a read-only SqliteConnection to
-        // <sourceRoot>/config.db via SourceConfigDatabase.Load (Pooling=false,
-        // so the native handle releases on dispose). TestSourceConfigDatabase
-        // also uses Pooling=false, but ClearAllPools() is kept as a safety net
-        // in case any other pooled connection lingers in the AppDomain.
-        SqliteConnection.ClearAllPools();
-        if (Directory.Exists(path))
-            Directory.Delete(path, recursive: true);
-    }
+    private static void Delete(string path) => TestSourceConfigDatabase.DeleteDirectory(path);
 }
