@@ -27,6 +27,8 @@ public sealed class DrumMappingStageSmokeTests
     // Lane 0 (Left Cymbal) default binding restored by Reset: Key.A.
     private const string DefaultLaneKeyAfterReset = "A";
     private const string DefaultLaneButtonIdAfterReset = "Key.A";
+    // Drum-note tail bars (2 s each at 120 BPM) for the fixtures whose relaunch enters gameplay.
+    private const int RelaunchTailBars = 5;
 
     [Fact(Timeout = 360_000)]
     public async Task DrumMapping_BindKeyThenBack_PersistsBindingToConfig()
@@ -37,7 +39,10 @@ public sealed class DrumMappingStageSmokeTests
         var apiPort = E2EGameLaunch.ResolveApiPort();
         // Manual-play fixture: no AutoPlay rows, so relaunch gameplay publishes
         // lane-hit telemetry only for real input instead of automated hits.
-        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
+        // The tail bars keep the relaunch gameplay alive for ~10 s so the lane-hit
+        // probes cannot run into Result behind a slow runner.
+        var fixture = E2EFixtureBuilder.Build(
+            runRoot, repoRoot, apiPort, enableAutoPlayLanes: false, drumNoteTailBars: RelaunchTailBars);
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
@@ -275,7 +280,8 @@ public sealed class DrumMappingStageSmokeTests
         var apiPort = E2EGameLaunch.ResolveApiPort();
         // Manual-play fixture: relaunch gameplay publishes lane-hit telemetry
         // only for real input instead of automated hits.
-        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
+        var fixture = E2EFixtureBuilder.Build(
+            runRoot, repoRoot, apiPort, enableAutoPlayLanes: false, drumNoteTailBars: RelaunchTailBars);
 
         // Seed a custom binding row directly: the fixture's seeded config.db
         // is authoritative from the first launch, so the reset must genuinely

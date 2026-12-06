@@ -57,7 +57,8 @@ public sealed class ChartBackgroundVideoSmokeTests
             // The second #AVI01 trigger sits at bar 1 (2000ms at 120 BPM). Poll for
             // the song clock to cross it, then capture the screenshot while the
             // video should have just restarted from media zero (the fixture is one
-            // second long, so the evidence window closes at ~3000ms).
+            // second long, so the evidence window closes at ~3000ms). The screenshot
+            // is evidence only, so a late capture is fine.
             await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
@@ -117,7 +118,7 @@ public sealed class ChartBackgroundVideoSmokeTests
 
     private static string BuildVideoChart()
     {
-        return string.Join('\n', new[]
+        var lines = new List<string>
         {
             $"#TITLE: {VideoSongTitle}",
             "#ARTIST: CI",
@@ -131,10 +132,12 @@ public sealed class ChartBackgroundVideoSmokeTests
             "#00054: 01",
             "#00154: 01",
             string.Empty,
-            "#00011: 0100000000000000",
-            "#00111: 0100000000000000",
-            string.Empty
-        });
+        };
+        // One note per bar for bars 0..6 (~12 s): Performance outlives the retrigger by ~10 s,
+        // so the clock poll cannot run out of Performance behind a slow runner.
+        lines.AddRange(Enumerable.Range(0, 7).Select(bar => $"#{bar:D3}11: 0100000000000000"));
+        lines.Add(string.Empty);
+        return string.Join('\n', lines);
     }
 
     private static Task<GameStateSnapshot> WaitForPerformanceReadyAsync(

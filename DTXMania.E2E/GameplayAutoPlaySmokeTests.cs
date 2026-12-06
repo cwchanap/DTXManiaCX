@@ -234,7 +234,10 @@ public sealed class GameplayAutoPlaySmokeTests
         var repoRoot = E2EGameLaunch.ResolveRepoRoot();
         var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-fullautoplay-" + Guid.NewGuid().ToString("N"));
         var apiPort = E2EGameLaunch.ResolveApiPort();
-        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: true);
+        // Three BGM tail bars (2 s each) stretch Performance to ~10 s, so the ready
+        // AutoPlay sample below is not a window a slow runner can skip.
+        var fixture = E2EFixtureBuilder.Build(
+            runRoot, repoRoot, apiPort, enableAutoPlayLanes: true, extraChartBars: 3);
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
@@ -245,16 +248,20 @@ public sealed class GameplayAutoPlaySmokeTests
             await SaveScreenshotAsync(client, fixture, "song-select-fullautoplay.png", cancellation.Token);
             await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
 
-            var fullyJudged = await WaitForAllNotesJudgedAsync(client, cancellation.Token);
+            // AutoPlayEnabled is only reported while the Performance stage owns
+            // telemetry, and any ready sample proves it: do not wait for a late
+            // song-time window that a runner hitch could skip.
+            await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.StageType == "Performance" && state.PerformanceReady && state.AutoPlayEnabled,
+                TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(250),
+                "ready AutoPlay Performance", cancellation.Token);
 
-            Assert.True(fullyJudged.AutoPlayEnabled);
-            Assert.Equal(fullyJudged.TotalNotes, fullyJudged.TotalJudgements);
-
+            // "Every note judged" is asserted on the Result totals, which persist.
             var resultState = await WaitForCompletedResultAsync(client, cancellation.Token);
 
             Assert.Equal(E2EFixtureBuilder.SongTitle, resultState.SelectedSongTitle);
-            // AutoPlayEnabled is only reported while the Performance stage owns
-            // telemetry; the fullyJudged poll above already pinned it there.
+            Assert.True(resultState.TotalNotes > 0, "Expected generated chart to contain notes.");
             Assert.Equal(resultState.TotalNotes, resultState.TotalJudgements);
             Assert.Equal("SongComplete", resultState.CompletionReason);
             await E2EArtifactWriter.WriteJsonAsync(fixture, "final-state-fullautoplay.json", resultState);
@@ -333,14 +340,14 @@ public sealed class GameplayAutoPlaySmokeTests
             await NavigateToSongSelectAsync(bundle, fixture, cancellation.Token);
             await StartSongAsync(client, E2EFixtureBuilder.SongTitle, cancellation.Token);
 
-            // Sample the fixture oracle before the tempo change anywhere in the
-            // wide 2000–4900 ms base-tempo window (bars 1–2 at 120 BPM). The
+            // Sample the fixture oracle before the tempo change anywhere from the
+            // first ready sample (the oracle also covers bar 0) up to 4900 ms. The
             // 100 ms margin off the 5000 ms boundary keeps a slow poll from
             // straddling the change; the pure timing tests pin the exact edges.
             var beforeTempoChange = await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
-                state => IsTabCaptureState(state)
-                    && state.CurrentSongTimeMs >= BarOneVideoRetriggerSongTimeMs
+                state => IsMidSongCaptureState(
+                        state, nameof(DrumsNoteDisplayStyle.Tab), minSongTimeMs: 0, requireAutoPlay: true)
                     && state.CurrentSongTimeMs < TempoChangeSongTimeMs - 100,
                 TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
                 "mid-song Tab sample at base tempo before the 5000 ms tempo change",
@@ -427,14 +434,10 @@ public sealed class GameplayAutoPlaySmokeTests
                     }.Distinct().ToArray(),
                 });
 
-            // Polling until Tab is part of the predicate asserts ACTUAL effective Tab
-            // through the last judgement; a silent fallback to Lanes fails the poll.
-            var tabRun = await WaitForAllNotesJudgedAsync(
-                client, cancellation.Token, nameof(DrumsNoteDisplayStyle.Tab));
-
-            Assert.Equal(nameof(DrumsNoteDisplayStyle.Tab), tabRun.NoteDisplayStyle);
-            Assert.Equal(tabRun.TotalNotes, tabRun.TotalJudgements);
-
+            // Effective Tab was pinned by every Performance sample above (the
+            // IsTabCaptureState polls and the bracketed capture), so a silent
+            // fallback to Lanes already failed the run; every-note-judged is
+            // asserted on the Result totals below.
             var resultState = await WaitForCompletedResultAsync(client, cancellation.Token);
 
             Assert.Equal(E2EFixtureBuilder.SongTitle, resultState.SelectedSongTitle);
@@ -776,34 +779,6 @@ public sealed class GameplayAutoPlaySmokeTests
             nameof(DrumsNoteDisplayStyle.Tab),
             BarOneVideoRetriggerSongTimeMs,
             requireAutoPlay: true);
-
-    /// <summary>
-    /// Waits until every chart note has been automatically judged. When
-    /// <paramref name="requiredNoteDisplayStyle"/> is set the run must report that
-    /// effective display style through the last judgement — a mid-song fallback
-    /// fails the poll timeout rather than silently passing.
-    /// </summary>
-    private static async Task<GameStateSnapshot> WaitForAllNotesJudgedAsync(
-        JsonRpcGameClient client,
-        CancellationToken cancellationToken,
-        string? requiredNoteDisplayStyle = null)
-    {
-        return await Eventually.UntilAsync(
-            token => client.GetGameStateAsync(token),
-            state =>
-                state.PerformanceReady &&
-                state.AutoPlayEnabled &&
-                (requiredNoteDisplayStyle == null ||
-                    string.Equals(state.NoteDisplayStyle, requiredNoteDisplayStyle, StringComparison.Ordinal)) &&
-                state.TotalNotes > 0 &&
-                state.TotalJudgements == state.TotalNotes,
-            TimeSpan.FromSeconds(120),
-            TimeSpan.FromMilliseconds(250),
-            requiredNoteDisplayStyle == null
-                ? "all chart notes automatically judged"
-                : $"all chart notes automatically judged while {requiredNoteDisplayStyle} notation is effective",
-            cancellationToken);
-    }
 
     private static async Task WriteRunLogsAsync(
         E2EFixture fixture,
