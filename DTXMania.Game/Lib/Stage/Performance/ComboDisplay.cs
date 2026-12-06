@@ -22,7 +22,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private ManagedFont? _labelFont;
         private ITexture? _comboTexture;
         private ITexture? _comboTextureAlt;
-        private readonly Vector2 _position;
         private int _currentCombo = 0;
         private string _comboText = "0";
         private string _labelText = "COMBO";
@@ -45,16 +44,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public readonly struct ComboGlyphDraw
         {
-            public ComboGlyphDraw(string texturePath, Rectangle sourceRectangle, Vector2 position)
+            public ComboGlyphDraw(string texturePath, Rectangle sourceRectangle, Rectangle destinationRectangle)
             {
                 TexturePath = texturePath;
                 SourceRectangle = sourceRectangle;
-                Position = position;
+                DestinationRectangle = destinationRectangle;
             }
 
             public string TexturePath { get; }
             public Rectangle SourceRectangle { get; }
-            public Vector2 Position { get; }
+            public Rectangle DestinationRectangle { get; }
         }
 
         /// <summary>
@@ -120,7 +119,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
-            _position = PerformanceUILayout.Combo.BasePosition;
 
             // Initialize with default combo (hidden)
             Combo = 0;
@@ -171,7 +169,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             if (_comboTexture != null)
             {
-                var glyphs = CalculateDrumComboGlyphs(_currentCombo, _position);
+                var glyphs = CalculateDrumComboGlyphs(_currentCombo);
 
                 // Pre-pass: validate all glyph textures are available before drawing any
                 var allTexturesAvailable = true;
@@ -191,7 +189,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     {
                         var texture = glyph.TexturePath == TexturePath.ComboDisplayAlt ? _comboTextureAlt : _comboTexture;
                         // The pre-pass above rejected any missing texture before drawing.
-                        texture!.Draw(spriteBatch, glyph.Position, glyph.SourceRectangle);
+                        texture!.Draw(
+                            spriteBatch,
+                            glyph.DestinationRectangle,
+                            glyph.SourceRectangle,
+                            Color.White,
+                            0f,
+                            Vector2.Zero,
+                            SpriteEffects.None,
+                            0f);
                     }
                     return;
                 }
@@ -200,27 +206,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_comboFont == null || _labelFont == null)
                 return;
 
-            // Measure text sizes for centering
+            // Fallback text is a degraded path: center it in the same slots as the
+            // shipped atlas; no measuring or fitting beyond the font's own extent.
             Vector2 comboSize = _comboFont.MeasureString(_comboText);
             Vector2 labelSize = _labelFont.MeasureString(_labelText);
-
-            // Calculate positions for centered text
-
-            Vector2 labelPos = new Vector2(
-                _position.X - (labelSize.X / 2),
-                _position.Y
-            );
+            Vector2 comboCenter = PerformanceUILayout.Combo.NumberSlot.Center.ToVector2();
+            Vector2 labelCenter = PerformanceUILayout.Combo.LabelSlot.Center.ToVector2();
+            Vector2 origin = comboSize / 2;
 
             // Draw combo number with shadow and scaling
-            // Apply scale to the combo text
-            Vector2 origin = comboSize / 2;
-            Vector2 scaledPos = _position - new Vector2(0, comboSize.Y / 2);
-
-            // Draw shadow first
             spriteBatch.DrawString(
                 _comboFont.SpriteFont,
                 _comboText,
-                scaledPos + _shadowOffset,
+                comboCenter + _shadowOffset,
                 _shadowColor,
                 0f,
                 origin,
@@ -233,7 +231,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             spriteBatch.DrawString(
                 _comboFont.SpriteFont,
                 _comboText,
-                scaledPos,
+                comboCenter,
                 _textColor,
                 0f,
                 origin,
@@ -246,7 +244,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _labelFont.DrawStringWithShadow(
                 spriteBatch,
                 _labelText,
-                labelPos,
+                new Vector2(labelCenter.X - labelSize.X / 2, labelCenter.Y - labelSize.Y / 2),
                 _textColor,
                 _shadowColor,
                 _shadowOffset
@@ -259,54 +257,54 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public static IReadOnlyList<ComboGlyphDraw> CalculateDrumComboGlyphs(int combo)
         {
-            return CalculateDrumComboGlyphs(combo, PerformanceUILayout.Combo.BasePosition);
-        }
-
-        public static IReadOnlyList<ComboGlyphDraw> CalculateDrumComboGlyphs(int combo, Vector2 centerPosition)
-        {
             if (combo <= 0)
                 return Array.Empty<ComboGlyphDraw>();
 
-            const int digitWidth = 120;
-            const int digitHeight = 160;
-            const int smallDigitWidth = 96;
-            const int smallDigitHeight = 128;
-            const int digitSpacing = -6;
-            const int comboLabelWidth = 250;
-            const int comboLabelHeight = 60;
-
             var digits = new List<int>();
             var value = combo;
-            while (value > 0 && digits.Count < 10)
+            while (value > 0 && digits.Count < PerformanceUILayout.Combo.MaxDigits)
             {
                 digits.Add(value % 10);
                 value /= 10;
             }
 
             var glyphs = new List<ComboGlyphDraw>(digits.Count + 1);
-
-            var labelX = (int)centerPosition.X - 68 - (int)(comboLabelWidth / 1.3f);
-            var labelY = (int)centerPosition.Y + 162;
             glyphs.Add(new ComboGlyphDraw(
                 TexturePath.ComboDisplay,
-                new Rectangle(0, 320, comboLabelWidth, comboLabelHeight),
-                new Vector2(labelX, labelY)));
+                new Rectangle(0, 320, PerformanceUILayout.Combo.LabelWidth, PerformanceUILayout.Combo.LabelHeight),
+                PerformanceUILayout.Combo.LabelDestination));
 
-            var x = (int)centerPosition.X;
             var useSmallDigits = digits.Count >= 4;
-            var texturePath = useSmallDigits ? TexturePath.ComboDisplayAlt : TexturePath.ComboDisplay;
-            var drawWidth = useSmallDigits ? smallDigitWidth : digitWidth;
-            var drawHeight = useSmallDigits ? smallDigitHeight : digitHeight;
-            var drawY = (int)centerPosition.Y + (useSmallDigits ? 20 : 0);
+            var cellWidth = useSmallDigits ? PerformanceUILayout.Combo.AltDigitWidth : PerformanceUILayout.Combo.DigitWidth;
+            var cellHeight = useSmallDigits ? PerformanceUILayout.Combo.AltDigitHeight : PerformanceUILayout.Combo.DigitHeight;
+            var stride = cellWidth - PerformanceUILayout.Combo.DigitOverlap;
+            var runWidth = digits.Count * cellWidth - (digits.Count - 1) * PerformanceUILayout.Combo.DigitOverlap;
 
+            var scale = PerformanceUILayout.Combo.DigitScale;
+            if (runWidth * scale > PerformanceUILayout.Combo.NumberSlot.Width)
+            {
+                scale = PerformanceUILayout.Combo.NumberSlot.Width / (double)runWidth;
+            }
+
+            var width = (int)Math.Round(runWidth * scale);
+            var height = (int)Math.Round(cellHeight * scale);
+            var left = PerformanceUILayout.Combo.NumberSlot.X
+                + (PerformanceUILayout.Combo.NumberSlot.Width - width) / 2;
+            var top = PerformanceUILayout.Combo.NumberSlot.Y
+                + (PerformanceUILayout.Combo.NumberSlot.Height - height) / 2;
+            var texturePath = useSmallDigits ? TexturePath.ComboDisplayAlt : TexturePath.ComboDisplay;
+
+            // digits are least-significant first; edges are rounded from one shared
+            // origin so neighbouring cells keep their overlap and the run stays inside.
             for (var i = 0; i < digits.Count; i++)
             {
                 var digit = digits[i];
-                x -= drawWidth + digitSpacing;
+                var right = left + width - (int)Math.Round(i * stride * scale);
+                var digitLeft = left + width - (int)Math.Round((i * stride + cellWidth) * scale);
                 glyphs.Add(new ComboGlyphDraw(
                     texturePath,
-                    new Rectangle((digit % 5) * drawWidth, (digit / 5) * drawHeight, drawWidth, drawHeight),
-                    new Vector2(x, drawY)));
+                    new Rectangle((digit % 5) * cellWidth, (digit / 5) * cellHeight, cellWidth, cellHeight),
+                    new Rectangle(digitLeft, top, right - digitLeft, height)));
             }
 
             return glyphs;

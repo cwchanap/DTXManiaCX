@@ -268,12 +268,58 @@ namespace DTXMania.Game.Lib.UI.Layout
         #region Combo Display (ScreenPlayDrums combo.png)
 
         /// <summary>
-        /// Combo display configuration (top-right)
+        /// Combo display slots inside the right-side skill meter frame.
+        /// The number slot fits the widest three-digit normal run (3×120 − 2×6 = 348 px)
+        /// at a fixed scale shared by one through three digits; the alt atlas is fitted
+        /// with the same scale and shrinks only when a longer run overflows.
         /// </summary>
         public static class Combo
         {
-            public static readonly Vector2 BasePosition = new Vector2(1245, 60); // anchor top-right
-            public static readonly Vector2 CombobombSize = new Vector2(360, 340);
+            /// <summary>Normal atlas digit cell.</summary>
+            public const int DigitWidth = 120;
+            public const int DigitHeight = 160;
+
+            /// <summary>Alt atlas digit cell used for 4+ digits.</summary>
+            public const int AltDigitWidth = 96;
+            public const int AltDigitHeight = 128;
+
+            /// <summary>Native overlap between neighbouring digit cells.</summary>
+            public const int DigitOverlap = 6;
+
+            /// <summary>COMBO plate source cell.</summary>
+            public const int LabelWidth = 250;
+            public const int LabelHeight = 60;
+
+            /// <summary>Largest digit count projected (an int has at most 10 decimal digits).</summary>
+            public const int MaxDigits = 10;
+
+            /// <summary>Number slot inside the meter frame (initial target 1020,66,121,94).</summary>
+            public static readonly Rectangle NumberSlot = new Rectangle(
+                (int)SkillMeter.BackgroundPosition.X + 120,
+                (int)SkillMeter.BackgroundPosition.Y + 16,
+                121,
+                94);
+
+            /// <summary>COMBO label slot under the number slot (initial target 1020,164,121,30).</summary>
+            public static readonly Rectangle LabelSlot = new Rectangle(
+                NumberSlot.X,
+                NumberSlot.Bottom + 4,
+                NumberSlot.Width,
+                30);
+
+            /// <summary>Native width of the complete three-digit normal run.</summary>
+            private const int ReferenceRunWidth = 3 * DigitWidth - 2 * DigitOverlap;
+
+            /// <summary>Reference run fitted to the number slot; its width pins the base scale.</summary>
+            public static readonly Rectangle ReferenceRunDestination =
+                LayoutGeometry.ComputeAspectFit(NumberSlot, ReferenceRunWidth, DigitHeight);
+
+            /// <summary>Fixed scale shared by one through three digits (348 px → 121 px, ~0.348).</summary>
+            public static readonly double DigitScale = ReferenceRunDestination.Width / (double)ReferenceRunWidth;
+
+            /// <summary>COMBO plate fitted to the label slot.</summary>
+            public static readonly Rectangle LabelDestination =
+                LayoutGeometry.ComputeAspectFit(LabelSlot, LabelWidth, LabelHeight);
         }
 
         #endregion
@@ -426,6 +472,16 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>Source rect in 7_Graph_main.png for the background frame.</summary>
             public static readonly Rectangle BackgroundSourceRect = new Rectangle(2, 2, 251, 584);
+
+            /// <summary>On-screen destination of the background frame (native size at BackgroundPosition).</summary>
+            public static readonly Rectangle BackgroundDestination = new Rectangle(
+                (int)BackgroundPosition.X,
+                (int)BackgroundPosition.Y,
+                BackgroundSourceRect.Width,
+                BackgroundSourceRect.Height);
+
+            /// <summary>Background depth: behind the gauge fill and combo (drawn at 0) in the same BackToFront pass.</summary>
+            public const float BackgroundDepth = 0.2f;
 
             /// <summary>Offset of the filling bar relative to BackgroundPosition.</summary>
             public static readonly Vector2 GaugeOffset = new Vector2(45, 0);

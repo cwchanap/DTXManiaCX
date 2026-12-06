@@ -100,11 +100,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var bgPos = PerformanceUILayout.SkillMeter.BackgroundPosition;
 
-            // 1. Background frame
+            // 1. Background frame. Explicit 0.2 depth (BackToFront: larger = farther)
+            // keeps it behind the gauge, labels, value and combo drawn at 0.
             if (_backgroundTexture != null)
             {
-                _backgroundTexture.Draw(spriteBatch, bgPos,
-                    PerformanceUILayout.SkillMeter.BackgroundSourceRect);
+                _backgroundTexture.Draw(
+                    spriteBatch,
+                    PerformanceUILayout.SkillMeter.BackgroundDestination,
+                    PerformanceUILayout.SkillMeter.BackgroundSourceRect,
+                    Color.White,
+                    0f,
+                    Vector2.Zero,
+                    SpriteEffects.None,
+                    PerformanceUILayout.SkillMeter.BackgroundDepth);
             }
 
             // 2-4. Filling bar
