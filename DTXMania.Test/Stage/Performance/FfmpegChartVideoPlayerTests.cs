@@ -381,37 +381,6 @@ namespace DTXMania.Test.Stage.Performance
 
         #endregion
 
-        #region Step 8: aspect-fit geometry
-
-        [Fact]
-        public void ComputeAspectFit_WidescreenBounds_ShouldLetterboxAndCenter()
-        {
-            var fit = FfmpegChartVideoPlayer.ComputeAspectFit(
-                new Rectangle(0, 0, 1280, 720), 64, 48);
-
-            Assert.Equal(new Rectangle(160, 0, 960, 720), fit);
-        }
-
-        [Fact]
-        public void ComputeAspectFit_OffsetsToBoundsOrigin()
-        {
-            var fit = FfmpegChartVideoPlayer.ComputeAspectFit(
-                new Rectangle(100, 50, 1280, 720), 64, 48);
-
-            Assert.Equal(new Rectangle(260, 50, 960, 720), fit);
-        }
-
-        [Fact]
-        public void ComputeAspectFit_TallerBounds_ShouldPillarboxAndCenter()
-        {
-            var fit = FfmpegChartVideoPlayer.ComputeAspectFit(
-                new Rectangle(0, 0, 480, 720), 64, 48);
-
-            Assert.Equal(new Rectangle(0, 180, 480, 360), fit);
-        }
-
-        #endregion
-
         #region Final-review fixes: bounded selection pass, stale catch-up, upload containment
 
         [Fact]

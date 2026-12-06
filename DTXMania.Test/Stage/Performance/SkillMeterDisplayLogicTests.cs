@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -283,8 +284,22 @@ namespace DTXMania.Test.Stage.Performance
             var exception = Record.Exception(() => display.Draw(spriteBatch));
             Assert.Null(exception);
             backgroundTexture.Verify(
-                t => t.Draw(spriteBatch, It.IsAny<Vector2>(), It.IsAny<Rectangle?>()),
-                Times.Exactly(2));
+                t => t.Draw(
+                    spriteBatch,
+                    PerformanceUILayout.SkillMeter.BackgroundDestination,
+                    PerformanceUILayout.SkillMeter.BackgroundSourceRect,
+                    Color.White,
+                    0f,
+                    Vector2.Zero,
+                    SpriteEffects.None,
+                    PerformanceUILayout.SkillMeter.BackgroundDepth),
+                Times.Once);
+            backgroundTexture.Verify(
+                t => t.Draw(
+                    spriteBatch,
+                    PerformanceUILayout.SkillMeter.LabelPosition,
+                    PerformanceUILayout.SkillMeter.LabelSourceRect),
+                Times.Once);
         }
 
         [Fact]
@@ -341,8 +356,74 @@ namespace DTXMania.Test.Stage.Performance
                 t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Rectangle?>()),
                 Times.Never);
             backgroundTexture.Verify(
-                t => t.Draw(spriteBatch, It.IsAny<Vector2>(), It.IsAny<Rectangle?>()),
-                Times.Exactly(2));
+                t => t.Draw(
+                    spriteBatch,
+                    PerformanceUILayout.SkillMeter.BackgroundDestination,
+                    PerformanceUILayout.SkillMeter.BackgroundSourceRect,
+                    Color.White,
+                    0f,
+                    Vector2.Zero,
+                    SpriteEffects.None,
+                    PerformanceUILayout.SkillMeter.BackgroundDepth),
+                Times.Once);
+            backgroundTexture.Verify(
+                t => t.Draw(
+                    spriteBatch,
+                    PerformanceUILayout.SkillMeter.LabelPosition,
+                    PerformanceUILayout.SkillMeter.LabelSourceRect),
+                Times.Once);
+        }
+
+        [Fact]
+        public void Draw_BackgroundFrame_ShouldSubmitBehindActualComboGlyphDepth()
+        {
+            var spriteBatch = CreateUninitializedSpriteBatch();
+
+            var display = CreateUninitializedDisplay();
+            SetPrivateField(display, "_disposed", false);
+            float backgroundDepth = float.NaN;
+            var backgroundTexture = CreateDepthCapturingTexture(spriteBatch, depth => backgroundDepth = depth);
+            SetPrivateField(display, "_backgroundTexture", backgroundTexture);
+            SetPrivateField(display, "_gaugeTexture", null);
+            SetPrivateField(display, "_font", null);
+            display.Skill = 50.0;
+
+            display.Draw(spriteBatch);
+
+            var combo = CreateUninitialized<ComboDisplay>();
+            SetPrivateField(combo, "_visible", true);
+            SetPrivateField(combo, "_currentCombo", 106);
+            float comboDepth = float.NaN;
+            SetPrivateField(combo, "_comboTexture", CreateDepthCapturingTexture(spriteBatch, depth => comboDepth = depth));
+            SetPrivateField(combo, "_comboTextureAlt", CreateDepthCapturingTexture(spriteBatch, _ => { }));
+            SetPrivateField(combo, "_comboFont", null);
+            SetPrivateField(combo, "_labelFont", null);
+
+            combo.Draw(spriteBatch);
+
+            Assert.Equal(PerformanceUILayout.SkillMeter.BackgroundDepth, backgroundDepth);
+            Assert.Equal(0f, comboDepth);
+            // BackToFront draws larger depths first; 0.2 must stay behind combo's 0.
+            Assert.True(backgroundDepth > comboDepth,
+                $"meter background {backgroundDepth} must sort behind combo {comboDepth}");
+        }
+
+        private static ITexture CreateDepthCapturingTexture(SpriteBatch spriteBatch, Action<float> onDraw)
+        {
+            var texture = new Mock<ITexture>();
+            texture
+                .Setup(t => t.Draw(
+                    spriteBatch,
+                    It.IsAny<Rectangle>(),
+                    It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(),
+                    It.IsAny<float>(),
+                    It.IsAny<Vector2>(),
+                    It.IsAny<SpriteEffects>(),
+                    It.IsAny<float>()))
+                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
+                    (_, _, _, _, _, _, _, depth) => onDraw(depth));
+            return texture.Object;
         }
 
         #endregion

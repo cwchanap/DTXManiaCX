@@ -1,5 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Xunit;
 
@@ -7,91 +12,194 @@ namespace DTXMania.Test.Stage.Performance
 {
     public class ComboDisplayGlyphTests
     {
+        public static IEnumerable<object[]> ComboValues()
+        {
+            yield return new object[] { 7 };
+            yield return new object[] { 42 };
+            yield return new object[] { 106 };
+            yield return new object[] { 999 };
+            yield return new object[] { 1000 };
+            yield return new object[] { 9999 };
+            yield return new object[] { int.MaxValue };
+        }
+
         [Fact]
         public void CalculateDrumComboGlyphs_ZeroCombo_ShouldReturnEmptyList()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(0);
-            Assert.Empty(result);
+            Assert.Empty(ComboDisplay.CalculateDrumComboGlyphs(0));
         }
 
         [Fact]
         public void CalculateDrumComboGlyphs_NegativeCombo_ShouldReturnEmptyList()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(-1);
-            Assert.Empty(result);
+            Assert.Empty(ComboDisplay.CalculateDrumComboGlyphs(-1));
         }
 
         [Fact]
         public void CalculateDrumComboGlyphs_SingleDigit_ShouldReturnTwoGlyphs()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(5);
-            Assert.Equal(2, result.Count);
+            Assert.Equal(2, ComboDisplay.CalculateDrumComboGlyphs(5).Count);
         }
 
         [Fact]
         public void CalculateDrumComboGlyphs_TwoDigits_ShouldReturnThreeGlyphs()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(42);
-            Assert.Equal(3, result.Count);
+            Assert.Equal(3, ComboDisplay.CalculateDrumComboGlyphs(42).Count);
         }
 
-        [Fact]
-        public void CalculateDrumComboGlyphs_ThreeDigits_ShouldUseDefaultTexturePath()
+        [Theory]
+        [MemberData(nameof(ComboValues))]
+        public void CalculateDrumComboGlyphs_ShouldProjectCenteredRunInsideSlots(int combo)
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(123, new Vector2(500, 300));
-            for (int i = 1; i < result.Count; i++)
+            var glyphs = ComboDisplay.CalculateDrumComboGlyphs(combo);
+            var text = combo.ToString(CultureInfo.InvariantCulture);
+            var numberSlot = PerformanceUILayout.Combo.NumberSlot;
+            var labelSlot = PerformanceUILayout.Combo.LabelSlot;
+
+            Assert.Equal(text.Length + 1, glyphs.Count);
+
+            var label = glyphs[0];
+            Assert.Equal(TexturePath.ComboDisplay, label.TexturePath);
+            Assert.Equal(
+                new Rectangle(0, 320, PerformanceUILayout.Combo.LabelWidth, PerformanceUILayout.Combo.LabelHeight),
+                label.SourceRectangle);
+            Assert.Equal(PerformanceUILayout.Combo.LabelDestination, label.DestinationRectangle);
+            Assert.True(labelSlot.Contains(label.DestinationRectangle));
+            Assert.Equal(labelSlot.Width, label.DestinationRectangle.Width);
+
+            var useAlt = text.Length >= 4;
+            var cellWidth = useAlt ? PerformanceUILayout.Combo.AltDigitWidth : PerformanceUILayout.Combo.DigitWidth;
+            var cellHeight = useAlt ? PerformanceUILayout.Combo.AltDigitHeight : PerformanceUILayout.Combo.DigitHeight;
+            var expectedPath = useAlt ? TexturePath.ComboDisplayAlt : TexturePath.ComboDisplay;
+            var digitRects = new List<Rectangle>();
+
+            for (var i = 0; i < text.Length; i++)
             {
-                Assert.Equal(TexturePath.ComboDisplay, result[i].TexturePath);
+                // Glyphs are submitted least-significant digit first, right to left.
+                var digit = text[text.Length - 1 - i] - '0';
+                var glyph = glyphs[i + 1];
+                Assert.Equal(expectedPath, glyph.TexturePath);
+                Assert.Equal(
+                    new Rectangle((digit % 5) * cellWidth, (digit / 5) * cellHeight, cellWidth, cellHeight),
+                    glyph.SourceRectangle);
+                Assert.True(numberSlot.Contains(glyph.DestinationRectangle),
+                    $"combo {combo} digit {digit} at {glyph.DestinationRectangle} is outside {numberSlot}");
+                digitRects.Add(glyph.DestinationRectangle);
+            }
+
+            var runLeft = digitRects.Min(r => r.Left);
+            var runRight = digitRects.Max(r => r.Right);
+            var runTop = digitRects.Min(r => r.Top);
+            var runBottom = digitRects.Max(r => r.Bottom);
+
+            Assert.Equal(runRight, glyphs[1].DestinationRectangle.Right);
+            Assert.Equal(runLeft, glyphs[text.Length].DestinationRectangle.Left);
+            Assert.InRange(Math.Abs((runLeft - numberSlot.Left) - (numberSlot.Right - runRight)), 0, 1);
+            Assert.InRange(Math.Abs((runTop - numberSlot.Top) - (numberSlot.Bottom - runBottom)), 0, 1);
+            Assert.All(digitRects, r => Assert.Equal(runTop, r.Top));
+            Assert.All(digitRects, r => Assert.Equal(runBottom - runTop, r.Height));
+            Assert.True(runBottom < label.DestinationRectangle.Top,
+                "digit run must not collide with the COMBO label");
+
+            if (text.Length <= 3)
+            {
+                Assert.Equal(PerformanceUILayout.Combo.ReferenceRunDestination.Height, runBottom - runTop);
+            }
+            else
+            {
+                Assert.Equal(numberSlot.Width, runRight - runLeft);
+                Assert.True(runBottom - runTop <= PerformanceUILayout.Combo.ReferenceRunDestination.Height);
             }
         }
 
         [Fact]
-        public void CalculateDrumComboGlyphs_FourDigits_ShouldUseAltTexturePath()
+        public void CalculateDrumComboGlyphs_ValueWithZero_ShouldKeepZeroCell()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(1000, new Vector2(500, 300));
-            Assert.True(result.Count >= 5);
-            for (int i = 1; i < result.Count; i++)
-            {
-                Assert.Equal(TexturePath.ComboDisplayAlt, result[i].TexturePath);
-            }
+            var glyphs = ComboDisplay.CalculateDrumComboGlyphs(106);
+
+            Assert.Equal(new Rectangle(0, 0, 120, 160), glyphs[2].SourceRectangle);   // 0
+            Assert.Equal(new Rectangle(120, 0, 120, 160), glyphs[3].SourceRectangle); // 1
         }
 
         [Fact]
-        public void CalculateDrumComboGlyphs_LargeCombo_ShouldLimitToTenDigits()
+        public void CalculateDrumComboGlyphs_OneToThreeDigits_ShouldKeepDigitHeightStable()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs((int)int.MaxValue, new Vector2(500, 300));
-            Assert.Equal(11, result.Count);
+            var heights = new[] { 7, 42, 999 }
+                .Select(combo => ComboDisplay.CalculateDrumComboGlyphs(combo)
+                    .Skip(1)
+                    .Select(g => g.DestinationRectangle.Height)
+                    .Distinct()
+                    .Single())
+                .Distinct()
+                .ToArray();
+
+            Assert.Single(heights);
+            Assert.Equal(PerformanceUILayout.Combo.ReferenceRunDestination.Height, heights[0]);
+        }
+
+        [Fact]
+        public void CalculateDrumComboGlyphs_FourDigits_ShouldShrinkOnlyToFitTheOverflowingRun()
+        {
+            const int nativeRun = 4 * PerformanceUILayout.Combo.AltDigitWidth
+                - 3 * PerformanceUILayout.Combo.DigitOverlap;
+            Assert.True(nativeRun * PerformanceUILayout.Combo.DigitScale > PerformanceUILayout.Combo.NumberSlot.Width);
+
+            var glyphs = ComboDisplay.CalculateDrumComboGlyphs(1000);
+            var digitRects = glyphs.Skip(1).Select(g => g.DestinationRectangle).ToArray();
+            Assert.Equal(PerformanceUILayout.Combo.NumberSlot.Width,
+                digitRects.Max(r => r.Right) - digitRects.Min(r => r.Left));
+
+            var expectedHeight = (int)Math.Round(
+                PerformanceUILayout.Combo.AltDigitHeight
+                * PerformanceUILayout.Combo.NumberSlot.Width / (double)nativeRun);
+            Assert.All(digitRects, r => Assert.Equal(expectedHeight, r.Height));
         }
 
         [Fact]
         public void CalculateDrumComboGlyphs_LabelGlyph_ShouldUseComboDisplayTexture()
         {
-            var result = ComboDisplay.CalculateDrumComboGlyphs(5);
-            Assert.Equal(TexturePath.ComboDisplay, result[0].TexturePath);
+            Assert.Equal(TexturePath.ComboDisplay, ComboDisplay.CalculateDrumComboGlyphs(5)[0].TexturePath);
         }
 
         [Fact]
-        public void CalculateDrumComboGlyphs_WithCustomPosition_ShouldOffsetGlyphs()
+        public void CalculateDrumComboGlyphs_LargeCombo_ShouldLimitToTenDigits()
         {
-            var centerA = new Vector2(500, 300);
-            var centerB = new Vector2(800, 600);
-            var resultA = ComboDisplay.CalculateDrumComboGlyphs(42, centerA);
-            var resultB = ComboDisplay.CalculateDrumComboGlyphs(42, centerB);
-            Assert.NotEqual(resultA[0].Position, resultB[0].Position);
+            Assert.Equal(11, ComboDisplay.CalculateDrumComboGlyphs(int.MaxValue).Count);
         }
 
         [Fact]
-        public void CalculateDrumComboGlyphs_SingleDigitOverload_ShouldUseBasePosition()
+        public void ComboSlots_ShouldSitInsideMeterFrameClearOfGaugeAndValue()
         {
-            var oneArg = ComboDisplay.CalculateDrumComboGlyphs(7);
-            var twoArg = ComboDisplay.CalculateDrumComboGlyphs(7, new Vector2(1245, 60));
-            Assert.Equal(twoArg.Count, oneArg.Count);
-            for (int i = 0; i < oneArg.Count; i++)
-            {
-                Assert.Equal(twoArg[i].Position, oneArg[i].Position);
-                Assert.Equal(twoArg[i].SourceRectangle, oneArg[i].SourceRectangle);
-                Assert.Equal(twoArg[i].TexturePath, oneArg[i].TexturePath);
-            }
+            var frame = new Rectangle(
+                (int)PerformanceUILayout.SkillMeter.BackgroundPosition.X,
+                (int)PerformanceUILayout.SkillMeter.BackgroundPosition.Y,
+                PerformanceUILayout.SkillMeter.BackgroundSourceRect.Width,
+                PerformanceUILayout.SkillMeter.BackgroundSourceRect.Height);
+            Assert.True(frame.Contains(PerformanceUILayout.Combo.NumberSlot));
+            Assert.True(frame.Contains(PerformanceUILayout.Combo.LabelSlot));
+
+            var bar = new Rectangle(
+                (int)(PerformanceUILayout.SkillMeter.BackgroundPosition.X + PerformanceUILayout.SkillMeter.GaugeOffset.X),
+                (int)PerformanceUILayout.SkillMeter.BackgroundPosition.Y,
+                PerformanceUILayout.SkillMeter.GaugeWidth,
+                PerformanceUILayout.SkillMeter.GaugeMaxHeight);
+            Assert.False(PerformanceUILayout.Combo.NumberSlot.Intersects(bar));
+            Assert.False(PerformanceUILayout.Combo.LabelSlot.Intersects(bar));
+
+            // The metric value starts at the bar's left edge and moves vertically
+            // over 0–100; its column must stay left of both combo slots.
+            var valueLeft = (int)(PerformanceUILayout.SkillMeter.BackgroundPosition.X
+                + PerformanceUILayout.SkillMeter.GaugeOffset.X) - 1;
+            Assert.True(PerformanceUILayout.Combo.NumberSlot.Left > valueLeft + PerformanceUILayout.SkillMeter.GaugeWidth);
+            Assert.True(PerformanceUILayout.Combo.LabelSlot.Left > valueLeft + PerformanceUILayout.SkillMeter.GaugeWidth);
+
+            var currentLabel = new Rectangle(
+                (int)PerformanceUILayout.SkillMeter.LabelPosition.X,
+                (int)PerformanceUILayout.SkillMeter.LabelPosition.Y,
+                PerformanceUILayout.SkillMeter.LabelSourceRect.Width,
+                PerformanceUILayout.SkillMeter.LabelSourceRect.Height);
+            Assert.False(PerformanceUILayout.Combo.NumberSlot.Intersects(currentLabel));
+            Assert.False(PerformanceUILayout.Combo.LabelSlot.Intersects(currentLabel));
         }
     }
 }

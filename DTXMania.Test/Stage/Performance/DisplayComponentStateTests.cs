@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using DTXMania.Game.Lib.Resources;
@@ -301,22 +302,63 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal("999", comboText);
         }
 
-        [Fact]
-        public void ComboDisplay_CalculateDrumComboGlyphs_ShouldMatchNXThreeDigitLayout()
+        [Theory]
+        [InlineData(7)]
+        [InlineData(42)]
+        [InlineData(106)]
+        [InlineData(999)]
+        [InlineData(1000)]
+        [InlineData(9999)]
+        [InlineData(int.MaxValue)]
+        public void ComboDisplay_Draw_ShouldSubmitCalculatedGlyphProjection(int combo)
         {
-            var glyphs = ComboDisplay.CalculateDrumComboGlyphs(123);
+            var display = CreateUninitialized<ComboDisplay>();
+            SetPrivateField(display, "_visible", true);
+            SetPrivateField(display, "_currentCombo", combo);
 
-            Assert.Equal(4, glyphs.Count);
-            Assert.Equal(TexturePath.ComboDisplay, glyphs[0].TexturePath);
-            Assert.Equal(new Rectangle(0, 320, 250, 60), glyphs[0].SourceRectangle);
-            Assert.Equal(new Vector2(985, 222), glyphs[0].Position);
+            var normalDraws = new List<(Rectangle Destination, Rectangle Source, float Depth)>();
+            var altDraws = new List<(Rectangle Destination, Rectangle Source, float Depth)>();
+            var normalTexture = CreateCapturingTexture(normalDraws);
+            var altTexture = CreateCapturingTexture(altDraws);
+            SetPrivateField(display, "_comboTexture", normalTexture);
+            SetPrivateField(display, "_comboTextureAlt", altTexture);
+            SetPrivateField(display, "_comboFont", null);
+            SetPrivateField(display, "_labelFont", null);
 
-            Assert.Equal(new Vector2(1131, 60), glyphs[1].Position);
-            Assert.Equal(new Rectangle(360, 0, 120, 160), glyphs[1].SourceRectangle);
-            Assert.Equal(new Vector2(1017, 60), glyphs[2].Position);
-            Assert.Equal(new Rectangle(240, 0, 120, 160), glyphs[2].SourceRectangle);
-            Assert.Equal(new Vector2(903, 60), glyphs[3].Position);
-            Assert.Equal(new Rectangle(120, 0, 120, 160), glyphs[3].SourceRectangle);
+            display.Draw(CreateUninitialized<SpriteBatch>());
+
+            var glyphs = ComboDisplay.CalculateDrumComboGlyphs(combo);
+            var expectedNormal = glyphs
+                .Where(g => g.TexturePath == TexturePath.ComboDisplay)
+                .Select(g => (Destination: g.DestinationRectangle, Source: g.SourceRectangle, Depth: 0f))
+                .ToList();
+            var expectedAlt = glyphs
+                .Where(g => g.TexturePath == TexturePath.ComboDisplayAlt)
+                .Select(g => (Destination: g.DestinationRectangle, Source: g.SourceRectangle, Depth: 0f))
+                .ToList();
+
+            Assert.Equal(expectedNormal, normalDraws);
+            Assert.Equal(expectedAlt, altDraws);
+        }
+
+        private static ITexture CreateCapturingTexture(
+            List<(Rectangle Destination, Rectangle Source, float Depth)> draws)
+        {
+            var texture = new Mock<ITexture>();
+            texture
+                .Setup(t => t.Draw(
+                    It.IsAny<SpriteBatch>(),
+                    It.IsAny<Rectangle>(),
+                    It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(),
+                    It.IsAny<float>(),
+                    It.IsAny<Vector2>(),
+                    It.IsAny<SpriteEffects>(),
+                    It.IsAny<float>()))
+                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
+                    (_, destination, source, _, _, _, _, depth) =>
+                        draws.Add((destination, source!.Value, depth)));
+            return texture.Object;
         }
 
         [Fact]
@@ -377,7 +419,10 @@ namespace DTXMania.Test.Stage.Performance
             // Set up primary texture mock that tracks Draw calls
             var primaryTexture = new Mock<ITexture>();
             int primaryDrawCount = 0;
-            primaryTexture.Setup(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Rectangle?>()))
+            primaryTexture.Setup(t => t.Draw(
+                    It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(),
+                    It.IsAny<SpriteEffects>(), It.IsAny<float>()))
                 .Callback(() => primaryDrawCount++);
 
             // Primary texture available, alt texture null, fonts null (so fallback also skips)
