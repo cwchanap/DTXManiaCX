@@ -303,7 +303,7 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Contains(draws, d =>
                 d.Text == "%"
                 && d.Position == PerformanceUILayout.SkillPanel.SkillPercent
-                    .GetPercentDestination(PerformanceUILayout.SkillPanel.SkillPercent.Scale)
+                    .GetPercentDestination()
                     .Location.ToVector2());
         }
 
@@ -325,7 +325,7 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Contains(draws, d =>
                 d.Text == "%"
                 && d.Position == PerformanceUILayout.SkillPanel.SkillPercent
-                    .GetPercentDestination(PerformanceUILayout.SkillPanel.SkillPercent.Scale)
+                    .GetPercentDestination()
                     .Location.ToVector2());
         }
 
@@ -361,7 +361,9 @@ namespace DTXMania.Test.Stage.Performance
             display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 50.0 });
 
             Assert.Equal(4, levelDraws.Count);
-            Assert.DoesNotContain(draws, d => d.Text == "--");
+            // No duplicate fallback at the level slot origin (that would draw "5.00" over the glyphs).
+            Assert.DoesNotContain(draws, d =>
+                d.Position == PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition);
         }
 
         [Fact]

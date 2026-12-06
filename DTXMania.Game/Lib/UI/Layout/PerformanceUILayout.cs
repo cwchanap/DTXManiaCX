@@ -456,10 +456,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                 /// <summary>Native group width from the actual advances (185 px), incl. the percent cell.</summary>
                 public static readonly int ReferenceWidth = ComputeGroupWidth(ReferenceGroup);
 
+                /// <summary>Reference group fitted to the slot by the shared helper; its width pins the scale.</summary>
+                public static readonly Rectangle ReferenceDestination =
+                    LayoutGeometry.ComputeAspectFit(AchievementSlot, ReferenceWidth, DigitHeight);
+
                 /// <summary>Constant scale shared by 0.00–100.00% (no digit/percent size jump).</summary>
-                public static readonly double Scale = Math.Min(
-                    AchievementSlot.Width / (double)ReferenceWidth,
-                    AchievementSlot.Height / (double)DigitHeight);
+                public static readonly double Scale = ReferenceDestination.Width / (double)ReferenceWidth;
 
                 /// <summary>Fallback text origin (missing sprites) at the slot origin.</summary>
                 public static readonly Vector2 FallbackPosition = new Vector2(AchievementSlot.X, AchievementSlot.Y);
@@ -486,31 +488,22 @@ namespace DTXMania.Game.Lib.UI.Layout
                 }
 
                 /// <summary>
-                /// Scale used for a formatted achievement run (SkillPanelDisplay.FormatSkillText
-                /// output, no percent). Stays at the constant <see cref="Scale"/> through 100.00
-                /// and only shrinks for out-of-range groups that would overflow the slot.
+                /// Right-aligned destination of the complete run (digits + percent) at the single
+                /// <see cref="Scale"/>. The formatted run is measured once here (leading format
+                /// padding ignored); callers project glyphs from this rectangle.
                 /// </summary>
-                public static double GetRunScale(string text)
+                public static Rectangle GetRunDestination(string text)
                 {
-                    var width = ComputeGroupWidth(text.TrimStart() + "%");
-                    return width * Scale > AchievementSlot.Width
-                        ? AchievementSlot.Width / (double)width
-                        : Scale;
-                }
-
-                /// <summary>Right-aligned destination of the complete run (digits + percent) at <paramref name="scale"/>.</summary>
-                public static Rectangle GetRunDestination(string text, double scale)
-                {
-                    var width = (int)Math.Round(ComputeGroupWidth(text.TrimStart() + "%") * scale);
-                    var height = (int)Math.Round(DigitHeight * scale);
+                    var width = (int)Math.Round((ComputeGroupWidth(text) + PercentWidth) * Scale);
+                    var height = (int)Math.Round(DigitHeight * Scale);
                     return new Rectangle(AchievementSlot.Right - width, AchievementSlot.Bottom - height, width, height);
                 }
 
-                /// <summary>Right-aligned percent destination at <paramref name="scale"/> (last glyph of the group).</summary>
-                public static Rectangle GetPercentDestination(double scale)
+                /// <summary>Right-aligned percent destination (last glyph of the group) at <see cref="Scale"/>.</summary>
+                public static Rectangle GetPercentDestination()
                 {
-                    var width = (int)Math.Round(PercentWidth * scale);
-                    var height = (int)Math.Round(PercentHeight * scale);
+                    var width = (int)Math.Round(PercentWidth * Scale);
+                    var height = (int)Math.Round(PercentHeight * Scale);
                     return new Rectangle(AchievementSlot.Right - width, AchievementSlot.Bottom - height, width, height);
                 }
             }
