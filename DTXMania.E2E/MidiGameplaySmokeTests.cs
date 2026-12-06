@@ -18,7 +18,14 @@ public sealed class MidiGameplaySmokeTests
     // A cymbal pad: on song select its hit is Activate (DrumPadSystemKeys), so one hit starts the song.
     private const int CymbalMidiNote = 51;
     private const int CymbalLane = 8;
-    private const double TargetNoteTimeMs = 10_000.0;
+    // Dense bass-drum run: one BD note every 125 ms (16 per 2000 ms bar at 120 BPM) over
+    // bars 1..10 (~2 s to ~22 s). Any hit while the clock is inside the run lands within
+    // 62.5 ms of a note, inside the pedal Great range (HitRanges.Pedals), so the test needs
+    // no timing against the song clock and survives runner hitches.
+    private const int RunBars = 10;
+    private const int NotesPerBar = 16;
+    private const int ExpectedNoteCount = RunBars * NotesPerBar;
+    private const double ClockInsideRunMs = 2_500.0;
     private const string MidiSongTitle = "E2E MIDI Gameplay Smoke";
 
     [Fact(Timeout = 180_000)]
@@ -58,15 +65,15 @@ public sealed class MidiGameplaySmokeTests
                 token => client.SendMidiNoteAsync(CymbalMidiNote, velocity: 100, TimeSpan.FromMilliseconds(20), token));
 
             await WaitForPerformanceReadyAsync(client, TimeSpan.FromSeconds(60), cancellation.Token);
-            await WaitForSongClockAsync(client, TimeSpan.FromSeconds(15), cancellation.Token);
-            await SendMidiNearNoteAsync(client, TargetNoteTimeMs, cancellation.Token);
+            await WaitForSongClockAsync(client, TimeSpan.FromSeconds(30), cancellation.Token);
+            await client.SendMidiNoteAsync(MidiNote, velocity: 100, TimeSpan.FromMilliseconds(20), cancellation.Token);
 
             var laneHit = await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
                 state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
                     && state.LastLaneHitLane == MidiLane
                     && string.Equals(state.LastLaneHitButtonId, $"MIDI.{MidiNote}", StringComparison.Ordinal),
-                TimeSpan.FromSeconds(3),
+                TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
                 "simulated MIDI lane hit",
                 cancellation.Token);
@@ -75,7 +82,7 @@ public sealed class MidiGameplaySmokeTests
 
             var judged = await Eventually.UntilAsync(
                 token => client.GetGameStateAsync(token),
-                state => state.TotalJudgements > 0 && state.Score > 0,
+                state => state.PerfectCount + state.GreatCount > 0 && state.Score > 0,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
                 "simulated MIDI gameplay judgement",
@@ -83,12 +90,12 @@ public sealed class MidiGameplaySmokeTests
 
             await E2EArtifactWriter.WriteJsonAsync(fixture, "midi-final-state.json", judged);
 
-            Assert.False(judged.AutoPlayEnabled);
-            Assert.Equal(1, judged.TotalNotes);
-            Assert.Equal(1, judged.TotalJudgements);
-            Assert.True(judged.Score > 0);
-            Assert.True(judged.MaxCombo >= 1);
-            Assert.Equal(0, judged.MissCount);
+            // The other notes of the run are expected to miss (NoFail keeps the song going), so
+            // only the player's own hit is asserted: Perfect or Great, never a Miss.
+            Assert.False(judged.AutoPlayEnabled, judged.ToString());
+            Assert.Equal(ExpectedNoteCount, judged.TotalNotes);
+            Assert.True(judged.PerfectCount + judged.GreatCount >= 1, judged.ToString());
+            Assert.True(judged.Score > 0, judged.ToString());
         }
         catch (Exception ex)
         {
@@ -134,8 +141,9 @@ public sealed class MidiGameplaySmokeTests
             "#BPM: 120",
             "#DLEVEL: 10",
             string.Empty,
-            "; Single bass-drum lane note at measure 5, about ten seconds into playback.",
-            "#00513: 01",
+            "; Dense bass-drum run: one note every 125 ms from bar 1 (2 s) to the end of bar 10.",
+            string.Join('\n', Enumerable.Range(1, RunBars).Select(bar =>
+                $"#{bar:D3}13: {string.Concat(Enumerable.Repeat("01", NotesPerBar))}")),
             string.Empty
         });
     }
@@ -150,7 +158,7 @@ public sealed class MidiGameplaySmokeTests
             state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
                 && state.PerformanceReady
                 && !state.AutoPlayEnabled
-                && state.TotalNotes == 1,
+                && state.TotalNotes == ExpectedNoteCount,
             timeout,
             TimeSpan.FromMilliseconds(250),
             "manual MIDI Performance readiness",
@@ -165,39 +173,10 @@ public sealed class MidiGameplaySmokeTests
         return await Eventually.UntilAsync(
             token => client.GetGameStateAsync(token),
             state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
-                && state.CurrentSongTimeMs > 100,
+                && state.CurrentSongTimeMs >= ClockInsideRunMs,
             timeout,
             TimeSpan.FromMilliseconds(50),
-            "manual MIDI song clock start",
+            "manual MIDI song clock inside the bass-drum run",
             cancellationToken);
     }
-
-    private static async Task SendMidiNearNoteAsync(
-        JsonRpcGameClient client,
-        double targetSongTimeMs,
-        CancellationToken cancellationToken)
-    {
-        // Lead time must account for JSON-RPC round-trip latency, poll granularity (up to 50 ms),
-        // and CI scheduling jitter. 100 ms keeps the bass note inside the ±153 ms NX pedal Poor
-        // range even under load: worst case (50 ms poll + ~195 ms round trip) lands at ~+145 ms,
-        // while the fast path lands at ~−95 ms — both non-Miss.
-        const double leadMs = 100.0;
-        var sendAtMs = targetSongTimeMs - leadMs;
-
-        while (true)
-        {
-            var state = await client.GetGameStateAsync(cancellationToken);
-            if (!string.Equals(state.StageType, "Performance", StringComparison.Ordinal))
-                throw new InvalidOperationException($"Expected Performance stage before MIDI note injection, got {state.StageType}.");
-
-            var delayMs = sendAtMs - state.CurrentSongTimeMs;
-            if (delayMs <= 0)
-                break;
-
-            await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(delayMs, 50.0)), cancellationToken);
-        }
-
-        await client.SendMidiNoteAsync(MidiNote, velocity: 100, TimeSpan.FromMilliseconds(20), cancellationToken);
-    }
-
 }
