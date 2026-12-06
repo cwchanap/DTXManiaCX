@@ -23,12 +23,13 @@ public static class Eventually
         T last = default!;
         Exception? lastException = null;
         // Timeout diagnostics: a failure log must show whether the caller was
-        // blind (long gaps between answers, failed probes) or the polled state
-        // simply never matched.
+        // blind (long gaps without an answer, failed probes) or the polled state
+        // simply never matched. Gaps are measured from the start and to the deadline.
         var answered = 0;
         var failed = 0;
         var longestGap = TimeSpan.Zero;
         var lastAnswerAt = TimeSpan.Zero;
+        var probeRunningAtDeadline = false;
 
         while (true)
         {
@@ -72,7 +73,8 @@ public static class Eventually
                 last = await probeTask.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
                 lastException = null;
                 var answeredAt = stopwatch.Elapsed;
-                if (answered++ > 0 && answeredAt - lastAnswerAt > longestGap)
+                answered++;
+                if (answeredAt - lastAnswerAt > longestGap)
                     longestGap = answeredAt - lastAnswerAt;
                 lastAnswerAt = answeredAt;
             }
@@ -102,6 +104,7 @@ public static class Eventually
                 // Fire-and-forget: the caller has already exceeded the deadline,
                 // so do not wait for the probe to observe its cancellation. The
                 // best-effort observer runs in the background.
+                probeRunningAtDeadline = true;
                 probeCancellation.Cancel();
                 _ = ObserveProbeCompletionAsync(probeTask);
                 break;
@@ -122,9 +125,14 @@ public static class Eventually
             await DelayCappedAsync(interval, timeout - stopwatch.Elapsed, cancellationToken).ConfigureAwait(false);
         }
 
+        // The blind spell that ends at the deadline has no closing answer to record it.
+        if (stopwatch.Elapsed - lastAnswerAt > longestGap)
+            longestGap = stopwatch.Elapsed - lastAnswerAt;
         var baseMessage =
             $"Timed out waiting for {description} ({answered} probes answered, {failed} failed, " +
-            $"longest gap between answers {longestGap.TotalMilliseconds:0} ms). Last value: {last}";
+            $"longest gap without an answer {longestGap.TotalMilliseconds:0} ms" +
+            (probeRunningAtDeadline ? ", a probe was still running at the deadline" : string.Empty) +
+            $"). Last value: {last}";
         throw lastException is not null
             ? new TimeoutException($"{baseMessage}. Last error: {lastException.Message}", lastException)
             : new TimeoutException(baseMessage);
