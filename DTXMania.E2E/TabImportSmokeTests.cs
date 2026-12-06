@@ -21,9 +21,11 @@ public sealed class TabImportSmokeTests
     public const string TabSongTitle = "E2E Tab Import Smoke";
     private const string TabFileName = "tab-import-smoke.musicxml";
 
-    // Bar 1: eight closed hi-hats with kicks on 1 and 3 and snares on 2 and 4.
-    // Bar 2: kick + crash on beat 1. 14 drum notes in total.
-    private const int ExpectedNoteCount = 14;
+    // Bars 1-5: eight closed hi-hats with kicks on 1 and 3 and snares on 2 and 4 (12 notes
+    // each). Bar 6: kick + crash on beat 1. The repeated groove keeps the run past the 2.5 s
+    // screenshot floor for ~10 s; 62 drum notes in total.
+    private const int GrooveBars = 5;
+    private const int ExpectedNoteCount = GrooveBars * 12 + 2;
 
     [Fact(Timeout = 240_000)]
     public async Task MusicXmlTab_ShouldAutoPlayInTabModeAndReachClearedResult()
@@ -101,7 +103,7 @@ public sealed class TabImportSmokeTests
     }
 
     /// <summary>
-    /// Two 4/4 bars at 120 BPM in MusicXML. midi-unpitched is 1-based, so
+    /// Six 4/4 bars at 120 BPM in MusicXML. midi-unpitched is 1-based, so
     /// 37 = GM 36 kick, 39 = GM 38 snare, 43 = GM 42 closed hi-hat, 50 = GM 49 crash.
     /// </summary>
     private static string BuildMusicXmlTab()
@@ -135,7 +137,8 @@ public sealed class TabImportSmokeTests
             "</metronome></direction-type><sound tempo=\"120\"/></direction>" +
             groove +
             "</measure>" +
-            "<measure number=\"2\">" + Note(37, "whole", 192) + Note(50, "whole", 192, chord: true) + "</measure>" +
+            string.Concat(Enumerable.Range(2, GrooveBars - 1).Select(bar => $"<measure number=\"{bar}\">{groove}</measure>")) +
+            $"<measure number=\"{GrooveBars + 1}\">" + Note(37, "whole", 192) + Note(50, "whole", 192, chord: true) + "</measure>" +
             "</part></score-partwise>";
     }
 
