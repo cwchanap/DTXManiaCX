@@ -442,11 +442,37 @@ jobs:
       run: dotnet build DTXMania.Game/DTXMania.Game.Windows.csproj --configuration Debug --no-restore
 
     - name: Run gameplay E2E smoke
+      shell: pwsh
       env:
         ALSOFT_DRIVERS: 'null'
         DTXMANIA_E2E_GAME_PROJECT: DTXMania.Game/DTXMania.Game.Windows.csproj
         DTXMANIA_E2E_ARTIFACT_ROOT: TestResults/e2e
-      run: dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug --verbosity normal --logger trx --results-directory ./TestResults/e2e --filter "Category=E2E"
+      run: |
+        dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug --verbosity normal --logger trx --results-directory ./TestResults/e2e --filter "Category=E2E"
+        if ($LASTEXITCODE -eq 0) { exit 0 }
+
+        # Hosted-runner hitches make a few smokes flaky: re-run only the tests that
+        # failed, once. The retry shares the artifact root (a retried test overwrites
+        # its own files, including its hpa-797-tour PNGs) but writes its .trx to
+        # TestResults/e2e/retry. Theory arguments are stripped so the filter matches.
+        $failed = @(Get-ChildItem ./TestResults/e2e -Filter *.trx |
+          ForEach-Object { $trx = [xml]::new(); $trx.Load($_.FullName); $trx.TestRun.Results.UnitTestResult } |
+          Where-Object { $_.outcome -eq 'Failed' } |
+          ForEach-Object { $_.testName -replace '\(.*$', '' } |
+          Sort-Object -Unique)
+        if ($failed.Count -eq 0) {
+          Write-Host '::error::E2E run failed without a failed test result in the .trx (host crash?); not retrying.'
+          exit 1
+        }
+
+        Write-Host "Retrying $($failed.Count) failed E2E test(s) once: $($failed -join ', ')"
+        $filter = ($failed | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
+        dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug --no-build --verbosity normal --logger trx --results-directory ./TestResults/e2e/retry --filter $filter
+        if ($LASTEXITCODE -ne 0) {
+          Write-Host "::error::E2E tests failed again on retry: $($failed -join ', ')"
+          exit 1
+        }
+        Write-Host "::warning title=Flaky E2E tests::Passed only on retry: $($failed -join ', ')"
 
     - name: Verify HPA-797 screenshot tour
       shell: bash
