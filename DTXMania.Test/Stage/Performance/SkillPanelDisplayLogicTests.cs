@@ -547,35 +547,58 @@ namespace DTXMania.Test.Stage.Performance
             display.Draw(batch, new PerformanceFrameState { Achievement = achievement });
 
             var slot = PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot;
-            var scale = PerformanceUILayout.SkillPanel.SkillPercent.Scale;
             var text = SkillPanelDisplay.FormatSkillText(achievement).TrimStart(); // leading format padding is not projected
+
+            // Expected projection derived by hand from the slot and the native glyph metrics:
+            // one constant scale pinned by the complete 185 px "100.00%" group, right-aligned
+            // to the slot's right edge and bottom-aligned to its bottom edge. Deliberately not
+            // via the production projection helper, so a left-aligned or mis-sized run fails.
+            const int digitAdvance = 29;
+            const int periodAdvance = 12;
+            const int digitWidth = 28;
+            const int periodWidth = 10;
+            const int percentWidth = 28;
+            const int percentHeight = 32;
+            const int digitHeight = 42;
+            const double scale = 165.0 / 185.0; // slot width / (5*29 + 12 + 28)
+
+            var nativeWidth = percentWidth; // the trailing percent advance equals its cell width
+            foreach (var ch in text)
+            {
+                nativeWidth += ch == '.' ? periodAdvance : digitAdvance;
+            }
+
+            var runWidth = (int)Math.Round(nativeWidth * scale);
+            var runLeft = slot.Right - runWidth; // right-aligned: the group ends at the slot edge
+            var digitsTop = slot.Bottom - (int)Math.Round(digitHeight * scale); // bottom-aligned
 
             Assert.Equal(text.Length, harness.Rate.Count);
             Assert.Equal(
                 text.Select(GetExpectedLargeRateSource).ToArray(),
                 harness.Rate.Select(d => d.Source).ToArray());
 
-            // Every projected glyph rectangle, including intermediate advances and widths.
-            var run = PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination(text, scale);
             var expectedRects = new List<Rectangle>();
             var advance = 0;
             foreach (var ch in text)
             {
-                var source = GetExpectedLargeRateSource(ch);
-                var left = run.X + (int)Math.Round(advance * scale);
-                var right = run.X + (int)Math.Round((advance + source.Width) * scale);
-                expectedRects.Add(new Rectangle(left, run.Y, right - left, run.Height));
-                advance += ch == '.' ? 12 : 29;
+                var glyphWidth = ch == '.' ? periodWidth : digitWidth;
+                var left = runLeft + (int)Math.Round(advance * scale);
+                var right = runLeft + (int)Math.Round((advance + glyphWidth) * scale);
+                expectedRects.Add(new Rectangle(left, digitsTop, right - left,
+                    (int)Math.Round(digitHeight * scale)));
+                advance += ch == '.' ? periodAdvance : digitAdvance;
             }
 
             Assert.Equal(expectedRects, harness.Rate.Select(d => d.Destination).ToArray());
             Assert.All(harness.Rate, d => Assert.True(slot.Contains(d.Destination)));
+            Assert.Equal(slot.Bottom, harness.Rate[0].Destination.Bottom);
 
             var percent = Assert.Single(harness.Percent);
-            var percentWidth = (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentWidth * scale);
-            var percentHeight = (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentHeight * scale);
+            var scaledPercentWidth = (int)Math.Round(percentWidth * scale);
+            var scaledPercentHeight = (int)Math.Round(percentHeight * scale);
             Assert.Equal(
-                new Rectangle(slot.Right - percentWidth, slot.Bottom - percentHeight, percentWidth, percentHeight),
+                new Rectangle(slot.Right - scaledPercentWidth, slot.Bottom - scaledPercentHeight,
+                    scaledPercentWidth, scaledPercentHeight),
                 percent.Destination);
         }
 

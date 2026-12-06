@@ -329,10 +329,10 @@ namespace DTXMania.Test.Stage.Performance
                     .Location.ToVector2());
         }
 
-        [Fact]
-        public void Draw_WhenLevelAtlasAvailable_ShouldDrawLevelGlyphsAndNoLevelFallback()
+        /// <summary>Panel with only the level atlas loaded; captures its glyph draws.</summary>
+        private static SkillPanelDisplay CreatePanelWithLevelAtlas(
+            SongChart chart, List<(Rectangle Destination, Rectangle Source)> levelDraws)
         {
-            var levelDraws = new List<(Rectangle Destination, Rectangle Source)>();
             var levelTexture = new Mock<ITexture>();
             levelTexture
                 .Setup(t => t.Draw(
@@ -346,9 +346,15 @@ namespace DTXMania.Test.Stage.Performance
             var resources = new Mock<IResourceManager>();
             resources.Setup(r => r.TryLoadTexture(TexturePath.LevelNumbers, out levelValue)).Returns(true);
 
-            using var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(),
-                    new SongChart { DrumLevel = 500 }));
+            return WithManagedFontUnavailable(() =>
+                new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(), chart));
+        }
+
+        [Fact]
+        public void Draw_WhenLevelAtlasAvailable_ShouldDrawLevelGlyphsAndNoLevelFallback()
+        {
+            var levelDraws = new List<(Rectangle Destination, Rectangle Source)>();
+            using var display = CreatePanelWithLevelAtlas(new SongChart { DrumLevel = 500 }, levelDraws);
             var (font, draws) = CreateRecordingFont();
             SetField(display, "_font", font.Object);
 
@@ -356,6 +362,23 @@ namespace DTXMania.Test.Stage.Performance
 
             Assert.Equal(4, levelDraws.Count);
             Assert.DoesNotContain(draws, d => d.Text == "--");
+        }
+
+        [Fact]
+        public void Draw_UnknownLevelWithAtlasLoaded_ShouldStillDrawFontFallback()
+        {
+            // '--' has no atlas glyphs: the unsupported-glyph guard must fall back to the
+            // font even when the level texture itself loaded.
+            var levelDraws = new List<(Rectangle Destination, Rectangle Source)>();
+            using var display = CreatePanelWithLevelAtlas(new SongChart { DrumLevel = 0 }, levelDraws);
+            var (font, draws) = CreateRecordingFont();
+            SetField(display, "_font", font.Object);
+
+            display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 0.0 });
+
+            Assert.Empty(levelDraws);
+            var level = draws.Single(d => d.Text == "--");
+            Assert.Equal(PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition, level.Position);
         }
 
         #endregion
