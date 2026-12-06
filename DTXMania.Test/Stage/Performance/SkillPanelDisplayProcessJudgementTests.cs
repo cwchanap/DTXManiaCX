@@ -1,14 +1,21 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
+using static DTXMania.Test.Helpers.TestFontFactory;
 using static DTXMania.Test.TestData.ReflectionHelpers;
 
 namespace DTXMania.Test.Stage.Performance
 {
+    [Collection("ManagedFont")]
     [Trait("Category", "Unit")]
     public class SkillPanelDisplayTextureTests
     {
@@ -244,6 +251,111 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Null(GetField<ITexture?>(display, "_levelNumbersTexture"));
             Assert.Null(GetField<ITexture?>(display, "_ratePercentTexture"));
             Assert.True(GetField<bool>(display, "_disposed"));
+        }
+
+        #endregion
+
+        #region Fallback draws
+
+        private static (Mock<IFont> Font, List<(string Text, Vector2 Position)> Draws) CreateRecordingFont()
+        {
+            var draws = new List<(string Text, Vector2 Position)>();
+            var font = new Mock<IFont>();
+            font
+                .Setup(f => f.DrawStringWithShadow(
+                    It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(),
+                    It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()))
+                .Callback<SpriteBatch, string, Vector2, Color, Color, Vector2>(
+                    (_, text, position, _, _, _) => draws.Add((text, position)));
+            return (font, draws);
+        }
+
+        /// <summary>
+        /// Panel whose atlas textures fail to load (all fallbacks) with the font factory forced
+        /// unavailable; callers inject a recording font to observe the fallback draws.
+        /// </summary>
+        private static SkillPanelDisplay CreatePanelWithoutTextures(SongChart? chart)
+        {
+            var resources = new Mock<IResourceManager>();
+            resources
+                .Setup(r => r.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny))
+                .Throws(new Exception("no textures"));
+            return WithManagedFontUnavailable(() =>
+                new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(), chart));
+        }
+
+        [Fact]
+        public void Draw_UnknownLevel_ShouldDrawFontFallbackAtLevelSlotOrigin()
+        {
+            using var display = CreatePanelWithoutTextures(new SongChart { DrumLevel = 0 });
+            var (font, draws) = CreateRecordingFont();
+            SetField(display, "_font", font.Object);
+
+            display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 0.0 });
+
+            var level = draws.Single(d => d.Text == "--");
+            Assert.Equal(PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition, level.Position);
+
+            // The achievement and its percent fall back to their own slot origins/positions.
+            Assert.Contains(draws, d =>
+                d.Text == SkillPanelDisplay.FormatSkillText(0.0)
+                && d.Position == PerformanceUILayout.SkillPanel.SkillPercent.FallbackPosition);
+            Assert.Contains(draws, d =>
+                d.Text == "%"
+                && d.Position == PerformanceUILayout.SkillPanel.SkillPercent
+                    .GetPercentDestination(PerformanceUILayout.SkillPanel.SkillPercent.Scale)
+                    .Location.ToVector2());
+        }
+
+        [Fact]
+        public void Draw_MissingLevelAndRateSprites_ShouldDrawFallbacksAtTheirSlots()
+        {
+            using var display = CreatePanelWithoutTextures(new SongChart { DrumLevel = 500 });
+            var (font, draws) = CreateRecordingFont();
+            SetField(display, "_font", font.Object);
+
+            display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 50.0 });
+
+            Assert.Contains(draws, d =>
+                d.Text == "5.00"
+                && d.Position == PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition);
+            Assert.Contains(draws, d =>
+                d.Text == SkillPanelDisplay.FormatSkillText(50.0)
+                && d.Position == PerformanceUILayout.SkillPanel.SkillPercent.FallbackPosition);
+            Assert.Contains(draws, d =>
+                d.Text == "%"
+                && d.Position == PerformanceUILayout.SkillPanel.SkillPercent
+                    .GetPercentDestination(PerformanceUILayout.SkillPanel.SkillPercent.Scale)
+                    .Location.ToVector2());
+        }
+
+        [Fact]
+        public void Draw_WhenLevelAtlasAvailable_ShouldDrawLevelGlyphsAndNoLevelFallback()
+        {
+            var levelDraws = new List<(Rectangle Destination, Rectangle Source)>();
+            var levelTexture = new Mock<ITexture>();
+            levelTexture
+                .Setup(t => t.Draw(
+                    It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(),
+                    It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
+                    (_, destination, source, _, _, _, _, _) =>
+                        levelDraws.Add((destination, source ?? Rectangle.Empty)));
+            var levelValue = levelTexture.Object;
+            var resources = new Mock<IResourceManager>();
+            resources.Setup(r => r.TryLoadTexture(TexturePath.LevelNumbers, out levelValue)).Returns(true);
+
+            using var display = WithManagedFontUnavailable(() =>
+                new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(),
+                    new SongChart { DrumLevel = 500 }));
+            var (font, draws) = CreateRecordingFont();
+            SetField(display, "_font", font.Object);
+
+            display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 50.0 });
+
+            Assert.Equal(4, levelDraws.Count);
+            Assert.DoesNotContain(draws, d => d.Text == "--");
         }
 
         #endregion

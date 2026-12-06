@@ -22,7 +22,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly GraphicsDevice _graphicsDevice;
         private readonly SongChart? _chart;
         private readonly string? _difficultyLabel;
-        private ManagedFont? _font;
+        private IFont? _font;
         private ITexture? _maxBadgeTexture;
         private ITexture? _smallRateNumbersTexture;
         private ITexture? _largeRateNumbersTexture;

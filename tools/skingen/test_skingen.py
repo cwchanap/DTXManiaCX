@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import tempfile
@@ -183,6 +184,24 @@ class LevelNumberAtlasTests(unittest.TestCase):
     DOT_WIDTH = 5
     HEIGHT = 32
     CORE_ALPHA = 128
+
+    # SHA-256 of the bundled atlas's first 160 columns (RGBA bytes) as checked in
+    # before the period repair (base 31bc342b). Pillow 10.x/11.x rasterize this
+    # authored text sheet byte-identically; Pillow 12 changed glyph antialiasing,
+    # so regenerate this sheet with Pillow 10/11 to keep the digit pixels intact.
+    PRE_REPAIR_DIGIT_STRIP_SHA256 = (
+        "1d838b76778db8096f5f1f354751f6e4d0e79da83748b73159e8ff0f429ecb6c")
+
+    def test_bundled_digit_strip_is_pixel_identical_to_pre_repair_atlas(self):
+        """The period repair must change only the 5 px period cell (columns 160+)."""
+        path = os.path.join(skingen.REPO_ROOT, "System", "Graphics", "7_LevelNumber.png")
+        with Image.open(path) as image:
+            image.load()
+            strip = image.convert("RGBA").crop((0, 0, self.DOT_X, self.HEIGHT))
+        self.assertEqual(
+            hashlib.sha256(strip.tobytes()).hexdigest(),
+            self.PRE_REPAIR_DIGIT_STRIP_SHA256,
+            "bundled level digit pixels changed; regenerate with Pillow 10/11")
 
     def _compose_actual_recipe(self, tmp):
         """Compose the real manifest entry into a temporary pack."""
