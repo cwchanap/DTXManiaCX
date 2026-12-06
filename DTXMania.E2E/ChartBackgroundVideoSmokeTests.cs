@@ -128,14 +128,17 @@ public sealed class ChartBackgroundVideoSmokeTests
             $"#PREVIEW: {E2EFixtureBuilder.AudioFileName}",
             $"#AVI01: {VideoFileName}",
             string.Empty,
-            "; Whole-file background video triggers: bar 0 start plus a mid-song retrigger at bar 1.",
-            "#00054: 01",
-            "#00154: 01",
+            "; Whole-file background video trigger at every bar start (the clip restarts each bar).",
             string.Empty,
         };
-        // One note per bar for bars 0..6 (~12 s): Performance outlives the retrigger by ~10 s,
-        // so the clock poll cannot run out of Performance behind a slow runner.
-        lines.AddRange(Enumerable.Range(0, 7).Select(bar => $"#{bar:D3}11: 0100000000000000"));
+        // One note and one video trigger per bar for bars 0..6 (~12 s): Performance outlives the
+        // bar-1 retrigger by ~10 s, so the clock poll cannot run out of Performance behind a slow
+        // runner, and a late screenshot still lands soon after a trigger.
+        lines.AddRange(Enumerable.Range(0, 7).SelectMany(bar => new[]
+        {
+            $"#{bar:D3}54: 01",
+            $"#{bar:D3}11: 0100000000000000",
+        }));
         lines.Add(string.Empty);
         return string.Join('\n', lines);
     }
