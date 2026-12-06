@@ -201,4 +201,52 @@ public sealed class GameStateSnapshotTests
         Assert.False(state.ClearFlag);
         Assert.False(state.StageCompleted);
     }
+
+    [Fact]
+    public void ToString_ShouldSummarizeTheFieldsThatExplainAFailedWait()
+    {
+        const string json = """
+            {
+              "customData":{
+                "telemetry":{
+                  "stageType":"Performance",
+                  "stagePhase":"Normal",
+                  "isTransitioning":false,
+                  "currentSongTimeMs":2512.46,
+                  "performanceReady":true,
+                  "stageCompleted":false,
+                  "autoPlayEnabled":true,
+                  "noteDisplayStyle":"Tab",
+                  "totalNotes":160,
+                  "totalJudgements":8,
+                  "score":1200,
+                  "perfectCount":0,
+                  "greatCount":1,
+                  "goodCount":0,
+                  "poorCount":2,
+                  "missCount":5,
+                  "completionReason":"SongComplete",
+                  "lastLaneHitLane":5,
+                  "lastLaneHitButtonId":"MIDI.36"
+                }
+              }
+            }
+            """;
+
+        var summary = JsonSerializer.Deserialize<GameStateSnapshot>(json, JsonOptions)!.ToString();
+
+        Assert.Contains("stage=Performance phase=Normal transitioning=False songMs=2512.5", summary, StringComparison.Ordinal);
+        Assert.Contains("ready=True completed=False autoPlay=True style=Tab notes=160 judged=8 score=1200", summary, StringComparison.Ordinal);
+        Assert.Contains("perfect/great/good/poor/miss=0/1/0/2/5", summary, StringComparison.Ordinal);
+        Assert.Contains("reason=SongComplete lastHit=lane5:MIDI.36", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ToString_WithMissingTelemetry_ShouldNotThrow()
+    {
+        var summary = JsonSerializer.Deserialize<GameStateSnapshot>("{\"customData\":{}}", JsonOptions)!.ToString();
+
+        Assert.Contains("phase=- ", summary, StringComparison.Ordinal);
+        Assert.EndsWith("reason=- lastHit=-", summary, StringComparison.Ordinal);
+    }
 }

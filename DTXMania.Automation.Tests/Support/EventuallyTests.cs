@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using DTXMania.Automation.Support;
 
 namespace DTXMania.Automation.Tests.Support;
@@ -37,6 +38,34 @@ public sealed class EventuallyTests
         Assert.Contains("impossible value", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Last value:", exception.Message, StringComparison.Ordinal);
         Assert.True(attempt > 0);
+    }
+
+    [Fact]
+    public async Task UntilAsync_Timeout_ShouldReportProbeFailuresAndLongestGapBetweenAnswers()
+    {
+        var attempt = 0;
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => Eventually.UntilAsync(
+            async _ =>
+            {
+                attempt++;
+                if (attempt == 2)
+                    throw new InvalidOperationException("failed probe");
+                if (attempt == 3)
+                    await Task.Delay(150);
+                return attempt;
+            },
+            _ => false,
+            TimeSpan.FromMilliseconds(600),
+            TimeSpan.FromMilliseconds(5),
+            "gap diagnostics",
+            CancellationToken.None));
+
+        Assert.Matches(@"\d+ probes answered, 1 failed", exception.Message);
+        var gap = Regex.Match(exception.Message, @"longest gap between answers (\d+) ms");
+        Assert.True(gap.Success, exception.Message);
+        // The slow third probe separates two answers by at least its own delay.
+        Assert.True(int.Parse(gap.Groups[1].Value) >= 100, exception.Message);
     }
 
     [Fact]
