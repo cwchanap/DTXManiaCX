@@ -65,7 +65,7 @@ public sealed class GameplayAutoPlaySmokeTests
                 token => client.GetGameStateAsync(token),
                 state => state.StageType == "Performance"
                     && state.PerformanceReady && !state.IsTransitioning
-                    && GetStagePhase(state) == "Normal"
+                    && state.StagePhase == "Normal"
                     && state.CurrentSongTimeMs >= 1000,
                 TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(50),
                 "ready Performance with running clock past transition debounce", cancellation.Token);
@@ -75,7 +75,7 @@ public sealed class GameplayAutoPlaySmokeTests
                 token => client.GetGameStateAsync(token),
                 state => state.StageType == "Performance"
                     && state.PerformanceReady && !state.IsTransitioning
-                    && GetStagePhase(state) == "Normal"
+                    && state.StagePhase == "Normal"
                     && state.CurrentSongTimeMs >= clockStart.CurrentSongTimeMs + 250,
                 TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(50),
                 "advancing Performance clock", cancellation.Token);
@@ -110,7 +110,7 @@ public sealed class GameplayAutoPlaySmokeTests
                     Assert.True(state.StageType is "Performance" or "SongSelect",
                         $"Unexpected stage after Back: {state.StageType}");
                     if (state.StageType == "SongSelect" && !state.IsTransitioning
-                        && GetStagePhase(state) == "Normal")
+                        && state.StagePhase == "Normal")
                     {
                         settledSince ??= Stopwatch.GetTimestamp();
                         return Stopwatch.GetElapsedTime(settledSince.Value) >= TimeSpan.FromSeconds(1);

@@ -57,20 +57,11 @@ internal static class E2EStageHelpers
             state =>
                 string.Equals(state.StageType, expectedStageType, StringComparison.Ordinal)
                 && !state.IsTransitioning
-                && string.Equals(GetStagePhase(state), "Normal", StringComparison.Ordinal),
+                && string.Equals(state.StagePhase, "Normal", StringComparison.Ordinal),
             timeout,
             TimeSpan.FromMilliseconds(250),
             $"{expectedStageType} active with its transition finished",
             cancellationToken);
-    }
-
-    internal static string GetStagePhase(GameStateSnapshot state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        return state.Telemetry.TryGetProperty("stagePhase", out var value)
-            && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? "unknown"
-            : "unknown";
     }
 
     /// <summary>
@@ -432,11 +423,7 @@ internal static class E2EStageHelpers
             $"Refusing {phase} {expectedNoteDisplayStyle} evidence: expected mid-song {expectedNoteDisplayStyle} Performance " +
             $"(ready, unjudged notes, songTimeMs >= {minSongTimeMs}, not transitioning" +
             (requireAutoPlay ? ", AutoPlay" : string.Empty) +
-            $"), observed stage='{state.StageType}', noteDisplayStyle='{state.NoteDisplayStyle}', " +
-            $"currentSongTimeMs={state.CurrentSongTimeMs}, totalNotes={state.TotalNotes}, " +
-            $"totalJudgements={state.TotalJudgements}, performanceReady={state.PerformanceReady}, " +
-            $"autoPlayEnabled={state.AutoPlayEnabled}, isTransitioning={state.IsTransitioning}, " +
-            $"stagePhase='{GetStagePhase(state)}'.");
+            $"), observed {state}.");
     }
 
     internal static GameStateSnapshot CreateTelemetrySnapshot(
