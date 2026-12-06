@@ -43,6 +43,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private ISound? _sound;
         private ISoundInstance? _instance;
         private string? _pendingPath;
+        private string? _inFlightPath;
         private double _restSeconds;
         private int _requestVersion;
         private double _playedMs;
@@ -189,6 +190,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             // An in-flight load for the old request is discarded on arrival.
             _requestVersion++;
             _pendingPath = null;
+            _inFlightPath = null;
             _restSeconds = 0.0;
 
             // Stop preview sound instance
@@ -224,7 +226,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// without restarting) and the ordinary rest wait. The wait only counts
         /// while <paramref name="isListMoving"/> is false; once it reaches the
         /// preview wait, the requested preview is decoded off the update thread and
-        /// starts as soon as it arrives. Prepared, Playing and Failed states never
+        /// starts as soon as it arrives. A decode still in flight when the list
+        /// starts moving is dropped and waits for rest again (HPA-1222), so it never
+        /// starts mid-scroll and a reversal still loads it. Prepared, Playing and Failed states never
         /// auto-start or fall back: the wait is only armed by <see cref="RequestPreview"/>.
         /// </summary>
         public void Update(double deltaTime, bool isListMoving = false)
@@ -243,6 +247,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 }
             }
 
+            if (isListMoving && _inFlightPath != null)
+            {
+                _requestVersion++;
+                _pendingPath = _inFlightPath;
+                _inFlightPath = null;
+            }
+
             if (_pendingPath == null || _state != SongSelectionPreviewState.None)
                 return;
 
@@ -256,11 +267,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 return;
 
             var request = _requestVersion;
+            _inFlightPath = path;
             _loader.LoadSound(path, () => request == Volatile.Read(ref _requestVersion), OnPreviewLoaded);
         }
 
         private void OnPreviewLoaded(ISound? sound)
         {
+            _inFlightPath = null;
             if (sound == null)
                 return;
 

@@ -49,6 +49,7 @@ namespace DTXMania.Game.Lib.Song.Components
         // update thread. A newer selection discards an in-flight load.
         private double _restSeconds;
         private bool _loadPending;
+        private bool _loadInFlight;
         private bool _loadComplete;
         private int _requestVersion;
 
@@ -163,6 +164,16 @@ namespace DTXMania.Game.Lib.Song.Components
         public override void Update(double deltaTime)
         {
             base.Update(deltaTime);
+
+            // A load still in flight when the list starts moving is dropped and
+            // waits for rest again (HPA-1222): it never lands mid-scroll, and a
+            // reversal onto the same song still loads it.
+            if (IsListMoving && _loadInFlight)
+            {
+                _requestVersion++;
+                _loadInFlight = false;
+                _loadPending = true;
+            }
 
             if (!_loadPending)
                 return;
@@ -335,6 +346,7 @@ namespace DTXMania.Game.Lib.Song.Components
             _requestVersion++;
             _restSeconds = 0.0;
             _loadPending = loadPending;
+            _loadInFlight = false;
             _loadComplete = false;
         }
 
@@ -389,6 +401,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Shrunk on the worker to the panel's content size, so a large
             // image never puts its full-size pixels on the managed heap.
+            _loadInFlight = true;
             AssetLoader.LoadTexture(
                 () => FindPreviewImagePath(songDirectory, activeRoots),
                 () => request == Volatile.Read(ref _requestVersion),
@@ -398,6 +411,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void CompletePreviewImageLoad(ITexture? texture)
         {
+            _loadInFlight = false;
             ReleaseCurrentPreviewTexture();
             if (texture != null)
                 _currentPreviewTexture = texture;

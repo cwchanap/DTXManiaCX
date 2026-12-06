@@ -166,6 +166,31 @@ public sealed class SongSelectionPreviewControllerTests
     }
 
     [Fact]
+    public void RequestPreview_WhenListStartsMovingDuringDecode_ShouldDropSoundAndReloadAtRest()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var sound = new Mock<ISound>();
+        var instance = new Mock<ISoundInstance>();
+        var controller = CreateController(loader: loader,
+            createInstance: loaded => ReferenceEquals(loaded, sound.Object) ? instance.Object : null);
+        var inFlight = RestUntilLoadRequested(controller, loader, "/songs/preview.ogg");
+
+        // The list starts moving before the decode lands; it completes mid-scroll.
+        controller.Update(0.016, isListMoving: true);
+        Assert.False(inFlight.Complete(sound.Object));
+        Assert.False(controller.HasLoadedSound);
+        instance.Verify(x => x.Play(), Times.Never);
+        Assert.True(controller.IsWaitingForRest);
+
+        // A reversal stops on the same song: once rested, it loads again and plays.
+        controller.Update(PreviewWait);
+        Assert.Equal(2, loader.SoundRequests.Count);
+        Assert.Equal("/songs/preview.ogg", loader.SoundRequests[1].Path);
+        Assert.True(loader.SoundRequests[1].Complete(sound.Object));
+        instance.Verify(x => x.Play(), Times.Once);
+    }
+
+    [Fact]
     public void RequestPreview_WhenSelectionMovesBeforeDecodeCompletes_ShouldDropLateSound()
     {
         var loader = new FakeBackgroundAssetLoader();
