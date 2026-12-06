@@ -487,6 +487,37 @@ namespace DTXMania.Test.Stage.Performance
             Assert.False(display.MilestoneActiveForTesting);
         }
 
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(-0.05)]
+        [InlineData(double.NaN)]
+        public void Update_WithNonPositiveOrNaNDeltaTime_ShouldLeaveHudTimersUnchanged(double deltaTime)
+        {
+            using var display = CreateDisplay();
+            display.NotifyCombo(100);
+            display.NotifyJudgement(JudgementType.Perfect, showTiming: false, deltaMs: 0);
+            display.TriggerKeyFlash(3);
+            display.Update(0.10);
+            var popup = display.PopupForTesting;
+            Assert.NotNull(popup);
+            var popupAlpha = popup!.Alpha;
+            var popupYOffset = popup.YOffset;
+            var flashTimer = display.FlashTimersForTesting[3];
+
+            display.Update(deltaTime);
+
+            Assert.True(display.MilestoneActiveForTesting);
+            Assert.Equal(0.10, display.MilestoneElapsedForTesting, 6);
+            Assert.Same(popup, display.PopupForTesting);
+            Assert.Equal(popupAlpha, display.PopupForTesting!.Alpha);
+            Assert.Equal(popupYOffset, display.PopupForTesting.YOffset);
+            Assert.Equal(flashTimer, display.FlashTimersForTesting[3]);
+
+            // Subsequent positive time still expires the milestone cleanly.
+            display.Update(0.40);
+            Assert.False(display.MilestoneActiveForTesting);
+        }
+
         #endregion
     }
 }

@@ -42,12 +42,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var theme = resources.CurrentTheme;
                 var palette = SkinPalette.Resolve(theme);
                 field._art = TabModeArt.Load(resources, theme);
-                field._effects = new TabHitEffects(palette, field._art, chart);
                 field._strip = new NotationStripRenderer(resources, chart, measureLines, palette, field._art, whitePixel);
                 if (field._strip.IsReady)
                     field._hud = createHud(palette, field._art);
                 if (field._strip.IsReady && field._hud?.IsReady == true)
+                {
+                    field._effects = new TabHitEffects(palette, field._art, chart);
                     return field;
+                }
             }
             catch
             {

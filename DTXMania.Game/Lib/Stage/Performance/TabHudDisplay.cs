@@ -241,6 +241,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         public void Update(double deltaTime)
         {
+            if (!(deltaTime > 0))
+                return;
+
             if (_popup != null && !_popup.Update(deltaTime))
             {
                 _popup = null;

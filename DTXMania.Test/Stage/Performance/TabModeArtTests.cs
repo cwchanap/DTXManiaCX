@@ -149,7 +149,7 @@ namespace DTXMania.Test.Stage.Performance
 
             Assert.Same(strip.Object, art.Strip);
             Assert.Same(burst.Object, art.HitBurst);
-            // Unnamed optional keys stay empty.
+            // Optional textures that fail to load stay empty.
             Assert.Null(art.HitFlare);
             Assert.Null(art.ComboRing);
             Assert.Null(art.MissPuff);
@@ -406,6 +406,24 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(new Rectangle(195, 258, 12, 12), destinations[0]);
             Assert.Equal(0, destinations[4].Height);
             Assert.Equal(new Rectangle(1252, 270, 12, 12), destinations[8]);
+        }
+
+        [Fact]
+        public void Release_CalledTwice_ShouldRemoveEachReferenceOnlyOnce()
+        {
+            var strip = Texture(1280, 290);
+            var burst = Texture(256, 256);
+            var resourceManager = new Mock<IResourceManager>();
+            Loads(resourceManager, "Graphics/7_Tab_strip.png", strip.Object);
+            Loads(resourceManager, "Graphics/7_Tab_hitburst.png", burst.Object);
+
+            var art = TabModeArt.Load(resourceManager.Object, ThemeWithAllArt());
+
+            art.Release();
+            art.Release();
+
+            strip.Verify(t => t.RemoveReference(), Times.Once);
+            burst.Verify(t => t.RemoveReference(), Times.Once);
         }
     }
 }

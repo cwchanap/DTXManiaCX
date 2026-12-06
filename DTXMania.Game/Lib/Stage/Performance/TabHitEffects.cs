@@ -99,6 +99,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>Advance every slot by <paramref name="deltaTime"/> seconds; expired slots retire.</summary>
         internal void Update(double deltaTime)
         {
+            if (!(deltaTime > 0))
+                return;
             for (int lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
             {
                 if (!_laneActive[lane])

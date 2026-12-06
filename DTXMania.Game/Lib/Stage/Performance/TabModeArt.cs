@@ -37,6 +37,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // distinct identities (two keys sharing a cached texture own two
         // references). The same list drives rollback and Release.
         private readonly List<ITexture> _acquired;
+        private bool _released;
 
         public static readonly TabModeArt None = new(NoReferences, null, null, null, null, null, null, null, null);
 
@@ -108,6 +109,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>Drops the references taken by <see cref="Load"/>, one per acquisition.</summary>
         public void Release()
         {
+            if (_released)
+                return;
+            _released = true;
             Exception? firstFailure = null;
             foreach (var texture in _acquired)
             {

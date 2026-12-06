@@ -791,6 +791,68 @@ namespace DTXMania.Test.Stage.Performance
             Assert.True(effects.PuffForTesting(1).Active);
         }
 
+        [Fact]
+        public void Draw_DuringFadeWindow_ShouldPassTintMultipliedByAlphaToEveryActiveLayer()
+        {
+            var (effects, burst, flare, cap, puff) = Create();
+            effects.OnJudgement(JudgementType.Perfect, 0);
+            effects.OnJudgement(JudgementType.Miss, 1);
+            // 0.12 s is inside the fade tail of burst (0.06..0.25), star (0.06..0.28),
+            // cap (0.04..0.16) and puff (0.08..0.32), so every layer has 0 < Alpha < 1.
+            effects.Update(0.12);
+
+            var burstState = effects.BurstForTesting(0);
+            var starState = effects.StarForTesting(0);
+            var capState = effects.CapTopForTesting();
+            var puffState = effects.PuffForTesting(1);
+            Assert.InRange(burstState.Alpha, 0.01f, 0.99f);
+            Assert.InRange(starState.Alpha, 0.01f, 0.99f);
+            Assert.InRange(capState.Alpha, 0.01f, 0.99f);
+            Assert.InRange(puffState.Alpha, 0.01f, 0.99f);
+
+            effects.Draw(null!);
+
+            burst.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                burstState.Tint * burstState.Alpha, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+            flare.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                starState.Tint * starState.Alpha, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+            cap.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                capState.Tint * capState.Alpha, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Exactly(2));
+            puff.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                puffState.Tint * puffState.Alpha, 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(-0.05)]
+        [InlineData(double.NaN)]
+        public void Update_WithNonPositiveOrNaNDeltaTime_ShouldLeaveActiveTimersUnchanged(double deltaTime)
+        {
+            var (effects, _, _, _, _) = Create();
+            effects.OnJudgement(JudgementType.Perfect, 0);
+            effects.OnJudgement(JudgementType.Miss, 1);
+            effects.Update(0.10);
+
+            var burstBefore = effects.BurstForTesting(0);
+            var starBefore = effects.StarForTesting(0);
+            var capBefore = effects.CapTopForTesting();
+            var puffBefore = effects.PuffForTesting(1);
+
+            effects.Update(deltaTime);
+
+            Assert.Equal(burstBefore, effects.BurstForTesting(0));
+            Assert.Equal(starBefore, effects.StarForTesting(0));
+            Assert.Equal(capBefore, effects.CapTopForTesting());
+            Assert.Equal(puffBefore, effects.PuffForTesting(1));
+
+            // Subsequent positive steps still expire every slot cleanly.
+            effects.Update(1.0);
+            Assert.False(effects.BurstForTesting(0).Active);
+            Assert.False(effects.StarForTesting(0).Active);
+            Assert.False(effects.CapTopForTesting().Active);
+            Assert.False(effects.PuffForTesting(1).Active);
+        }
+
         [Theory]
         [InlineData(-1)]
         [InlineData(10)]
