@@ -913,7 +913,9 @@ namespace DTXMania.Game.Lib.Song.Components
                 var scaleFactor = BlendRows(BarScaleFactors, row);
                 var opacityFactor = BlendRows(BarOpacityFactors, row) * alpha;
 
-                DrawSongItemWithPerspective(spriteBatch, node, itemBounds, isCenter, isCenter, slot + CENTER_INDEX, scaleFactor, opacityFactor);
+                // The bar sliding in below the last row has slot index VISIBLE_ITEMS; keep it in range.
+                int barIndex = Math.Clamp(slot + CENTER_INDEX, 0, VISIBLE_ITEMS - 1);
+                DrawSongItemWithPerspective(spriteBatch, node, itemBounds, isCenter, isCenter, barIndex, scaleFactor, opacityFactor);
             }
         }
 
