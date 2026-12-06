@@ -447,36 +447,33 @@ namespace DTXMania.Test.Stage.Performance
             rules.ClearGaugeAndSkill();
         }
 
-        [Fact]
-        public void Draw_LevelRun_ShouldCenterNativeFiftyThreePixelRunInLowerBand()
+        [Theory]
+        [InlineData(50, 0, "5.00")]
+        [InlineData(500, 0, "5.00")]
+        [InlineData(815, 0, "8.15")]
+        public void Draw_LevelRun_ShouldCenterNativeRunInLowerBand(int level, int levelDec, string expectedText)
         {
-            foreach (var (level, levelDec) in new[] { (50, 0), (500, 0) })
-            {
-                var harness = CreateDrawHarness(level, levelDec);
-                using var display = harness.Display;
-                var batch = CreateUninitialized<SpriteBatch>();
-                display.Draw(batch, default);
+            var harness = CreateDrawHarness(level, levelDec);
+            using var display = harness.Display;
+            display.Draw(CreateUninitialized<SpriteBatch>(), default);
 
-                var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
-                Assert.Equal(4, harness.Level.Count);
-                Assert.Equal(
-                    new[]
-                    {
-                        GetExpectedLevelSource('5'),
-                        GetExpectedLevelSource('.'),
-                        GetExpectedLevelSource('0'),
-                        GetExpectedLevelSource('0'),
-                    },
-                    harness.Level.Select(d => d.Source).ToArray());
-                Assert.Equal(slot.X + (slot.Width - 53) / 2, harness.Level[0].Destination.X);
-                Assert.Equal(53, harness.Level.Sum(d => d.Destination.Width));
-                Assert.All(harness.Level, d =>
-                {
-                    Assert.Equal(slot.Y, d.Destination.Y);
-                    Assert.Equal(slot.Height, d.Destination.Height);
-                    Assert.True(slot.Contains(d.Destination));
-                });
+            var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
+            Assert.Equal(
+                expectedText.Select(GetExpectedLevelSource).ToArray(),
+                harness.Level.Select(d => d.Source).ToArray());
+
+            // Full projected rectangles: the native run centered in the band, one cell each.
+            var expectedRects = new List<Rectangle>();
+            var runWidth = expectedText.Sum(ch => GetExpectedLevelSource(ch).Width);
+            var x = slot.X + (slot.Width - runWidth) / 2;
+            foreach (var ch in expectedText)
+            {
+                var source = GetExpectedLevelSource(ch);
+                expectedRects.Add(new Rectangle(x, slot.Y, source.Width, slot.Height));
+                x += source.Width;
             }
+
+            Assert.Equal(expectedRects, harness.Level.Select(d => d.Destination).ToArray());
         }
 
         [Fact]
@@ -558,24 +555,28 @@ namespace DTXMania.Test.Stage.Performance
                 text.Select(GetExpectedLargeRateSource).ToArray(),
                 harness.Rate.Select(d => d.Source).ToArray());
 
-            var digitHeight = (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.DigitHeight * scale);
-            Assert.All(harness.Rate, d =>
+            // Every projected glyph rectangle, including intermediate advances and widths.
+            var run = PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination(text, scale);
+            var expectedRects = new List<Rectangle>();
+            var advance = 0;
+            foreach (var ch in text)
             {
-                Assert.Equal(digitHeight, d.Destination.Height);
-                Assert.Equal(slot.Bottom, d.Destination.Bottom);
-                Assert.True(slot.Contains(d.Destination));
-            });
-            Assert.Equal(
-                slot.Right - (int)Math.Round(
-                    PerformanceUILayout.SkillPanel.SkillPercent.ComputeGroupWidth(text + "%") * scale),
-                harness.Rate[0].Destination.X);
+                var source = GetExpectedLargeRateSource(ch);
+                var left = run.X + (int)Math.Round(advance * scale);
+                var right = run.X + (int)Math.Round((advance + source.Width) * scale);
+                expectedRects.Add(new Rectangle(left, run.Y, right - left, run.Height));
+                advance += ch == '.' ? 12 : 29;
+            }
+
+            Assert.Equal(expectedRects, harness.Rate.Select(d => d.Destination).ToArray());
+            Assert.All(harness.Rate, d => Assert.True(slot.Contains(d.Destination)));
 
             var percent = Assert.Single(harness.Percent);
-            Assert.Equal(slot.Bottom, percent.Destination.Bottom);
-            Assert.Equal(slot.Right, percent.Destination.Right);
-            Assert.Equal((int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentHeight * scale),
-                percent.Destination.Height);
-            Assert.True(slot.Contains(percent.Destination));
+            var percentWidth = (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentWidth * scale);
+            var percentHeight = (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentHeight * scale);
+            Assert.Equal(
+                new Rectangle(slot.Right - percentWidth, slot.Bottom - percentHeight, percentWidth, percentHeight),
+                percent.Destination);
         }
 
         [Theory]
@@ -583,7 +584,7 @@ namespace DTXMania.Test.Stage.Performance
         [InlineData(100.0, true)]
         [InlineData(0.0, false)]
         [InlineData(0.0, true)]
-        public void Draw_MaxSkill_ShouldKeepAchievementScaleAndFitBadgeIntoItsSlot(double achievement, bool isMaxSkill)
+        public void Draw_MaxSkill_ShouldFitBadgeIntoItsSlotOnlyWhenMax(double achievement, bool isMaxSkill)
         {
             var harness = CreateDrawHarness(500, 0);
             using var display = harness.Display;
@@ -601,20 +602,28 @@ namespace DTXMania.Test.Stage.Performance
             var expected = LayoutGeometry.ComputeAspectFit(slot, 100, 42);
             Assert.Equal(expected, badge.Destination);
             Assert.True(slot.Contains(badge.Destination));
+        }
 
-            // The MAX transition does not resize the achievement group: same digit height,
-            // same percent scale, same right alignment.
-            var digitHeight = (int)Math.Round(
-                PerformanceUILayout.SkillPanel.SkillPercent.DigitHeight
-                    * PerformanceUILayout.SkillPanel.SkillPercent.Scale);
-            Assert.All(harness.Rate, d => Assert.Equal(digitHeight, d.Destination.Height));
-            var percent = Assert.Single(harness.Percent);
+        [Fact]
+        public void Draw_MaxSkill_ShouldNotMoveOrResizeAchievementGroup()
+        {
+            var withoutMax = CreateDrawHarness(500, 0);
+            var withMax = CreateDrawHarness(500, 0);
+            using var displayWithoutMax = withoutMax.Display;
+            using var displayWithMax = withMax.Display;
+            var batch = CreateUninitialized<SpriteBatch>();
+
+            displayWithoutMax.Draw(batch, new PerformanceFrameState { Achievement = 100.0 });
+            displayWithMax.Draw(batch, new PerformanceFrameState { Achievement = 100.0, IsMaxSkill = true });
+
             Assert.Equal(
-                (int)Math.Round(PerformanceUILayout.SkillPanel.SkillPercent.PercentHeight
-                    * PerformanceUILayout.SkillPanel.SkillPercent.Scale),
-                percent.Destination.Height);
-            Assert.Equal(PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot.Right,
-                percent.Destination.Right);
+                withoutMax.Rate.Select(d => (d.Destination, d.Source)).ToArray(),
+                withMax.Rate.Select(d => (d.Destination, d.Source)).ToArray());
+            Assert.Equal(
+                Assert.Single(withoutMax.Percent).Destination,
+                Assert.Single(withMax.Percent).Destination);
+            Assert.Empty(withoutMax.MaxBadge);
+            Assert.Single(withMax.MaxBadge);
         }
 
         [Fact]
