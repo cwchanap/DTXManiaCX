@@ -56,16 +56,45 @@ public sealed class EventuallyTests
                 return attempt;
             },
             _ => false,
-            TimeSpan.FromMilliseconds(600),
+            // Generous: all three probes (one slow) must run before the deadline,
+            // even if a loaded runner stalls this test for a while.
+            TimeSpan.FromSeconds(3),
             TimeSpan.FromMilliseconds(5),
             "gap diagnostics",
             CancellationToken.None));
 
         Assert.Matches(@"\d+ probes answered, 1 failed", exception.Message);
-        var gap = Regex.Match(exception.Message, @"longest gap between answers (\d+) ms");
+        var gap = Regex.Match(exception.Message, @"longest gap without an answer (\d+) ms");
         Assert.True(gap.Success, exception.Message);
         // The slow third probe separates two answers by at least its own delay.
         Assert.True(int.Parse(gap.Groups[1].Value) >= 100, exception.Message);
+    }
+
+    [Fact]
+    public async Task UntilAsync_Timeout_ShouldCountTheBlindSpellRunningIntoTheDeadline()
+    {
+        var attempt = 0;
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => Eventually.UntilAsync(
+            async token =>
+            {
+                // One quick answer, then a probe that hangs until the deadline cancels it.
+                if (++attempt > 1)
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return attempt;
+            },
+            _ => false,
+            TimeSpan.FromMilliseconds(500),
+            TimeSpan.FromMilliseconds(5),
+            "hung probe",
+            CancellationToken.None));
+
+        Assert.Contains("1 probes answered, 0 failed", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("a probe was still running at the deadline", exception.Message, StringComparison.Ordinal);
+        var gap = Regex.Match(exception.Message, @"longest gap without an answer (\d+) ms");
+        Assert.True(gap.Success, exception.Message);
+        // The only closing event of the final blind spell is the deadline itself.
+        Assert.True(int.Parse(gap.Groups[1].Value) >= 250, exception.Message);
     }
 
     [Fact]
@@ -128,7 +157,7 @@ public sealed class EventuallyTests
         var observationWindow = TimeSpan.FromSeconds(1);
 
         var stopwatch = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<TimeoutException>(() =>
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
             Eventually.UntilAsync(
                 token =>
                 {
@@ -144,6 +173,13 @@ public sealed class EventuallyTests
                 "never-completing probe",
                 CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)));
         stopwatch.Stop();
+
+        // With no answer at all the blind spell runs from the start to the deadline.
+        Assert.Contains("0 probes answered", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("a probe was still running at the deadline", exception.Message, StringComparison.Ordinal);
+        var gap = Regex.Match(exception.Message, @"longest gap without an answer (\d+) ms");
+        Assert.True(gap.Success, exception.Message);
+        Assert.True(int.Parse(gap.Groups[1].Value) >= 100, exception.Message);
 
         // UntilAsync must NOT await the probe observation — it should complete
         // before the additional observation window would have elapsed, proving
