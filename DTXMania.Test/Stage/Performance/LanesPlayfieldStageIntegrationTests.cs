@@ -747,6 +747,46 @@ public class LanesPlayfieldStageIntegrationTests
         Assert.Equal(1, visuals.Score.DrawCount);
     }
 
+    [Fact]
+    public void PassBodies_ShouldDrawJudgementFeedbackOnlyInTheHudPass()
+    {
+        var config = new ConfigData { ShowHitTimingFeedback = true, NoFail = true };
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        var resources = CreateResources();
+        var laneTexture = new Mock<ITexture>();
+        var laneValue = laneTexture.Object;
+        resources.Setup(r => r.TryLoadTexture(TexturePath.LaneStrips, out laneValue)).Returns(true);
+        var spriteTexture = new Mock<ITexture>();
+        var timingTexture = new Mock<ITexture>();
+        var visuals = new LanesPlayfieldConcreteTests.RecordingVisuals(
+            resources.Object, timingTexture.Object, spriteTexture.Object);
+        using var stage = new HeadlessLanesStage(CreateGame(config, input, resources.Object), config, resources.Object, visuals);
+        var chart = new ParsedChart("feedback-pass.dtx") { DurationMs = 10000 };
+        chart.Notes.Add(new Note { LaneIndex = 2, TimeMs = 1000 });
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Feedback" }, 0, chart));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        var judgement = stage.Rules!.JudgementManager!;
+        judgement.IsActive = true;
+        judgement.EnqueueLaneHit(2, "manual");
+        judgement.Update(1040);
+        Assert.Equal(1, visuals.SpritePopups!.ActivePopupCount);
+        Assert.Equal(1, visuals.Timing.ActiveLaneCountForTesting);
+
+        var batch = (SpriteBatch)System.Runtime.CompilerServices.RuntimeHelpers
+            .GetUninitializedObject(typeof(SpriteBatch));
+        stage.DrawPlayfieldBase(batch);
+        stage.DrawPlayfieldOverlay(batch);
+
+        VerifyDraw(spriteTexture, 0.5f, Times.Never);
+        VerifyDraw(timingTexture, 0.5f, Times.Never);
+
+        stage.DrawPlayfieldHud(batch);
+
+        VerifyDraw(spriteTexture, 0.5f);
+        VerifyDraw(timingTexture, 0.5f, Times.AtLeastOnce);
+        Assert.Equal(1, visuals.Combo.DrawCount);
+    }
+
     private static void InjectLaneHit(IInputManager input, int lane)
     {
         var button = $"Test.Lane{lane}";
@@ -773,9 +813,10 @@ public class LanesPlayfieldStageIntegrationTests
         return texture;
     }
 
-    private static void VerifyDraw(Mock<ITexture> texture, float depth) =>
+    private static void VerifyDraw(Mock<ITexture> texture, float depth, Func<Times>? times = null) =>
         texture.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
-            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), depth), Times.Once);
+            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), depth),
+            times is null ? Times.Once() : times());
 
     private sealed class RecordingContainer(Action onDraw) : UIContainer
     {

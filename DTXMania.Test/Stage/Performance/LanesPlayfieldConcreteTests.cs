@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
@@ -296,6 +297,118 @@ public class LanesPlayfieldConcreteTests
         Assert.Equal(0.2f, fill.Depth);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void JudgementFeedback_ShouldDrawOnlyFromHudPassAndIgnoreComboGate(bool showCombo)
+    {
+        var resources = CreateResources(out _);
+        UseLaneTexture(resources);
+        var spriteTexture = new Mock<ITexture>();
+        var timingTexture = new Mock<ITexture>();
+        var visuals = new RecordingVisuals(resources.Object, timingTexture.Object, spriteTexture.Object);
+        using var field = new LanesPlayfield(resources.Object, new ConfigData { ShowCombo = showCombo }, visuals);
+        var chart = new ParsedChart("feedback-pass.dtx");
+        chart.Notes.Add(new Note { TimeMs = 1000, LaneIndex = 2 });
+        var manager = new ChartManager(chart);
+        var batch = CreateBatch();
+        field.OnJudgement(new JudgementEvent(1, 2, -12, JudgementType.Great), default, true);
+
+        field.DrawBase(batch, manager, true, 1000);
+        field.DrawOverlay(batch, manager, true, 1000);
+
+        VerifyFeedbackDraw(spriteTexture, Times.Never());
+        VerifyFeedbackDraw(timingTexture, Times.Never());
+        Assert.Equal(1, visuals.SpritePopups!.ActivePopupCount);
+        Assert.Equal(1, visuals.Timing.ActiveLaneCountForTesting);
+
+        field.DrawHud(batch, default);
+
+        VerifyFeedbackDraw(spriteTexture, Times.Once());
+        VerifyFeedbackDraw(timingTexture, Times.AtLeastOnce());
+        Assert.Equal(showCombo ? 1 : 0, visuals.Combo.DrawCount);
+        Assert.Equal(1, visuals.SpritePopups.ActivePopupCount);
+    }
+
+    [Fact]
+    public void FontFallbackFeedback_ShouldDrawOnlyFromHudPassAtFeedbackDepth()
+    {
+        var resources = CreateResources(out _);
+        UseLaneTexture(resources);
+        var font = new Mock<IFont>();
+        resources.Setup(r => r.LoadFont("NotoSerifJP", PerformanceUILayout.Typography.JudgementFontSize))
+            .Returns(font.Object);
+        var visuals = new RecordingVisuals(resources.Object);
+        using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals);
+        var batch = CreateBatch();
+        field.OnJudgement(new JudgementEvent(1, 2, 0, JudgementType.Perfect), default, false);
+        Assert.Equal(1, visuals.FontPopups.ActivePopupCount);
+
+        field.DrawBase(batch, null, true, 0);
+        field.DrawOverlay(batch, null, true, 0);
+
+        VerifyFontFallback(font, "Perfect", Times.Never());
+        field.DrawHud(batch, default);
+        VerifyFontFallback(font, "Perfect", Times.Once());
+    }
+
+    [Fact]
+    public void Hud_WhenSpriteDrawFailsMidPass_ShouldMigrateToFontFallbackBeforeTiming()
+    {
+        var resources = CreateResources(out _);
+        var font = new Mock<IFont>();
+        resources.Setup(r => r.LoadFont("NotoSerifJP", PerformanceUILayout.Typography.JudgementFontSize))
+            .Returns(font.Object);
+        var order = new List<string>();
+        bool spriteDisposed = false;
+        var spriteTexture = new Mock<ITexture>();
+        spriteTexture.SetupGet(t => t.IsDisposed).Returns(() => spriteDisposed);
+        spriteTexture.Setup(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), 0.5f))
+            .Callback(() =>
+            {
+                order.Add("sprite");
+                spriteDisposed = true;
+                throw new InvalidOperationException("sprite draw failed");
+            });
+        var timingTexture = new Mock<ITexture>();
+        timingTexture.Setup(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+                It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), 0.5f))
+            .Callback(() => order.Add("timing"));
+        font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), "Great", It.IsAny<Vector2>(), It.IsAny<Color>(),
+                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.5f))
+            .Callback(() => order.Add("font"));
+        var visuals = new RecordingVisuals(resources.Object, timingTexture.Object, spriteTexture.Object,
+            texture => texture.IsDisposed);
+        using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals);
+        field.OnJudgement(new JudgementEvent(1, 2, -12, JudgementType.Great), default, true);
+        Assert.Equal(1, visuals.SpritePopups!.ActivePopupCount);
+
+        field.DrawHud(CreateBatch(), default);
+
+        Assert.Equal(new[] { "sprite", "font", "timing" }, order.Distinct());
+        Assert.Equal(0, visuals.SpritePopups.ActivePopupCount);
+        Assert.Equal(1, visuals.FontPopups.ActivePopupCount);
+        Assert.Equal(1, visuals.Timing.ActiveLaneCountForTesting);
+    }
+
+    private static SpriteBatch CreateBatch() =>
+        (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
+
+    private static void UseLaneTexture(Mock<IResourceManager> resources)
+    {
+        var value = new Mock<ITexture>().Object;
+        resources.Setup(r => r.TryLoadTexture(TexturePath.LaneStrips, out value)).Returns(true);
+    }
+
+    private static void VerifyFeedbackDraw(Mock<ITexture> texture, Times times) =>
+        texture.Verify(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(),
+            It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), 0.5f), times);
+
+    private static void VerifyFontFallback(Mock<IFont> font, string text, Times times) =>
+        font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), text, It.IsAny<Vector2>(), It.IsAny<Color>(),
+            0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.5f), times);
+
     [Fact]
     public void Update_ShouldAdvanceHudAndPadsThroughoutLoadingAndGameplayLeavesOnlyWhenActive()
     {
@@ -414,6 +527,7 @@ public class LanesPlayfieldConcreteTests
     {
         private readonly IResourceManager _resources;
         private readonly ITexture? _spriteTexture;
+        private readonly Func<ITexture, bool>? _invalidSpriteTexture;
         public readonly List<string> Disposals = new();
         public readonly NotesLeaf Notes;
         public readonly PadsLeaf Pads;
@@ -430,10 +544,12 @@ public class LanesPlayfieldConcreteTests
         public bool FailOnCombo;
         public bool ThrowOnScoreDispose;
 
-        public RecordingVisuals(IResourceManager resources, ITexture? timingTexture = null, ITexture? spriteTexture = null)
+        public RecordingVisuals(IResourceManager resources, ITexture? timingTexture = null, ITexture? spriteTexture = null,
+            Func<ITexture, bool>? invalidSpriteTexture = null)
         {
             _resources = resources;
             _spriteTexture = spriteTexture;
+            _invalidSpriteTexture = invalidSpriteTexture;
             Notes = new NotesLeaf(Disposals);
             Pads = new PadsLeaf(Disposals);
             Line = new LineLeaf(Disposals);
@@ -461,7 +577,8 @@ public class LanesPlayfieldConcreteTests
         public SpriteJudgementTextPopupManager CreateSpritePopups(Action<JudgementEvent> fallback) =>
             SpritePopups = _spriteTexture == null
                 ? new SpriteJudgementTextPopupManager(_resources, fallback)
-                : SpriteJudgementTextPopupManager.CreateForTesting(_spriteTexture, fallback, isInvalidTexture: _ => false);
+                : SpriteJudgementTextPopupManager.CreateForTesting(_spriteTexture, fallback,
+                    isInvalidTexture: _invalidSpriteTexture ?? (_ => false));
         public HitTimingFeedbackDisplay CreateTiming() => Timing;
         public ILanesPadRenderer CreatePads() => Pads;
     }
