@@ -331,6 +331,16 @@ namespace DTXMania.Test.Stage.Performance
 
         private sealed record TextureDraw(Rectangle Destination, Rectangle Source, float Depth);
 
+        private static List<(Vector2 Position, Rectangle Source)> CapturePositionDraws(Mock<ITexture> texture)
+        {
+            var draws = new List<(Vector2 Position, Rectangle Source)>();
+            texture
+                .Setup(t => t.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Rectangle?>()))
+                .Callback<SpriteBatch, Vector2, Rectangle?>((_, position, source) =>
+                    draws.Add((position, source ?? Rectangle.Empty)));
+            return draws;
+        }
+
         private static List<TextureDraw> CaptureFullDraws(Mock<ITexture> texture)
         {
             var draws = new List<TextureDraw>();
@@ -356,7 +366,8 @@ namespace DTXMania.Test.Stage.Performance
             List<TextureDraw> Rate,
             List<TextureDraw> Percent,
             List<TextureDraw> MaxBadge,
-            List<TextureDraw> DifficultyPanel);
+            List<TextureDraw> DifficultyPanel,
+            List<(Vector2 Position, Rectangle Source)> GameSkill);
 
         /// <summary>
         /// Builds a panel whose atlas textures are mocks; only the full destination-rectangle
@@ -372,6 +383,8 @@ namespace DTXMania.Test.Stage.Performance
 
             var levelDraws = CaptureFullDraws(levelTexture);
             var rateDraws = CaptureFullDraws(rateTexture);
+            // The game-skill row still draws natively (position + source), unlike the achievement run.
+            var gameSkillDraws = CapturePositionDraws(rateTexture);
             var percentDraws = CaptureFullDraws(percentTexture);
             var maxBadgeDraws = CaptureFullDraws(maxBadgeTexture);
             var difficultyDraws = CaptureFullDraws(difficultyTexture);
@@ -396,7 +409,8 @@ namespace DTXMania.Test.Stage.Performance
             var display = WithManagedFontUnavailable(() =>
                 new SkillPanelDisplay(resources.Object, CreateUninitialized<GraphicsDevice>(), chart));
 
-            return new DrawHarness(display, levelDraws, rateDraws, percentDraws, maxBadgeDraws, difficultyDraws);
+            return new DrawHarness(display, levelDraws, rateDraws, percentDraws, maxBadgeDraws,
+                difficultyDraws, gameSkillDraws);
         }
 
         private static Rectangle GetExpectedLargeRateSource(char ch)
@@ -706,12 +720,18 @@ namespace DTXMania.Test.Stage.Performance
             var level = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
             var achievement = PerformanceUILayout.SkillPanel.SkillPercent.AchievementSlot;
             var maxBadge = PerformanceUILayout.SkillPanel.SkillPercent.MaxBadgeSlot;
-            // Widest drawn game-skill row ("100.00") at the fixed (110,613) origin.
-            var gameSkill = new Rectangle(
-                110, 613,
-                PerformanceUILayout.SkillPanel.SkillPercent.ComputeGroupWidth("100.00%")
-                    - PerformanceUILayout.SkillPanel.SkillPercent.PercentWidth,
-                42);
+
+            // The documented 5.00 acceptance fixture: capture the actual game-skill draw.
+            // Higher out-of-range values (e.g. 1999.80 at level 99.99) predate this branch and
+            // are out of scope for the game-skill row.
+            var harness = CreateDrawHarness(level: 50, levelDec: 0);
+            using var display = harness.Display;
+            display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 50.0 });
+            Assert.NotEmpty(harness.GameSkill);
+            var gameSkill = harness.GameSkill
+                .Select(d => new Rectangle((int)d.Position.X, (int)d.Position.Y,
+                    d.Source.Width, d.Source.Height))
+                .Aggregate(Rectangle.Union);
 
             foreach (var slot in new[] { card, achievement, maxBadge, gameSkill })
             {

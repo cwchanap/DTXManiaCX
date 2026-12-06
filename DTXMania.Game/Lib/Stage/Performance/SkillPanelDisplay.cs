@@ -123,17 +123,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             string skillText = FormatSkillText(state.Achievement);
-            var rateScale = PerformanceUILayout.SkillPanel.SkillPercent.GetRunScale(skillText);
+            var achievementRun = PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination(skillText);
             if (_largeRateNumbersTexture != null)
             {
-                DrawAchievementText(spriteBatch, skillText, rateScale);
+                DrawAchievementText(spriteBatch, skillText, achievementRun);
             }
             else
             {
                 DrawFallbackText(spriteBatch, skillText, PerformanceUILayout.SkillPanel.SkillPercent.FallbackPosition);
             }
 
-            var percentDestination = PerformanceUILayout.SkillPanel.SkillPercent.GetPercentDestination(rateScale);
+            var percentDestination = PerformanceUILayout.SkillPanel.SkillPercent.GetPercentDestination();
             if (_ratePercentTexture != null)
             {
                 _ratePercentTexture.Draw(spriteBatch, percentDestination, null, Color.White,
@@ -345,13 +345,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Draw the achievement group right-aligned in its slot: fixed scaled advances
-        /// (leading format padding is not projected) with the percent drawn separately
-        /// as the last glyph of the group.
+        /// Draw the achievement group in its precomputed right-aligned run: fixed scaled
+        /// advances (leading format padding is not projected) with the percent drawn
+        /// separately as the last glyph of the group.
         /// </summary>
-        private void DrawAchievementText(SpriteBatch spriteBatch, string text, double scale)
+        private void DrawAchievementText(SpriteBatch spriteBatch, string text, Rectangle run)
         {
-            var run = PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination(text, scale);
+            var scale = PerformanceUILayout.SkillPanel.SkillPercent.Scale;
 
             var advance = 0;
             foreach (var ch in text.TrimStart())
