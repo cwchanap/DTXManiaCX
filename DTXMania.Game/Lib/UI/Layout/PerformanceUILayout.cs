@@ -289,6 +289,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>COMBO plate source cell.</summary>
             public const int LabelWidth = 250;
             public const int LabelHeight = 60;
+            public const int LabelSourceY = 320;
 
             /// <summary>Largest digit count projected (an int has at most 10 decimal digits).</summary>
             public const int MaxDigits = 10;
@@ -418,6 +419,9 @@ namespace DTXMania.Game.Lib.UI.Layout
                 /// <summary>Period cell in the existing atlas (5 px) and its advance.</summary>
                 public const int PeriodWidth = 5;
 
+                /// <summary>X of the period cell in the level-number atlas.</summary>
+                public const int PeriodSourceX = 160;
+
                 /// <summary>Native width of the complete "5.00" run (16+5+16+16).</summary>
                 public const int ReferenceWidth = 3 * DigitWidth + PeriodWidth;
 
@@ -447,6 +451,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                 /// <summary>Existing native advance for the large-rate period.</summary>
                 public const int PeriodAdvance = 12;
 
+                /// <summary>Period glyph cell in the large-rate atlas.</summary>
+                public const int PeriodWidth = 10;
+
+                /// <summary>X of the period cell in the large-rate atlas.</summary>
+                public const int PeriodSourceX = 280;
+
                 public const int PercentWidth = 28;
                 public const int PercentHeight = 32;
 
@@ -475,9 +485,9 @@ namespace DTXMania.Game.Lib.UI.Layout
                 }
 
                 /// <summary>
-                /// Native width of a formatted run, including the trailing percent cell:
-                /// the group always ends with '%', whose advance equals its cell, so the
-                /// advance sum is the exact painted width (leading format spaces ignored).
+                /// Native width of the glyphs present in a formatted run (leading format spaces
+                /// ignored). A trailing percent cell is included only when it is present in
+                /// <paramref name="text"/>.
                 /// </summary>
                 public static int ComputeGroupWidth(string text)
                 {
@@ -490,11 +500,15 @@ namespace DTXMania.Game.Lib.UI.Layout
                 /// <summary>
                 /// Right-aligned destination of the complete run (digits + percent) at the single
                 /// <see cref="Scale"/>. The formatted run is measured once here (leading format
-                /// padding ignored); callers project glyphs from this rectangle.
+                /// padding ignored); callers project glyphs from this rectangle. Inputs that
+                /// already end in '%' are not charged for that cell twice.
                 /// </summary>
                 public static Rectangle GetRunDestination(string text)
                 {
-                    var width = (int)Math.Round((ComputeGroupWidth(text) + PercentWidth) * Scale);
+                    var nativeWidth = ComputeGroupWidth(text);
+                    if (!text.TrimStart().EndsWith("%", StringComparison.Ordinal))
+                        nativeWidth += PercentWidth;
+                    var width = (int)Math.Round(nativeWidth * Scale);
                     var height = (int)Math.Round(DigitHeight * Scale);
                     return new Rectangle(AchievementSlot.Right - width, AchievementSlot.Bottom - height, width, height);
                 }
@@ -575,8 +589,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                 BackgroundSourceRect.Width,
                 BackgroundSourceRect.Height);
 
-            /// <summary>Background depth: behind the gauge fill and combo (drawn at 0) in the same BackToFront pass.</summary>
-            public const float BackgroundDepth = 0.2f;
+            /// <summary>Background depth: behind the gauge fill and combo (0), in front of the 0.2 progress frame.</summary>
+            public const float BackgroundDepth = 0.15f;
 
             /// <summary>Offset of the filling bar relative to BackgroundPosition.</summary>
             public static readonly Vector2 GaugeOffset = new Vector2(45, 0);

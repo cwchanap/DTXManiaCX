@@ -207,7 +207,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             // Fallback text is a degraded path: center it in the same slots as the
-            // shipped atlas; no measuring or fitting beyond the font's own extent.
+            // shipped atlas. Long combos can overflow the narrow slot; bounded fitting
+            // stays in the atlas path rather than adding a second projection here.
             Vector2 comboSize = _comboFont.MeasureString(_comboText);
             Vector2 labelSize = _labelFont.MeasureString(_labelText);
             Vector2 comboCenter = PerformanceUILayout.Combo.NumberSlot.Center.ToVector2();
@@ -224,7 +225,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 origin,
                 _scale,
                 SpriteEffects.None,
-                0f
+                0.01f
             );
 
             // Draw main text
@@ -271,7 +272,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var glyphs = new List<ComboGlyphDraw>(digits.Count + 1);
             glyphs.Add(new ComboGlyphDraw(
                 TexturePath.ComboDisplay,
-                new Rectangle(0, 320, PerformanceUILayout.Combo.LabelWidth, PerformanceUILayout.Combo.LabelHeight),
+                new Rectangle(0, PerformanceUILayout.Combo.LabelSourceY, PerformanceUILayout.Combo.LabelWidth, PerformanceUILayout.Combo.LabelHeight),
                 PerformanceUILayout.Combo.LabelDestination));
 
             var useSmallDigits = digits.Count >= 4;

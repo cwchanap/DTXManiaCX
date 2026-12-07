@@ -542,7 +542,7 @@ namespace DTXMania.Game.Lib.Resources
             }
         }
 
-        public void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, XnaColor color,
+        public virtual void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, XnaColor color,
                               float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)
         {
             if (_disposed || _spriteFont == null || string.IsNullOrEmpty(text))
@@ -612,11 +612,14 @@ namespace DTXMania.Game.Lib.Resources
             if (_disposed || _spriteFont == null || string.IsNullOrEmpty(text))
                 return;
 
-            // Draw shadow first
-            DrawString(spriteBatch, text, position + shadowOffset, shadowColor);
+            // BackToFront batches need distinct planes: the shadow is slightly farther
+            // than the text so equal-depth ordering cannot paint it over the glyphs.
+            DrawString(spriteBatch, text, position + shadowOffset, shadowColor,
+                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.01f);
 
             // Draw main text on top
-            DrawString(spriteBatch, text, position, textColor);
+            DrawString(spriteBatch, text, position, textColor,
+                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0f);
         }
 
         public void DrawStringWrapped(SpriteBatch spriteBatch, string text, XnaRectangle bounds,

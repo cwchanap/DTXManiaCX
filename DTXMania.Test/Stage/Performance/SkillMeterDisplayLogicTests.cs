@@ -59,6 +59,15 @@ namespace DTXMania.Test.Stage.Performance
             Assert.True(SkillMeterDisplay.ShouldDrawBar(100.0));
         }
 
+        [Fact]
+        public void SkillMeterLayout_BackgroundDepth_ShouldSitBehindGaugeAndInFrontOfProgressFrame()
+        {
+            // BackToFront: larger depth is farther. Combo/gauge ink draws at 0 and the
+            // progress frame draws at 0.2, so the meter frame needs a strictly middle plane.
+            Assert.True(PerformanceUILayout.SkillMeter.BackgroundDepth > 0f);
+            Assert.True(PerformanceUILayout.SkillMeter.BackgroundDepth < 0.2f);
+        }
+
         /// <summary>
         /// Verifies that Draw() clamps Skill before passing to helpers, so bar and
         /// numeric overlay never disagree. We test the clamping pattern indirectly:

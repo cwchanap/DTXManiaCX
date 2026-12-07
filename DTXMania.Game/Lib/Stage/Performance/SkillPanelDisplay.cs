@@ -133,15 +133,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 DrawFallbackText(spriteBatch, skillText, PerformanceUILayout.SkillPanel.SkillPercent.FallbackPosition);
             }
 
-            var percentDestination = PerformanceUILayout.SkillPanel.SkillPercent.GetPercentDestination();
+            var percentCell = PerformanceUILayout.SkillPanel.SkillPercent.GetPercentDestination();
             if (_ratePercentTexture != null)
             {
+                var fit = LayoutGeometry.ComputeAspectFit(percentCell, _ratePercentTexture.Width, _ratePercentTexture.Height);
+                var percentDestination = new Rectangle(
+                    percentCell.Right - fit.Width,
+                    percentCell.Bottom - fit.Height,
+                    fit.Width,
+                    fit.Height);
                 _ratePercentTexture.Draw(spriteBatch, percentDestination, null, Color.White,
                     0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
             else
             {
-                DrawFallbackText(spriteBatch, "%", percentDestination.Location.ToVector2());
+                DrawFallbackText(spriteBatch, "%", percentCell.Location.ToVector2());
             }
 
             // Game skill ("曲別SKILL"): the level-weighted skill value NX draws near the bottom of
@@ -448,19 +454,31 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private static Rectangle? GetLargeRateSourceRectangle(char ch)
         {
+            const int digitWidth = PerformanceUILayout.SkillPanel.SkillPercent.DigitWidth;
+            const int digitHeight = PerformanceUILayout.SkillPanel.SkillPercent.DigitHeight;
             if (ch >= '0' && ch <= '9')
-                return new Rectangle((ch - '0') * 28, 0, 28, 42);
+                return new Rectangle((ch - '0') * digitWidth, 0, digitWidth, digitHeight);
             if (ch == '.')
-                return new Rectangle(280, 0, 10, 42);
+                return new Rectangle(
+                    PerformanceUILayout.SkillPanel.SkillPercent.PeriodSourceX,
+                    0,
+                    PerformanceUILayout.SkillPanel.SkillPercent.PeriodWidth,
+                    digitHeight);
             return null;
         }
 
         private static Rectangle? GetLevelNumberSourceRectangle(char ch)
         {
+            const int digitWidth = PerformanceUILayout.SkillPanel.LevelNumber.DigitWidth;
+            const int digitHeight = PerformanceUILayout.SkillPanel.LevelNumber.DigitHeight;
             if (ch >= '0' && ch <= '9')
-                return new Rectangle((ch - '0') * 16, 0, 16, 32);
+                return new Rectangle((ch - '0') * digitWidth, 0, digitWidth, digitHeight);
             if (ch == '.')
-                return new Rectangle(160, 0, 5, 32);
+                return new Rectangle(
+                    PerformanceUILayout.SkillPanel.LevelNumber.PeriodSourceX,
+                    0,
+                    PerformanceUILayout.SkillPanel.LevelNumber.PeriodWidth,
+                    digitHeight);
             return null;
         }
 

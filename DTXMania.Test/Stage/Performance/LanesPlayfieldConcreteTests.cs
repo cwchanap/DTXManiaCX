@@ -382,7 +382,7 @@ public class LanesPlayfieldConcreteTests
                 It.IsAny<Color>(), It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), 0.5f))
             .Callback(() => order.Add("timing"));
         font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), "Great", It.IsAny<Vector2>(), It.IsAny<Color>(),
-                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.5f))
+                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.49f))
             .Callback(() => order.Add("font"));
         var visuals = new RecordingVisuals(resources.Object, timingTexture.Object, spriteTexture.Object,
             texture => texture.IsDisposed);
@@ -421,7 +421,7 @@ public class LanesPlayfieldConcreteTests
 
     private static void VerifyFontFallback(Mock<IFont> font, string text, Times times) =>
         font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), text, It.IsAny<Vector2>(), It.IsAny<Color>(),
-            0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.5f), times);
+            0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.49f), times);
 
     [Fact]
     public void Update_ShouldAdvanceHudAndPadsThroughoutLoadingAndGameplayLeavesOnlyWhenActive()

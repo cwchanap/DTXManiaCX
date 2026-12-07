@@ -230,9 +230,9 @@ public class JudgementTextPopupLogicTests
 
         Assert.Null(exception);
         Assert.Equal("DrawTextWithFont", drawText!.Method.Name);
-        // Full overload with the shared feedback depth keeps shutters and danger in front.
+        // Full overload keeps the fallback in front of timing glyphs but behind shutters/danger.
         fontMock.Verify(f => f.DrawString(spriteBatch, "Perfect", new Vector2(100, 200), It.IsAny<Color>(),
-            0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.5f), Times.Once);
+            0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.49f), Times.Once);
         Assert.Equal(1, manager.ActivePopupCount);
     }
 
