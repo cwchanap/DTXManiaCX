@@ -96,8 +96,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Difficulty badge (7_Difficulty.png). NX draws the 60x60 cell for the chart's difficulty
             // label at (14 + n本体X, 266 + n本体Y), which equals DifficultyIcon.Bounds. The level number
-            // is drawn on top of its lower band, behind the explicit badge depth so equal-depth
-            // submission order cannot hide the digits.
+            // is drawn on top of its lower band, in front of the badge at its explicit BadgeDepth,
+            // so equal-depth submission order cannot hide the digits.
             if (_difficultyPanelTexture != null)
             {
                 var iconBounds = PerformanceUILayout.SkillPanel.DifficultyIcon.Bounds;
