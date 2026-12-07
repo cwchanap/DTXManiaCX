@@ -100,7 +100,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var bgPos = PerformanceUILayout.SkillMeter.BackgroundPosition;
 
-            // 1. Background frame. Explicit 0.2 depth (BackToFront: larger = farther)
+            // 1. Background frame. BackgroundDepth (BackToFront: larger = farther)
             // keeps it behind the gauge, labels, value and combo drawn at 0.
             if (_backgroundTexture != null)
             {

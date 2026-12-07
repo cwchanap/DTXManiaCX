@@ -412,7 +412,7 @@ namespace DTXMania.Test.Stage.Performance
 
             Assert.Equal(PerformanceUILayout.SkillMeter.BackgroundDepth, backgroundDepth);
             Assert.Equal(0f, comboDepth);
-            // BackToFront draws larger depths first; 0.2 must stay behind combo's 0.
+            // BackToFront draws larger depths first; BackgroundDepth must stay behind combo's 0.
             Assert.True(backgroundDepth > comboDepth,
                 $"meter background {backgroundDepth} must sort behind combo {comboDepth}");
         }
