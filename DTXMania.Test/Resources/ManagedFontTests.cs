@@ -163,6 +163,26 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void DrawStringWithShadow_ShouldPlaceShadowBehindTextInBackToFrontBatch()
+        {
+            var spriteFont = CreateSpriteFont([('A', 10)], lineSpacing: 16);
+            var font = new RecordingManagedFont(spriteFont, "ShadowFont", 16);
+            var position = new Vector2(12, 10);
+            var shadowOffset = new Vector2(2, 2);
+
+            font.DrawStringWithShadow((SpriteBatch)null!, "A", position,
+                Color.White, Color.Black, shadowOffset);
+
+            Assert.Equal(2, font.FullDrawCalls.Count);
+            Assert.Equal(position + shadowOffset, font.FullDrawCalls[0].Position);
+            Assert.Equal(Color.Black, font.FullDrawCalls[0].Color);
+            Assert.Equal(0.01f, font.FullDrawCalls[0].LayerDepth);
+            Assert.Equal(position, font.FullDrawCalls[1].Position);
+            Assert.Equal(Color.White, font.FullDrawCalls[1].Color);
+            Assert.Equal(0f, font.FullDrawCalls[1].LayerDepth);
+        }
+
+        [Fact]
         public void DrawStringWrapped_WithCenterAlignment_ShouldOffsetByHalfTheFreeWidth()
         {
             var spriteFont = CreateSpriteFont(
@@ -288,10 +308,17 @@ namespace DTXMania.Test.Resources
             }
 
             public List<(string Text, Vector2 Position, Color Color)> DrawCalls { get; } = new();
+            public List<(string Text, Vector2 Position, Color Color, float LayerDepth)> FullDrawCalls { get; } = new();
 
             public override void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, Color color)
             {
                 DrawCalls.Add((text, position, color));
+            }
+
+            public override void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, Color color,
+                float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)
+            {
+                FullDrawCalls.Add((text, position, color, layerDepth));
             }
         }
 

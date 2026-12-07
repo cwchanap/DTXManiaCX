@@ -373,7 +373,7 @@ namespace DTXMania.Test.Stage.Performance
         /// Builds a panel whose atlas textures are mocks; only the full destination-rectangle
         /// draw overload is captured (the game-skill row still draws natively at its position).
         /// </summary>
-        private static DrawHarness CreateDrawHarness(int level = 0, int levelDec = 0)
+        private static DrawHarness CreateDrawHarness(int level = 0, int levelDec = 0, int percentWidth = 28, int percentHeight = 32)
         {
             var levelTexture = new Mock<ITexture>();
             var rateTexture = new Mock<ITexture>();
@@ -389,6 +389,8 @@ namespace DTXMania.Test.Stage.Performance
             var maxBadgeDraws = CaptureFullDraws(maxBadgeTexture);
             var difficultyDraws = CaptureFullDraws(difficultyTexture);
 
+            percentTexture.SetupGet(t => t.Width).Returns(percentWidth);
+            percentTexture.SetupGet(t => t.Height).Returns(percentHeight);
             maxBadgeTexture.SetupGet(t => t.Width).Returns(100);
             maxBadgeTexture.SetupGet(t => t.Height).Returns(42);
 
@@ -523,12 +525,21 @@ namespace DTXMania.Test.Stage.Performance
         {
             var harness = CreateDrawHarness(0, 0);
             using var display = harness.Display;
+            var font = new Mock<IFont>();
+            SetPrivateField(display, "_font", font.Object);
             var batch = CreateUninitialized<SpriteBatch>();
             display.Draw(batch, default);
 
             Assert.Empty(harness.Level);
             var slot = PerformanceUILayout.SkillPanel.LevelNumber.Slot;
             Assert.Equal(new Vector2(slot.X, slot.Y), PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition);
+            font.Verify(f => f.DrawStringWithShadow(
+                batch,
+                "--",
+                PerformanceUILayout.SkillPanel.LevelNumber.FallbackPosition,
+                Color.White,
+                PerformanceUILayout.Visual.StandardShadowColor,
+                PerformanceUILayout.Visual.StandardShadowOffset), Times.Once);
         }
 
         [Fact]
@@ -616,6 +627,26 @@ namespace DTXMania.Test.Stage.Performance
                 percent.Destination);
         }
 
+        [Fact]
+        public void Draw_CustomPercentTexture_ShouldAspectFitBottomRightInPercentCell()
+        {
+            var harness = CreateDrawHarness(percentWidth: 14, percentHeight: 32);
+            using var display = harness.Display;
+            display.Draw(CreateUninitialized<SpriteBatch>(), new PerformanceFrameState { Achievement = 50.0 });
+
+            var cell = PerformanceUILayout.SkillPanel.SkillPercent.GetPercentDestination();
+            var fitScale = Math.Min(cell.Width / 14.0, cell.Height / 32.0);
+            var width = (int)Math.Round(14 * fitScale);
+            var height = (int)Math.Round(32 * fitScale);
+            var expected = new Rectangle(cell.Right - width, cell.Bottom - height, width, height);
+
+            var percent = Assert.Single(harness.Percent);
+            Assert.NotEqual(cell, expected);
+            Assert.Equal(expected, percent.Destination);
+            Assert.Equal(cell.Right, percent.Destination.Right);
+            Assert.Equal(cell.Bottom, percent.Destination.Bottom);
+        }
+
         [Theory]
         [InlineData(100.0, false)]
         [InlineData(100.0, true)]
@@ -676,6 +707,14 @@ namespace DTXMania.Test.Stage.Performance
 
             Assert.Null(exception);
             Assert.Empty(harness.MaxBadge);
+        }
+
+        [Fact]
+        public void SkillPercentRunDestination_WithOrWithoutPercent_ShouldMeasureOnePercentCell()
+        {
+            Assert.Equal(
+                PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination("100.00"),
+                PerformanceUILayout.SkillPanel.SkillPercent.GetRunDestination("100.00%"));
         }
 
         [Fact]
@@ -776,7 +815,8 @@ namespace DTXMania.Test.Stage.Performance
             foreach (var position in positions)
             {
                 var slot = new Rectangle((int)position.X, (int)position.Y,
-                    (int)PerformanceUILayout.SkillPanel.JudgementCounts.DigitSize.X,
+                    PerformanceUILayout.SkillPanel.JudgementCounts.MaxDigits
+                        * (int)PerformanceUILayout.SkillPanel.JudgementCounts.DigitSize.X,
                     (int)PerformanceUILayout.SkillPanel.JudgementCounts.DigitSize.Y);
                 Assert.False(slot.Intersects(achievement));
                 Assert.False(slot.Intersects(maxBadge));

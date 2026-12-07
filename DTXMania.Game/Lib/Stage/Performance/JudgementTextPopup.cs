@@ -313,10 +313,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private static void DrawTextWithFont(IFont font, SpriteBatch spriteBatch, string text, int x, int y, Color color)
         {
-            // Share the sprite/timing feedback depth so shutters (0.2) and the danger
-            // tint (0.05) still draw in front of the font fallback.
+            // Sit just in front of the 0.5 sprite/timing feedback while shutters (0.2)
+            // and the danger tint (0.05) still draw in front of the font fallback.
             font.DrawString(spriteBatch, text, new Vector2(x, y), color,
-                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.5f);
+                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.49f);
         }
 
         #endregion
