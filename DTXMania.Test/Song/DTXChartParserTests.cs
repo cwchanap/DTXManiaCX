@@ -1463,6 +1463,43 @@ namespace DTXMania.Test.Song
         }
 
         /// <summary>
+        /// Parity also holds when media events reference IDs that were never
+        /// defined at all and the latest timed event is a BGM change (channel
+        /// 01): undefined IDs still contribute their event times to duration
+        /// exactly like defined-but-missing files, and the catalog path still
+        /// performs no media probing.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_UndefinedMediaIdsWithTrailingBgm_ShouldMatchGameplayTimingAndCounts()
+        {
+            var content =
+                "#TITLE: Parity Undefined\n" +
+                "#BPM: 120\n" +
+                "#00011: 01\n" +       // note at bar 0 -> t = 0
+                "#00154: 01\n" +       // video event bar 1 -> t = 2 s, AVI01 undefined
+                "#00201: 07\n" +       // BGM event bar 2 -> t = 4 s, WAV07 undefined
+                "#00301: 09\n";        // BGM event bar 3 -> t = 6 s, WAV09 undefined (final event)
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+            var gameplay = await DTXChartParser.ParseAsync(path);
+
+            // Sanity: the fixture's final timed event really is a BGM event.
+            Assert.Equal(2, gameplay.BGMEvents.Count);
+            Assert.Equal(6000.0, gameplay.BGMEvents.Max(bgm => bgm.TimeMs), 6);
+
+            Assert.Equal(6.5, chart.Duration, 6);
+            Assert.Equal(gameplay.DurationMs / 1000.0, chart.Duration, 6);
+            Assert.Equal(1, chart.DrumNoteCount);
+            for (var lane = 0; lane < 10; lane++)
+            {
+                Assert.Equal(
+                    gameplay.NotesPerLane[lane],
+                    chart.DrumLaneNoteCounts[lane]);
+            }
+        }
+
+        /// <summary>
         /// Two-bar 4/4 MusicXML drum tab at 120 BPM: a kick whole note in bar 1
         /// and a snare whole note in bar 2 (midi-unpitched is 1-based GM note).
         /// </summary>

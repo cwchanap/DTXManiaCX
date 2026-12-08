@@ -4132,7 +4132,9 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
     /// HPA-732: a real scan must persist the finalized gameplay duration and
     /// the ten ordered per-lane drum counts. A rescan whose chart keeps the
     /// same total notes but redistributes them across lanes counts as an
-    /// update; rescanning the untouched file must not update again.
+    /// update; rescanning the untouched file must not update again. A fresh
+    /// library rebuilt from the persisted database must publish the same
+    /// metadata on its score node — the warm path a real restart takes.
     /// </summary>
     [Fact]
     public async Task EnumerateAndImportSongsAsync_ShouldPersistAndUpdateLaneNoteCounts()
@@ -4175,6 +4177,23 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
             expectedDuration: 4.5,
             expectedCounts: new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 },
             expectedTotal: 5);
+
+        // Warm reconstruction: a fresh library over the same database file
+        // (the restart path used by SongManagerDifficultyLabelTests) must
+        // publish the persisted duration and ordered lane counts on its
+        // score node, not just what a raw context read returns.
+        using var reloaded = new SongLibrary(new SongDatabase(_databasePath));
+        Assert.True(await reloaded.InitializeAsync());
+        await reloaded.BuildHierarchyFromDatabaseOnceAsync(new[] { _songsRoot });
+
+        var published = Assert.Single(FlattenScoreNodes(reloaded.RootSongs));
+        var publishedChart = published.DatabaseChart;
+        Assert.NotNull(publishedChart);
+        Assert.Equal(4.5, publishedChart!.Duration, 6);
+        Assert.Equal(
+            new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 },
+            publishedChart.DrumLaneNoteCounts);
+        Assert.Equal(5, publishedChart.DrumNoteCount);
     }
 
     /// <summary>
