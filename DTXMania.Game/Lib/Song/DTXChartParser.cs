@@ -140,14 +140,50 @@ namespace DTXMania.Game.Lib.Song
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
                 throw new FileNotFoundException($"DTX file not found: {filePath}");
 
-            // Try different encodings for Japanese text support
+            var convertedDtx = ConvertTabFile(filePath);
+            var timeline = await ParseTimelineCoreAsync(filePath, convertedDtx);
+            var chart = timeline.Chart;
+
+            // Find background audio file
+            FindBackgroundAudio(chart, timeline.WavDefinitions, filePath);
+
+            // Resolve whole-file video event paths against the final #AVI/#VIDEO map
+            ResolveVideoEventPaths(chart, timeline.VideoDefinitions, filePath);
+
+            // Attach per-WAV volume/pan so playback honors #VOLUME/#PAN definitions
+            chart.SetWavVolumes(timeline.WavVolumes);
+            chart.SetWavPans(timeline.WavPans);
+
+            return chart;
+        }
+
+        /// <summary>
+        /// The finalized gameplay chart plus the media definition tables collected
+        /// during the timeline parse. <see cref="ParseAsync"/> resolves media paths
+        /// from these; the catalog metadata path only projects duration and lane
+        /// counts and never probes the filesystem for media (HPA-732).
+        /// </summary>
+        private sealed class TimelineParseResult
+        {
+            public required ParsedChart Chart { get; init; }
+            public required Dictionary<string, string> WavDefinitions { get; init; }
+            public required Dictionary<string, int> WavVolumes { get; init; }
+            public required Dictionary<string, int> WavPans { get; init; }
+            public required Dictionary<string, string> VideoDefinitions { get; init; }
+        }
+
+        /// <summary>
+        /// Encoding candidates for chart text: UTF-8 first, then the system
+        /// default and Shift_JIS when the code page is available.
+        /// </summary>
+        private static List<Encoding> CreateChartEncodings()
+        {
             var encodings = new List<Encoding>
             {
                 Encoding.UTF8,
                 Encoding.Default
             };
 
-            // Try to add Shift_JIS if available
             try
             {
                 encodings.Add(Encoding.GetEncoding("Shift_JIS"));
@@ -156,6 +192,32 @@ namespace DTXMania.Game.Lib.Song
             {
                 // Shift_JIS not available, continue with available encodings
             }
+
+            return encodings;
+        }
+
+        /// <summary>
+        /// Runs the gameplay timeline parse: encoding attempts, pending-tempo
+        /// resolution and <see cref="ParsedChart.FinalizeChart"/>. Shared by
+        /// <see cref="ParseAsync"/> (which then resolves media paths) and the
+        /// catalog metadata path (which only reads duration and lane counts).
+        /// </summary>
+        private static async Task<TimelineParseResult> ParseTimelineCoreAsync(
+            string filePath,
+            byte[]? convertedDtx)
+        {
+            var encodings = CreateChartEncodings();
+
+            // BMS-family charts reset #xxx02 measure lengths each bar; every
+            // other suffix (DTX/GDA/G2D and unlisted direct-parse paths)
+            // carries the active length forward, matching DTXManiaNX.
+            var carryMeasureLengthsForward = !ResetsMeasureLengthsPerBar(filePath);
+
+            ParsedChart chart = null!;
+            Dictionary<string, string> wavDefinitions = null!; // WAV ID -> file path
+            Dictionary<string, int> wavVolumes = null!;        // WAV ID -> volume (0-100)
+            Dictionary<string, int> wavPans = null!;           // WAV ID -> pan (-100..100)
+            Dictionary<string, string> videoDefinitions = null!; // Video ID -> file path (#AVIxx/#VIDEOxx)
 
             // Each encoding attempt gets fresh chart/dict state. If an attempt throws
             // mid-parse, its partial Notes (a List, not a dict) and NotesPerLane counters
@@ -181,20 +243,8 @@ namespace DTXMania.Game.Lib.Song
             // DecoderFallbackException (strict-encoding decode failures, forward-looking).
             // Programmer errors (NullReferenceException, IndexOutOfRangeException, etc.)
             // propagate immediately rather than being swallowed as "encoding failures."
-            // BMS-family charts reset #xxx02 measure lengths each bar; every
-            // other suffix (DTX/GDA/G2D and unlisted direct-parse paths)
-            // carries the active length forward, matching DTXManiaNX.
-            var carryMeasureLengthsForward = !ResetsMeasureLengthsPerBar(filePath);
-
-            ParsedChart chart = null!;
-            Dictionary<string, string> wavDefinitions = null!; // WAV ID -> file path
-            Dictionary<string, int> wavVolumes = null!;        // WAV ID -> volume (0-100)
-            Dictionary<string, int> wavPans = null!;           // WAV ID -> pan (-100..100)
-            Dictionary<string, string> videoDefinitions = null!; // Video ID -> file path (#AVIxx/#VIDEOxx)
-
             Exception? lastException = null;
-            bool parsed = false;
-            var convertedDtx = ConvertTabFile(filePath);
+            var parsed = false;
 
             foreach (var encoding in encodings)
             {
@@ -243,20 +293,16 @@ namespace DTXMania.Game.Lib.Song
                 throw new InvalidOperationException($"Failed to parse DTX file with any encoding: {filePath}", lastException);
             }
 
-            // Find background audio file
-            FindBackgroundAudio(chart, wavDefinitions, filePath);
-
-            // Resolve whole-file video event paths against the final #AVI/#VIDEO map
-            ResolveVideoEventPaths(chart, videoDefinitions, filePath);
-
-            // Attach per-WAV volume/pan so playback honors #VOLUME/#PAN definitions
-            chart.SetWavVolumes(wavVolumes);
-            chart.SetWavPans(wavPans);
-
-            // Finalize the chart
             chart.FinalizeChart();
 
-            return chart;
+            return new TimelineParseResult
+            {
+                Chart = chart,
+                WavDefinitions = wavDefinitions,
+                WavVolumes = wavVolumes,
+                WavPans = wavPans,
+                VideoDefinitions = videoDefinitions
+            };
         }
 
         /// <summary>
@@ -304,7 +350,15 @@ namespace DTXMania.Game.Lib.Song
 
             try
             {
-                await ParseFileHeaderToEntitiesAsync(filePath, song, chart);
+                // Tab inputs convert once; the same bytes feed the header reader
+                // and the single timeline parse below (HPA-732).
+                var convertedDtx = ConvertTabFile(filePath);
+                await ParseFileHeaderToEntitiesAsync(filePath, song, chart, convertedDtx);
+
+                // Exact catalog metadata comes from the same finalized timeline
+                // the gameplay parser produces; media paths stay gameplay-only.
+                var timeline = await ParseTimelineCoreAsync(filePath, convertedDtx);
+                ApplyTimelineMetadata(chart, timeline.Chart);
             }
             // A tab that cannot be converted (e.g. no drum track) has no playable
             // chart, so it propagates and the song scan skips the file (HPA-693).
@@ -318,6 +372,32 @@ namespace DTXMania.Game.Lib.Song
             }
 
             return (song, chart);
+        }
+
+        /// <summary>
+        /// Projects the finalized gameplay timeline into catalog fields: exact
+        /// duration in seconds and the ten per-lane drum note counts (HPA-732).
+        /// Guitar/bass stay zero — the parser is drum-only.
+        /// </summary>
+        private static void ApplyTimelineMetadata(SongChart chart, ParsedChart parsed)
+        {
+            chart.Duration = parsed.DurationMs / 1000.0;
+
+            var laneCounts = new int[10];
+            var drumNoteCount = 0;
+            for (var lane = 0; lane < laneCounts.Length; lane++)
+            {
+                var count = parsed.NotesPerLane.TryGetValue(lane, out var laneCount)
+                    ? laneCount
+                    : 0;
+                laneCounts[lane] = count;
+                drumNoteCount += count;
+            }
+
+            chart.DrumLaneNoteCounts = laneCounts;
+            chart.DrumNoteCount = drumNoteCount;
+            chart.GuitarNoteCount = 0;
+            chart.BassNoteCount = 0;
         }
 
         /// <summary>
@@ -1009,30 +1089,24 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
-        /// Parses the header section of a DTX file to Song and SongChart entities
+        /// Parses the header section of a DTX file to Song and SongChart entities.
+        /// Duration and note counts are NOT set here — the caller projects them
+        /// from the finalized gameplay timeline (HPA-732).
         /// </summary>
-        private static async Task ParseFileHeaderToEntitiesAsync(string filePath, DTXMania.Game.Lib.Song.Entities.Song song, SongChart chart)
+        /// <param name="convertedDtx">
+        /// UTF-8 DTX bytes when <paramref name="filePath"/> is a tab file;
+        /// null for DTX-family files read from disk.
+        /// </param>
+        private static async Task ParseFileHeaderToEntitiesAsync(
+            string filePath,
+            DTXMania.Game.Lib.Song.Entities.Song song,
+            SongChart chart,
+            byte[]? convertedDtx)
         {
-            // Try different encodings for Japanese text support
-            var encodings = new List<Encoding>
-            {
-                Encoding.UTF8,
-                Encoding.Default
-            };
-
-            // Try to add Shift_JIS if available
-            try
-            {
-                encodings.Add(Encoding.GetEncoding("Shift_JIS"));
-            }
-            catch (ArgumentException)
-            {
-                // Shift_JIS not available, continue with available encodings
-            }
+            var encodings = CreateChartEncodings();
 
             DTXMania.Game.Lib.Song.Entities.Song? bestSong = null;
             SongChart? bestChart = null;
-            var convertedDtx = ConvertTabFile(filePath);
 
             foreach (var encoding in encodings)
             {
@@ -1045,11 +1119,6 @@ namespace DTXMania.Game.Lib.Song
                     using var reader = new StreamReader(stream, encoding);
 
                     await ParseHeaderLinesToEntitiesAsync(reader, tempSong, tempChart);
-
-                    // Calculate duration by parsing measure data
-                    stream.Seek(0, SeekOrigin.Begin); // Reset to beginning
-                    using var durationReader = new StreamReader(stream, encoding);
-                    await CalculateDurationAsync(durationReader, tempChart);
 
                     // Check if we successfully parsed some metadata
                     if (!string.IsNullOrEmpty(tempSong.Title) || !string.IsNullOrEmpty(tempSong.Artist) ||
@@ -1085,7 +1154,6 @@ namespace DTXMania.Game.Lib.Song
 
                 // Copy chart properties
                 chart.Bpm = bestChart.Bpm;
-                chart.Duration = bestChart.Duration;
                 chart.BGMAdjust = bestChart.BGMAdjust;
                 chart.DrumLevel = bestChart.DrumLevel;
                 chart.DrumLevelDec = bestChart.DrumLevelDec;
@@ -1096,9 +1164,6 @@ namespace DTXMania.Game.Lib.Song
                 chart.HasDrumChart = bestChart.HasDrumChart;
                 chart.HasGuitarChart = bestChart.HasGuitarChart;
                 chart.HasBassChart = bestChart.HasBassChart;
-                chart.DrumNoteCount = bestChart.DrumNoteCount;
-                chart.GuitarNoteCount = bestChart.GuitarNoteCount;
-                chart.BassNoteCount = bestChart.BassNoteCount;
                 chart.PreviewFile = bestChart.PreviewFile;
                 chart.PreviewImage = bestChart.PreviewImage;
                 chart.BackgroundFile = bestChart.BackgroundFile;
@@ -1345,188 +1410,6 @@ namespace DTXMania.Game.Lib.Song
 
             return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
         }
-
-        /// <summary>
-        /// Calculates song duration by parsing measure data (simplified version)
-        /// </summary>
-        private static async Task CalculateDurationAsync(StreamReader reader, SongChart chart)
-        {
-            if (chart.Bpm <= 0)
-            {
-                return;
-            }
-
-            try
-            {
-                double currentBpm = chart.Bpm;
-                int lastMeasureWithNotes = 0;
-                int drumNoteCount = 0;
-                int guitarNoteCount = 0;
-                int bassNoteCount = 0;
-
-                string? line;
-                bool inDataSection = false;
-
-                while ((line = await reader.ReadLineAsync()) != null)
-                {
-                    line = line.Trim();
-
-                    // Skip empty lines and comments
-                    if (string.IsNullOrWhiteSpace(line) || line.StartsWith("//"))
-                        continue;
-
-                    // Check if we've reached the data section
-                    if (line.StartsWith('*') || line.StartsWith('[') || IsTimelineDataForDuration(line))
-                    {
-                        inDataSection = true;
-                    }
-
-                    if (!inDataSection)
-                        continue;
-
-                    // Parse measure data
-                    if ((line.StartsWith('*') || IsTimelineDataForDuration(line)) && line.Contains(':'))
-                    {
-                        var measure = ParseMeasureLineForDuration(line);
-                        var hasNotes = HasNoteDataForDuration(line);
-
-                        if (measure.HasValue && hasNotes)
-                        {
-                            lastMeasureWithNotes = Math.Max(lastMeasureWithNotes, measure.Value);
-
-                            // Count notes
-                            var channel = ParseChannelFromLineForDuration(line);
-                            if (channel.HasValue)
-                            {
-                                int noteCount = CountNotesInLineForDuration(line);
-                                if (noteCount > 0)
-                                {
-                                    if (IsDrumChannelForDuration(channel.Value))
-                                        drumNoteCount += noteCount;
-                                    else if (IsGuitarChannelForDuration(channel.Value))
-                                        guitarNoteCount += noteCount;
-                                    else if (IsBassChannelForDuration(channel.Value))
-                                        bassNoteCount += noteCount;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Set note counts
-                chart.DrumNoteCount = drumNoteCount;
-                chart.GuitarNoteCount = guitarNoteCount;
-                chart.BassNoteCount = bassNoteCount;
-
-                // Calculate duration (simplified: 4 beats per measure * 60 seconds / BPM)
-                if (lastMeasureWithNotes > 0)
-                {
-                    double totalDuration = (lastMeasureWithNotes + 1) * 4.0 * 60.0 / currentBpm + 0.5; // Add 0.5s buffer
-                    chart.Duration = totalDuration;
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-
-        // Helper methods for duration calculation (simplified versions)
-        private static bool IsTimelineDataForDuration(string line)
-        {
-            if (line.StartsWith('#') && line.Length >= 6)
-            {
-                var measurePart = line.Substring(1, 5);
-                return measurePart.All(c => char.IsDigit(c) || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'));
-            }
-            return false;
-        }
-
-        private static int? ParseMeasureLineForDuration(string line)
-        {
-            try
-            {
-                var colonIndex = line.IndexOf(':');
-                if (colonIndex == -1) return null;
-
-                if (line.StartsWith('#'))
-                {
-                    var measureChannelPart = line.Substring(1, colonIndex - 1);
-                    if (measureChannelPart.Length == 5)
-                    {
-                        var measureStr = measureChannelPart.Substring(0, 3);
-                        if (int.TryParse(measureStr, out int measure))
-                            return measure;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-            }
-            return null;
-        }
-
-        private static bool HasNoteDataForDuration(string line)
-        {
-            var colonIndex = line.IndexOf(':');
-            if (colonIndex == -1 || colonIndex + 1 >= line.Length) return false;
-
-            var noteData = line.Substring(colonIndex + 1).Trim();
-            return noteData.Any(c => c != '0' && c != ' ' && c != '\t');
-        }
-
-        private static int? ParseChannelFromLineForDuration(string line)
-        {
-            try
-            {
-                var colonIndex = line.IndexOf(':');
-                if (colonIndex == -1) return null;
-
-                if (line.StartsWith('#'))
-                {
-                    var measureChannelPart = line.Substring(1, colonIndex - 1);
-                    if (measureChannelPart.Length == 5)
-                    {
-                        var channelStr = measureChannelPart.Substring(3, 2);
-                        if (int.TryParse(channelStr, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int channel))
-                            return channel;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-            }
-            return null;
-        }
-
-        private static int CountNotesInLineForDuration(string line)
-        {
-            var colonIndex = line.IndexOf(':');
-            if (colonIndex == -1 || colonIndex + 1 >= line.Length) return 0;
-
-            var noteData = line.Substring(colonIndex + 1).Trim();
-            int noteCount = 0;
-
-            for (int i = 0; i < noteData.Length; i += 2)
-            {
-                if (i + 1 < noteData.Length)
-                {
-                    var pair = noteData.Substring(i, 2);
-                    if (pair != "00" && !string.IsNullOrWhiteSpace(pair))
-                        noteCount++;
-                }
-            }
-
-            return noteCount;
-        }
-
-        private static bool IsDrumChannelForDuration(int channel)
-        {
-            return ChannelToLaneMap.ContainsKey(channel);
-        }
-
-        private static bool IsGuitarChannelForDuration(int _) => false; // All charts are drum-only
-
-        private static bool IsBassChannelForDuration(int _) => false; // All charts are drum-only
 
         #endregion
     }

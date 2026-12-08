@@ -259,6 +259,90 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task InitializeDatabaseAsync_WhenVersionOneDatabase_ShouldPurgeOnceAndPreserveV2OnReopen()
+        {
+            // HPA-732: songs.db v1 -> v2 adds SongCharts.DrumLaneNoteCounts.
+            // The purge/recreate policy (no migration) drops scores, bookmarks,
+            // history and receipts; chart files and config.db stay untouched.
+            var chartPath = Path.Combine(_tempRoot, "legacy.dtx");
+            await File.WriteAllTextAsync(chartPath, "#TITLE:Legacy");
+            var configPath = Path.Combine(_tempRoot, "config.db");
+            var configStore = new SqliteConfigStore(configPath);
+            configStore.Save(new Dictionary<string, string>
+            {
+                ["SongRoot.0"] = _tempRoot
+            });
+
+            // Seed a v1-stamped database; its library state must not survive.
+            var legacyOptions = new DbContextOptionsBuilder<SongDbContext>()
+                .UseSqlite($"Data Source={_dbPath}")
+                .Options;
+            await using (var context = new SongDbContext(legacyOptions))
+            {
+                await context.Database.EnsureCreatedAsync();
+                var song = new SongEntity { Title = "V1 Song", Artist = "Old" };
+                song.Charts.Add(new SongChart
+                {
+                    Song = song,
+                    FilePath = chartPath,
+                    HasDrumChart = true,
+                    DrumLevel = 30,
+                    DrumNoteCount = 4,
+                    DrumLaneNoteCounts = new[] { 0, 4, 0, 0, 0, 0, 0, 0, 0, 0 }
+                });
+                context.Songs.Add(song);
+                await context.SaveChangesAsync();
+            }
+            await ExecuteSqlAsync("PRAGMA user_version = 1");
+
+            using (var first = new CountingPurgeService(_dbPath))
+            {
+                await first.InitializeDatabaseAsync();
+
+                Assert.Equal(1, first.PurgeCalls);
+                Assert.Equal(
+                    SongDatabase.CurrentSongSchemaVersion,
+                    await ReadUserVersionAsync(_dbPath));
+                Assert.Equal(0, await ScalarAsync(_dbPath, "SELECT COUNT(*) FROM Songs"));
+            }
+
+            // Seed v2 data; a later initialization must preserve it untouched.
+            int songId;
+            using (var second = new CountingPurgeService(_dbPath))
+            {
+                await second.InitializeDatabaseAsync();
+                Assert.Equal(0, second.PurgeCalls);
+
+                songId = await second.SeedSongAsync(
+                    new SongEntity { Title = "V2 Song", Artist = "New" },
+                    new SongChart
+                    {
+                        FilePath = Path.Combine(_tempRoot, "v2.dtx"),
+                        HasDrumChart = true,
+                        DrumLevel = 40,
+                        DrumNoteCount = 55,
+                        DrumLaneNoteCounts = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }
+                    });
+            }
+
+            using (var third = new CountingPurgeService(_dbPath))
+            {
+                await third.InitializeDatabaseAsync();
+                Assert.Equal(0, third.PurgeCalls);
+
+                var songs = await new SongCatalogStore(third).GetSongsAsync();
+                var reloaded = Assert.Single(songs, saved => saved.Id == songId);
+                var chart = Assert.Single(reloaded.Charts);
+                Assert.Equal(
+                    new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 },
+                    chart.DrumLaneNoteCounts);
+            }
+
+            Assert.Equal("#TITLE:Legacy", await File.ReadAllTextAsync(chartPath));
+            Assert.Equal(_tempRoot, configStore.Load()["SongRoot.0"]);
+        }
+
+        [Fact]
         public async Task InitializeDatabaseAsync_WhenVersionMismatch_ShouldPurgeAndRebuild()
         {
             using (var first = new SongDatabase(_dbPath))
@@ -427,7 +511,7 @@ namespace DTXMania.Test.Song
         [Fact]
         public async Task CurrentSongSchemaHash_WhenSchemaChanges_ShouldFailWithBumpInstruction()
         {
-            Assert.Equal(1, SongDatabase.CurrentSongSchemaVersion);
+            Assert.Equal(2, SongDatabase.CurrentSongSchemaVersion);
 
             var options = new DbContextOptionsBuilder<SongDbContext>()
                 .UseSqlite("Data Source=:memory:")
@@ -447,7 +531,7 @@ namespace DTXMania.Test.Song
         }
 
         private const string ExpectedSongSchemaHash =
-            "7D6517469E34FAB83608AD5D2AB4A07860F853A9DF50549BCB48E725B5846539";
+            "0B6CC3747CBB8B5BAD5F1ED6A460C0F87029B57EF29A94A115FA358F921D8DB1";
 
         private async Task CreateLegacyVersionZeroDatabaseAsync()
         {
