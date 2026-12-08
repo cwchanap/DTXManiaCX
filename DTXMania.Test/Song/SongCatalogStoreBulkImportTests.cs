@@ -669,6 +669,80 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task ImportSongsAsync_FreshChart_ShouldCloneLaneNoteCounts()
+        {
+            var candidate = Candidate(
+                "Lanes", "dir|lanes", 0, "/songs/lanes/chart.dtx", 50);
+            candidate.ParsedChart.DrumNoteCount = 5;
+            candidate.ParsedChart.DrumLaneNoteCounts =
+                new[] { 0, 2, 0, 2, 0, 1, 0, 0, 0, 0 };
+
+            var result = await new SongCatalogStore(_service).ImportSongsAsync(
+                CreateRequest(candidate),
+                progress: null,
+                CancellationToken.None);
+
+            var chart = Assert.Single(result.ChartsByPath.Values);
+            Assert.Equal(
+                new[] { 0, 2, 0, 2, 0, 1, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+            Assert.NotSame(
+                candidate.ParsedChart.DrumLaneNoteCounts,
+                chart.DrumLaneNoteCounts);
+
+            await using var verify = new SongDbContext(_options);
+            var persisted = await verify.SongCharts.AsNoTracking().SingleAsync();
+            Assert.Equal(
+                new[] { 0, 2, 0, 2, 0, 1, 0, 0, 0, 0 },
+                persisted.DrumLaneNoteCounts);
+        }
+
+        [Fact]
+        public async Task ImportSongsAsync_LaneCountsChanged_ShouldUpdateThenPreserveIdenticalRescan()
+        {
+            var store = new SongCatalogStore(_service);
+            var first = Candidate(
+                "Lanes", "dir|lanes", 0, "/songs/lanes/chart.dtx", 50);
+            first.ParsedChart.DrumNoteCount = 5;
+            first.ParsedChart.DrumLaneNoteCounts =
+                new[] { 0, 2, 0, 2, 0, 1, 0, 0, 0, 0 };
+            await store.ImportSongsAsync(
+                CreateRequest(first), progress: null, CancellationToken.None);
+
+            // Same total note count, different lane distribution: the rescan
+            // must count as an update even though every scalar agrees.
+            var second = Candidate(
+                "Lanes", "dir|lanes", 0, "/songs/lanes/chart.dtx", 50);
+            second.ParsedChart.DrumNoteCount = 5;
+            second.ParsedChart.DrumLaneNoteCounts =
+                new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 };
+            var updated = await store.ImportSongsAsync(
+                CreateRequest(second), progress: null, CancellationToken.None);
+
+            Assert.Equal(1, updated.Updated);
+            Assert.Equal(0, updated.Preserved);
+
+            // An identical rescan must not produce a spurious update.
+            var third = Candidate(
+                "Lanes", "dir|lanes", 0, "/songs/lanes/chart.dtx", 50);
+            third.ParsedChart.DrumNoteCount = 5;
+            third.ParsedChart.DrumLaneNoteCounts =
+                new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 };
+            var preserved = await store.ImportSongsAsync(
+                CreateRequest(third), progress: null, CancellationToken.None);
+
+            Assert.Equal(0, preserved.Updated);
+            Assert.Equal(1, preserved.Preserved);
+
+            await using var verify = new SongDbContext(_options);
+            var persisted = await verify.SongCharts.AsNoTracking().SingleAsync();
+            Assert.Equal(
+                new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 },
+                persisted.DrumLaneNoteCounts);
+            Assert.Equal(5, persisted.DrumNoteCount);
+        }
+
+        [Fact]
         public async Task ImportSongsAsync_SameMetadataInDifferentDirectories_ShouldCreateTwoSongs()
         {
             var request = CreateRequest(

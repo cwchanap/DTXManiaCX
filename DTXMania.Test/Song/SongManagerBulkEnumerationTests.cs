@@ -4128,6 +4128,103 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
         Assert.Contains("Song database committed", messages);
     }
 
+    /// <summary>
+    /// HPA-732: a real scan must persist the finalized gameplay duration and
+    /// the ten ordered per-lane drum counts. A rescan whose chart keeps the
+    /// same total notes but redistributes them across lanes counts as an
+    /// update; rescanning the untouched file must not update again.
+    /// </summary>
+    [Fact]
+    public async Task EnumerateAndImportSongsAsync_ShouldPersistAndUpdateLaneNoteCounts()
+    {
+        await _manager.InitializeAsync();
+        var chartPath = Path.Combine(_songsRoot, "Lanes", "lane-fixture.dtx");
+        Directory.CreateDirectory(Path.GetDirectoryName(chartPath)!);
+        await File.WriteAllTextAsync(chartPath, LaneFixtureDtx(version: 1));
+
+        var first = await _manager.EnumerateAndImportSongsAsync(
+            new[] { _songsRoot }, null, CancellationToken.None);
+
+        Assert.Equal(1, first.Import.Added);
+        await AssertPersistedLaneMetadataAsync(
+            expectedDuration: 4.5,
+            expectedCounts: new[] { 0, 2, 0, 2, 0, 1, 0, 0, 0, 0 },
+            expectedTotal: 5);
+
+        // Same five notes redistributed across lanes; duration and total
+        // agree, only the per-lane array differs.
+        await File.WriteAllTextAsync(chartPath, LaneFixtureDtx(version: 2));
+
+        var second = await _manager.EnumerateAndImportSongsAsync(
+            new[] { _songsRoot }, null, CancellationToken.None);
+
+        Assert.Equal(1, second.Import.Updated);
+        Assert.Equal(0, second.Import.Preserved);
+        await AssertPersistedLaneMetadataAsync(
+            expectedDuration: 4.5,
+            expectedCounts: new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 },
+            expectedTotal: 5);
+
+        var third = await _manager.EnumerateAndImportSongsAsync(
+            new[] { _songsRoot }, null, CancellationToken.None);
+
+        Assert.Equal(0, third.Import.Added);
+        Assert.Equal(0, third.Import.Updated);
+        Assert.Equal(1, third.Import.Preserved);
+        await AssertPersistedLaneMetadataAsync(
+            expectedDuration: 4.5,
+            expectedCounts: new[] { 0, 3, 0, 1, 0, 1, 0, 0, 0, 0 },
+            expectedTotal: 5);
+    }
+
+    /// <summary>
+    /// Reads the single persisted chart through a fresh context and asserts
+    /// the catalog duration plus the ordered per-lane counts (HPA-732).
+    /// </summary>
+    private async Task AssertPersistedLaneMetadataAsync(
+        double expectedDuration,
+        int[] expectedCounts,
+        int expectedTotal)
+    {
+        await using var context = ManagerDatabaseService!.CreateContext();
+        var chart = await context.SongCharts.AsNoTracking().SingleAsync();
+        Assert.Equal(expectedDuration, chart.Duration, 6);
+        Assert.Equal(expectedCounts, chart.DrumLaneNoteCounts);
+        Assert.Equal(expectedTotal, chart.DrumNoteCount);
+        Assert.Equal(0, chart.GuitarNoteCount);
+        Assert.Equal(0, chart.BassNoteCount);
+    }
+
+    /// <summary>
+    /// Deterministic five-note fixture at 120 BPM (2 s bars): version 1 puts
+    /// two notes on lane 1 (channels 11+18), two on lane 3 (channel 12) and
+    /// one on lane 5 (channel 13); version 2 keeps five notes but moves one
+    /// from lane 3 to lane 1. Both end at bar 2 -> duration 4.5 s.
+    /// </summary>
+    private static string LaneFixtureDtx(int version) => version switch
+    {
+        1 => """
+            #TITLE: Lane Fixture
+            #ARTIST: Fixture Artist
+            #BPM: 120
+            #DLEVEL: 50
+            #00011: 01
+            #00018: 01
+            #00112: 0101
+            #00213: 01
+            """,
+        _ => """
+            #TITLE: Lane Fixture
+            #ARTIST: Fixture Artist
+            #BPM: 120
+            #DLEVEL: 50
+            #00011: 0101
+            #00018: 01
+            #00112: 01
+            #00213: 01
+            """,
+    };
+
     public void Dispose()
     {
         SqliteTestPools.ClearForFile(_databasePath);

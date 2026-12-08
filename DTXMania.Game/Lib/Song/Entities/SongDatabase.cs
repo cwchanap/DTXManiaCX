@@ -53,7 +53,13 @@ namespace DTXMania.Game.Lib.Song.Entities
             }
         }
 
-        internal const int CurrentSongSchemaVersion = 1;
+        // v2 (HPA-732): SongChart gained the DrumLaneNoteCounts primitive
+        // collection. There is no migration path — InitializeDatabaseAsync
+        // purges and recreates songs.db on a version mismatch, which drops
+        // every song's scores, bookmarks, performance history and save
+        // receipts. Users with personal scores should back up songs.db
+        // before upgrading; chart files on disk are untouched.
+        internal const int CurrentSongSchemaVersion = 2;
 
         internal const string EnumerationMetadataTableDdl = @"CREATE TABLE IF NOT EXISTS __EnumerationMetadata (
     Key TEXT PRIMARY KEY,

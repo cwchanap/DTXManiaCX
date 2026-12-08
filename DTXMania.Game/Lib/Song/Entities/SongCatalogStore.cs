@@ -683,11 +683,27 @@ namespace DTXMania.Game.Lib.Song.Entities
                 DrumNoteCount = parsed.DrumNoteCount,
                 GuitarNoteCount = parsed.GuitarNoteCount,
                 BassNoteCount = parsed.BassNoteCount,
+                DrumLaneNoteCounts = CloneLaneCounts(parsed.DrumLaneNoteCounts),
                 PreviewFile = parsed.PreviewFile,
                 PreviewImage = parsed.PreviewImage,
                 BackgroundFile = parsed.BackgroundFile,
                 StageFile = parsed.StageFile
             };
+
+        /// <summary>
+        /// Per-lane note counts are arrays: compare contents and clone on
+        /// assignment so a persisted chart never shares (or later mutates)
+        /// the candidate's array instance (HPA-732).
+        /// </summary>
+        private static bool LaneCountsEqual(int[]? left, int[]? right)
+        {
+            if (left is null || right is null)
+                return left is null && right is null;
+            return left.AsSpan().SequenceEqual(right);
+        }
+
+        private static int[] CloneLaneCounts(int[]? counts) =>
+            counts is null ? new int[10] : (int[])counts.Clone();
 
         private static bool UpdateChartFromParsed(
             SongChart chart,
@@ -728,6 +744,9 @@ namespace DTXMania.Game.Lib.Song.Entities
                 chart.DrumNoteCount != parsed.DrumNoteCount ||
                 chart.GuitarNoteCount != parsed.GuitarNoteCount ||
                 chart.BassNoteCount != parsed.BassNoteCount ||
+                !LaneCountsEqual(
+                    chart.DrumLaneNoteCounts,
+                    parsed.DrumLaneNoteCounts) ||
                 !string.Equals(
                     chart.PreviewFile,
                     parsed.PreviewFile,
@@ -769,6 +788,10 @@ namespace DTXMania.Game.Lib.Song.Entities
             chart.DrumNoteCount = parsed.DrumNoteCount;
             chart.GuitarNoteCount = parsed.GuitarNoteCount;
             chart.BassNoteCount = parsed.BassNoteCount;
+            if (!LaneCountsEqual(chart.DrumLaneNoteCounts, parsed.DrumLaneNoteCounts))
+            {
+                chart.DrumLaneNoteCounts = CloneLaneCounts(parsed.DrumLaneNoteCounts);
+            }
             chart.PreviewFile = parsed.PreviewFile;
             chart.PreviewImage = parsed.PreviewImage;
             chart.BackgroundFile = parsed.BackgroundFile;

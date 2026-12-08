@@ -55,6 +55,13 @@ namespace DTXMania.Game.Lib.Song.Entities
         public int GuitarNoteCount { get; set; }
         public int BassNoteCount { get; set; }
 
+        /// <summary>
+        /// Per-lane drum note counts in lane order
+        /// (LC, HH, LP, SN, HT, BD, LT, FT, CY, RD); always 10 elements.
+        /// Persisted as a JSON array by EF Core's primitive-collection mapping (HPA-732).
+        /// </summary>
+        public int[] DrumLaneNoteCounts { get; set; } = new int[10];
+
         // Resources (chart specific)
         [MaxLength(200)]
         public string PreviewFile { get; set; } = "";

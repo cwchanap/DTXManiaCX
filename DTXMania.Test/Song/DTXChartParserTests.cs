@@ -1243,6 +1243,263 @@ namespace DTXMania.Test.Song
 
         #endregion
 
+        #region ParseSongEntitiesAsync Timeline Metadata Tests (HPA-732)
+
+        /// <summary>
+        /// Hand-calculated timing: 120 BPM base, bar 0 at half length (1 s),
+        /// bar 1 resets to length 1 and carries it forward, a direct channel-03
+        /// change to 60 BPM lands halfway through bar 1 at t = 2 s, bar 2 starts
+        /// at t = 4 s under a forward-defined channel-08 reference to 240 BPM,
+        /// and the note halfway through bar 2 sits at t = 4.5 s — duration is
+        /// 5.0 s including the 0.5 s end buffer.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_VariableTiming_ShouldProjectExactDurationAndLaneCounts()
+        {
+            var content =
+                "#TITLE: Timing\n" +
+                "#BPM: 120\n" +
+                "#00002: 0.5\n" +      // bar 0 = 1 s at 120 BPM
+                "#00102: 1\n" +        // bar 1 resets length to 1, carried forward
+                "#00103: 003C\n" +     // 60 BPM at bar 1 tick 96 -> t = 2 s
+                "#00208: 01\n" +       // referenced 240 BPM at bar 2 tick 0 -> t = 4 s
+                "#00212: 0001\n" +     // snare note at bar 2 tick 96 -> t = 4.5 s
+                "#BPM01: 240\n";       // forward-defined after its channel-08 use
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("Timing", song.Title);
+            Assert.Equal(5.0, chart.Duration, 6);
+            Assert.Equal(
+                new[] { 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+            Assert.Equal(1, chart.DrumNoteCount);
+            Assert.Equal(0, chart.GuitarNoteCount);
+            Assert.Equal(0, chart.BassNoteCount);
+        }
+
+        /// <summary>
+        /// A #xxx02 measure length set once carries forward to later bars on
+        /// DTX-family files, so a single 0.5 length makes every bar 1 s.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_CarriedMeasureLength_ShouldAffectDuration()
+        {
+            var content =
+                "#BPM: 120\n" +
+                "#00002: 0.5\n" +      // every bar is 1 s
+                "#00211: 01\n";        // HH note at bar 2 tick 0 -> t = 2 s
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(2.5, chart.Duration, 6); // 2000 ms + 500 ms buffer
+            Assert.Equal(
+                new[] { 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+            Assert.Equal(1, chart.DrumNoteCount);
+        }
+
+        /// <summary>
+        /// BGM (channel 01) and video (channel 54) events contribute to the
+        /// catalog duration exactly like notes: the latest event drives it.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_LatestBgmAndVideoEvents_ShouldDriveDuration()
+        {
+            var content =
+                "#BPM: 120\n" +
+                "#WAV01: bgm.ogg\n" +
+                "#AVI01: bg.avi\n" +
+                "#00011: 01\n" +       // note at bar 0 -> t = 0
+                "#00301: 01\n" +       // BGM event at bar 3 -> t = 6 s
+                "#00454: 01\n";        // video event at bar 4 -> t = 8 s
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(8.5, chart.Duration, 6);
+            Assert.Equal(1, chart.DrumNoteCount);
+            Assert.Equal(
+                new[] { 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+        }
+
+        /// <summary>
+        /// A chart with no timeline events has no duration and no notes.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_EmptyChart_ShouldYieldZeroDurationAndCounts()
+        {
+            var path = CreateTempDtx("#TITLE: Empty\n#BPM: 120\n#DLEVEL: 5\n");
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("Empty", song.Title);
+            Assert.Equal(0.0, chart.Duration);
+            Assert.Equal(new int[10], chart.DrumLaneNoteCounts);
+            Assert.Equal(0, chart.DrumNoteCount);
+        }
+
+        /// <summary>
+        /// A single bar-zero note sits at t = 0, so duration is just the
+        /// 0.5 s end buffer.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_BarZeroNote_ShouldYieldHalfSecondDuration()
+        {
+            var path = CreateTempDtx("#BPM: 120\n#00011: 01\n");
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(0.5, chart.Duration, 6);
+            Assert.Equal(1, chart.DrumNoteCount);
+        }
+
+        /// <summary>
+        /// Channel aliases aggregate into their shared lanes: HH open (0x18)
+        /// joins HH close (0x11) on lane 1; left bass (0x1C) joins left pedal
+        /// (0x1B) on lane 2.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_LaneAliases_ShouldAggregateIntoSharedLanes()
+        {
+            var content =
+                "#BPM: 120\n" +
+                "#00011: 01\n" +       // HH close -> lane 1
+                "#00018: 01\n" +       // HH open  -> lane 1
+                "#0001B: 01\n" +       // left pedal -> lane 2
+                "#0001C: 01\n";        // left bass  -> lane 2
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(
+                new[] { 0, 2, 2, 0, 0, 0, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+            Assert.Equal(4, chart.DrumNoteCount);
+        }
+
+        /// <summary>
+        /// Measure-length, tempo, BGM, video and unmapped channels are not
+        /// notes: only the mapped drum channel contributes to the counts.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_NonNoteChannels_ShouldNotCountAsNotes()
+        {
+            var content =
+                "#BPM: 120\n" +
+                "#00002: 1\n" +        // measure length row
+                "#00003: 78\n" +       // direct tempo row (0x78 = 120 BPM)
+                "#00001: 01\n" +       // BGM event
+                "#00054: 01\n" +       // video event
+                "#00020: 01\n" +       // unmapped channel
+                "#00011: 01\n";        // one real note -> lane 1
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(1, chart.DrumNoteCount);
+            Assert.Equal(
+                new[] { 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+        }
+
+        /// <summary>
+        /// A converted MusicXML drum tab projects the same duration and lane
+        /// counts the gameplay parse produces: kick (GM 36 -> channel 13 ->
+        /// lane 5) in bar 1 and snare (GM 38 -> channel 12 -> lane 3) in bar 2
+        /// at 120 BPM put the last event at t = 4 s.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_MusicXmlTab_ShouldProjectConvertedDurationAndCounts()
+        {
+            var path = Path.Combine(EnsureTempDir(), $"{Guid.NewGuid():N}.musicxml");
+            File.WriteAllText(path, TwoBarDrumTabMusicXml());
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(4.5, chart.Duration, 6);
+            Assert.Equal(
+                new[] { 0, 0, 0, 1, 0, 1, 0, 0, 0, 0 },
+                chart.DrumLaneNoteCounts);
+            Assert.Equal(2, chart.DrumNoteCount);
+            Assert.Equal(0, chart.GuitarNoteCount);
+            Assert.Equal(0, chart.BassNoteCount);
+        }
+
+        /// <summary>
+        /// Catalog metadata and gameplay timing must agree even when media
+        /// definitions point at files that do not exist: the catalog path
+        /// performs no media probing, and BGM/video events still count toward
+        /// the same duration.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_MissingMediaDefinitions_ShouldMatchGameplayTimingAndCounts()
+        {
+            var content =
+                "#TITLE: Parity\n" +
+                "#BPM: 120\n" +
+                "#WAV01: missing-dir/bgm.ogg\n" +
+                "#AVI01: missing-dir/bg.avi\n" +
+                "#00011: 01\n" +       // note at bar 0 -> t = 0
+                "#00201: 01\n" +       // BGM event at bar 2 -> t = 4 s
+                "#00354: 01\n";        // video event at bar 3 -> t = 6 s
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+            var gameplay = await DTXChartParser.ParseAsync(path);
+
+            Assert.Equal(6.5, chart.Duration, 6);
+            Assert.Equal(gameplay.DurationMs / 1000.0, chart.Duration, 6);
+            Assert.Equal(1, chart.DrumNoteCount);
+            for (var lane = 0; lane < 10; lane++)
+            {
+                Assert.Equal(
+                    gameplay.NotesPerLane[lane],
+                    chart.DrumLaneNoteCounts[lane]);
+            }
+        }
+
+        /// <summary>
+        /// Two-bar 4/4 MusicXML drum tab at 120 BPM: a kick whole note in bar 1
+        /// and a snare whole note in bar 2 (midi-unpitched is 1-based GM note).
+        /// </summary>
+        private static string TwoBarDrumTabMusicXml()
+        {
+            const string attributes =
+                "<attributes><divisions>1</divisions>" +
+                "<time><beats>4</beats><beat-type>4</beat-type></time>" +
+                "<clef><sign>percussion</sign></clef></attributes>";
+            const string tempo =
+                "<direction placement=\"above\"><direction-type><metronome>" +
+                "<beat-unit>quarter</beat-unit><per-minute>120</per-minute>" +
+                "</metronome></direction-type><sound tempo=\"120\"/></direction>";
+
+            static string Note(string instrumentId, string displayStep, string displayOctave) =>
+                "<note><unpitched><display-step>" + displayStep + "</display-step>" +
+                "<display-octave>" + displayOctave + "</display-octave></unpitched>" +
+                "<duration>4</duration><instrument id=\"" + instrumentId +
+                "\"/><type>whole</type></note>";
+
+            return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><score-partwise version=\"4.0\">" +
+                "<part-list><score-part id=\"P1\"><part-name>Drumset</part-name>" +
+                "<score-instrument id=\"P1-I37\"><instrument-name>Kick</instrument-name></score-instrument>" +
+                "<score-instrument id=\"P1-I39\"><instrument-name>Snare</instrument-name></score-instrument>" +
+                "<midi-instrument id=\"P1-I37\"><midi-channel>10</midi-channel><midi-unpitched>37</midi-unpitched></midi-instrument>" +
+                "<midi-instrument id=\"P1-I39\"><midi-channel>10</midi-channel><midi-unpitched>39</midi-unpitched></midi-instrument>" +
+                "</score-part></part-list>" +
+                "<part id=\"P1\">" +
+                "<measure number=\"1\">" + attributes + tempo +
+                Note("P1-I37", "F", "4") + "</measure>" +
+                "<measure number=\"2\">" +
+                Note("P1-I39", "C", "5") + "</measure>" +
+                "</part></score-partwise>";
+        }
+
+        #endregion
+
         #region IsSupported / IsSupportedFile Tests
 
         [Theory]
