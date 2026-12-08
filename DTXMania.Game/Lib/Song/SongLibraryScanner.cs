@@ -371,14 +371,15 @@ namespace DTXMania.Game.Lib.Song
             IProgress<EnumerationProgress>? progress,
             CancellationToken cancellationToken)
         {
-            string[] lines;
+            SetDefLines setDefLines;
             try
             {
-                // SongDefinitionReader owns SET.def decoding: it accepts an
-                // encoding candidate only when the decode round-trips to the
-                // exact source bytes, so a Shift-JIS #LnLABEL is not persisted
-                // as replacement characters or best-fit '?' mojibake (HPA-732).
-                lines = await _definitions.ReadSetDefLinesAsync(
+                // SongDefinitionReader owns SET.def decoding: each line is
+                // strict-decoded independently (UTF-8, then Shift_JIS) so one
+                // corrupt byte cannot force the whole file through a wrong
+                // encoding, and best-effort lines are flagged unreliable
+                // (HPA-732).
+                setDefLines = await _definitions.ReadSetDefLinesAsync(
                     setDefPath,
                     cancellationToken).ConfigureAwait(false);
             }
@@ -400,13 +401,45 @@ namespace DTXMania.Game.Lib.Song
                 return;
             }
 
+            var directory = Path.GetDirectoryName(setDefPath) ?? "";
+            var normalizedSetDefDirectory = SongPathIdentity.Normalize(directory);
+            var groupKey = SongPathIdentity.ForSetDefinition(setDefPath);
+
             string setTitle;
             Dictionary<int, (string label, string file)> difficulties;
             try
             {
+                // Only strictly-decoded lines contribute authored values: a
+                // best-effort line's TITLE/LABEL text may be mojibake and
+                // must not override the chart's own header values (HPA-732).
                 (setTitle, difficulties) = _definitions.ParseSetDefContent(
-                    lines,
+                    ReliableSetDefLines(setDefLines),
                     cancellationToken);
+
+                // A best-effort line can still carry a correct #LnFILE — a
+                // noncanonical CP932 alias decodes to the right filename —
+                // so each is verified against the filesystem rather than
+                // trusted or dropped: a resolvable reference is adopted like
+                // a reliable one, while anything unverifiable protects the
+                // subtree like an unreadable set.def instead of letting a
+                // guessed filename remove charts and scores on rescan.
+                if (!TryAdoptVerifiableSetDefFiles(
+                        setDefLines,
+                        directory,
+                        normalizedSetDefDirectory,
+                        difficulties,
+                        cancellationToken))
+                {
+                    ProtectSupportedChartPathsInSubtree(
+                        directory,
+                        builder,
+                        cancellationToken);
+                    builder.Errors.Add(new SongEnumerationError(
+                        SongPathIdentity.Normalize(setDefPath),
+                        "SET.def contains text that could not be decoded reliably; its charts were preserved without re-import.",
+                        IsRootFailure: false));
+                    return;
+                }
             }
             catch (OperationCanceledException)
             {
@@ -415,7 +448,7 @@ namespace DTXMania.Game.Lib.Song
             catch (Exception exception)
             {
                 ProtectSupportedChartPathsInSubtree(
-                    Path.GetDirectoryName(setDefPath) ?? "",
+                    directory,
                     builder,
                     cancellationToken);
                 builder.Errors.Add(new SongEnumerationError(
@@ -425,9 +458,6 @@ namespace DTXMania.Game.Lib.Song
                 return;
             }
 
-            var directory = Path.GetDirectoryName(setDefPath) ?? "";
-            var normalizedSetDefDirectory = SongPathIdentity.Normalize(directory);
-            var groupKey = SongPathIdentity.ForSetDefinition(setDefPath);
             SongListNode? placeholder = null;
             var orderedPaths = new List<string>();
             var orderedDifficulties = difficulties
@@ -490,10 +520,11 @@ namespace DTXMania.Game.Lib.Song
                     // name and overrides any #DLABEL the chart declares; a
                     // missing or blank label leaves the header value in place.
                     var setDefLabel = label.Trim();
-                    // A label still carrying U+FFFD came from the lenient
-                    // fallback (no candidate decoded the file cleanly) or is a
-                    // literal replacement char; keep the chart's own #DLABEL
-                    // rather than persisting replacement characters (HPA-732).
+                    // Labels arrive only from strictly-decoded lines, but a
+                    // BOM-detected UTF-16/UTF-8 read is trusted wholesale and
+                    // can still carry a literal U+FFFD; keep the chart's own
+                    // #DLABEL rather than persisting replacement characters
+                    // (HPA-732).
                     if (setDefLabel.Length > 0 && !setDefLabel.Contains('\uFFFD'))
                     {
                         chart.DifficultyLabel = SongChartHelper.CapDifficultyLabel(setDefLabel);
@@ -552,6 +583,113 @@ namespace DTXMania.Game.Lib.Song
                 groupKey,
                 placeholder,
                 orderedPaths));
+        }
+
+        /// <summary>
+        /// Projects a <see cref="SetDefLines"/> read down to the lines a strict
+        /// encoding candidate accepted, so best-effort lines cannot contribute
+        /// TITLE/LABEL/FILE values to <see cref="SongDefinitionReader.ParseSetDefContent"/>.
+        /// </summary>
+        private static string[] ReliableSetDefLines(SetDefLines setDefLines)
+        {
+            var reliable = new List<string>(setDefLines.Lines.Length);
+            for (var i = 0; i < setDefLines.Lines.Length; i++)
+            {
+                if (setDefLines.Reliable[i])
+                    reliable.Add(setDefLines.Lines[i]);
+            }
+
+            return reliable.ToArray();
+        }
+
+        /// <summary>
+        /// Verifies the chart references carried by best-effort (unreliable)
+        /// SET.def lines against the filesystem, adopting the ones that
+        /// resolve into <paramref name="difficulties"/> so
+        /// <see cref="ParseSetDefinitionIntoBatchAsync"/> imports them like
+        /// reliable references. The decoded filename is only a guess — the
+        /// best-fit decoder can even swallow characters (82 2E decodes to a
+        /// single '・', eating the '.') — so a reference is adopted only when
+        /// it passes every check the reliable path applies AND resolves to a
+        /// file that exists. Any other outcome means the line's true target
+        /// is unknowable and the set.def's chart list cannot be trusted:
+        /// returns false so the caller protects the subtree like an
+        /// unreadable set.def instead of letting a guessed filename remove
+        /// charts and scores on rescan (HPA-732).
+        /// </summary>
+        private bool TryAdoptVerifiableSetDefFiles(
+            SetDefLines setDefLines,
+            string directory,
+            string normalizedSetDefDirectory,
+            Dictionary<int, (string label, string file)> difficulties,
+            CancellationToken cancellationToken)
+        {
+            for (var i = 0; i < setDefLines.Lines.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (setDefLines.Reliable[i])
+                    continue;
+
+                var line = setDefLines.Lines[i];
+                var trimmedLine = line.Trim();
+                // Comments and plain text cannot reference a chart.
+                if (trimmedLine.Length == 0 ||
+                    trimmedLine.StartsWith("//", StringComparison.Ordinal) ||
+                    !(trimmedLine.StartsWith("#", StringComparison.Ordinal) ||
+                      trimmedLine.Contains('#')))
+                {
+                    continue;
+                }
+
+                if (!_definitions.TryParseSetDefCommand(line, out var command, out var fileName))
+                {
+                    // A '#' line with no parseable command might be a corrupt
+                    // FILE reference; its chart list cannot be trusted.
+                    return false;
+                }
+
+                // TITLE and LABEL values never reference chart files; their
+                // best-effort text is simply not used.
+                if (command == "TITLE" || command.EndsWith("LABEL", StringComparison.Ordinal))
+                    continue;
+
+                if (!command.EndsWith("FILE", StringComparison.Ordinal) ||
+                    !SongDefinitionReader.TryParseSetDefLevel(command, out var level))
+                {
+                    // An unrecognized command on an unreliable line cannot be
+                    // told apart from a corrupt FILE reference.
+                    return false;
+                }
+
+                // Mirror the main loop's reference validation, but every
+                // failure protects instead of skipping: absolute paths,
+                // unsupported files, escapes outside the set.def directory
+                // and missing files are all unverifiable guesses here.
+                if (string.IsNullOrWhiteSpace(fileName) || Path.IsPathRooted(fileName))
+                    return false;
+                var path = SongPathIdentity.Normalize(Path.Combine(directory, fileName));
+                if (!DTXChartParser.IsSupportedFile(path) ||
+                    !SongPathIdentity.IsUnderNormalizedRoot(path, normalizedSetDefDirectory) ||
+                    !File.Exists(path))
+                {
+                    return false;
+                }
+
+                // The filesystem verified the decoded filename, so the
+                // reference is as trustworthy as a reliable one. Reliable
+                // entries already parsed keep precedence.
+                if (!difficulties.TryGetValue(level, out var existing) ||
+                    string.IsNullOrEmpty(existing.file))
+                {
+                    var label = difficulties.TryGetValue(level, out var current) &&
+                        current.label != null
+                        ? current.label
+                        : "";
+                    difficulties[level] = (label, fileName);
+                }
+            }
+
+            return true;
         }
 
         private void ProtectSupportedChartPathsInSubtree(
@@ -2415,11 +2553,16 @@ namespace DTXMania.Game.Lib.Song
         {
             var directory = Path.GetDirectoryName(setDefPath) ?? "";
             var normalizedSetDefDirectory = SongPathIdentity.Normalize(directory);
-            var lines = _definitions.ReadSetDefLines(setDefPath);
-            if (lines == null)
+            var setDefLines = _definitions.ReadSetDefLines(setDefPath);
+            if (setDefLines == null)
                 yield break;
 
-            var (_, difficulties) = _definitions.ParseSetDefContent(lines, cancellationToken);
+            // All lines feed the parse — including best-effort ones — because
+            // File.Exists below is the verification oracle: a noncanonical
+            // CP932 alias decodes to the real filename and resolves, while a
+            // genuinely corrupt filename resolves to nothing and is skipped,
+            // matching the scan's adopt-verified/protect contract (HPA-732).
+            var (_, difficulties) = _definitions.ParseSetDefContent(setDefLines.Lines, cancellationToken);
             var emitted = new HashSet<string>(SongPathIdentity.CanonicalComparer);
             foreach (var (_, fileName) in difficulties.Values)
             {
