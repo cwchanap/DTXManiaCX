@@ -1315,14 +1315,32 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private void DrawNoteDistributionBars(SpriteBatch spriteBatch, SongChart chart)
         {
-            if (_whitePixel == null || chart == null)
+            if (chart == null)
                 return;
 
             // HPA-732: bars come from the persisted per-lane drum note counts in
             // canonical gameplay lane order (LC, HH, LP, SN, HT, BD, LT, FT, CY,
             // RD). The catalog parser is drum-only, so this is the whole graph —
             // no simulated guitar/bass branch and no score prerequisite.
-            foreach (var (_, bounds, color) in ProjectNoteDistributionBars(chart))
+            DrawNoteDistributionBarSprites(spriteBatch, ProjectNoteDistributionBars(chart));
+        }
+
+        /// <summary>
+        /// Draw sink for the note distribution bars: submits each projected bar
+        /// rectangle with its lane color. Internal virtual so tests can record
+        /// the emitted rectangles/colors through the real DrawGraphPanel path
+        /// without a GraphicsDevice; the <see cref="_whitePixel"/> guard lives
+        /// here (not in the caller) so an override observes every bar the panel
+        /// would draw.
+        /// </summary>
+        internal virtual void DrawNoteDistributionBarSprites(
+            SpriteBatch spriteBatch,
+            IReadOnlyList<(int Lane, Rectangle Bounds, Color Color)> bars)
+        {
+            if (_whitePixel == null)
+                return;
+
+            foreach (var (_, bounds, color) in bars)
                 spriteBatch.Draw(_whitePixel, bounds, color);
         }
 

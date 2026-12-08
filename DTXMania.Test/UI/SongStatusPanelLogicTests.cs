@@ -1046,16 +1046,16 @@ public class SongStatusPanelLogicTests
         {
             FilePath = "song.dtx",
             HasDrumChart = true,
-            DrumLaneNoteCounts = new[] { 100, 50, 25, 10, 5, 1, 0, 0, 0, 0 }
+            DrumLaneNoteCounts = new[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }
         };
 
         var bars = new SongStatusPanel().ProjectNoteDistributionBars(chart);
 
-        // Heights: round(count/100 × 252) → 252,126,63,25,13,3 on lanes 0-5;
-        // lanes 6-9 (LT,FT,CY,RD) are zero and emit no bar.
+        // Heights: round(count/100 × 252) for all ten lanes.
         var expected = new (int Lane, int Height)[]
         {
-            (0, 252), (1, 126), (2, 63), (3, 25), (4, 13), (5, 3)
+            (0, 25), (1, 50), (2, 76), (3, 101), (4, 126),
+            (5, 151), (6, 176), (7, 202), (8, 227), (9, 252)
         };
         Assert.Equal(expected.Length, bars.Count);
         for (var i = 0; i < expected.Length; i++)
@@ -1070,11 +1070,13 @@ public class SongStatusPanelLogicTests
     }
 
     [Fact]
-    public void ProjectNoteDistributionBars_PlayedAndUnplayed_ShouldProduceIdenticalBars()
+    public void DrawGraphPanel_NoteDistribution_ShouldEmitIdenticalTenLaneBarsForPlayedAndUnplayed()
     {
-        // The distribution graph is score-independent: the same resolved chart
-        // must yield identical bar rectangles and colors whether or not the
-        // player has scores.
+        // HPA-732 fix round 2: exercise the real DrawGraphPanel path. The
+        // recording sink observes exactly what DrawNoteDistributionBars
+        // submits, so removing the graph draw call or gating it on score
+        // state would emit zero bars and fail here. With no textures or fonts
+        // configured, every other graph-panel draw stays inert.
         var chart = new SongChart
         {
             FilePath = "song.dtx",
@@ -1098,14 +1100,25 @@ public class SongStatusPanelLogicTests
             Scores = new SongScore?[5] // never played
         };
 
-        var panel = new SongStatusPanel();
-        var playedBars = panel.ProjectNoteDistributionBars(
-            playedNode.GetCurrentDifficultyChart(0));
-        var unplayedBars = panel.ProjectNoteDistributionBars(
-            unplayedNode.GetCurrentDifficultyChart(0));
+        var playedPanel = new RecordingDistributionPanel();
+        var unplayedPanel = new RecordingDistributionPanel();
+        InvokeDrawGraphPanel(playedPanel, playedNode);
+        InvokeDrawGraphPanel(unplayedPanel, unplayedNode);
 
-        Assert.NotEmpty(playedBars);
-        Assert.Equal(playedBars, unplayedBars);
+        // All ten canonical lanes emit a bar; played and unplayed are identical.
+        Assert.Equal(10, playedPanel.Bars.Count);
+        Assert.Equal(playedPanel.Bars, unplayedPanel.Bars);
+
+        var expectedHeights = new[] { 25, 50, 76, 101, 126, 151, 176, 202, 227, 252 };
+        for (var lane = 0; lane < expectedHeights.Length; lane++)
+        {
+            var height = expectedHeights[lane];
+            Assert.Equal(lane, playedPanel.Bars[lane].Lane);
+            Assert.Equal(
+                new Rectangle(46 + lane * 8, 389 + 252 - height, 4, height),
+                playedPanel.Bars[lane].Bounds);
+            Assert.Equal(PerformanceUILayout.GetLaneColor(lane), playedPanel.Bars[lane].Color);
+        }
     }
 
     [Fact]
@@ -1318,6 +1331,39 @@ public class SongStatusPanelLogicTests
                 null
             ]
         };
+    }
+
+    /// <summary>
+    /// Invokes the private DrawGraphPanel on any SongStatusPanel (including
+    /// recording subclasses). The lookup must target the base type: private
+    /// methods are not visible through GetType() on a derived class.
+    /// </summary>
+    private static void InvokeDrawGraphPanel(SongStatusPanel panel, SongListNode node)
+    {
+        var method = typeof(SongStatusPanel).GetMethod(
+            "DrawGraphPanel", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        method!.Invoke(panel, new object?[]
+        {
+            null, Rectangle.Empty, node, 0, DTXMania.Game.Lib.Config.PlaySpeedRange.Default
+        });
+    }
+
+    /// <summary>
+    /// Panel whose note-distribution draw sink records every bar the panel
+    /// submits instead of rasterizing it, so DrawGraphPanel can be exercised
+    /// end-to-end without a GraphicsDevice.
+    /// </summary>
+    private sealed class RecordingDistributionPanel : SongStatusPanel
+    {
+        public List<(int Lane, Rectangle Bounds, Color Color)> Bars { get; } = new();
+
+        internal override void DrawNoteDistributionBarSprites(
+            SpriteBatch spriteBatch,
+            IReadOnlyList<(int Lane, Rectangle Bounds, Color Color)> bars)
+        {
+            Bars.AddRange(bars);
+        }
     }
 
     private static T InvokePrivate<T>(object target, string methodName, params object[] args)
