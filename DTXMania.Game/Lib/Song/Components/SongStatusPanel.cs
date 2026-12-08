@@ -1322,24 +1322,8 @@ namespace DTXMania.Game.Lib.Song.Components
             // canonical gameplay lane order (LC, HH, LP, SN, HT, BD, LT, FT, CY,
             // RD). The catalog parser is drum-only, so this is the whole graph —
             // no simulated guitar/bass branch and no score prerequisite.
-            var heights = ProjectNoteDistributionBarHeights(
-                chart.DrumLaneNoteCounts ?? Array.Empty<int>(),
-                SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight);
-            var laneCount = Math.Min(
-                heights.Length,
-                SongSelectionUILayout.NoteDistributionBars.Drums.LaneCount);
-
-            for (int lane = 0; lane < laneCount; lane++)
-            {
-                var barHeight = heights[lane];
-                if (barHeight <= 0)
-                    continue;
-
-                var barPosition = SongSelectionUILayout.NoteDistributionBars.Drums.GetBarPosition(lane);
-                var barColor = GetDrumLaneColor(lane);
-
-                spriteBatch.Draw(_whitePixel, new Rectangle((int)barPosition.X, (int)barPosition.Y + SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight - barHeight, SongSelectionUILayout.NoteDistributionBars.Drums.BarWidth, barHeight), barColor);
-            }
+            foreach (var (_, bounds, color) in ProjectNoteDistributionBars(chart))
+                spriteBatch.Draw(_whitePixel, bounds, color);
         }
 
         /// <summary>
@@ -1378,6 +1362,50 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             return heights;
+        }
+
+        /// <summary>
+        /// Pure bar-list projection for the note distribution graph (HPA-732):
+        /// produces exactly the lane rectangles and colors
+        /// <see cref="DrawNoteDistributionBars"/> submits to the SpriteBatch,
+        /// without needing a graphics device, so tests can verify that played
+        /// and unplayed charts render identical bars. Heights come from
+        /// <see cref="ProjectNoteDistributionBarHeights"/>; each emitted bar is
+        /// bottom-anchored in its canonical gameplay lane column and colored by
+        /// <see cref="GetDrumLaneColor"/>. A null chart or an all-zero count
+        /// snapshot yields an empty list (no bars drawn).
+        /// </summary>
+        internal List<(int Lane, Rectangle Bounds, Color Color)> ProjectNoteDistributionBars(SongChart? chart)
+        {
+            var bars = new List<(int Lane, Rectangle Bounds, Color Color)>();
+            if (chart == null)
+                return bars;
+
+            var heights = ProjectNoteDistributionBarHeights(
+                chart.DrumLaneNoteCounts ?? Array.Empty<int>(),
+                SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight);
+            var laneCount = Math.Min(
+                heights.Length,
+                SongSelectionUILayout.NoteDistributionBars.Drums.LaneCount);
+
+            for (var lane = 0; lane < laneCount; lane++)
+            {
+                var barHeight = heights[lane];
+                if (barHeight <= 0)
+                    continue;
+
+                var barPosition = SongSelectionUILayout.NoteDistributionBars.Drums.GetBarPosition(lane);
+                bars.Add((
+                    lane,
+                    new Rectangle(
+                        (int)barPosition.X,
+                        (int)barPosition.Y + SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight - barHeight,
+                        SongSelectionUILayout.NoteDistributionBars.Drums.BarWidth,
+                        barHeight),
+                    GetDrumLaneColor(lane)));
+            }
+
+            return bars;
         }
 
         private void DrawProgressBar(SpriteBatch spriteBatch, int x, int y, SongScore? score)
