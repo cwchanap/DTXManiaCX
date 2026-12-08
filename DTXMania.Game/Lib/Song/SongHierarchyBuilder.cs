@@ -687,19 +687,7 @@ namespace DTXMania.Game.Lib.Song
             int difficultyLevel) GetPrimaryInstrumentAndDifficulty(
                 SongChart chart)
         {
-            if (chart.DrumNoteCount > 0 || (chart.HasDrumChart && chart.DrumLevel > 0))
-            {
-                var drumSlotLevel = chart.DrumLevel > 0 ? chart.DrumLevel
-                    : chart.GuitarLevel > 0 ? chart.GuitarLevel
-                    : chart.BassLevel > 0 ? chart.BassLevel
-                    : 50;
-                return (EInstrumentPart.DRUMS, drumSlotLevel);
-            }
-            if (chart.HasGuitarChart && chart.GuitarLevel > 0)
-                return (EInstrumentPart.GUITAR, chart.GuitarLevel);
-            if (chart.HasBassChart && chart.BassLevel > 0)
-                return (EInstrumentPart.BASS, chart.BassLevel);
-            return (EInstrumentPart.DRUMS, 50);
+            return (EInstrumentPart.DRUMS, SongChartHelper.GetDrumSlotLevel(chart).Level);
         }
 
         /// <summary>

@@ -163,6 +163,74 @@ public class SongManagerUpdateScoreTests : IDisposable
         Assert.Equal(900_000, rehydrated.BestScore);
     }
 
+    [Theory]
+    [InlineData("GLEVEL", 70)]
+    [InlineData("BLEVEL", 88)]
+    public async Task UpdateScoreAsync_StringOnlyChart_ShouldSaveAndPublishDrumsScore(
+        string levelHeader,
+        int expectedLevel)
+    {
+        var songsRoot = Path.Combine(_testRoot, "StringOnlySongs");
+        var songFolder = Path.Combine(songsRoot, "String Only Song");
+        Directory.CreateDirectory(songFolder);
+        await File.WriteAllTextAsync(Path.Combine(songFolder, "string-only.dtx"), $"""
+#TITLE: String Only Song
+#ARTIST: Test Artist
+#BPM: 120
+#{levelHeader}: {expectedLevel}
+""");
+        await InitializeAndEnumerateAsync(songsRoot);
+
+        var db = ManagerDatabaseService!;
+        var chart = Assert.Single(await new SongCatalogStore(db).GetSongsAsync()).Charts.First();
+        Assert.Equal(0, chart.DrumNoteCount);
+
+        var (scoreNode, metadata) = FindScoreByChartId(_manager.RootSongs, chart.Id);
+        Assert.NotNull(scoreNode);
+        Assert.NotNull(metadata);
+        Assert.Equal(EInstrumentPart.DRUMS, metadata!.Instrument);
+        Assert.Equal(expectedLevel, metadata.DifficultyLevel);
+        var difficultyIndex = Array.IndexOf(scoreNode!.Scores, metadata);
+
+        var summary = new PerformanceSummary
+        {
+            RunId = Guid.NewGuid(),
+            PlaySpeedPercent = 100,
+            Score = 900_000,
+            MaxCombo = 100,
+            ClearFlag = true,
+            PerfectCount = 100,
+            TotalNotes = 100,
+            PlayingSkill = 90.0,
+            GameSkill = 140.0,
+            ChartLevel = expectedLevel,
+            CompletionReason = CompletionReason.SongComplete,
+        };
+
+        var result = await _manager.Scores.UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+        Assert.Equal(ScoreSaveStatus.Saved, result.Status);
+        var refreshed = scoreNode.GetScore(difficultyIndex, 100);
+        Assert.NotNull(refreshed);
+        Assert.Equal(EInstrumentPart.DRUMS, refreshed!.Instrument);
+        Assert.Equal(expectedLevel, refreshed.DifficultyLevel);
+        Assert.Equal(1, refreshed.PlayCount);
+        Assert.Equal(900_000, refreshed.BestScore);
+
+        await _manager.RefreshSongListFromDatabaseAsync();
+
+        var (rehydratedNode, rehydratedMetadata) = FindScoreByChartId(_manager.RootSongs, chart.Id);
+        Assert.NotNull(rehydratedNode);
+        Assert.NotNull(rehydratedMetadata);
+        var rehydratedIndex = Array.IndexOf(rehydratedNode!.Scores, rehydratedMetadata);
+        var rehydrated = rehydratedNode.GetScore(rehydratedIndex, 100);
+        Assert.NotNull(rehydrated);
+        Assert.Equal(EInstrumentPart.DRUMS, rehydrated!.Instrument);
+        Assert.Equal(expectedLevel, rehydrated.DifficultyLevel);
+        Assert.Equal(1, rehydrated.PlayCount);
+        Assert.Equal(900_000, rehydrated.BestScore);
+    }
+
     [Fact]
     public async Task UpdateScoreAsync_WhenDatabaseUnavailable_ShouldReturnFailed()
     {

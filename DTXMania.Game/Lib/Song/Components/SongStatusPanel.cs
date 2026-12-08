@@ -1954,14 +1954,16 @@ namespace DTXMania.Game.Lib.Song.Components
                 // Each chart should be represented only once per instrument that it actually supports
                 // Use the chart's DifficultyLevel (from SET.def) as the grid level
 
-                // Add drum chart if available
-                if (chart.HasDrumChart && chart.DrumLevel > 0)
+                // Add drum chart if available. A chart with drum notes but no
+                // #DLEVEL is still drum-played, so it uses the drums column and
+                // the same level fallback as its score slot.
+                if (chart.DrumNoteCount > 0 || (chart.HasDrumChart && chart.DrumLevel > 0))
                 {
+                    var drumSlotLevel = SongChartHelper.GetDrumSlotLevel(chart);
                     chartLevels.Add(new ChartLevelInfo
                     {
-                        // Preserve the raw DTX level encoding and its separate decimal field.
-                        Level = chart.DrumLevel,
-                        LevelDec = chart.DrumLevelDec,
+                        Level = drumSlotLevel.Level,
+                        LevelDec = drumSlotLevel.LevelDec,
                         InstrumentColumn = 0, // Drums column
                         InstrumentName = "DRUMS",
                         Chart = chart

@@ -370,6 +370,34 @@ public class SongStatusPanelLogicTests
     }
 
     [Fact]
+    public void GetAvailableChartsWithLevels_DrumNotesWithoutDrumLevel_ShouldUseDrumsColumnWithLevelFallback()
+    {
+        var panel = new SongStatusPanel();
+        var chart = new SongChart
+        {
+            FilePath = "drum-no-dlevel.dtx",
+            DifficultyLevel = 1,
+            DrumNoteCount = 25,
+            HasDrumChart = false,
+            DrumLevel = 0,
+            HasGuitarChart = true,
+            GuitarLevel = 70,
+            GuitarLevelDec = 33
+        };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { chart } };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song, DatabaseChart = chart };
+        panel.UpdateSongInfo(node, 0);
+
+        var levels = InvokePrivate<List<SongStatusPanel.ChartLevelInfo>>(panel, "GetAvailableChartsWithLevels");
+
+        var drumEntry = Assert.Single(levels, x => x.Chart == chart && x.InstrumentColumn == 0);
+        Assert.Equal("DRUMS", drumEntry.InstrumentName);
+        Assert.Equal(70, drumEntry.Level);
+        Assert.Equal(33, drumEntry.LevelDec);
+        Assert.True(InvokePrivate<bool>(panel, "IsChartSelected", drumEntry));
+    }
+
+    [Fact]
     public void GetAvailableChartsWithLevels_WhenCurrentSongMissingCharts_ShouldReturnEmptyList()
     {
         var panel = new SongStatusPanel();
