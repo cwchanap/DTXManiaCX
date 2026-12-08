@@ -357,7 +357,11 @@ public class SongDefinitionReaderParsingTests : IDisposable
         var missing = Path.Combine(
             CreateTempDirectory(), "not-on-disk", "set.def");
 
-        Assert.Equal(new[] { "#TITLE Injected" }, reader.ReadSetDefLines(missing));
+        var result = reader.ReadSetDefLines(missing);
+
+        Assert.NotNull(result);
+        Assert.Equal(new[] { "#TITLE Injected" }, result!.Lines);
+        Assert.Equal(new[] { true }, result.Reliable);
     }
 
     [Fact]
@@ -382,19 +386,24 @@ public class SongDefinitionReaderParsingTests : IDisposable
         var asyncLines = await _reader.ReadSetDefLinesAsync(setDefPath, CancellationToken.None);
 
         Assert.NotNull(syncLines);
-        Assert.Equal(syncLines, asyncLines);
-        Assert.DoesNotContain(syncLines!, line => line.Contains('\uFFFD'));
-        var (_, difficulties) = _reader.ParseSetDefContent(syncLines!, CancellationToken.None);
+        Assert.Equal(syncLines!.Lines, asyncLines.Lines);
+        Assert.Equal(syncLines.Reliable, asyncLines.Reliable);
+        // Canonical Shift_JIS decodes strictly, so every line is reliable.
+        Assert.All(syncLines.Reliable, Assert.True);
+        Assert.DoesNotContain(syncLines.Lines, line => line.Contains('\uFFFD'));
+        var (_, difficulties) = _reader.ParseSetDefContent(syncLines.Lines, CancellationToken.None);
         Assert.Equal(("初級", "和風.dtx"), difficulties[1]);
     }
 
     [Fact]
     public async Task ReadSetDefLines_MalformedBytes_ShouldUseLenientFallbackAlongsideLegitimateQuestionMarks()
     {
-        // HPA-732: bytes no candidate decodes cleanly (invalid UTF-8 AND
-        // invalid Shift_JIS) must fall back to the lenient UTF-8 read — U+FFFD
-        // artifacts included — while a legitimate '?' label in the same file
-        // is untouched: question marks are not corruption markers.
+        // HPA-732: a line no strict candidate accepts (invalid UTF-8 AND
+        // invalid Shift_JIS) falls back to the lenient Shift_JIS best-fit
+        // decode and is flagged unreliable, while every other line decodes
+        // strictly — one corrupt byte can no longer force the whole file
+        // through a single wrong encoding. A legitimate '?' label in the
+        // same file is untouched: question marks are not corruption markers.
         try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
         catch (Exception) { /* provider already registered or unavailable */ }
         var dir = CreateTempDirectory();
@@ -412,15 +421,51 @@ public class SongDefinitionReaderParsingTests : IDisposable
         var asyncLines = await _reader.ReadSetDefLinesAsync(setDefPath, CancellationToken.None);
 
         Assert.NotNull(syncLines);
-        Assert.Equal(syncLines, asyncLines);
-        Assert.Contains(syncLines!, line => line == "#L1LABEL Fine ?? Label");
-        Assert.Contains(syncLines!, line => line.Contains('\uFFFD'));
+        Assert.Equal(syncLines!.Lines, asyncLines.Lines);
+        Assert.Equal(syncLines.Reliable, asyncLines.Reliable);
+        // Only the corrupt line is unreliable; the best-fit decode still
+        // yields plausible-looking text (Shift_JIS maps 0x82 to '・'),
+        // which is exactly why callers must gate on the flag.
+        Assert.Equal(new[] { true, true, true, false, true }, syncLines.Reliable);
+        Assert.Contains(syncLines.Lines, line => line == "#L1LABEL Fine ?? Label");
 
-        var (title, difficulties) = _reader.ParseSetDefContent(syncLines!, CancellationToken.None);
+        var (title, difficulties) = _reader.ParseSetDefContent(syncLines.Lines, CancellationToken.None);
         Assert.Equal("Mixed", title);
         Assert.Equal(("Fine ?? Label", "one.dtx"), difficulties[1]);
         Assert.Equal("two.dtx", difficulties[2].file);
-        Assert.Contains('\uFFFD', difficulties[2].label);
+        Assert.False(string.IsNullOrWhiteSpace(difficulties[2].label));
+    }
+
+    [Fact]
+    public async Task ReadSetDefLines_NoncanonicalCp932Alias_ShouldDecodeLenientlyAndFlagUnreliable()
+    {
+        // HPA-732: CP932 byte pair 87 90 is a noncanonical alias for '≒'.
+        // Strict Shift_JIS rejects it (it is not in the JIS X 0208 table),
+        // but the best-fit decoder maps it — so the line still decodes to
+        // the real character yet must be flagged unreliable: its bytes did
+        // not survive a strict round-trip and callers may not persist the
+        // value as verified text.
+        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+        catch (Exception) { /* provider already registered or unavailable */ }
+        var dir = CreateTempDirectory();
+        var setDefPath = Path.Combine(dir, "set.def");
+        var bytes = new List<byte>(Encoding.UTF8.GetBytes(
+            "#TITLE Alias\n" +
+            "#L1LABEL A"));
+        bytes.Add(0x87);
+        bytes.Add(0x90); // CP932 alias bytes for '≒'
+        bytes.AddRange(Encoding.UTF8.GetBytes("B\n#L1FILE one.dtx\n"));
+        await File.WriteAllBytesAsync(setDefPath, bytes.ToArray());
+
+        var result = _reader.ReadSetDefLines(setDefPath);
+
+        Assert.NotNull(result);
+        var aliasLine = Assert.Single(result!.Lines, line => line.StartsWith("#L1LABEL", StringComparison.Ordinal));
+        Assert.Contains('≒', aliasLine);
+        Assert.False(result.Reliable[Array.IndexOf(result.Lines, aliasLine)]);
+        // Sibling lines still decode strictly and reliably.
+        Assert.True(result.Reliable[0]);
+        Assert.True(result.Reliable[result.Lines.Length - 1]);
     }
 
     #endregion
@@ -501,7 +546,7 @@ public class SongDefinitionReaderParsingTests : IDisposable
         var lines = _reader.ReadSetDefLines(setDefPath);
 
         Assert.NotNull(lines);
-        var (title, difficulties) = _reader.ParseSetDefContent(lines!, CancellationToken.None);
+        var (title, difficulties) = _reader.ParseSetDefContent(lines!.Lines, CancellationToken.None);
 
         Assert.Equal("Soukyuu", title);
         Assert.Equal(("BASIC", "bas.dtx"), difficulties[1]);

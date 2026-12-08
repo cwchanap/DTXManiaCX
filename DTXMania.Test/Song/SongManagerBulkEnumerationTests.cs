@@ -1682,10 +1682,155 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
         var result = await _manager.EnumerateAndImportSongsAsync(
             new[] { songsRoot }, null, CancellationToken.None);
         Assert.Single(result.Batch.Candidates);
+        var enumerated = DescribeHierarchy(_manager.RootSongs);
+        Assert.Contains(enumerated, line => line.Contains("'Sjis Song'"));
 
         // The freshness inventory resolves the same Japanese filename the
         // scan imported, so counts match and no rescan is needed.
         Assert.False(await _manager.NeedsEnumerationAsync(new[] { songsRoot }));
+
+        // A cached launch is a new process that starts with an empty
+        // library: a fresh manager over the same database must rebuild an
+        // identical hierarchy from the persisted rows (HPA-732).
+        var cached = CreateManager();
+        await cached.InitializeAsync();
+        await cached.BuildHierarchyFromDatabaseOnceAsync(new[] { songsRoot });
+        Assert.Equal(enumerated, DescribeHierarchy(cached.RootSongs));
+        Assert.False(await cached.NeedsEnumerationAsync(new[] { songsRoot }));
+    }
+
+    [Fact]
+    public async Task EnumerateAndImportSongsAsync_WhenSetDefFilenameUsesNoncanonicalCp932Alias_ShouldImportVerifiedChartAndStayWarm()
+    {
+        // HPA-732: CP932 bytes 87 90 are a noncanonical alias for '≒' that
+        // only the best-fit decoder maps — strict Shift_JIS rejects them.
+        // Both the LABEL and the FILE reference carry the alias: the label
+        // is unverifiable text and must not override the chart's own
+        // #DLABEL, while the filename decodes to the chart's real name and
+        // is verified against the filesystem and adopted — the chart
+        // imports instead of being dropped, and a warm launch rebuilds the
+        // same hierarchy without rescanning.
+        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+        catch (Exception) { /* provider already registered or unavailable */ }
+        var songsRoot = Path.Combine(_testRoot, "AliasSongs");
+        var setFolder = Path.Combine(songsRoot, "Set");
+        Directory.CreateDirectory(setFolder);
+        var chartPath = Path.Combine(setFolder, "A≒B.dtx");
+        await File.WriteAllTextAsync(chartPath, """
+            #TITLE: Alias Song
+            #ARTIST: Fixture Artist
+            #BPM: 120
+            #DLEVEL: 50
+            #DLABEL: CHARTALIAS
+            """);
+        var setDefPath = Path.Combine(setFolder, "set.def");
+        var setDefBytes = new List<byte>(Encoding.UTF8.GetBytes(
+            "#TITLE Alias Song\n#L1LABEL Al"));
+        setDefBytes.Add(0x87);
+        setDefBytes.Add(0x90); // CP932 alias bytes for '≒'
+        setDefBytes.AddRange(Encoding.UTF8.GetBytes("ias\n#L1FILE A"));
+        setDefBytes.Add(0x87);
+        setDefBytes.Add(0x90);
+        setDefBytes.AddRange(Encoding.UTF8.GetBytes("B.dtx\n"));
+        await File.WriteAllBytesAsync(setDefPath, setDefBytes.ToArray());
+        var oldTime = DateTime.UtcNow.AddMinutes(-10);
+        foreach (var path in new[] { chartPath, setDefPath })
+        {
+            File.SetLastWriteTimeUtc(path, oldTime);
+            File.SetCreationTimeUtc(path, oldTime);
+        }
+        Directory.SetLastWriteTimeUtc(setFolder, oldTime);
+        Directory.SetCreationTimeUtc(setFolder, oldTime);
+        Directory.SetLastWriteTimeUtc(songsRoot, oldTime);
+        Directory.SetCreationTimeUtc(songsRoot, oldTime);
+
+        await _manager.InitializeAsync();
+        var result = await _manager.EnumerateAndImportSongsAsync(
+            new[] { songsRoot }, null, CancellationToken.None);
+        Assert.Single(result.Batch.Candidates);
+        var song = Assert.Single(FlattenScoreNodes(_manager.RootSongs));
+        Assert.Equal("Alias Song", song.Title);
+        // The unreliable #L1LABEL text is not persisted: the chart's own
+        // #DLABEL wins, exactly like a missing label.
+        Assert.Equal("CHARTALIAS", Assert.Single(song.Scores, score => score != null)!.DifficultyLabel);
+        var enumerated = DescribeHierarchy(_manager.RootSongs);
+
+        // Warm launch: a fresh manager rebuilds the identical hierarchy and
+        // the freshness inventory decodes the same alias filename, so no
+        // rescan is triggered.
+        var cached = CreateManager();
+        await cached.InitializeAsync();
+        await cached.BuildHierarchyFromDatabaseOnceAsync(new[] { songsRoot });
+        Assert.Equal(enumerated, DescribeHierarchy(cached.RootSongs));
+        Assert.False(await cached.NeedsEnumerationAsync(new[] { songsRoot }));
+    }
+
+    [Fact]
+    public async Task EnumerateAndImportSongsAsync_WhenSetDefFileReferenceCannotBeVerified_ShouldProtectSubtreeCharts()
+    {
+        // HPA-732: a best-effort #LnFILE whose decoded filename resolves to
+        // nothing cannot be trusted — persisting the guess would drop the
+        // chart (and its scores) on rescan. The scan must instead protect
+        // every supported chart in the set.def subtree exactly like an
+        // unreadable set.def: discovered, never removed.
+        var songsRoot = Path.Combine(_testRoot, "ProtectSongs");
+        var setFolder = Path.Combine(songsRoot, "Set");
+        Directory.CreateDirectory(setFolder);
+        var firstChartPath = WriteChart("ProtectSongs/Set/one.dtx", "Protected Song", 30);
+        var secondChartPath = WriteChart("ProtectSongs/Set/two.dtx", "Protected Song", 60);
+        var setDefPath = Path.Combine(setFolder, "set.def");
+        await File.WriteAllTextAsync(setDefPath,
+            "#TITLE Protected Song\n#L1FILE one.dtx\n#L2FILE two.dtx\n");
+
+        await _manager.InitializeAsync();
+        await _manager.EnumerateAndImportSongsAsync(
+            new[] { songsRoot }, null, CancellationToken.None);
+        Assert.Equal(2, await CountChartsAsync());
+        // Mark the chart as played so preservation covers score history too:
+        // import already wrote the default score row, so update it in place.
+        await using (var context = ManagerDatabaseService!.CreateContext())
+        {
+            var chart = await context.SongCharts
+                .Include(c => c.Scores)
+                .SingleAsync(c => c.FilePath == firstChartPath);
+            var score = Assert.Single(chart.Scores);
+            score.PlayCount = 1;
+            score.LastPlayedAt = DateTime.UtcNow.AddMinutes(-1);
+            await context.SaveChangesAsync();
+        }
+
+        // Corrupt the L1 FILE value: a lone 0x82 byte is invalid UTF-8 and
+        // invalid strict Shift_JIS, so the line falls back to best-fit
+        // ('・'), which resolves to no file on disk.
+        var corruptBytes = new List<byte>(Encoding.UTF8.GetBytes(
+            "#TITLE Protected Song\n#L1FILE "));
+        corruptBytes.Add(0x82);
+        corruptBytes.AddRange(Encoding.UTF8.GetBytes(".dtx\n#L2FILE two.dtx\n"));
+        await File.WriteAllBytesAsync(setDefPath, corruptBytes.ToArray());
+
+        var result = await _manager.EnumerateAndImportSongsAsync(
+            new[] { songsRoot }, null, CancellationToken.None);
+
+        // The subtree is protected: both charts stay discovered even though
+        // no candidate could be built from the corrupt reference.
+        Assert.Contains(firstChartPath, result.Batch.DiscoveredChartPaths);
+        Assert.Contains(secondChartPath, result.Batch.DiscoveredChartPaths);
+        Assert.Empty(result.Batch.Candidates);
+        Assert.NotEmpty(result.Batch.Errors);
+
+        // Nothing was removed: both charts and the played score survive the
+        // rescan, and a fresh manager still sees the song.
+        Assert.Equal(2, await CountChartsAsync());
+        var snapshots = await ReadPersistedChartSnapshotsAsync();
+        Assert.Equal(2, snapshots.Length);
+        Assert.Contains(snapshots, snapshot =>
+            snapshot.FilePath == firstChartPath && snapshot.PlayCount == 1);
+        var cached = CreateManager();
+        await cached.InitializeAsync();
+        await cached.BuildHierarchyFromDatabaseOnceAsync(new[] { songsRoot });
+        var song = Assert.Single(FlattenScoreNodes(cached.RootSongs));
+        Assert.Equal("Protected Song", song.Title);
+        Assert.Equal(2, song.Scores.Count(score => score != null));
     }
 
     [Fact]
