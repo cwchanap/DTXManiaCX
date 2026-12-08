@@ -128,6 +128,27 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
+        /// Caps an authored difficulty label at the 50-code-unit
+        /// <see cref="SongChart.DifficultyLabel"/> column limit without
+        /// splitting a surrogate pair at the boundary — an emoji straddling
+        /// the cut drops the whole pair instead of persisting a lone
+        /// surrogate (HPA-732). Shared by the #DLABEL and SET.def #LnLABEL
+        /// ingestion paths.
+        /// </summary>
+        public static string CapDifficultyLabel(string label)
+        {
+            const int maxLength = 50;
+            if (label.Length <= maxLength)
+                return label;
+
+            var cut = char.IsHighSurrogate(label[maxLength - 1]) &&
+                      char.IsLowSurrogate(label[maxLength])
+                ? maxLength - 1
+                : maxLength;
+            return label[..cut];
+        }
+
+        /// <summary>
         /// Shared, case-insensitive table of authentic difficulty-tier names to
         /// their row in 7_Difficulty.png (scene 7 of Script/difficult.dtxs).
         /// Drives the badge atlas lookup, the display-name normalization and

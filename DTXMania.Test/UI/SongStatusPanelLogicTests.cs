@@ -1300,8 +1300,8 @@ public class SongStatusPanelLogicTests
     public void FitDifficultyLabel_CustomLabel_ShouldTruncateAtUnscaledBudgetOverScale()
     {
         // Custom names never shrink horizontally: scale comes from height only
-        // ((17/40) * 0.9999 rounding bias), and truncation receives the unscaled
-        // budget 98/scale.
+        // ((17/40) * 0.9999 rounding bias), and truncation receives the
+        // unscaled budget 98/scale carrying the same 0.9999 bias.
         float? capturedBudget = null;
         var result = SongStatusPanel.FitDifficultyLabel(
             "A very long custom chart name", isKnownTier: false,
@@ -1313,8 +1313,32 @@ public class SongStatusPanelLogicTests
             });
 
         Assert.NotNull(result);
-        Assert.Equal(LabelBudgetWidth / (LabelBudgetHeight / 40f * 0.9999f), capturedBudget!.Value, 4);
+        Assert.Equal(LabelBudgetWidth / (LabelBudgetHeight / 40f * 0.9999f) * 0.9999f, capturedBudget!.Value, 4);
         Assert.True(result!.Value.Scale * 10f * result.Value.Text.Length <= LabelBudgetWidth + 0.001f);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_CustomLabelTruncateBudget_ShouldBeBiasedBelowUnscaledBudget()
+    {
+        // Regression: budgetWidth / scale can round up, admitting truncated text
+        // whose scaled width lands a hair over the band (e.g. 98.0000076) and
+        // discarding an otherwise valid fit. The truncation budget carries the
+        // same 0.9999 rounding bias as the derived scale.
+        float? capturedBudget = null;
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "A very long custom chart name", isKnownTier: false,
+            text => new Vector2(text.Length * 10f, 40f),
+            (text, budget) =>
+            {
+                capturedBudget = budget;
+                return text[..Math.Min(text.Length, (int)(budget / 10f))];
+            });
+
+        Assert.NotNull(result);
+        var scale = LabelBudgetHeight / 40f * 0.9999f;
+        var unbiasedBudget = LabelBudgetWidth / scale;
+        Assert.Equal(unbiasedBudget * 0.9999f, capturedBudget!.Value, 3);
+        Assert.True(capturedBudget.Value < unbiasedBudget);
     }
 
     [Fact]

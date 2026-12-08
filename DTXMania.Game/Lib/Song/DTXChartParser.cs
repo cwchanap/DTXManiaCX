@@ -1128,8 +1128,11 @@ namespace DTXMania.Game.Lib.Song
                         // Validate that the text is properly decoded — including the
                         // persisted difficulty label, which an ASCII title/artist
                         // pair would otherwise let a wrong encoding corrupt (HPA-732).
+                        // The label uses IsAuthoredLabelDecoded: authored names may
+                        // legitimately contain '?' runs, so only real decode-corruption
+                        // markers (U+FFFD / stray control chars) reject an encoding.
                         if (IsTextProperlyDecoded(tempSong.Title) && IsTextProperlyDecoded(tempSong.Artist) &&
-                            IsTextProperlyDecoded(tempChart.DifficultyLabel))
+                            IsAuthoredLabelDecoded(tempChart.DifficultyLabel))
                         {
                             bestSong = tempSong;
                             bestChart = tempChart;
@@ -1221,6 +1224,30 @@ namespace DTXMania.Game.Lib.Song
                 {
                     consecutiveInvalidChars = 0;
                 }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Validates that an authored difficulty label decoded cleanly. Unlike
+        /// <see cref="IsTextProperlyDecoded"/> it does not reject '?' runs —
+        /// labels may legitimately contain question marks — and treats only
+        /// actual decode-corruption markers (U+FFFD replacement characters or
+        /// stray control characters) as invalid (HPA-732).
+        /// </summary>
+        private static bool IsAuthoredLabelDecoded(string? text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return true;
+
+            if (text.Contains('\uFFFD'))
+                return false;
+
+            foreach (char c in text)
+            {
+                if (char.IsControl(c) && c != '\r' && c != '\n' && c != '\t')
+                    return false;
             }
 
             return true;
@@ -1350,7 +1377,7 @@ namespace DTXMania.Game.Lib.Song
                     // before the 50-char cap so `"  BASIC  "` persists "BASIC".
                     // The instrument dictionary keeps the raw unquoted value.
                     var difficultyLabel = value.Trim();
-                    chart.DifficultyLabel = difficultyLabel.Length > 50 ? difficultyLabel[..50] : difficultyLabel;
+                    chart.DifficultyLabel = SongChartHelper.CapDifficultyLabel(difficultyLabel);
                     break;
 
                 case "#GLABEL":

@@ -1209,7 +1209,8 @@ namespace DTXMania.Game.Lib.Song.Components
         /// band for one font's measurements. Normalizes the label to a single line, reserves the
         /// unscaled shadow offset (glyph budget 98×17), scales recognized tier names down to fit
         /// both dimensions, and truncates custom names via <paramref name="truncateToWidth"/> at
-        /// the unscaled 98/scale budget — never shrinking them horizontally. Returns null when
+        /// the unscaled 98/scale budget (with the same rounding bias as the scale) — never
+        /// shrinking them horizontally. Returns null when
         /// nothing should be drawn (empty text, degenerate measurement, or text that still does
         /// not fit).
         /// </summary>
@@ -1244,7 +1245,11 @@ namespace DTXMania.Game.Lib.Song.Components
             }
             else
             {
-                text = truncateToWidth(text, budgetWidth / scale);
+                // The budget gets the same rounding bias as the scale: an
+                // un-biased budgetWidth / scale can round up and admit text
+                // whose scaled width lands a hair over the band, discarding an
+                // otherwise valid fit at the bounds check below.
+                text = truncateToWidth(text, budgetWidth / scale * fitEpsilon);
                 measured = measure(text);
                 if (measured.X <= 0f || measured.Y <= 0f)
                     return null;
