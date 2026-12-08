@@ -1270,15 +1270,19 @@ namespace DTXMania.Game.Lib.Song
                 if (string.IsNullOrWhiteSpace(line) || line.StartsWith("//"))
                     continue;
 
-                // Stop parsing when we reach the data section
-                if (line.StartsWith('*') || line.Contains('|') || line.StartsWith('['))
-                    break;
-
-                // Parse header commands
-                if (line.StartsWith('#'))
+                // Parse header commands before the data-section guard: '#' lines
+                // that are not measure data (#MMMCC:) are commands, and their
+                // values may legitimately contain '|' (e.g. a custom #DLABEL)
+                // (HPA-732).
+                if (line.StartsWith('#') && !IsTimelineData(line))
                 {
                     ParseHeaderCommandToEntities(line, song, chart);
+                    continue;
                 }
+
+                // Stop parsing when we reach the data section
+                if (line.StartsWith('*') || line.Contains('|') || line.StartsWith('[') || IsTimelineData(line))
+                    break;
             }
         }
 

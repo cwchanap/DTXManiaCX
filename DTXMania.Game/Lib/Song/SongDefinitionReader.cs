@@ -299,6 +299,39 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
+        /// Async twin of <see cref="ReadSetDefLines"/> for the enumeration path.
+        /// Reads through <see cref="BuildSetDefEncodings"/> and the same
+        /// <see cref="ReadAllLines"/> seam; an encoding whose decode emits U+FFFD
+        /// is treated as the wrong encoding and the next candidate is tried, so
+        /// a Shift-JIS SET.def label is not persisted as replacement characters
+        /// that could override a correctly decoded chart <c>#DLABEL</c> (HPA-732).
+        /// When every candidate emits U+FFFD the first read is returned — the
+        /// same artifact set <see cref="NormalizeSetDefLine"/> repairs today.
+        /// I/O failures propagate so callers keep their existing error handling.
+        /// </summary>
+        internal async Task<string[]> ReadSetDefLinesAsync(string setDefPath, CancellationToken cancellationToken)
+        {
+            string[]? fallback = null;
+            var seenCodePages = new HashSet<int>();
+            foreach (var encoding in BuildSetDefEncodings())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Encoding.Default duplicates UTF-8 on platforms where it is the
+                // system default; skip the redundant second read.
+                if (!seenCodePages.Add(encoding.CodePage))
+                    continue;
+
+                var lines = await ReadAllLines(setDefPath, encoding, cancellationToken)
+                    .ConfigureAwait(false);
+                fallback ??= lines;
+                if (!lines.Any(static line => line.Contains('\uFFFD')))
+                    return lines;
+            }
+
+            return fallback!;
+        }
+
+        /// <summary>
         /// Parses the #TITLE and #Ln(LABEL|FILE) commands out of SET.def lines into the
         /// title plus a per-difficulty (label, file) map keyed by the L-slot number. Shared by
         /// the scan's chart inventory and freshness pass so both see the same authored

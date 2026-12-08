@@ -1783,6 +1783,37 @@ namespace DTXMania.Test.Song
             Assert.Equal(new string('X', 49), pending.Placeholder.DifficultyLabels[0]);
         }
 
+        [Fact]
+        public async Task BuildEnumerationBatchAsync_ShiftJisSetDefLabel_ShouldDecodeAndOverrideChartDLABEL()
+        {
+            // HPA-732: the enumeration read must fall back across SET.def encoding
+            // candidates — a Shift-JIS #LnLABEL decoded as UTF-8 yields U+FFFD,
+            // which must neither be persisted nor override the chart's own label.
+            try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+            catch (Exception) { /* provider already registered or unavailable */ }
+            var sjis = Encoding.GetEncoding("Shift_JIS");
+
+            var setFolder = Path.Combine(_testRoot, "SetDefShiftJis");
+            Directory.CreateDirectory(setFolder);
+            var setDefContent =
+                "#TITLE ShiftJis Song\n" +
+                "#L1LABEL 初級\n" +
+                "#L1FILE bas.dtx\n";
+            await File.WriteAllBytesAsync(
+                Path.Combine(setFolder, "set.def"), sjis.GetBytes(setDefContent));
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "bas.dtx"),
+                "#TITLE: ShiftJis Song\n#BPM: 140\n#DLEVEL: 50\n#DLABEL: CHARTLABEL\n#00002:11111111\n");
+
+            await _manager.InitializeAsync();
+
+            var batch = await _manager.BuildEnumerationBatchAsync(
+                new[] { setFolder }, null, CancellationToken.None);
+
+            var pending = Assert.Single(batch.PendingSongs);
+            Assert.Equal("初級", pending.Placeholder.DifficultyLabels[0]);
+        }
+
         [Theory]
         [InlineData(EInstrumentPart.GUITAR, 75, "guitar.dtx")]
         [InlineData(EInstrumentPart.BASS, 88, "bass.dtx")]
