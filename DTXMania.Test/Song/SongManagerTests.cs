@@ -738,8 +738,9 @@ namespace DTXMania.Test.Song
             Assert.NotNull(songNode.DatabaseSong);
             Assert.Equal(2, songNode.DatabaseSong!.Charts.Count);
             Assert.True(songNode.Scores.Count(score => score != null) >= 2);
-            Assert.Equal("Level 1", songNode.DifficultyLabels[0]);
-            Assert.Equal("Level 2", songNode.DifficultyLabels[1]);
+            // HPA-732: standalone charts carry no authored label, so both slots show DTX.
+            Assert.Equal("DTX", songNode.DifficultyLabels[0]);
+            Assert.Equal("DTX", songNode.DifficultyLabels[1]);
         }
 
         [Fact]
@@ -1689,6 +1690,75 @@ namespace DTXMania.Test.Song
             Assert.Equal("BASIC", pending.Placeholder.DifficultyLabels[0]);
         }
 
+        [Fact]
+        public async Task BuildEnumerationBatchAsync_SetDefLabel_ShouldOverrideChartDLABEL()
+        {
+            // HPA-732: a nonblank SET.def #LnLABEL is the authored difficulty name and
+            // takes precedence over the chart file's own #DLABEL.
+            var setFolder = Path.Combine(_testRoot, "SetDefOverride");
+            Directory.CreateDirectory(setFolder);
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "set.def"),
+                "#TITLE Override Song\n#L1LABEL EXTREME\n#L1FILE bas.dtx\n");
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "bas.dtx"),
+                "#TITLE: Override Song\n#BPM: 140\n#DLEVEL: 50\n#DLABEL: BASIC\n#00002:11111111\n");
+
+            await _manager.InitializeAsync();
+
+            var batch = await _manager.BuildEnumerationBatchAsync(
+                new[] { setFolder }, null, CancellationToken.None);
+
+            var pending = Assert.Single(batch.PendingSongs);
+            Assert.Equal("EXTREME", pending.Placeholder.DifficultyLabels[0]);
+        }
+
+        [Fact]
+        public async Task BuildEnumerationBatchAsync_SetDefRowWithoutLabel_ShouldKeepChartDLABEL()
+        {
+            // HPA-732: a SET.def row without #LnLABEL leaves the chart's own #DLABEL
+            // in place instead of falling back to a slot-derived name.
+            var setFolder = Path.Combine(_testRoot, "SetDefNoLabel");
+            Directory.CreateDirectory(setFolder);
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "set.def"),
+                "#TITLE Keep Header Song\n#L1FILE bas.dtx\n");
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "bas.dtx"),
+                "#TITLE: Keep Header Song\n#BPM: 140\n#DLEVEL: 50\n#DLABEL: NOVICE\n#00002:11111111\n");
+
+            await _manager.InitializeAsync();
+
+            var batch = await _manager.BuildEnumerationBatchAsync(
+                new[] { setFolder }, null, CancellationToken.None);
+
+            var pending = Assert.Single(batch.PendingSongs);
+            Assert.Equal("NOVICE", pending.Placeholder.DifficultyLabels[0]);
+        }
+
+        [Fact]
+        public async Task BuildEnumerationBatchAsync_UnlabeledSetDefRow_ShouldShowLevelN()
+        {
+            // HPA-732: Level N survives only for an actual SET.def slot — a row with
+            // neither #LnLABEL nor a chart #DLABEL displays the slot's Level N.
+            var setFolder = Path.Combine(_testRoot, "SetDefLevelN");
+            Directory.CreateDirectory(setFolder);
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "set.def"),
+                "#TITLE Slot Song\n#L2FILE bas.dtx\n");
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "bas.dtx"),
+                "#TITLE: Slot Song\n#BPM: 140\n#DLEVEL: 50\n#00002:11111111\n");
+
+            await _manager.InitializeAsync();
+
+            var batch = await _manager.BuildEnumerationBatchAsync(
+                new[] { setFolder }, null, CancellationToken.None);
+
+            var pending = Assert.Single(batch.PendingSongs);
+            Assert.Equal("Level 2", pending.Placeholder.DifficultyLabels[0]);
+        }
+
         [Theory]
         [InlineData(EInstrumentPart.GUITAR, 75, "guitar.dtx")]
         [InlineData(EInstrumentPart.BASS, 88, "bass.dtx")]
@@ -1748,7 +1818,8 @@ namespace DTXMania.Test.Song
 
             Assert.NotNull(result);
             Assert.Equal(5, result!.Scores.Count(s => s != null));
-            Assert.Equal("Level 5", result.DifficultyLabels[4]);
+            // HPA-732: unlabeled standalone charts display DTX, not a slot-derived Level N.
+            Assert.Equal("DTX", result.DifficultyLabels[4]);
         }
 
         [Fact]

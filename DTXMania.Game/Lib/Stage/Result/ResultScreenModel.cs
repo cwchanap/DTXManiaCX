@@ -144,9 +144,9 @@ namespace DTXMania.Game.Lib.Stage.Result
                 ChartLevelText = FormatLevel(
                     resolvedChart?.DrumLevel ?? safeSummary.ChartLevel,
                     resolvedChart?.DrumLevelDec ?? safeSummary.ChartLevelDec),
-                DifficultyLabelText = ResolveDifficultyLabelText(
-                    GetSlotLabel(selectedSong, selectedDifficulty),
-                    resolvedChart?.DifficultyLabel),
+                DifficultyLabelText = resolvedChart == null
+                    ? string.Empty
+                    : SongChartHelper.GetBadgeTier(resolvedChart),
                 Title = ResolveTitle(selectedSong),
                 Artist = ResolveArtist(selectedSong),
                 PreviewImagePath = ResolvePreviewImagePath(resolvedChart),
@@ -313,29 +313,6 @@ namespace DTXMania.Game.Lib.Stage.Result
         /// </summary>
         public static string FormatLevel(int level, int levelDec)
             => ChartLevelFormatter.Format(level, levelDec);
-
-        /// <summary>
-        /// Picks the difficulty-tier name to show next to the level value. Mirrors
-        /// the performance-stage badge logic: prefer a song-select slot label that
-        /// names a real tier, else the chart's persisted SET.def label; synthetic
-        /// display strings ("DRUMS Lv.36") yield an empty result.
-        /// </summary>
-        public static string ResolveDifficultyLabelText(string? slotLabel, string? chartLabel)
-        {
-            if (SkillPanelDisplay.IsKnownDifficultyTier(slotLabel))
-                return slotLabel!.Trim().ToUpperInvariant();
-            if (SkillPanelDisplay.IsKnownDifficultyTier(chartLabel))
-                return chartLabel!.Trim().ToUpperInvariant();
-            return string.Empty;
-        }
-
-        private static string? GetSlotLabel(SongListNode? selectedSong, int selectedDifficulty)
-        {
-            var labels = selectedSong?.DifficultyLabels;
-            return labels != null && selectedDifficulty >= 0 && selectedDifficulty < labels.Length
-                ? labels[selectedDifficulty]
-                : null;
-        }
 
         private static bool IsExcellent(PerformanceSummary summary)
         {

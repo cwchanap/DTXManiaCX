@@ -199,6 +199,23 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void DifficultyGrid_LabelBounds_ShouldSitInFixedCellBandRightOfRankIcons()
+        {
+            // HPA-732: the label band is cell-relative (82,5,100,19) inside the
+            // 187x60 cell — right of the rank/FC atlas (x=7..77), below the y=3
+            // top rule, exclusive bottom at y=24, one pixel clear of the level
+            // digits that begin at y=25.
+            var bounds = SongSelectionUILayout.DifficultyGrid.LabelBounds;
+            var cell = SongSelectionUILayout.DifficultyGrid.CellSize;
+
+            Assert.Equal(new Rectangle(82, 5, 100, 19), bounds);
+            Assert.True(bounds.X >= 82);
+            Assert.True(bounds.Right <= (int)cell.X);
+            Assert.True(bounds.Bottom < 25);
+            Assert.True(bounds.Y > 3);
+        }
+
+        [Fact]
         public void BPMSection_Position_ShouldMatchConstants()
         {
             Assert.Equal(new Vector2(SongSelectionUILayout.BPMSection.X, SongSelectionUILayout.BPMSection.Y),

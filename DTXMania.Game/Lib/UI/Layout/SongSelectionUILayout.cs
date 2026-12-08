@@ -107,6 +107,14 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int AchievementRateOffsetFromBottom = 27; // tDrawAchievementRate Y offset
             public const int AchievementMaxOffsetFromRight = 142;  // tx達成率MAX X offset
 
+            /// <summary>
+            /// Cell-relative rectangle for the difficulty display-name label (HPA-732).
+            /// Sits to the right of the rank/FC atlas (x=7..77), inside the dark interior
+            /// below the y=3 top rule, with its exclusive bottom at y=24 — one pixel clear
+            /// of the level digits that begin at y=25 and the achievement row at y=33.
+            /// </summary>
+            public static Rectangle LabelBounds => new Rectangle(82, 5, 100, 19);
+
             public static Vector2 BasePosition => new Vector2(BaseX, BaseY);
             public static Vector2 GridPosition => new Vector2(GridX, GridY);
             public static Vector2 CellSize => new Vector2(CellWidth, CellHeight);

@@ -11,10 +11,12 @@ using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 namespace DTXMania.Test.Song
 {
     /// <summary>
-    /// Verifies the difficulty-tier label resolution that drives the performance-stage difficulty
-    /// badge. Regression guard for the bug where a multi-difficulty song loaded from the database
-    /// showed only the fallback (DTX) badge because the per-difficulty label was synthesized as
-    /// "Level N" instead of the authentic SET.def #LnLABEL (BASIC/ADVANCED/EXTREME/MASTER/REAL).
+    /// Verifies the single-source difficulty-label contract (HPA-732): the persisted
+    /// <see cref="SongChart.DifficultyLabel"/> is the one authoritative authored name,
+    /// surfaced identically by the scan's temporary scores, cold finalization and the
+    /// warm database rebuild. Regression guard for the bug where a multi-difficulty
+    /// song showed only the fallback (DTX) badge because the per-difficulty label was
+    /// synthesized as "Level N" instead of the authored name.
     /// </summary>
     public class SongManagerDifficultyLabelTests : IDisposable
     {
@@ -63,12 +65,6 @@ namespace DTXMania.Test.Song
         /// </summary>
         private SongDatabase ManagerDatabaseService => _songManager.Database;
 
-
-        // ResolveDifficultyLabel normalizes the chart path before lookup, so the
-        // fixture keys must carry the same normalization; on Windows a literal
-        // "/songs/..." path resolves to "C:\songs\..." and never matches.
-        private static string LabelKey(string path) => SongPathIdentity.Normalize(path);
-
         private string CreateTempDirectory()
         {
             var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
@@ -77,102 +73,105 @@ namespace DTXMania.Test.Song
             return tempDir;
         }
 
-        #region ResolveDifficultyLabel
+        #region Warm rebuild label policy (HPA-732)
 
         [Trait("Category", "Unit")]
         [Fact]
-        public void ResolveDifficultyLabel_PersistedLabelPresent_ShouldReturnPersistedLabel()
+        public void CreateSongNodeFromDatabaseEntities_ChartsInSubdirectoryWithPersistedLabels_ShouldSurfaceThem()
         {
-            var chart = new SongChart { FilePath = "/songs/song/bas.dtx", DifficultyLabel = "EXTREME" };
-            var setDefLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            // A SET.def may reference charts in a subdirectory ("#L1FILE charts/bas.dtx").
+            // The warm rebuild must surface the persisted SongChart.DifficultyLabel
+            // verbatim — no SET.def read happens on this path anymore.
+            var songDir = CreateTempDirectory();
+            var chartsDir = Path.Combine(songDir, "charts");
+            Directory.CreateDirectory(chartsDir);
+
+            var song = new SongEntity { Title = "Subdir song" };
+            var charts = new[]
             {
-                ["bas.dtx"] = "BASIC"
+                new SongChart
+                {
+                    FilePath = Path.Combine(chartsDir, "bas.dtx"),
+                    DifficultyLabel = "BASIC",
+                    HasDrumChart = true,
+                    DrumLevel = 36
+                },
+                new SongChart
+                {
+                    FilePath = Path.Combine(chartsDir, "ext.dtx"),
+                    DifficultyLabel = "EXTREME",
+                    HasDrumChart = true,
+                    DrumLevel = 74
+                }
             };
 
-            // The persisted chart label wins over the SET.def recovery so re-reading the disk is skipped.
-            Assert.Equal("EXTREME", SongHierarchyBuilder.ResolveDifficultyLabel(chart, setDefLabels, 0));
+            var result = _songManager.Hierarchy.CreateSongNodeFromDatabaseEntities(song, charts);
+
+            Assert.NotNull(result);
+            Assert.Equal("BASIC", result!.DifficultyLabels[0]);
+            Assert.Equal("EXTREME", result.DifficultyLabels[1]);
         }
 
         [Trait("Category", "Unit")]
         [Fact]
-        public void ResolveDifficultyLabel_EmptyPersistedLabel_ShouldRecoverFromSetDefByChartPath()
+        public void CreateSongNodeFromDatabaseEntities_UnlabeledStandaloneCharts_ShouldShowDtx()
         {
-            var chart = new SongChart { FilePath = "/songs/song/adv.dtx", DifficultyLabel = "" };
-            var setDefLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            // HPA-732: a chart with no authored label and no SET.def slot is unnamed —
+            // the display name is "DTX", never a cursor-derived "Level N".
+            var songDir = CreateTempDirectory();
+            var song = new SongEntity { Title = "Unnamed song" };
+            var charts = new[]
             {
-                [LabelKey("/songs/song/bas.dtx")] = "BASIC",
-                [LabelKey("/songs/song/adv.dtx")] = "ADVANCED",
-                [LabelKey("/songs/song/ext.dtx")] = "EXTREME"
+                new SongChart
+                {
+                    FilePath = Path.Combine(songDir, "one.dtx"),
+                    DifficultyLabel = "",
+                    HasDrumChart = true,
+                    DrumLevel = 36
+                },
+                new SongChart
+                {
+                    FilePath = Path.Combine(songDir, "two.dtx"),
+                    DifficultyLabel = "   ",
+                    HasDrumChart = true,
+                    DrumLevel = 74
+                }
             };
 
-            // Legacy databases stored an empty label; recover the authentic name by resolved chart path.
-            Assert.Equal("ADVANCED", SongHierarchyBuilder.ResolveDifficultyLabel(chart, setDefLabels, 1));
+            var result = _songManager.Hierarchy.CreateSongNodeFromDatabaseEntities(song, charts);
+
+            Assert.NotNull(result);
+            Assert.Equal("DTX", result!.DifficultyLabels[0]);
+            Assert.Equal("DTX", result.DifficultyLabels[1]);
         }
 
         [Trait("Category", "Unit")]
         [Fact]
-        public void ResolveDifficultyLabel_FileNameCaseDiffers_ShouldRecoverCaseInsensitively()
+        public void CreateSongNodeFromDatabaseEntities_UnlabeledSetDefSlot_ShouldShowLevelN()
         {
-            var chart = new SongChart { FilePath = "/songs/song/MAS.DTX", DifficultyLabel = "   " };
-            var setDefLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            // A SET.def row without #LnLABEL keeps its slot: DifficultyLevel > 0 with an
+            // empty label displays "Level N" (the only remaining Level N source).
+            var songDir = CreateTempDirectory();
+            var song = new SongEntity { Title = "Setdef song" };
+            var charts = new[]
             {
-                [LabelKey("/songs/song/mas.dtx")] = "MASTER"
+                new SongChart
+                {
+                    FilePath = Path.Combine(songDir, "bas.dtx"),
+                    DifficultyLabel = "",
+                    DifficultyLevel = 2,
+                    HasDrumChart = true,
+                    DrumLevel = 60
+                }
             };
 
-            Assert.Equal("MASTER", SongHierarchyBuilder.ResolveDifficultyLabel(chart, setDefLabels, 3));
-        }
+            var result = _songManager.Hierarchy.CreateSongNodeFromDatabaseEntities(song, charts);
 
-        [Trait("Category", "Unit")]
-        [Fact]
-        public void ResolveDifficultyLabel_NoMatchAndNoPersistedLabel_ShouldFallBackToLevelN()
-        {
-            var chart = new SongChart { FilePath = "/songs/song/unknown.dtx", DifficultyLabel = "" };
-            var setDefLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                [LabelKey("/songs/song/bas.dtx")] = "BASIC"
-            };
-
-            // scoreIndex 2 -> "Level 3" (one-based for display).
-            Assert.Equal("Level 3", SongHierarchyBuilder.ResolveDifficultyLabel(chart, setDefLabels, 2));
-        }
-
-        [Trait("Category", "Unit")]
-        [Fact]
-        public void ResolveDifficultyLabel_UnlabeledSetDefSlot_ShouldFallBackToTheSlotLevel()
-        {
-            // An unlabeled #L3FILE persists DifficultyLevel 3; the scan shows it as "Level 3".
-            var chart = new SongChart { FilePath = "/songs/song/ext.dtx", DifficultyLabel = "", DifficultyLevel = 3 };
-
-            Assert.Equal("Level 3", SongHierarchyBuilder.ResolveDifficultyLabel(chart, null!, 0));
-        }
-
-        [Trait("Category", "Unit")]
-        [Fact]
-        public void ResolveDifficultyLabel_NullSetDefLabels_ShouldFallBackToLevelN()
-        {
-            var chart = new SongChart { FilePath = "/songs/song/bas.dtx", DifficultyLabel = "" };
-
-            Assert.Equal("Level 1", SongHierarchyBuilder.ResolveDifficultyLabel(chart, null!, 0));
+            Assert.NotNull(result);
+            Assert.Equal("Level 2", result!.DifficultyLabels[0]);
         }
 
         #endregion
-
-        [Trait("Category", "Unit")]
-        [Fact]
-        public void ResolveDifficultyLabel_SubDirectoryChartPath_ShouldRecoverByResolvedPath()
-        {
-            // End-to-end: a chart whose FilePath includes a subdirectory ("charts/bas.dtx") must
-            // recover its label via the resolved path the SET.def map is keyed on — a bare
-            // file-name key would collide with same-named charts elsewhere on disk.
-            var chart = new SongChart { FilePath = "/songs/song/charts/bas.dtx", DifficultyLabel = "" };
-            var setDefLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                [LabelKey("/songs/song/charts/bas.dtx")] = "BASIC",
-                [LabelKey("/songs/song/other/bas.dtx")] = "MASTER"
-            };
-
-            Assert.Equal("BASIC", SongHierarchyBuilder.ResolveDifficultyLabel(chart, setDefLabels, 0));
-        }
 
         #region Database-load path (normal launch)
 
@@ -275,15 +274,10 @@ namespace DTXMania.Test.Song
         [Fact]
         public async System.Threading.Tasks.Task BuildSongListFromDatabase_AfterSetDefRemoval_ShouldRetainPersistedLabels()
         {
-            // Contract: once difficulty labels are persisted to the database, the DB-load path
-            // (CreateSongNodeFromDatabaseEntities -> ResolveDifficultyLabel) surfaces them without
-            // needing SET.def on disk. This is the user-facing guarantee behind the skip optimization
-            // at SongManager.cs (only read SET.def when a chart label is missing).
-            //
-            // NOTE: this does NOT prove the disk read is skipped — that is a pure performance
-            // optimization that is unobservable behaviorally (the persisted label always wins in
-            // ResolveDifficultyLabel, verified by ResolveDifficultyLabel_PersistedLabelPresent).
-            // The skip is correct by inspection; this test locks in the contract it relies on.
+            // Contract (HPA-732): once difficulty labels are persisted to the database, the
+            // warm DB-load path (CreateSongNodeFromDatabaseEntities ->
+            // SongChartHelper.GetDisplayName) surfaces them straight from the chart entity —
+            // SET.def is only read during enumeration, never at display time.
             var dir = CreateTempDirectory();
             var setDefContent =
                 "#TITLE Persistence contract\n" +
@@ -317,51 +311,6 @@ namespace DTXMania.Test.Song
             Assert.NotNull(song);
             Assert.Equal("BASIC", song!.DifficultyLabels[0]);
             Assert.Equal("ADVANCED", song.DifficultyLabels[1]);
-        }
-
-        [Trait("Category", "Unit")]
-        [Fact]
-        public void CreateSongNodeFromDatabaseEntities_ChartsInSubdirectoryWithEmptyLabels_ShouldRecoverFromParentSetDef()
-        {
-            // Reproduces the exact scenario from review: a multi-difficulty SET.def references
-            // charts in a subdirectory ("#L1FILE charts/bas.dtx"), and a legacy database stored
-            // an empty SongChart.DifficultyLabel. primaryChart.FilePath then points inside
-            // "charts/", so the DB-load path used to read "charts/set.def" (missing) instead of
-            // the song-folder "set.def". The directory walk-up must recover the authentic labels
-            // so the performance-stage badge shows BASIC/EXTREME rather than "Level N"/DTX.
-            var songDir = CreateTempDirectory();
-            var chartsDir = Path.Combine(songDir, "charts");
-            Directory.CreateDirectory(chartsDir);
-            var setDefContent =
-                "#TITLE Subdir song\n" +
-                "#L1LABEL BASIC\n#L1FILE charts/bas.dtx\n" +
-                "#L2LABEL EXTREME\n#L2FILE charts/ext.dtx\n";
-            File.WriteAllText(Path.Combine(songDir, "set.def"), setDefContent, Encoding.UTF8);
-
-            var song = new SongEntity { Title = "Subdir song" };
-            var charts = new[]
-            {
-                new SongChart
-                {
-                    FilePath = Path.Combine(chartsDir, "bas.dtx"),
-                    DifficultyLabel = "",   // legacy DB: empty persisted label
-                    HasDrumChart = true,
-                    DrumLevel = 36
-                },
-                new SongChart
-                {
-                    FilePath = Path.Combine(chartsDir, "ext.dtx"),
-                    DifficultyLabel = "",
-                    HasDrumChart = true,
-                    DrumLevel = 74
-                }
-            };
-
-            var result = _songManager.Hierarchy.CreateSongNodeFromDatabaseEntities(song, charts);
-
-            Assert.NotNull(result);
-            Assert.Equal("BASIC", result!.DifficultyLabels[0]);
-            Assert.Equal("EXTREME", result.DifficultyLabels[1]);
         }
 
         #endregion

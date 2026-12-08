@@ -1241,6 +1241,82 @@ namespace DTXMania.Test.Song
             Assert.Equal(5, chart.DrumLevel);
         }
 
+        [Fact]
+        public async Task ParseSongEntitiesAsync_WithDLABEL_ShouldSetScalarDifficultyLabel()
+        {
+            // HPA-732: #DLABEL is the single authored-name source — the scalar
+            // SongChart.DifficultyLabel persists it while the instrument-keyed
+            // dictionary keeps its existing behavior.
+            var content =
+                "#TITLE: Test\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL:  BASIC  \n";
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("BASIC", chart.DifficultyLabel);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_WithOverlongDLABEL_ShouldCapScalarAt50Chars()
+        {
+            var overlong = new string('X', 60);
+            var content =
+                "#TITLE: Test\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: " + overlong + "\n";
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(50, chart.DifficultyLabel.Length);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_DLABELOnlyHeader_ShouldParseChart()
+        {
+            // A file carrying only #DLABEL still counts as a parsed header (HPA-732):
+            // the extended best-header predicate accepts a nonblank label, and the
+            // filename fallback still supplies the song title.
+            var path = CreateTempDtx("#DLABEL: NOVICE\n");
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("NOVICE", chart.DifficultyLabel);
+            Assert.Equal(Path.GetFileNameWithoutExtension(path), song.Title);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_BPMOnlyHeader_ShouldParseChart()
+        {
+            // Likewise a #BPM-only file: positive Bpm satisfies the best-header
+            // predicate even without Title/Artist/level, and the filename
+            // fallback still supplies the song title.
+            var path = CreateTempDtx("#BPM: 145.5\n");
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(145.5, chart.Bpm, 3);
+            Assert.Equal(Path.GetFileNameWithoutExtension(path), song.Title);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_NoLabel_ShouldLeaveDifficultyLabelEmpty()
+        {
+            var content =
+                "#TITLE: Test\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n";
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(string.Empty, chart.DifficultyLabel);
+        }
+
         #endregion
 
         #region ParseSongEntitiesAsync Timeline Metadata Tests (HPA-732)

@@ -520,7 +520,7 @@ public class LanesPlayfieldConcreteTests
     public void LanesVisualFactoryWhenWhitePixelIsNull_ShouldReturnNoOpJudgementLine()
     {
         var device = (GraphicsDevice)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(GraphicsDevice));
-        var factory = new LanesVisualFactory(device, new Mock<IResourceManager>().Object, null, null, null);
+        var factory = new LanesVisualFactory(device, new Mock<IResourceManager>().Object, null, null);
 
         using var line = factory.CreateLine();
 

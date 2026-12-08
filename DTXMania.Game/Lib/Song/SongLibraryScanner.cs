@@ -322,8 +322,7 @@ namespace DTXMania.Game.Lib.Song
                     AddTemporaryScore(
                         group.Placeholder,
                         chart,
-                        groupOrder,
-                        authoredLabel: chart.DifficultyLabel);
+                        groupOrder);
                     builder.Candidates.Add(new SongImportCandidate(
                         song,
                         chart,
@@ -484,11 +483,15 @@ namespace DTXMania.Game.Lib.Song
                     cancellationToken.ThrowIfCancellationRequested();
                     chart.FilePath = path;
                     chart.DifficultyLevel = level;
-                    if (!string.IsNullOrWhiteSpace(label))
+                    // A nonblank SET.def #LnLABEL is the authored difficulty
+                    // name and overrides any #DLABEL the chart declares; a
+                    // missing or blank label leaves the header value in place.
+                    var setDefLabel = label.Trim();
+                    if (setDefLabel.Length > 0)
                     {
-                        chart.DifficultyLabel = label.Length > 50
-                            ? label[..50]
-                            : label;
+                        chart.DifficultyLabel = setDefLabel.Length > 50
+                            ? setDefLabel[..50]
+                            : setDefLabel;
                     }
 
                     if (!string.IsNullOrWhiteSpace(setTitle))
@@ -503,10 +506,7 @@ namespace DTXMania.Game.Lib.Song
                     AddTemporaryScore(
                         placeholder,
                         chart,
-                        groupOrder,
-                        authoredLabel: string.IsNullOrWhiteSpace(label)
-                            ? $"Level {level}"
-                            : label);
+                        groupOrder);
                     builder.Candidates.Add(new SongImportCandidate(
                         song,
                         chart,
@@ -595,17 +595,14 @@ namespace DTXMania.Game.Lib.Song
         private static void AddTemporaryScore(
             SongListNode node,
             SongChart chart,
-            int scoreIndex,
-            string? authoredLabel)
+            int scoreIndex)
         {
             if (scoreIndex < 0 || scoreIndex >= node.Scores.Length)
                 return;
 
             var (instrument, difficultyLevel) =
                 SongHierarchyBuilder.GetPrimaryInstrumentAndDifficulty(chart);
-            var label = string.IsNullOrWhiteSpace(authoredLabel)
-                ? $"Level {scoreIndex + 1}"
-                : authoredLabel;
+            var label = SongChartHelper.GetDisplayName(chart);
             node.DifficultyLabels[scoreIndex] = label;
             node.SetScore(scoreIndex, new SongScoreEntity
             {

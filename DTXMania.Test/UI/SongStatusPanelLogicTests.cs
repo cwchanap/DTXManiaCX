@@ -1245,6 +1245,123 @@ public class SongStatusPanelLogicTests
 
     #endregion
 
+    #region Difficulty label fit (HPA-732)
+
+    // Glyph budget: LabelBounds is 100x19; the unscaled (2,2) shadow reserves
+    // 98x17 of drawable space.
+    private const float LabelBudgetWidth = 98f;
+    private const float LabelBudgetHeight = 17f;
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void FitDifficultyLabel_EmptyLabel_ShouldReturnNull(string? label)
+    {
+        var result = SongStatusPanel.FitDifficultyLabel(
+            label, isKnownTier: true,
+            text => new Vector2(50f, 10f),
+            (text, budget) => text);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_MultilineLabel_ShouldNormalizeToSingleLine()
+    {
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "My\nLabel", isKnownTier: false,
+            text => new Vector2(text.Length * 10f, 10f),
+            (text, budget) => text);
+
+        Assert.NotNull(result);
+        Assert.Equal("My Label", result!.Value.Text);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_KnownTier_ShouldScaleToFitBothDimensions()
+    {
+        // Unscaled measurement 200x30 exceeds both budgets: scale = min(1, 17/30, 98/200)
+        // = min(0.5667, 0.49) = 0.49 — the width constraint binds for recognized tiers.
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "EXTREME", isKnownTier: true,
+            text => new Vector2(200f, 30f),
+            (text, budget) => text);
+
+        Assert.NotNull(result);
+        Assert.Equal("EXTREME", result!.Value.Text);
+        Assert.Equal(98f / 200f, result.Value.Scale, 5);
+        Assert.True(result.Value.Scale * 200f <= LabelBudgetWidth + 0.001f);
+        Assert.True(result.Value.Scale * 30f <= LabelBudgetHeight + 0.001f);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_CustomLabel_ShouldTruncateAtUnscaledBudgetOverScale()
+    {
+        // Custom names never shrink horizontally: scale comes from height only
+        // (17/40 = 0.425), and truncation receives the unscaled budget 98/0.425.
+        float? capturedBudget = null;
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "A very long custom chart name", isKnownTier: false,
+            text => new Vector2(text.Length * 10f, 40f),
+            (text, budget) =>
+            {
+                capturedBudget = budget;
+                return text[..Math.Min(text.Length, (int)(budget / 10f))];
+            });
+
+        Assert.NotNull(result);
+        Assert.Equal(LabelBudgetWidth / (LabelBudgetHeight / 40f), capturedBudget!.Value, 4);
+        Assert.True(result!.Value.Scale * 10f * result.Value.Text.Length <= LabelBudgetWidth + 0.001f);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_CustomLabelThatStillOverflows_ShouldReturnNull()
+    {
+        // Truncation that cannot bring the text inside the band yields no draw.
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "Unfittable", isKnownTier: false,
+            text => new Vector2(500f, 20f),
+            (text, budget) => text); // truncate returns the same oversized text
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_AlreadyFittingLabel_ShouldUseScaleOne()
+    {
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "DTX", isKnownTier: true,
+            text => new Vector2(40f, 10f),
+            (text, budget) => text);
+
+        Assert.NotNull(result);
+        Assert.Equal(1f, result!.Value.Scale);
+    }
+
+    [Fact]
+    public void EmitFittedDifficultyLabel_ShouldDrawUnscaledShadowThenScaledGlyphs()
+    {
+        var calls = new List<(string Text, Vector2 Position, Color Color, Vector2 Scale)>();
+        var origin = new Vector2(120f, 30f);
+
+        SongStatusPanel.EmitFittedDifficultyLabel(
+            "BASIC", origin, 0.5f, Color.Yellow,
+            (text, position, color, scale) => calls.Add((text, position, color, scale)));
+
+        Assert.Equal(2, calls.Count);
+        // Shadow first: offset (2,2) is NOT multiplied by the glyph scale.
+        Assert.Equal(origin + DTXManiaVisualTheme.FontEffects.DefaultShadowOffset, calls[0].Position);
+        Assert.Equal(DTXManiaVisualTheme.FontEffects.DefaultShadowColor, calls[0].Color);
+        Assert.Equal(new Vector2(0.5f), calls[0].Scale);
+        // Main glyphs second at the un-offset origin with the caller's color.
+        Assert.Equal(origin, calls[1].Position);
+        Assert.Equal(Color.Yellow, calls[1].Color);
+        Assert.Equal(new Vector2(0.5f), calls[1].Scale);
+    }
+
+    #endregion
+
     private static Mock<IFont> CreateManagedFont()
     {
         var font = new Mock<IFont>();

@@ -688,18 +688,36 @@ public class ResultScreenModelTests
         };
     }
 
+    // HPA-732: the result screen shows the same badge tier as the performance
+    // stage — SongChartHelper.GetBadgeTier on the actual resolved chart, never a
+    // cursor-derived slot label.
+
     [Theory]
-    [InlineData("MASTER", null, "MASTER")]
-    [InlineData("basic", null, "BASIC")]
-    [InlineData("DRUMS Lv.36", "EXTREME", "EXTREME")]
-    [InlineData("DRUMS Lv.36", null, "")]
-    [InlineData(null, "advanced", "ADVANCED")]
-    [InlineData(null, null, "")]
-    public void ResolveDifficultyLabelText_ShouldPreferKnownTierNames(
-        string? slotLabel, string? chartLabel, string expected)
+    [InlineData("MASTER", "MASTER")]
+    [InlineData("basic", "BASIC")]
+    [InlineData("advanced", "ADVANCED")]
+    public void Create_WithResolvedChartTierLabel_ShouldShowNormalizedTier(
+        string chartLabel, string expected)
     {
-        Assert.Equal(expected,
-            ResultScreenModel.ResolveDifficultyLabelText(slotLabel, chartLabel));
+        var chart = new SongChart { DifficultyLabel = chartLabel };
+
+        var model = ResultScreenModel.Create(Summary(), null, 0, chart, null);
+
+        Assert.Equal(expected, model.DifficultyLabelText);
+    }
+
+    [Theory]
+    [InlineData("My Special Chart")] // custom authored name is not a badge tier
+    [InlineData("")]                  // real unnamed chart -> DTX
+    [InlineData("   ")]
+    [InlineData("Level 3")]          // synthetic display name is not a tier
+    public void Create_WithResolvedChartNonTierLabel_ShouldShowDtx(string chartLabel)
+    {
+        var chart = new SongChart { DifficultyLabel = chartLabel };
+
+        var model = ResultScreenModel.Create(Summary(), null, 0, chart, null);
+
+        Assert.Equal("DTX", model.DifficultyLabelText);
     }
 
     [Fact]

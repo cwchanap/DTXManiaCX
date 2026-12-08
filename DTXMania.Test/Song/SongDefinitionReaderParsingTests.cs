@@ -16,10 +16,11 @@ namespace DTXMania.Test.Song;
 /// <summary>
 /// SET.def/box.def definition tests (HPA-801 Task 4). The parser tests moved
 /// here from the SongLibrary reflection suites (SongManagerParsingTests,
-/// SongManagerSetDefReadLoggingTests, SongManagerTests and the
-/// GetSetDefLabelsByFile region of SongManagerDifficultyLabelTests) once
+/// SongManagerSetDefReadLoggingTests and SongManagerTests) once
 /// SongDefinitionReader took ownership of definition line reading, encoding
 /// fallback, normalization, parsing and metadata (HPA-801 Decision C/E).
+/// HPA-732 removed the GetSetDefLabelsByFile recovery API; its parsing
+/// assertions live on as direct ParseSetDefContent tests below.
 /// </summary>
 [Trait("Category", "Unit")]
 public class SongDefinitionReaderParsingTests : IDisposable
@@ -364,201 +365,149 @@ public class SongDefinitionReaderParsingTests : IDisposable
 
     #endregion
 
-    #region GetSetDefLabelsByFile
+    #region ParseSetDefContent
+
+    // HPA-732: the label-recovery map (GetSetDefLabelsByFile) is gone — the scan
+    // persists SongChart.DifficultyLabel directly — but the SET.def #Ln parsing
+    // itself still feeds chart discovery and the freshness inventory, so the
+    // useful assertions from the removed recovery tests live here against the
+    // parser directly.
 
     [Fact]
-    public void GetSetDefLabelsByFile_StandardSetDef_ShouldMapFilesToLabels()
+    public void ParseSetDefContent_StandardSetDef_ShouldReturnTitleAndLabelFilePairs()
     {
-        var dir = CreateTempDirectory();
-        var content =
-            "#TITLE Soukyuu e no shouka\n" +
-            "#L1LABEL BASIC\n#L1FILE bas.dtx\n" +
-            "#L2LABEL ADVANCED\n#L2FILE adv.dtx\n" +
-            "#L3LABEL EXTREME\n#L3FILE ext.dtx\n" +
-            "#L4LABEL MASTER\n#L4FILE mas.dtx\n" +
-            "#L5LABEL REAL\n#L5FILE real.dtx\n";
-        File.WriteAllText(Path.Combine(dir, "set.def"), content, Encoding.UTF8);
+        var lines = new[]
+        {
+            "#TITLE Soukyuu e no shouka",
+            "#L1LABEL BASIC", "#L1FILE bas.dtx",
+            "#L2LABEL ADVANCED", "#L2FILE adv.dtx",
+            "#L3LABEL EXTREME", "#L3FILE ext.dtx",
+            "#L4LABEL MASTER", "#L4FILE mas.dtx",
+            "#L5LABEL REAL", "#L5FILE real.dtx",
+        };
 
-        var labels = _reader.GetSetDefLabelsByFile(dir);
+        var (title, difficulties) = _reader.ParseSetDefContent(lines, CancellationToken.None);
 
-        Assert.Equal("BASIC", labels[LabelKey(dir, "bas.dtx")]);
-        Assert.Equal("ADVANCED", labels[LabelKey(dir, "adv.dtx")]);
-        Assert.Equal("EXTREME", labels[LabelKey(dir, "ext.dtx")]);
-        Assert.Equal("MASTER", labels[LabelKey(dir, "mas.dtx")]);
-        Assert.Equal("REAL", labels[LabelKey(dir, "real.dtx")]);
+        Assert.Equal("Soukyuu e no shouka", title);
+        Assert.Equal(5, difficulties.Count);
+        Assert.Equal(("BASIC", "bas.dtx"), difficulties[1]);
+        Assert.Equal(("ADVANCED", "adv.dtx"), difficulties[2]);
+        Assert.Equal(("EXTREME", "ext.dtx"), difficulties[3]);
+        Assert.Equal(("MASTER", "mas.dtx"), difficulties[4]);
+        Assert.Equal(("REAL", "real.dtx"), difficulties[5]);
     }
 
     [Fact]
-    public void GetSetDefLabelsByFile_Utf16SpacedFormat_ShouldMapFilesToLabels()
+    public void ParseSetDefContent_MalformedLCommand_ShouldSkipButKeepWellFormedPair()
     {
-        // DTXMania SET.def files are commonly UTF-16; read as UTF-8 they appear as the
-        // spaced "# L 1 L A B E L   B A S I C" form. NormalizeSetDefLine must repair this so
-        // the difficulty badge still resolves. This mirrors the real on-disk file that
-        // exposed the original bug. The L5 label is non-ASCII (Japanese) to verify the
-        // UTF-16 round-trip preserves multibyte characters, not just ASCII tier names.
+        // A command like "#LABEL" starts with 'L' and ends with "LABEL" but is shorter than
+        // the 6-char LABEL suffix. The level-token slice length is therefore negative and must
+        // be guarded so Substring does not throw ArgumentOutOfRangeException during enumeration.
+        var lines = new[]
+        {
+            "#TITLE Soukyuu",
+            "#LABEL StrayLabel",
+            "#LFILE OrphanFile",
+            "#L1LABEL BASIC", "#L1FILE bas.dtx",
+        };
+
+        var (title, difficulties) = _reader.ParseSetDefContent(lines, CancellationToken.None);
+
+        Assert.Equal("Soukyuu", title);
+        Assert.Single(difficulties);
+        Assert.Equal(("BASIC", "bas.dtx"), difficulties[1]);
+    }
+
+    [Fact]
+    public void ParseSetDefContent_Utf16SetDefReadEndToEnd_ShouldRecoverLabelFilePairs()
+    {
+        // DTXMania SET.def files are commonly UTF-16; read as UTF-8 they surface as
+        // BOM/null-byte artifacts that NormalizeSetDefLine must repair so chart
+        // discovery still resolves the L-slot pairs. This mirrors the real on-disk
+        // file that exposed the original badge bug. The L5 label is non-ASCII
+        // (Japanese) to verify the round-trip preserves multibyte characters, not
+        // just ASCII tier names.
         var dir = CreateTempDirectory();
-        var content =
+        var setDefPath = Path.Combine(dir, "set.def");
+        File.WriteAllText(setDefPath,
             "#TITLE Soukyuu\r\n" +
             "#L1LABEL BASIC\r\n#L1FILE bas.dtx\r\n" +
             "#L2LABEL ADVANCED\r\n#L2FILE adv.dtx\r\n" +
             "#L3LABEL EXTREME\r\n#L3FILE ext.dtx\r\n" +
             "#L4LABEL MASTER\r\n#L4FILE mas.dtx\r\n" +
-            "#L5LABEL 初級\r\n#L5FILE haj.dtx\r\n";
-        File.WriteAllText(Path.Combine(dir, "set.def"), content, Encoding.Unicode);
+            "#L5LABEL 初級\r\n#L5FILE haj.dtx\r\n",
+            Encoding.Unicode);
 
-        var labels = _reader.GetSetDefLabelsByFile(dir);
+        var lines = _reader.ReadSetDefLines(setDefPath);
 
-        Assert.Equal("BASIC", labels[LabelKey(dir, "bas.dtx")]);
-        Assert.Equal("ADVANCED", labels[LabelKey(dir, "adv.dtx")]);
-        Assert.Equal("EXTREME", labels[LabelKey(dir, "ext.dtx")]);
-        Assert.Equal("MASTER", labels[LabelKey(dir, "mas.dtx")]);
-        Assert.Equal("初級", labels[LabelKey(dir, "haj.dtx")]);
+        Assert.NotNull(lines);
+        var (title, difficulties) = _reader.ParseSetDefContent(lines!, CancellationToken.None);
+
+        Assert.Equal("Soukyuu", title);
+        Assert.Equal(("BASIC", "bas.dtx"), difficulties[1]);
+        Assert.Equal(("ADVANCED", "adv.dtx"), difficulties[2]);
+        Assert.Equal(("EXTREME", "ext.dtx"), difficulties[3]);
+        Assert.Equal(("MASTER", "mas.dtx"), difficulties[4]);
+        Assert.Equal(("初級", "haj.dtx"), difficulties[5]);
     }
 
     [Fact]
-    public void GetSetDefLabelsByFile_NoSetDef_ShouldReturnEmpty()
+    public void ParseSetDefContent_SpacedCommandFormat_ShouldNormalizeAndParse()
     {
-        var dir = CreateTempDirectory();
+        // The spaced "# L 1 L A B E L x" command form (as produced by corrupted
+        // encodings) is rebuilt token-by-token; the value keeps its own spacing.
+        var lines = new[]
+        {
+            "#TITLE Soukyuu",
+            "# L 1 L A B E L BASIC", "# L 1 F I L E bas.dtx",
+            "# L 2 L A B E L ADVANCED", "# L 2 F I L E adv.dtx",
+        };
 
-        var labels = _reader.GetSetDefLabelsByFile(dir);
+        var (title, difficulties) = _reader.ParseSetDefContent(lines, CancellationToken.None);
 
-        Assert.Empty(labels);
+        Assert.Equal("Soukyuu", title);
+        Assert.Equal(("BASIC", "bas.dtx"), difficulties[1]);
+        Assert.Equal(("ADVANCED", "adv.dtx"), difficulties[2]);
     }
 
     [Fact]
-    public void GetSetDefLabelsByFile_MalformedLCommand_ShouldNotThrow()
+    public void ParseSetDefContent_RelativeSubdirectoryPaths_ShouldPreserveFileReferences()
     {
-        // A command like "#LABEL" starts with 'L' and ends with "LABEL" but is shorter than
-        // the 6-char LABEL suffix. The level-token slice length is therefore negative and must
-        // be guarded so Substring does not throw ArgumentOutOfRangeException during enumeration.
-        var dir = CreateTempDirectory();
-        var content =
-            "#TITLE Soukyuu\n" +
-            "#LABEL StrayLabel\n" +
-            "#LFILE OrphanFile\n" +
-            "#L1LABEL BASIC\n#L1FILE bas.dtx\n";
-        File.WriteAllText(Path.Combine(dir, "set.def"), content, Encoding.UTF8);
+        // A SET.def may reference charts through relative subdirectory paths such as
+        // "#L1FILE charts/bas.dtx". The parser keeps the reference verbatim — the scan
+        // resolves it against the set.def folder when it opens the chart — and same-named
+        // charts in different subdirectories stay distinct entries.
+        var lines = new[]
+        {
+            "#TITLE Subdir song",
+            "#L1LABEL BASIC", "#L1FILE easy/song.dtx",
+            "#L3LABEL EXTREME", "#L3FILE hard/song.dtx",
+            "#L4LABEL MASTER", "#L4FILE charts/bas.dtx",
+        };
 
-        var labels = _reader.GetSetDefLabelsByFile(dir);
+        var (_, difficulties) = _reader.ParseSetDefContent(lines, CancellationToken.None);
 
-        // The malformed lines are skipped; the well-formed L1 pair still resolves.
-        Assert.Equal("BASIC", labels[LabelKey(dir, "bas.dtx")]);
+        Assert.Equal(("BASIC", "easy/song.dtx"), difficulties[1]);
+        Assert.Equal(("EXTREME", "hard/song.dtx"), difficulties[3]);
+        Assert.Equal(("MASTER", "charts/bas.dtx"), difficulties[4]);
+        Assert.Equal(3, difficulties.Count);
     }
 
     [Fact]
-    public void GetSetDefLabelsByFile_RelativeSubdirectoryPath_ShouldNormalizeKeyToResolvedPath()
+    public void ParseSetDefContent_LabelWithoutFile_ShouldKeepEmptyFile()
     {
-        // A legacy SET.def may reference a chart through a relative path such as
-        // "#L1FILE charts/bas.dtx". ResolveDifficultyLabel looks up by the
-        // chart's resolved FilePath, so the label map must key on the path
-        // resolved relative to the set.def folder — not the raw relative path
-        // and not the bare file name, which would collide for same-named
-        // charts in different subdirectories.
-        var dir = CreateTempDirectory();
-        var content =
-            "#TITLE Subdir song\n" +
-            "#L1LABEL BASIC\n#L1FILE charts/bas.dtx\n" +
-            "#L3LABEL EXTREME\n#L3FILE charts/ext.dtx\n";
-        File.WriteAllText(Path.Combine(dir, "set.def"), content, Encoding.UTF8);
+        // A #LnLABEL with no matching #LnFILE still records the label with an empty file
+        // reference; the scan only opens entries whose file resolves.
+        var lines = new[]
+        {
+            "#TITLE Partial",
+            "#L2LABEL ADVANCED",
+        };
 
-        var labels = _reader.GetSetDefLabelsByFile(dir);
+        var (_, difficulties) = _reader.ParseSetDefContent(lines, CancellationToken.None);
 
-        Assert.Equal("BASIC", labels[LabelKey(dir, "charts/bas.dtx")]);
-        Assert.Equal("EXTREME", labels[LabelKey(dir, "charts/ext.dtx")]);
-        Assert.False(labels.ContainsKey("bas.dtx"));
-        Assert.False(labels.ContainsKey("ext.dtx"));
+        Assert.Equal(("ADVANCED", ""), difficulties[2]);
     }
-
-    [Fact]
-    public void GetSetDefLabelsByFile_SameFileNameInDifferentSubdirectories_ShouldKeepDistinctLabels()
-    {
-        // "#L1FILE easy/song.dtx" BASIC and "#L3FILE hard/song.dtx" EXTREME:
-        // a file-name key would let EXTREME overwrite BASIC for both charts.
-        var dir = CreateTempDirectory();
-        var content =
-            "#TITLE Same-name song\n" +
-            "#L1LABEL BASIC\n#L1FILE easy/song.dtx\n" +
-            "#L3LABEL EXTREME\n#L3FILE hard/song.dtx\n";
-        File.WriteAllText(Path.Combine(dir, "set.def"), content, Encoding.UTF8);
-
-        var labels = _reader.GetSetDefLabelsByFile(dir);
-
-        Assert.Equal("BASIC", labels[LabelKey(dir, "easy/song.dtx")]);
-        Assert.Equal("EXTREME", labels[LabelKey(dir, "hard/song.dtx")]);
-        Assert.Equal(2, labels.Count);
-    }
-
-    [Fact]
-    public void GetSetDefLabelsByFile_ChartInSubdirectory_ShouldFindSetDefInParentFolder()
-    {
-        // A legacy SET.def may reference charts in a subdirectory ("#L1FILE charts/bas.dtx").
-        // The DB-load path passes the chart's directory (".../song/charts") to this method, so
-        // it must walk up to the song-folder root to find set.def. Without the walk-up the
-        // label map is empty and the badge falls back to "Level N"/DTX even though SET.def
-        // declares the label.
-        var songDir = CreateTempDirectory();
-        var chartsDir = Path.Combine(songDir, "charts");
-        Directory.CreateDirectory(chartsDir);
-        var content =
-            "#TITLE Subdir song\n" +
-            "#L1LABEL BASIC\n#L1FILE charts/bas.dtx\n" +
-            "#L3LABEL EXTREME\n#L3FILE charts/ext.dtx\n";
-        File.WriteAllText(Path.Combine(songDir, "set.def"), content, Encoding.UTF8);
-
-        // Pass the chart's directory (charts/), not the song root.
-        var labels = _reader.GetSetDefLabelsByFile(chartsDir);
-
-        Assert.Equal("BASIC", labels[LabelKey(songDir, "charts/bas.dtx")]);
-        Assert.Equal("EXTREME", labels[LabelKey(songDir, "charts/ext.dtx")]);
-    }
-
-    [Fact]
-    public void GetSetDefLabelsByFile_NoSetDefAnywhere_ShouldReturnEmpty()
-    {
-        var nestedDir = Path.Combine(CreateTempDirectory(), "deep", "charts");
-        Directory.CreateDirectory(nestedDir);
-
-        var labels = _reader.GetSetDefLabelsByFile(nestedDir);
-
-        Assert.Empty(labels);
-    }
-
-    [Fact]
-    public void GetSetDefLabelsByFile_WhenInjectedReadAllLinesFails_ShouldReturnEmptyMap()
-    {
-        // The warm database-load label recovery must go through the same
-        // ReadAllLines seam as the scan path (HPA-801 Decision C: no second
-        // seam on the warm path).
-        var (reader, _) = CreateLoggedReader((_, _, _) =>
-            Task.FromException<string[]>(new IOException("injected read failure")));
-        var dir = CreateTempDirectory();
-        File.WriteAllText(
-            Path.Combine(dir, "set.def"),
-            "#L1LABEL BASIC\n#L1FILE bas.dtx\n",
-            Encoding.UTF8);
-
-        Assert.Empty(reader.GetSetDefLabelsByFile(dir));
-    }
-
-    [Fact]
-    public void GetSetDefLabelsByFile_WhenInjectedReadAllLinesSuppliesLines_ShouldMapLabels()
-    {
-        var reader = new SongDefinitionReader(readAllLines: (_, _, _) =>
-            Task.FromResult(new[] { "#L1LABEL BASIC", "#L1FILE bas.dtx" }));
-        var dir = CreateTempDirectory();
-        File.WriteAllText(Path.Combine(dir, "set.def"), "ignored on disk", Encoding.UTF8);
-
-        Assert.Equal("BASIC", reader.GetSetDefLabelsByFile(dir)[LabelKey(dir, "bas.dtx")]);
-    }
-
-    /// <summary>
-    /// The dictionary key GetSetDefLabelsByFile writes for a chart reference:
-    /// the path resolved relative to the folder holding set.def, normalized the
-    /// same way ResolveDifficultyLabel normalizes the persisted chart path.
-    /// </summary>
-    private static string LabelKey(string setDefDirectory, string referencedPath) =>
-        SongPathIdentity.Normalize(
-            Path.GetFullPath(Path.Combine(setDefDirectory, referencedPath)));
 
     #endregion
 }

@@ -239,76 +239,62 @@ namespace DTXMania.Test.Stage.Performance
 
         #endregion
 
-        #region Difficulty Label Resolution
+        #region Badge Tier Resolution (HPA-732)
+
+        // The badge tier comes only from the resolved chart's persisted
+        // SongChart.DifficultyLabel via SongChartHelper.GetBadgeTier — never from
+        // a cursor-derived slot label.
 
         [Fact]
-        public void Constructor_ExplicitDifficultyLabel_ShouldBeUsedForBadge()
+        public void Constructor_ChartWithKnownTierLabel_ShouldSelectThatTier()
         {
             var resourceManager = new Mock<IResourceManager>();
+            var chart = new SongChart { DifficultyLabel = "extreme" };
 
             var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), null, "MASTER"));
+                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart));
 
-            Assert.Equal("MASTER", GetPrivateField<string?>(display, "_difficultyLabel"));
-            display.Dispose();
-        }
-
-        [Fact]
-        public void Constructor_NoExplicitLabel_ShouldFallBackToChartLabel()
-        {
-            var resourceManager = new Mock<IResourceManager>();
-            var chart = new SongChart { DifficultyLabel = "EXTREME" };
-
-            var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart, null));
-
+            // Known authored tiers normalize to uppercase for the atlas row.
             Assert.Equal("EXTREME", GetPrivateField<string?>(display, "_difficultyLabel"));
             display.Dispose();
         }
 
         [Fact]
-        public void Constructor_WhitespaceLabel_ShouldFallBackToChartLabel()
+        public void Constructor_ChartWithCustomLabel_ShouldFallBackToDtx()
         {
+            // A custom authored name is not a badge tier: the atlas shows DTX.
             var resourceManager = new Mock<IResourceManager>();
-            var chart = new SongChart { DifficultyLabel = "BASIC" };
+            var chart = new SongChart { DifficultyLabel = "My Special Chart" };
 
             var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart, "   "));
+                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart));
 
-            Assert.Equal("BASIC", GetPrivateField<string?>(display, "_difficultyLabel"));
+            Assert.Equal("DTX", GetPrivateField<string?>(display, "_difficultyLabel"));
             display.Dispose();
         }
 
         [Fact]
-        public void Constructor_SyntheticSlotLabel_ShouldPreferRealChartLabel()
+        public void Constructor_ChartWithEmptyLabel_ShouldShowDtx()
         {
-            // Regression: a single-chart SET.def song keeps the synthetic "DRUMS Lv.36" slot
-            // label produced by SongListNode.CreateSongNode. That string never matches a badge
-            // cell, so the badge must fall back to the chart's persisted DifficultyLabel
-            // (the authentic SET.def label) instead of rendering the default DTX cell.
-            var resourceManager = new Mock<IResourceManager>();
-            var chart = new SongChart { DifficultyLabel = "BASIC" };
-
-            var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart, "DRUMS Lv.36"));
-
-            Assert.Equal("BASIC", GetPrivateField<string?>(display, "_difficultyLabel"));
-            display.Dispose();
-        }
-
-        [Fact]
-        public void Constructor_SyntheticSlotLabelAndEmptyChartLabel_ShouldKeepSlotLabel()
-        {
-            // When neither the slot label nor the chart label names a real tier, keep the slot
-            // label so a non-empty display string is still rendered as the default DTX cell
-            // rather than collapsing to null.
             var resourceManager = new Mock<IResourceManager>();
             var chart = new SongChart { DifficultyLabel = "" };
 
             var display = WithManagedFontUnavailable(() =>
-                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart, "DRUMS Lv.36"));
+                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), chart));
 
-            Assert.Equal("DRUMS Lv.36", GetPrivateField<string?>(display, "_difficultyLabel"));
+            Assert.Equal("DTX", GetPrivateField<string?>(display, "_difficultyLabel"));
+            display.Dispose();
+        }
+
+        [Fact]
+        public void Constructor_NullChart_ShouldShowDtx()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillPanelDisplay(resourceManager.Object, CreateUninitialized<GraphicsDevice>(), null));
+
+            Assert.Equal("DTX", GetPrivateField<string?>(display, "_difficultyLabel"));
             display.Dispose();
         }
 
