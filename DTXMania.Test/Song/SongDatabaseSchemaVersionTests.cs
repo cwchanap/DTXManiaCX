@@ -273,7 +273,12 @@ namespace DTXMania.Test.Song
                 ["SongRoot.0"] = _tempRoot
             });
 
-            // Seed a v1-stamped database; its library state must not survive.
+            // Seed a real v1-shaped database; its library state must not
+            // survive. EnsureCreated produces the current schema and EF
+            // persists the song/chart, then the v2-only DrumLaneNoteCounts
+            // column is dropped so SongCharts matches what v1 actually
+            // stored — stamping user_version on a v2-shaped file would not
+            // exercise the real upgrade path.
             var legacyOptions = new DbContextOptionsBuilder<SongDbContext>()
                 .UseSqlite($"Data Source={_dbPath}")
                 .Options;
@@ -287,13 +292,24 @@ namespace DTXMania.Test.Song
                     FilePath = chartPath,
                     HasDrumChart = true,
                     DrumLevel = 30,
-                    DrumNoteCount = 4,
-                    DrumLaneNoteCounts = new[] { 0, 4, 0, 0, 0, 0, 0, 0, 0, 0 }
+                    DrumNoteCount = 4
                 });
                 context.Songs.Add(song);
                 await context.SaveChangesAsync();
             }
+            await ExecuteSqlAsync(
+                "ALTER TABLE SongCharts DROP COLUMN DrumLaneNoteCounts");
+            await ExecuteSqlAsync(SongDatabase.EnumerationMetadataTableDdl);
             await ExecuteSqlAsync("PRAGMA user_version = 1");
+
+            // Fixture fidelity: the legacy file must really lack the v2
+            // column, otherwise the purge assertion below proves nothing.
+            Assert.Equal(
+                0,
+                await ScalarAsync(
+                    _dbPath,
+                    "SELECT COUNT(*) FROM pragma_table_info('SongCharts') " +
+                    "WHERE name = 'DrumLaneNoteCounts'"));
 
             using (var first = new CountingPurgeService(_dbPath))
             {

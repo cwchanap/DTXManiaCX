@@ -57,8 +57,8 @@ namespace DTXMania.Game.Lib.Song.Entities
         // collection. There is no migration path — InitializeDatabaseAsync
         // purges and recreates songs.db on a version mismatch, which drops
         // every song's scores, bookmarks, performance history and save
-        // receipts. Users with personal scores should back up songs.db
-        // before upgrading; chart files on disk are untouched.
+        // receipts. Users with personal scores should back up songs.db with
+        // the game closed before upgrading; chart files on disk are untouched.
         internal const int CurrentSongSchemaVersion = 2;
 
         internal const string EnumerationMetadataTableDdl = @"CREATE TABLE IF NOT EXISTS __EnumerationMetadata (
