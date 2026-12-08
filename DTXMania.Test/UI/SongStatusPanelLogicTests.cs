@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
@@ -1031,6 +1032,92 @@ public class SongStatusPanelLogicTests
         SongStatusPanel.ProjectNoteDistributionBarHeights(counts, 252);
 
         Assert.Equal(snapshot, counts);
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBars_ShouldEmitCanonicalLaneRectsAndColors()
+    {
+        // Render-path evidence for HPA-732: the bars DrawNoteDistributionBars
+        // submits are bottom-anchored 4px columns on an 8px pitch starting at
+        // X=46/Y-bottom=641 (NX-authentic layout constants), emitted in
+        // canonical gameplay lane order (LC,HH,LP,SN,HT,BD,LT,FT,CY,RD) and
+        // colored by the gameplay lane palette.
+        var chart = new SongChart
+        {
+            FilePath = "song.dtx",
+            HasDrumChart = true,
+            DrumLaneNoteCounts = new[] { 100, 50, 25, 10, 5, 1, 0, 0, 0, 0 }
+        };
+
+        var bars = new SongStatusPanel().ProjectNoteDistributionBars(chart);
+
+        // Heights: round(count/100 × 252) → 252,126,63,25,13,3 on lanes 0-5;
+        // lanes 6-9 (LT,FT,CY,RD) are zero and emit no bar.
+        var expected = new (int Lane, int Height)[]
+        {
+            (0, 252), (1, 126), (2, 63), (3, 25), (4, 13), (5, 3)
+        };
+        Assert.Equal(expected.Length, bars.Count);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            var (lane, height) = expected[i];
+            Assert.Equal(lane, bars[i].Lane);
+            Assert.Equal(
+                new Rectangle(46 + lane * 8, 389 + 252 - height, 4, height),
+                bars[i].Bounds);
+            Assert.Equal(PerformanceUILayout.GetLaneColor(lane), bars[i].Color);
+        }
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBars_PlayedAndUnplayed_ShouldProduceIdenticalBars()
+    {
+        // The distribution graph is score-independent: the same resolved chart
+        // must yield identical bar rectangles and colors whether or not the
+        // player has scores.
+        var chart = new SongChart
+        {
+            FilePath = "song.dtx",
+            HasDrumChart = true,
+            DrumLevel = 50,
+            DrumNoteCount = 550,
+            DrumLaneNoteCounts = new[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }
+        };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { chart } };
+
+        var playedNode = new SongListNode
+        {
+            Type = NodeType.Score,
+            DatabaseSong = song,
+            Scores = [new SongScore { PlayCount = 3 }, null, null, null, null]
+        };
+        var unplayedNode = new SongListNode
+        {
+            Type = NodeType.Score,
+            DatabaseSong = song,
+            Scores = new SongScore?[5] // never played
+        };
+
+        var panel = new SongStatusPanel();
+        var playedBars = panel.ProjectNoteDistributionBars(
+            playedNode.GetCurrentDifficultyChart(0));
+        var unplayedBars = panel.ProjectNoteDistributionBars(
+            unplayedNode.GetCurrentDifficultyChart(0));
+
+        Assert.NotEmpty(playedBars);
+        Assert.Equal(playedBars, unplayedBars);
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBars_AllZeroCountsOrNullChart_ShouldEmitNoBars()
+    {
+        // All-zero snapshot (uncatalogued/default chart) and a missing chart
+        // both produce no bars — matching the previous no-draw behavior.
+        var chart = new SongChart { FilePath = "song.dtx", HasDrumChart = true };
+        var panel = new SongStatusPanel();
+
+        Assert.Empty(panel.ProjectNoteDistributionBars(chart));
+        Assert.Empty(panel.ProjectNoteDistributionBars(null));
     }
 
     #endregion
