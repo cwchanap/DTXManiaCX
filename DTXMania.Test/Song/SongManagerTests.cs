@@ -1855,7 +1855,7 @@ namespace DTXMania.Test.Song
         [Theory]
         [InlineData(EInstrumentPart.GUITAR, 75, "guitar.dtx")]
         [InlineData(EInstrumentPart.BASS, 88, "bass.dtx")]
-        public void CreateSongNodeFromDatabaseEntities_WithSingleStringPartChart_ShouldSelectRequestedPart(
+        public void CreateSongNodeFromDatabaseEntities_SingleStringPartChart_ShouldUseDrumsScoreSlot(
             EInstrumentPart instrument,
             int expectedLevel,
             string chartFileName)
@@ -1886,7 +1886,7 @@ namespace DTXMania.Test.Song
 
             Assert.NotNull(result);
             var stringPartScore = Assert.Single(result!.Scores, s => s != null)!;
-            Assert.Equal(instrument, stringPartScore.Instrument);
+            Assert.Equal(EInstrumentPart.DRUMS, stringPartScore.Instrument);
             Assert.Equal(expectedLevel, stringPartScore.DifficultyLevel);
         }
 
@@ -2940,7 +2940,7 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public async Task BuildEnumerationBatchAsync_WithGuitarOnlyChart_ShouldCreateGuitarScore()
+        public async Task BuildEnumerationBatchAsync_GuitarOnlyChart_ShouldCreateDrumsScore()
         {
             var setFolder = Path.Combine(_testRoot, "GuitarSet");
             var setDefPath = Path.Combine(setFolder, "set.def");
@@ -2966,12 +2966,12 @@ namespace DTXMania.Test.Song
             var pending = Assert.Single(batch.PendingSongs);
             var node = pending.Placeholder;
             Assert.NotNull(node.Scores[0]);
-            Assert.Equal(EInstrumentPart.GUITAR, node.Scores[0]!.Instrument);
+            Assert.Equal(EInstrumentPart.DRUMS, node.Scores[0]!.Instrument);
             Assert.Equal(70, node.Scores[0]!.DifficultyLevel);
         }
 
         [Fact]
-        public async Task BuildEnumerationBatchAsync_WithBassOnlyChart_ShouldCreateBassScore()
+        public async Task BuildEnumerationBatchAsync_BassOnlyChart_ShouldCreateDrumsScore()
         {
             var setFolder = Path.Combine(_testRoot, "BassSet");
             var setDefPath = Path.Combine(setFolder, "set.def");
@@ -2997,7 +2997,7 @@ namespace DTXMania.Test.Song
             var pending = Assert.Single(batch.PendingSongs);
             var node = pending.Placeholder;
             Assert.NotNull(node.Scores[0]);
-            Assert.Equal(EInstrumentPart.BASS, node.Scores[0]!.Instrument);
+            Assert.Equal(EInstrumentPart.DRUMS, node.Scores[0]!.Instrument);
             Assert.Equal(55, node.Scores[0]!.DifficultyLevel);
         }
 

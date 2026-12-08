@@ -1446,6 +1446,30 @@ namespace DTXMania.Test.Song
             Assert.Equal("漢字??", chart.DifficultyLabel);
         }
 
+        [Fact]
+        public async Task ParseSongEntitiesAsync_ShiftJisDLABELWithQuestionMarksInTitle_ShouldDecodeLabelIndependently()
+        {
+            // A legitimate '?' run in the title makes IsTextProperlyDecoded reject
+            // every encoding, including the correct Shift_JIS one. The label must
+            // still choose its own clean decoding instead of inheriting the UTF-8
+            // fallback's replacement characters.
+            try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+            catch (Exception) { /* provider already registered or unavailable */ }
+            var sjis = Encoding.GetEncoding("Shift_JIS");
+            var content =
+                "#TITLE: Question ?? Title\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: 上級\n";
+            var path = Path.Combine(EnsureTempDir(), $"{Guid.NewGuid():N}.dtx");
+            await File.WriteAllBytesAsync(path, sjis.GetBytes(content));
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("Question ?? Title", song.Title);
+            Assert.Equal("上級", chart.DifficultyLabel);
+        }
+
         #endregion
 
         #region ParseSongEntitiesAsync Timeline Metadata Tests (HPA-732)

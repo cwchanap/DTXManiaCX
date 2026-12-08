@@ -39,6 +39,23 @@ namespace DTXMania.Game.Lib.Song
             chart.HasDrumChart && chart.DrumLevel > 0;
 
         /// <summary>
+        /// The level a drum-played slot displays when the chart has no #DLEVEL:
+        /// the drum level when authored, otherwise the guitar or bass level, then
+        /// the legacy 50 fallback. The decimal part stays with the selected level.
+        /// </summary>
+        internal static (int Level, int LevelDec) GetDrumSlotLevel(
+            DTXMania.Game.Lib.Song.Entities.SongChart chart)
+        {
+            if (chart.DrumLevel > 0)
+                return (chart.DrumLevel, chart.DrumLevelDec);
+            if (chart.GuitarLevel > 0)
+                return (chart.GuitarLevel, chart.GuitarLevelDec);
+            if (chart.BassLevel > 0)
+                return (chart.BassLevel, chart.BassLevelDec);
+            return (50, 0);
+        }
+
+        /// <summary>
         /// Gets the chart for the current difficulty level
         /// </summary>
         public static DTXMania.Game.Lib.Song.Entities.SongChart? GetCurrentDifficultyChart(this SongListNode? currentSong, int currentDifficulty)

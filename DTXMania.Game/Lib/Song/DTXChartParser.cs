@@ -1113,6 +1113,7 @@ namespace DTXMania.Game.Lib.Song
 
             DTXMania.Game.Lib.Song.Entities.Song? bestSong = null;
             SongChart? bestChart = null;
+            string? bestDifficultyLabel = null;
 
             foreach (var encoding in encodings)
             {
@@ -1131,6 +1132,14 @@ namespace DTXMania.Game.Lib.Song
                         !string.IsNullOrWhiteSpace(tempChart.DifficultyLabel) || tempChart.Bpm > 0 ||
                         tempChart.DrumLevel > 0 || tempChart.GuitarLevel > 0 || tempChart.BassLevel > 0)
                     {
+                        // The label chooses its clean decoding independently of
+                        // title/artist: a legitimate '?' run there must not force
+                        // the label onto the corrupted first-encoding fallback.
+                        if (bestDifficultyLabel == null && IsAuthoredLabelDecoded(tempChart.DifficultyLabel))
+                        {
+                            bestDifficultyLabel = tempChart.DifficultyLabel;
+                        }
+
                         // Validate that the text is properly decoded — including the
                         // persisted difficulty label, which an ASCII title/artist
                         // pair would otherwise let a wrong encoding corrupt (HPA-732).
@@ -1167,7 +1176,7 @@ namespace DTXMania.Game.Lib.Song
 
                 // Copy chart properties
                 chart.Bpm = bestChart.Bpm;
-                chart.DifficultyLabel = bestChart.DifficultyLabel;
+                chart.DifficultyLabel = bestDifficultyLabel ?? bestChart.DifficultyLabel;
                 chart.BGMAdjust = bestChart.BGMAdjust;
                 chart.DrumLevel = bestChart.DrumLevel;
                 chart.DrumLevelDec = bestChart.DrumLevelDec;
