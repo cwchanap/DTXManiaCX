@@ -381,7 +381,13 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         private static void ApplyTimelineMetadata(SongChart chart, ParsedChart parsed)
         {
-            chart.Duration = parsed.DurationMs / 1000.0;
+            var durationSeconds = parsed.DurationMs / 1000.0;
+            // Malformed timing directives can inflate the timeline far beyond
+            // what TimeSpan.FromSeconds accepts; the catalog stores only
+            // representable durations so song-select formatting never throws.
+            chart.Duration = SongChartHelper.IsRepresentableDurationSeconds(durationSeconds)
+                ? durationSeconds
+                : 0.0;
 
             var laneCounts = new int[10];
             var drumNoteCount = 0;
@@ -1176,7 +1182,9 @@ namespace DTXMania.Game.Lib.Song
                 chart.PreviewImage = bestChart.PreviewImage;
                 chart.BackgroundFile = bestChart.BackgroundFile;
                 chart.StageFile = bestChart.StageFile;
-                chart.FileFormat = bestChart.FileFormat;
+                // FileFormat is not copied: it is file identity derived from the
+                // input path's extension above, never header data — the temporary
+                // header chart always carries an empty value (HPA-732).
             }
 
             // Set fallback title if none was found

@@ -201,6 +201,83 @@ namespace DTXMania.Test.Stage.Result
             Assert.Equal(750_000, previous.BestScore);
         }
 
+        [Fact]
+        public void ResolvePreviousScore_SingleChartSong_PastLastCursor_ResolvesPlayedChartScore()
+        {
+            // HPA-732: _selectedDifficulty is the song-select cursor; a
+            // single-chart song plays that chart for every cursor, so the
+            // previous score must come from slot 0, not the raw cursor.
+            var stage = CreateStage();
+            var chart = new SongChart
+            {
+                FilePath = "/only.dtx",
+                HasDrumChart = true,
+                DrumLevel = 40
+            };
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song
+                {
+                    Title = "Song",
+                    Charts = new List<SongChart> { chart }
+                }
+            };
+            node.SetScore(0, new SongScore
+            {
+                ChartId = 42,
+                Instrument = EInstrumentPart.DRUMS,
+                BestScore = 1_000_000
+            });
+            SetPrivateField(stage, "_selectedSong", node);
+            SetPrivateField(stage, "_selectedDifficulty", 3);
+            SetPrivateField(stage, "_performanceSummary", new PerformanceSummary
+            {
+                PlaySpeedPercent = PlaySpeedRange.Default
+            });
+
+            var previous = stage.ResolvePreviousScore(new SongChart { Id = 42 });
+
+            Assert.NotNull(previous);
+            Assert.Equal(1_000_000, previous.BestScore);
+        }
+
+        [Fact]
+        public void ResolveSelectedInstrument_SingleChartSong_PastLastCursor_ResolvesPlayedChartInstrument()
+        {
+            var stage = CreateStage();
+            var chart = new SongChart
+            {
+                FilePath = "/only.dtx",
+                HasDrumChart = true,
+                DrumLevel = 40
+            };
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song
+                {
+                    Title = "Song",
+                    Charts = new List<SongChart> { chart }
+                }
+            };
+            node.SetScore(0, new SongScore
+            {
+                ChartId = 42,
+                Instrument = EInstrumentPart.BASS
+            });
+            SetPrivateField(stage, "_selectedSong", node);
+            SetPrivateField(stage, "_selectedDifficulty", 2);
+            SetPrivateField(stage, "_performanceSummary", new PerformanceSummary
+            {
+                PlaySpeedPercent = PlaySpeedRange.Default
+            });
+
+            var instrument = stage.ResolveSelectedInstrument();
+
+            Assert.Equal(EInstrumentPart.BASS, instrument);
+        }
+
         #endregion
 
         #region StartPerformanceSummarySave Guards

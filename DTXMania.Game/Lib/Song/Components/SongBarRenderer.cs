@@ -288,9 +288,12 @@ namespace DTXMania.Game.Lib.Song.Components
             if (songNode == null)
                 return ClearStatus.NotPlayed;
 
+            // The lamp describes the chart GetCurrentDifficultyChart plays;
+            // its score slot can differ from the raw cursor (HPA-732).
+            var scoreIndex = songNode.ResolveEffectiveDifficultyIndex(difficulty);
             var score = playSpeedPercent == PlaySpeedRange.Default
-                ? songNode.GetScore(difficulty)
-                : songNode.GetScore(difficulty, playSpeedPercent);
+                ? songNode.GetScore(scoreIndex)
+                : songNode.GetScore(scoreIndex, playSpeedPercent);
             if (score == null || score.PlayCount <= 0)
                 return ClearStatus.NotPlayed;
 

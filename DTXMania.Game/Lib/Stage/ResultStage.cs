@@ -465,10 +465,14 @@ namespace DTXMania.Game.Lib.Stage
             // entry — still resolve their previously-played score instead of appearing
             // as a first play.
             var speed = _performanceSummary.PlaySpeedPercent;
+            // _selectedDifficulty is the song-select cursor, not necessarily the
+            // played chart's score slot; resolve the effective slot so the
+            // previous score matches ResolveSelectedChart (HPA-732).
+            var scoreIndex = _selectedSong.ResolveEffectiveDifficultyIndex(_selectedDifficulty);
             if (speed == PlaySpeedRange.Default)
-                return _selectedSong.GetDefaultSpeedScore(_selectedDifficulty);
+                return _selectedSong.GetDefaultSpeedScore(scoreIndex);
 
-            return _selectedSong.GetScore(_selectedDifficulty, speed);
+            return _selectedSong.GetScore(scoreIndex, speed);
         }
 
         internal virtual EInstrumentPart ResolveSelectedInstrument()
@@ -478,8 +482,9 @@ namespace DTXMania.Game.Lib.Stage
 
             var speed = _performanceSummary?.PlaySpeedPercent
                 ?? PlaySpeedRange.Default;
-            return _selectedSong.GetScore(_selectedDifficulty, speed)?.Instrument
-                ?? _selectedSong.GetDefaultSpeedScore(_selectedDifficulty)?.Instrument
+            var scoreIndex = _selectedSong.ResolveEffectiveDifficultyIndex(_selectedDifficulty);
+            return _selectedSong.GetScore(scoreIndex, speed)?.Instrument
+                ?? _selectedSong.GetDefaultSpeedScore(scoreIndex)?.Instrument
                 ?? EInstrumentPart.DRUMS;
         }
 

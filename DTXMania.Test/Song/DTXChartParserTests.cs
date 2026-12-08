@@ -1306,6 +1306,9 @@ namespace DTXMania.Test.Song
 
             Assert.Equal("NOVICE", chart.DifficultyLabel);
             Assert.Equal(Path.GetFileNameWithoutExtension(path), song.Title);
+            // FileFormat is extension-derived file identity, not header data:
+            // the temporary header chart must not blank it (HPA-732).
+            Assert.Equal(".dtx", chart.FileFormat);
         }
 
         [Fact]
@@ -1320,6 +1323,7 @@ namespace DTXMania.Test.Song
 
             Assert.Equal(145.5, chart.Bpm, 3);
             Assert.Equal(Path.GetFileNameWithoutExtension(path), song.Title);
+            Assert.Equal(".dtx", chart.FileFormat);
         }
 
         [Fact]
@@ -1698,6 +1702,29 @@ namespace DTXMania.Test.Song
                     gameplay.NotesPerLane[lane],
                     chart.DrumLaneNoteCounts[lane]);
             }
+        }
+
+        /// <summary>
+        /// A malformed #xxx02 measure-length multiplier can inflate the
+        /// timeline far beyond what TimeSpan.FromSeconds accepts (here ~2
+        /// trillion seconds at 120 BPM). The catalog boundary must persist 0 —
+        /// the same value header-only charts get — instead of a duration that
+        /// crashes song-select formatting; gameplay note counts are unaffected.
+        /// </summary>
+        [Fact]
+        public async Task ParseSongEntitiesAsync_UnrepresentableDuration_ShouldPersistZero()
+        {
+            var content =
+                "#TITLE: BadTiming\n" +
+                "#BPM: 120\n" +
+                "#00002: 1e12\n" +     // bar lengths carry forward -> ~2e15 ms/bar
+                "#00111: 01\n";        // one note at bar 1
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(0.0, chart.Duration);
+            Assert.Equal(1, chart.DrumNoteCount);
         }
 
         /// <summary>
