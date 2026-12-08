@@ -1370,6 +1370,32 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task ParseSongEntitiesAsync_InterleavedHeadersAroundPipeLessTimelineLine_ShouldStillParse()
+        {
+            // Pipe-less measure-data lines (#MMMCC without '|') are timeline
+            // directives, not the data-section boundary: header metadata
+            // interleaved after them must still parse within the header scan,
+            // while a real '|' data row still terminates it (HPA-732).
+            var content =
+                "#TITLE: Test\n" +
+                "#00002: 0.5\n" +
+                "#BPM: 130.0\n" +
+                "#DLEVEL: 7\n" +
+                "#DLABEL: LATE\n" +
+                "#00101: 1 0 0|0 0 0|0 0 0|0 0 0\n" +
+                "#TITLE: AfterData\n" +
+                "#BPM: 999.0\n";
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("Test", song.Title);
+            Assert.Equal(130.0, chart.Bpm, 3);
+            Assert.Equal(7, chart.DrumLevel);
+            Assert.Equal("LATE", chart.DifficultyLabel);
+        }
+
+        [Fact]
         public async Task ParseSongEntitiesAsync_ShiftJisJapaneseDLABEL_ShouldDecodeLabel()
         {
             // Encoding selection must validate the persisted label too: an ASCII

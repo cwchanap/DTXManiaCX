@@ -28,10 +28,48 @@ namespace DTXMania.Game.Lib.Song
             _logger = logger ?? NullLogger.Instance;
             ReadAllLines = readAllLines
                 ?? ((path, encoding, token) =>
-                    File.ReadAllLinesAsync(path, encoding, token));
+                    // Latin1 reads are the SET.def byte transport and must not
+                    // trigger StreamReader BOM detection, or a UTF-16 file
+                    // would arrive pre-decoded and corrupt the round-trip
+                    // check. Every other read keeps File.ReadAllLinesAsync's
+                    // BOM-aware behavior (UTF-16 box.def etc.).
+                    encoding.CodePage == Encoding.Latin1.CodePage
+                        ? ReadAllLinesWithoutBomDetectionAsync(path, encoding, token)
+                        : File.ReadAllLinesAsync(path, encoding, token));
         }
 
         private readonly ILogger _logger;
+
+        /// <summary>
+        /// <see cref="File.ReadAllLinesAsync"/> equivalent minus BOM detection:
+        /// decodes the whole file with <paramref name="encoding"/> and splits on
+        /// the same \r\n / \r / \n line terminators StreamReader.ReadLine uses.
+        /// Used for the Latin1 byte-transport read so the raw source bytes —
+        /// not a BOM-sniffed decode — reach the candidate verification.
+        /// </summary>
+        private static async Task<string[]> ReadAllLinesWithoutBomDetectionAsync(
+            string path, Encoding encoding, CancellationToken cancellationToken)
+        {
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken)
+                .ConfigureAwait(false);
+            var text = encoding.GetString(bytes);
+            var lines = new List<string>();
+            var start = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (c == '\r' || c == '\n')
+                {
+                    lines.Add(text.Substring(start, i - start));
+                    if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                        i++;
+                    start = i + 1;
+                }
+            }
+            if (start < text.Length)
+                lines.Add(text.Substring(start));
+            return lines.ToArray();
+        }
 
         /// <summary>
         /// The one definition file-read seam (HPA-801 Decision E, migrated from
@@ -40,6 +78,13 @@ namespace DTXMania.Game.Lib.Song
         /// cancellations here. Both the enumeration (scan) read and the
         /// synchronous database-load fallback chain go through this delegate.
         /// </summary>
+        /// <remarks>
+        /// SET.def reads request <see cref="Encoding.Latin1"/> so every source
+        /// byte maps to exactly one char and the reader can verify candidate
+        /// decodes in memory (see <see cref="ReadSetDefLinesCoreAsync"/>).
+        /// Injected delegates must honor the requested encoding; text already
+        /// decoded above U+00FF (e.g. a BOM-marked stream) is returned as-is.
+        /// </remarks>
         internal Func<string, Encoding, CancellationToken, Task<string[]>> ReadAllLines { get; }
 
         // Unreadable SET.def paths already reported; keeps the warning to one per file.
@@ -212,21 +257,20 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Builds the list of encodings used to read SET.def files. Shared by
         /// <see cref="ReadSetDefLines"/> (synchronous database-load path) and the
-        /// async enumeration read (via <see cref="ReadAllLines"/>) so the two never
-        /// drift.
+        /// async enumeration read (via <see cref="ReadSetDefLinesCoreAsync"/>) so
+        /// the two never drift.
         /// </summary>
         /// <remarks>
-        /// NOTE: this is <b>not</b> a true encoding fallback chain as written today.
-        /// <see cref="Encoding.UTF8"/> uses <see cref="System.Text.DecoderReplacementFallback"/>, so
-        /// <c>File.ReadAllLines(UTF-8)</c> never throws on bad bytes — it emits U+FFFD and
-        /// "succeeds" on the first entry, and the subsequent system-default / Shift_JIS entries
-        /// are never exercised for decoding reasons. (The <c>catch</c> below only catches I/O
-        /// errors, which fail identically across the whole list.) Shift_JIS is retained so that a
-        /// future switch to <c>new UTF8Encoding(false, throwOnInvalidBytes: true)</c> could enable a
-        /// real fallback for legacy Japanese charts; it is added defensively because it needs a
-        /// registered code-page provider on some runtimes. The actual repair of the
-        /// BOM/null-byte/spaced artifacts produced by reading a Shift_JIS or UTF-16 SET.def as
-        /// UTF-8 happens after the read, in <see cref="NormalizeSetDefLine"/>.
+        /// Candidates are tried in order by <see cref="ReadSetDefLinesCoreAsync"/>,
+        /// which accepts one only when its decode re-encodes to the exact source
+        /// bytes — so UTF-8's U+FFFD replacement fallback and Shift_JIS's best-fit
+        /// '?' substitutions are both rejected as wrong-encoding evidence instead
+        /// of persisting mojibake that could override a chart's own #DLABEL
+        /// (HPA-732). Shift_JIS is added defensively because it needs a registered
+        /// code-page provider on some runtimes. When no candidate round-trips,
+        /// the reader falls back to a single lenient UTF-8 read whose artifacts
+        /// <see cref="NormalizeSetDefLine"/> repairs — including the StreamReader
+        /// BOM detection that still decodes UTF-16 SET.def files.
         /// </remarks>
         private static List<Encoding> BuildSetDefEncodings()
         {
@@ -242,48 +286,42 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
-        /// Reads a SET.def file using <see cref="BuildSetDefEncodings"/>. Returns null only when the
-        /// file cannot be read at all (it does not exist or an I/O error occurs). Because UTF-8 uses
-        /// a replacement fallback, a read with invalid bytes never throws and the later encodings in
-        /// the list are not retried — see the remarks on <see cref="BuildSetDefEncodings"/>.
-        /// <see cref="NormalizeSetDefLine"/> repairs the BOM/null-byte/spaced artifacts that result
-        /// from reading a Shift_JIS or UTF-16 SET.def as UTF-8.
+        /// Reads a SET.def file for the synchronous chart-inventory and
+        /// freshness passes, sharing <see cref="ReadSetDefLinesCoreAsync"/>'s
+        /// decode verification with the async enumeration read so both see
+        /// identical content — including Shift-JIS filenames that a first-read
+        /// UTF-8 decode would corrupt (HPA-732). Synchronous by design: the
+        /// only callers run on the synchronous database-load path.
+        /// Returns null only when the file cannot be read at all (it does not
+        /// exist or an I/O error occurs); bytes no candidate decodes cleanly
+        /// fall back to the lenient UTF-8 artifacts
+        /// <see cref="NormalizeSetDefLine"/> repairs.
         /// </summary>
         /// <remarks>
-        /// Synchronous by design: the only callers are the chart-inventory and
-        /// freshness passes, which run on the synchronous database-load path. The
-        /// async enumeration path reads through <see cref="ReadAllLines"/> directly.
-        /// Every encoding attempt goes through the same <see cref="ReadAllLines"/>
-        /// seam (HPA-801 Decision E).
+        /// Every read goes through the same <see cref="ReadAllLines"/> seam
+        /// (HPA-801 Decision E).
         /// </remarks>
         internal string[]? ReadSetDefLines(string setDefPath)
         {
-            Exception? lastError = null;
-            foreach (var encoding in BuildSetDefEncodings())
+            try
             {
-                try
+                var lines = ReadSetDefLinesCoreAsync(setDefPath, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+                // A recovered file re-arms its warning for any later regression.
+                lock (_setDefReportGate)
                 {
-                    var lines = ReadAllLines(setDefPath, encoding, CancellationToken.None)
-                        .GetAwaiter().GetResult();
-                    // A recovered file re-arms its warning for any later regression.
-                    lock (_setDefReportGate)
-                    {
-                        _reportedUnreadableSetDefs.Remove(setDefPath);
-                    }
-                    return lines;
+                    _reportedUnreadableSetDefs.Remove(setDefPath);
                 }
-                // Only realistic failures here are I/O (the path is pre-validated and UTF-8 uses
-                // a replacement fallback, so encoding mismatches never throw). Let genuinely
-                // unexpected exceptions (OOM, contract changes) propagate instead of being masked.
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    lastError = ex;
-                }
+                return lines;
             }
-            // One record per unreadable SET.def file (not per call: the DB hierarchy build
-            // and the freshness inventory both read it), after every encoding was retried.
-            if (lastError is not null)
+            // Only realistic failures here are I/O (the path is pre-validated
+            // and candidate decoding happens in memory, so encoding mismatches
+            // never throw). Let genuinely unexpected exceptions (OOM, contract
+            // changes) propagate instead of being masked.
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // One record per unreadable SET.def file (not per call: the DB
+                // hierarchy build and the freshness inventory both read it).
                 bool firstReport;
                 lock (_setDefReportGate)
                 {
@@ -292,43 +330,163 @@ namespace DTXMania.Game.Lib.Song
 
                 if (firstReport)
                 {
-                    _logger.LogWarning(lastError, "Failed to read SET.def: {Path}", setDefPath);
+                    _logger.LogWarning(ex, "Failed to read SET.def: {Path}", setDefPath);
                 }
+                return null;
             }
-            return null;
         }
 
         /// <summary>
         /// Async twin of <see cref="ReadSetDefLines"/> for the enumeration path.
-        /// Reads through <see cref="BuildSetDefEncodings"/> and the same
-        /// <see cref="ReadAllLines"/> seam; an encoding whose decode emits U+FFFD
-        /// is treated as the wrong encoding and the next candidate is tried, so
-        /// a Shift-JIS SET.def label is not persisted as replacement characters
-        /// that could override a correctly decoded chart <c>#DLABEL</c> (HPA-732).
-        /// When every candidate emits U+FFFD the first read is returned — the
-        /// same artifact set <see cref="NormalizeSetDefLine"/> repairs today.
-        /// I/O failures propagate so callers keep their existing error handling.
+        /// Shares <see cref="ReadSetDefLinesCoreAsync"/> so scan and freshness
+        /// inventory decode identically (HPA-732). I/O failures propagate so
+        /// callers keep their existing error handling.
         /// </summary>
-        internal async Task<string[]> ReadSetDefLinesAsync(string setDefPath, CancellationToken cancellationToken)
+        internal Task<string[]> ReadSetDefLinesAsync(string setDefPath, CancellationToken cancellationToken)
         {
-            string[]? fallback = null;
-            var seenCodePages = new HashSet<int>();
-            foreach (var encoding in BuildSetDefEncodings())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                // Encoding.Default duplicates UTF-8 on platforms where it is the
-                // system default; skip the redundant second read.
-                if (!seenCodePages.Add(encoding.CodePage))
-                    continue;
+            return ReadSetDefLinesCoreAsync(setDefPath, cancellationToken);
+        }
 
-                var lines = await ReadAllLines(setDefPath, encoding, cancellationToken)
+        /// <summary>
+        /// The one SET.def decode shared by the synchronous freshness read and
+        /// the async enumeration read. Reads the file once through
+        /// <see cref="ReadAllLines"/> with <see cref="Encoding.Latin1"/>, which
+        /// maps every source byte to exactly one char, then lets each
+        /// <see cref="BuildSetDefEncodings"/> candidate decode those bytes in
+        /// memory. A candidate is accepted only when re-encoding its decode
+        /// reproduces the input bytes exactly: U+FFFD replacements and
+        /// best-fit '?' substitutions never round-trip, so a wrong encoding is
+        /// rejected instead of persisting mojibake that could override a
+        /// chart's own #DLABEL — while a legitimate '?' label round-trips and
+        /// is kept (HPA-732).
+        /// </summary>
+        /// <remarks>
+        /// A read that already produced chars above U+00FF (StreamReader BOM
+        /// detection decoding UTF-16 or a UTF-8 BOM) is returned as-is — those
+        /// lines are the correctly decoded text, matching the previous
+        /// first-read contract. UTF-16/UTF-32 byte streams detected by their
+        /// BOM skip candidate verification entirely (their byte patterns can
+        /// coincidentally round-trip under Shift_JIS) and go straight to the
+        /// lenient read. When no candidate round-trips the raw bytes, a single
+        /// lenient UTF-8 <see cref="ReadAllLines"/> read is returned — the same
+        /// artifact set <see cref="NormalizeSetDefLine"/> repairs today. I/O
+        /// failures propagate so each caller keeps its own handling.
+        /// </remarks>
+        private async Task<string[]> ReadSetDefLinesCoreAsync(string setDefPath, CancellationToken cancellationToken)
+        {
+            var byteLines = await ReadAllLines(setDefPath, Encoding.Latin1, cancellationToken)
+                .ConfigureAwait(false);
+
+            // StreamReader's BOM detection overrides the requested Latin1 read
+            // for BOM-marked files (UTF-16, UTF-8 BOM), decoding them to real
+            // Unicode — chars above U+00FF that Latin1.GetBytes would corrupt
+            // to '?'. Those lines are already the correctly decoded text, the
+            // same result the previous first-read contract produced, so return
+            // them directly.
+            if (byteLines.Any(static line => line.Any(static c => c > 0xFF)))
+                return byteLines;
+
+            // A UTF-16/UTF-32 byte stream must not reach candidate
+            // verification: its <0x80 byte pairs map to themselves under
+            // UTF-8/Shift_JIS and CP932 even round-trips the BOM bytes through
+            // PUA mappings, so a wide-char file can "verify" as single-byte
+            // mojibake (NUL-interleaved text). Route BOM-marked files to the
+            // lenient UTF-8 read, whose StreamReader BOM detection decodes
+            // them correctly — the same result the pre-verification first-read
+            // contract produced. A UTF-8 BOM needs no special case: UTF-8 is
+            // the first candidate and round-trips it (the U+FEFF is stripped
+            // below).
+            if (byteLines.Length > 0 && StartsWithUtf16OrUtf32Bom(byteLines[0]))
+            {
+                return await ReadAllLines(setDefPath, Encoding.UTF8, cancellationToken)
                     .ConfigureAwait(false);
-                fallback ??= lines;
-                if (!lines.Any(static line => line.Contains('\uFFFD')))
-                    return lines;
             }
 
-            return fallback!;
+            // Latin1 is a byte-faithful transport: chars U+0000-U+00FF encode
+            // back to the exact source bytes, giving each candidate the raw
+            // input to prove itself against.
+            var rawLines = new byte[byteLines.Length][];
+            for (var i = 0; i < byteLines.Length; i++)
+            {
+                rawLines[i] = Encoding.Latin1.GetBytes(byteLines[i]);
+            }
+
+            var seenCodePages = new HashSet<int>();
+            foreach (var candidate in BuildSetDefEncodings())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Encoding.Default duplicates UTF-8 on modern runtimes; skip
+                // the redundant second decode.
+                if (!seenCodePages.Add(candidate.CodePage))
+                    continue;
+
+                if (TryDecodeSetDefLines(rawLines, candidate, out var decoded))
+                {
+                    // StreamReader consumes a leading UTF-8 BOM; mirror that so
+                    // the returned lines match the previous read contract.
+                    if (decoded.Length > 0 && decoded[0].StartsWith('\uFEFF'))
+                        decoded[0] = decoded[0].Substring(1);
+                    return decoded;
+                }
+            }
+
+            // No candidate reproduced the bytes: the file is not cleanly
+            // decodable by any known encoding. Deliberately fall back to the
+            // lenient UTF-8 read — the same artifacts NormalizeSetDefLine
+            // repairs today.
+            return await ReadAllLines(setDefPath, Encoding.UTF8, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Detects a UTF-16/UTF-32 byte-order mark at the start of a
+        /// Latin1-transported line, where each char U+0000-U+00FF is one raw
+        /// source byte: FF FE (UTF-16LE, also the UTF-32LE prefix), FE FF
+        /// (UTF-16BE), or 00 00 FE FF (UTF-32BE).
+        /// </summary>
+        private static bool StartsWithUtf16OrUtf32Bom(string firstLine)
+        {
+            return firstLine.StartsWith("\u00FF\u00FE", StringComparison.Ordinal)
+                || firstLine.StartsWith("\u00FE\u00FF", StringComparison.Ordinal)
+                || firstLine.StartsWith("\u0000\u0000\u00FE\u00FF", StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Decodes raw SET.def lines with one candidate encoding and accepts the
+        /// result only when re-encoding reproduces the input bytes exactly.
+        /// Best-fit substitutions (U+FFFD, '?', mapped characters) encode back
+        /// to different bytes and fail the round-trip, so a wrong encoding is
+        /// rejected instead of persisting mojibake (HPA-732).
+        /// </summary>
+        private static bool TryDecodeSetDefLines(
+            byte[][] rawLines,
+            Encoding candidate,
+            out string[] decodedLines)
+        {
+            decodedLines = Array.Empty<string>();
+            var decoded = new string[rawLines.Length];
+            for (var i = 0; i < rawLines.Length; i++)
+            {
+                string line;
+                byte[] roundTrip;
+                try
+                {
+                    line = candidate.GetString(rawLines[i]);
+                    roundTrip = candidate.GetBytes(line);
+                }
+                catch (Exception ex) when (ex is DecoderFallbackException or EncoderFallbackException)
+                {
+                    return false;
+                }
+
+                if (!roundTrip.AsSpan().SequenceEqual(rawLines[i]))
+                    return false;
+
+                decoded[i] = line;
+            }
+
+            decodedLines = decoded;
+            return true;
         }
 
         /// <summary>

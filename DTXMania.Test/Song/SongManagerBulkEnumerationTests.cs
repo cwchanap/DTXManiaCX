@@ -1644,6 +1644,51 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
     }
 
     [Fact]
+    public async Task NeedsEnumerationAsync_WhenShiftJisSetDefHasJapaneseChartName_ShouldNotRescan()
+    {
+        // HPA-732: the synchronous freshness inventory must decode SET.def
+        // exactly like the async scan. A Shift-JIS #LnFILE decoded as UTF-8
+        // yields a U+FFFD filename, File.Exists fails, the chart is missing
+        // from the inventory, and every launch would rescan.
+        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+        catch (Exception) { /* provider already registered or unavailable */ }
+        var sjis = Encoding.GetEncoding("Shift_JIS");
+        var songsRoot = Path.Combine(_testRoot, "SjisSongs");
+        var setFolder = Path.Combine(songsRoot, "Set");
+        Directory.CreateDirectory(setFolder);
+        var chartName = "和風.dtx";
+        var chartPath = Path.Combine(setFolder, chartName);
+        await File.WriteAllTextAsync(chartPath, """
+            #TITLE: Sjis Song
+            #ARTIST: Fixture Artist
+            #BPM: 120
+            #DLEVEL: 50
+            """);
+        var setDefPath = Path.Combine(setFolder, "set.def");
+        await File.WriteAllBytesAsync(setDefPath, sjis.GetBytes(
+            "#TITLE Sjis Song\n#L1LABEL 初級\n#L1FILE " + chartName + "\n"));
+        var oldTime = DateTime.UtcNow.AddMinutes(-10);
+        foreach (var path in new[] { chartPath, setDefPath })
+        {
+            File.SetLastWriteTimeUtc(path, oldTime);
+            File.SetCreationTimeUtc(path, oldTime);
+        }
+        Directory.SetLastWriteTimeUtc(setFolder, oldTime);
+        Directory.SetCreationTimeUtc(setFolder, oldTime);
+        Directory.SetLastWriteTimeUtc(songsRoot, oldTime);
+        Directory.SetCreationTimeUtc(songsRoot, oldTime);
+
+        await _manager.InitializeAsync();
+        var result = await _manager.EnumerateAndImportSongsAsync(
+            new[] { songsRoot }, null, CancellationToken.None);
+        Assert.Single(result.Batch.Candidates);
+
+        // The freshness inventory resolves the same Japanese filename the
+        // scan imported, so counts match and no rescan is needed.
+        Assert.False(await _manager.NeedsEnumerationAsync(new[] { songsRoot }));
+    }
+
+    [Fact]
     public async Task EnumerateAndImportSongsAsync_WhenSetDefReferencesSiblingWithinSameRoot_ShouldRejectEscapedChart()
     {
         // Regression (review item 1, medium): a set.def #LnFILE that escapes

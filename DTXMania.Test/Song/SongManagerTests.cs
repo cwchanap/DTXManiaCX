@@ -1814,6 +1814,42 @@ namespace DTXMania.Test.Song
             Assert.Equal("初級", pending.Placeholder.DifficultyLabels[0]);
         }
 
+        [Fact]
+        public async Task BuildEnumerationBatchAsync_CorruptSetDefLabel_ShouldNotOverrideChartDLABEL()
+        {
+            // HPA-732: a SET.def whose bytes no encoding candidate decodes
+            // cleanly falls back to the lenient UTF-8 read (U+FFFD artifacts).
+            // A label still known to be corrupt must not override the chart's
+            // own #DLABEL, while a legitimate '?' label in the same file still
+            // does — question marks are not corruption markers.
+            var setFolder = Path.Combine(_testRoot, "SetDefCorrupt");
+            Directory.CreateDirectory(setFolder);
+            var bytes = new List<byte>(Encoding.UTF8.GetBytes(
+                "#TITLE Corrupt Song\n" +
+                "#L1LABEL Fine ?? Label\n" +
+                "#L1FILE one.dtx\n" +
+                "#L2LABEL "));
+            bytes.Add(0x82); // lone Shift_JIS lead byte: invalid UTF-8 and invalid SJIS
+            bytes.AddRange(Encoding.UTF8.GetBytes("\n#L2FILE two.dtx\n"));
+            await File.WriteAllBytesAsync(
+                Path.Combine(setFolder, "set.def"), bytes.ToArray());
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "one.dtx"),
+                "#TITLE: Corrupt Song\n#BPM: 140\n#DLEVEL: 30\n#DLABEL: CHARTONE\n#00002:11111111\n");
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "two.dtx"),
+                "#TITLE: Corrupt Song\n#BPM: 140\n#DLEVEL: 40\n#DLABEL: CHARTTWO\n#00002:11111111\n");
+
+            await _manager.InitializeAsync();
+
+            var batch = await _manager.BuildEnumerationBatchAsync(
+                new[] { setFolder }, null, CancellationToken.None);
+
+            var pending = Assert.Single(batch.PendingSongs);
+            Assert.Equal("Fine ?? Label", pending.Placeholder.DifficultyLabels[0]);
+            Assert.Equal("CHARTTWO", pending.Placeholder.DifficultyLabels[1]);
+        }
+
         [Theory]
         [InlineData(EInstrumentPart.GUITAR, 75, "guitar.dtx")]
         [InlineData(EInstrumentPart.BASS, 88, "bass.dtx")]
