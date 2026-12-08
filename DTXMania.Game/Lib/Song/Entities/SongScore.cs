@@ -45,9 +45,9 @@ namespace DTXMania.Game.Lib.Song.Entities
                 {
                     return Instrument switch
                     {
-                        EInstrumentPart.DRUMS => Chart.DrumLevel,
-                        EInstrumentPart.GUITAR => Chart.GuitarLevel,
-                        EInstrumentPart.BASS => Chart.BassLevel,
+                        EInstrumentPart.DRUMS => Chart.DrumLevel > 0 ? Chart.DrumLevel : _difficultyLevel,
+                        EInstrumentPart.GUITAR => Chart.GuitarLevel > 0 ? Chart.GuitarLevel : _difficultyLevel,
+                        EInstrumentPart.BASS => Chart.BassLevel > 0 ? Chart.BassLevel : _difficultyLevel,
                         _ => 0
                     };
                 }

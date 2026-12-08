@@ -1008,6 +1008,8 @@ namespace DTXMania.Game.Lib.Song
                         var published = SongHierarchyBuilder.CreateScoreSnapshot(fresh);
                         published.ChartId = chartId;
                         published.PlaySpeedPercent = playSpeedPercent;
+                        published.DifficultyLevel = score.DifficultyLevel;
+                        published.DifficultyLabel = score.DifficultyLabel;
 
                         // Mirror the fresh snapshot into the chart entity's Scores
                         // collection so consumers that read directly from

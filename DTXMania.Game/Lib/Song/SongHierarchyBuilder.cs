@@ -608,26 +608,8 @@ namespace DTXMania.Game.Lib.Song
                 {
                     if (scoreIndex >= songNode.Scores.Length) break;
 
-                    // Determine the primary instrument and difficulty for this chart
-                    var primaryInstrument = DTXMania.Game.Lib.Song.Entities.EInstrumentPart.DRUMS;
-                    int difficultyLevel = 50;
-
-                    if (chart.HasDrumChart && chart.DrumLevel > 0)
-                    {
-                        primaryInstrument = DTXMania.Game.Lib.Song.Entities.EInstrumentPart.DRUMS;
-                        difficultyLevel = chart.DrumLevel;
-                    }
-                    else if (chart.HasGuitarChart && chart.GuitarLevel > 0)
-                    {
-                        primaryInstrument = DTXMania.Game.Lib.Song.Entities.EInstrumentPart.GUITAR;
-                        difficultyLevel = chart.GuitarLevel;
-                    }
-                    else if (chart.HasBassChart && chart.BassLevel > 0)
-                    {
-                        primaryInstrument = DTXMania.Game.Lib.Song.Entities.EInstrumentPart.BASS;
-                        difficultyLevel = chart.BassLevel;
-                    }
-
+                    var (primaryInstrument, difficultyLevel) =
+                        GetPrimaryInstrumentAndDifficulty(chart);
                     string difficultyLabelText = SongChartHelper.GetDisplayName(chart);
 
                     songNode.SetScore(scoreIndex, new DTXMania.Game.Lib.Song.Entities.SongScore
@@ -705,8 +687,14 @@ namespace DTXMania.Game.Lib.Song
             int difficultyLevel) GetPrimaryInstrumentAndDifficulty(
                 SongChart chart)
         {
-            if (chart.HasDrumChart && chart.DrumLevel > 0)
-                return (EInstrumentPart.DRUMS, chart.DrumLevel);
+            if (chart.DrumNoteCount > 0 || (chart.HasDrumChart && chart.DrumLevel > 0))
+            {
+                var drumSlotLevel = chart.DrumLevel > 0 ? chart.DrumLevel
+                    : chart.GuitarLevel > 0 ? chart.GuitarLevel
+                    : chart.BassLevel > 0 ? chart.BassLevel
+                    : 50;
+                return (EInstrumentPart.DRUMS, drumSlotLevel);
+            }
             if (chart.HasGuitarChart && chart.GuitarLevel > 0)
                 return (EInstrumentPart.GUITAR, chart.GuitarLevel);
             if (chart.HasBassChart && chart.BassLevel > 0)
