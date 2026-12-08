@@ -374,9 +374,10 @@ namespace DTXMania.Game.Lib.Song
             string[] lines;
             try
             {
-                // SongDefinitionReader owns SET.def decoding: it retries the
-                // encoding candidates when a decode emits U+FFFD so a Shift-JIS
-                // #LnLABEL is not persisted as replacement characters (HPA-732).
+                // SongDefinitionReader owns SET.def decoding: it accepts an
+                // encoding candidate only when the decode round-trips to the
+                // exact source bytes, so a Shift-JIS #LnLABEL is not persisted
+                // as replacement characters or best-fit '?' mojibake (HPA-732).
                 lines = await _definitions.ReadSetDefLinesAsync(
                     setDefPath,
                     cancellationToken).ConfigureAwait(false);
@@ -489,9 +490,10 @@ namespace DTXMania.Game.Lib.Song
                     // name and overrides any #DLABEL the chart declares; a
                     // missing or blank label leaves the header value in place.
                     var setDefLabel = label.Trim();
-                    // A label still carrying U+FFFD survived every encoding
-                    // candidate undecoded; keep the chart's own #DLABEL rather
-                    // than persisting replacement characters (HPA-732).
+                    // A label still carrying U+FFFD came from the lenient
+                    // fallback (no candidate decoded the file cleanly) or is a
+                    // literal replacement char; keep the chart's own #DLABEL
+                    // rather than persisting replacement characters (HPA-732).
                     if (setDefLabel.Length > 0 && !setDefLabel.Contains('\uFFFD'))
                     {
                         chart.DifficultyLabel = SongChartHelper.CapDifficultyLabel(setDefLabel);

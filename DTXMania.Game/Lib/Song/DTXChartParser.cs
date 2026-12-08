@@ -1280,8 +1280,11 @@ namespace DTXMania.Game.Lib.Song
                     continue;
                 }
 
-                // Stop parsing when we reach the data section
-                if (line.StartsWith('*') || line.Contains('|') || line.StartsWith('[') || IsTimelineData(line))
+                // Stop parsing when we reach the data section. Pipe-less
+                // measure-data lines (#MMMCC without '|') do NOT terminate the
+                // header scan — headers may be interleaved with them and
+                // metadata after them must still parse (HPA-732).
+                if (line.StartsWith('*') || line.Contains('|') || line.StartsWith('['))
                     break;
             }
         }

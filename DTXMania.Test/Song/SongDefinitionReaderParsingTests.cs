@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -318,15 +317,12 @@ public class SongDefinitionReaderParsingTests : IDisposable
     }
 
     [Fact]
-    public void ReadSetDefLines_WhenInjectedReadAllLinesFails_ShouldRetryEveryEncodingThenWarnOnce()
+    public void ReadSetDefLines_WhenInjectedReadAllLinesFails_ShouldWarnOncePerFile()
     {
         // The injected ReadAllLines seam is the one read seam for the fallback
-        // chain (HPA-801 Decision E): every configured encoding is retried, and
-        // a persistent failure is still reported exactly once per file.
-        var expectedEncodings = (List<Encoding>)typeof(SongDefinitionReader)
-            .GetMethod("BuildSetDefEncodings", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, null)!;
-
+        // chain (HPA-801 Decision E): the byte-faithful read fails before any
+        // candidate decode runs, and a persistent failure is still reported
+        // exactly once per file.
         var attempts = 0;
         var (reader, logger) = CreateLoggedReader((_, _, _) =>
         {
@@ -338,8 +334,9 @@ public class SongDefinitionReaderParsingTests : IDisposable
         Assert.Null(reader.ReadSetDefLines(path));
         Assert.Null(reader.ReadSetDefLines(path));
 
-        // Each call walks the whole encoding list before giving up.
-        Assert.Equal(expectedEncodings.Count * 2, attempts);
+        // One byte-faithful read per call; encoding candidates decode in
+        // memory and need no further seam reads.
+        Assert.Equal(2, attempts);
         logger.Verify(
             l => l.Log(
                 LogLevel.Warning,
@@ -361,6 +358,69 @@ public class SongDefinitionReaderParsingTests : IDisposable
             CreateTempDirectory(), "not-on-disk", "set.def");
 
         Assert.Equal(new[] { "#TITLE Injected" }, reader.ReadSetDefLines(missing));
+    }
+
+    [Fact]
+    public async Task ReadSetDefLines_ShiftJisFile_SyncAndAsync_ShouldDecodeIdentically()
+    {
+        // HPA-732: the synchronous freshness/inventory read must decode
+        // exactly like the async scan read — a Shift-JIS SET.def decoded as
+        // UTF-8 corrupts filenames and labels, so the freshness inventory
+        // misses charts the scan imported and rescans on every launch.
+        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+        catch (Exception) { /* provider already registered or unavailable */ }
+        var sjis = Encoding.GetEncoding("Shift_JIS");
+        var dir = CreateTempDirectory();
+        var setDefPath = Path.Combine(dir, "set.def");
+        var content =
+            "#TITLE 和風 Song\n" +
+            "#L1LABEL 初級\n" +
+            "#L1FILE 和風.dtx\n";
+        await File.WriteAllBytesAsync(setDefPath, sjis.GetBytes(content));
+
+        var syncLines = _reader.ReadSetDefLines(setDefPath);
+        var asyncLines = await _reader.ReadSetDefLinesAsync(setDefPath, CancellationToken.None);
+
+        Assert.NotNull(syncLines);
+        Assert.Equal(syncLines, asyncLines);
+        Assert.DoesNotContain(syncLines!, line => line.Contains('\uFFFD'));
+        var (_, difficulties) = _reader.ParseSetDefContent(syncLines!, CancellationToken.None);
+        Assert.Equal(("初級", "和風.dtx"), difficulties[1]);
+    }
+
+    [Fact]
+    public async Task ReadSetDefLines_MalformedBytes_ShouldUseLenientFallbackAlongsideLegitimateQuestionMarks()
+    {
+        // HPA-732: bytes no candidate decodes cleanly (invalid UTF-8 AND
+        // invalid Shift_JIS) must fall back to the lenient UTF-8 read — U+FFFD
+        // artifacts included — while a legitimate '?' label in the same file
+        // is untouched: question marks are not corruption markers.
+        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+        catch (Exception) { /* provider already registered or unavailable */ }
+        var dir = CreateTempDirectory();
+        var setDefPath = Path.Combine(dir, "set.def");
+        var bytes = new List<byte>(Encoding.UTF8.GetBytes(
+            "#TITLE Mixed\n" +
+            "#L1LABEL Fine ?? Label\n" +
+            "#L1FILE one.dtx\n" +
+            "#L2LABEL "));
+        bytes.Add(0x82); // lone Shift_JIS lead byte: invalid UTF-8 and invalid SJIS
+        bytes.AddRange(Encoding.UTF8.GetBytes("\n#L2FILE two.dtx\n"));
+        await File.WriteAllBytesAsync(setDefPath, bytes.ToArray());
+
+        var syncLines = _reader.ReadSetDefLines(setDefPath);
+        var asyncLines = await _reader.ReadSetDefLinesAsync(setDefPath, CancellationToken.None);
+
+        Assert.NotNull(syncLines);
+        Assert.Equal(syncLines, asyncLines);
+        Assert.Contains(syncLines!, line => line == "#L1LABEL Fine ?? Label");
+        Assert.Contains(syncLines!, line => line.Contains('\uFFFD'));
+
+        var (title, difficulties) = _reader.ParseSetDefContent(syncLines!, CancellationToken.None);
+        Assert.Equal("Mixed", title);
+        Assert.Equal(("Fine ?? Label", "one.dtx"), difficulties[1]);
+        Assert.Equal("two.dtx", difficulties[2].file);
+        Assert.Contains('\uFFFD', difficulties[2].label);
     }
 
     #endregion
