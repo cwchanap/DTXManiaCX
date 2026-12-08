@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -317,12 +318,15 @@ public class SongDefinitionReaderParsingTests : IDisposable
     }
 
     [Fact]
-    public void ReadSetDefLines_WhenInjectedReadAllLinesFails_ShouldWarnOncePerFile()
+    public void ReadSetDefLines_WhenInjectedReadAllLinesFails_ShouldRetryEveryEncodingThenWarnOnce()
     {
         // The injected ReadAllLines seam is the one read seam for the fallback
-        // chain (HPA-801 Decision E): the byte-faithful read fails before any
-        // candidate decode runs, and a persistent failure is still reported
-        // exactly once per file.
+        // chain (HPA-801 Decision E): every configured encoding is retried, and
+        // a persistent failure is still reported exactly once per file.
+        var expectedEncodings = (List<Encoding>)typeof(SongDefinitionReader)
+            .GetMethod("BuildSetDefEncodings", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, null)!;
+
         var attempts = 0;
         var (reader, logger) = CreateLoggedReader((_, _, _) =>
         {
@@ -334,9 +338,8 @@ public class SongDefinitionReaderParsingTests : IDisposable
         Assert.Null(reader.ReadSetDefLines(path));
         Assert.Null(reader.ReadSetDefLines(path));
 
-        // One byte-faithful read per call; encoding candidates decode in
-        // memory and need no further seam reads.
-        Assert.Equal(2, attempts);
+        // Each call walks the whole encoding list before giving up.
+        Assert.Equal(expectedEncodings.Count * 2, attempts);
         logger.Verify(
             l => l.Log(
                 LogLevel.Warning,
@@ -357,115 +360,7 @@ public class SongDefinitionReaderParsingTests : IDisposable
         var missing = Path.Combine(
             CreateTempDirectory(), "not-on-disk", "set.def");
 
-        var result = reader.ReadSetDefLines(missing);
-
-        Assert.NotNull(result);
-        Assert.Equal(new[] { "#TITLE Injected" }, result!.Lines);
-        Assert.Equal(new[] { true }, result.Reliable);
-    }
-
-    [Fact]
-    public async Task ReadSetDefLines_ShiftJisFile_SyncAndAsync_ShouldDecodeIdentically()
-    {
-        // HPA-732: the synchronous freshness/inventory read must decode
-        // exactly like the async scan read — a Shift-JIS SET.def decoded as
-        // UTF-8 corrupts filenames and labels, so the freshness inventory
-        // misses charts the scan imported and rescans on every launch.
-        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
-        catch (Exception) { /* provider already registered or unavailable */ }
-        var sjis = Encoding.GetEncoding("Shift_JIS");
-        var dir = CreateTempDirectory();
-        var setDefPath = Path.Combine(dir, "set.def");
-        var content =
-            "#TITLE 和風 Song\n" +
-            "#L1LABEL 初級\n" +
-            "#L1FILE 和風.dtx\n";
-        await File.WriteAllBytesAsync(setDefPath, sjis.GetBytes(content));
-
-        var syncLines = _reader.ReadSetDefLines(setDefPath);
-        var asyncLines = await _reader.ReadSetDefLinesAsync(setDefPath, CancellationToken.None);
-
-        Assert.NotNull(syncLines);
-        Assert.Equal(syncLines!.Lines, asyncLines.Lines);
-        Assert.Equal(syncLines.Reliable, asyncLines.Reliable);
-        // Canonical Shift_JIS decodes strictly, so every line is reliable.
-        Assert.All(syncLines.Reliable, Assert.True);
-        Assert.DoesNotContain(syncLines.Lines, line => line.Contains('\uFFFD'));
-        var (_, difficulties) = _reader.ParseSetDefContent(syncLines.Lines, CancellationToken.None);
-        Assert.Equal(("初級", "和風.dtx"), difficulties[1]);
-    }
-
-    [Fact]
-    public async Task ReadSetDefLines_MalformedBytes_ShouldUseLenientFallbackAlongsideLegitimateQuestionMarks()
-    {
-        // HPA-732: a line no strict candidate accepts (invalid UTF-8 AND
-        // invalid Shift_JIS) falls back to the lenient Shift_JIS best-fit
-        // decode and is flagged unreliable, while every other line decodes
-        // strictly — one corrupt byte can no longer force the whole file
-        // through a single wrong encoding. A legitimate '?' label in the
-        // same file is untouched: question marks are not corruption markers.
-        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
-        catch (Exception) { /* provider already registered or unavailable */ }
-        var dir = CreateTempDirectory();
-        var setDefPath = Path.Combine(dir, "set.def");
-        var bytes = new List<byte>(Encoding.UTF8.GetBytes(
-            "#TITLE Mixed\n" +
-            "#L1LABEL Fine ?? Label\n" +
-            "#L1FILE one.dtx\n" +
-            "#L2LABEL "));
-        bytes.Add(0x82); // lone Shift_JIS lead byte: invalid UTF-8 and invalid SJIS
-        bytes.AddRange(Encoding.UTF8.GetBytes("\n#L2FILE two.dtx\n"));
-        await File.WriteAllBytesAsync(setDefPath, bytes.ToArray());
-
-        var syncLines = _reader.ReadSetDefLines(setDefPath);
-        var asyncLines = await _reader.ReadSetDefLinesAsync(setDefPath, CancellationToken.None);
-
-        Assert.NotNull(syncLines);
-        Assert.Equal(syncLines!.Lines, asyncLines.Lines);
-        Assert.Equal(syncLines.Reliable, asyncLines.Reliable);
-        // Only the corrupt line is unreliable; the best-fit decode still
-        // yields plausible-looking text (Shift_JIS maps 0x82 to '・'),
-        // which is exactly why callers must gate on the flag.
-        Assert.Equal(new[] { true, true, true, false, true }, syncLines.Reliable);
-        Assert.Contains(syncLines.Lines, line => line == "#L1LABEL Fine ?? Label");
-
-        var (title, difficulties) = _reader.ParseSetDefContent(syncLines.Lines, CancellationToken.None);
-        Assert.Equal("Mixed", title);
-        Assert.Equal(("Fine ?? Label", "one.dtx"), difficulties[1]);
-        Assert.Equal("two.dtx", difficulties[2].file);
-        Assert.False(string.IsNullOrWhiteSpace(difficulties[2].label));
-    }
-
-    [Fact]
-    public async Task ReadSetDefLines_NoncanonicalCp932Alias_ShouldDecodeLenientlyAndFlagUnreliable()
-    {
-        // HPA-732: CP932 byte pair 87 90 is a noncanonical alias for '≒'.
-        // Strict Shift_JIS rejects it (it is not in the JIS X 0208 table),
-        // but the best-fit decoder maps it — so the line still decodes to
-        // the real character yet must be flagged unreliable: its bytes did
-        // not survive a strict round-trip and callers may not persist the
-        // value as verified text.
-        try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
-        catch (Exception) { /* provider already registered or unavailable */ }
-        var dir = CreateTempDirectory();
-        var setDefPath = Path.Combine(dir, "set.def");
-        var bytes = new List<byte>(Encoding.UTF8.GetBytes(
-            "#TITLE Alias\n" +
-            "#L1LABEL A"));
-        bytes.Add(0x87);
-        bytes.Add(0x90); // CP932 alias bytes for '≒'
-        bytes.AddRange(Encoding.UTF8.GetBytes("B\n#L1FILE one.dtx\n"));
-        await File.WriteAllBytesAsync(setDefPath, bytes.ToArray());
-
-        var result = _reader.ReadSetDefLines(setDefPath);
-
-        Assert.NotNull(result);
-        var aliasLine = Assert.Single(result!.Lines, line => line.StartsWith("#L1LABEL", StringComparison.Ordinal));
-        Assert.Contains('≒', aliasLine);
-        Assert.False(result.Reliable[Array.IndexOf(result.Lines, aliasLine)]);
-        // Sibling lines still decode strictly and reliably.
-        Assert.True(result.Reliable[0]);
-        Assert.True(result.Reliable[result.Lines.Length - 1]);
+        Assert.Equal(new[] { "#TITLE Injected" }, reader.ReadSetDefLines(missing));
     }
 
     #endregion
@@ -546,7 +441,7 @@ public class SongDefinitionReaderParsingTests : IDisposable
         var lines = _reader.ReadSetDefLines(setDefPath);
 
         Assert.NotNull(lines);
-        var (title, difficulties) = _reader.ParseSetDefContent(lines!.Lines, CancellationToken.None);
+        var (title, difficulties) = _reader.ParseSetDefContent(lines!, CancellationToken.None);
 
         Assert.Equal("Soukyuu", title);
         Assert.Equal(("BASIC", "bas.dtx"), difficulties[1]);

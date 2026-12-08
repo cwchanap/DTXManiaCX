@@ -1784,11 +1784,13 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public async Task BuildEnumerationBatchAsync_ShiftJisSetDefLabel_ShouldDecodeAndOverrideChartDLABEL()
+        public async Task BuildEnumerationBatchAsync_ShiftJisSetDefLabel_ShouldNotOverrideChartDLABEL()
         {
-            // HPA-732: the enumeration read must fall back across SET.def encoding
-            // candidates — a Shift-JIS #LnLABEL decoded as UTF-8 yields U+FFFD,
-            // which must neither be persisted nor override the chart's own label.
+            // HPA-732: SET.def keeps its legacy UTF-8 read, so a Shift-JIS
+            // #LnLABEL decodes to U+FFFD replacement characters. That corrupt
+            // label must not override the chart's own #DLABEL — the chart
+            // keeps its authored label while the chart reference itself
+            // (ASCII #LnFILE) still resolves and imports.
             try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
             catch (Exception) { /* provider already registered or unavailable */ }
             var sjis = Encoding.GetEncoding("Shift_JIS");
@@ -1811,17 +1813,17 @@ namespace DTXMania.Test.Song
                 new[] { setFolder }, null, CancellationToken.None);
 
             var pending = Assert.Single(batch.PendingSongs);
-            Assert.Equal("初級", pending.Placeholder.DifficultyLabels[0]);
+            Assert.Equal("CHARTLABEL", pending.Placeholder.DifficultyLabels[0]);
         }
 
         [Fact]
         public async Task BuildEnumerationBatchAsync_CorruptSetDefLabel_ShouldNotOverrideChartDLABEL()
         {
-            // HPA-732: a SET.def whose bytes no encoding candidate decodes
-            // cleanly falls back to the lenient UTF-8 read (U+FFFD artifacts).
-            // A label still known to be corrupt must not override the chart's
-            // own #DLABEL, while a legitimate '?' label in the same file still
-            // does — question marks are not corruption markers.
+            // HPA-732: the SET.def read is UTF-8, so bytes that are not valid
+            // UTF-8 (here a lone 0x82) decode to U+FFFD replacement
+            // characters. A label still containing them must not override the
+            // chart's own #DLABEL, while a legitimate '?' label in the same
+            // file still does — question marks are not corruption markers.
             var setFolder = Path.Combine(_testRoot, "SetDefCorrupt");
             Directory.CreateDirectory(setFolder);
             var bytes = new List<byte>(Encoding.UTF8.GetBytes(
