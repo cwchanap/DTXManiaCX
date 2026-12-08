@@ -42,6 +42,7 @@ namespace DTXMania.Game.Lib.Stage
         private PerformanceSummary? _performanceSummary;
         private DTXMania.Game.Lib.Song.SongListNode? _selectedSong;
         private int _selectedDifficulty;
+        private EInstrumentPart _gameplayInstrument = EInstrumentPart.DRUMS;
 
         // UI components
         private IFont? _resultFont;
@@ -294,12 +295,14 @@ namespace DTXMania.Game.Lib.Stage
         {
             _selectedSong = null;
             _selectedDifficulty = 0;
+            _gameplayInstrument = EInstrumentPart.DRUMS;
 
             if (_transitionPayload is PerformanceResult result)
             {
                 _performanceSummary = result.Summary ?? CreateDefaultSummary();
                 _selectedSong = result.Song;
                 _selectedDifficulty = result.Difficulty;
+                _gameplayInstrument = result.Instrument;
             }
             else
             {
@@ -475,19 +478,6 @@ namespace DTXMania.Game.Lib.Stage
             return _selectedSong.GetScore(scoreIndex, speed);
         }
 
-        internal virtual EInstrumentPart ResolveSelectedInstrument()
-        {
-            if (_selectedSong == null)
-                return EInstrumentPart.DRUMS;
-
-            var speed = _performanceSummary?.PlaySpeedPercent
-                ?? PlaySpeedRange.Default;
-            var scoreIndex = _selectedSong.ResolveEffectiveDifficultyIndex(_selectedDifficulty);
-            return _selectedSong.GetScore(scoreIndex, speed)?.Instrument
-                ?? _selectedSong.GetDefaultSpeedScore(scoreIndex)?.Instrument
-                ?? EInstrumentPart.DRUMS;
-        }
-
         internal virtual ResultScreenModel CreateResultScreenModel(
             PerformanceSummary? summary,
             DTXMania.Game.Lib.Song.SongListNode? selectedSong,
@@ -540,7 +530,7 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             _scoreSaveChart = selectedChart;
-            _scoreSaveInstrument = ResolveSelectedInstrument();
+            _scoreSaveInstrument = _gameplayInstrument;
             SetScoreSavePresentation(ResultSaveState.Saving);
             _scoreSaveStopwatch = Stopwatch.StartNew();
             _scoreSaveTimedOut = false;

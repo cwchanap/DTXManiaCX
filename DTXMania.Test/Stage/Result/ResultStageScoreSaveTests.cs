@@ -163,7 +163,7 @@ public sealed class ResultStageScoreSaveTests
     [Theory]
     [InlineData(EInstrumentPart.GUITAR)]
     [InlineData(EInstrumentPart.BASS)]
-    public void StartPerformanceSummarySave_UsesSelectedSlotInstrument(
+    public void StartPerformanceSummarySave_IgnoresMetadataSlotInstrument(
         EInstrumentPart instrument)
     {
         var stage = CreateStage();
@@ -184,7 +184,7 @@ public sealed class ResultStageScoreSaveTests
             "StartPerformanceSummarySave",
             new SongChart { Id = 42 });
 
-        Assert.Equal(instrument, Assert.Single(stage.Instruments));
+        Assert.Equal(EInstrumentPart.DRUMS, Assert.Single(stage.Instruments));
     }
 
     private static TestResultStage CreateStage(

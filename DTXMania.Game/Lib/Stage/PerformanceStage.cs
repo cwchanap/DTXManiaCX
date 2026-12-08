@@ -1938,7 +1938,7 @@ namespace DTXMania.Game.Lib.Stage
             // No debounce needed here since this is an automatic transition based on game completion
             PublishTelemetry();
             StageManager?.ChangeStage(StageType.Result, new InstantTransition(),
-                new PerformanceResult(summary, _selectedSong, _selectedDifficulty));
+                new PerformanceResult(summary, _selectedSong, _selectedDifficulty, EInstrumentPart.DRUMS));
         }
 
         #endregion

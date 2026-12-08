@@ -15,111 +15,12 @@ using static DTXMania.Test.TestData.ReflectionHelpers;
 namespace DTXMania.Test.Stage.Result
 {
     /// <summary>
-    /// Extended coverage for ResultStage's score-save lifecycle:
-    /// ResolveSelectedInstrument, timeout, SetScoreSavePresentation edge
-    /// cases, and the non-savable / already-saving guards.
+    /// Extended coverage for ResultStage's score-save lifecycle: timeout,
+    /// SetScoreSavePresentation edge cases, and the non-savable / already-saving guards.
     /// </summary>
     [Trait("Category", "Unit")]
     public sealed class ResultStageScoreSaveExtendedTests
     {
-        #region ResolveSelectedInstrument
-
-        [Fact]
-        public void ResolveSelectedInstrument_WithNullSong_ReturnsDrums()
-        {
-            var stage = CreateStage();
-            SetPrivateField(stage, "_selectedSong", null);
-            SetPrivateField(stage, "_performanceSummary", null);
-
-            var instrument = stage.ResolveSelectedInstrument();
-
-            Assert.Equal(EInstrumentPart.DRUMS, instrument);
-        }
-
-        [Fact]
-        public void ResolveSelectedInstrument_WithNullSummary_ReturnsDrums()
-        {
-            var stage = CreateStage();
-            var node = new SongListNode();
-            node.SetScore(0, new SongScore { ChartId = 1, Instrument = EInstrumentPart.GUITAR });
-            SetPrivateField(stage, "_selectedSong", node);
-            SetPrivateField(stage, "_selectedDifficulty", 0);
-            SetPrivateField(stage, "_performanceSummary", null);
-
-            // No summary → defaults to PlaySpeedRange.Default → GetDefaultSpeedScore
-            var instrument = stage.ResolveSelectedInstrument();
-
-            Assert.Equal(EInstrumentPart.GUITAR, instrument);
-        }
-
-        [Fact]
-        public void ResolveSelectedInstrument_DefaultSpeed_UsesDefaultSpeedScoreInstrument()
-        {
-            var stage = CreateStage();
-            var node = new SongListNode();
-            node.SetScore(0, new SongScore
-            {
-                ChartId = 42,
-                Instrument = EInstrumentPart.BASS
-            });
-            SetPrivateField(stage, "_selectedSong", node);
-            SetPrivateField(stage, "_selectedDifficulty", 0);
-            SetPrivateField(stage, "_performanceSummary", new PerformanceSummary
-            {
-                PlaySpeedPercent = PlaySpeedRange.Default
-            });
-
-            var instrument = stage.ResolveSelectedInstrument();
-
-            Assert.Equal(EInstrumentPart.BASS, instrument);
-        }
-
-        [Fact]
-        public void ResolveSelectedInstrument_NonDefaultSpeed_UsesVariantScoreInstrument()
-        {
-            var stage = CreateStage();
-            var node = new SongListNode();
-            node.SetScore(0, new SongScore
-            {
-                ChartId = 42,
-                Instrument = EInstrumentPart.DRUMS
-            });
-            node.SetScoreVariant(0, 75, new SongScore
-            {
-                ChartId = 42,
-                Instrument = EInstrumentPart.GUITAR
-            });
-            SetPrivateField(stage, "_selectedSong", node);
-            SetPrivateField(stage, "_selectedDifficulty", 0);
-            SetPrivateField(stage, "_performanceSummary", new PerformanceSummary
-            {
-                PlaySpeedPercent = 75
-            });
-
-            var instrument = stage.ResolveSelectedInstrument();
-
-            Assert.Equal(EInstrumentPart.GUITAR, instrument);
-        }
-
-        [Fact]
-        public void ResolveSelectedInstrument_NoScoreAtAll_ReturnsDrums()
-        {
-            var stage = CreateStage();
-            var node = new SongListNode();
-            SetPrivateField(stage, "_selectedSong", node);
-            SetPrivateField(stage, "_selectedDifficulty", 0);
-            SetPrivateField(stage, "_performanceSummary", new PerformanceSummary
-            {
-                PlaySpeedPercent = 75
-            });
-
-            var instrument = stage.ResolveSelectedInstrument();
-
-            Assert.Equal(EInstrumentPart.DRUMS, instrument);
-        }
-
-        #endregion
-
         #region ResolvePreviousScore
 
         [Fact]
@@ -242,15 +143,23 @@ namespace DTXMania.Test.Stage.Result
             Assert.Equal(1_000_000, previous.BestScore);
         }
 
+        #endregion
+
+        #region StartPerformanceSummarySave
+
         [Fact]
-        public void ResolveSelectedInstrument_SingleChartSong_PastLastCursor_ResolvesPlayedChartInstrument()
+        public void StartPerformanceSummarySave_GuitarLevelMetadataOnDrumChart_SavesGameplayInstrument()
         {
             var stage = CreateStage();
+            stage.Enqueue(ScoreSaveResult.Saved(1));
+            var summary = SavableSummary();
             var chart = new SongChart
             {
+                Id = 42,
                 FilePath = "/only.dtx",
-                HasDrumChart = true,
-                DrumLevel = 40
+                HasGuitarChart = true,
+                GuitarLevel = 70,
+                DrumNoteCount = 123
             };
             var node = new SongListNode
             {
@@ -263,19 +172,15 @@ namespace DTXMania.Test.Stage.Result
             };
             node.SetScore(0, new SongScore
             {
-                ChartId = 42,
-                Instrument = EInstrumentPart.BASS
+                ChartId = chart.Id,
+                Instrument = EInstrumentPart.GUITAR
             });
-            SetPrivateField(stage, "_selectedSong", node);
-            SetPrivateField(stage, "_selectedDifficulty", 2);
-            SetPrivateField(stage, "_performanceSummary", new PerformanceSummary
-            {
-                PlaySpeedPercent = PlaySpeedRange.Default
-            });
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(summary, node, 3));
+            InvokePrivateMethod(stage, "ExtractSharedData");
 
-            var instrument = stage.ResolveSelectedInstrument();
+            InvokePrivateMethod(stage, "StartPerformanceSummarySave", chart);
 
-            Assert.Equal(EInstrumentPart.BASS, instrument);
+            Assert.Equal(EInstrumentPart.DRUMS, Assert.Single(stage.Instruments));
         }
 
         #endregion
