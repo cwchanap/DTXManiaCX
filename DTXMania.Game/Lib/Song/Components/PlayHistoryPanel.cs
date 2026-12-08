@@ -142,9 +142,12 @@ namespace DTXMania.Game.Lib.Song.Components
             if (song == null)
                 return null;
 
+            // History belongs to the chart GetCurrentDifficultyChart plays;
+            // its score slot can differ from the raw cursor (HPA-732).
+            var scoreIndex = song.ResolveEffectiveDifficultyIndex(difficulty);
             return playSpeedPercent == PlaySpeedRange.Default
-                ? song.GetScore(difficulty)
-                : song.GetScore(difficulty, playSpeedPercent);
+                ? song.GetScore(scoreIndex)
+                : song.GetScore(scoreIndex, playSpeedPercent);
         }
 
         protected override void Dispose(bool disposing)

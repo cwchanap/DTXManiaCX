@@ -30,6 +30,35 @@ public class PlayHistoryPanelLogicTests
     }
 
     [Fact]
+    public void UpdateSongInfo_SingleChartSong_PastLastCursor_ShouldShowResolvedChartHistory()
+    {
+        // HPA-732: the played chart's history lives in slot 0 even when the
+        // cursor sits past the last populated slot.
+        var panel = new PlayHistoryPanel();
+        var chart = new SongChart
+        {
+            FilePath = "/only.dtx",
+            HasDrumChart = true,
+            DrumLevel = 40
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Song",
+                Charts = new List<SongChart> { chart }
+            }
+        };
+        node.SetScore(0, new SongScore { PlayHistoryLines = ["1.00x history"] });
+
+        panel.UpdateSongInfo(node, 1);
+
+        Assert.True(panel.Visible);
+        Assert.Equal(new[] { "1.00x history" }, GetRows(panel));
+    }
+
+    [Fact]
     public void UpdateSongInfo_WithExplicitSpeed_ShouldShowOnlyThatVariant()
     {
         var panel = new PlayHistoryPanel();

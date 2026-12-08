@@ -61,18 +61,69 @@ public class SongBarRendererLogicTests
     [Fact]
     public void ResolveClearStatus_ShouldMapScoreHistoryToExpectedStatus()
     {
-        var songNode = CreateScoreNode(scores:
-        [
-            new SongScore { PlayCount = 0, BestRank = 99, FullCombo = false },
-            new SongScore { PlayCount = 3, BestRank = 92, FullCombo = true },
-            new SongScore { PlayCount = 2, BestRank = 95, FullCombo = false },
-            new SongScore { PlayCount = 1, BestRank = 50, FullCombo = false }
-        ]);
+        // Score slots align with charts only when the node carries one chart
+        // per slot; build four drum charts so cursor i resolves slot i.
+        var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Song" };
+        var charts = new List<SongChart>
+        {
+            new() { FilePath = "/songs/c0.dtx", Song = song, HasDrumChart = true, DrumLevel = 10 },
+            new() { FilePath = "/songs/c1.dtx", Song = song, HasDrumChart = true, DrumLevel = 20 },
+            new() { FilePath = "/songs/c2.dtx", Song = song, HasDrumChart = true, DrumLevel = 30 },
+            new() { FilePath = "/songs/c3.dtx", Song = song, HasDrumChart = true, DrumLevel = 40 },
+        };
+        song.Charts = charts;
+        var songNode = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = song,
+            DatabaseChart = charts[0],
+            Scores =
+            [
+                new SongScore { PlayCount = 0, BestRank = 99, FullCombo = false },
+                new SongScore { PlayCount = 3, BestRank = 92, FullCombo = true },
+                new SongScore { PlayCount = 2, BestRank = 95, FullCombo = false },
+                new SongScore { PlayCount = 1, BestRank = 50, FullCombo = false }
+            ]
+        };
 
         Assert.Equal(ClearStatus.NotPlayed, SongBarRenderer.ResolveClearStatus(songNode, 0, PlaySpeedRange.Default));
         Assert.Equal(ClearStatus.FullCombo, SongBarRenderer.ResolveClearStatus(songNode, 1, PlaySpeedRange.Default));
         Assert.Equal(ClearStatus.Clear, SongBarRenderer.ResolveClearStatus(songNode, 2, PlaySpeedRange.Default));
         Assert.Equal(ClearStatus.Failed, SongBarRenderer.ResolveClearStatus(songNode, 3, PlaySpeedRange.Default));
+    }
+
+    [Fact]
+    public void ResolveClearStatus_SingleChartSong_PastLastCursor_ResolvesPlayedChartStatus()
+    {
+        // HPA-732: the clear lamp describes the chart GetCurrentDifficultyChart
+        // plays — slot 0 for a single-chart song — not the raw cursor index.
+        var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Song" };
+        var chart = new SongChart
+        {
+            FilePath = "/songs/only.dtx",
+            Song = song,
+            HasDrumChart = true,
+            DrumLevel = 40
+        };
+        song.Charts = new List<SongChart> { chart };
+        var songNode = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = song,
+            DatabaseChart = chart,
+            Scores =
+            [
+                new SongScore { PlayCount = 2, BestRank = 92, FullCombo = true },
+                null,
+                null,
+                null,
+                null
+            ]
+        };
+
+        Assert.Equal(ClearStatus.FullCombo, SongBarRenderer.ResolveClearStatus(songNode, 3, PlaySpeedRange.Default));
     }
 
     [Theory]

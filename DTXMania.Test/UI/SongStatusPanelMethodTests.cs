@@ -48,6 +48,20 @@ namespace DTXMania.Test.UI
             Assert.Equal("0:00", result);
         }
 
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        [InlineData(-1.0)]
+        [InlineData(1e12)] // ~31,688 years: beyond TimeSpan.MaxValue
+        public void FormatDuration_Unrepresentable_ShouldReturnZeroMinutes(double seconds)
+        {
+            // Rows persisted before the parser duration guard can still hold
+            // values TimeSpan.FromSeconds rejects; the formatter must not throw.
+            var result = SongStatusPanel.FormatDuration(seconds);
+            Assert.Equal("0:00", result);
+        }
+
         [Fact]
         public void GetCurrentScore_NullSong_ShouldReturnNull()
         {

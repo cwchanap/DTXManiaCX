@@ -365,5 +365,125 @@ namespace DTXMania.Test.Song
         }
 
         #endregion
+
+        #region ResolveEffectiveDifficultyIndex (HPA-732)
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_SingleChart_AnyCursor_ResolvesSlotZero()
+        {
+            // The finding's case: one chart resolves for every cursor, so every
+            // cursor's score lives in slot 0 regardless of cursor position.
+            var chart = new SongChart { FilePath = "/only.dtx", HasDrumChart = true, DrumLevel = 40 };
+            var song = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Test Song",
+                Charts = new List<SongChart> { chart }
+            };
+            var node = new SongListNode { DatabaseSong = song };
+
+            Assert.Equal(0, node.ResolveEffectiveDifficultyIndex(0));
+            Assert.Equal(0, node.ResolveEffectiveDifficultyIndex(1));
+            Assert.Equal(0, node.ResolveEffectiveDifficultyIndex(4));
+        }
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_CursorWithinRange_ReturnsCursor()
+        {
+            var easy = new SongChart { FilePath = "/easy.dtx", HasDrumChart = true, DrumLevel = 30 };
+            var hard = new SongChart { FilePath = "/hard.dtx", HasDrumChart = true, DrumLevel = 90 };
+            var song = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Test Song",
+                Charts = new List<SongChart> { easy, hard }
+            };
+            var node = new SongListNode { DatabaseSong = song };
+
+            Assert.Equal(0, node.ResolveEffectiveDifficultyIndex(0));
+            Assert.Equal(1, node.ResolveEffectiveDifficultyIndex(1));
+        }
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_CursorBeyondLastChart_ResolvesClampedChartSlot()
+        {
+            // A cursor past the last slot chart clamps onto the final chart in
+            // GetCurrentDifficultyChart, so its score is the final slot's.
+            var easy = new SongChart { FilePath = "/easy.dtx", HasDrumChart = true, DrumLevel = 30 };
+            var hard = new SongChart { FilePath = "/hard.dtx", HasDrumChart = true, DrumLevel = 90 };
+            var song = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Test Song",
+                Charts = new List<SongChart> { easy, hard }
+            };
+            var node = new SongListNode { DatabaseSong = song };
+
+            Assert.Equal(1, node.ResolveEffectiveDifficultyIndex(4));
+        }
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_NoDrumCharts_ResolvesFirstChartsTrueSlot()
+        {
+            // Without drum-level charts GetCurrentDifficultyChart returns the
+            // raw first chart for every cursor; the score slot is that chart's
+            // position in slot order, which raw order does not guarantee.
+            var rawFirst = new SongChart { FilePath = "/z.dtx", HasGuitarChart = true, GuitarLevel = 50 };
+            var sortsFirst = new SongChart { FilePath = "/a.dtx", HasGuitarChart = true, GuitarLevel = 10 };
+            var song = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Test Song",
+                Charts = new List<SongChart> { rawFirst, sortsFirst }
+            };
+            var node = new SongListNode { DatabaseSong = song };
+
+            // "/a.dtx" sorts into slot 0, so the played "/z.dtx" chart's score
+            // lives in slot 1 even though it is Charts[0].
+            Assert.Equal(1, node.ResolveEffectiveDifficultyIndex(0));
+            Assert.Equal(1, node.ResolveEffectiveDifficultyIndex(3));
+        }
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_ChartlessNode_ReturnsCursor()
+        {
+            var node = new SongListNode { Type = NodeType.Score };
+
+            Assert.Equal(2, node.ResolveEffectiveDifficultyIndex(2));
+        }
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_OutOfRangeCursor_ReturnsCursor()
+        {
+            var chart = new SongChart { FilePath = "/only.dtx", HasDrumChart = true, DrumLevel = 40 };
+            var song = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Test Song",
+                Charts = new List<SongChart> { chart }
+            };
+            var node = new SongListNode { DatabaseSong = song };
+
+            Assert.Equal(-1, node.ResolveEffectiveDifficultyIndex(-1));
+            Assert.Equal(5, node.ResolveEffectiveDifficultyIndex(5));
+        }
+
+        [Fact]
+        public void ResolveEffectiveDifficultyIndex_ExistingCharts_PreferredOverDatabaseSongCharts()
+        {
+            // Mirrors GetCurrentDifficultyChart: the filtered ExistingCharts set
+            // wins over the entity's full Charts collection.
+            var missing = new SongChart { FilePath = "/gone/bas.dtx", HasDrumChart = true, DrumLevel = 30 };
+            var existing = new SongChart { FilePath = "/ok/adv.dtx", HasDrumChart = true, DrumLevel = 70 };
+            var song = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Title = "Test Song",
+                Charts = new List<SongChart> { missing, existing }
+            };
+            var node = new SongListNode
+            {
+                DatabaseSong = song,
+                ExistingCharts = new[] { existing }
+            };
+
+            Assert.Equal(0, node.ResolveEffectiveDifficultyIndex(3));
+        }
+
+        #endregion
     }
 }

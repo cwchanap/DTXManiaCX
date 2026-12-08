@@ -334,6 +334,42 @@ public class SongStatusPanelLogicTests
     }
 
     [Fact]
+    public void GetAvailableChartsWithLevels_WhenResolvedChartCollides_ShouldKeepResolvedChart()
+    {
+        // HPA-732: two charts sharing a SET.def level and instrument collide in
+        // one dedupe group; the cell must keep the chart GetCurrentDifficultyChart
+        // resolves (here the easier chartB at cursor 0), not the first in list
+        // order (chartA).
+        var panel = new SongStatusPanel();
+
+        var chartA = new SongChart
+        {
+            FilePath = "a.dtx",
+            DifficultyLevel = 2,
+            HasDrumChart = true,
+            DrumLevel = 90
+        };
+        var chartB = new SongChart
+        {
+            FilePath = "b.dtx",
+            DifficultyLevel = 2,
+            HasDrumChart = true,
+            DrumLevel = 30
+        };
+
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { chartA, chartB } };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song, DatabaseChart = chartA };
+        panel.UpdateSongInfo(node, 0);
+
+        var levels = InvokePrivate<List<SongStatusPanel.ChartLevelInfo>>(panel, "GetAvailableChartsWithLevels");
+
+        var drumEntries = levels.Where(x => x.InstrumentColumn == 0).ToList();
+        Assert.Single(drumEntries);
+        Assert.Same(chartB, drumEntries[0].Chart);
+        Assert.Equal(30, drumEntries[0].Level);
+    }
+
+    [Fact]
     public void GetAvailableChartsWithLevels_WhenCurrentSongMissingCharts_ShouldReturnEmptyList()
     {
         var panel = new SongStatusPanel();

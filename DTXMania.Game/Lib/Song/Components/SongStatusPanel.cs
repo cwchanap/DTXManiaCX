@@ -956,6 +956,11 @@ namespace DTXMania.Game.Lib.Song.Components
             // Create a 2D array to store which chart belongs at each grid position
             ChartLevelInfo[,] gridCharts = new ChartLevelInfo[5, 3]; // [row, column]
 
+            // The chart GetCurrentDifficultyChart resolves wins any cell collision
+            // so the cell shows the chart that actually plays; among the rest the
+            // higher level still wins (HPA-732).
+            var resolvedChart = currentSong.GetCurrentDifficultyChart(currentDifficulty);
+
             // Map charts to their actual level positions based on SET.def chart level
             foreach (var chart in availableCharts)
             {
@@ -973,11 +978,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 {
                     // If there's already a chart at this position, keep the higher level one
                     var existingChart = gridCharts[clampedGridRow, gridColumn];
-                    if (existingChart == null)
-                    {
-                        gridCharts[clampedGridRow, gridColumn] = chart;
-                    }
-                    else if (chart.Level > existingChart.Level)
+                    if (existingChart == null
+                        || ReferenceEquals(chart.Chart, resolvedChart)
+                        || (!ReferenceEquals(existingChart.Chart, resolvedChart)
+                            && chart.Level > existingChart.Level))
                     {
                         gridCharts[clampedGridRow, gridColumn] = chart;
                     }
@@ -1849,9 +1853,13 @@ namespace DTXMania.Game.Lib.Song.Components
             if (currentSong?.Scores == null || currentDifficulty < 0 || currentDifficulty >= currentSong.Scores.Length)
                 return null;
 
+            // The cursor is not always the score slot: score progress and skill
+            // must describe the chart GetCurrentDifficultyChart plays, whose
+            // slot can differ (single-chart songs, clamped cursors) — HPA-732.
+            var scoreIndex = currentSong.ResolveEffectiveDifficultyIndex(currentDifficulty);
             return playSpeedPercent == PlaySpeedRange.Default
-                ? currentSong.GetScore(currentDifficulty)
-                : currentSong.GetScore(currentDifficulty, playSpeedPercent);
+                ? currentSong.GetScore(scoreIndex)
+                : currentSong.GetScore(scoreIndex, playSpeedPercent);
         }
 
         // Retained for reflection-based legacy tests and compatibility helpers.
@@ -1903,6 +1911,12 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <returns>Formatted duration string</returns>
         internal static string FormatDuration(double durationInSeconds)
         {
+            // Rows persisted before the parser duration guard (or hand-edited
+            // DBs) can still hold non-finite or unrepresentable values and
+            // TimeSpan.FromSeconds throws on them; show them as 0:00, matching
+            // what the catalog boundary now persists for such charts.
+            if (!SongChartHelper.IsRepresentableDurationSeconds(durationInSeconds))
+                durationInSeconds = 0;
             var duration = TimeSpan.FromSeconds(durationInSeconds);
             return duration.TotalHours >= 1
                 ? $"{(int)duration.TotalHours}:{duration.Minutes:D2}:{duration.Seconds:D2}"
@@ -1981,10 +1995,15 @@ namespace DTXMania.Game.Lib.Song.Components
                 }
             }
 
-            // Remove duplicate entries: if multiple charts have the same SET.def level and instrument, keep only one
+            // Remove duplicate entries: if multiple charts have the same SET.def level and instrument, keep only one.
+            // When the resolved chart is among them it wins the cell so the grid
+            // shows the chart that actually plays, not an arbitrary first match
+            // (HPA-732); row coordinates and chart order are unchanged.
+            var resolvedChart = _currentSong.GetCurrentDifficultyChart(_currentDifficulty);
             var uniqueChartLevels = chartLevels
                 .GroupBy(c => new { c.Chart.DifficultyLevel, c.InstrumentColumn })
-                .Select(g => g.First())
+                .Select(g => g.FirstOrDefault(c => ReferenceEquals(c.Chart, resolvedChart))
+                    ?? g.First())
                 .ToList();
 
             return uniqueChartLevels;

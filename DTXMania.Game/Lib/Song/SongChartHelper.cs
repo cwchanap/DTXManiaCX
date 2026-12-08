@@ -79,6 +79,42 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
+        /// Maps the song-select difficulty cursor to the score-slot index of the
+        /// chart <see cref="GetCurrentDifficultyChart"/> resolves for it
+        /// (HPA-732). Score slots are keyed by position in
+        /// <see cref="GetDifficultySlotCharts"/>, but the cursor is not always
+        /// that position: single-chart songs and songs without drum-level
+        /// charts resolve the same chart for every cursor, and a cursor past
+        /// the last slot chart clamps onto the final chart. Reading
+        /// <c>Scores[cursor]</c> in those cases shows another chart's score —
+        /// or none — for the chart actually played. Returns the cursor
+        /// unchanged when it is outside the score-slot range or no chart
+        /// resolves, preserving legacy behavior for chart-less nodes.
+        /// </summary>
+        internal static int ResolveEffectiveDifficultyIndex(
+            this SongListNode? node,
+            int difficultyCursor)
+        {
+            var scoreSlotCount = node?.Scores?.Length ?? 0;
+            if (node == null ||
+                difficultyCursor < 0 ||
+                difficultyCursor >= scoreSlotCount)
+            {
+                return difficultyCursor;
+            }
+
+            var chart = node.GetCurrentDifficultyChart(difficultyCursor);
+            var charts = (IEnumerable<SongChart>?)node.ExistingCharts
+                ?? node.DatabaseSong?.Charts;
+            if (chart == null || charts == null)
+                return difficultyCursor;
+
+            var slot = charts.GetDifficultySlotCharts()
+                .FindIndex(candidate => ReferenceEquals(candidate, chart));
+            return slot >= 0 ? slot : difficultyCursor;
+        }
+
+        /// <summary>
         /// The display name a chart's difficulty slot and score carry (HPA-732):
         /// the persisted <see cref="SongChart.DifficultyLabel"/> — a recognized
         /// authored tier normalized to uppercase, a custom name preserved — or,
@@ -126,6 +162,18 @@ namespace DTXMania.Game.Lib.Song
             return !string.IsNullOrWhiteSpace(label) &&
                    DifficultyTierRows.TryGetValue(label.Trim(), out row);
         }
+
+        /// <summary>
+        /// Whether a chart duration in seconds is finite, non-negative and small
+        /// enough for <see cref="TimeSpan.FromSeconds"/> to represent. The catalog
+        /// persists only representable durations and the song-select TIME
+        /// formatter relies on the same bound, so a malformed timing header can
+        /// never produce a value that crashes display code (HPA-732).
+        /// </summary>
+        internal static bool IsRepresentableDurationSeconds(double durationSeconds) =>
+            double.IsFinite(durationSeconds)
+            && durationSeconds >= 0
+            && durationSeconds <= TimeSpan.MaxValue.TotalSeconds;
 
         /// <summary>
         /// Caps an authored difficulty label at the 50-code-unit

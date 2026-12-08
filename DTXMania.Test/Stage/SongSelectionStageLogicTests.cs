@@ -2591,28 +2591,59 @@ namespace DTXMania.Test.Stage
             int? songId = null,
             SongChart? chart = null)
         {
-            chart ??= new SongChart
+            scores ??= CreateScores(0);
+
+            // Score slots fill contiguously from the song's slot charts, so the
+            // node needs one drum chart per score position a test can select;
+            // with fewer charts the effective-slot lookup (HPA-732) collapses
+            // every cursor onto the final chart's slot.
+            var slotCount = 1;
+            for (var i = scores.Length - 1; i >= 0; i--)
             {
-                FilePath = CreateWorkspacePath("charts", $"{Guid.NewGuid():N}.dtx"),
-                HasDrumChart = true,
-                DrumLevel = 35
+                if (scores[i] != null)
+                {
+                    slotCount = i + 1;
+                    break;
+                }
+            }
+
+            var charts = new List<SongChart>(slotCount)
+            {
+                chart ?? new SongChart
+                {
+                    FilePath = CreateWorkspacePath("charts", $"{Guid.NewGuid():N}.dtx"),
+                    HasDrumChart = true,
+                    DrumLevel = 35
+                }
             };
+            for (var i = 1; i < slotCount; i++)
+            {
+                charts.Add(new SongChart
+                {
+                    FilePath = CreateWorkspacePath("charts", $"{Guid.NewGuid():N}.dtx"),
+                    HasDrumChart = true,
+                    DrumLevel = charts[0].DrumLevel + 10 * i
+                });
+            }
 
             var song = new SongEntity
             {
                 Title = title,
                 Artist = "Test Artist",
-                Charts = [chart]
+                Charts = charts
             };
-            chart.Song = song;
+            foreach (var songChart in charts)
+            {
+                songChart.Song = song;
+            }
 
             return new SongListNode
             {
                 Type = NodeType.Score,
                 Title = title,
-                Scores = scores ?? CreateScores(0),
+                Scores = scores,
                 DatabaseSong = song,
-                DatabaseChart = chart,
+                DatabaseChart = charts[0],
                 DatabaseSongId = songId
             };
         }
