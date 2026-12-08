@@ -1283,6 +1283,7 @@ public class SongStatusPanelLogicTests
     {
         // Unscaled measurement 200x30 exceeds both budgets: scale = min(1, 17/30, 98/200)
         // = min(0.5667, 0.49) = 0.49 — the width constraint binds for recognized tiers.
+        // Derived scales carry a 0.9999 float-rounding bias (see FitDifficultyLabel).
         var result = SongStatusPanel.FitDifficultyLabel(
             "EXTREME", isKnownTier: true,
             text => new Vector2(200f, 30f),
@@ -1290,7 +1291,7 @@ public class SongStatusPanelLogicTests
 
         Assert.NotNull(result);
         Assert.Equal("EXTREME", result!.Value.Text);
-        Assert.Equal(98f / 200f, result.Value.Scale, 5);
+        Assert.Equal(98f / 200f * 0.9999f, result.Value.Scale, 5);
         Assert.True(result.Value.Scale * 200f <= LabelBudgetWidth + 0.001f);
         Assert.True(result.Value.Scale * 30f <= LabelBudgetHeight + 0.001f);
     }
@@ -1299,7 +1300,8 @@ public class SongStatusPanelLogicTests
     public void FitDifficultyLabel_CustomLabel_ShouldTruncateAtUnscaledBudgetOverScale()
     {
         // Custom names never shrink horizontally: scale comes from height only
-        // (17/40 = 0.425), and truncation receives the unscaled budget 98/0.425.
+        // ((17/40) * 0.9999 rounding bias), and truncation receives the unscaled
+        // budget 98/scale.
         float? capturedBudget = null;
         var result = SongStatusPanel.FitDifficultyLabel(
             "A very long custom chart name", isKnownTier: false,
@@ -1311,7 +1313,7 @@ public class SongStatusPanelLogicTests
             });
 
         Assert.NotNull(result);
-        Assert.Equal(LabelBudgetWidth / (LabelBudgetHeight / 40f), capturedBudget!.Value, 4);
+        Assert.Equal(LabelBudgetWidth / (LabelBudgetHeight / 40f * 0.9999f), capturedBudget!.Value, 4);
         Assert.True(result!.Value.Scale * 10f * result.Value.Text.Length <= LabelBudgetWidth + 0.001f);
     }
 
@@ -1358,6 +1360,98 @@ public class SongStatusPanelLogicTests
         Assert.Equal(origin, calls[1].Position);
         Assert.Equal(Color.Yellow, calls[1].Color);
         Assert.Equal(new Vector2(0.5f), calls[1].Scale);
+    }
+
+    [Fact]
+    public void FitDifficultyLabel_KnownTier_143x20_ShouldNotRejectOnFloatRounding()
+    {
+        // Regression: 143 * (98/143) rounds to 98.0000076 > 98, which used to
+        // reject a correctly fitted tier at the strict bounds check. The scale
+        // is biased down so the constructed fit survives.
+        var result = SongStatusPanel.FitDifficultyLabel(
+            "EXTREME", isKnownTier: true,
+            text => new Vector2(143f, 20f),
+            (text, budget) => text);
+
+        Assert.NotNull(result);
+        var expectedScale = 98f / 143f * 0.9999f;
+        Assert.Equal(expectedScale, result!.Value.Scale, 5);
+        Assert.True(result.Value.Scale * 143f <= LabelBudgetWidth);
+        Assert.True(result.Value.Scale * 20f <= LabelBudgetHeight);
+    }
+
+    [Fact]
+    public void DrawDifficultyLabel_WithManagedSmallFont_ShouldDrawShadowThenGlyphsAtLabelOrigin()
+    {
+        // Path-level coverage: the managed-font route must select the small
+        // font, fit the label, and emit the unscaled shadow before the glyphs.
+        var smallFont = CreateManagedFont();
+        var panel = new SongStatusPanel { ManagedSmallFont = smallFont.Object };
+        var info = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentName = "DRUMS",
+            InstrumentColumn = 0,
+            Chart = new SongChart { DifficultyLabel = "BASIC" }
+        };
+
+        InvokePrivate<object?>(panel, "DrawDifficultyLabel", null!, 100, 50, info);
+
+        var bounds = SongSelectionUILayout.DifficultyGrid.LabelBounds;
+        var origin = new Vector2(100 + bounds.X, 50 + bounds.Y);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "BASIC",
+            origin + DTXManiaVisualTheme.FontEffects.DefaultShadowOffset,
+            DTXManiaVisualTheme.FontEffects.DefaultShadowColor,
+            0f, Vector2.Zero, It.IsAny<Vector2>(), SpriteEffects.None, 0f), Times.Once);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "BASIC", origin, Color.White,
+            0f, Vector2.Zero, It.IsAny<Vector2>(), SpriteEffects.None, 0f), Times.Once);
+    }
+
+    [Fact]
+    public void DrawDifficultyLabel_ShouldPreferManagedSmallFontOverManagedFont()
+    {
+        var smallFont = CreateManagedFont();
+        var regularFont = CreateManagedFont();
+        var panel = new SongStatusPanel
+        {
+            ManagedFont = regularFont.Object,
+            ManagedSmallFont = smallFont.Object
+        };
+        var info = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentName = "DRUMS",
+            InstrumentColumn = 0,
+            Chart = new SongChart { DifficultyLabel = "ADVANCED" }
+        };
+
+        InvokePrivate<object?>(panel, "DrawDifficultyLabel", null!, 0, 0, info);
+
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Exactly(2));
+        regularFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void DrawDifficultyText_FallbackTop_ShouldAlignWithLevelNumberBand()
+    {
+        // When the level-number bitmap is missing the SpriteFont fallback draws
+        // the level text; its top must land on the same cell-relative y=25 band
+        // the bitmap uses (CellHeight - LevelTextOffsetFromBottom), staying
+        // clear of the difficulty-label band above.
+        var contentOffsetY = SongSelectionUILayout.DifficultyGrid.GetCellContentPosition(0, 0).Y
+                           - SongSelectionUILayout.DifficultyGrid.GetCellPosition(0, 0).Y;
+        var bitmapBandTop = SongSelectionUILayout.DifficultyGrid.CellHeight
+                          - SongSelectionUILayout.DifficultyGrid.LevelTextOffsetFromBottom;
+
+        Assert.Equal(bitmapBandTop, contentOffsetY + SongStatusPanel.LevelTextFallbackTopOffset);
+        Assert.True(contentOffsetY + SongStatusPanel.LevelTextFallbackTopOffset
+                    > SongSelectionUILayout.DifficultyGrid.LabelBounds.Bottom - 1);
     }
 
     #endregion

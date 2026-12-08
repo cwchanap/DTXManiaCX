@@ -1125,8 +1125,11 @@ namespace DTXMania.Game.Lib.Song
                         !string.IsNullOrWhiteSpace(tempChart.DifficultyLabel) || tempChart.Bpm > 0 ||
                         tempChart.DrumLevel > 0 || tempChart.GuitarLevel > 0 || tempChart.BassLevel > 0)
                     {
-                        // Validate that the text is properly decoded
-                        if (IsTextProperlyDecoded(tempSong.Title) && IsTextProperlyDecoded(tempSong.Artist))
+                        // Validate that the text is properly decoded — including the
+                        // persisted difficulty label, which an ASCII title/artist
+                        // pair would otherwise let a wrong encoding corrupt (HPA-732).
+                        if (IsTextProperlyDecoded(tempSong.Title) && IsTextProperlyDecoded(tempSong.Artist) &&
+                            IsTextProperlyDecoded(tempChart.DifficultyLabel))
                         {
                             bestSong = tempSong;
                             bestChart = tempChart;
@@ -1343,7 +1346,11 @@ namespace DTXMania.Game.Lib.Song
                 // Difficulty labels stored in chart
                 case "#DLABEL":
                     chart.DifficultyLabels["DRUMS"] = value;
-                    chart.DifficultyLabel = value.Length > 50 ? value[..50] : value;
+                    // Quoted values keep inner whitespace after unquoting; trim
+                    // before the 50-char cap so `"  BASIC  "` persists "BASIC".
+                    // The instrument dictionary keeps the raw unquoted value.
+                    var difficultyLabel = value.Trim();
+                    chart.DifficultyLabel = difficultyLabel.Length > 50 ? difficultyLabel[..50] : difficultyLabel;
                     break;
 
                 case "#GLABEL":

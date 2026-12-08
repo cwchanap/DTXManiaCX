@@ -1231,10 +1231,16 @@ namespace DTXMania.Game.Lib.Song.Components
             if (measured.X <= 0f || measured.Y <= 0f)
                 return null;
 
-            var scale = Math.Min(1f, budgetHeight / measured.Y);
+            // x * (budget / x) can round a hair over budget in single precision
+            // (143 * (98/143) == 98.0000076), which would reject a correctly
+            // fitted label at the bounds check below. Bias derived scales down
+            // by a tiny epsilon — far below one pixel — so a label that fits by
+            // construction is never rejected by rounding alone.
+            const float fitEpsilon = 0.9999f;
+            var scale = Math.Min(1f, budgetHeight / measured.Y * fitEpsilon);
             if (isKnownTier)
             {
-                scale = Math.Min(scale, budgetWidth / measured.X);
+                scale = Math.Min(scale, budgetWidth / measured.X * fitEpsilon);
             }
             else
             {
@@ -1392,18 +1398,25 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
+        /// Content-relative top offset for the level-text fallback drawn when the
+        /// level-number bitmap is unavailable. The content origin sits 20px below
+        /// the cell, so 5 lands the text top at cell-relative y=25 — the same band
+        /// the bitmap uses — clear of the difficulty-label band above (HPA-732).
+        /// </summary>
+        internal const int LevelTextFallbackTopOffset = 5;
+
+        /// <summary>
         /// Helper method to draw difficulty text using the SpriteFont path.
         /// </summary>
         private void DrawDifficultyText(SpriteBatch spriteBatch, string text, int x, int y, int cellWidth, int cellHeight, Color color)
         {
-            const int nxTopOffset = 3;
             const int rightPadding = 10;
 
             var font = _smallFont ?? _font;
             if (font == null) return;
 
             var textWidth = font.MeasureString(text).X;
-            DrawTextWithShadow(spriteBatch, font, text, new Vector2(x + cellWidth - textWidth - rightPadding, y + nxTopOffset), color);
+            DrawTextWithShadow(spriteBatch, font, text, new Vector2(x + cellWidth - textWidth - rightPadding, y + LevelTextFallbackTopOffset), color);
         }
 
         private void DrawGraphPanel(

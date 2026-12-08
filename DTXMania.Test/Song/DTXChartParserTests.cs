@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Song;
@@ -1315,6 +1316,42 @@ namespace DTXMania.Test.Song
             var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
 
             Assert.Equal(string.Empty, chart.DifficultyLabel);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_QuotedDLABEL_ShouldTrimBeforeCap()
+        {
+            // Quoted values keep inner whitespace after unquoting; the persisted
+            // scalar trims it before the 50-char cap so a padded quoted label
+            // does not persist spaces (or lose the label to the cap entirely).
+            var path = CreateTempDtx("#TITLE: Test\n#BPM: 120\n#DLABEL: \"" + new string(' ', 60) + "BASIC\"\n");
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("BASIC", chart.DifficultyLabel);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_ShiftJisJapaneseDLABEL_ShouldDecodeLabel()
+        {
+            // Encoding selection must validate the persisted label too: an ASCII
+            // title/artist pair would otherwise let the UTF-8 attempt accept a
+            // Shift-JIS file and persist replacement characters in #DLABEL.
+            try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+            catch (Exception) { /* provider already registered or unavailable */ }
+            var sjis = Encoding.GetEncoding("Shift_JIS");
+            var content =
+                "#TITLE: ASCII Title\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: 漢字ラベル\n";
+            var path = Path.Combine(EnsureTempDir(), $"{Guid.NewGuid():N}.dtx");
+            await File.WriteAllBytesAsync(path, sjis.GetBytes(content));
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("ASCII Title", song.Title);
+            Assert.Equal("漢字ラベル", chart.DifficultyLabel);
         }
 
         #endregion
