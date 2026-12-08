@@ -76,9 +76,10 @@ namespace DTXMania.Game.Lib.Stage.Result
         public string GameSkillText { get; private init; } = "0.00";
         public string ChartLevelText { get; private init; } = "--";
         /// <summary>
-        /// Difficulty-tier name for the played chart ("BASIC", "MASTER", ...);
-        /// empty when neither the song-select slot nor the chart carries a real
-        /// tier name (synthetic labels like "DRUMS Lv.36" are ignored).
+        /// Difficulty-tier badge name for the played chart: the persisted
+        /// <see cref="SongChart.DifficultyLabel"/> normalized to a known tier
+        /// ("BASIC", "MASTER", ...), "DTX" for custom or absent labels, and
+        /// empty only when no chart was resolved.
         /// </summary>
         public string DifficultyLabelText { get; private init; } = string.Empty;
         public string Title { get; private init; } = UnknownSongTitle;

@@ -489,9 +489,7 @@ namespace DTXMania.Game.Lib.Song
                     var setDefLabel = label.Trim();
                     if (setDefLabel.Length > 0)
                     {
-                        chart.DifficultyLabel = setDefLabel.Length > 50
-                            ? setDefLabel[..50]
-                            : setDefLabel;
+                        chart.DifficultyLabel = SongChartHelper.CapDifficultyLabel(setDefLabel);
                     }
 
                     if (!string.IsNullOrWhiteSpace(setTitle))

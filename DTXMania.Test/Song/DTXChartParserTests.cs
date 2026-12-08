@@ -1277,6 +1277,24 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task ParseSongEntitiesAsync_DLABELWithEmojiAtCapBoundary_ShouldNotSplitSurrogatePair()
+        {
+            // 49 chars + emoji (surrogate pair) straddles the 50-code-unit cap;
+            // the persisted label must drop the whole pair, not a lone surrogate.
+            var content =
+                "#TITLE: Test\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: " + new string('X', 49) + "\U0001F600TAIL\n";
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal(49, chart.DifficultyLabel.Length);
+            Assert.Equal(new string('X', 49), chart.DifficultyLabel);
+        }
+
+        [Fact]
         public async Task ParseSongEntitiesAsync_DLABELOnlyHeader_ShouldParseChart()
         {
             // A file carrying only #DLABEL still counts as a parsed header (HPA-732):
@@ -1352,6 +1370,30 @@ namespace DTXMania.Test.Song
 
             Assert.Equal("ASCII Title", song.Title);
             Assert.Equal("漢字ラベル", chart.DifficultyLabel);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_ShiftJisDLABELWithQuestionMarks_ShouldDecodeLabel()
+        {
+            // Authored labels may legitimately contain '?' runs. The label
+            // decode check must reject only real corruption markers (U+FFFD /
+            // control chars), not question marks — otherwise every encoding
+            // fails validation and the corrupted UTF-8 fallback wins.
+            try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+            catch (Exception) { /* provider already registered or unavailable */ }
+            var sjis = Encoding.GetEncoding("Shift_JIS");
+            var content =
+                "#TITLE: ASCII Title\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: 漢字??\n";
+            var path = Path.Combine(EnsureTempDir(), $"{Guid.NewGuid():N}.dtx");
+            await File.WriteAllBytesAsync(path, sjis.GetBytes(content));
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("ASCII Title", song.Title);
+            Assert.Equal("漢字??", chart.DifficultyLabel);
         }
 
         #endregion

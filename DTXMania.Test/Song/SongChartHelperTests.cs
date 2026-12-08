@@ -317,5 +317,53 @@ namespace DTXMania.Test.Song
         }
 
         #endregion
+
+        #region Difficulty label cap (HPA-732)
+
+        [Fact]
+        public void CapDifficultyLabel_WithinLimit_ShouldReturnUnchanged()
+        {
+            Assert.Equal("BASIC", SongChartHelper.CapDifficultyLabel("BASIC"));
+            Assert.Equal(new string('X', 50), SongChartHelper.CapDifficultyLabel(new string('X', 50)));
+        }
+
+        [Fact]
+        public void CapDifficultyLabel_OverLimit_ShouldCapAt50CodeUnits()
+        {
+            var label = new string('X', 60);
+
+            var result = SongChartHelper.CapDifficultyLabel(label);
+
+            Assert.Equal(50, result.Length);
+            Assert.Equal(new string('X', 50), result);
+        }
+
+        [Fact]
+        public void CapDifficultyLabel_SurrogatePairAtBoundary_ShouldDropWholePair()
+        {
+            // 49 BMP chars + an emoji (surrogate pair) = 51 code units; a naive
+            // [..50] slice would persist a lone high surrogate.
+            var label = new string('X', 49) + "\U0001F600TAIL";
+
+            var result = SongChartHelper.CapDifficultyLabel(label);
+
+            Assert.Equal(49, result.Length);
+            Assert.Equal(new string('X', 49), result);
+        }
+
+        [Fact]
+        public void CapDifficultyLabel_PairFullyInsideLimit_ShouldKeepIt()
+        {
+            // 48 BMP chars + emoji + tail = 58 units; the pair sits wholly
+            // before the cut so only the tail is dropped.
+            var label = new string('X', 48) + "\U0001F600" + "TAILTAIL";
+
+            var result = SongChartHelper.CapDifficultyLabel(label);
+
+            Assert.Equal(50, result.Length);
+            Assert.Equal(new string('X', 48) + "\U0001F600", result);
+        }
+
+        #endregion
     }
 }

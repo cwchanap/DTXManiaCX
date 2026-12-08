@@ -1759,6 +1759,30 @@ namespace DTXMania.Test.Song
             Assert.Equal("Level 2", pending.Placeholder.DifficultyLabels[0]);
         }
 
+        [Fact]
+        public async Task BuildEnumerationBatchAsync_SetDefLabelWithEmojiAtCapBoundary_ShouldNotSplitSurrogatePair()
+        {
+            // HPA-732: the SET.def #LnLABEL cap shares SongChartHelper.CapDifficultyLabel —
+            // an emoji straddling the 50-code-unit cap drops the whole pair.
+            var setFolder = Path.Combine(_testRoot, "SetDefEmojiCap");
+            Directory.CreateDirectory(setFolder);
+            var emojiLabel = new string('X', 49) + "\U0001F600TAIL";
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "set.def"),
+                $"#TITLE Emoji Song\n#L1LABEL {emojiLabel}\n#L1FILE bas.dtx\n");
+            await File.WriteAllTextAsync(
+                Path.Combine(setFolder, "bas.dtx"),
+                "#TITLE: Emoji Song\n#BPM: 140\n#DLEVEL: 50\n#00002:11111111\n");
+
+            await _manager.InitializeAsync();
+
+            var batch = await _manager.BuildEnumerationBatchAsync(
+                new[] { setFolder }, null, CancellationToken.None);
+
+            var pending = Assert.Single(batch.PendingSongs);
+            Assert.Equal(new string('X', 49), pending.Placeholder.DifficultyLabels[0]);
+        }
+
         [Theory]
         [InlineData(EInstrumentPart.GUITAR, 75, "guitar.dtx")]
         [InlineData(EInstrumentPart.BASS, 88, "bass.dtx")]
