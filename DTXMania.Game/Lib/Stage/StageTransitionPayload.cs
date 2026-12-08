@@ -1,5 +1,6 @@
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 
 namespace DTXMania.Game.Lib.Stage
@@ -25,7 +26,8 @@ namespace DTXMania.Game.Lib.Stage
     public sealed record PerformanceResult(
         PerformanceSummary Summary,
         SongListNode? Song,
-        int Difficulty) : StageTransitionPayload;
+        int Difficulty,
+        EInstrumentPart Instrument = EInstrumentPart.DRUMS) : StageTransitionPayload;
 
     /// <summary>
     /// Handoff marker for the accepted SongTransition→SongSelect route (HPA-804).
