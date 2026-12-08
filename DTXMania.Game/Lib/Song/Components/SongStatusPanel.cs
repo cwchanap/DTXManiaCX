@@ -4,6 +4,7 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -1122,6 +1123,146 @@ namespace DTXMania.Game.Lib.Song.Components
                 chartInfo,
                 instrument,
                 playSpeedPercent);
+
+            // Difficulty display name (HPA-732) in the fixed band right of the rank/FC icons.
+            DrawDifficultyLabel(spriteBatch, nBoxX, nBoxY, chartInfo);
+        }
+
+        /// <summary>
+        /// Draws the chart's difficulty display name (authored tier, custom label,
+        /// Level N or DTX per <see cref="SongChartHelper.GetDisplayName"/>) inside the
+        /// fixed <see cref="SongSelectionUILayout.DifficultyGrid.LabelBounds"/> band.
+        /// Uses the small font (falling back to the regular font, then the managed
+        /// equivalents) with the same scaled-shadow pattern as PlayHistoryPanel.DrawText;
+        /// measurement, truncation and drawing all use the same selected font.
+        /// </summary>
+        private void DrawDifficultyLabel(
+            SpriteBatch spriteBatch,
+            int nBoxX,
+            int nBoxY,
+            ChartLevelInfo chartInfo)
+        {
+            var displayName = SongChartHelper.GetDisplayName(chartInfo.Chart);
+            var isKnownTier = SongChartHelper.TryGetDifficultyTierRow(displayName, out _);
+            var labelBounds = SongSelectionUILayout.DifficultyGrid.LabelBounds;
+            var origin = new Vector2(nBoxX + labelBounds.X, nBoxY + labelBounds.Y);
+            var color = IsChartSelected(chartInfo) ? Color.Yellow : Color.White;
+
+            var spriteFont = _smallFont ?? _font;
+            if (spriteFont != null)
+            {
+                var fit = FitDifficultyLabel(
+                    displayName,
+                    isKnownTier,
+                    text => spriteFont.MeasureString(text),
+                    (text, budget) => TextHelper.TruncateToWidth(text, budget, spriteFont) ?? text);
+                if (fit is { } spriteFit)
+                {
+                    EmitFittedDifficultyLabel(spriteFit.Text, origin, spriteFit.Scale, color,
+                        (text, position, glyphColor, scaleVector) => spriteBatch.DrawString(
+                            spriteFont, text, position, glyphColor,
+                            0f, Vector2.Zero, scaleVector, SpriteEffects.None, 0f));
+                }
+                return;
+            }
+
+            var managedFont = _managedSmallFont ?? _managedFont;
+            if (managedFont == null)
+                return;
+
+            var managedFit = FitDifficultyLabel(
+                displayName,
+                isKnownTier,
+                text => managedFont.MeasureString(text),
+                (text, budget) => TextHelper.TruncateToWidth(text, budget, managedFont) ?? text);
+            if (managedFit is not { } fitResult)
+                return;
+
+            EmitFittedDifficultyLabel(fitResult.Text, origin, fitResult.Scale, color,
+                (text, position, glyphColor, scaleVector) => managedFont.DrawString(
+                    spriteBatch, text, position, glyphColor,
+                    0f, Vector2.Zero, scaleVector, SpriteEffects.None, 0f));
+        }
+
+        /// <summary>
+        /// Emits fitted label text through <paramref name="drawGlyphs"/> twice — shadow first,
+        /// then the main glyphs — mirroring <see cref="PlayHistoryPanel"/>'s DrawText pattern.
+        /// The shadow offset stays unscaled; only the glyphs scale. Both the SpriteFont and
+        /// managed-font paths funnel through this seam so the unscaled-shadow contract is
+        /// identical for either font.
+        /// </summary>
+        internal static void EmitFittedDifficultyLabel(
+            string text,
+            Vector2 origin,
+            float scale,
+            Color color,
+            Action<string, Vector2, Color, Vector2> drawGlyphs)
+        {
+            var scaleVector = new Vector2(scale);
+            var shadowPosition = origin + DTXManiaVisualTheme.FontEffects.DefaultShadowOffset;
+            drawGlyphs(text, shadowPosition, DTXManiaVisualTheme.FontEffects.DefaultShadowColor, scaleVector);
+            drawGlyphs(text, origin, color, scaleVector);
+        }
+
+        /// <summary>
+        /// Fits a difficulty label into the fixed <see cref="SongSelectionUILayout.DifficultyGrid.LabelBounds"/>
+        /// band for one font's measurements. Normalizes the label to a single line, reserves the
+        /// unscaled shadow offset (glyph budget 98×17), scales recognized tier names down to fit
+        /// both dimensions, and truncates custom names via <paramref name="truncateToWidth"/> at
+        /// the unscaled 98/scale budget — never shrinking them horizontally. Returns null when
+        /// nothing should be drawn (empty text, degenerate measurement, or text that still does
+        /// not fit).
+        /// </summary>
+        internal static (string Text, float Scale)? FitDifficultyLabel(
+            string? label,
+            bool isKnownTier,
+            Func<string, Vector2> measure,
+            Func<string, float, string> truncateToWidth)
+        {
+            var text = NormalizeDifficultyLabel(label);
+            if (text.Length == 0)
+                return null;
+
+            var bounds = SongSelectionUILayout.DifficultyGrid.LabelBounds;
+            var budgetWidth = bounds.Width - DTXManiaVisualTheme.FontEffects.DefaultShadowOffset.X;
+            var budgetHeight = bounds.Height - DTXManiaVisualTheme.FontEffects.DefaultShadowOffset.Y;
+
+            var measured = measure(text);
+            if (measured.X <= 0f || measured.Y <= 0f)
+                return null;
+
+            var scale = Math.Min(1f, budgetHeight / measured.Y);
+            if (isKnownTier)
+            {
+                scale = Math.Min(scale, budgetWidth / measured.X);
+            }
+            else
+            {
+                text = truncateToWidth(text, budgetWidth / scale);
+                measured = measure(text);
+                if (measured.X <= 0f || measured.Y <= 0f)
+                    return null;
+            }
+
+            if (scale <= 0f)
+                return null;
+
+            // The scaled glyphs plus the unscaled shadow must stay inside the label band.
+            if (measured.X * scale > budgetWidth || measured.Y * scale > budgetHeight)
+                return null;
+
+            return (text, scale);
+        }
+
+        /// <summary>
+        /// Collapses a difficulty label to a single line for the fixed-height band:
+        /// line breaks become spaces and surrounding whitespace is trimmed.
+        /// </summary>
+        private static string NormalizeDifficultyLabel(string? label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+                return string.Empty;
+            return label.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim();
         }
 
         /// <summary>

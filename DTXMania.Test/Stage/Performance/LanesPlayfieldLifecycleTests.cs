@@ -19,7 +19,7 @@ public class LanesPlayfieldLifecycleTests
         resources.Setup(r => r.CreateTextureFromColor(Color.White)).Returns(lanePixel.Object);
 
         Assert.Throws<ArgumentNullException>(() =>
-            new LanesPlayfield(null!, resources.Object, null, null, null, new ConfigData()));
+            new LanesPlayfield(null!, resources.Object, null, null, new ConfigData()));
 
         lanePixel.Verify(t => t.RemoveReference(), Times.Once);
     }

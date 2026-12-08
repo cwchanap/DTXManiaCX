@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.Xna.Framework;
@@ -35,24 +34,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         #region Constructor
 
-        public SkillPanelDisplay(IResourceManager resourceManager, GraphicsDevice graphicsDevice, SongChart? chart, string? difficultyLabel = null)
+        public SkillPanelDisplay(IResourceManager resourceManager, GraphicsDevice graphicsDevice, SongChart? chart)
         {
             if (resourceManager == null) throw new ArgumentNullException(nameof(resourceManager));
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _chart = chart;
-            // The per-level badge name (BASIC/ADVANCED/EXTREME/...) lives on the song-select slot
-            // — SongListNode.DifficultyLabels[index], a slot-keyed string[5] — not on the chart
-            // entity. SongChart.DifficultyLabels is a *different*, instrument-keyed dict that is
-            // [NotMapped], so it is not the source here. The caller (PerformanceStage) reads the
-            // slot label and supplies it; see CreateSongNodeFromDatabaseEntities for how it is
-            // recovered from SET.def.
-            //
-            // A slot label is only authoritative when it names a real badge tier. For a
-            // single-chart song, SongListNode.CreateSongNode fills the slot with a synthetic
-            // display string ("DRUMS Lv.36") that GetDifficultyPanelSourceRect never matches,
-            // silently falling through to the default DTX cell. In that case prefer the chart's
-            // persisted DifficultyLabel (the authentic SET.def label), which selects the right cell.
-            _difficultyLabel = ResolveBadgeLabel(difficultyLabel, chart?.DifficultyLabel);
+            // The badge tier comes only from the resolved chart's persisted
+            // SongChart.DifficultyLabel (HPA-732): a recognized tier name
+            // (BASIC/ADVANCED/EXTREME/...) selects that cell, anything else —
+            // custom names, empty labels, a missing chart — falls back to DTX.
+            _difficultyLabel = SongChartHelper.GetBadgeTier(chart);
 
             try
             {
@@ -194,57 +185,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public static Rectangle GetDifficultyPanelSourceRect(string? label)
         {
             const int cell = 60;
-            int row = DifficultyTierRows.TryGetValue((label ?? string.Empty).Trim(), out var r) ? r : 0;
+            int row = SongChartHelper.TryGetDifficultyTierRow(label, out var r) ? r : 0;
             return new Rectangle(0, row * cell, cell, cell);
         }
 
         /// <summary>
         /// Returns true when <paramref name="label"/> names a real difficulty-tier badge cell
-        /// (DTX, BASIC, ADVANCED, EXTREME, ...). Synthetic song-select labels such as
-        /// "DRUMS Lv.36" return false so the caller can fall back to the chart's persisted
-        /// DifficultyLabel instead of rendering the default DTX cell.
+        /// (DTX, BASIC, ADVANCED, EXTREME, ...). Synthetic display strings such as "Level 3"
+        /// or custom chart labels return false.
         /// </summary>
         public static bool IsKnownDifficultyTier(string? label)
         {
-            return !string.IsNullOrWhiteSpace(label)
-                && DifficultyTierRows.ContainsKey(label.Trim());
-        }
-
-        /// <summary>
-        /// Shared, case-insensitive table of authentic difficulty-tier names to their row in
-        /// 7_Difficulty.png. Drives both <see cref="GetDifficultyPanelSourceRect"/> and
-        /// <see cref="IsKnownDifficultyTier"/> so a label is classified consistently.
-        /// </summary>
-        private static readonly Dictionary<string, int> DifficultyTierRows =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                ["DTX"] = 0,
-                ["DEBUT"] = 1,
-                ["NOVICE"] = 2,
-                ["REGULAR"] = 3,
-                ["EXPERT"] = 4,
-                ["MASTER"] = 5,
-                ["BASIC"] = 6,
-                ["ADVANCED"] = 7,
-                ["EXTREME"] = 8,
-                ["RAW"] = 9,
-                ["RWS"] = 10,
-                ["REAL"] = 11,
-            };
-
-        /// <summary>
-        /// Chooses the label that drives the performance-stage difficulty badge. Prefers a slot
-        /// label that names a real badge tier; otherwise falls back to the chart's persisted
-        /// DifficultyLabel (the authentic SET.def label). Keeps the slot label when neither is a
-        /// known tier so a non-empty display string is still rendered as the default DTX cell.
-        /// </summary>
-        private static string? ResolveBadgeLabel(string? slotLabel, string? chartLabel)
-        {
-            if (IsKnownDifficultyTier(slotLabel))
-                return slotLabel;
-            if (!string.IsNullOrWhiteSpace(chartLabel))
-                return chartLabel;
-            return slotLabel;
+            return SongChartHelper.TryGetDifficultyTierRow(label, out _);
         }
 
         /// <summary>

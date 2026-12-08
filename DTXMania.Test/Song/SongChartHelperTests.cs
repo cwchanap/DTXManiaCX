@@ -198,5 +198,124 @@ namespace DTXMania.Test.Song
         }
 
         #endregion
+
+        #region Difficulty labels (HPA-732)
+
+        [Fact]
+        public void GetDisplayName_NullChart_ShouldReturnDtx()
+        {
+            Assert.Equal("DTX", SongChartHelper.GetDisplayName(null));
+        }
+
+        [Fact]
+        public void GetDisplayName_UnlabeledStandaloneChart_ShouldReturnDtx()
+        {
+            var chart = new SongChart { DifficultyLabel = "", DifficultyLevel = 0 };
+
+            Assert.Equal("DTX", SongChartHelper.GetDisplayName(chart));
+        }
+
+        [Fact]
+        public void GetDisplayName_WhitespaceLabel_ShouldFallThroughToSlotPolicy()
+        {
+            var standalone = new SongChart { DifficultyLabel = "   ", DifficultyLevel = 0 };
+            var setDefSlot = new SongChart { DifficultyLabel = "  ", DifficultyLevel = 3 };
+
+            Assert.Equal("DTX", SongChartHelper.GetDisplayName(standalone));
+            Assert.Equal("Level 3", SongChartHelper.GetDisplayName(setDefSlot));
+        }
+
+        [Fact]
+        public void GetDisplayName_AuthoredTierLabel_ShouldNormalizeToUppercase()
+        {
+            var lower = new SongChart { DifficultyLabel = "basic" };
+            var mixed = new SongChart { DifficultyLabel = " Advanced " };
+
+            Assert.Equal("BASIC", SongChartHelper.GetDisplayName(lower));
+            Assert.Equal("ADVANCED", SongChartHelper.GetDisplayName(mixed));
+        }
+
+        [Fact]
+        public void GetDisplayName_CustomLabel_ShouldPreserveAuthoredSpelling()
+        {
+            var chart = new SongChart { DifficultyLabel = "Futsuu Mode" };
+
+            Assert.Equal("Futsuu Mode", SongChartHelper.GetDisplayName(chart));
+        }
+
+        [Fact]
+        public void GetDisplayName_SetDefSlotWithoutLabel_ShouldReturnLevelN()
+        {
+            // Level N survives only for actual SET.def rows (DifficultyLevel > 0).
+            var chart = new SongChart { DifficultyLabel = "", DifficultyLevel = 4 };
+
+            Assert.Equal("Level 4", SongChartHelper.GetDisplayName(chart));
+        }
+
+        [Fact]
+        public void GetDisplayName_AuthoredLabel_ShouldBeatSetDefSlotLevel()
+        {
+            var chart = new SongChart { DifficultyLabel = "EXTREME", DifficultyLevel = 2 };
+
+            Assert.Equal("EXTREME", SongChartHelper.GetDisplayName(chart));
+        }
+
+        [Fact]
+        public void GetBadgeTier_RecognizedLabel_ShouldReturnUppercaseTier()
+        {
+            var lower = new SongChart { DifficultyLabel = "expert" };
+            var padded = new SongChart { DifficultyLabel = "  MASTER  " };
+
+            Assert.Equal("EXPERT", SongChartHelper.GetBadgeTier(lower));
+            Assert.Equal("MASTER", SongChartHelper.GetBadgeTier(padded));
+        }
+
+        [Fact]
+        public void GetBadgeTier_CustomOrAbsentLabel_ShouldReturnDtx()
+        {
+            var custom = new SongChart { DifficultyLabel = "Futsuu Mode" };
+            var levelSlot = new SongChart { DifficultyLabel = "", DifficultyLevel = 3 };
+            var empty = new SongChart { DifficultyLabel = "" };
+
+            Assert.Equal("DTX", SongChartHelper.GetBadgeTier(custom));
+            Assert.Equal("DTX", SongChartHelper.GetBadgeTier(levelSlot));
+            Assert.Equal("DTX", SongChartHelper.GetBadgeTier(empty));
+            Assert.Equal("DTX", SongChartHelper.GetBadgeTier(null));
+        }
+
+        [Theory]
+        [InlineData("DTX", 0)]
+        [InlineData("DEBUT", 1)]
+        [InlineData("NOVICE", 2)]
+        [InlineData("REGULAR", 3)]
+        [InlineData("EXPERT", 4)]
+        [InlineData("MASTER", 5)]
+        [InlineData("BASIC", 6)]
+        [InlineData("ADVANCED", 7)]
+        [InlineData("EXTREME", 8)]
+        [InlineData("RAW", 9)]
+        [InlineData("RWS", 10)]
+        [InlineData("REAL", 11)]
+        [InlineData("extreme", 8)]   // case-insensitive
+        [InlineData("  BASIC  ", 6)] // trimmed
+        public void TryGetDifficultyTierRow_KnownTier_ShouldReturnAtlasRow(string label, int expectedRow)
+        {
+            Assert.True(SongChartHelper.TryGetDifficultyTierRow(label, out var row));
+            Assert.Equal(expectedRow, row);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("Level 3")]
+        [InlineData("SPECIAL")]
+        [InlineData("Futsuu Mode")]
+        public void TryGetDifficultyTierRow_UnknownLabel_ShouldReturnFalse(string? label)
+        {
+            Assert.False(SongChartHelper.TryGetDifficultyTierRow(label, out _));
+        }
+
+        #endregion
     }
 }

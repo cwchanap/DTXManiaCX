@@ -36,8 +36,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private bool _disposed;
 
         public LanesPlayfield(GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-            SongChart? chart, string? difficultyLabel, ConfigData config)
-            : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart, difficultyLabel),
+            SongChart? chart, ConfigData config)
+            : this(resources, config, new LanesVisualFactory(device, resources, whitePixel, chart),
                 whitePixel == null ? null : (batch, bounds, color, depth) =>
                     DrawProgressFill(batch, whitePixel, bounds, color, depth))
         {

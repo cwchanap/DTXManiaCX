@@ -360,10 +360,7 @@ namespace DTXMania.Game.Lib.Song
                 {
                     var (instrument, difficultyLevel) =
                         GetPrimaryInstrumentAndDifficulty(chart);
-                    var label = ResolveDifficultyLabel(
-                        chart,
-                        new Dictionary<string, string>(),
-                        slot);
+                    var label = SongChartHelper.GetDisplayName(chart);
                     placeholder.DifficultyLabels[slot] = label;
                     placeholder.SetScore(slot, new SongScoreEntity
                     {
@@ -600,16 +597,6 @@ namespace DTXMania.Game.Lib.Song
                 songNode.PublishScoreVariants(
                     Array.Empty<KeyValuePair<ScoreVariantKey, SongScore>>());
 
-                // Recover the authentic difficulty-tier labels (BASIC/ADVANCED/EXTREME/...) from the
-                // SET.def when the persisted chart label is empty, so the performance-stage difficulty
-                // badge selects the matching cell instead of always falling back to the DTX cell.
-                // Legacy databases stored an empty SongChart.DifficultyLabel.
-                // Only hit disk when at least one chart is missing its label — avoids re-reading
-                // SET.def for every song on startup when labels are already persisted.
-                var setDefLabels = charts.Any(c => string.IsNullOrWhiteSpace(c.DifficultyLabel))
-                    ? _definitions.GetSetDefLabelsByFile(Path.GetDirectoryName(primaryChart.FilePath) ?? "")
-                    : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
                 int scoreIndex = 0;
                 // Slots follow SongChartHelper.GetDifficultySlotCharts, the order
                 // GetCurrentDifficultyChart maps a difficulty index into and the scan's
@@ -641,7 +628,7 @@ namespace DTXMania.Game.Lib.Song
                         difficultyLevel = chart.BassLevel;
                     }
 
-                    string difficultyLabelText = ResolveDifficultyLabel(chart, setDefLabels, scoreIndex);
+                    string difficultyLabelText = SongChartHelper.GetDisplayName(chart);
 
                     songNode.SetScore(scoreIndex, new DTXMania.Game.Lib.Song.Entities.SongScore
                     {
@@ -711,30 +698,6 @@ namespace DTXMania.Game.Lib.Song
             }
 
             songNode.PublishScoreVariants(variants);
-        }
-
-        /// <summary>
-        /// Resolves the difficulty-tier label shown by the performance-stage difficulty badge for a
-        /// chart. Prefers the persisted <see cref="SongChart.DifficultyLabel"/>, then the SET.def
-        /// #LnLABEL recovered by matching the chart's file name (e.g. "bas.dtx" -> "BASIC"), and
-        /// finally a synthetic "Level N" placeholder when no authentic label is available. N is
-        /// the SET.def #Ln slot when the chart came from one, as the scan labels it, else the
-        /// one-based slot index.
-        /// </summary>
-        internal static string ResolveDifficultyLabel(SongChart chart, IReadOnlyDictionary<string, string> setDefLabels, int scoreIndex)
-        {
-            if (!string.IsNullOrWhiteSpace(chart.DifficultyLabel))
-                return chart.DifficultyLabel;
-
-            if (setDefLabels != null && !string.IsNullOrEmpty(chart.FilePath) &&
-                SongPathIdentity.TryNormalize(chart.FilePath, out var chartPath) &&
-                setDefLabels.TryGetValue(chartPath, out var label) &&
-                !string.IsNullOrWhiteSpace(label))
-            {
-                return label;
-            }
-
-            return $"Level {(chart.DifficultyLevel > 0 ? chart.DifficultyLevel : scoreIndex + 1)}";
         }
 
         internal static (

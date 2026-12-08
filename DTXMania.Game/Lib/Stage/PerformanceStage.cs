@@ -248,11 +248,8 @@ namespace DTXMania.Game.Lib.Stage
         protected virtual IPerformancePlayfield? CreateLanesPlayfield(GraphicsDevice? device, Texture2D? whitePixel)
         {
             if (device == null) return null;
-            var labels = _selectedSong?.DifficultyLabels;
-            var label = labels != null && _selectedDifficulty >= 0 && _selectedDifficulty < labels.Length
-                ? labels[_selectedDifficulty] : null;
             return new LanesPlayfield(device, _resourceManager, whitePixel,
-                _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty), label, _game.ConfigManager.Config);
+                _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty), _game.ConfigManager.Config);
         }
 
         protected virtual IPerformancePlayfield? CreateTabPlayfield(Func<IPerformancePlayfield?> create) =>

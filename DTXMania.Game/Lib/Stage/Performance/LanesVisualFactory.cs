@@ -87,7 +87,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
     internal sealed class LanesVisualFactory(
         GraphicsDevice device, IResourceManager resources, Texture2D? whitePixel,
-        SongChart? chart, string? difficultyLabel) : ILanesVisualFactory
+        SongChart? chart) : ILanesVisualFactory
     {
         public LaneBackgroundRenderer CreateBackground() => new(resources);
         public ILanesJudgementLine CreateLine()
@@ -97,7 +97,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
         public ILanesScoreDisplay CreateScore() => new ScoreDisplay(resources, device);
         public ILanesComboDisplay CreateCombo() => new ComboDisplay(resources, device);
-        public ILanesSkillPanel CreateSkillPanel() => new SkillPanelDisplay(resources, device, chart, difficultyLabel);
+        public ILanesSkillPanel CreateSkillPanel() => new SkillPanelDisplay(resources, device, chart);
         public ILanesSkillMeter CreateSkillMeter() => new SkillMeterDisplay(resources, device);
         public ILanesNoteRenderer CreateNotes() => new NoteRenderer(device, resources);
         public NxAttackEffectManager CreateEffects() => new(resources);

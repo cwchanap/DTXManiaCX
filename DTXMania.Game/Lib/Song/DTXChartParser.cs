@@ -1122,6 +1122,7 @@ namespace DTXMania.Game.Lib.Song
 
                     // Check if we successfully parsed some metadata
                     if (!string.IsNullOrEmpty(tempSong.Title) || !string.IsNullOrEmpty(tempSong.Artist) ||
+                        !string.IsNullOrWhiteSpace(tempChart.DifficultyLabel) || tempChart.Bpm > 0 ||
                         tempChart.DrumLevel > 0 || tempChart.GuitarLevel > 0 || tempChart.BassLevel > 0)
                     {
                         // Validate that the text is properly decoded
@@ -1154,6 +1155,7 @@ namespace DTXMania.Game.Lib.Song
 
                 // Copy chart properties
                 chart.Bpm = bestChart.Bpm;
+                chart.DifficultyLabel = bestChart.DifficultyLabel;
                 chart.BGMAdjust = bestChart.BGMAdjust;
                 chart.DrumLevel = bestChart.DrumLevel;
                 chart.DrumLevelDec = bestChart.DrumLevelDec;
@@ -1341,6 +1343,7 @@ namespace DTXMania.Game.Lib.Song
                 // Difficulty labels stored in chart
                 case "#DLABEL":
                     chart.DifficultyLabels["DRUMS"] = value;
+                    chart.DifficultyLabel = value.Length > 50 ? value[..50] : value;
                     break;
 
                 case "#GLABEL":

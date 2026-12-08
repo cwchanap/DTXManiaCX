@@ -250,10 +250,11 @@ namespace DTXMania.Game.Lib.Song
         /// from reading a Shift_JIS or UTF-16 SET.def as UTF-8.
         /// </summary>
         /// <remarks>
-        /// Synchronous by design: the only caller is <see cref="GetSetDefLabelsByFile"/> and the
-        /// freshness inventory, which run on the synchronous database-load path. The async
-        /// enumeration path reads through <see cref="ReadAllLines"/> directly. Every encoding
-        /// attempt goes through the same <see cref="ReadAllLines"/> seam (HPA-801 Decision E).
+        /// Synchronous by design: the only callers are the chart-inventory and
+        /// freshness passes, which run on the synchronous database-load path. The
+        /// async enumeration path reads through <see cref="ReadAllLines"/> directly.
+        /// Every encoding attempt goes through the same <see cref="ReadAllLines"/>
+        /// seam (HPA-801 Decision E).
         /// </remarks>
         internal string[]? ReadSetDefLines(string setDefPath)
         {
@@ -300,8 +301,8 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Parses the #TITLE and #Ln(LABEL|FILE) commands out of SET.def lines into the
         /// title plus a per-difficulty (label, file) map keyed by the L-slot number. Shared by
-        /// enumeration and the database-load path so the difficulty badge can recover the
-        /// authentic difficulty label from the SET.def.
+        /// the scan's chart inventory and freshness pass so both see the same authored
+        /// difficulty names.
         /// </summary>
         internal (string title, Dictionary<int, (string label, string file)> difficulties) ParseSetDefContent(
             string[] lines, CancellationToken cancellationToken)
@@ -361,76 +362,6 @@ namespace DTXMania.Game.Lib.Song
             }
 
             return (songTitle, difficulties);
-        }
-
-        /// <summary>
-        /// Reads the SET.def in <paramref name="directory"/> (if any) and returns a map of
-        /// resolved chart path to its authentic #LnLABEL (e.g. "BASIC"). The database-load
-        /// path uses this to recover difficulty-tier labels for the performance-stage
-        /// difficulty badge when the persisted SongChart.DifficultyLabel is empty (legacy
-        /// databases never stored it). Returns an empty map when there is no SET.def or it
-        /// declares no labelled difficulties.
-        /// </summary>
-        internal Dictionary<string, string> GetSetDefLabelsByFile(string directory)
-        {
-            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (string.IsNullOrEmpty(directory))
-                return result;
-
-            // The chart referenced by #LnFILE may live in a subdirectory (e.g. "#L1FILE
-            // charts/bas.dtx"), so the caller passes the chart's directory while set.def sits in
-            // the song-folder root one level up. Walk up from the chart's directory until set.def
-            // is found so subdirectory chart references resolve to the correct labels instead of
-            // returning an empty map (which would make the badge fall back to "Level N"/DTX).
-            var setDefPath = FindSetDefPath(directory);
-            if (setDefPath == null)
-                return result;
-
-            var setDefDirectory = Path.GetDirectoryName(setDefPath);
-            var lines = ReadSetDefLines(setDefPath);
-            if (lines == null)
-                return result;
-
-            var (_, difficulties) = ParseSetDefContent(lines, CancellationToken.None);
-            foreach (var (label, file) in difficulties.Values)
-            {
-                if (!string.IsNullOrEmpty(file) && !string.IsNullOrEmpty(label))
-                {
-                    // Key by the chart's resolved path, not its file name: a
-                    // SET.def can list same-named charts in different
-                    // subdirectories ("easy/song.dtx" vs "hard/song.dtx"), and a
-                    // file-name key would let the last one overwrite the rest.
-                    // ResolveDifficultyLabel looks up the chart's full path, so
-                    // bare file names resolve relative to the set.def folder.
-                    var resolved = Path.GetFullPath(
-                        Path.Combine(setDefDirectory ?? "", file));
-                    result[SongPathIdentity.Normalize(resolved)] = label;
-                }
-            }
-            return result;
-        }
-
-        /// <summary>
-        /// Searches <paramref name="directory"/> and its parent directories (bounded) for a
-        /// <c>set.def</c> file, returning the first match. This lets the database-load path
-        /// recover difficulty labels for charts that live in a subdirectory of the song folder.
-        /// Returns null when no set.def is found within the search depth.
-        /// </summary>
-        private static string? FindSetDefPath(string directory)
-        {
-            var current = directory;
-            for (int depth = 0; depth < 4 && !string.IsNullOrEmpty(current); depth++)
-            {
-                var candidate = Path.Combine(current, "set.def");
-                if (File.Exists(candidate))
-                    return candidate;
-
-                var parent = Path.GetDirectoryName(current);
-                if (parent == null || parent == current)
-                    break;
-                current = parent;
-            }
-            return null;
         }
 
         internal async Task<BoxDefinition?> ParseBoxDefinitionAsync(string boxDefPath, CancellationToken cancellationToken)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Song;
+using SongChart = DTXMania.Game.Lib.Song.Entities.SongChart;
 
 namespace DTXMania.Game.Lib.Song
 {
@@ -76,5 +77,78 @@ namespace DTXMania.Game.Lib.Song
             int chartIndex = Math.Clamp(currentDifficulty, 0, drumCharts.Count - 1);
             return drumCharts[chartIndex];
         }
+
+        /// <summary>
+        /// The display name a chart's difficulty slot and score carry (HPA-732):
+        /// the persisted <see cref="SongChart.DifficultyLabel"/> — a recognized
+        /// authored tier normalized to uppercase, a custom name preserved — or,
+        /// when the chart has no label, "Level N" for a SET.def slot
+        /// (<see cref="SongChart.DifficultyLevel"/> &gt; 0) and "DTX" otherwise.
+        /// </summary>
+        public static string GetDisplayName(SongChart? chart)
+        {
+            var label = chart?.DifficultyLabel?.Trim();
+            if (!string.IsNullOrEmpty(label))
+            {
+                return TryGetDifficultyTierRow(label, out _)
+                    ? label.ToUpperInvariant()
+                    : label;
+            }
+
+            return chart is { DifficultyLevel: > 0 }
+                ? $"Level {chart.DifficultyLevel}"
+                : "DTX";
+        }
+
+        /// <summary>
+        /// The tier name the performance-stage badge and result screen show for
+        /// a chart: the persisted label when it names a real badge tier
+        /// (uppercase), otherwise "DTX". Never derived from the song-select
+        /// cursor or slot position.
+        /// </summary>
+        public static string GetBadgeTier(SongChart? chart)
+        {
+            var label = chart?.DifficultyLabel?.Trim();
+            return !string.IsNullOrEmpty(label) && TryGetDifficultyTierRow(label, out _)
+                ? label.ToUpperInvariant()
+                : "DTX";
+        }
+
+        /// <summary>
+        /// The row <paramref name="label"/> selects in the performance-stage
+        /// difficulty badge atlas (7_Difficulty.png), or false when the label
+        /// does not name a real tier. Case-insensitive; surrounding whitespace
+        /// is ignored.
+        /// </summary>
+        internal static bool TryGetDifficultyTierRow(string? label, out int row)
+        {
+            row = 0;
+            return !string.IsNullOrWhiteSpace(label) &&
+                   DifficultyTierRows.TryGetValue(label.Trim(), out row);
+        }
+
+        /// <summary>
+        /// Shared, case-insensitive table of authentic difficulty-tier names to
+        /// their row in 7_Difficulty.png (scene 7 of Script/difficult.dtxs).
+        /// Drives the badge atlas lookup, the display-name normalization and
+        /// the badge tier so every surface classifies a name against the one
+        /// map (HPA-732).
+        /// </summary>
+        private static readonly Dictionary<string, int> DifficultyTierRows =
+            new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DTX"] = 0,
+                ["DEBUT"] = 1,
+                ["NOVICE"] = 2,
+                ["REGULAR"] = 3,
+                ["EXPERT"] = 4,
+                ["MASTER"] = 5,
+                ["BASIC"] = 6,
+                ["ADVANCED"] = 7,
+                ["EXTREME"] = 8,
+                ["RAW"] = 9,
+                ["RWS"] = 10,
+                ["REAL"] = 11,
+            };
     }
 }
