@@ -290,85 +290,8 @@ public class SongStatusPanelLogicTests
         Assert.Null(InvokePrivate<SongScore?>(panel, "GetCurrentScore", nodeWithoutScores, 0));
     }
 
-    [Fact]
-    public void GetCurrentDifficultyChart_ShouldUseFallbackAndSortedSelection()
-    {
-        var panel = new SongStatusPanel();
-
-        var fallbackChart = new SongChart { FilePath = "fallback.dtx", DrumLevel = 40, HasDrumChart = true };
-        var noChartsSong = new SongEntity { Title = "No charts", Charts = new List<SongChart>() };
-        var fallbackNode = new SongListNode { Type = NodeType.Score, DatabaseSong = noChartsSong, DatabaseChart = fallbackChart };
-
-        var fallback = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", fallbackNode, 0);
-        Assert.Same(fallbackChart, fallback);
-
-        var c1 = new SongChart { FilePath = "1.dtx", DrumLevel = 20, HasDrumChart = true };
-        var c2 = new SongChart { FilePath = "2.dtx", DrumLevel = 60, HasDrumChart = true };
-        var c3 = new SongChart { FilePath = "3.dtx", DrumLevel = 40, HasDrumChart = true };
-        var song = new SongEntity { Title = "Multi", Charts = new List<SongChart> { c1, c2, c3 } };
-        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song };
-
-        panel.UpdateSongInfo(node, 0);
-        var selected0 = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", node, 0);
-
-        panel.UpdateSongInfo(node, 2);
-        var selected2 = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", node, 2);
-
-        panel.UpdateSongInfo(node, 9);
-        var selected9 = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", node, 9);
-
-        Assert.Equal("1.dtx", selected0?.FilePath);
-        Assert.Equal("2.dtx", selected2?.FilePath);
-        Assert.Equal("2.dtx", selected9?.FilePath);
-    }
-
-    [Fact]
-    public void GetCurrentDifficultyChart_WhenSongIsNull_ShouldReturnNull()
-    {
-        var panel = new SongStatusPanel();
-
-        var selected = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", null, 0);
-
-        Assert.Null(selected);
-    }
-
-    [Fact]
-    public void GetCurrentDifficultyChart_WhenDatabaseSongIsNull_ShouldReturnNull()
-    {
-        var panel = new SongStatusPanel();
-        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = null, DatabaseChart = null };
-
-        var selected = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", node, 0);
-
-        Assert.Null(selected);
-    }
-
-    [Fact]
-    public void GetCurrentDifficultyChart_WhenOnlyOneChart_ShouldReturnThatChart()
-    {
-        var panel = new SongStatusPanel();
-        var onlyChart = new SongChart { FilePath = "single.dtx", DrumLevel = 45, HasDrumChart = true };
-        var song = new SongEntity { Title = "Single", Charts = new List<SongChart> { onlyChart } };
-        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song };
-
-        var selected = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", node, 3);
-
-        Assert.Same(onlyChart, selected);
-    }
-
-    [Fact]
-    public void GetCurrentDifficultyChart_WhenNoMatchingInstrumentChart_ShouldFallbackToFirstChart()
-    {
-        var panel = new SongStatusPanel();
-        var first = new SongChart { FilePath = "guitar1.dtx", HasGuitarChart = true, GuitarLevel = 20 };
-        var second = new SongChart { FilePath = "guitar2.dtx", HasGuitarChart = true, GuitarLevel = 50 };
-        var song = new SongEntity { Title = "No Drum", Charts = new List<SongChart> { first, second } };
-        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song };
-
-        var selected = InvokePrivate<SongChart?>(panel, "GetCurrentDifficultyChart", node, 1);
-
-        Assert.Same(first, selected);
-    }
+    // Chart resolution now lives in SongChartHelper.GetCurrentDifficultyChart
+    // (covered by SongChartHelperTests); the panel has no private resolver.
 
     [Fact]
     public void GetAvailableChartsWithLevels_ShouldProduceInstrumentColumnsAndDeduplicate()
@@ -554,15 +477,11 @@ public class SongStatusPanelLogicTests
 
         var drumKnown = InvokePrivate<Color>(panel, "GetDrumLaneColor", 5);
         var drumUnknown = InvokePrivate<Color>(panel, "GetDrumLaneColor", 999);
-        var gbKnown = InvokePrivate<Color>(panel, "GetGuitarBassLaneColor", 1);
-        var gbUnknown = InvokePrivate<Color>(panel, "GetGuitarBassLaneColor", 999);
 
         // Drum bars reuse the authentic gameplay lane palette (PerformanceUILayout.LaneColors),
         // so lane 5 (LP/Bass) is the gameplay orange (255,128,0) rather than XNA's Color.Orange.
         Assert.Equal(new Color(255, 128, 0), drumKnown);
         Assert.Equal(Color.White, drumUnknown);
-        Assert.Equal(Color.Green, gbKnown);
-        Assert.Equal(Color.White, gbUnknown);
     }
 
     [Theory]
@@ -581,22 +500,6 @@ public class SongStatusPanelLogicTests
         var panel = new SongStatusPanel();
 
         var color = InvokePrivate<Color>(panel, "GetDrumLaneColor", lane);
-
-        Assert.Equal(new Color(r, g, b), color);
-    }
-
-    [Theory]
-    [InlineData(0, 255, 0, 0)]
-    [InlineData(1, 0, 128, 0)]
-    [InlineData(2, 0, 0, 255)]
-    [InlineData(3, 255, 255, 0)]
-    [InlineData(4, 128, 0, 128)]
-    [InlineData(5, 255, 165, 0)]
-    public void GetGuitarBassLaneColor_ShouldMapAllNamedLanes(int lane, byte r, byte g, byte b)
-    {
-        var panel = new SongStatusPanel();
-
-        var color = InvokePrivate<Color>(panel, "GetGuitarBassLaneColor", lane);
 
         Assert.Equal(new Color(r, g, b), color);
     }
@@ -734,13 +637,15 @@ public class SongStatusPanelLogicTests
     }
 
     [Fact]
-    public void DrawNotesCounter_WhenCurrentInstrumentHasNoNotes_ShouldRenderTotalOnlyText()
+    public void DrawNotesCounter_WhenDrumCountIsZero_ShouldRenderDrumTotalNotOtherInstruments()
     {
         var font = CreateManagedFont();
         var panel = new SongStatusPanel
         {
             ManagedFont = font.Object
         };
+        // HPA-732: the counter shows DrumNoteCount only — a chart carrying notes
+        // on another instrument must not leak them into the drum total.
         var chart = new SongChart
         {
             GuitarNoteCount = 123,
@@ -750,8 +655,8 @@ public class SongStatusPanelLogicTests
 
         InvokePrivate<object?>(panel, "DrawNotesCounter", null!, chart, new Vector2(100, 200));
 
-        font.Verify(x => x.MeasureString("123 notes"), Times.Once);
-        font.Verify(x => x.DrawString(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), "123 notes", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(2));
+        font.Verify(x => x.MeasureString("0"), Times.Once);
+        font.Verify(x => x.DrawString(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(), "0", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(2));
     }
 
     [Theory]
@@ -1040,6 +945,205 @@ public class SongStatusPanelLogicTests
         Assert.Null(ex);
         font.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
     }
+
+    #region Note distribution projection (HPA-732)
+
+    [Fact]
+    public void ProjectNoteDistributionBarHeights_AllZeroCounts_ReturnsAllZeroHeights()
+    {
+        var heights = SongStatusPanel.ProjectNoteDistributionBarHeights(new int[10], 252);
+
+        Assert.Equal(10, heights.Length);
+        Assert.All(heights, height => Assert.Equal(0, height));
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBarHeights_SkewedCounts_ProjectsProportionalHeights()
+    {
+        // maxCount = 100, maxBarHeight = 252: 50% → 126, 25% → 63, 10% → 25.2 → 25,
+        // 5% → 12.6 → 13, 1% → 2.52 → 3, zero lanes stay 0.
+        var heights = SongStatusPanel.ProjectNoteDistributionBarHeights(
+            new[] { 100, 50, 25, 10, 5, 1, 0, 0, 0, 0 },
+            252);
+
+        Assert.Equal(new[] { 252, 126, 63, 25, 13, 3, 0, 0, 0, 0 }, heights);
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBarHeights_EqualCounts_AllReachMaxBarHeight()
+    {
+        var heights = SongStatusPanel.ProjectNoteDistributionBarHeights(
+            new[] { 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 },
+            252);
+
+        Assert.All(heights, height => Assert.Equal(252, height));
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBarHeights_SingleMaxLane_ReachesMaxBarHeight()
+    {
+        var counts = new int[10];
+        counts[4] = 500;
+
+        var heights = SongStatusPanel.ProjectNoteDistributionBarHeights(counts, 252);
+
+        for (var i = 0; i < heights.Length; i++)
+            Assert.Equal(i == 4 ? 252 : 0, heights[i]);
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBarHeights_TinyPositiveCount_ClampsToOnePixel()
+    {
+        var counts = new int[10];
+        counts[0] = 10000;
+        counts[9] = 1; // 1/10000 × 252 = 0.0252 → rounds to 0 → clamped to 1
+
+        var heights = SongStatusPanel.ProjectNoteDistributionBarHeights(counts, 252);
+
+        Assert.Equal(252, heights[0]);
+        Assert.Equal(1, heights[9]);
+        Assert.Equal(0, heights[1]);
+    }
+
+    [Theory]
+    [InlineData(0)]  // LC
+    [InlineData(5)]  // BD
+    [InlineData(9)]  // RD
+    public void ProjectNoteDistributionBarHeights_PreservesCanonicalLaneOrder(int lane)
+    {
+        // DrumLaneNoteCounts is indexed in canonical gameplay lane order; a
+        // single nonzero count must project onto the same index.
+        var counts = new int[10];
+        counts[lane] = 42;
+
+        var heights = SongStatusPanel.ProjectNoteDistributionBarHeights(counts, 252);
+
+        for (var i = 0; i < heights.Length; i++)
+            Assert.Equal(i == lane ? 252 : 0, heights[i]);
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBarHeights_DoesNotMutateSourceCounts()
+    {
+        var counts = new[] { 100, 50, 25, 10, 5, 1, 0, 0, 0, 0 };
+        var snapshot = (int[])counts.Clone();
+
+        SongStatusPanel.ProjectNoteDistributionBarHeights(counts, 252);
+
+        Assert.Equal(snapshot, counts);
+    }
+
+    #endregion
+
+    #region Shared chart resolution consistency (HPA-732)
+
+    [Fact]
+    public void IsChartSelected_WithMultipleDrumCharts_ShouldFollowSharedResolvedChart()
+    {
+        var panel = new SongStatusPanel();
+        var easy = new SongChart { FilePath = "easy.dtx", HasDrumChart = true, DrumLevel = 30, DifficultyLevel = 1 };
+        var hard = new SongChart { FilePath = "hard.dtx", HasDrumChart = true, DrumLevel = 60, DifficultyLevel = 2 };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { easy, hard } };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song };
+        panel.UpdateSongInfo(node, 1);
+
+        // The panel must highlight the same chart SongChartHelper resolves for gameplay.
+        Assert.Same(hard, node.GetCurrentDifficultyChart(1));
+
+        var resolvedInfo = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentName = "DRUMS",
+            InstrumentColumn = 0,
+            Chart = hard
+        };
+        var otherInfo = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentName = "DRUMS",
+            InstrumentColumn = 0,
+            Chart = easy
+        };
+
+        Assert.True(InvokePrivate<bool>(panel, "IsChartSelected", resolvedInfo));
+        Assert.False(InvokePrivate<bool>(panel, "IsChartSelected", otherInfo));
+    }
+
+    [Fact]
+    public void DrawBPMSection_WithMultipleCharts_ShouldShowResolvedChartDurationAndBpm()
+    {
+        var font = CreateManagedFont();
+        var panel = new SongStatusPanel
+        {
+            ManagedFont = font.Object,
+            ManagedSmallFont = font.Object
+        };
+        var easy = new SongChart { FilePath = "easy.dtx", HasDrumChart = true, DrumLevel = 30, Duration = 125, Bpm = 180 };
+        var hard = new SongChart { FilePath = "hard.dtx", HasDrumChart = true, DrumLevel = 60, Duration = 65, Bpm = 90 };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { easy, hard } };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song, DatabaseChart = easy };
+
+        InvokePrivate<object?>(panel, "DrawBPMSection", null!, Rectangle.Empty, node, 1);
+
+        // Difficulty 1 resolves to the harder chart: TIME 1:05 / BPM 90, not the primary's.
+        font.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "Length: 1:05", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(2));
+        font.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "BPM: 90", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public void DrawGraphPanel_WhenChartHasNoScore_ShouldRenderNotesCounter()
+    {
+        var font = CreateManagedFont();
+        var panel = new SongStatusPanel
+        {
+            ManagedFont = font.Object
+        };
+        var chart = new SongChart
+        {
+            FilePath = "song.dtx",
+            Duration = 125,
+            Bpm = 180,
+            HasDrumChart = true,
+            DrumLevel = 50,
+            DrumNoteCount = 550, // sums the ten lane counts below
+            DrumLaneNoteCounts = new[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }
+        };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { chart } };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            DatabaseSong = song,
+            DatabaseChart = chart,
+            Scores = new SongScore?[5] // never played
+        };
+
+        var ex = Record.Exception(() =>
+            InvokePrivate<object?>(panel, "DrawGraphPanel", null!, Rectangle.Empty, node, 0, DTXMania.Game.Lib.Config.PlaySpeedRange.Default));
+
+        Assert.Null(ex);
+        font.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "550", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public void DrawGraphPanel_WithMultipleCharts_ShouldShowResolvedChartNoteCount()
+    {
+        var font = CreateManagedFont();
+        var panel = new SongStatusPanel
+        {
+            ManagedFont = font.Object
+        };
+        var easy = new SongChart { FilePath = "easy.dtx", HasDrumChart = true, DrumLevel = 30, DrumNoteCount = 111 };
+        var hard = new SongChart { FilePath = "hard.dtx", HasDrumChart = true, DrumLevel = 60, DrumNoteCount = 222 };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { easy, hard } };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song, DatabaseChart = easy };
+
+        var ex = Record.Exception(() =>
+            InvokePrivate<object?>(panel, "DrawGraphPanel", null!, Rectangle.Empty, node, 1, DTXMania.Game.Lib.Config.PlaySpeedRange.Default));
+
+        Assert.Null(ex);
+        font.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "222", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(2));
+        font.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "111", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+    }
+
+    #endregion
 
     private static Mock<IFont> CreateManagedFont()
     {

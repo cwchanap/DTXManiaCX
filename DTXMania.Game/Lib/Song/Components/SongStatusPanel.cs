@@ -691,7 +691,7 @@ namespace DTXMania.Game.Lib.Song.Components
         private void DrawBPMSection(SpriteBatch spriteBatch, Rectangle bounds, SongListNode currentSong, int currentDifficulty)
         {
             // Get the chart for the current difficulty, not just the primary chart
-            var chart = GetCurrentDifficultyChart(currentSong, currentDifficulty);
+            var chart = currentSong.GetCurrentDifficultyChart(currentDifficulty);
             if (chart == null)
                 return;
 
@@ -1046,7 +1046,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
 
             // Get the current selected chart and find its grid position
-            var currentChart = GetCurrentDifficultyChart(_currentSong, _currentDifficulty);
+            var currentChart = _currentSong.GetCurrentDifficultyChart(_currentDifficulty);
             if (currentChart == null)
                 return;
 
@@ -1273,9 +1273,7 @@ namespace DTXMania.Game.Lib.Song.Components
             int playSpeedPercent)
         {
             // Get the chart for the current difficulty level
-            var chart = GetCurrentDifficultyChart(
-                currentSong,
-                currentDifficulty);
+            var chart = currentSong.GetCurrentDifficultyChart(currentDifficulty);
             var score = ResolveScore(
                 currentSong,
                 currentDifficulty,
@@ -1307,45 +1305,79 @@ namespace DTXMania.Game.Lib.Song.Components
             // Draw total notes counter using centralized SongChart methods
             DrawNotesCounter(spriteBatch, chart, notesCounterPosition);
 
-            // Draw note distribution bar graph
-            DrawNoteDistributionBars(spriteBatch, (int)graphPanelPosition.X, (int)graphPanelPosition.Y, score);
+            // Draw note distribution bar graph from the persisted lane counts;
+            // it needs the chart only, never a score.
+            DrawNoteDistributionBars(spriteBatch, chart);
 
             // Draw progress bar
             DrawProgressBar(spriteBatch, (int)progressBarPosition.X, (int)progressBarPosition.Y, score);
         }
 
-        private void DrawNoteDistributionBars(SpriteBatch spriteBatch, int baseX, int baseY, SongScore? score)
+        private void DrawNoteDistributionBars(SpriteBatch spriteBatch, SongChart chart)
         {
-            if (_whitePixel == null || score == null)
+            if (_whitePixel == null || chart == null)
                 return;
 
-            // Determine if this is drums or guitar/bass mode
-            var isDrumsMode = GetInstrumentFromDifficulty(_currentDifficulty) == "DRUMS";
+            // HPA-732: bars come from the persisted per-lane drum note counts in
+            // canonical gameplay lane order (LC, HH, LP, SN, HT, BD, LT, FT, CY,
+            // RD). The catalog parser is drum-only, so this is the whole graph —
+            // no simulated guitar/bass branch and no score prerequisite.
+            var heights = ProjectNoteDistributionBarHeights(
+                chart.DrumLaneNoteCounts ?? Array.Empty<int>(),
+                SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight);
+            var laneCount = Math.Min(
+                heights.Length,
+                SongSelectionUILayout.NoteDistributionBars.Drums.LaneCount);
 
-            if (isDrumsMode)
+            for (int lane = 0; lane < laneCount; lane++)
             {
-                // Use drums configuration from SongSelectionUILayout
-                for (int i = 0; i < SongSelectionUILayout.NoteDistributionBars.Drums.LaneCount; i++)
-                {
-                    var barPosition = SongSelectionUILayout.NoteDistributionBars.Drums.GetBarPosition(i);
-                    var barHeight = (int)(SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight * (0.2f + (i % 4) * 0.2f)); // Simulated distribution
-                    var barColor = GetDrumLaneColor(i);
+                var barHeight = heights[lane];
+                if (barHeight <= 0)
+                    continue;
 
-                    spriteBatch.Draw(_whitePixel, new Rectangle((int)barPosition.X, (int)barPosition.Y + SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight - barHeight, SongSelectionUILayout.NoteDistributionBars.Drums.BarWidth, barHeight), barColor);
-                }
+                var barPosition = SongSelectionUILayout.NoteDistributionBars.Drums.GetBarPosition(lane);
+                var barColor = GetDrumLaneColor(lane);
+
+                spriteBatch.Draw(_whitePixel, new Rectangle((int)barPosition.X, (int)barPosition.Y + SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight - barHeight, SongSelectionUILayout.NoteDistributionBars.Drums.BarWidth, barHeight), barColor);
             }
-            else
+        }
+
+        /// <summary>
+        /// Pure count-to-height projection for the note distribution graph
+        /// (HPA-732): each lane count maps to round(count / maxCount ×
+        /// maxBarHeight), clamped to 1..maxBarHeight for a positive count and 0
+        /// for a zero count, so a tiny nonzero lane still shows a pixel while an
+        /// all-zero snapshot yields all-zero heights (no bars drawn). The input
+        /// is a read-only value snapshot and is never mutated.
+        /// </summary>
+        internal static int[] ProjectNoteDistributionBarHeights(
+            IReadOnlyList<int> laneCounts,
+            int maxBarHeight)
+        {
+            var heights = new int[laneCounts.Count];
+
+            var maxCount = 0;
+            for (var i = 0; i < laneCounts.Count; i++)
+                maxCount = Math.Max(maxCount, Math.Max(0, laneCounts[i]));
+
+            if (maxCount <= 0 || maxBarHeight <= 0)
+                return heights;
+
+            for (var i = 0; i < laneCounts.Count; i++)
             {
-                // Use guitar/bass configuration from SongSelectionUILayout
-                for (int i = 0; i < SongSelectionUILayout.NoteDistributionBars.GuitarBass.LaneCount; i++)
-                {
-                    var barPosition = SongSelectionUILayout.NoteDistributionBars.GuitarBass.GetBarPosition(i);
-                    var barHeight = (int)(SongSelectionUILayout.NoteDistributionBars.GuitarBass.MaxBarHeight * (0.3f + (i % 3) * 0.2f)); // Simulated distribution
-                    var barColor = GetGuitarBassLaneColor(i);
+                var count = Math.Max(0, laneCounts[i]);
+                if (count <= 0)
+                    continue;
 
-                    spriteBatch.Draw(_whitePixel, new Rectangle((int)barPosition.X, (int)barPosition.Y + SongSelectionUILayout.NoteDistributionBars.GuitarBass.MaxBarHeight - barHeight, SongSelectionUILayout.NoteDistributionBars.GuitarBass.BarWidth, barHeight), barColor);
-                }
+                heights[i] = Math.Clamp(
+                    (int)Math.Round(
+                        count / (double)maxCount * maxBarHeight,
+                        MidpointRounding.AwayFromZero),
+                    1,
+                    maxBarHeight);
             }
+
+            return heights;
         }
 
         private void DrawProgressBar(SpriteBatch spriteBatch, int x, int y, SongScore? score)
@@ -1388,15 +1420,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 return;
             }
 
-            // Get note count statistics
-            var (total, drums, guitar, bass) = chart.GetNoteCountStats();
-
-            // Determine which instrument is currently selected to highlight relevant count
-            var currentInstrument = GetInstrumentFromDifficulty(_currentDifficulty);
-            var currentInstrumentCount = chart.GetInstrumentNoteCount(currentInstrument);
-
-            // The count to display: current instrument when it has notes, otherwise the chart total.
-            int displayCount = currentInstrumentCount > 0 ? currentInstrumentCount : total;
+            // HPA-732: the counter shows the persisted drum total. The catalog
+            // parser is drum-only, so guitar/bass counts are always zero and
+            // there is no cross-instrument fallback.
+            int displayCount = chart.DrumNoteCount;
 
             // NX renders the total-notes count with the BPM bitmap font (5_bpm font.png), centered
             // on the counter point. position.X is the NX-authentic center anchor.
@@ -1413,10 +1440,8 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // System-font fallback (keeps thousands separator when the bitmap font is unavailable).
-            Color textColor = currentInstrumentCount > 0 ? Color.Yellow : Color.Cyan;
-            string notesText = currentInstrumentCount > 0
-                ? $"{currentInstrumentCount:N0}"
-                : chart.GetFormattedNoteCount(false);
+            Color textColor = displayCount > 0 ? Color.Yellow : Color.Cyan;
+            var notesText = $"{displayCount:N0}";
             var font = _smallFont ?? _font ?? _managedFont?.SpriteFont;
             var textSize = font != null
                 ? font.MeasureString(notesText)
@@ -1663,21 +1688,6 @@ namespace DTXMania.Game.Lib.Song.Components
             return Color.White;
         }
 
-        private Color GetGuitarBassLaneColor(int lane)
-        {
-            // Colors for guitar/bass lanes: R, G, B, Y, P, Pick
-            return lane switch
-            {
-                0 => Color.Red,       // R
-                1 => Color.Green,     // G
-                2 => Color.Blue,      // B
-                3 => Color.Yellow,    // Y
-                4 => Color.Purple,    // P
-                5 => Color.Orange,    // Pick
-                _ => Color.White
-            };
-        }
-
         /// <summary>
         /// Formats a duration in seconds to a human-readable string format.
         /// Returns format "M:SS" for durations under 1 hour, "H:MM:SS" for durations 1 hour or longer.
@@ -1692,76 +1702,6 @@ namespace DTXMania.Game.Lib.Song.Components
             return duration.TotalHours >= 1
                 ? $"{(int)duration.TotalHours}:{duration.Minutes:D2}:{duration.Seconds:D2}"
                 : $"{duration.Minutes}:{duration.Seconds:D2}";
-        }
-
-        /// <summary>
-        /// Gets the chart for the current difficulty level
-        /// </summary>
-        private DTXMania.Game.Lib.Song.Entities.SongChart? GetCurrentDifficultyChart(SongListNode? currentSong, int currentDifficulty)
-        {
-            // If no song is selected, return null
-            if (currentSong?.DatabaseSong == null)
-            {
-                return null;
-            }
-
-            // Prefer the chart set the node's slots were built from: the warm
-            // rebuild drops charts whose files no longer exist, which the
-            // entity's navigation collection still carries.
-            var allCharts = currentSong.ExistingCharts?.ToList()
-                ?? currentSong.DatabaseSong.Charts?.ToList();
-
-            if (allCharts == null || allCharts.Count == 0)
-            {
-                var fallbackChart = currentSong.DatabaseChart;
-                return fallbackChart; // Fallback to primary chart
-            }
-
-            // If we only have one chart, return it
-            if (allCharts.Count == 1)
-                return allCharts[0];
-
-            // Determine the current instrument based on difficulty index
-            // For now, assume difficulty 0-2 are for drums (basic, advanced, extreme)
-            // Later difficulties (3-4) could be for other instruments
-            var currentInstrument = GetInstrumentFromDifficulty(_currentDifficulty);
-
-            // Get charts for the current instrument
-            var instrumentCharts = allCharts.Where(chart =>
-            {
-                return currentInstrument.ToUpperInvariant() switch
-                {
-                    "DRUMS" => chart.HasDrumChart && chart.DrumLevel > 0,
-                    "GUITAR" => chart.HasGuitarChart && chart.GuitarLevel > 0,
-                    "BASS" => chart.HasBassChart && chart.BassLevel > 0,
-                    _ => chart.HasDrumChart && chart.DrumLevel > 0 // Default to drums
-                };
-            }).ToList();
-
-            if (instrumentCharts.Count == 0)
-                return allCharts[0]; // Fallback if no matching instrument
-
-            // If we only have one chart for this instrument, return it
-            if (instrumentCharts.Count == 1)
-                return instrumentCharts[0];
-
-            // Sort charts by difficulty level (ASCENDING - easiest first). Drums use the
-            // slot order gameplay selects by, so the panel describes the chart that plays.
-            var sortedCharts = currentInstrument.ToUpperInvariant() switch
-            {
-                "GUITAR" => instrumentCharts.OrderBy(chart => chart.GuitarLevel).ToList(),
-                "BASS" => instrumentCharts.OrderBy(chart => chart.BassLevel).ToList(),
-                _ => instrumentCharts.OrderByDifficultySlot().ToList()
-            };
-
-            // Map difficulty index to chart index
-            // For all instruments: 0=basic (lowest), 1=advanced, 2=extreme, 3=master, 4=ultimate (highest)
-            // Map difficulty 0-4 to available charts sorted by level
-            int chartIndex = Math.Clamp(currentDifficulty, 0, sortedCharts.Count - 1);
-
-            var selectedChart = sortedCharts[chartIndex];
-
-            return selectedChart;
         }
 
         /// <summary>
@@ -1855,7 +1795,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Get current instrument and chart
             var currentInstrument = GetInstrumentFromDifficulty(_currentDifficulty);
-            var currentChart = GetCurrentDifficultyChart(_currentSong, _currentDifficulty);
+            var currentChart = _currentSong.GetCurrentDifficultyChart(_currentDifficulty);
 
             // Check if this is the current instrument and chart
             return currentInstrument.Equals(chartInfo.InstrumentName, StringComparison.OrdinalIgnoreCase) &&
