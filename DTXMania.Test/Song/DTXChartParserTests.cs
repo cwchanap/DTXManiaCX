@@ -1350,6 +1350,26 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task ParseSongEntitiesAsync_DLABELContainingPipe_ShouldParseLabelAndLaterHeaders()
+        {
+            // '#' command lines are not data-section lines even when the value
+            // contains '|'; the header guard must not stop at the delimiter or
+            // later header fields would be skipped.
+            var content =
+                "#TITLE: Test\n" +
+                "#DLABEL: Easy | Hard\n" +
+                "#BPM: 130.0\n" +
+                "#DLEVEL: 7\n";
+            var path = CreateTempDtx(content);
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("Easy | Hard", chart.DifficultyLabel);
+            Assert.Equal(130.0, chart.Bpm, 3);
+            Assert.Equal(7, chart.DrumLevel);
+        }
+
+        [Fact]
         public async Task ParseSongEntitiesAsync_ShiftJisJapaneseDLABEL_ShouldDecodeLabel()
         {
             // Encoding selection must validate the persisted label too: an ASCII
