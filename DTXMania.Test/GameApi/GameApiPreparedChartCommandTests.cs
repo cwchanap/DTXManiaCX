@@ -455,7 +455,11 @@ public sealed class GameApiPreparedChartCommandTests
     // HPA-802 review round 1: prepared state comes from the real PrepareVideoChart
     // flow (temp chart + preview files) instead of injected private fields, so the
     // stage's record/state pairing invariant holds in these fixtures.
-    private static SongSelectionStage CreatePreparedStageForApi(string root, out SongListNode node, double totalGameTime = 2d)
+    internal static SongSelectionStage CreatePreparedStageForApi(
+        string root,
+        out SongListNode node,
+        double totalGameTime = 2d,
+        Func<ISound?, ISoundInstance?>? createPreviewInstance = null)
     {
         Directory.CreateDirectory(root);
         var chartPath = Path.Combine(root, "chart.dtx");
@@ -483,7 +487,9 @@ public sealed class GameApiPreparedChartCommandTests
             Scores = new[] { new SongScore { ChartId = chart.Id, Instrument = EInstrumentPart.DRUMS } }
         };
         var game = ReflectionHelpers.CreateGame(totalGameTime: totalGameTime, lastStageTransitionTime: 0d);
-        var stage = SongSelectionStageTestFactory.CreateStage(game);
+        var stage = createPreviewInstance is null
+            ? SongSelectionStageTestFactory.CreateStage(game)
+            : SongSelectionStageTestFactory.CreateStage(game, createPreviewInstance);
         SongSelectionStageTestFactory.AttachCoreUi(stage, display: new SongListDisplay());
         var resourceManager = new Mock<IResourceManager>();
         var previewSound = new Mock<ISound>().Object;

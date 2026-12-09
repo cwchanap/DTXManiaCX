@@ -93,6 +93,19 @@ public class GameApiImplementation : IGameApi, IDisposable
         }
     }
 
+    /// <summary>
+    /// Number of main-thread commands still queued or executing. Test seam for the
+    /// HTTP-abort-before-dispatch contract; not used by production callers.
+    /// </summary>
+    internal int PendingCommandCount
+    {
+        get
+        {
+            lock (_lock)
+                return _pendingCommands.Count;
+        }
+    }
+
     public async Task<GameState> GetGameStateAsync()
     {
         return await Task.FromResult(GetGameStateSafe());
