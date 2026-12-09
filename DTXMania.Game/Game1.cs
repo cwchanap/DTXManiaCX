@@ -221,6 +221,14 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     /// </summary>
     IOfflineCaptureControl? IGameContext.OfflineCapture => _offlineCapture;
 
+    /// <summary>
+    /// Render-mode capture failure sink (HPA-1019). The capture session queues the
+    /// failure for game-thread consumption, so background video decode workers may
+    /// report through it safely.
+    /// </summary>
+    Action<string>? IStageGame.OfflineCaptureFailureReporter =>
+        _offlineCapture is null ? null : _offlineCapture.ReportFatalFailure;
+
     Task<byte[]?> IGameContext.CaptureScreenshotAsync()
     {
         return QueueScreenshotCapture();

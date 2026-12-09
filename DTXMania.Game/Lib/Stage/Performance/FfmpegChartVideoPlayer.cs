@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
@@ -28,6 +29,100 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public double TimestampMs { get; }
 
         public byte[] Rgba { get; }
+    }
+
+    /// <summary>Usable chart-video metadata from a successful probe.</summary>
+    internal sealed record ChartVideoStream(int Width, int Height, double FrameIntervalMs);
+
+    /// <summary>
+    /// Probe and rawvideo decode for one chart-video generation. Test seam:
+    /// player tests inject a fake to drive startup failure, slow delivery, EOF,
+    /// gaps and decoder failure without any generated video fixture.
+    /// </summary>
+    internal interface IChartVideoDecoder
+    {
+        /// <summary>Probes usable video metadata, or null when the file has no usable stream.</summary>
+        Task<ChartVideoStream?> ProbeAsync(string videoFilePath, CancellationToken cancellationToken);
+
+        /// <summary>Streams RGBA frames into <paramref name="frames"/> until EOF; throws on failure.</summary>
+        Task DecodeAsync(
+            string videoFilePath,
+            ChartVideoStream stream,
+            ChannelWriter<VideoFrame> frames,
+            CancellationToken cancellationToken);
+    }
+
+    /// <summary>Production decoder backed by the shared FFMpegCore runtime.</summary>
+    internal sealed class FfmpegChartVideoDecoder : IChartVideoDecoder
+    {
+        private readonly Action<string>? _log;
+
+        public FfmpegChartVideoDecoder(Action<string>? log)
+        {
+            _log = log;
+        }
+
+        public async Task<ChartVideoStream?> ProbeAsync(
+            string videoFilePath,
+            CancellationToken cancellationToken)
+        {
+            var media = await FFProbe.AnalyseAsync(videoFilePath, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            var video = media.PrimaryVideoStream;
+            if (video == null || video.Width is not > 0 || video.Height is not > 0 || video.RealFrameRate <= 0)
+            {
+                return null;
+            }
+
+            return new ChartVideoStream(
+                video.Width.Value,
+                video.Height.Value,
+                1000.0 / video.RealFrameRate);
+        }
+
+        public async Task DecodeAsync(
+            string videoFilePath,
+            ChartVideoStream stream,
+            ChannelWriter<VideoFrame> frames,
+            CancellationToken cancellationToken)
+        {
+            var sink = new VideoFramePipeSink(
+                stream.Width, stream.Height, stream.FrameIntervalMs, frames, cancellationToken);
+
+            var processor = FFMpegArguments
+                .FromFileInput(videoFilePath)
+                .OutputToPipe(sink, options => options
+                    // v6: SelectStream/DisableChannel were replaced by
+                    // WithMap/DisableAudio with identical ffmpeg args.
+                    .WithMap(0, FFMpegCore.Enums.StreamType.Video, 0)
+                    .DisableAudio()
+                    .WithVideoCodec("rawvideo")
+                    .WithPixelFormat("rgba")
+                    .ForceFormat("rawvideo"))
+                .CancellableThrough(out var cancel);
+
+            // Drive FFMpegCore's shutdown callback through our own token
+            // registration instead of CancellableThrough(token): the callback
+            // writes "q" to process stdin and can hit an IOException when the
+            // process closed the pipe first. The player's static helper keeps it
+            // out of Cancel's AggregateException, narrows the catch to the one
+            // expected failure, and logs it instead of dropping it silently.
+            // Mirror the original pre-registration guard: a token cancelled
+            // before the process spawns must surface as expected cancellation,
+            // not as an unstarted-process shutdown callback failure.
+            cancellationToken.ThrowIfCancellationRequested();
+            using var registration = cancellationToken.Register(
+                () => FfmpegChartVideoPlayer.InvokeFfmpegShutdown(cancel, _log));
+
+            var completed = await processor
+                .ProcessAsynchronously(throwOnError: false)
+                .ConfigureAwait(false);
+
+            if (!completed.Success && !cancellationToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException("The chart video decoder exited with a failure.");
+            }
+        }
     }
 
     /// <summary>
@@ -138,13 +233,20 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// <summary>
     /// Non-blocking game-owned AVI/rawvideo chart background video player.
     ///
-    /// Generation flow: EnsureConfigured -> FFProbe.AnalyseAsync ->
-    /// FFMpegArguments.FromFileInput -> OutputToPipe(VideoFramePipeSink) ->
-    /// CancellableThrough(out cancel) -> our own generation-token
-    /// registration drives cancel -> ProcessAsynchronously.
-    /// No seek: every generation starts at media zero and frames are stamped
-    /// <c>frameIndex * frameIntervalMs</c>; async startup is absorbed by decode
-    /// catch-up plus consumer skipping while Draw renders nothing.
+    /// Generation flow: EnsureConfigured -> probe -> FFMpegArguments
+    /// FromFileInput -> OutputToPipe(VideoFramePipeSink) -> CancellableThrough(out
+    /// cancel) -> our own generation-token registration drives cancel ->
+    /// ProcessAsynchronously. No seek: every generation starts at media zero and
+    /// frames are stamped <c>frameIndex * frameIntervalMs</c>.
+    ///
+    /// Live play keeps the original non-blocking update: async startup is absorbed
+    /// by decode catch-up plus consumer skipping while Draw renders nothing.
+    /// Offline render mode opts into a bounded wait: Update blocks (with a
+    /// timeout) until the decoder published its first generation and queued a
+    /// frame past the target time, so the captured video shows every decoded
+    /// frame instead of skipping under async startup. The decoder still owns
+    /// the async work; the game thread only blocks on the channel/startup
+    /// signal, never on a game-thread continuation.
     /// </summary>
     public sealed class FfmpegChartVideoPlayer : IChartVideoPlayer
     {
@@ -152,16 +254,28 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// 3 * width * height * 4 bytes (~10.5 MiB at 1280x720).</summary>
         public const int QueueCapacity = 3;
 
+        /// <summary>
+        /// Default bound on the offline startup/frame wait. A decoder that has
+        /// not published or produced a lookahead frame within this wall-clock
+        /// window is reported to the capture owner as a failure.
+        /// </summary>
+        internal static readonly TimeSpan DefaultFrameWaitTimeout = TimeSpan.FromSeconds(10);
+
         private readonly Func<Func<Task>, Task> _startupScheduler;
         private readonly Action<string>? _log;
         private readonly IVideoFrameSurface? _surface;
+        private readonly IChartVideoDecoder _decoder;
+        private readonly Action<string>? _captureFailureReporter;
+        private readonly TimeSpan _frameWaitTimeout;
         private readonly object _stateLock = new();
 
         private bool _disposed;
         private CancellationTokenSource? _generationCts;
         private Task? _generationTask;
         private GenerationState? _generation;
+        private GenerationHandle? _generationHandle;
         private GenerationState? _textureFailureLoggedGeneration;
+        private GenerationState? _timedOutGeneration;
         private double? _currentTimestampMs;
         private bool _hasCurrentFrame;
 
@@ -173,6 +287,33 @@ namespace DTXMania.Game.Lib.Stage.Performance
             int Height,
             double FrameIntervalMs);
 
+        /// <summary>Per-generation startup signal and ownership token.</summary>
+        private sealed class GenerationHandle
+        {
+            public GenerationHandle(CancellationTokenSource cts)
+            {
+                Cts = cts;
+                Token = cts.Token;
+            }
+
+            public CancellationTokenSource Cts { get; }
+
+            public CancellationToken Token { get; }
+
+            /// <summary>Completes true on publication, false on any pre-publication
+            /// failure or cancellation. Never faults, so live mode never holds an
+            /// unobserved task exception.</summary>
+            public TaskCompletionSource<bool> Startup { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            /// <summary>Game-thread flag: the offline wait already reported this
+            /// generation, so a later observation must not duplicate it.</summary>
+            public bool FailureReported { get; set; }
+
+            /// <summary>Game-thread flag: the startup wait timed out; stop waiting.</summary>
+            public bool WaitAbandoned { get; set; }
+        }
+
         /// <summary>Creates the player for the game thread.</summary>
         [ExcludeFromCodeCoverage]
         public FfmpegChartVideoPlayer(GraphicsDevice graphicsDevice, Action<string>? log)
@@ -180,15 +321,44 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
         }
 
-        /// <summary>Test seam: injectable startup dispatch, texture surface, and logger.</summary>
+        /// <summary>
+        /// Creates the player for the game thread with the offline capture
+        /// failure sink. A non-null <paramref name="captureFailureReporter"/>
+        /// opts into the bounded frame wait and routes active-generation startup,
+        /// decode, timeout and texture-upload failures to the capture owner.
+        /// Live play keeps the default constructor (non-blocking, no reporting).
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        public FfmpegChartVideoPlayer(
+            GraphicsDevice graphicsDevice,
+            Action<string>? log,
+            Action<string>? captureFailureReporter)
+            : this(
+                work => Task.Run(work),
+                new Texture2DVideoFrameSurface(graphicsDevice),
+                log,
+                captureFailureReporter,
+                frameWaitTimeout: null,
+                decoder: null)
+        {
+        }
+
+        /// <summary>Test seam: injectable startup dispatch, texture surface, logger,
+        /// capture failure reporter, wait timeout and generation decoder.</summary>
         internal FfmpegChartVideoPlayer(
             Func<Func<Task>, Task> startupScheduler,
             IVideoFrameSurface? surface,
-            Action<string>? log)
+            Action<string>? log,
+            Action<string>? captureFailureReporter = null,
+            TimeSpan? frameWaitTimeout = null,
+            IChartVideoDecoder? decoder = null)
         {
             _startupScheduler = startupScheduler ?? throw new ArgumentNullException(nameof(startupScheduler));
             _surface = surface;
             _log = log;
+            _captureFailureReporter = captureFailureReporter;
+            _frameWaitTimeout = frameWaitTimeout ?? DefaultFrameWaitTimeout;
+            _decoder = decoder ?? new FfmpegChartVideoDecoder(log);
         }
 
         /// <summary>Task observing the current generation, or null before Start.</summary>
@@ -196,6 +366,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>Cancellation source of the active generation, or null when stopped.</summary>
         internal CancellationTokenSource? GenerationCts => _generationCts;
+
+        /// <summary>Per-generation startup signal, or null before Start/after Stop.</summary>
+        internal Task<bool>? GenerationStartupTask => _generationHandle?.Startup.Task;
 
         /// <summary>Published generation state; settable for test injection.</summary>
         internal GenerationState? ActiveGeneration
@@ -222,7 +395,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>
         /// Schedules a decode generation and returns before probe/process
-        /// startup completes. Retriggering cancels the previous generation.
+        /// startup completes. Retriggering cancels the previous generation and
+        /// completes its startup signal without touching the capture owner.
         /// </summary>
         public void Start(string videoFilePath)
         {
@@ -240,13 +414,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // CancellationToken (a struct) stays safe to observe after the
             // source is disposed; the CTS reference is passed only for the
             // active-generation ownership check.
-            var token = cts.Token;
+            var handle = new GenerationHandle(cts);
             lock (_stateLock)
             {
                 _generationCts = cts;
+                _generationHandle = handle;
             }
 
-            _generationTask = _startupScheduler(() => RunGenerationAsync(videoFilePath, cts, token));
+            _generationTask = _startupScheduler(() => RunGenerationAsync(videoFilePath, handle));
         }
 
         /// <summary>Game-thread update: selects and uploads the due frame.</summary>
@@ -256,9 +431,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             GenerationState? generation;
+            GenerationHandle? handle;
             lock (_stateLock)
             {
                 generation = _generation;
+                handle = _generationHandle;
+            }
+
+            if (_captureFailureReporter != null)
+            {
+                UpdateOffline(mediaTimeMs, handle, generation);
+                return;
             }
 
             if (generation == null)
@@ -267,12 +450,254 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
             }
 
+            var (dueCount, newestDueFrame) = DrainDueFrames(generation, mediaTimeMs);
+            ApplySelection(generation, mediaTimeMs, dueCount, newestDueFrame);
+        }
+
+        /// <summary>
+        /// Offline render update: bounded-wait until the generation published and
+        /// the queue holds a frame past <paramref name="mediaTimeMs"/> (lookahead),
+        /// draining due frames incrementally so the capacity-3 queue keeps the
+        /// decoder unblocked. Never consumes a future frame just to unblock, and
+        /// stops at clean EOF/decoder failure so the existing selector can fall
+        /// back to NoFrame/static background after its one-frame tolerance.
+        /// </summary>
+        private void UpdateOffline(
+            double mediaTimeMs,
+            GenerationHandle? handle,
+            GenerationState? generation)
+        {
+            if (handle == null)
+            {
+                _hasCurrentFrame = false;
+                return;
+            }
+
+            if (handle.WaitAbandoned)
+            {
+                UpdateWithoutWait(mediaTimeMs, generation);
+                return;
+            }
+
+            var elapsed = Stopwatch.StartNew();
+            if (generation == null)
+            {
+                if (!TryWaitForStartup(handle, elapsed))
+                {
+                    _hasCurrentFrame = false;
+                    return;
+                }
+
+                lock (_stateLock)
+                {
+                    if (!ReferenceEquals(_generationHandle, handle))
+                    {
+                        // Stop/retrigger retired this generation while starting.
+                        _hasCurrentFrame = false;
+                        return;
+                    }
+
+                    generation = _generation;
+                }
+
+                if (generation == null)
+                {
+                    // Startup completed without publishing (failure or cancel);
+                    // the decoder path already logged/reported the root cause.
+                    _hasCurrentFrame = false;
+                    return;
+                }
+            }
+
+            if (ReferenceEquals(_timedOutGeneration, generation))
+            {
+                // A previous wait already failed the capture; never block again
+                // on the same stalled generation.
+                UpdateWithoutWait(mediaTimeMs, generation);
+                return;
+            }
+
+            var (dueCount, newestDueFrame) = DrainWithLookahead(
+                handle, generation, mediaTimeMs, elapsed);
+
+            if (!IsActiveGeneration(handle, generation))
+            {
+                _hasCurrentFrame = false;
+                return;
+            }
+
+            ApplySelection(generation, mediaTimeMs, dueCount, newestDueFrame);
+        }
+
+        private void UpdateWithoutWait(double mediaTimeMs, GenerationState? generation)
+        {
+            if (generation == null)
+            {
+                _hasCurrentFrame = false;
+                return;
+            }
+
+            var (dueCount, newestDueFrame) = DrainDueFrames(generation, mediaTimeMs);
+            ApplySelection(generation, mediaTimeMs, dueCount, newestDueFrame);
+        }
+
+        /// <summary>
+        /// Waits (bounded) for the generation's publication signal. The signal is
+        /// completed on every success/failure/cancel path, so a missing video
+        /// runtime or probe failure can never leave Update waiting on a null
+        /// generation indefinitely.
+        /// </summary>
+        private bool TryWaitForStartup(GenerationHandle handle, Stopwatch elapsed)
+        {
+            var startup = handle.Startup.Task;
+            if (!TryWaitBounded(startup, elapsed))
+            {
+                handle.WaitAbandoned = true;
+                ReportWaitTimeout(
+                    handle,
+                    $"Chart video startup wait timed out after {_frameWaitTimeout.TotalSeconds:0.###}s.");
+                return false;
+            }
+
+            return startup.Status == TaskStatus.RanToCompletion && startup.Result;
+        }
+
+        /// <summary>
+        /// Drains frames timestamped at or before the target into the newest-due
+        /// slot until the queue has lookahead past the target or the decoder
+        /// completed. Reads/wait never observe a future timestamp as consumed.
+        /// </summary>
+        private (int DueCount, VideoFrame? NewestDueFrame) DrainWithLookahead(
+            GenerationHandle handle,
+            GenerationState generation,
+            double mediaTimeMs,
+            Stopwatch elapsed)
+        {
+            var dueCount = 0;
+            VideoFrame? newestDueFrame = null;
+
+            while (true)
+            {
+                if (!IsActiveGeneration(handle, generation))
+                {
+                    return (dueCount, newestDueFrame);
+                }
+
+                if (generation.Queue.TryPeek(out var head))
+                {
+                    if (head.TimestampMs > mediaTimeMs)
+                    {
+                        // Lookahead achieved: every due frame is now displayed.
+                        return (dueCount, newestDueFrame);
+                    }
+
+                    if (generation.Queue.TryRead(out var frame))
+                    {
+                        dueCount++;
+                        newestDueFrame = frame;
+                    }
+
+                    continue;
+                }
+
+                var wait = generation.Queue.WaitToReadAsync(handle.Token);
+                var waitTask = wait.AsTask();
+                if (!TryWaitBounded(waitTask, elapsed))
+                {
+                    _timedOutGeneration = generation;
+                    ReportWaitTimeout(
+                        handle,
+                        $"Chart video frame wait timed out after {_frameWaitTimeout.TotalSeconds:0.###}s.");
+                    return (dueCount, newestDueFrame);
+                }
+
+                if (waitTask.IsFaulted || waitTask.IsCanceled)
+                {
+                    // The decoder failed (reported by its generation task) or the
+                    // generation was cancelled; let the selector fall back.
+                    return (dueCount, newestDueFrame);
+                }
+
+                if (!waitTask.Result)
+                {
+                    // Clean EOF: keep the frames already drained; the selector
+                    // holds only within its one-frame tolerance.
+                    return (dueCount, newestDueFrame);
+                }
+            }
+        }
+
+        /// <summary>True when <paramref name="task"/> completed within the
+        /// remaining wait budget; false on timeout. Fault/cancel count as
+        /// completion and are inspected by the caller.</summary>
+        private bool TryWaitBounded(Task task, Stopwatch elapsed)
+        {
+            var remaining = _frameWaitTimeout - elapsed.Elapsed;
+            if (remaining < TimeSpan.Zero)
+            {
+                remaining = TimeSpan.Zero;
+            }
+
+            try
+            {
+                return task.Wait(remaining);
+            }
+            catch (AggregateException)
+            {
+                return true;
+            }
+        }
+
+        private void ReportWaitTimeout(GenerationHandle handle, string message)
+        {
+            _log?.Invoke(message);
+            ReportActiveFailure(handle, message);
+        }
+
+        private bool IsActiveGeneration(GenerationHandle handle, GenerationState generation)
+        {
+            lock (_stateLock)
+            {
+                return ReferenceEquals(_generationHandle, handle)
+                    && ReferenceEquals(_generation, generation);
+            }
+        }
+
+        /// <summary>
+        /// Routes a failure of the still-active generation to the capture owner.
+        /// A replaced/retired generation and a duplicate observation are ignored,
+        /// so Stop/retrigger can never fail an unrelated capture.
+        /// </summary>
+        private void ReportActiveFailure(GenerationHandle handle, string message)
+        {
+            if (_captureFailureReporter == null)
+            {
+                return;
+            }
+
+            lock (_stateLock)
+            {
+                if (handle.FailureReported || !ReferenceEquals(_generationHandle, handle))
+                {
+                    return;
+                }
+
+                handle.FailureReported = true;
+            }
+
+            _captureFailureReporter(message);
+        }
+
+        private static (int DueCount, VideoFrame? NewestDueFrame) DrainDueFrames(
+            GenerationState generation,
+            double mediaTimeMs)
+        {
             // One bounded pass over the queue: consume-and-discard obsolete
             // frames via the selector contract, keeping only the newest due
             // frame. Total held frames never exceed the capacity-3 queue plus
             // this single in-flight frame; no pending list is accumulated.
-            VideoFrame? newestDueFrame = null;
             var dueCount = 0;
+            VideoFrame? newestDueFrame = null;
             while (generation.Queue.TryPeek(out var head) && head.TimestampMs <= mediaTimeMs)
             {
                 if (!generation.Queue.TryRead(out var frame))
@@ -284,6 +709,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 newestDueFrame = frame;
             }
 
+            return (dueCount, newestDueFrame);
+        }
+
+        private void ApplySelection(
+            GenerationState generation,
+            double mediaTimeMs,
+            int dueCount,
+            VideoFrame? newestDueFrame)
+        {
             var selection = VideoFrameSelector.Select(
                 mediaTimeMs,
                 generation.FrameIntervalMs,
@@ -299,8 +733,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 case VideoFrameSelectionKind.NoFrame:
                     // Nothing timely exists (async-start catch-up, decoder
-                    // behind by more than one frame interval, or empty queue):
-                    // Draw renders nothing so the static background shows.
+                    // behind by more than one frame interval, EOF, or empty
+                    // queue): Draw renders nothing so the static background
+                    // shows.
                     _hasCurrentFrame = false;
                     break;
             }
@@ -310,7 +745,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Uploads a frame to the texture surface. Texture upload failure is
         /// non-fatal per the spec: it is contained, logged once per generation,
         /// and falls back to the static background while the decode generation
-        /// stays alive.
+        /// stays alive. In offline render mode the active generation's failure
+        /// is also routed to the capture owner.
         /// </summary>
         private void PresentFrame(GenerationState generation, VideoFrame frame)
         {
@@ -325,7 +761,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (!ReferenceEquals(_textureFailureLoggedGeneration, generation))
                 {
                     _textureFailureLoggedGeneration = generation;
-                    _log?.Invoke($"Chart video texture upload failed: {ex.GetType().Name}: {ex.Message}");
+                    var message = $"Chart video texture upload failed: {ex.GetType().Name}: {ex.Message}";
+                    _log?.Invoke(message);
+                    var handle = _generationHandle;
+                    if (handle != null)
+                    {
+                        ReportActiveFailure(handle, message);
+                    }
                 }
 
                 _hasCurrentFrame = false;
@@ -373,12 +815,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             CancellationTokenSource? cts;
+            GenerationHandle? handle;
             lock (_stateLock)
             {
                 cts = _generationCts;
+                handle = _generationHandle;
                 _generationCts = null;
+                _generationHandle = null;
                 _generation = null;
             }
+
+            // Complete the per-generation startup signal on the cancel path even
+            // when the startup scheduler never ran the decode work.
+            handle?.Startup.TrySetResult(false);
 
             try
             {
@@ -427,7 +876,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// closed the pipe first. Containing and logging it here keeps it out
         /// of Cancel's AggregateException.
         /// </summary>
-        internal void InvokeFfmpegShutdown(Action cancel)
+        internal void InvokeFfmpegShutdown(Action cancel) => InvokeFfmpegShutdown(cancel, _log);
+
+        /// <summary>Static form used by the production decoder's token registration.</summary>
+        internal static void InvokeFfmpegShutdown(Action cancel, Action<string>? log)
         {
             try
             {
@@ -435,40 +887,42 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
             catch (IOException ex)
             {
-                _log?.Invoke($"Chart video shutdown request failed: {ex.Message}");
+                log?.Invoke($"Chart video shutdown request failed: {ex.Message}");
             }
         }
 
         /// <summary>
         /// Probes the input, publishes the generation state, and runs the
-        /// rawvideo pipe decode until EOF or cancellation. All startup and
-        /// shutdown failures are contained and logged; cancellation is
-        /// expected and silent.
+        /// rawvideo pipe decode until EOF or cancellation. Startup completion and
+        /// the channel writer are completed on every exit: <c>true</c> +
+        /// TryComplete() on clean EOF, <c>false</c> + TryComplete(error) on a
+        /// non-cancel failure or nonzero decoder exit, and a clean TryComplete()
+        /// for expected cancellation. Active-generation failures reach the
+        /// capture owner; retired/cancelled generations never do.
         /// </summary>
-        private async Task RunGenerationAsync(
-            string videoFilePath,
-            CancellationTokenSource generationCts,
-            CancellationToken token)
+        private async Task RunGenerationAsync(string videoFilePath, GenerationHandle handle)
         {
+            var token = handle.Token;
+            ChannelWriter<VideoFrame>? writer = null;
+            Exception? failure = null;
+            var published = false;
+
             try
             {
                 var runtime = FfmpegRuntime.EnsureConfigured();
                 if (!runtime.IsAvailable)
                 {
-                    _log?.Invoke($"Chart video runtime unavailable: {runtime.DiagnosticReason}");
-                    return;
+                    throw new InvalidOperationException(
+                        $"Chart video runtime unavailable: {runtime.DiagnosticReason}");
                 }
 
-                var media = await FFProbe.AnalyseAsync(videoFilePath, cancellationToken: token)
-                    .ConfigureAwait(false);
-                var video = media.PrimaryVideoStream;
-                if (video == null || video.Width is not > 0 || video.Height is not > 0 || video.RealFrameRate <= 0)
+                var stream = await _decoder.ProbeAsync(videoFilePath, token).ConfigureAwait(false);
+                if (stream == null)
                 {
-                    _log?.Invoke($"Chart video has no usable video stream: {videoFilePath}");
-                    return;
+                    throw new InvalidOperationException(
+                        $"Chart video has no usable video stream: {videoFilePath}");
                 }
 
-                var frameIntervalMs = 1000.0 / video.RealFrameRate;
                 var queue = Channel.CreateBounded<VideoFrame>(
                     new BoundedChannelOptions(QueueCapacity)
                     {
@@ -476,6 +930,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         SingleReader = true,
                         SingleWriter = true,
                     });
+                writer = queue.Writer;
 
                 // Publish only if this startup still owns the current
                 // generation. Stop() clears _generationCts under the lock and
@@ -487,54 +942,56 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 // reference check and leaves _generation null.
                 lock (_stateLock)
                 {
-                    if (!token.IsCancellationRequested && ReferenceEquals(_generationCts, generationCts))
+                    if (!token.IsCancellationRequested && ReferenceEquals(_generationCts, handle.Cts))
                     {
                         _generation = new GenerationState(
-                            queue.Reader, video.Width.Value, video.Height.Value, frameIntervalMs);
+                            queue.Reader, stream.Width, stream.Height, stream.FrameIntervalMs);
+                        published = true;
                     }
                 }
 
-                var sink = new VideoFramePipeSink(
-                    video.Width.Value, video.Height.Value, frameIntervalMs, queue.Writer, token);
-
-                var processor = FFMpegArguments
-                    .FromFileInput(videoFilePath)
-                    .OutputToPipe(sink, options => options
-                        // v6: SelectStream/DisableChannel were replaced by
-                        // WithMap/DisableAudio with identical ffmpeg args.
-                        .WithMap(0, FFMpegCore.Enums.StreamType.Video, 0)
-                        .DisableAudio()
-                        .WithVideoCodec("rawvideo")
-                        .WithPixelFormat("rgba")
-                        .ForceFormat("rawvideo"))
-                    .CancellableThrough(out var cancel);
-
-                // Drive FFMpegCore's shutdown callback through our own token
-                // registration instead of CancellableThrough(token): the
-                // callback writes "q" to process stdin and can hit an
-                // IOException when the process closed the pipe first.
-                // InvokeFfmpegShutdown keeps it out of Cancel's
-                // AggregateException, narrows the catch to the one expected
-                // failure, and logs it instead of dropping it silently.
-                token.ThrowIfCancellationRequested();
-                using var registration = token.Register(() => InvokeFfmpegShutdown(cancel));
-
-                var completed = await processor
-                    .ProcessAsynchronously(throwOnError: false)
-                    .ConfigureAwait(false);
-
-                if (!completed.Success && !token.IsCancellationRequested)
+                if (!published)
                 {
-                    _log?.Invoke($"Chart video decode failed: {videoFilePath}");
+                    // Retired before publication (Stop/retrigger). Expected;
+                    // the finally completes the startup signal and writer.
+                    return;
                 }
+
+                handle.Startup.TrySetResult(true);
+                await _decoder.DecodeAsync(videoFilePath, stream, queue.Writer, token)
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
-                // Stop/retrigger cancelled this generation; expected.
+                // Stop/retrigger cancelled this generation; expected and silent.
             }
             catch (Exception ex)
             {
-                _log?.Invoke($"Chart video startup failed: {ex.GetType().Name}: {ex.Message}");
+                failure = ex;
+                var message = published
+                    ? $"Chart video decode failed: {videoFilePath}"
+                    : $"Chart video startup failed: {ex.GetType().Name}: {ex.Message}";
+                _log?.Invoke(message);
+                ReportActiveFailure(handle, message);
+            }
+            finally
+            {
+                if (writer != null)
+                {
+                    if (failure != null)
+                    {
+                        writer.TryComplete(failure);
+                    }
+                    else
+                    {
+                        writer.TryComplete();
+                    }
+                }
+
+                // Every pre-publication exit (failure, cancellation, retirement,
+                // or a scheduler that never ran the work and was then stopped)
+                // must leave no waiter pending.
+                handle.Startup.TrySetResult(false);
             }
         }
     }

@@ -21,7 +21,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>Schedules playback of the given video file from media zero.</summary>
         void Start(string videoFilePath);
 
-        /// <summary>Game-thread media-time update that selects and uploads the due frame.</summary>
+        /// <summary>
+        /// Game-thread media-time update that selects and uploads the due frame.
+        /// Live play is non-blocking and falls back to the static background
+        /// while the decoder catches up; offline render capture may apply a
+        /// bounded wait so no decoded frame is skipped.
+        /// </summary>
         void Update(double mediaTimeMs);
 
         /// <summary>Draws the current frame aspect-fit inside the destination bounds.</summary>

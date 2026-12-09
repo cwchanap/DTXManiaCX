@@ -29,6 +29,24 @@ public sealed class OfflineRenderSmokeTests
     // The generated chart has three drum notes in each of bars 0 and 1.
     private const int ExpectedDrumNotes = 6;
 
+    // One automated visual comparison (HPA-1019 design): the stable prepared
+    // SongSelect screenshot and the matching captured frame(s) are area-downscaled
+    // to a small RGB24 grid, so YUV420p 4:2:0 chroma subsampling and H.264 CRF-18
+    // ringing average out while orientation/layout/color errors stay visible.
+    // Tolerances are per channel sample (0..255) on the downscaled grid. The
+    // same SongSelect content measures ~1.9 mean absolute error with <1% of
+    // samples above a 12-level delta (H.264 CRF-18 + yuv420p rounding), while a
+    // different screen measures ~40, so:
+    // - mean absolute error at most 3.0,
+    // - at most 2% of samples above a 12-level delta,
+    // - no sample above a 64-level delta (isolated high-contrast ringing only).
+    private const int VisualComparisonWidth = 160;
+    private const int VisualComparisonHeight = 90;
+    private const int VisualPerSampleTolerance = 12;
+    private const double VisualOutOfToleranceFraction = 0.02;
+    private const int VisualMaxChannelDelta = 64;
+    private const double VisualMeanAbsoluteError = 3.0;
+
     [Fact(Timeout = 300_000)]
     public async Task OfflineRender_ShouldCapturePreparedChartJourneyAsVideoOnlyMp4()
     {
@@ -124,6 +142,42 @@ public sealed class OfflineRenderSmokeTests
                 "The capture should have recorded frames before activation.");
             await E2EArtifactWriter.WriteJsonAsync(fixture, "offline-preview.json", playing);
 
+            // The single automated visual comparison: hold the prepared SongSelect
+            // presentation stable (list at rest, preview already playing for one
+            // simulated second) and bracket the existing screenshot RPC with
+            // captured-frame telemetry. The screenshot is fulfilled in the same
+            // Draw that writes a captured frame: CaptureFrame runs before it and
+            // CommitCapturedFrame publishes the count after it, so the screenshot's
+            // media frame lies in the inclusive [before, after - 1] range.
+            var visualBefore = await client.GetGameStateAsync(cancellation.Token);
+            var screenshotPath = await SaveScreenshotAsync(
+                client, fixture, "offline-song-select.png", cancellation.Token);
+            Assert.False(
+                string.IsNullOrWhiteSpace(screenshotPath),
+                "The visual comparison screenshot returned no image data.");
+            await AssertCompletePngAsync(
+                screenshotPath!, "offline-song-select.png", cancellation.Token);
+            var visualAfter = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.CapturedFrameCount >= visualBefore.CapturedFrameCount + 1,
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(50),
+                "captured frame publication after the screenshot draw",
+                cancellation.Token);
+            var visualFirstFrame = visualBefore.CapturedFrameCount;
+            var visualLastFrame = visualAfter.CapturedFrameCount - 1;
+            Assert.True(
+                visualLastFrame >= visualFirstFrame,
+                $"The screenshot bracket is empty ({visualFirstFrame}..{visualLastFrame}).");
+            await E2EArtifactWriter.WriteJsonAsync(fixture, "offline-visual-bracket.json", new
+            {
+                screenshot = "offline-song-select.png",
+                capturedFrameCountBefore = visualFirstFrame,
+                capturedFrameCountAfter = visualAfter.CapturedFrameCount,
+                candidateFirstFrame = visualFirstFrame,
+                candidateLastFrame = visualLastFrame,
+            });
+
             await client.ActivatePreparedChartAsync(cancellation.Token);
             var resultState = await WaitForCompletedResultAsync(client, cancellation.Token);
 
@@ -186,6 +240,7 @@ public sealed class OfflineRenderSmokeTests
             Assert.Equal(48_000, probe.AudioSampleRate);
             Assert.Equal(2, probe.AudioChannels);
             Assert.InRange(probe.AudioDurationSeconds, expectedDuration - 0.15, expectedDuration + 0.15);
+            await E2EArtifactWriter.WriteJsonAsync(fixture, "offline-probe.json", probe);
 
             // Decode the actual output and prove audible markers, not stream presence.
             var ffmpegPath = FindOnPath("ffmpeg");
@@ -238,6 +293,18 @@ public sealed class OfflineRenderSmokeTests
                 measuredOffsetSamples,
                 authoredOffsetSamples - GameConstants.OfflineCapture.SamplesPerFrame,
                 authoredOffsetSamples + GameConstants.OfflineCapture.SamplesPerFrame);
+
+            // Compare the bracketed screenshot with the bounded candidate range of
+            // decoded MP4 frames; save the screenshot, matching frame and probe
+            // evidence in the artifact directory.
+            await CompareStableSongSelectFrameAsync(
+                ffmpegPath!,
+                stop.OutputPath,
+                screenshotPath!,
+                visualFirstFrame,
+                visualLastFrame,
+                fixture,
+                cancellation.Token);
 
             Directory.CreateDirectory(fixture.ArtifactRoot);
             File.Copy(
@@ -386,10 +453,165 @@ public sealed class OfflineRenderSmokeTests
                 CultureInfo.InvariantCulture));
     }
 
-    private static async Task DecodeAudioAsync(
+    private static Task DecodeAudioAsync(
         string ffmpegPath,
         string mediaPath,
         string pcmPath,
+        CancellationToken cancellationToken) =>
+        RunFfmpegAsync(
+            ffmpegPath,
+            new[]
+            {
+                "-v", "error",
+                "-y",
+                "-i", mediaPath,
+                "-vn",
+                "-acodec", "pcm_s16le",
+                "-ar", GameConstants.OfflineCapture.SampleRate.ToString(CultureInfo.InvariantCulture),
+                "-ac", GameConstants.OfflineCapture.Channels.ToString(CultureInfo.InvariantCulture),
+                "-f", "s16le",
+                pcmPath
+            },
+            TimeSpan.FromSeconds(120),
+            "audio decode",
+            cancellationToken);
+
+    /// <summary>
+    /// The one visual check (HPA-1019): decode only the bracketed candidate frame
+    /// range, compare RGB samples against the screenshot on a small area-downscaled
+    /// grid within the documented lossy YUV420p tolerance, and persist the
+    /// screenshot, matching frame and comparison/probe evidence.
+    /// </summary>
+    private static async Task CompareStableSongSelectFrameAsync(
+        string ffmpegPath,
+        string videoPath,
+        string screenshotPath,
+        long candidateFirstFrame,
+        long candidateLastFrame,
+        E2EFixture fixture,
+        CancellationToken cancellationToken)
+    {
+        Assert.True(
+            candidateLastFrame >= candidateFirstFrame,
+            $"The screenshot bracket is empty ({candidateFirstFrame}..{candidateLastFrame}).");
+        var candidateCount = checked((int)(candidateLastFrame - candidateFirstFrame + 1));
+        var frameByteCount = VisualComparisonWidth * VisualComparisonHeight * 3;
+        var comparisonDirectory = Path.Combine(fixture.ArtifactRoot, "visual");
+        Directory.CreateDirectory(comparisonDirectory);
+        var screenshotRgbPath = Path.Combine(comparisonDirectory, "song-select.rgb");
+        var framesRgbPath = Path.Combine(comparisonDirectory, "candidate-frames.rgb");
+
+        await RunFfmpegAsync(
+            ffmpegPath,
+            new[]
+            {
+                "-v", "error",
+                "-y",
+                "-i", screenshotPath,
+                "-vf", $"scale={VisualComparisonWidth}:{VisualComparisonHeight}:flags=area",
+                "-f", "rawvideo",
+                "-pix_fmt", "rgb24",
+                screenshotRgbPath
+            },
+            TimeSpan.FromSeconds(30),
+            "screenshot RGB decode",
+            cancellationToken);
+
+        // Only the bracketed range is written; no whole-video search.
+        await RunFfmpegAsync(
+            ffmpegPath,
+            new[]
+            {
+                "-v", "error",
+                "-y",
+                "-i", videoPath,
+                "-vf",
+                $"select=between(n\\,{candidateFirstFrame}\\,{candidateLastFrame}),"
+                + $"scale={VisualComparisonWidth}:{VisualComparisonHeight}:flags=area",
+                "-fps_mode", "passthrough",
+                "-f", "rawvideo",
+                "-pix_fmt", "rgb24",
+                framesRgbPath
+            },
+            TimeSpan.FromSeconds(120),
+            "candidate frame RGB decode",
+            cancellationToken);
+
+        var screenshot = await File.ReadAllBytesAsync(screenshotRgbPath, cancellationToken);
+        var frames = await File.ReadAllBytesAsync(framesRgbPath, cancellationToken);
+        Assert.Equal(frameByteCount, screenshot.Length);
+        Assert.Equal(candidateCount * frameByteCount, frames.Length);
+
+        var (bestIndex, difference) = FrameComparison.FindBestMatch(
+            screenshot, frames, frameByteCount, VisualPerSampleTolerance);
+        var matchingFrameIndex = candidateFirstFrame + bestIndex;
+
+        var matchingFramePath = Path.Combine(fixture.ArtifactRoot, "offline-visual-frame.png");
+        await RunFfmpegAsync(
+            ffmpegPath,
+            new[]
+            {
+                "-v", "error",
+                "-y",
+                "-i", videoPath,
+                "-vf", $"select=eq(n\\,{matchingFrameIndex})",
+                "-frames:v", "1",
+                matchingFramePath
+            },
+            TimeSpan.FromSeconds(120),
+            "matching frame extraction",
+            cancellationToken);
+
+        await E2EArtifactWriter.WriteJsonAsync(fixture, "offline-visual-compare.json", new
+        {
+            screenshot = "offline-song-select.png",
+            matchingFrame = "offline-visual-frame.png",
+            candidateFirstFrame,
+            candidateLastFrame,
+            matchingFrameIndex,
+            meanAbsoluteError = difference.MeanAbsoluteError,
+            maxChannelDelta = difference.MaxChannelDelta,
+            fractionAboveTolerance = difference.FractionAboveTolerance,
+            perSampleTolerance = VisualPerSampleTolerance,
+            tolerance = new
+            {
+                meanAbsoluteError = VisualMeanAbsoluteError,
+                maxChannelDelta = VisualMaxChannelDelta,
+                fractionAboveTolerance = VisualOutOfToleranceFraction,
+            },
+            comparisonGrid = $"{VisualComparisonWidth}x{VisualComparisonHeight} area-downscaled RGB24",
+        });
+
+        Assert.True(
+            difference.MeanAbsoluteError <= VisualMeanAbsoluteError,
+            $"Captured frame {matchingFrameIndex} differs from the SongSelect screenshot: "
+            + $"mean absolute error {difference.MeanAbsoluteError:0.###} > {VisualMeanAbsoluteError}. "
+            + "See offline-visual-compare.json.");
+        Assert.True(
+            difference.FractionAboveTolerance <= VisualOutOfToleranceFraction,
+            $"Captured frame {matchingFrameIndex} differs from the SongSelect screenshot: "
+            + $"{difference.FractionAboveTolerance:P2} of channel samples exceed a "
+            + $"{VisualPerSampleTolerance}-level delta (limit {VisualOutOfToleranceFraction:P2}). "
+            + "See offline-visual-compare.json.");
+        Assert.True(
+            difference.MaxChannelDelta <= VisualMaxChannelDelta,
+            $"Captured frame {matchingFrameIndex} differs from the SongSelect screenshot: "
+            + $"max channel delta {difference.MaxChannelDelta} > {VisualMaxChannelDelta}. "
+            + "See offline-visual-compare.json.");
+
+        File.Delete(screenshotRgbPath);
+        File.Delete(framesRgbPath);
+    }
+
+    /// <summary>
+    /// Runs one bounded ffmpeg command with the recorder's process pattern
+    /// (argument list, concurrent stdout/stderr drain, kill on timeout/failure).
+    /// </summary>
+    private static async Task RunFfmpegAsync(
+        string ffmpegPath,
+        IReadOnlyList<string> arguments,
+        TimeSpan timeout,
+        string purpose,
         CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
@@ -400,35 +622,24 @@ public sealed class OfflineRenderSmokeTests
             RedirectStandardError = true,
             CreateNoWindow = true
         };
-        foreach (var argument in new[]
-        {
-            "-v", "error",
-            "-y",
-            "-i", mediaPath,
-            "-vn",
-            "-acodec", "pcm_s16le",
-            "-ar", GameConstants.OfflineCapture.SampleRate.ToString(CultureInfo.InvariantCulture),
-            "-ac", GameConstants.OfflineCapture.Channels.ToString(CultureInfo.InvariantCulture),
-            "-f", "s16le",
-            pcmPath
-        })
+        foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
         }
 
         using var process = new Process { StartInfo = startInfo };
-        Assert.True(process.Start(), "Unable to start ffmpeg to decode the captured audio.");
+        Assert.True(process.Start(), $"Unable to start ffmpeg for {purpose}.");
         var standardOutput = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var standardError = process.StandardError.ReadToEndAsync(cancellationToken);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(120));
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        bounded.CancelAfter(timeout);
         try
         {
             await Task.WhenAll(
                     standardOutput,
                     standardError,
-                    process.WaitForExitAsync(timeout.Token))
-                .WaitAsync(timeout.Token);
+                    process.WaitForExitAsync(bounded.Token))
+                .WaitAsync(bounded.Token);
         }
         catch
         {
@@ -438,7 +649,7 @@ public sealed class OfflineRenderSmokeTests
 
         Assert.True(
             process.ExitCode == 0,
-            $"ffmpeg audio decode failed (exit code {process.ExitCode}): {await standardError}");
+            $"ffmpeg {purpose} failed (exit code {process.ExitCode}): {await standardError}");
     }
 
     private static float[] ReadStereoFloatPcm(string pcmPath)
