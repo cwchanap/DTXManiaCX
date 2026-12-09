@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using DTXMania.Game.Lib.Offline;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace DTXMania.Test.Offline;
+
+[Trait("Category", "Unit")]
+public sealed class OfflineCaptureSessionTests : IDisposable
+{
+    private readonly string _outputDirectory = Path.Combine(
+        Path.GetTempPath(),
+        "hpa1019-session-" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void StartCapture_WhenReady_ShouldCreateEncoderAndPublishCapturing()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+
+        var start = session.StartCapture();
+
+        Assert.True(start.Success, start.Error);
+        Assert.NotNull(start.OutputPath);
+        Assert.Equal(encoder.CreatedPath, start.OutputPath);
+        Assert.EndsWith(".mp4", start.OutputPath, StringComparison.Ordinal);
+        Assert.StartsWith(Path.GetFullPath(_outputDirectory), start.OutputPath, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+        Assert.Equal(0, session.GetSnapshot().CapturedFrameCount);
+    }
+
+    [Fact]
+    public void StartCapture_WhenAlreadyCapturing_ShouldRejectSecondCapture()
+    {
+        var clock = new FixedFrameClock();
+        var session = CreateSession(clock, new FakeEncoder());
+        Assert.True(session.StartCapture().Success);
+
+        var second = session.StartCapture();
+
+        Assert.False(second.Success);
+        Assert.Contains("already in progress", second.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+    }
+
+    [Fact]
+    public void CaptureFrame_WhenStartupFramesPrecededStart_ShouldUseCaptureRelativeIndex()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+
+        // Render 321 normal (non-captured) frames before the capture starts.
+        for (var i = 0; i < 321; i++)
+        {
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+        }
+
+        Assert.True(session.StartCapture().Success);
+        for (var i = 0; i < 5; i++)
+        {
+            CompletePair(clock, session);
+        }
+
+        Assert.Equal(5, encoder.FramesWritten);
+        Assert.Equal(5, session.GetSnapshot().CapturedFrameCount);
+        var stop = session.StopCapture();
+        Assert.True(stop.Success, stop.Error);
+        Assert.Equal(5, stop.Snapshot.CapturedFrameCount);
+    }
+
+    [Fact]
+    public void StopCapture_BeforeFirstFrame_ShouldRejectAndKeepCaptureActive()
+    {
+        var clock = new FixedFrameClock();
+        var session = CreateSession(clock, new FakeEncoder());
+        Assert.True(session.StartCapture().Success);
+
+        var stop = session.StopCapture();
+
+        Assert.False(stop.Success);
+        Assert.Contains("before the first frame", stop.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+
+        // The rejected zero-frame stop must not poison the still-active capture.
+        CompletePair(clock, session);
+        Assert.Equal(1, session.GetSnapshot().CapturedFrameCount);
+    }
+
+    [Fact]
+    public async Task StopCapture_WhenFramesCaptured_ShouldSealExactCountAndFinalizeToDone()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+
+        for (var i = 0; i < 3; i++)
+        {
+            CompletePair(clock, session);
+        }
+
+        var stop = session.StopCapture();
+
+        Assert.True(stop.Success, stop.Error);
+        Assert.Equal(3, stop.Snapshot.CapturedFrameCount);
+        Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
+        Assert.NotNull(stop.Capture);
+
+        var finalize = await stop.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.True(finalize.Success, finalize.Error);
+        Assert.Equal(encoder.CreatedPath, finalize.OutputPath);
+        Assert.Equal(3, finalize.FrameCount);
+        Assert.Equal(OfflineCaptureState.Done, session.GetSnapshot().State);
+        Assert.Equal(3, session.GetSnapshot().CapturedFrameCount);
+
+        // Captured frames are not appended after sealing, even if a draw sneaks in.
+        CompletePair(clock, session);
+        Assert.Equal(3, session.GetSnapshot().CapturedFrameCount);
+    }
+
+    [Fact]
+    public void CaptureFrame_WhenFrameIndexIsSkipped_ShouldFailCapture()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+
+        // Frame 0 completed without being captured (simulated skipped capture).
+        Assert.True(clock.BeginUpdate());
+        Assert.True(clock.CompleteDraw());
+
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
+        Assert.Equal(0, session.GetSnapshot().CapturedFrameCount);
+
+        var stop = session.StopCapture();
+        Assert.False(stop.Success);
+        Assert.Contains("expected captured frame 0", stop.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptureFrame_WhenEncoderThrows_ShouldFailCaptureAndPreserveCount()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder { WriteException = new InvalidOperationException("pipe closed") };
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
+        Assert.Equal(0, session.GetSnapshot().CapturedFrameCount);
+
+        var stop = session.StopCapture();
+        Assert.False(stop.Success);
+        Assert.Contains("pipe closed", stop.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StartCapture_WhenEncoderCannotStart_ShouldConsumeSingleAttempt()
+    {
+        var clock = new FixedFrameClock();
+        var session = new OfflineCaptureSession(
+            clock,
+            _outputDirectory,
+            _ => throw new InvalidOperationException("ffmpeg missing"));
+
+        var start = session.StartCapture();
+
+        Assert.False(start.Success);
+        Assert.Contains("ffmpeg missing", start.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+
+        var retry = session.StartCapture();
+        Assert.False(retry.Success);
+        Assert.Contains("single capture attempt", retry.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StopCapture_WhenNotStarted_ShouldRejectWithLifecycleError()
+    {
+        var session = CreateSession(new FixedFrameClock(), new FakeEncoder());
+
+        var stop = session.StopCapture();
+
+        Assert.False(stop.Success);
+        Assert.Contains("startCapture", stop.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Ready, session.GetSnapshot().State);
+    }
+
+    [Fact]
+    public async Task StopCapture_AfterSeal_ShouldRejectDuplicateStops()
+    {
+        var clock = new FixedFrameClock();
+        var session = CreateSession(clock, new FakeEncoder());
+        Assert.True(session.StartCapture().Success);
+        CompletePair(clock, session);
+
+        var first = session.StopCapture();
+        Assert.True(first.Success, first.Error);
+
+        var duplicate = session.StopCapture();
+        Assert.False(duplicate.Success);
+        Assert.Contains("already finalizing", duplicate.Error, StringComparison.Ordinal);
+
+        Assert.NotNull(first.Capture);
+        await first.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        var afterDone = session.StopCapture();
+        Assert.False(afterDone.Success);
+        Assert.Contains("already completed", afterDone.Error, StringComparison.Ordinal);
+
+        var restart = session.StartCapture();
+        Assert.False(restart.Success);
+        Assert.Contains("single capture", restart.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FinalizeFailure_ShouldReportRootCauseAndFailSession()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder { FinalizeException = new InvalidOperationException("encoder died") };
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        CompletePair(clock, session);
+        var stop = session.StopCapture();
+        Assert.True(stop.Success, stop.Error);
+        Assert.NotNull(stop.Capture);
+
+        var finalize = await stop.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.False(finalize.Success);
+        Assert.Contains("encoder died", finalize.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+
+        var stopAgain = session.StopCapture();
+        Assert.False(stopAgain.Success);
+        Assert.Contains("encoder died", stopAgain.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_SecondCall_ShouldRejectDuplicateFinalization()
+    {
+        var clock = new FixedFrameClock();
+        var session = CreateSession(clock, new FakeEncoder());
+        Assert.True(session.StartCapture().Success);
+        CompletePair(clock, session);
+        var seal = session.StopCapture();
+        Assert.NotNull(seal.Capture);
+
+        var first = await seal.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        var second = await seal.Capture.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.True(first.Success, first.Error);
+        Assert.False(second.Success);
+        Assert.Contains("already finalizing", second.Error, StringComparison.Ordinal);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_outputDirectory))
+        {
+            Directory.Delete(_outputDirectory, recursive: true);
+        }
+    }
+
+    private OfflineCaptureSession CreateSession(
+        FixedFrameClock clock,
+        FakeEncoder encoder)
+    {
+        return new OfflineCaptureSession(
+            clock,
+            _outputDirectory,
+            outputPath =>
+            {
+                encoder.CreatedPath = outputPath;
+                return encoder;
+            });
+    }
+
+    private static void CompletePair(FixedFrameClock clock, OfflineCaptureSession session)
+    {
+        if (!clock.BeginUpdate())
+        {
+            // Recover pairing after an intentional missing-draw test.
+            throw new InvalidOperationException("Clock pairing was already broken.");
+        }
+
+        session.CaptureFrame(null!);
+        Assert.True(clock.CompleteDraw());
+    }
+
+    private sealed class FakeEncoder : IVideoFrameEncoder
+    {
+        public string CreatedPath { get; set; } = string.Empty;
+
+        public int FramesWritten { get; private set; }
+
+        public bool Aborted { get; private set; }
+
+        public bool Disposed { get; private set; }
+
+        public Exception? WriteException { get; init; }
+
+        public Exception? FinalizeException { get; init; }
+
+        public void WriteFrame(RenderTarget2D renderTarget)
+        {
+            if (WriteException != null)
+            {
+                throw WriteException;
+            }
+
+            FramesWritten++;
+        }
+
+        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+            FinalizeException is null
+                ? Task.CompletedTask
+                : Task.FromException(FinalizeException);
+
+        public void Abort() => Aborted = true;
+
+        public void Dispose() => Disposed = true;
+    }
+}

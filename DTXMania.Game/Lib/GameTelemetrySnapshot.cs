@@ -55,6 +55,14 @@ public sealed class GameTelemetrySnapshot
     public string? ScoreSaveStatus { get; set; }
     public string? ScoreSaveError { get; set; }
 
+    /// <summary>
+    /// Offline capture lifecycle (HPA-1019); <c>Disabled</c> represents live play.
+    /// </summary>
+    public string? CaptureState { get; set; }
+
+    /// <summary>Captured frames in offline render mode (stable after finalization).</summary>
+    public long? CapturedFrameCount { get; set; }
+
     public int TotalJudgements =>
         (PerfectCount ?? 0) +
         (GreatCount ?? 0) +

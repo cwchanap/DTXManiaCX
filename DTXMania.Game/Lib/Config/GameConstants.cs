@@ -63,6 +63,31 @@ namespace DTXMania.Game.Lib.Config
         }
 
         /// <summary>
+        /// Offline render capture constants (HPA-1019). The feature is launch-only:
+        /// <see cref="RenderDirectoryEnvironmentVariable"/> unset keeps the existing
+        /// live clock, graphics pacing and API behavior.
+        /// </summary>
+        public static class OfflineCapture
+        {
+            /// <summary>
+            /// Environment variable naming the absolute output directory. Unset means
+            /// the offline capture feature is inactive.
+            /// </summary>
+            public const string RenderDirectoryEnvironmentVariable = "DTXMANIA_RENDER_DIR";
+
+            /// <summary>
+            /// Fixed media frame rate of the offline clock and the encoded video.
+            /// </summary>
+            public const int FramesPerSecond = 60;
+
+            /// <summary>
+            /// Bounded server-owned deadline for stopCapture finalization (encoder drain,
+            /// process exit and publication), independent of the requesting HTTP client.
+            /// </summary>
+            public const int CaptureFinalizeTimeoutSeconds = 300;
+        }
+
+        /// <summary>
         /// Input system configuration constants
         /// </summary>
         public static class Input

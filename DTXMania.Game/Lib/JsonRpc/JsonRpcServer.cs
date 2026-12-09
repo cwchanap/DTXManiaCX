@@ -325,6 +325,16 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
                         ? await HandleCancelPreparedChartWithCancellation(request, cancellationToken.Value)
                         : await HandleCancelPreparedChart(request);
 
+                case "startCapture":
+                    return cancellationToken.HasValue
+                        ? await HandleStartCaptureWithCancellation(request, cancellationToken.Value)
+                        : await HandleStartCapture(request);
+
+                case "stopCapture":
+                    return cancellationToken.HasValue
+                        ? await HandleStopCaptureWithCancellation(request, cancellationToken.Value)
+                        : await HandleStopCapture(request);
+
                 case "ping":
                     return CreateSuccessResponse(request.Id, new { pong = true, timestamp = DateTime.UtcNow });
 
@@ -660,6 +670,68 @@ public class JsonRpcServer : IDisposable, IAsyncDisposable
         {
             success = commandResult.Success,
             error = commandResult.Error
+        });
+    }
+
+    private Task<JsonRpcResponse> HandleStartCapture(JsonRpcRequest request)
+        => HandleStartCaptureCore(request, null);
+
+    private Task<JsonRpcResponse> HandleStartCaptureWithCancellation(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+        => HandleStartCaptureCore(request, cancellationToken);
+
+    private async Task<JsonRpcResponse> HandleStartCaptureCore(
+        JsonRpcRequest request,
+        CancellationToken? cancellationToken)
+    {
+        if (!_gameApi.IsRunning)
+        {
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning,
+                "Game is not running");
+        }
+
+        var commandResult = cancellationToken.HasValue
+            ? await _gameApi.StartCaptureAsync(cancellationToken.Value)
+            : await _gameApi.StartCaptureAsync();
+        return CreateSuccessResponse(request.Id, new
+        {
+            success = commandResult.Success,
+            error = commandResult.Error,
+            state = commandResult.State,
+            capturedFrameCount = commandResult.CapturedFrameCount,
+            outputPath = commandResult.OutputPath
+        });
+    }
+
+    private Task<JsonRpcResponse> HandleStopCapture(JsonRpcRequest request)
+        => HandleStopCaptureCore(request, null);
+
+    private Task<JsonRpcResponse> HandleStopCaptureWithCancellation(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+        => HandleStopCaptureCore(request, cancellationToken);
+
+    private async Task<JsonRpcResponse> HandleStopCaptureCore(
+        JsonRpcRequest request,
+        CancellationToken? cancellationToken)
+    {
+        if (!_gameApi.IsRunning)
+        {
+            return CreateErrorResponse(request.Id, JsonRpcErrorCodes.GameNotRunning,
+                "Game is not running");
+        }
+
+        var commandResult = cancellationToken.HasValue
+            ? await _gameApi.StopCaptureAsync(cancellationToken.Value)
+            : await _gameApi.StopCaptureAsync();
+        return CreateSuccessResponse(request.Id, new
+        {
+            success = commandResult.Success,
+            error = commandResult.Error,
+            outputPath = commandResult.OutputPath,
+            frameCount = commandResult.FrameCount,
+            state = commandResult.State
         });
     }
 

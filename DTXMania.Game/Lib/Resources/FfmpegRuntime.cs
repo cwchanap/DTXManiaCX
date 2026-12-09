@@ -109,6 +109,43 @@ namespace DTXMania.Game.Lib.Resources
             return null;
         }
 
+        /// <summary>
+        /// Resolves the first bundled runtime folder as an explicit ffmpeg/ffprobe pair
+        /// without touching the shared FFMpegCore configuration. The offline capture
+        /// feature validates and invokes these paths directly; live playback and BGA
+        /// decoding keep using the configured global runtime.
+        /// </summary>
+        internal static (string FfmpegPath, string FfprobePath)? GetBundledPair(
+            string? assemblyDirectory)
+        {
+            var folder = GetFFmpegBinaryFolder(assemblyDirectory, IsRunnableFile);
+            if (folder == null)
+            {
+                return null;
+            }
+
+            return (
+                Path.Combine(folder, GetBinaryName("ffmpeg")),
+                Path.Combine(folder, GetBinaryName("ffprobe")));
+        }
+
+        /// <summary>
+        /// Resolves an explicit ffmpeg/ffprobe pair from PATH without touching the shared
+        /// FFMpegCore configuration. Returns null when either binary is missing.
+        /// </summary>
+        internal static (string FfmpegPath, string FfprobePath)? FindPairOnPath(
+            string? pathValue)
+        {
+            var ffmpegPath = FindOnPath(GetBinaryName("ffmpeg"), pathValue, IsRunnableFile);
+            var ffprobePath = FindOnPath(GetBinaryName("ffprobe"), pathValue, IsRunnableFile);
+            if (ffmpegPath == null || ffprobePath == null)
+            {
+                return null;
+            }
+
+            return (ffmpegPath, ffprobePath);
+        }
+
         internal static FfmpegRuntimeAvailability ProbePathAvailability(
             string? pathValue,
             Func<string, bool> binaryExists)

@@ -10,6 +10,7 @@ using Microsoft.Xna.Framework.Input;
 using System.Text.Json;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Graphics;
+using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
@@ -34,6 +35,12 @@ public interface IGameContext
     /// Returns PNG bytes when fulfilled on the main thread.
     /// </summary>
     Task<byte[]?> CaptureScreenshotAsync();
+
+    /// <summary>
+    /// Game-owned offline capture control (HPA-1019); null for live play
+    /// (DTXMANIA_RENDER_DIR unset at launch).
+    /// </summary>
+    IOfflineCaptureControl? OfflineCapture { get; }
 }
 
 /// <summary>
@@ -45,15 +52,36 @@ public class GameApiImplementation : IGameApi, IDisposable
     private readonly object _lock = new object();
     private readonly ILogger<GameApiImplementation>? _logger;
     private readonly CancellationTokenSource _lifecycleCancellation = new();
-    private readonly HashSet<PendingPreparedChartCommand> _pendingPreparedCommands = new();
+    private readonly HashSet<PendingCommandBase> _pendingCommands = new();
+    private readonly TimeSpan _captureFinalizeTimeout;
     private bool _disposed;
 
     private const string PreparedCommandCanceledError = "The prepared chart command was canceled.";
+    private const string CaptureCommandCanceledError = "The capture command was canceled.";
+    private const string CaptureCommandFailedError = "The capture command could not be completed.";
+    private const string CaptureNotEnabledError =
+        "Offline capture is not enabled in this process. Launch the game with DTXMANIA_RENDER_DIR set to an absolute output directory.";
 
     public GameApiImplementation(IGameContext game, ILogger<GameApiImplementation>? logger = null)
+        : this(game, logger, captureFinalizeTimeout: null)
+    {
+    }
+
+    internal GameApiImplementation(
+        IGameContext game,
+        ILogger<GameApiImplementation>? logger,
+        TimeSpan? captureFinalizeTimeout)
     {
         _game = game ?? throw new ArgumentNullException(nameof(game));
         _logger = logger;
+        _captureFinalizeTimeout = captureFinalizeTimeout
+            ?? TimeSpan.FromSeconds(GameConstants.OfflineCapture.CaptureFinalizeTimeoutSeconds);
+        if (_captureFinalizeTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(captureFinalizeTimeout),
+                "The capture finalization timeout must be positive.");
+        }
     }
 
     public bool IsRunning
@@ -167,6 +195,13 @@ public class GameApiImplementation : IGameApi, IDisposable
         // paths against their own working directory.
         var effectiveSkinPath = _game.ResourceManager?.GetCurrentEffectiveSkinPath();
         telemetry.SkinPath = string.IsNullOrEmpty(effectiveSkinPath) ? null : Path.GetFullPath(effectiveSkinPath);
+
+        // HPA-1019: capture state and captured frame count are game-owned and
+        // independent of the current stage. Disabled represents live play.
+        var captureSnapshot = _game.OfflineCapture?.GetSnapshot()
+            ?? new OfflineCaptureSnapshot(OfflineCaptureState.Disabled, 0);
+        telemetry.CaptureState = captureSnapshot.State.ToString();
+        telemetry.CapturedFrameCount = captureSnapshot.CapturedFrameCount;
         return telemetry;
     }
 
@@ -385,34 +420,189 @@ public class GameApiImplementation : IGameApi, IDisposable
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        PendingPreparedChartCommand pending;
+        return QueueMainThreadCommandAsync(
+            () =>
+            {
+                if (_game.StageManager?.CurrentStage is not SongSelectionStage songSelectionStage)
+                {
+                    return new PreparedChartCommandResult(
+                        false,
+                        "Prepared chart commands require the Song Select stage.");
+                }
+
+                var commandResult = command(songSelectionStage);
+                return new PreparedChartCommandResult(
+                    commandResult.Success,
+                    commandResult.Error);
+            },
+            new PreparedChartCommandResult(false, PreparedCommandCanceledError),
+            new PreparedChartCommandResult(
+                false,
+                "The prepared chart command could not be completed."),
+            requestCancellationToken,
+            "Prepared chart");
+    }
+
+    public Task<CaptureStartCommandResult> StartCaptureAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var capture = _game.OfflineCapture;
+        if (capture is null)
+        {
+            return Task.FromResult(NotEnabledStartResult());
+        }
+
+        return QueueMainThreadCommandAsync(
+            () => StartCaptureOnGameThread(capture),
+            new CaptureStartCommandResult(false, CaptureCommandCanceledError, null, 0, null),
+            new CaptureStartCommandResult(false, CaptureCommandFailedError, null, 0, null),
+            cancellationToken,
+            "Capture start");
+    }
+
+    public async Task<CaptureStopCommandResult> StopCaptureAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var capture = _game.OfflineCapture;
+        if (capture is null)
+        {
+            return new CaptureStopCommandResult(
+                false,
+                CaptureNotEnabledError,
+                null,
+                0,
+                OfflineCaptureState.Disabled.ToString());
+        }
+
+        var sealedResult = await QueueMainThreadCommandAsync(
+            capture.StopCapture,
+            new OfflineCaptureSealResult(
+                false,
+                CaptureCommandCanceledError,
+                null,
+                capture.GetSnapshot()),
+            new OfflineCaptureSealResult(
+                false,
+                CaptureCommandFailedError,
+                null,
+                capture.GetSnapshot()),
+            cancellationToken,
+            "Capture stop").ConfigureAwait(false);
+
+        if (!sealedResult.Success || sealedResult.Capture is null)
+        {
+            return new CaptureStopCommandResult(
+                false,
+                sealedResult.Error,
+                null,
+                sealedResult.Snapshot.CapturedFrameCount,
+                sealedResult.Snapshot.State.ToString());
+        }
+
+        // Stop was accepted on the game thread: finalization deliberately ignores
+        // request cancellation so an HTTP disconnect cannot abandon the encoder.
+        // It is bounded by the server-owned deadline and the process lifecycle token.
+        OfflineCaptureFinalizeResult finalize;
+        try
+        {
+            finalize = await sealedResult.Capture.FinalizeAsync(
+                _captureFinalizeTimeout,
+                _lifecycleCancellation.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _logger?.LogError(exception, "Game API: Capture finalization threw");
+            finalize = new OfflineCaptureFinalizeResult(
+                false,
+                $"Capture finalization failed: {exception.Message}",
+                null,
+                sealedResult.Snapshot.CapturedFrameCount);
+        }
+
+        var snapshot = capture.GetSnapshot();
+        return new CaptureStopCommandResult(
+            finalize.Success,
+            finalize.Error,
+            finalize.OutputPath,
+            finalize.FrameCount,
+            snapshot.State.ToString());
+    }
+
+    private CaptureStartCommandResult StartCaptureOnGameThread(IOfflineCaptureControl capture)
+    {
+        var config = _game.ConfigManager?.Config;
+        if (config is null)
+        {
+            return new CaptureStartCommandResult(
+                false,
+                "Offline capture requires the loaded game configuration.",
+                null,
+                0,
+                null);
+        }
+
+        // v1 captures a fixed prepared run: unity speed, no pitch shift, no metronome.
+        if (config.PlaySpeedPercent != PlaySpeedRange.Default
+            || config.PitchSemitones != PitchRange.Default
+            || config.Metronome)
+        {
+            var current = capture.GetSnapshot();
+            return new CaptureStartCommandResult(
+                false,
+                "Offline capture requires PlaySpeedPercent=100, PitchSemitones=0 and Metronome=false.",
+                current.State.ToString(),
+                current.CapturedFrameCount,
+                null);
+        }
+
+        var start = capture.StartCapture();
+        return new CaptureStartCommandResult(
+            start.Success,
+            start.Error,
+            start.Snapshot.State.ToString(),
+            start.Snapshot.CapturedFrameCount,
+            start.OutputPath);
+    }
+
+    private static CaptureStartCommandResult NotEnabledStartResult() =>
+        new(
+            false,
+            CaptureNotEnabledError,
+            OfflineCaptureState.Disabled.ToString(),
+            0,
+            null);
+
+    private Task<TResult> QueueMainThreadCommandAsync<TResult>(
+        Func<TResult> execute,
+        TResult canceledResult,
+        TResult failureResult,
+        CancellationToken requestCancellationToken,
+        string commandName)
+        where TResult : struct
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+
+        PendingCommand<TResult> pending;
         lock (_lock)
         {
             if (_disposed)
             {
-                return Task.FromResult(new PreparedChartCommandResult(
-                    false,
-                    PreparedCommandCanceledError));
+                return Task.FromResult(canceledResult);
             }
 
             var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
                 requestCancellationToken,
                 _lifecycleCancellation.Token);
-            pending = new PendingPreparedChartCommand(linkedCancellation);
-            _pendingPreparedCommands.Add(pending);
+            pending = new PendingCommand<TResult>(linkedCancellation, canceledResult);
+            _pendingCommands.Add(pending);
         }
 
         pending.SetCancellationRegistration(
-            pending.CancellationToken.Register(() =>
-                CompletePreparedCommand(
-                    pending,
-                    new PreparedChartCommandResult(false, PreparedCommandCanceledError))));
+            pending.CancellationToken.Register(() => CompleteCommandFromCancellation(pending)));
 
         if (pending.CancellationToken.IsCancellationRequested)
         {
-            CompletePreparedCommand(
-                pending,
-                new PreparedChartCommandResult(false, PreparedCommandCanceledError));
+            CompleteCommandFromCancellation(pending);
             return pending.Completion.Task;
         }
 
@@ -423,88 +613,74 @@ public class GameApiImplementation : IGameApi, IDisposable
                 if (!pending.TryBeginExecution())
                     return;
 
-                PreparedChartCommandResult result;
+                TResult result;
                 if (pending.CancellationToken.IsCancellationRequested)
                 {
-                    result = new PreparedChartCommandResult(
-                        false,
-                        PreparedCommandCanceledError);
+                    result = canceledResult;
                 }
                 else
                 {
                     try
                     {
-                        if (_game.StageManager?.CurrentStage is not SongSelectionStage songSelectionStage)
-                        {
-                            result = new PreparedChartCommandResult(
-                                false,
-                                "Prepared chart commands require the Song Select stage.");
-                        }
-                        else
-                        {
-                            var commandResult = command(songSelectionStage);
-                            result = new PreparedChartCommandResult(
-                                commandResult.Success,
-                                commandResult.Error);
-                        }
+                        result = execute();
                     }
                     catch (Exception exception)
                     {
                         _logger?.LogError(
                             exception,
-                            "Game API: Prepared chart command failed on the update thread");
-                        result = new PreparedChartCommandResult(
-                            false,
-                            "The prepared chart command could not be completed.");
+                            "Game API: {CommandName} command failed on the update thread",
+                            commandName);
+                        result = failureResult;
                     }
                 }
 
                 pending.TryComplete(result);
-                RemovePreparedCommand(pending);
+                RemoveCommand(pending);
             });
         }
         catch (Exception exception)
         {
-            _logger?.LogError(exception, "Game API: Could not queue prepared chart command");
-            CompletePreparedCommand(
-                pending,
-                new PreparedChartCommandResult(
-                    false,
-                    "The prepared chart command could not be completed."));
+            _logger?.LogError(exception, "Game API: Could not queue {CommandName} command", commandName);
+            CompleteCommandFromCancellation(pending, failureResult);
         }
 
         return pending.Completion.Task;
     }
 
-    private void CompletePreparedCommand(
-        PendingPreparedChartCommand pending,
-        PreparedChartCommandResult result)
+    private void CompleteCommandFromCancellation<TResult>(PendingCommand<TResult> pending)
+        where TResult : struct
+    {
+        CompleteCommandFromCancellation(pending, pending.CanceledResult);
+    }
+
+    private void CompleteCommandFromCancellation<TResult>(PendingCommand<TResult> pending, TResult result)
+        where TResult : struct
     {
         // Cancellation/lifecycle completion may only win while the command is
         // still Queued. If execution has already started, the main-thread
         // execution path owns completion and this is a no-op.
         if (pending.TryCompleteFromCancellation(result))
-            RemovePreparedCommand(pending);
+            RemoveCommand(pending);
     }
 
-    private void RemovePreparedCommand(PendingPreparedChartCommand pending)
+    private void RemoveCommand(PendingCommandBase pending)
     {
         lock (_lock)
-            _pendingPreparedCommands.Remove(pending);
+            _pendingCommands.Remove(pending);
 
         pending.DisposeCancellation();
     }
 
     public void Dispose()
     {
-        PendingPreparedChartCommand[] pendingCommands;
+        PendingCommandBase[] pendingCommands;
         lock (_lock)
         {
             if (_disposed)
                 return;
 
             _disposed = true;
-            pendingCommands = _pendingPreparedCommands.ToArray();
+            pendingCommands = _pendingCommands.ToArray();
         }
 
         try
@@ -517,15 +693,26 @@ public class GameApiImplementation : IGameApi, IDisposable
 
         foreach (var pending in pendingCommands)
         {
-            CompletePreparedCommand(
-                pending,
-                new PreparedChartCommandResult(false, PreparedCommandCanceledError));
+            if (pending.TryCompleteFromCancellation())
+                RemoveCommand(pending);
         }
 
         _lifecycleCancellation.Dispose();
     }
 
-    private sealed class PendingPreparedChartCommand
+    /// <summary>
+    /// Non-generic pending-command handle so cancellation and disposal can walk
+    /// queued commands of every result type.
+    /// </summary>
+    private abstract class PendingCommandBase
+    {
+        public abstract bool TryCompleteFromCancellation();
+
+        public abstract void DisposeCancellation();
+    }
+
+    private sealed class PendingCommand<TResult> : PendingCommandBase
+        where TResult : struct
     {
         // Single atomic lifecycle: Queued → Executing → Completed.
         // Cancellation may only complete the command while still Queued; once the
@@ -542,17 +729,21 @@ public class GameApiImplementation : IGameApi, IDisposable
         private int _resourcesDisposed;
         private CancellationTokenRegistration _cancellationRegistration;
 
-        public PendingPreparedChartCommand(CancellationTokenSource cancellationSource)
+        public PendingCommand(
+            CancellationTokenSource cancellationSource,
+            TResult canceledResult)
         {
             CancellationSource = cancellationSource;
             CancellationToken = cancellationSource.Token;
-            Completion = new TaskCompletionSource<PreparedChartCommandResult>(
+            CanceledResult = canceledResult;
+            Completion = new TaskCompletionSource<TResult>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        public TaskCompletionSource<PreparedChartCommandResult> Completion { get; }
+        public TaskCompletionSource<TResult> Completion { get; }
         public CancellationTokenSource CancellationSource { get; }
         public CancellationToken CancellationToken { get; }
+        public TResult CanceledResult { get; }
         public bool IsCompleted => Volatile.Read(ref _state) == StateCompleted;
 
         /// <summary>
@@ -568,7 +759,7 @@ public class GameApiImplementation : IGameApi, IDisposable
         /// Execution-path completion: transitions from Executing to Completed.
         /// The main thread owns completion once it has claimed Executing.
         /// </summary>
-        public bool TryComplete(PreparedChartCommandResult result)
+        public bool TryComplete(TResult result)
         {
             if (Interlocked.CompareExchange(ref _state, StateCompleted, StateExecuting) != StateExecuting)
                 return false;
@@ -582,7 +773,7 @@ public class GameApiImplementation : IGameApi, IDisposable
         /// Once execution has started (Executing), the execution path owns
         /// completion and this returns false.
         /// </summary>
-        public bool TryCompleteFromCancellation(PreparedChartCommandResult result)
+        public bool TryCompleteFromCancellation(TResult result)
         {
             if (Interlocked.CompareExchange(ref _state, StateCompleted, StateQueued) != StateQueued)
                 return false;
@@ -591,6 +782,10 @@ public class GameApiImplementation : IGameApi, IDisposable
             return true;
         }
 
+        /// <inheritdoc />
+        public override bool TryCompleteFromCancellation() =>
+            TryCompleteFromCancellation(CanceledResult);
+
         public void SetCancellationRegistration(CancellationTokenRegistration registration)
         {
             _cancellationRegistration = registration;
@@ -598,7 +793,7 @@ public class GameApiImplementation : IGameApi, IDisposable
             DisposeCancellationIfRequested();
         }
 
-        public void DisposeCancellation()
+        public override void DisposeCancellation()
         {
             Volatile.Write(ref _disposeRequested, 1);
             DisposeCancellationIfRequested();
