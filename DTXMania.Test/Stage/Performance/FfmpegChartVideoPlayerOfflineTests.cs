@@ -320,13 +320,15 @@ namespace DTXMania.Test.Stage.Performance
             var handoffEntered = new ManualResetEventSlim();
             var releaseHandoff = new ManualResetEventSlim();
             var handoffOwnedLock = false;
+            var reporterOwnedLock = false;
             var gateCalls = 0;
             Action? gatedHandoff = null;
+            Action<string>? captureReporter = null;
             using var player = new FfmpegChartVideoPlayer(
                 work => Task.Run(work),
                 surface: null,
                 log: null,
-                captureFailureReporter: reports.Add,
+                captureFailureReporter: message => captureReporter?.Invoke(message),
                 decoder: decoder,
                 failureHandoffGate: () => gatedHandoff?.Invoke());
             gatedHandoff = () =>
@@ -342,6 +344,13 @@ namespace DTXMania.Test.Stage.Performance
                 handoffOwnedLock = player.IsStateLockEnteredByCurrentThreadForTest();
                 handoffEntered.Set();
                 releaseHandoff.Wait(TimeSpan.FromSeconds(10));
+            };
+            captureReporter = message =>
+            {
+                // Recorded inside the actual reporter callback: the handoff
+                // itself, not just the gate before it, must run under the lock.
+                reporterOwnedLock = player.IsStateLockEnteredByCurrentThreadForTest();
+                reports.Add(message);
             };
 
             player.Start("first.avi");
@@ -380,7 +389,11 @@ namespace DTXMania.Test.Stage.Performance
             await retrigger.WaitAsync(TimeSpan.FromSeconds(10));
 
             // The validated active-generation failure was handed off before
-            // retirement could replace the generation.
+            // retirement could replace the generation, and the reporter callback
+            // itself ran under the ownership lock.
+            Assert.True(
+                reporterOwnedLock,
+                "The capture-owner handoff must run under the ownership lock, not after it is released.");
             var report = Assert.Single(reports);
             Assert.Contains("decode failed", report, StringComparison.Ordinal);
 
