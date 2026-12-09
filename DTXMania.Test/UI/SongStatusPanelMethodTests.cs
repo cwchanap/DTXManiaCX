@@ -63,6 +63,21 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void FormatDuration_AtTimeSpanMaxValueTotalSecondsBoundary_ShouldNotThrow()
+        {
+            // TimeSpan.FromSeconds(TimeSpan.MaxValue.TotalSeconds) throws
+            // OverflowException; IsRepresentableDurationSeconds must reject it
+            // while still accepting MaxRepresentableDurationSeconds.
+            Assert.False(SongChartHelper.IsRepresentableDurationSeconds(TimeSpan.MaxValue.TotalSeconds));
+            Assert.Equal("0:00", SongStatusPanel.FormatDuration(TimeSpan.MaxValue.TotalSeconds));
+
+            Assert.True(SongChartHelper.IsRepresentableDurationSeconds(SongChartHelper.MaxRepresentableDurationSeconds));
+            var expectedMax = TimeSpan.FromSeconds(SongChartHelper.MaxRepresentableDurationSeconds);
+            var maxFormatted = SongStatusPanel.FormatDuration(SongChartHelper.MaxRepresentableDurationSeconds);
+            Assert.Equal($"{(int)expectedMax.TotalHours}:{expectedMax.Minutes:D2}:{expectedMax.Seconds:D2}", maxFormatted);
+        }
+
+        [Fact]
         public void GetCurrentScore_NullSong_ShouldReturnNull()
         {
             var panel = new SongStatusPanel();

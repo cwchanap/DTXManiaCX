@@ -398,6 +398,84 @@ public class SongStatusPanelLogicTests
     }
 
     [Fact]
+    public void GetAvailableChartsWithLevels_StringOnlyFallbackChart_ShouldUseDrumsColumnWithLevelFallback()
+    {
+        // A string-only chart in a song without positive-DLEVEL drum charts is
+        // the drum-played fallback and its score slot is DRUMS. The grid needs
+        // a DRUMS cell or that saved rank/FC/achievement can never be read back.
+        var panel = new SongStatusPanel();
+        var chart = new SongChart
+        {
+            FilePath = "string-only.dtx",
+            DifficultyLevel = 1,
+            DrumNoteCount = 0,
+            HasDrumChart = false,
+            DrumLevel = 0,
+            HasGuitarChart = true,
+            GuitarLevel = 70,
+            GuitarLevelDec = 33
+        };
+        var song = new SongEntity { Title = "Song", Charts = new List<SongChart> { chart } };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song, DatabaseChart = chart };
+        panel.UpdateSongInfo(node, 0);
+
+        var levels = InvokePrivate<List<SongStatusPanel.ChartLevelInfo>>(panel, "GetAvailableChartsWithLevels");
+
+        var drumEntry = Assert.Single(levels, x => x.Chart == chart && x.InstrumentColumn == 0);
+        Assert.Equal("DRUMS", drumEntry.InstrumentName);
+        Assert.Equal(70, drumEntry.Level);
+        Assert.Equal(33, drumEntry.LevelDec);
+        Assert.True(InvokePrivate<bool>(panel, "IsChartSelected", drumEntry));
+    }
+
+    [Fact]
+    public void DrawDifficultyFrame_WhenResolvedChartWinsEarlierNonDrumGroup_ShouldDrawOnDrumsColumn()
+    {
+        // Regression: chart1 (guitar-only) creates the GUITAR dedupe group before
+        // chart2 (drums+guitar) creates the DRUMS group at the same DifficultyLevel.
+        // Because chart2 is the resolved chart, it wins both groups and appears
+        // under GUITAR first in GetAvailableChartsWithLevels(). DrawDifficultyFrame
+        // must still highlight the DRUMS column (matching IsChartSelected).
+        var panel = new SongStatusPanel();
+        var frameTexture = new Mock<ITexture>();
+        SetField(panel, "_difficultyFrameTexture", frameTexture.Object);
+
+        var guitarOnlyChart = new SongChart
+        {
+            FilePath = "guitar-only.dtx",
+            DifficultyLevel = 1,
+            HasDrumChart = false,
+            DrumNoteCount = 0,
+            HasGuitarChart = true,
+            GuitarLevel = 50
+        };
+        var drumsAndGuitarChart = new SongChart
+        {
+            FilePath = "drums-and-guitar.dtx",
+            DifficultyLevel = 1,
+            HasDrumChart = true,
+            DrumLevel = 50,
+            HasGuitarChart = true,
+            GuitarLevel = 80
+        };
+
+        var song = new SongEntity
+        {
+            Title = "Song",
+            Charts = new List<SongChart> { guitarOnlyChart, drumsAndGuitarChart }
+        };
+        var node = new SongListNode { Type = NodeType.Score, DatabaseSong = song, DatabaseChart = drumsAndGuitarChart };
+        panel.UpdateSongInfo(node, 0);
+
+        var method = typeof(SongStatusPanel).GetMethod("DrawDifficultyFrame", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        method!.Invoke(panel, new object?[] { null });
+
+        var expectedDrumsCell = SongSelectionUILayout.DifficultyGrid.GetCellPosition(0, 0);
+        frameTexture.Verify(t => t.Draw(null!, expectedDrumsCell), Times.Once);
+    }
+
+    [Fact]
     public void GetAvailableChartsWithLevels_WhenCurrentSongMissingCharts_ShouldReturnEmptyList()
     {
         var panel = new SongStatusPanel();
