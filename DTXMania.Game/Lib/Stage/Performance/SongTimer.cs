@@ -1,6 +1,6 @@
 using System;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Audio;
+using DTXMania.Game.Lib.Resources;
 
 namespace DTXMania.Game.Lib.Stage.Performance
 {
@@ -10,7 +10,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// </summary>
     public class SongTimer : IDisposable
     {
-        private readonly SoundEffectInstance? _soundInstance;
+        private readonly ISoundInstance? _soundInstance;
         private readonly PlaybackClock _playbackClock;
         private readonly Action<string>? _logger;
         private bool _disposed;
@@ -120,14 +120,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         public SongTimer(
-            SoundEffectInstance soundInstance,
+            ISoundInstance soundInstance,
             Action<string>? logger = null)
             : this(soundInstance, 100, logger)
         {
         }
 
         public SongTimer(
-            SoundEffectInstance soundInstance,
+            ISoundInstance soundInstance,
             int playSpeedPercent,
             Action<string>? logger = null)
         {

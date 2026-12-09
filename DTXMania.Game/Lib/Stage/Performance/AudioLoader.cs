@@ -15,6 +15,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #region Private Fields
 
         private readonly IResourceManager _resourceManager;
+        private readonly IGameSoundFactory _soundFactory;
         private ISound? _loadedSound;
         private bool _ownsLoadedSound;
         private bool _disposed = false;
@@ -42,8 +43,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="resourceManager">Resource manager for loading audio files</param>
         public AudioLoader(IResourceManager resourceManager)
+            : this(resourceManager, null)
+        {
+        }
+
+        public AudioLoader(IResourceManager resourceManager, IGameSoundFactory? soundFactory)
         {
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
+            _soundFactory = soundFactory ?? LiveGameSoundFactory.Default;
         }
 
         #endregion
@@ -76,7 +83,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 // For DTX audio files, we need to bypass the ResourceManager's skin system
                 // and load the sound directly since these files are not part of the skin
-                _loadedSound = await Task.Run(() => new ManagedSound(audioPath));
+                // Decode and create stay on the worker, exactly as before; the
+                // factory keeps chart audio off skin resolution and, in render
+                // mode, off native SoundEffect construction.
+                _loadedSound = await Task.Run(
+                    () => _soundFactory.Create(_soundFactory.Decode(audioPath, audioPath), audioPath));
                 _loadedSound.AddReference(); // Ensure proper reference counting
                 _ownsLoadedSound = true;
                 LoadedAudioPath = audioPath;
@@ -85,6 +96,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             catch (Exception ex)
             {
                 UnloadCurrentSound();
+                _soundFactory.ReportLoadFailure(audioPath, ex);
                 throw new InvalidOperationException($"Failed to load background music: {audioPath}", ex);
             }
         }

@@ -3,6 +3,7 @@
 using System;
 using System.Reflection;
 using System.Runtime.Serialization;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Performance;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
@@ -78,7 +79,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Update_WhenBackgroundInstanceIsStopped_ShouldKeepLogicalClockRunning()
         {
             var instance = CreateSoundEffectInstance();
-            var timer = new SongTimer(instance);
+            var timer = new SongTimer(new SoundInstanceWrapper(instance));
             StartLogicalClock(timer, At(0));
 
             Assert.Equal(SoundState.Stopped, instance.State);
@@ -99,7 +100,7 @@ namespace DTXMania.Test.Stage.Performance
             float expected)
         {
             var instance = CreateSoundEffectInstance();
-            var timer = new SongTimer(instance);
+            var timer = new SongTimer(new SoundInstanceWrapper(instance));
 
             timer.Pitch = requested;
 
@@ -124,7 +125,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Pan_ShouldClampAndAssignToInstance(float requested, float expected)
         {
             var instance = CreateSoundEffectInstance();
-            var timer = new SongTimer(instance);
+            var timer = new SongTimer(new SoundInstanceWrapper(instance));
 
             timer.Pan = requested;
 
@@ -189,7 +190,7 @@ namespace DTXMania.Test.Stage.Performance
             // GameplayAudioSessionTests). The observable contract is that
             // post-disposal setters no-op without emitting diagnostics.
             var logs = new System.Collections.Generic.List<string>();
-            var timer = new SongTimer(CreateSoundEffectInstance(), logs.Add);
+            var timer = new SongTimer(new SoundInstanceWrapper(CreateSoundEffectInstance()), logs.Add);
 
             timer.Dispose();
             var logCountAfterDispose = logs.Count;

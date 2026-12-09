@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using DTXMania.Game.Lib.Resources;
@@ -104,6 +106,86 @@ public class StageAssetLoaderTests
 
         Assert.Equal(requests, completed);
         Assert.Equal(StageAssetLoader.MaxConcurrentImageDecodes, peak);
+    }
+
+    [Fact]
+    public void LoadSound_WhenCurrentWantedDecodeFails_ShouldReportTheFailure()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new FailingSoundFactory();
+        var loader = new StageAssetLoader(
+            () => scope,
+            () => null,
+            NullLogger.Instance,
+            factory);
+        var path = WriteTempAudioFile();
+        try
+        {
+            loader.LoadSound(path, () => true, _ => { });
+
+            WaitForCompletionQueued(scope);
+            scope.Drain();
+
+            Assert.Single(factory.ReportedPaths);
+            Assert.Equal(path, factory.ReportedPaths[0]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void LoadSound_WhenTheRequestWentStaleBeforeCompletion_ShouldNotReport()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new FailingSoundFactory();
+        var loader = new StageAssetLoader(
+            () => scope,
+            () => null,
+            NullLogger.Instance,
+            factory);
+        var path = WriteTempAudioFile();
+        var wanted = true;
+        try
+        {
+            loader.LoadSound(path, () => Volatile.Read(ref wanted), _ => { });
+
+            WaitForCompletionQueued(scope);
+            Volatile.Write(ref wanted, false);
+            scope.Drain();
+
+            Assert.Empty(factory.ReportedPaths);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static string WriteTempAudioFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "hpa-1019-preview-" + Guid.NewGuid().ToString("N") + ".ogg");
+        File.WriteAllText(path, "not audio");
+        return path;
+    }
+
+    private sealed class FailingSoundFactory : IGameSoundFactory
+    {
+        public List<string> ReportedPaths { get; } = new();
+
+        public bool AllowsSilentLoadFallback => false;
+
+        public DecodedSound Decode(string filePath, string? sourcePath = null) =>
+            throw new InvalidDataException("decode failed");
+
+        public ISound Create(DecodedSound decoded, string sourcePath) =>
+            throw new InvalidOperationException("unreachable");
+
+        public ISound? CreateSilent(string sourcePath) => null;
+
+        public void ReportLoadFailure(string sourcePath, Exception exception) =>
+            ReportedPaths.Add(sourcePath);
     }
 
     private static StageAssetLoader CreateLoader(StageBackgroundWorkScope scope) =>

@@ -28,15 +28,26 @@ namespace DTXMania.Game.Lib.Stage
         private readonly Func<StageBackgroundWorkScope?> _getScope;
         private readonly Func<GraphicsDevice?> _getGraphicsDevice;
         private readonly ILogger _logger;
+        private readonly IGameSoundFactory _soundFactory;
 
         public StageAssetLoader(
             Func<StageBackgroundWorkScope?> getScope,
             Func<GraphicsDevice?> getGraphicsDevice,
             ILogger logger)
+            : this(getScope, getGraphicsDevice, logger, LiveGameSoundFactory.Default)
+        {
+        }
+
+        public StageAssetLoader(
+            Func<StageBackgroundWorkScope?> getScope,
+            Func<GraphicsDevice?> getGraphicsDevice,
+            ILogger logger,
+            IGameSoundFactory soundFactory)
         {
             _getScope = getScope ?? throw new ArgumentNullException(nameof(getScope));
             _getGraphicsDevice = getGraphicsDevice ?? throw new ArgumentNullException(nameof(getGraphicsDevice));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _soundFactory = soundFactory ?? throw new ArgumentNullException(nameof(soundFactory));
         }
 
         public void LoadTexture(
@@ -114,7 +125,7 @@ namespace DTXMania.Game.Lib.Stage
                 // FFmpeg). A missing preview file is ordinary metadata drift,
                 // not a failure.
                 token => !token.IsCancellationRequested && isStillWanted() && System.IO.File.Exists(path)
-                    ? ManagedSound.Decode(path)
+                    ? _soundFactory.Decode(path, path)
                     : null,
                 decoded =>
                 {
@@ -126,12 +137,13 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         try
                         {
-                            sound = new ManagedSound(decoded, path);
+                            sound = _soundFactory.Create(decoded, path);
                             sound.AddReference();
                         }
                         catch (Exception ex)
                         {
                             _logger.LogWarning(ex, "Preview sound could not be created: {Path}", path);
+                            _soundFactory.ReportLoadFailure(path, ex);
                         }
                     }
 
@@ -140,8 +152,13 @@ namespace DTXMania.Game.Lib.Stage
                 ex =>
                 {
                     _logger.LogWarning(ex, "Preview sound could not be decoded: {Path}", path);
+                    // A retired/canceled request must not poison a capture; only the
+                    // current wanted preview failure is a real render failure.
                     if (isStillWanted())
+                    {
+                        _soundFactory.ReportLoadFailure(path, ex);
                         onLoaded(null);
+                    }
                 });
         }
     }

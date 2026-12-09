@@ -2676,7 +2676,7 @@ public class PerformanceStageDeterministicTests
                     It.IsAny<float>(),
                     It.IsAny<float>()))
                 .Callback(() => played.Add(capturedId))
-                .Returns((SoundEffectInstance)null!);
+                .Returns((ISoundInstance)null!);
             sounds[wavId] = sound.Object;
         }
 
@@ -4024,7 +4024,7 @@ public class PerformanceStageDeterministicTests
     {
         var sound = CreateSoundMock();
         sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
-            .Returns((Microsoft.Xna.Framework.Audio.SoundEffectInstance)null!);
+            .Returns((ISoundInstance)null!);
         var session = CreateBgmSession(("01", 0.0, sound.Object));
 
         var exception = Record.Exception(() => session.Advance(0.0));
@@ -5288,7 +5288,7 @@ public class PerformanceStageDeterministicTests
         SoundEffectInstance instance)
     {
         var mainSound = new Mock<ISound>();
-        mainSound.Setup(x => x.CreateInstance()).Returns(instance);
+        mainSound.Setup(x => x.CreateInstance()).Returns(new SoundInstanceWrapper(instance));
         var mainPath = Path.GetFullPath(WriteTempStubWav());
         return PreparedGameplayAudioSet.PrepareAsync(
             mainBackgroundPath: mainPath,
@@ -5404,17 +5404,17 @@ public class PerformanceStageDeterministicTests
         public TimeSpan Duration => _sound.Duration;
         public bool IsDisposed => _sound.IsDisposed;
         public int ReferenceCount => _sound.ReferenceCount;
-        public List<SoundEffectInstance?> Instances { get; } = new();
+        public List<ISoundInstance?> Instances { get; } = new();
         public Action? OnPlay { get; set; }
         public void AddReference() => _sound.AddReference();
         public void RemoveReference() => _sound.RemoveReference();
-        public SoundEffectInstance? CreateInstance() => _sound.CreateInstance();
-        public SoundEffectInstance? Play() => Record(_sound.Play());
-        public SoundEffectInstance? Play(float volume) => Record(_sound.Play(volume));
-        public SoundEffectInstance? Play(float volume, float pitch, float pan) => Record(_sound.Play(volume, pitch, pan));
+        public ISoundInstance? CreateInstance() => _sound.CreateInstance();
+        public ISoundInstance? Play() => Record(_sound.Play());
+        public ISoundInstance? Play(float volume) => Record(_sound.Play(volume));
+        public ISoundInstance? Play(float volume, float pitch, float pan) => Record(_sound.Play(volume, pitch, pan));
         public void Dispose() => _sound.Dispose();
 
-        private SoundEffectInstance? Record(SoundEffectInstance? instance)
+        private ISoundInstance? Record(ISoundInstance? instance)
         {
             Instances.Add(instance);
             OnPlay?.Invoke();
@@ -5429,9 +5429,9 @@ public class PerformanceStageDeterministicTests
         var bgmSound = new Mock<ISound>();
         bgmSound
             .Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
-            .Returns(bgmInstance);
+            .Returns(new SoundInstanceWrapper(bgmInstance));
         var chipSound = new Mock<ISound>();
-        chipSound.Setup(x => x.Play()).Returns(chipInstance);
+        chipSound.Setup(x => x.Play()).Returns(new SoundInstanceWrapper(chipInstance));
 
         var bgmPath = Path.GetFullPath(WriteTempStubWav());
         var chipPath = Path.GetFullPath(WriteTempStubWav());

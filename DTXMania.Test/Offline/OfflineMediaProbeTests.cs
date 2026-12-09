@@ -1,0 +1,94 @@
+using System;
+using DTXMania.Game.Lib.Offline;
+using Xunit;
+
+namespace DTXMania.Test.Offline;
+
+/// <summary>
+/// The muxed capture is only published after the probe proves H.264/yuv420p
+/// 1280x720 plus 48 kHz stereo AAC and a duration matching the sealed frames.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class OfflineMediaProbeTests
+{
+    private const string ValidProbeJson = """
+        {
+          "streams": [
+            {
+              "codec_type": "video",
+              "codec_name": "h264",
+              "width": 1280,
+              "height": 720,
+              "pix_fmt": "yuv420p"
+            },
+            {
+              "codec_type": "audio",
+              "codec_name": "aac",
+              "sample_rate": "48000",
+              "channels": 2
+            }
+          ],
+          "format": { "duration": "2.000000" }
+        }
+        """;
+
+    [Fact]
+    public void Validate_WhenStreamsAndDurationMatch_ShouldPass()
+    {
+        OfflineMediaProbe.Validate(ValidProbeJson, frameCount: 120);
+    }
+
+    [Fact]
+    public void Validate_WhenAudioMissing_ShouldRejectTheCapture()
+    {
+        var json = ValidProbeJson.Replace("\"codec_type\": \"audio\"", "\"codec_type\": \"subtitle\"");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(json, frameCount: 120));
+        Assert.Contains("no audio stream", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validate_WhenAudioIsNotAac48kStereo_ShouldRejectTheCapture()
+    {
+        var mono = ValidProbeJson.Replace("\"channels\": 2", "\"channels\": 1");
+        Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(mono, frameCount: 120));
+
+        var wrongRate = ValidProbeJson.Replace("\"48000\"", "\"44100\"");
+        Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(wrongRate, frameCount: 120));
+    }
+
+    [Fact]
+    public void Validate_WhenVideoIsNotYuv420pH264_ShouldRejectTheCapture()
+    {
+        var wrongCodec = ValidProbeJson.Replace("\"h264\"", "\"h265\"");
+        Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(wrongCodec, frameCount: 120));
+
+        var wrongPixelFormat = ValidProbeJson.Replace("\"yuv420p\"", "\"yuv444p\"");
+        Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(wrongPixelFormat, frameCount: 120));
+    }
+
+    [Fact]
+    public void Validate_WhenDurationDoesNotMatchFrames_ShouldRejectTheCapture()
+    {
+        var json = ValidProbeJson.Replace("\"2.000000\"", "\"4.000000\"");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(json, frameCount: 120));
+        Assert.Contains("duration", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildArguments_ShouldProbeStreamsAndFormatWithoutRawValuesInShell()
+    {
+        var arguments = OfflineMediaProbe.BuildArguments("/out/capture.mp4");
+
+        Assert.Contains("-show_entries", arguments);
+        Assert.Contains("/out/capture.mp4", arguments);
+        Assert.Contains("stream=codec_type,codec_name,width,height,pix_fmt,sample_rate,channels:format=duration", arguments);
+    }
+}

@@ -30,7 +30,9 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private readonly Stream _standardInput;
     private readonly Task<string> _standardError;
     private readonly byte[] _frameBuffer = new byte[OutputWidth * OutputHeight * 4];
+    private readonly string? _ffprobePath;
     private readonly string _temporaryPath;
+    private readonly string _muxTemporaryPath;
     private readonly string _outputPath;
     private readonly TimeSpan _frameWriteTimeout;
     private bool _standardInputClosed;
@@ -39,6 +41,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private FfmpegVideoFrameEncoder(
         Process process,
         string temporaryPath,
+        string? ffprobePath,
         string outputPath,
         TimeSpan frameWriteTimeout)
     {
@@ -51,6 +54,8 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             static task => task.Exception,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
         _temporaryPath = temporaryPath;
+        _muxTemporaryPath = outputPath + ".mux.partial.mp4";
+        _ffprobePath = ffprobePath;
         _outputPath = outputPath;
         _frameWriteTimeout = frameWriteTimeout;
     }
@@ -72,6 +77,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         return new FfmpegVideoFrameEncoder(
             process,
             temporaryPath,
+            ffprobePath: null,
             outputPath,
             frameWriteTimeout ?? DefaultFrameWriteTimeout);
     }
@@ -80,7 +86,10 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     /// Starts the validated FFmpeg with an argument-list invocation writing a raw
     /// RGBA 1280x720 60 fps stream to a temporary MP4 next to the final path.
     /// </summary>
-    public static IVideoFrameEncoder Start(string ffmpegPath, string outputPath)
+    public static IVideoFrameEncoder Start(string ffmpegPath, string outputPath) =>
+        Start(ffmpegPath, ffprobePath: null, outputPath);
+
+    public static IVideoFrameEncoder Start(string ffmpegPath, string? ffprobePath, string outputPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ffmpegPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -116,6 +125,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         return new FfmpegVideoFrameEncoder(
             process,
             temporaryPath,
+            ffprobePath,
             outputPath,
             DefaultFrameWriteTimeout);
     }
@@ -244,7 +254,11 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             static failed => _ = failed.Exception,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
 
-    public async Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    public async Task FinalizeAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        IOfflineAudioTrack? audioTrack = null,
+        long frameCount = 0)
     {
         if (timeout <= TimeSpan.Zero)
         {
@@ -297,28 +311,190 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
 
         if (_process.ExitCode != 0)
         {
-            DeleteTemporaryFile();
+            DeleteTemporaryFiles();
             throw new InvalidOperationException(
                 $"The FFmpeg encoder exited with code {_process.ExitCode}: {Tail(standardError)}");
         }
 
         if (!File.Exists(_temporaryPath) || new FileInfo(_temporaryPath).Length == 0)
         {
-            DeleteTemporaryFile();
+            DeleteTemporaryFiles();
             throw new InvalidOperationException(
                 "The FFmpeg encoder produced no output file; the capture is invalid.");
         }
 
+        if (audioTrack != null && frameCount > 0)
+        {
+            await MuxAudioAsync(audioTrack, frameCount, deadline, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
-            File.Move(_temporaryPath, _outputPath, overwrite: false);
+            File.Move(PublishedTemporaryPath, _outputPath, overwrite: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            DeleteTemporaryFile();
+            DeleteTemporaryFiles();
             throw new InvalidOperationException(
                 $"Unable to publish the captured video to '{_outputPath}': {ex.Message}",
                 ex);
+        }
+
+        DeleteTemporaryFiles();
+    }
+
+    private string PublishedTemporaryPath =>
+        File.Exists(_muxTemporaryPath) ? _muxTemporaryPath : _temporaryPath;
+
+    /// <summary>
+    /// Copies the encoded video and encodes the exact capture-length AAC audio in
+    /// one mux process. The audio is mixed and streamed straight into the mux
+    /// stdin as s16le in small writes (no temporary WAV, no second full-size
+    /// buffer); the muxed file is only published after a clean exit and a probe.
+    /// </summary>
+    private async Task MuxAudioAsync(
+        IOfflineAudioTrack audioTrack,
+        long frameCount,
+        CancellationTokenSource deadline,
+        CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = _process.StartInfo.FileName,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (var argument in new[]
+        {
+            "-hide_banner",
+            "-loglevel", "error",
+            "-y",
+            "-f", "s16le",
+            "-ar", GameConstants.OfflineCapture.SampleRate.ToString(),
+            "-ac", GameConstants.OfflineCapture.Channels.ToString(),
+            "-i", "pipe:0",
+            "-i", _temporaryPath,
+            "-c:v", "copy",
+            "-c:a", "aac",
+            "-movflags", "+faststart",
+            "-f", "mp4",
+            _muxTemporaryPath
+        })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var mux = new Process { StartInfo = startInfo };
+        try
+        {
+            if (!mux.Start())
+            {
+                DeleteTemporaryFiles();
+                throw new InvalidOperationException("Unable to start the FFmpeg mux process.");
+            }
+        }
+        catch (Exception ex)
+        {
+            DeleteTemporaryFiles();
+            throw new InvalidOperationException(
+                $"Unable to start the FFmpeg mux process: {ex.Message}", ex);
+        }
+
+        var standardError = mux.StandardError.ReadToEndAsync(deadline.Token);
+        var audioWrite = Task.Run(
+            () =>
+            {
+                try
+                {
+                    audioTrack.WritePcm(mux.StandardInput.BaseStream, frameCount, deadline.Token);
+                }
+                finally
+                {
+                    try
+                    {
+                        mux.StandardInput.Close();
+                    }
+                    catch (IOException)
+                    {
+                    }
+                }
+            },
+            deadline.Token);
+
+        try
+        {
+            await Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline.Token)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            TryKill(mux);
+            DeleteTemporaryFiles();
+            throw new TimeoutException("The offline audio mux did not finish within the deadline.");
+        }
+        catch
+        {
+            TryKill(mux);
+            DeleteTemporaryFiles();
+            throw;
+        }
+
+        string stderr;
+        try
+        {
+            stderr = await standardError.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            stderr = $"<stderr drain failed: {ex.Message}>";
+        }
+
+        if (mux.ExitCode != 0)
+        {
+            DeleteTemporaryFiles();
+            throw new InvalidOperationException(
+                $"The FFmpeg audio mux exited with code {mux.ExitCode}: {Tail(stderr)}");
+        }
+
+        if (!File.Exists(_muxTemporaryPath) || new FileInfo(_muxTemporaryPath).Length == 0)
+        {
+            DeleteTemporaryFiles();
+            throw new InvalidOperationException(
+                "The FFmpeg audio mux produced no output file; the capture is invalid.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_ffprobePath))
+        {
+            try
+            {
+                await OfflineMediaProbe.VerifyAsync(
+                    _ffprobePath!,
+                    _muxTemporaryPath,
+                    frameCount,
+                    TimeSpan.FromSeconds(60),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                DeleteTemporaryFiles();
+                throw;
+            }
+        }
+    }
+
+    private static void TryKill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (
+            ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
         }
     }
 
@@ -352,7 +528,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         {
         }
 
-        DeleteTemporaryFile();
+        DeleteTemporaryFiles();
     }
 
     public void Dispose()
@@ -383,13 +559,19 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         }
     }
 
-    private void DeleteTemporaryFile()
+    private void DeleteTemporaryFiles()
+    {
+        DeleteFile(_temporaryPath);
+        DeleteFile(_muxTemporaryPath);
+    }
+
+    private static void DeleteFile(string path)
     {
         try
         {
-            if (File.Exists(_temporaryPath))
+            if (File.Exists(path))
             {
-                File.Delete(_temporaryPath);
+                File.Delete(path);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

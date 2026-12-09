@@ -8,6 +8,18 @@ public static class E2EFixtureBuilder
     public const string ApiKey = "e2e-autoplay-smoke-key";
     public const string SongTitle = "E2E AutoPlay Smoke";
     public const string AudioFileName = "autoplay-tone.wav";
+
+    // Render-audio marker fixture (HPA-1019 Task 2): three narrowband tones that
+    // the render smoke distinguishes with a Goertzel detector. The BGM marker is
+    // authored at chart time zero, the first chip at a known nonzero chart offset.
+    public const string RenderBgmFileName = "bgm.wav";
+    public const string RenderChipFileName = "chip.wav";
+    public const string RenderPreviewFileName = "preview.wav";
+    public const double RenderBgmFrequencyHz = 440.0;
+    public const double RenderChipFrequencyHz = 1320.0;
+    public const double RenderPreviewFrequencyHz = 660.0;
+    /// <summary>First chip marker: bar 2 at 120 BPM = 4000 ms.</summary>
+    public const int RenderChipChartOffsetMs = 4000;
     public const string ArtifactRootEnvironmentVariable = "DTXMANIA_E2E_ARTIFACT_ROOT";
 
     // Committed rawvideo fixture shared with ChartBackgroundVideoSmokeTests; staged only
@@ -34,7 +46,8 @@ public static class E2EFixtureBuilder
         bool useBundledDefaultSkin = false,
         int extraChartBars = 0,
         int drumNoteTailBars = 0,
-        bool includeTempoTail = false)
+        bool includeTempoTail = false,
+        bool renderAudioMarkers = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
@@ -69,10 +82,35 @@ public static class E2EFixtureBuilder
             noteDisplayStyle);
         File.WriteAllText(
             paths.ChartPath,
-            BuildChart(includeBackgroundVideo, extraChartBars, drumNoteTailBars, includeTempoTail),
+            renderAudioMarkers
+                ? BuildRenderChart()
+                : BuildChart(includeBackgroundVideo, extraChartBars, drumNoteTailBars, includeTempoTail),
             Encoding.UTF8);
-        var audioPath = Path.Combine(paths.SongDirectory, AudioFileName);
-        WriteDeterministicWave(audioPath);
+        var audioPath = Path.Combine(
+            paths.SongDirectory,
+            renderAudioMarkers ? RenderChipFileName : AudioFileName);
+        if (renderAudioMarkers)
+        {
+            WriteToneWave(
+                Path.Combine(paths.SongDirectory, RenderBgmFileName),
+                RenderBgmFrequencyHz,
+                durationSeconds: 12.0,
+                toneSeconds: 0.2);
+            WriteToneWave(
+                audioPath,
+                RenderChipFrequencyHz,
+                durationSeconds: 0.5,
+                toneSeconds: 0.1);
+            WriteToneWave(
+                Path.Combine(paths.SongDirectory, RenderPreviewFileName),
+                RenderPreviewFrequencyHz,
+                durationSeconds: 2.0,
+                toneSeconds: 2.0);
+        }
+        else
+        {
+            WriteDeterministicWave(audioPath);
+        }
         if (includeBackgroundVideo)
         {
             File.Copy(
@@ -275,6 +313,86 @@ public static class E2EFixtureBuilder
         }
         lines.Add(string.Empty);
         return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// Render-audio marker chart: the BGM marker is the main background file at
+    /// chart time zero, and the first chip lands on bar 2 (4000 ms at 120 BPM).
+    /// Six notes keep the existing cleared-Result assertions.
+    /// </summary>
+    private static string BuildRenderChart()
+    {
+        var lines = new List<string>
+        {
+            $"#TITLE: {SongTitle}",
+            "#ARTIST: CI",
+            "#BPM: 120",
+            "#DLEVEL: 10",
+            $"#WAV01: {RenderChipFileName}",
+            $"#WAV02: {RenderBgmFileName}",
+            $"#PREVIEW: {RenderPreviewFileName}",
+        };
+
+        lines.AddRange(new[]
+        {
+            string.Empty,
+            "; Render-audio markers: BGM 440 Hz at time zero, chip 1320 Hz from bar 2.",
+            "#00211: 0100000000000000",
+            "#00212: 0001000000000000",
+            "#00213: 0000010000000000",
+            "#00311: 0100000000000000",
+            "#00312: 0001000000000000",
+            "#00313: 0000010000000000",
+            string.Empty,
+        });
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// Mono 16-bit 48 kHz tone fixture: a bounded tone followed by silence (or a
+    /// continuous tone when <paramref name="toneSeconds"/> covers the file).
+    /// The normalizer upmixes it to the capture's stereo grid.
+    /// </summary>
+    private static void WriteToneWave(
+        string path,
+        double frequencyHz,
+        double durationSeconds,
+        double toneSeconds,
+        double amplitude = 0.2)
+    {
+        const int sampleRate = 48_000;
+        const short channelCount = 1;
+        const short bitsPerSample = 16;
+        var sampleCount = (int)(sampleRate * durationSeconds);
+        var toneSamples = (int)(sampleRate * toneSeconds);
+        var bytesPerSample = bitsPerSample / 8;
+        var dataLength = sampleCount * channelCount * bytesPerSample;
+
+        using var stream = File.Create(path);
+        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: false);
+        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+        writer.Write(36 + dataLength);
+        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+        writer.Write(Encoding.ASCII.GetBytes("fmt "));
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write(channelCount);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * channelCount * bytesPerSample);
+        writer.Write((short)(channelCount * bytesPerSample));
+        writer.Write(bitsPerSample);
+        writer.Write(Encoding.ASCII.GetBytes("data"));
+        writer.Write(dataLength);
+
+        for (var sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
+        {
+            var sample = sampleIndex < toneSamples
+                ? (short)Math.Round(
+                    Math.Sin(2.0 * Math.PI * frequencyHz * sampleIndex / sampleRate)
+                    * short.MaxValue * amplitude)
+                : (short)0;
+            writer.Write(sample);
+        }
     }
 
     private static void WriteDeterministicWave(string path)

@@ -17,7 +17,17 @@ internal interface IVideoFrameEncoder : IDisposable
 {
     void WriteFrame(RenderTarget2D renderTarget);
 
-    Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken);
+    /// <summary>
+    /// Closes the raw stream and publishes the capture. When an audio track is
+    /// supplied, the implementation mixes exactly <paramref name="frameCount"/>
+    /// frames, copies the video and encodes AAC before publishing; the output is
+    /// only published after a successful mux and probe.
+    /// </summary>
+    Task FinalizeAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        IOfflineAudioTrack? audioTrack = null,
+        long frameCount = 0);
 
     void Abort();
 }

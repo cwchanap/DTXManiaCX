@@ -14,9 +14,11 @@ using static DTXMania.E2E.Support.E2EStageHelpers;
 namespace DTXMania.E2E;
 
 /// <summary>
-/// HPA-1019 Task 1 vertical slice: the render-mode process drives the prepared
-/// chart journey through the real stages at a fixed 60 fps and writes a
-/// video-only MP4. Audio assertions arrive in the next step.
+/// HPA-1019 render smoke: the render-mode process drives the prepared chart
+/// journey through the real stages at a fixed 60 fps and writes an H.264/AAC MP4.
+/// The fixture's three narrowband markers prove the actual audible output: the
+/// preview tone while SongSelect is previewing, the BGM marker at chart time
+/// zero and the first chip at the authored chart offset.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class OfflineRenderSmokeTests
@@ -43,7 +45,7 @@ public sealed class OfflineRenderSmokeTests
             repoRoot,
             apiPort,
             enableAutoPlayLanes: true,
-            extraChartBars: 3);
+            renderAudioMarkers: true);
         var renderDirectory = Path.Combine(runRoot, "render-output");
 
         // Encoding/finalization needs more than the five-second default request budget.
@@ -178,6 +180,65 @@ public sealed class OfflineRenderSmokeTests
             var expectedDuration = stop.FrameCount / (double)RenderFramesPerSecond;
             Assert.InRange(probe.DurationSeconds, expectedDuration - 0.05, expectedDuration + 0.05);
 
+            // Audio stream: 48 kHz stereo AAC, duration matching the sealed frames
+            // within AAC priming/padding tolerance.
+            Assert.Equal("aac", probe.AudioCodecName);
+            Assert.Equal(48_000, probe.AudioSampleRate);
+            Assert.Equal(2, probe.AudioChannels);
+            Assert.InRange(probe.AudioDurationSeconds, expectedDuration - 0.15, expectedDuration + 0.15);
+
+            // Decode the actual output and prove audible markers, not stream presence.
+            var ffmpegPath = FindOnPath("ffmpeg");
+            Assert.False(
+                string.IsNullOrWhiteSpace(ffmpegPath),
+                "The render smoke decodes the artifact with a PATH ffmpeg; install a full "
+                + "FFmpeg build and put ffmpeg on PATH.");
+            var pcmPath = Path.Combine(fixture.ArtifactRoot, "offline-render.pcm");
+            await DecodeAudioAsync(ffmpegPath!, stop.OutputPath, pcmPath, cancellation.Token);
+            var pcm = ReadStereoFloatPcm(pcmPath);
+            // AAC priming/padding means the decoded PCM length matches the sealed
+            // mixer length only within codec padding tolerance.
+            var expectedSamples = stop.FrameCount * GameConstants.OfflineCapture.SamplesPerFrame;
+            Assert.InRange(pcm.Length, expectedSamples * 2 - 4096, expectedSamples * 2 + 4096);
+
+            var previewOnset = ToneOnsetDetector.FindOnset(
+                pcm,
+                GameConstants.OfflineCapture.SampleRate,
+                E2EFixtureBuilder.RenderPreviewFrequencyHz);
+            var bgmOnset = ToneOnsetDetector.FindOnset(
+                pcm,
+                GameConstants.OfflineCapture.SampleRate,
+                E2EFixtureBuilder.RenderBgmFrequencyHz);
+            var chipOnset = ToneOnsetDetector.FindOnset(
+                pcm,
+                GameConstants.OfflineCapture.SampleRate,
+                E2EFixtureBuilder.RenderChipFrequencyHz);
+            await E2EArtifactWriter.WriteTextAsync(
+                fixture,
+                "offline-audio-onsets.txt",
+                $"preview={previewOnset}\nbgm={bgmOnset}\nchip={chipOnset}\n");
+
+            Assert.True(previewOnset >= 0, "The prepared preview tone was not audible.");
+            Assert.True(bgmOnset >= 0, "The chart time-zero BGM marker was not audible.");
+            Assert.True(chipOnset >= 0, "The first chip marker was not audible.");
+            Assert.True(
+                previewOnset < bgmOnset,
+                $"The preview tone ({previewOnset}) must precede the BGM marker ({bgmOnset}).");
+            Assert.True(
+                bgmOnset < chipOnset,
+                $"The BGM marker ({bgmOnset}) must precede the chip marker ({chipOnset}).");
+
+            // onset(chip) - onset(BGM) equals the independently authored chart
+            // offset within one video frame (800 samples per channel).
+            var authoredOffsetSamples =
+                E2EFixtureBuilder.RenderChipChartOffsetMs
+                * (long)GameConstants.OfflineCapture.SampleRate / 1000;
+            var measuredOffsetSamples = chipOnset - bgmOnset;
+            Assert.InRange(
+                measuredOffsetSamples,
+                authoredOffsetSamples - GameConstants.OfflineCapture.SamplesPerFrame,
+                authoredOffsetSamples + GameConstants.OfflineCapture.SamplesPerFrame);
+
             Directory.CreateDirectory(fixture.ArtifactRoot);
             File.Copy(
                 stop.OutputPath,
@@ -225,7 +286,11 @@ public sealed class OfflineRenderSmokeTests
         string PixelFormat,
         string FrameRate,
         long FrameCount,
-        double DurationSeconds);
+        double DurationSeconds,
+        string? AudioCodecName,
+        int AudioSampleRate,
+        int AudioChannels,
+        double AudioDurationSeconds);
 
     /// <summary>
     /// Reuses the recorder's ffprobe process pattern (argument list, concurrent
@@ -248,8 +313,8 @@ public sealed class OfflineRenderSmokeTests
         {
             "-v", "error",
             "-count_frames",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=codec_name,width,height,pix_fmt,r_frame_rate,nb_read_frames:format=duration",
+            "-show_entries",
+            "stream=codec_type,codec_name,width,height,pix_fmt,r_frame_rate,nb_read_frames,sample_rate,channels,duration:format=duration",
             "-of", "json",
             videoPath
         })
@@ -284,20 +349,134 @@ public sealed class OfflineRenderSmokeTests
             $"ffprobe failed while validating '{videoPath}' (exit code {process.ExitCode}): {error}");
 
         using var document = JsonDocument.Parse(await standardOutput);
-        var stream = document.RootElement.GetProperty("streams")[0];
+        var streams = document.RootElement.GetProperty("streams");
+        JsonElement? video = null;
+        JsonElement? audio = null;
+        foreach (var stream in streams.EnumerateArray())
+        {
+            var codecType = stream.GetProperty("codec_type").GetString();
+            if (string.Equals(codecType, "video", StringComparison.Ordinal))
+                video = stream;
+            else if (string.Equals(codecType, "audio", StringComparison.Ordinal))
+                audio = stream;
+        }
+
+        Assert.NotNull(video);
+        Assert.NotNull(audio);
         var format = document.RootElement.GetProperty("format");
         return new VideoProbe(
-            stream.GetProperty("codec_name").GetString() ?? string.Empty,
-            stream.GetProperty("width").GetInt32(),
-            stream.GetProperty("height").GetInt32(),
-            stream.GetProperty("pix_fmt").GetString() ?? string.Empty,
-            stream.GetProperty("r_frame_rate").GetString() ?? string.Empty,
+            video!.Value.GetProperty("codec_name").GetString() ?? string.Empty,
+            video!.Value.GetProperty("width").GetInt32(),
+            video!.Value.GetProperty("height").GetInt32(),
+            video!.Value.GetProperty("pix_fmt").GetString() ?? string.Empty,
+            video!.Value.GetProperty("r_frame_rate").GetString() ?? string.Empty,
             long.Parse(
-                stream.GetProperty("nb_read_frames").GetString() ?? "0",
+                video!.Value.GetProperty("nb_read_frames").GetString() ?? "0",
                 CultureInfo.InvariantCulture),
             double.Parse(
                 format.GetProperty("duration").GetString() ?? "0",
+                CultureInfo.InvariantCulture),
+            audio!.Value.GetProperty("codec_name").GetString(),
+            int.Parse(audio!.Value.GetProperty("sample_rate").GetString() ?? "0", CultureInfo.InvariantCulture),
+            audio!.Value.GetProperty("channels").GetInt32(),
+            double.Parse(
+                audio!.Value.TryGetProperty("duration", out var audioDuration)
+                    ? audioDuration.GetString() ?? "0"
+                    : format.GetProperty("duration").GetString() ?? "0",
                 CultureInfo.InvariantCulture));
+    }
+
+    private static async Task DecodeAudioAsync(
+        string ffmpegPath,
+        string mediaPath,
+        string pcmPath,
+        CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = ffmpegPath,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (var argument in new[]
+        {
+            "-v", "error",
+            "-y",
+            "-i", mediaPath,
+            "-vn",
+            "-acodec", "pcm_s16le",
+            "-ar", GameConstants.OfflineCapture.SampleRate.ToString(CultureInfo.InvariantCulture),
+            "-ac", GameConstants.OfflineCapture.Channels.ToString(CultureInfo.InvariantCulture),
+            "-f", "s16le",
+            pcmPath
+        })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = new Process { StartInfo = startInfo };
+        Assert.True(process.Start(), "Unable to start ffmpeg to decode the captured audio.");
+        var standardOutput = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var standardError = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(120));
+        try
+        {
+            await Task.WhenAll(
+                    standardOutput,
+                    standardError,
+                    process.WaitForExitAsync(timeout.Token))
+                .WaitAsync(timeout.Token);
+        }
+        catch
+        {
+            TryKill(process);
+            throw;
+        }
+
+        Assert.True(
+            process.ExitCode == 0,
+            $"ffmpeg audio decode failed (exit code {process.ExitCode}): {await standardError}");
+    }
+
+    private static float[] ReadStereoFloatPcm(string pcmPath)
+    {
+        var bytes = File.ReadAllBytes(pcmPath);
+        var samples = new float[bytes.Length / 2];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = BitConverter.ToInt16(bytes, i * 2) / 32768f;
+        }
+
+        return samples;
+    }
+
+    private static string? FindOnPath(string fileName)
+    {
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var names = OperatingSystem.IsWindows()
+            ? new[] { fileName, fileName + ".exe" }
+            : new[] { fileName };
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (var name in names)
+            {
+                var candidate = Path.Combine(directory, name);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static void TryKill(Process process)

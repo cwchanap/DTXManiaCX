@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using DTXMania.Game.Lib.Offline;
+using DTXMania.Game.Lib.Resources;
+using Microsoft.Xna.Framework.Audio;
+using Xunit;
+
+namespace DTXMania.Test.Offline;
+
+/// <summary>
+/// Simulated offline voice transport (HPA-1019): decisions are recorded on the
+/// capture-relative fixed frame index, state follows simulated time, and the mix
+/// reflects the actual ordered decisions.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class OfflineSoundTransportTests
+{
+    private const int SamplesPerFrame = 800;
+
+    [Fact]
+    public void RecordDecision_BeforeCaptureStart_ShouldNotBeRecorded()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        Advance(clock, 5);
+
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 2));
+        voice.Play();
+
+        Assert.All(transport.RenderMix(1), sample => Assert.Equal(0.0f, sample));
+    }
+
+    [Fact]
+    public void RecordDecision_DuringCapture_ShouldUseCaptureRelativeFrame()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        Advance(clock, 321);
+        transport.BeginCapture(clock.CompletedFrameCount);
+
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 2));
+        voice.Play();
+        Advance(clock, 2);
+        voice.Stop();
+
+        var mix = transport.RenderMix(3);
+        // Start on capture frame 0, stop on capture frame 2.
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.5f, mix[1], 4);
+        Assert.Equal(0.0f, mix[2 * SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
+    public void RecordDecision_AfterCaptureSealed_ShouldNotBeRecorded()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(clock.CompletedFrameCount);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 2));
+        voice.Play();
+        transport.EndCapture(1);
+
+        // A later gameplay update must not append to the sealed log.
+        Advance(clock, 1);
+        voice.Volume = 0.0f;
+        voice.Stop();
+
+        var mix = transport.RenderMix(2);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.0f, mix[SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
+    public void OneShotVoice_ShouldReportStoppedAfterItsDuration()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 1));
+
+        voice.Play();
+        Assert.Equal(SoundState.Playing, voice.State);
+
+        Advance(clock, 1);
+        Assert.Equal(SoundState.Stopped, voice.State);
+    }
+
+    [Fact]
+    public void LoopedVoice_ShouldStayPlaying()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 1));
+        voice.IsLooped = true;
+
+        voice.Play();
+        Advance(clock, 10);
+
+        Assert.Equal(SoundState.Playing, voice.State);
+    }
+
+    [Fact]
+    public void SameFrameStartThenMute_ShouldRenderSilence()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 10));
+
+        voice.Play();
+        voice.Volume = 0.0f;
+
+        var mix = transport.RenderMix(1);
+        Assert.All(mix, sample => Assert.Equal(0.0f, sample, 4));
+    }
+
+    [Fact]
+    public void PauseAndResume_ShouldRecordThePausedSampleOffset()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 4 * SamplesPerFrame));
+
+        voice.Play();
+        Advance(clock, 1);
+        voice.Pause();
+        Advance(clock, 2);
+        voice.Resume();
+
+        var recorded = transport.SnapshotEvents();
+        Assert.Equal(3, recorded.Count);
+        var mix = transport.RenderMix(4);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.0f, mix[SamplesPerFrame * 2], 4);
+        Assert.Equal(0.0f, mix[2 * SamplesPerFrame * 2], 4);
+        // Resume continues at the paused one-frame position.
+        Assert.Equal(0.5f, mix[3 * SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
+    public void DisposeWhilePlaying_ShouldRemoveTheVoiceFromTheMix()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 10));
+        voice.Play();
+        Advance(clock, 1);
+        voice.Dispose();
+        Advance(clock, 1);
+
+        var mix = transport.RenderMix(2);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.0f, mix[SamplesPerFrame * 2], 4);
+        Assert.True(voice.IsDisposed);
+    }
+
+    [Fact]
+    public void RenderMix_WithNoVoices_ShouldProduceExactSilence()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+
+        var mix = transport.RenderMix(150);
+
+        Assert.Equal(150 * SamplesPerFrame * 2, mix.Length);
+        Assert.All(mix, sample => Assert.Equal(0.0f, sample));
+    }
+
+    [Fact]
+    public void WritePcm_ShouldEmitExactlyFrameCountSamples()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        using var stream = new MemoryStream();
+
+        transport.WritePcm(stream, 2, CancellationToken.None);
+
+        Assert.Equal(2 * SamplesPerFrame * 2 * 2, stream.Length);
+    }
+
+    [Fact]
+    public void OfflineManagedSound_ShouldExposeSimulatedVoiceAndDuration()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var factory = new OfflineGameSoundFactory(ffmpegPath: "unused", transport);
+        var pcm = ConstantPcm(0.5f, sampleFrames: 4800);
+
+        using var sound = factory.Create(
+            new DecodedSound(pcm, 48000, AudioChannels.Stereo, isWaveFile: false),
+            "chart.wav");
+
+        Assert.Null(sound.SoundEffect);
+        Assert.Equal(TimeSpan.FromSeconds(0.1), sound.Duration);
+        using var instance = sound.CreateInstance();
+        var voice = Assert.IsType<OfflineSoundVoice>(instance);
+        voice.Play();
+
+        var mix = transport.RenderMix(1);
+        Assert.Equal(0.5f, mix[0], 4);
+    }
+
+    [Fact]
+    public void DisposingManagedSound_ShouldNotSilenceAnAlreadyPlayingVoice()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var factory = new OfflineGameSoundFactory(ffmpegPath: "unused", transport);
+        var sound = factory.Create(
+            new DecodedSound(ConstantPcm(0.5f, 4800), 48000, AudioChannels.Stereo),
+            "chart.wav");
+
+        using var voice = sound.CreateInstance();
+        voice!.Play();
+        // The source reference is retained by the capture: dropping the managed
+        // sound reference while the voice still plays must not cut the audio.
+        sound.Dispose();
+        Advance(clock, 1);
+
+        var mix = transport.RenderMix(2);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.5f, mix[SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
+    public void ReportLoadFailure_ShouldForwardOneStickyMessage()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out var failures);
+
+        transport.ReportLoadFailure("chart.wav", new InvalidDataException("corrupt"));
+
+        Assert.Single(failures);
+        Assert.Contains("chart.wav", failures[0], StringComparison.Ordinal);
+        Assert.Contains("corrupt", failures[0], StringComparison.Ordinal);
+    }
+
+    private static OfflineSoundTransport CreateTransport(
+        FixedFrameClock clock,
+        out List<string> failures)
+    {
+        var captured = new List<string>();
+        failures = captured;
+        return new OfflineSoundTransport(clock, captured.Add);
+    }
+
+    private static void Advance(FixedFrameClock clock, int frames)
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+        }
+    }
+
+    private static OfflineAudioSource ConstantSource(float value, int sampleFrames) =>
+        OfflineAudioSource.FromS16leStereo48k(ConstantPcm(value, sampleFrames));
+
+    private static byte[] ConstantPcm(float value, int sampleFrames)
+    {
+        var pcm = new byte[sampleFrames * 4];
+        var sample = (short)Math.Round(value * short.MaxValue);
+        for (var i = 0; i < sampleFrames * 2; i++)
+        {
+            BitConverter.GetBytes(sample).CopyTo(pcm, i * 2);
+        }
+
+        return pcm;
+    }
+}

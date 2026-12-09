@@ -57,7 +57,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             IProgress<AudioPreparationProgress>? progress,
             CancellationToken cancellationToken,
             long decodedPcmBudgetBytes = DefaultDecodedPcmBudgetBytes,
-            Action<string, Exception>? reportSoundLoadFailure = null)
+            Action<string, Exception>? reportSoundLoadFailure = null,
+            bool failOnLoadError = false)
         {
             return PrepareAsync(
                 mainBackgroundPath,
@@ -71,7 +72,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 LoadDefaultSound,
                 CreatePreparedSound,
                 decodedPcmBudgetBytes,
-                reportSoundLoadFailure);
+                reportSoundLoadFailure,
+                failOnLoadError);
         }
 
         internal static async Task<PreparedGameplayAudioSet> PrepareAsync(
@@ -86,7 +88,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Func<string, ISound> defaultSoundLoader,
             Func<PreparedAudioArtifact, string, ISound> preparedSoundFactory,
             long decodedPcmBudgetBytes = DefaultDecodedPcmBudgetBytes,
-            Action<string, Exception>? reportSoundLoadFailure = null)
+            Action<string, Exception>? reportSoundLoadFailure = null,
+            bool failOnLoadError = false)
         {
             ArgumentNullException.ThrowIfNull(scheduledBgmSourcePaths);
             ArgumentNullException.ThrowIfNull(chipSourcePathsByWavId);
@@ -124,10 +127,23 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 .Select(pair => (pair.Key, Path: pair.Path!))
                 .ToArray();
 
+            Exception? firstFatalFailure = null;
             foreach (var missingPath in missingSourcePaths)
             {
-                ReportLoadFailure(missingPath, new FileNotFoundException(
-                    $"Referenced audio source was not found: {missingPath}", missingPath));
+                var missing = new FileNotFoundException(
+                    $"Referenced audio source was not found: {missingPath}", missingPath);
+                ReportLoadFailure(missingPath, missing);
+                if (failOnLoadError)
+                {
+                    firstFatalFailure ??= missing;
+                }
+            }
+
+            if (firstFatalFailure != null)
+            {
+                throw new AudioPreparationException(
+                    "A referenced chart audio source is missing.",
+                    firstFatalFailure);
             }
 
             void ReportLoadFailure(string path, Exception exception)
@@ -207,11 +223,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
-                            // Nonfatal fallback stays (Invariant #2); each distinct
+                            // Nonfatal fallback stays live (Invariant #2); each distinct
                             // failed source is reported once so a corrupt chip or main
                             // BGM is visible to the owner's logger without failing the
-                            // whole performance.
+                            // whole performance. Render mode requires a referenced
+                            // chart sound to fail loudly instead.
                             ReportLoadFailure(sourcePath, ex);
+                            if (failOnLoadError)
+                            {
+                                throw new AudioPreparationException(
+                                    $"Chart audio could not be loaded: {sourcePath}",
+                                    ex);
+                            }
                         }
 
                         completed++;
@@ -366,7 +389,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return new ManagedSound(sourcePath, sourcePath);
         }
 
-        private static ISound CreatePreparedSound(
+        internal static ISound CreatePreparedSound(
             PreparedAudioArtifact artifact,
             string sourcePath)
         {
@@ -411,6 +434,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (scheduledPaths.Contains(sourcePath, comparer))
                 return "scheduled BGM";
             return "chip";
+        }
+    }
+
+    /// <summary>
+    /// A required chart audio source could not be prepared. Live mode keeps the
+    /// silent skip; render mode fails the capture with this as the root cause.
+    /// </summary>
+    public sealed class AudioPreparationException : Exception
+    {
+        public AudioPreparationException(string message, Exception innerException)
+            : base($"{message} ({innerException.Message})", innerException)
+        {
         }
     }
 

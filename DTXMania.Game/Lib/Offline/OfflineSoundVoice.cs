@@ -1,0 +1,258 @@
+using System;
+using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Resources;
+using Microsoft.Xna.Framework.Audio;
+
+namespace DTXMania.Game.Lib.Offline;
+
+/// <summary>
+/// Simulated offline voice (HPA-1019). Replaces the native
+/// <see cref="SoundInstanceWrapper"/> in render mode: transport state and the
+/// audible interval are derived from the fixed frame clock, and every actual
+/// start/stop/gain/pan/loop/dispose decision is recorded on the capture-relative
+/// frame index. No sound card or wall-clock playback state is involved.
+/// </summary>
+internal sealed class OfflineSoundVoice : ISoundInstance
+{
+    private readonly OfflineSoundTransport _transport;
+    private readonly OfflineAudioSource _source;
+    private readonly int _voiceId;
+    private float _volume = 1.0f;
+    private float _pitch;
+    private float _pan;
+    private bool _looped;
+    private bool _disposed;
+    private SoundState _state = SoundState.Stopped;
+
+    // Playback position bookkeeping: samples already played before the current
+    // playing segment, and the absolute frame the segment started on.
+    private long _sampleOffset;
+    private long _segmentStartFrame;
+
+    public OfflineSoundVoice(OfflineSoundTransport transport, OfflineAudioSource source)
+    {
+        _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+        _voiceId = transport.CreateVoiceId();
+    }
+
+    public float Volume
+    {
+        get => _volume;
+        set
+        {
+            ThrowIfDisposed();
+            _volume = Math.Clamp(value, 0.0f, 1.0f);
+            RecordIfRunning(OfflineVoiceEventKind.Volume);
+        }
+    }
+
+    public float Pitch
+    {
+        get => _pitch;
+        set
+        {
+            ThrowIfDisposed();
+            // v1 captures the default playback profile (pitch 0); no resampling
+            // is applied, but the value is kept for existing callers.
+            _pitch = Math.Clamp(value, -1.0f, 1.0f);
+        }
+    }
+
+    public float Pan
+    {
+        get => _pan;
+        set
+        {
+            ThrowIfDisposed();
+            _pan = Math.Clamp(value, -1.0f, 1.0f);
+            RecordIfRunning(OfflineVoiceEventKind.Pan);
+        }
+    }
+
+    public SoundState State
+    {
+        get
+        {
+            if (_disposed || _state != SoundState.Playing || _looped)
+            {
+                return _state;
+            }
+
+            return ElapsedSamples() >= _source.SampleFrames
+                ? SoundState.Stopped
+                : SoundState.Playing;
+        }
+    }
+
+    public bool IsDisposed => _disposed;
+
+    public bool IsLooped
+    {
+        get => _looped;
+        set
+        {
+            ThrowIfDisposed();
+            _looped = value;
+            RecordIfRunning(OfflineVoiceEventKind.Loop);
+        }
+    }
+
+    public void Play()
+    {
+        ThrowIfDisposed();
+        if (State == SoundState.Playing)
+        {
+            return;
+        }
+
+        if (_state == SoundState.Paused)
+        {
+            Resume();
+            return;
+        }
+
+        _state = SoundState.Playing;
+        _sampleOffset = 0;
+        _segmentStartFrame = _transport.CurrentFrame;
+        _transport.RecordDecision(
+            _voiceId,
+            OfflineVoiceEventKind.Start,
+            _source,
+            _volume,
+            _pan,
+            _looped,
+            sampleOffset: 0);
+    }
+
+    public void Pause()
+    {
+        ThrowIfDisposed();
+        if (_state != SoundState.Playing)
+        {
+            return;
+        }
+
+        _sampleOffset = ElapsedSamples();
+        _state = SoundState.Paused;
+        _transport.RecordDecision(
+            _voiceId,
+            OfflineVoiceEventKind.Pause,
+            _source,
+            _volume,
+            _pan,
+            _looped,
+            sampleOffset: _sampleOffset);
+    }
+
+    public void Resume()
+    {
+        ThrowIfDisposed();
+        if (_state != SoundState.Paused)
+        {
+            return;
+        }
+
+        _state = SoundState.Playing;
+        _segmentStartFrame = _transport.CurrentFrame;
+        _transport.RecordDecision(
+            _voiceId,
+            OfflineVoiceEventKind.Resume,
+            _source,
+            _volume,
+            _pan,
+            _looped,
+            sampleOffset: _sampleOffset);
+    }
+
+    public void Stop()
+    {
+        ThrowIfDisposed();
+        StopCore();
+    }
+
+    public void Stop(bool immediate)
+    {
+        ThrowIfDisposed();
+        StopCore();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_state != SoundState.Stopped)
+        {
+            _transport.RecordDecision(
+                _voiceId,
+                OfflineVoiceEventKind.Dispose,
+                _source,
+                _volume,
+                _pan,
+                _looped,
+                sampleOffset: 0);
+        }
+
+        _state = SoundState.Stopped;
+        _disposed = true;
+    }
+
+    private void StopCore()
+    {
+        if (_state == SoundState.Stopped)
+        {
+            return;
+        }
+
+        _state = SoundState.Stopped;
+        _sampleOffset = 0;
+        _transport.RecordDecision(
+            _voiceId,
+            OfflineVoiceEventKind.Stop,
+            _source,
+            _volume,
+            _pan,
+            _looped,
+            sampleOffset: 0);
+    }
+
+    private void RecordIfRunning(OfflineVoiceEventKind kind)
+    {
+        if (_state == SoundState.Stopped)
+        {
+            // The next Start event carries the current values.
+            return;
+        }
+
+        _transport.RecordDecision(
+            _voiceId,
+            kind,
+            _source,
+            _volume,
+            _pan,
+            _looped,
+            sampleOffset: _sampleOffset);
+    }
+
+    private long ElapsedSamples()
+    {
+        if (_state != SoundState.Playing)
+        {
+            return _sampleOffset;
+        }
+
+        var frames = _transport.CurrentFrame - _segmentStartFrame;
+        return _sampleOffset + frames * GameConstants.OfflineCapture.SamplesPerFrame;
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(OfflineSoundVoice));
+        }
+    }
+}

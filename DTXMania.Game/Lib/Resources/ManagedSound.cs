@@ -5,6 +5,7 @@ using System.Threading;
 using NVorbis;
 using FFMpegCore;
 using FFMpegCore.Pipes;
+using DTXMania.Game.Lib.Offline;
 
 namespace DTXMania.Game.Lib.Resources
 {
@@ -18,6 +19,8 @@ namespace DTXMania.Game.Lib.Resources
 
         private SoundEffect? _soundEffect;
         private readonly string _sourcePath;
+        private readonly OfflineSoundTransport? _offlineTransport;
+        private readonly OfflineAudioSource? _offlineSource;
         private int _referenceCount = 0;
         private bool _disposed = false;
 
@@ -27,7 +30,7 @@ namespace DTXMania.Game.Lib.Resources
 
         public SoundEffect? SoundEffect => _soundEffect;
         public string SourcePath => _sourcePath;
-        public TimeSpan Duration => _soundEffect?.Duration ?? TimeSpan.Zero;
+        public TimeSpan Duration => _offlineSource?.Duration ?? _soundEffect?.Duration ?? TimeSpan.Zero;
         public bool IsDisposed => _disposed;
         public int ReferenceCount => _referenceCount;
 
@@ -72,6 +75,39 @@ namespace DTXMania.Game.Lib.Resources
         }
 
         /// <summary>
+        /// Create a render-mode sound from normalized s16le stereo 48 kHz PCM
+        /// (HPA-1019). The voice implementation is chosen here, once: the
+        /// sound holds no native <see cref="SoundEffect"/> and every playback
+        /// instance is a simulated voice on the fixed clock.
+        /// </summary>
+        internal ManagedSound(DecodedSound decoded, string sourcePath, OfflineSoundTransport transport)
+        {
+            ArgumentNullException.ThrowIfNull(decoded);
+            ArgumentNullException.ThrowIfNull(transport);
+            _offlineTransport = transport;
+            _sourcePath = sourcePath ?? "Unknown";
+            try
+            {
+                _offlineSource = OfflineAudioSource.FromS16leStereo48k(decoded.Data);
+            }
+            catch (Exception ex)
+            {
+                throw new SoundLoadException(_sourcePath, $"Failed to create offline sound from {_sourcePath}", ex);
+            }
+        }
+
+        /// <summary>
+        /// Create a render-mode sound over an already normalized source (the
+        /// generated silent fallback path).
+        /// </summary>
+        internal ManagedSound(OfflineAudioSource source, string sourcePath, OfflineSoundTransport transport)
+        {
+            _offlineTransport = transport ?? throw new ArgumentNullException(nameof(transport));
+            _offlineSource = source ?? throw new ArgumentNullException(nameof(source));
+            _sourcePath = sourcePath ?? "Unknown";
+        }
+
+        /// <summary>
         /// Create sound from existing SoundEffect
         /// </summary>
         public ManagedSound(SoundEffect soundEffect, string sourcePath)
@@ -108,29 +144,29 @@ namespace DTXMania.Game.Lib.Resources
 
         #region Playback
 
-        public SoundEffectInstance? Play()
+        public ISoundInstance? Play()
         {
-            if (_disposed || _soundEffect == null)
+            if (_disposed)
                 return null;
 
-            var instance = _soundEffect.CreateInstance();
+            var instance = CreateInstance();
             instance?.Play();
             return instance;
         }
 
 
 
-        public SoundEffectInstance? Play(float volume)
+        public ISoundInstance? Play(float volume)
         {
             return Play(volume, false); // Default to no loop
         }
 
-        public SoundEffectInstance? Play(float volume, float pitch, float pan)
+        public ISoundInstance? Play(float volume, float pitch, float pan)
         {
             return Play(volume, pitch, pan, false); // Default to no loop
         }
 
-        public SoundEffectInstance? Play(float volume, bool loop = false)
+        public ISoundInstance? Play(float volume, bool loop = false)
         {
             var instance = CreateInstance();
             if (instance != null)
@@ -142,7 +178,7 @@ namespace DTXMania.Game.Lib.Resources
             return instance;
         }
 
-        public SoundEffectInstance? Play(float volume, float pitch, float pan, bool loop = false)
+        public ISoundInstance? Play(float volume, float pitch, float pan, bool loop = false)
         {
             var instance = CreateInstance();
             if (instance != null)
@@ -156,12 +192,21 @@ namespace DTXMania.Game.Lib.Resources
             return instance;
         }
 
-        public SoundEffectInstance? CreateInstance()
+        public ISoundInstance? CreateInstance()
         {
-            if (_disposed || _soundEffect == null)
+            if (_disposed)
                 return null;
 
-            return _soundEffect.CreateInstance();
+            if (_offlineTransport != null)
+            {
+                return _offlineSource == null
+                    ? null
+                    : _offlineTransport.CreateVoice(_offlineSource);
+            }
+
+            return _soundEffect?.CreateInstance() is { } instance
+                ? new SoundInstanceWrapper(instance)
+                : null;
         }
 
         #endregion
@@ -342,9 +387,10 @@ namespace DTXMania.Game.Lib.Resources
     /// <summary>
     /// Audio read and decoded off the update thread (HPA-1224): 16-bit PCM, or
     /// a WAV file's raw bytes. <see cref="ManagedSound"/> creates the
-    /// SoundEffect from it on the update thread.
+    /// SoundEffect from it on the update thread. Render mode instead carries the
+    /// normalized s16le stereo 48 kHz PCM here.
     /// </summary>
-    internal sealed class DecodedSound
+    public sealed class DecodedSound
     {
         public DecodedSound(byte[] data, int sampleRate, AudioChannels channels, bool isWaveFile = false)
         {

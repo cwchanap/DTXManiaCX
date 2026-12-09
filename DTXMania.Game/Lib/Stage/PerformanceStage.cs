@@ -876,6 +876,10 @@ namespace DTXMania.Game.Lib.Stage
             // assigns _logger, so resolving it from the worker would mutate stage
             // state off-thread. The worker reports only through the captured logger.
             ILogger workerLogger = Logger;
+            // Snapshot the game-owned mode-aware sound factory on this thread
+            // (HPA-1019): chart audio uses it instead of direct ManagedSound
+            // construction, so render mode never creates a native SoundEffect.
+            var soundFactory = _game?.SoundFactory ?? LiveGameSoundFactory.Default;
 
             IProgress<AudioPreparationProgress> progress =
                 new InlineProgress<AudioPreparationProgress>(
@@ -925,7 +929,8 @@ namespace DTXMania.Game.Lib.Stage
                     publishChart,
                     audioVariantProcessorFactory,
                     audioVariantCacheFactory,
-                    cancellationToken),
+                    cancellationToken,
+                    soundFactory),
                 onSuccess: audioSet => ApplyPreparedAudio(audioSet),
                 onError: exception =>
                 {
@@ -1052,7 +1057,8 @@ namespace DTXMania.Game.Lib.Stage
                     Logger,
                     _playbackModifiers,
                     _metronomeEnabled,
-                    PlayMetronomeClick);
+                    PlayMetronomeClick,
+                    _game?.SoundFactory ?? LiveGameSoundFactory.Default);
                 _audioSession = session;
                 ownershipTransferred = true;
                 session.Bind(_parsedChart, audioSet);

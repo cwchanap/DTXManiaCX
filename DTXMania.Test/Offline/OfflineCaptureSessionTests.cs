@@ -353,7 +353,7 @@ public sealed class OfflineCaptureSessionTests : IDisposable
             FramesWritten++;
         }
 
-        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken, IOfflineAudioTrack? audioTrack = null, long frameCount = 0) =>
             FinalizeException is null
                 ? Task.CompletedTask
                 : Task.FromException(FinalizeException);

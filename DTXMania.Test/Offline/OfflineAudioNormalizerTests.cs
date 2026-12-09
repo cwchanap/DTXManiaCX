@@ -1,0 +1,262 @@
+using System;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Offline;
+using DTXMania.Game.Lib.Resources;
+using Xunit;
+
+namespace DTXMania.Test.Offline;
+
+/// <summary>
+/// Render-only normalization (HPA-1019): explicit-FFmpeg WAV/OGG/MP3 and XA raw
+/// PCM input all produce non-empty frame-aligned s16le stereo 48 kHz output.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class OfflineAudioNormalizerTests
+{
+    private static readonly Lazy<string?> s_ffmpegPath = new(FindFfmpeg);
+
+    [FfmpegFact]
+    public void Normalize_Wav_ShouldProduce48kStereoPcm()
+    {
+        var wavPath = Path.Combine(CreateTempDirectory(), "tone.wav");
+        WriteMonoToneWave(wavPath, frequencyHz: 440.0, sampleFrames: 4800);
+
+        var normalizer = new OfflineAudioNormalizer(s_ffmpegPath.Value!);
+        var pcm = normalizer.Normalize(wavPath, wavPath);
+
+        AssertFrameAlignedStereo(pcm);
+        // 100 ms at 48 kHz stereo: container upmixing must preserve the timeline.
+        Assert.InRange(pcm.Length, 4800 * 4 - 4, 4800 * 4 + 4);
+        Assert.True(HasAudibleEnergy(pcm));
+    }
+
+    [FfmpegFact]
+    public void Normalize_Ogg_ShouldProduce48kStereoPcm()
+    {
+        var normalizer = new OfflineAudioNormalizer(s_ffmpegPath.Value!);
+        var pcm = normalizer.Normalize(TestAudioPath("ffmpeg-tone.ogg"), "ffmpeg-tone.ogg");
+
+        AssertFrameAlignedStereo(pcm);
+        Assert.True(HasAudibleEnergy(pcm));
+    }
+
+    [FfmpegFact]
+    public void Normalize_Mp3_ShouldProduce48kStereoPcm()
+    {
+        var normalizer = new OfflineAudioNormalizer(s_ffmpegPath.Value!);
+        var pcm = normalizer.Normalize(TestAudioPath("ffmpeg-tone.mp3"), "ffmpeg-tone.mp3");
+
+        AssertFrameAlignedStereo(pcm);
+        Assert.True(HasAudibleEnergy(pcm));
+    }
+
+    [FfmpegFact]
+    public void Normalize_NonPcm16Wav_WhenEncoderAvailable_ShouldDecodeThroughFfmpeg()
+    {
+        var directory = CreateTempDirectory();
+        var sourcePath = Path.Combine(directory, "source.wav");
+        WriteMonoToneWave(sourcePath, frequencyHz: 440.0, sampleFrames: 4800);
+        var adpcmPath = Path.Combine(directory, "adpcm.wav");
+        if (!TryEncodeAdpcmWav(adpcmPath, sourcePath))
+        {
+            // The bundled macOS runtime decodes ADPCM but cannot encode it; only a
+            // full build can author this fixture.
+            return;
+        }
+
+        var normalizer = new OfflineAudioNormalizer(s_ffmpegPath.Value!);
+        var pcm = normalizer.Normalize(adpcmPath, adpcmPath);
+
+        AssertFrameAlignedStereo(pcm);
+        Assert.True(HasAudibleEnergy(pcm));
+    }
+
+    [FfmpegFact]
+    public void Normalize_Xa_ShouldPipeDecodedRawPcm()
+    {
+        var xaPath = Path.Combine(CreateTempDirectory(), "tone.xa");
+        WriteSingleBlockXa(xaPath);
+
+        var normalizer = new OfflineAudioNormalizer(s_ffmpegPath.Value!);
+        var pcm = normalizer.Normalize(xaPath, xaPath);
+
+        AssertFrameAlignedStereo(pcm);
+        Assert.True(HasAudibleEnergy(pcm));
+    }
+
+    [FfmpegFact]
+    public void Normalize_CorruptAudio_ShouldThrowSoundLoadException()
+    {
+        var corruptPath = Path.Combine(CreateTempDirectory(), "corrupt.ogg");
+        File.WriteAllText(corruptPath, "not audio");
+        var normalizer = new OfflineAudioNormalizer(s_ffmpegPath.Value!);
+
+        Assert.Throws<SoundLoadException>(() => normalizer.Normalize(corruptPath, corruptPath));
+    }
+
+    [Fact]
+    public void Normalize_MissingFile_ShouldThrowSoundLoadException()
+    {
+        var missingPath = Path.Combine(CreateTempDirectory(), "missing.wav");
+        var normalizer = new OfflineAudioNormalizer("ffmpeg");
+
+        Assert.Throws<SoundLoadException>(() => normalizer.Normalize(missingPath, missingPath));
+    }
+
+    private static void AssertFrameAlignedStereo(byte[] pcm)
+    {
+        Assert.NotEmpty(pcm);
+        Assert.Equal(0, pcm.Length % (2 * GameConstants.OfflineCapture.Channels));
+    }
+
+    private static bool HasAudibleEnergy(byte[] pcm)
+    {
+        var peak = 0;
+        for (var i = 0; i + 1 < pcm.Length; i += 2)
+        {
+            peak = Math.Max(peak, Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i, 2))));
+        }
+
+        return peak > 1000;
+    }
+
+    private static string TestAudioPath(string fileName) =>
+        Path.Combine(AppContext.BaseDirectory, "TestData", "Audio", fileName);
+
+    private static string CreateTempDirectory()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-normalizer-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    private static void WriteMonoToneWave(string path, double frequencyHz, int sampleFrames)
+    {
+        const int sampleRate = 48_000;
+        const short channels = 1;
+        const short bitsPerSample = 16;
+        var dataLength = sampleFrames * channels * bitsPerSample / 8;
+        using var stream = File.Create(path);
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8.ToArray());
+        writer.Write(36 + dataLength);
+        writer.Write("WAVE"u8.ToArray());
+        writer.Write("fmt "u8.ToArray());
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write(channels);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * channels * bitsPerSample / 8);
+        writer.Write((short)(channels * bitsPerSample / 8));
+        writer.Write(bitsPerSample);
+        writer.Write("data"u8.ToArray());
+        writer.Write(dataLength);
+        for (var i = 0; i < sampleFrames; i++)
+        {
+            writer.Write((short)Math.Round(
+                Math.Sin(2.0 * Math.PI * frequencyHz * i / sampleRate) * short.MaxValue * 0.2));
+        }
+    }
+
+    /// <summary>
+    /// Writes one minimal 8-bit mono KWD1 block: 32 samples of a DC-heavy block.
+    /// The decoder derives the PCM; FFmpeg only upmixes it to the capture grid.
+    /// </summary>
+    private static void WriteSingleBlockXa(string path)
+    {
+        const int headerSize = 32;
+        const int blockSamples = 32;
+        const int dataLength = 1 + blockSamples; // 8-bit: 4 * 8 + 1
+        var data = new byte[headerSize + dataLength];
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(0, 4), 0x3144574B); // "KWD1"
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4, 4), dataLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(8, 4), blockSamples);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12, 2), 48_000);
+        data[14] = 8; // bits
+        data[15] = 1; // channels
+        data[headerSize] = 0x00; // gain factor 0, no range shift
+        for (var i = 0; i < blockSamples; i++)
+        {
+            data[headerSize + 1 + i] = (byte)(i % 2 == 0 ? 0x20 : 0xE0);
+        }
+
+        File.WriteAllBytes(path, data);
+    }
+
+    private static bool TryEncodeAdpcmWav(string destinationPath, string sourcePath)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = s_ffmpegPath.Value!,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (var argument in new[]
+        {
+            "-v", "error", "-y", "-i", sourcePath, "-ac", "1", "-c:a", "adpcm_ima_wav", destinationPath
+        })
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo);
+        if (process == null)
+        {
+            return false;
+        }
+
+        process.StandardError.ReadToEnd();
+        process.WaitForExit(60_000);
+        return process.ExitCode == 0 && File.Exists(destinationPath);
+    }
+
+    private static string? FindFfmpeg()
+    {
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var candidate = Path.Combine(directory, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        var bundledFolder = FfmpegRuntime.EnsureConfigured().BinaryFolder;
+        if (!string.IsNullOrWhiteSpace(bundledFolder))
+        {
+            var candidate = Path.Combine(
+                bundledFolder!,
+                OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Skips when no FFmpeg executable is reachable from the test host.</summary>
+    public sealed class FfmpegFactAttribute : FactAttribute
+    {
+        public FfmpegFactAttribute()
+        {
+            if (s_ffmpegPath.Value is null)
+            {
+                Skip = "No FFmpeg executable is available on PATH or in the bundled runtime.";
+            }
+        }
+    }
+}

@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using DTXMania.Game.Lib.Offline;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Stage.Performance;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Xna.Framework.Graphics;
+using Moq;
+using Xunit;
+
+namespace DTXMania.Test.Offline;
+
+/// <summary>
+/// Render-mode failure loudness (HPA-1019): a required chart sound or current
+/// preview failure reaches the sticky capture failure, while live skip/fallback
+/// stays unchanged and optional skin silence is still allowed.
+/// </summary>
+[Trait("Category", "Unit")]
+public sealed class OfflineSoundFailureTests : IDisposable
+{
+    private readonly string _tempDirectory = Path.Combine(
+        Path.GetTempPath(),
+        "hpa1019-failures-" + Guid.NewGuid().ToString("N"));
+
+    public OfflineSoundFailureTests()
+    {
+        Directory.CreateDirectory(_tempDirectory);
+    }
+
+    [Fact]
+    public async Task PreparedSet_WithMissingReferencedPath_WhenRender_ShouldBeFatal()
+    {
+        var reported = new List<string>();
+        var missingPath = Path.Combine(_tempDirectory, "missing.wav");
+
+        var exception = await Assert.ThrowsAsync<AudioPreparationException>(() =>
+            PreparedGameplayAudioSet.PrepareAsync(
+                mainBackgroundPath: missingPath,
+                scheduledBgmSourcePaths: Array.Empty<string>(),
+                chipSourcePathsByWavId: new Dictionary<string, string>(),
+                modifiers: new PlaybackModifiers(100, 0),
+                processor: null,
+                cache: null,
+                progress: null,
+                cancellationToken: CancellationToken.None,
+                reportSoundLoadFailure: (path, _) => reported.Add(path),
+                failOnLoadError: true));
+
+        Assert.Contains(missingPath, reported);
+        Assert.Contains("missing", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PreparedSet_WithMissingReferencedPath_WhenLive_ShouldKeepSilentSkip()
+    {
+        var missingPath = Path.Combine(_tempDirectory, "missing.wav");
+        var reported = new List<string>();
+
+        var set = await PreparedGameplayAudioSet.PrepareAsync(
+            mainBackgroundPath: missingPath,
+            scheduledBgmSourcePaths: Array.Empty<string>(),
+            chipSourcePathsByWavId: new Dictionary<string, string>(),
+            modifiers: new PlaybackModifiers(100, 0),
+            processor: null,
+            cache: null,
+            progress: null,
+            cancellationToken: CancellationToken.None,
+            defaultSoundLoader: _ => throw new InvalidOperationException("must not load"),
+            preparedSoundFactory: (_, _) => throw new InvalidOperationException("must not create"),
+            reportSoundLoadFailure: (path, _) => reported.Add(path),
+            failOnLoadError: false);
+
+        Assert.Null(set.MainBackground);
+        Assert.Contains(missingPath, reported);
+        set.Dispose();
+    }
+
+    [Fact]
+    public async Task PreparedSet_WithDecodeFailure_WhenRender_ShouldPropagateOriginalCause()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "chip.wav");
+        File.WriteAllBytes(sourcePath, new byte[] { 1, 2, 3 });
+
+        var exception = await Assert.ThrowsAsync<AudioPreparationException>(() =>
+            PreparedGameplayAudioSet.PrepareAsync(
+                mainBackgroundPath: null,
+                scheduledBgmSourcePaths: Array.Empty<string>(),
+                chipSourcePathsByWavId: new Dictionary<string, string> { ["01"] = sourcePath },
+                modifiers: new PlaybackModifiers(100, 0),
+                processor: null,
+                cache: null,
+                progress: null,
+                cancellationToken: CancellationToken.None,
+                defaultSoundLoader: _ => throw new InvalidDataException("corrupt chip"),
+                preparedSoundFactory: (_, _) => throw new InvalidOperationException("must not create"),
+                failOnLoadError: true));
+
+        Assert.IsType<InvalidDataException>(exception.InnerException);
+        Assert.Contains("corrupt chip", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GameplayPrepare_WhenRenderDecodeFails_ShouldReportAndThrow()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "prepared.wav");
+        File.WriteAllBytes(sourcePath, new byte[] { 1, 2, 3 });
+        var factory = new FailingSoundFactory();
+        var chart = new DTXMania.Game.Lib.Song.Components.ParsedChart("prepared.dtx")
+        {
+            Bpm = 120.0,
+            BackgroundAudioPath = sourcePath
+        };
+
+        var exception = Assert.Throws<AudioPreparationException>(() =>
+            GameplayAudioSession.Prepare(
+                chart,
+                fallbackChartPath: null,
+                DTXMania.Game.Lib.Config.DrumsNoteDisplayStyle.Lanes,
+                new PlaybackModifiers(100, 0),
+                NullLogger.Instance,
+                progress: null!,
+                publishChart: (_, _) => { },
+                audioVariantProcessorFactory: null,
+                audioVariantCacheFactory: null,
+                cancellationToken: CancellationToken.None,
+                soundFactory: factory));
+
+        Assert.Contains(sourcePath, factory.ReportedPaths);
+        Assert.IsType<InvalidDataException>(exception.InnerException);
+    }
+
+    [Fact]
+    public void ResourceManager_WhenRenderDecodeFails_ShouldReportAndThrowInsteadOfSilentPcm()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "broken.wav");
+        File.WriteAllText(sourcePath, "broken");
+        var factory = new FailingSoundFactory();
+        using var manager = CreateManager(factory);
+
+        var exception = Assert.Throws<InvalidDataException>(() => manager.LoadSound(sourcePath));
+
+        Assert.Contains("decode failed", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(sourcePath, factory.ReportedPaths);
+    }
+
+    [Fact]
+    public void ResourceManager_WhenLiveDecodeFails_ShouldKeepSilentFallback()
+    {
+        var sourcePath = Path.Combine(_tempDirectory, "broken-live.wav");
+        File.WriteAllText(sourcePath, "broken");
+        var factory = new FailingSoundFactory { AllowsSilentLoadFallback = true };
+        using var manager = CreateManager(factory);
+
+        var sound = manager.LoadSound(sourcePath);
+
+        Assert.NotNull(sound);
+        Assert.Contains(sourcePath, factory.ReportedPaths);
+    }
+
+    [Fact]
+    public void ResourceManager_WhenOptionalSkinSoundIsMissing_ShouldKeepSilentFallbackInRenderMode()
+    {
+        var factory = new FailingSoundFactory { AllowsSilentLoadFallback = false };
+        using var manager = CreateManager(factory);
+
+        var sound = manager.LoadSound("Sounds/absent-optional.wav");
+
+        Assert.NotNull(sound);
+        Assert.Empty(factory.ReportedPaths);
+    }
+
+    [Fact]
+    public void CaptureSession_WhenRequiredLoadFailedBeforeStart_ShouldRejectStart()
+    {
+        var clock = new FixedFrameClock();
+        var session = CreateSession(clock, new FakeEncoder());
+
+        session.ReportFatalFailure("chart audio could not be decoded");
+
+        var start = session.StartCapture();
+        Assert.False(start.Success);
+        Assert.Contains("chart audio could not be decoded", start.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+    }
+
+    [Fact]
+    public void CaptureSession_WhenRequiredLoadFailsDuringCapture_ShouldFailAndStopReportsCause()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
+        Assert.True(clock.CompleteDraw());
+
+        session.ReportFatalFailure("chip decode failed");
+
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
+        var stop = session.StopCapture();
+        Assert.False(stop.Success);
+        Assert.Contains("chip decode failed", stop.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OfflineFactory_OptionalFallingBackToSilence_ShouldNotSignalAFailure()
+    {
+        var clock = new FixedFrameClock();
+        var failures = new List<string>();
+        var transport = new OfflineSoundTransport(clock, failures.Add);
+        var factory = new OfflineGameSoundFactory("ffmpeg-unused", transport);
+
+        var sound = factory.CreateSilent("optional-skin-sound");
+
+        Assert.NotNull(sound);
+        Assert.Empty(failures);
+        Assert.All(transport.RenderMix(1), sample => Assert.Equal(0.0f, sample));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDirectory))
+        {
+            Directory.Delete(_tempDirectory, recursive: true);
+        }
+    }
+
+    private static ResourceManager CreateManager(IGameSoundFactory factory)
+    {
+#pragma warning disable SYSLIB0050
+        var graphicsDevice = (GraphicsDevice)System.Runtime.Serialization.FormatterServices
+            .GetUninitializedObject(typeof(GraphicsDevice));
+#pragma warning restore SYSLIB0050
+        return new ResourceManager(graphicsDevice, NullLogger<ResourceManager>.Instance, factory);
+    }
+
+    private OfflineCaptureSession CreateSession(FixedFrameClock clock, FakeEncoder encoder) =>
+        new(clock, _tempDirectory, _ => encoder);
+
+    private sealed class FailingSoundFactory : IGameSoundFactory
+    {
+        public bool AllowsSilentLoadFallback { get; init; }
+
+        public List<string> ReportedPaths { get; } = new();
+
+        public DecodedSound Decode(string filePath, string? sourcePath = null) =>
+            throw new InvalidDataException("decode failed");
+
+        public ISound Create(DecodedSound decoded, string sourcePath) =>
+            throw new InvalidOperationException("render did not reach create");
+
+        public ISound? CreateSilent(string sourcePath) => Mock.Of<ISound>();
+
+        public void ReportLoadFailure(string sourcePath, Exception exception) =>
+            ReportedPaths.Add(sourcePath);
+    }
+
+    private sealed class FakeEncoder : IVideoFrameEncoder
+    {
+        public bool Aborted { get; private set; }
+
+        public void WriteFrame(RenderTarget2D renderTarget)
+        {
+        }
+
+        public Task FinalizeAsync(
+            TimeSpan timeout,
+            CancellationToken cancellationToken,
+            IOfflineAudioTrack? audioTrack = null,
+            long frameCount = 0) => Task.CompletedTask;
+
+        public void Abort()
+        {
+            Aborted = true;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

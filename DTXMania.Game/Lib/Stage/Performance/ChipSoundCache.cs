@@ -15,7 +15,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
     public class ChipSoundCache : IDisposable
     {
         private readonly Dictionary<string, ISound> _sounds = new Dictionary<string, ISound>();
-        private readonly List<SoundEffectInstance> _activeInstances = new List<SoundEffectInstance>();
+        private readonly List<ISoundInstance> _activeInstances = new List<ISoundInstance>();
         private readonly ILogger<ChipSoundCache> _logger;
 
         // WAV ids whose playback failure was already reported — playback runs on
@@ -82,7 +82,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             try
             {
                 // The fast path is valid only for the exact default profile.
-                SoundEffectInstance? instance =
+                ISoundInstance? instance =
                     (Math.Abs(volume - 1.0f) < 0.001f &&
                      Math.Abs(pitch) < 0.001f &&
                      Math.Abs(pan) < 0.001f)

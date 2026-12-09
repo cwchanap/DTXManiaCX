@@ -163,7 +163,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Play_ReturnedInstance_IsTracked()
         {
             var sound = new Mock<ISound>();
-            sound.Setup(value => value.Play()).Returns(CreateSoundEffectInstance());
+            sound.Setup(value => value.Play()).Returns(CreateSoundInstance());
             using var cache = CreateCache(sound.Object);
 
             cache.Play("01");
@@ -175,7 +175,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Play_MultipleReturnedInstances_AreTracked()
         {
             var sound = new Mock<ISound>();
-            sound.Setup(value => value.Play()).Returns(CreateSoundEffectInstance);
+            sound.Setup(value => value.Play()).Returns(CreateSoundInstance);
             using var cache = CreateCache(sound.Object);
 
             cache.Play("01");
@@ -199,7 +199,7 @@ namespace DTXMania.Test.Stage.Performance
         public void CleanupStoppedInstances_RemovesStoppedInstances()
         {
             var sound = new Mock<ISound>();
-            sound.Setup(value => value.Play()).Returns(CreateSoundEffectInstance);
+            sound.Setup(value => value.Play()).Returns(CreateSoundInstance);
             using var cache = CreateCache(sound.Object);
             cache.Play("01");
             cache.Play("01");
@@ -213,7 +213,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Play_AboveInstanceLimit_PerformsAutomaticCleanup()
         {
             var sound = new Mock<ISound>();
-            sound.Setup(value => value.Play()).Returns(CreateSoundEffectInstance);
+            sound.Setup(value => value.Play()).Returns(CreateSoundInstance);
             using var cache = CreateCache(sound.Object);
 
             for (var index = 0; index <= ChipSoundCache.MaxActiveInstances; index++)
@@ -226,7 +226,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Dispose_WithActiveInstances_ClearsTrackingAndBorrowedMap()
         {
             var sound = new Mock<ISound>();
-            sound.Setup(value => value.Play()).Returns(CreateSoundEffectInstance);
+            sound.Setup(value => value.Play()).Returns(CreateSoundInstance);
             var cache = CreateCache(sound.Object);
             cache.Play("01");
             cache.Play("01");
@@ -271,11 +271,12 @@ namespace DTXMania.Test.Stage.Performance
             sound.Verify(value => value.Play(), Times.Never);
         }
 
-        private static SoundEffectInstance CreateSoundEffectInstance()
+        private static ISoundInstance CreateSoundInstance()
         {
 #pragma warning disable SYSLIB0050
-            return (SoundEffectInstance)FormatterServices.GetUninitializedObject(
-                typeof(SoundEffectInstance));
+            return new SoundInstanceWrapper(
+                (SoundEffectInstance)FormatterServices.GetUninitializedObject(
+                    typeof(SoundEffectInstance)));
 #pragma warning restore SYSLIB0050
         }
     }
