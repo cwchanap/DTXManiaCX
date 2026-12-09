@@ -29,6 +29,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     private readonly Func<string, IVideoFrameEncoder> _encoderFactory;
     private readonly ILogger _logger;
     private readonly Action? _sealingRaceGate;
+    private readonly Action? _sealingLockContentionReporter;
     private OfflineCaptureSnapshot _snapshot = new(OfflineCaptureState.Ready, 0);
     private IVideoFrameEncoder? _encoder;
     private IOfflineAudioTrack? _audioTrack;
@@ -68,7 +69,8 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         string outputDirectory,
         Func<string, IVideoFrameEncoder> encoderFactory,
         ILogger? logger = null,
-        Action? sealingRaceGate = null)
+        Action? sealingRaceGate = null,
+        Action? sealingLockContentionReporter = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
@@ -76,6 +78,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         _encoderFactory = encoderFactory ?? throw new ArgumentNullException(nameof(encoderFactory));
         _logger = logger ?? NullLogger<OfflineCaptureSession>.Instance;
         _sealingRaceGate = sealingRaceGate;
+        _sealingLockContentionReporter = sealingLockContentionReporter;
     }
 
     public OfflineCaptureSnapshot GetSnapshot() => Volatile.Read(ref _snapshot);
@@ -116,26 +119,60 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             error = "A required offline render audio source failed.";
         }
 
-        lock (_sync)
+        EnterSealingLock();
+        try
         {
-            switch (_snapshot.State)
-            {
-                case OfflineCaptureState.Capturing:
-                case OfflineCaptureState.Ready:
-                    if (_pendingFailures.Count == 0)
-                    {
-                        _pendingFailures.Enqueue(error);
-                    }
+            QueueFailureLocked(error);
+        }
+        finally
+        {
+            Monitor.Exit(_sync);
+        }
+    }
 
-                    _logger.LogError("Offline render failure queued for the game thread: {Error}", error);
-                    return;
-                default:
-                    _logger.LogWarning(
-                        "Offline capture failure ignored in state {State}: {Error}",
-                        _snapshot.State,
-                        error);
-                    return;
-            }
+    /// <summary>
+    /// Acquires the sealing lock for a reporter. Production blocks exactly like
+    /// <c>lock (_sync)</c>. The internal test seam instead performs a real
+    /// non-blocking acquisition first and signals only when that attempt loses to
+    /// the sealing thread, so the deterministic seal-race test observes genuine
+    /// lock contention rather than a merely delayed worker.
+    /// </summary>
+    private void EnterSealingLock()
+    {
+        if (_sealingLockContentionReporter == null)
+        {
+            Monitor.Enter(_sync);
+            return;
+        }
+
+        if (Monitor.TryEnter(_sync))
+        {
+            return;
+        }
+
+        _sealingLockContentionReporter();
+        Monitor.Enter(_sync);
+    }
+
+    private void QueueFailureLocked(string error)
+    {
+        switch (_snapshot.State)
+        {
+            case OfflineCaptureState.Capturing:
+            case OfflineCaptureState.Ready:
+                if (_pendingFailures.Count == 0)
+                {
+                    _pendingFailures.Enqueue(error);
+                }
+
+                _logger.LogError("Offline render failure queued for the game thread: {Error}", error);
+                return;
+            default:
+                _logger.LogWarning(
+                    "Offline capture failure ignored in state {State}: {Error}",
+                    _snapshot.State,
+                    error);
+                return;
         }
     }
 
@@ -167,15 +204,23 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     /// sealing lock: <see cref="StopCapture"/> consumes inside its critical
     /// section so a worker cannot enqueue between consume and seal.
     /// </summary>
+    /// <param name="consumeCompletedGate">
+    /// Test-only seam invoked after all consumption and state work — including the
+    /// empty-queue path — while the caller still holds the sealing lock. Ordinary
+    /// consumption passes null. Passing the hook as an argument of the consumption
+    /// call keeps the gate coupled to consumption: moving this call outside the
+    /// lock necessarily moves the gate too.
+    /// </param>
     private (string? Failure, int Discarded) ConsumeQueuedFailuresLocked(
-        Action? consumePointGate = null)
+        Action? consumeCompletedGate = null)
     {
-        // Test-only seam at the sealing consume point. It runs while this thread
-        // still holds the sealing lock, which lets the deterministic race test
-        // prove the consume is part of the critical section without observing
-        // thread states.
-        consumePointGate?.Invoke();
+        var result = ConsumeQueuedFailuresCoreLocked();
+        consumeCompletedGate?.Invoke();
+        return result;
+    }
 
+    private (string? Failure, int Discarded) ConsumeQueuedFailuresCoreLocked()
+    {
         if (_pendingFailures.Count == 0)
         {
             return (null, 0);
@@ -301,6 +346,8 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             // Consume and seal under one lock: a worker's ReportFatalFailure
             // cannot land between them, so a failure either rejects the stop or
             // (after sealing made the state non-Capturing) is logged as ignored.
+            // The test-only gate is an argument of the consumption call, so it
+            // runs after consumption and moves with it.
             var (queuedFailure, discarded) = ConsumeQueuedFailuresLocked(_sealingRaceGate);
             LogDiscardedFailures(discarded);
             if (queuedFailure != null)
