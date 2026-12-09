@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Microsoft.Xna.Framework.Audio;
 
 namespace DTXMania.Game.Lib.Resources
@@ -15,9 +16,14 @@ namespace DTXMania.Game.Lib.Resources
     {
         /// <summary>
         /// Decodes an audio file without touching the audio device, so it can run
-        /// on a worker thread. Render mode normalizes to s16le stereo 48 kHz PCM.
+        /// on a worker thread. Render mode normalizes to s16le stereo 48 kHz PCM
+        /// and observes <paramref name="cancellationToken"/> by killing its decoder
+        /// child; live mode ignores it.
         /// </summary>
-        DecodedSound Decode(string filePath, string? sourcePath = null);
+        DecodedSound Decode(
+            string filePath,
+            string? sourcePath = null,
+            CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Creates the managed sound from decoded data. Live mode constructs the
@@ -57,7 +63,11 @@ namespace DTXMania.Game.Lib.Resources
 
         public bool AllowsSilentLoadFallback => true;
 
-        public DecodedSound Decode(string filePath, string? sourcePath = null) =>
+        public DecodedSound Decode(
+            string filePath,
+            string? sourcePath = null,
+            CancellationToken cancellationToken = default) =>
+            // Live decode stays exactly as before and never observes the offline token.
             ManagedSound.Decode(filePath, sourcePath);
 
         public ISound Create(DecodedSound decoded, string sourcePath) =>

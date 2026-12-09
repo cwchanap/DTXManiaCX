@@ -24,8 +24,14 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private const int OutputWidth = GameConstants.Display.VirtualWidth;
     private const int OutputHeight = GameConstants.Display.VirtualHeight;
     private static readonly TimeSpan DefaultFrameWriteTimeout = TimeSpan.FromSeconds(10);
+    // A killed child may need a moment to terminate; only then does the OS release
+    // its handle on the temporary MP4 (Windows refuses the delete before that).
+    private static readonly TimeSpan AbortExitWaitTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DeleteRetryWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DeleteRetryInterval = TimeSpan.FromMilliseconds(50);
 
     private readonly object _sync = new();
+    private readonly object _abortSync = new();
     private readonly Process _process;
     private readonly Stream _standardInput;
     private readonly Task<string> _standardError;
@@ -513,6 +519,31 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         ObserveFailure(standardError);
     }
 
+    public void Abort()
+    {
+        lock (_sync)
+        {
+            _aborted = true;
+        }
+
+        // Cleanup is idempotent and retried: a killed child can still hold its
+        // temporary file open, so deletion waits (bounded) for the process to exit
+        // instead of failing silently and leaving the partial file behind.
+        lock (_abortSync)
+        {
+            CloseStandardInput();
+            TryKill(_process);
+            WaitForExitBounded(_process);
+            DeleteTemporaryFiles();
+        }
+    }
+
+    public void Dispose()
+    {
+        Abort();
+        _process.Dispose();
+    }
+
     private static void TryKill(Process process)
     {
         try
@@ -523,48 +554,27 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             }
         }
         catch (Exception ex) when (
-            ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or NotSupportedException or ObjectDisposedException)
         {
         }
     }
 
-    public void Abort()
+    /// <summary>
+    /// Waits, bounded, for the terminated child to fully exit so its file handles
+    /// are released before the temporary outputs are deleted.
+    /// </summary>
+    private static void WaitForExitBounded(Process process)
     {
-        lock (_sync)
-        {
-            if (_aborted)
-            {
-                return;
-            }
-
-            _aborted = true;
-        }
-
-        CloseStandardInput();
         try
         {
-            if (!_process.HasExited)
-            {
-                _process.Kill(entireProcessTree: true);
-            }
+            process.WaitForExit(AbortExitWaitTimeout);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (
+            ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or ObjectDisposedException)
         {
         }
-        catch (System.ComponentModel.Win32Exception)
-        {
-        }
-        catch (NotSupportedException)
-        {
-        }
-
-        DeleteTemporaryFiles();
-    }
-
-    public void Dispose()
-    {
-        Abort();
-        _process.Dispose();
     }
 
     private void CloseStandardInput()
@@ -595,17 +605,35 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         DeleteFile(_muxTemporaryPath);
     }
 
+    /// <summary>
+    /// Deletes one temporary file, waiting (bounded) while another process still
+    /// holds it open; Windows kills the child first, so this normally succeeds on
+    /// the first or second attempt instead of silently leaking the partial file.
+    /// </summary>
     private static void DeleteFile(string path)
     {
-        try
+        var deadline = Environment.TickCount64 + (long)DeleteRetryWindow.TotalMilliseconds;
+        while (true)
         {
-            if (File.Exists(path))
+            try
             {
+                if (!File.Exists(path))
+                {
+                    return;
+                }
+
                 File.Delete(path);
+                return;
             }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (Environment.TickCount64 >= deadline)
+                {
+                    return;
+                }
+
+                Thread.Sleep(DeleteRetryInterval);
+            }
         }
     }
 

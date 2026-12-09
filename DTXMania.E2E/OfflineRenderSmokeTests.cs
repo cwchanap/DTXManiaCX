@@ -26,6 +26,9 @@ public sealed class OfflineRenderSmokeTests
     private const int RenderFramesPerSecond = 60;
     private const int RenderWidth = 1280;
     private const int RenderHeight = 720;
+    // The worker may be alive but unresponsive (e.g. a stuck encoder): failure
+    // diagnostics must never delay the log-writing finally block.
+    private static readonly TimeSpan FailureDiagnosticsTimeout = TimeSpan.FromSeconds(5);
     // The generated chart has three drum notes in each of bars 0 and 1.
     private const int ExpectedDrumNotes = 6;
 
@@ -315,14 +318,10 @@ public sealed class OfflineRenderSmokeTests
         catch (Exception exception)
         {
             await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", exception.ToString());
-            try
+            var failureState = await TryReadFailureStateAsync(client, FailureDiagnosticsTimeout);
+            if (failureState != null)
             {
-                var failureState = await client.GetGameStateAsync(CancellationToken.None);
                 await E2EArtifactWriter.WriteJsonAsync(fixture, "failure-state.json", failureState);
-            }
-            catch
-            {
-                // Preserve the original failure if the game has already exited.
             }
 
             throw;
@@ -344,6 +343,28 @@ public sealed class OfflineRenderSmokeTests
         using var stopCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stopCancellation.CancelAfter(TimeSpan.FromSeconds(120));
         return await client.StopCaptureAsync(stopCancellation.Token);
+    }
+
+    /// <summary>
+    /// Bounded diagnostic state read for the failure path. The render client uses
+    /// an infinite HTTP timeout so stopCapture can wait for encoding; without its
+    /// own token an unresponsive game would hang diagnostics before the
+    /// log-writing finally block runs. Never replaces the original failure.
+    /// </summary>
+    internal static async Task<GameStateSnapshot?> TryReadFailureStateAsync(
+        JsonRpcGameClient client,
+        TimeSpan timeout)
+    {
+        using var deadline = new CancellationTokenSource(timeout);
+        try
+        {
+            return await client.GetGameStateAsync(deadline.Token);
+        }
+        catch
+        {
+            // Preserve the original failure if the game exited or never answers.
+            return null;
+        }
     }
 
     private sealed record VideoProbe(

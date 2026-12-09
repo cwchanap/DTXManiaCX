@@ -22,6 +22,19 @@ public sealed class OfflineRenderModeTests : IDisposable
     }
 
     [Fact]
+    public void ResolveOutputDirectory_WhenValueIsWhitespace_ShouldFailClearly()
+    {
+        Environment.SetEnvironmentVariable(EnvironmentVariable, "   ");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineRenderMode.ResolveOutputDirectory());
+
+        Assert.Contains(EnvironmentVariable, exception.Message, StringComparison.Ordinal);
+        Assert.Contains("blank", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("unset", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ResolveOutputDirectory_WhenValueIsRelative_ShouldFailClearly()
     {
         Environment.SetEnvironmentVariable(EnvironmentVariable, "relative/render");

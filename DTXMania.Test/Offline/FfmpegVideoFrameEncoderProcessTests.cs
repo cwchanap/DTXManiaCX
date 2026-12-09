@@ -221,6 +221,10 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         {
         }
 
+        public void AbandonCapture()
+        {
+        }
+
         public void WritePcm(Stream destination, long frameCount, CancellationToken cancellationToken)
         {
             // Far larger than any platform pipe buffer: the child never drains it.
@@ -229,6 +233,98 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             {
                 destination.Write(chunk, 0, chunk.Length);
             }
+        }
+    }
+
+    /// <summary>
+    /// A killed child can still hold its temporary MP4 open on Windows; abort must
+    /// reap the process before deleting rather than silently leaking the partial.
+    /// </summary>
+    [WindowsFact]
+    public void Abort_WhenTheChildHoldsTheTemporaryFile_ShouldReapItBeforeDeleting()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-abort-file-lock-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var temporaryPath = Path.Combine(root, "capture.mp4.partial.mp4");
+        var outputPath = Path.Combine(root, "capture.mp4");
+        var holderMarker = Path.Combine(root, "held.marker");
+        File.WriteAllBytes(temporaryPath, new byte[] { 1, 2, 3 });
+
+        var process = StartExclusiveFileHolder(temporaryPath, holderMarker);
+        var encoder = FfmpegVideoFrameEncoder.AttachForTesting(process, temporaryPath, outputPath);
+        try
+        {
+            Assert.True(
+                SpinWait.SpinUntil(() => File.Exists(holderMarker), TimeSpan.FromSeconds(10)),
+                "The holder child never opened the temporary file exclusively.");
+
+            encoder.Abort();
+
+            Assert.True(
+                process.WaitForExit(5_000),
+                "Abort returned before the file-holding child was reaped.");
+            Assert.False(
+                File.Exists(temporaryPath),
+                "The temporary file was still held by the child when Abort returned.");
+            Assert.False(File.Exists(outputPath), "A failed capture must not publish an output.");
+        }
+        finally
+        {
+            TryKill(process);
+            process.WaitForExit(5_000);
+            encoder.Dispose();
+            process.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Abort must not latch out cleanup: a delete blocked by an open handle is
+    /// retried by the next abort (Dispose) once the handle is released.
+    /// </summary>
+    [WindowsFact]
+    public void Abort_WhenTheTemporaryFileIsStillHeld_ShouldRetryTheDeleteOnTheNextAbort()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-abort-retry-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var temporaryPath = Path.Combine(root, "capture.mp4.partial.mp4");
+        var outputPath = Path.Combine(root, "capture.mp4");
+        File.WriteAllBytes(temporaryPath, new byte[] { 1, 2, 3 });
+
+        var process = StartNonReadingChild();
+        var encoder = FfmpegVideoFrameEncoder.AttachForTesting(process, temporaryPath, outputPath);
+        try
+        {
+            using (new FileStream(
+                       temporaryPath,
+                       FileMode.Open,
+                       FileAccess.ReadWrite,
+                       FileShare.None))
+            {
+                encoder.Abort();
+                Assert.True(
+                    File.Exists(temporaryPath),
+                    "The temporary file cannot be deleted while its handle is held.");
+            }
+
+            // The first abort could not delete it; Dispose (a second abort) must
+            // retry instead of returning early on the latched _aborted flag.
+            encoder.Dispose();
+
+            Assert.False(
+                File.Exists(temporaryPath),
+                "The second abort did not retry the temporary-file cleanup.");
+        }
+        finally
+        {
+            TryKill(process);
+            process.WaitForExit(5_000);
+            process.Dispose();
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -244,9 +340,52 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         }
     }
 
-    private static Process StartNonReadingChild()
+    /// <summary>Runs only where an exclusive file handle blocks deletion (Windows).</summary>
+    public sealed class WindowsFactAttribute : FactAttribute
     {
+        public WindowsFactAttribute()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                Skip = "Windows locks an open file against deletion; POSIX unlink ignores it.";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Windows child that opens the temporary file with FileShare.None (an
+    /// exclusive handle) and signals once the lock is held.
+    /// </summary>
+    private static Process StartExclusiveFileHolder(string filePath, string markerPath)
+    {
+        var escapedFile = filePath.Replace("'", "''", StringComparison.Ordinal);
+        var escapedMarker = markerPath.Replace("'", "''", StringComparison.Ordinal);
         var startInfo = new ProcessStartInfo
+        {
+            FileName = "powershell",
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-Command");
+        startInfo.ArgumentList.Add(
+            $"$stream=[System.IO.File]::Open('{escapedFile}','Open','ReadWrite','None'); "
+            + $"Set-Content -LiteralPath '{escapedMarker}' -Value 'held'; "
+            + "Start-Sleep -Seconds 60");
+
+        var process = new Process { StartInfo = startInfo };
+        if (!process.Start())
+        {
+            throw new InvalidOperationException("Could not start the exclusive file holder child.");
+        }
+
+        return process;
+    }
+
+    private static Process StartNonReadingChild()
+    {        var startInfo = new ProcessStartInfo
         {
             UseShellExecute = false,
             RedirectStandardInput = true,

@@ -176,7 +176,10 @@ public class StageAssetLoaderTests
 
         public bool AllowsSilentLoadFallback => false;
 
-        public DecodedSound Decode(string filePath, string? sourcePath = null) =>
+        public DecodedSound Decode(
+            string filePath,
+            string? sourcePath = null,
+            CancellationToken cancellationToken = default) =>
             throw new InvalidDataException("decode failed");
 
         public ISound Create(DecodedSound decoded, string sourcePath) =>

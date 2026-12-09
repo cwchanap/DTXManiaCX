@@ -21,6 +21,14 @@ internal sealed record ResolvedRecorderTarget(
 internal static class RecorderGameLaunchPolicy
 {
     /// <summary>
+    /// Mirrors <c>GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable</c>.
+    /// The recorder keeps no game reference, and its OBS-driven live run must never
+    /// inherit offline render mode from the caller's shell: that would give OBS a
+    /// simulated, unpaced game with no native audio.
+    /// </summary>
+    private const string RenderDirectoryEnvironmentVariable = "DTXMANIA_RENDER_DIR";
+
+    /// <summary>
     /// Sandbox-free resolution of the current-platform game launch target
     /// rooted at the repository containing <paramref name="startDirectory"/>.
     /// </summary>
@@ -50,6 +58,12 @@ internal static class RecorderGameLaunchPolicy
             target.Target,
             sandbox.AppDataRoot,
             Guid.NewGuid().ToString("N"),
+            // Live E2E launches already clear this per launch; the recorder must
+            // too, even when the parent environment exports it.
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [RenderDirectoryEnvironmentVariable] = null
+            },
             ProjectRunArguments: new[] { "--no-build", "--configuration", "Debug" });
     }
 

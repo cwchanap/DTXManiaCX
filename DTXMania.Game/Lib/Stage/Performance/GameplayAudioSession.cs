@@ -162,8 +162,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 playbackModifiers.IsDefault ? null : audioVariantCacheFactory?.Invoke(),
                 progress,
                 cancellationToken,
+                // The scope token is passed into the decode so a retired activation
+                // kills its normalizer child instead of letting a long FFmpeg decode
+                // outlive the request (a canceled load stays silent, never a failure).
                 defaultSoundLoader: sourcePath =>
-                    factory.Create(factory.Decode(sourcePath, sourcePath), sourcePath),
+                    factory.Create(
+                        factory.Decode(sourcePath, sourcePath, cancellationToken),
+                        sourcePath),
                 // Render mode captures only the default playback profile, so a
                 // native prepared-effect construction is never reached there.
                 preparedSoundFactory: factory.AllowsSilentLoadFallback
