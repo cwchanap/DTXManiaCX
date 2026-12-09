@@ -297,6 +297,7 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
 
         var process = StartNonReadingChild();
         var encoder = FfmpegVideoFrameEncoder.AttachForTesting(process, temporaryPath, outputPath);
+        var encoderDisposed = false;
         try
         {
             using (new FileStream(
@@ -314,6 +315,7 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             // The first abort could not delete it; Dispose (a second abort) must
             // retry instead of returning early on the latched _aborted flag.
             encoder.Dispose();
+            encoderDisposed = true;
 
             Assert.False(
                 File.Exists(temporaryPath),
@@ -322,8 +324,14 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         finally
         {
             TryKill(process);
-            process.WaitForExit(5_000);
-            process.Dispose();
+            if (!encoderDisposed)
+            {
+                // The encoder was never disposed: it still owns the child, so
+                // reap and release it here. Otherwise Dispose already waited
+                // (bounded), retried the delete, and disposed the process.
+                process.WaitForExit(5_000);
+                process.Dispose();
+            }
             Directory.Delete(root, recursive: true);
         }
     }
