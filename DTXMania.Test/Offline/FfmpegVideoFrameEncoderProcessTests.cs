@@ -16,9 +16,24 @@ namespace DTXMania.Test.Offline;
 public sealed class FfmpegVideoFrameEncoderProcessTests
 {
     [Fact]
-    public void WriteWithTimeout_WhenChildStaysAliveButStopsReading_ShouldAbortAndUnblock()
+    public void WriteWithTimeout_WhenChildStaysAliveButStopsReading_ShouldAbortThroughProductionPath()
     {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-write-timeout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var temporaryPath = Path.Combine(root, "capture.mp4.partial.mp4");
+        var outputPath = Path.Combine(root, "capture.mp4");
+        File.WriteAllBytes(temporaryPath, new byte[] { 1, 2, 3 });
+
         var process = StartNonReadingChild();
+        // Attach around the real child so the production Abort callback (not a test
+        // substitute) performs the kill and temporary-file cleanup.
+        var encoder = FfmpegVideoFrameEncoder.AttachForTesting(
+            process,
+            temporaryPath,
+            outputPath,
+            frameWriteTimeout: TimeSpan.FromMilliseconds(500));
         try
         {
             // Larger than any platform pipe buffer so the write cannot complete
@@ -31,7 +46,7 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
                     process.StandardInput.BaseStream,
                     frame,
                     TimeSpan.FromMilliseconds(500),
-                    () => TryKill(process)));
+                    encoder.Abort));
 
             stopwatch.Stop();
             Assert.Contains("stopped reading capture frames", exception.Message, StringComparison.Ordinal);
@@ -40,13 +55,19 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
                 $"The bounded write took {stopwatch.Elapsed}.");
             Assert.True(
                 process.WaitForExit(5_000),
-                "The aborted child process did not exit after the write timeout.");
+                "The production Abort path did not kill the non-reading child.");
+            Assert.False(
+                File.Exists(temporaryPath),
+                "The production Abort path did not delete the temporary output.");
+            Assert.False(File.Exists(outputPath), "A failed write must not publish an output.");
         }
         finally
         {
             TryKill(process);
             process.WaitForExit(5_000);
+            encoder.Dispose();
             process.Dispose();
+            Directory.Delete(root, recursive: true);
         }
     }
 

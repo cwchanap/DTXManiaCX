@@ -27,6 +27,7 @@ namespace DTXMania.Test.JsonRpc;
 public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
 {
     private JsonRpcServer? _server;
+    private GameApiImplementation? _api;
     private readonly ConcurrentQueue<Action> _queuedActions = new();
 
     private static int ResolveFreePort()
@@ -43,6 +44,48 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
             await _server.DisposeAsync();
             _server = null;
         }
+    }
+
+    [Fact]
+    public async Task StartCapture_WhenHttpRequestAbortsBeforeDispatch_ShouldNotExecuteOrChangeState()
+    {
+        var root = CreateRoot("abort-before");
+        var clock = new FixedFrameClock();
+        var encoderCreated = false;
+        var encoder = new GatedEncoder();
+        using var session = new OfflineCaptureSession(
+            clock,
+            root,
+            _ =>
+            {
+                encoderCreated = true;
+                return encoder;
+            });
+
+        using var client = await StartServerAsync(session);
+        using var abort = new CancellationTokenSource();
+        var startTask = client.PostAsync("/jsonrpc", RpcBody("startCapture"), abort.Token);
+
+        // The command is queued but not yet drained by the game thread.
+        Assert.True(
+            SpinWait.SpinUntil(() => !_queuedActions.IsEmpty, TimeSpan.FromSeconds(5)),
+            "The start command never reached the main-thread queue.");
+        abort.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => startTask);
+
+        // The server-side cancellation completes the queued command before the game
+        // thread claims it (observable through the pending-command count).
+        Assert.True(
+            SpinWait.SpinUntil(() => _api!.PendingCommandCount == 0, TimeSpan.FromSeconds(5)),
+            "The aborted command was not canceled before dispatch.");
+        Assert.True(_queuedActions.TryDequeue(out var startAction));
+        startAction();
+
+        Assert.Equal(OfflineCaptureState.Ready, session.GetSnapshot().State);
+        Assert.False(encoderCreated, "The encoder must not be created for a canceled command.");
+        Assert.False(encoder.FinalizeStarted.Task.IsCompleted);
+
+        Directory.Delete(root, recursive: true);
     }
 
     [Fact]
@@ -154,6 +197,7 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
             context.Object,
             logger: null,
             captureFinalizeTimeout: captureFinalizeTimeout);
+        _api = api;
 
         // Bind an OS-assigned port instead of a shared test range: other JSON-RPC
         // test classes run in parallel with their own fixed ports.

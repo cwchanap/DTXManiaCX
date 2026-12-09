@@ -6,8 +6,10 @@ using System.Threading.Tasks;
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Offline;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Test.Stage;
+using Microsoft.Xna.Framework.Audio;
 using Moq;
 
 namespace DTXMania.Test.GameApi;
@@ -365,6 +367,74 @@ public sealed class GameApiCaptureCommandTests
         Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
 
         Directory.Delete(outputDirectory, recursive: true);
+    }
+
+    [Fact]
+    public async Task QueuedSiblings_StartSuccessfulPreviewStop_ShouldRunFifoAndRejectZeroFrameStop()
+    {
+        var tempRoot = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-fifo-playing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var previewInstance = new Mock<ISoundInstance>();
+            previewInstance.SetupGet(instance => instance.State).Returns(SoundState.Playing);
+            var stage = GameApiPreparedChartCommandTests.CreatePreparedStageForApi(
+                tempRoot,
+                out _,
+                createPreviewInstance: _ => previewInstance.Object);
+            var stageManager = new Mock<IStageManager>();
+            stageManager.SetupGet(manager => manager.CurrentStage).Returns(stage);
+            stage.StageManager = stageManager.Object;
+
+            var clock = new FixedFrameClock();
+            var encoder = new NoOpEncoder();
+            var outputDirectory = Path.Combine(tempRoot, "render");
+            using var session = new OfflineCaptureSession(clock, outputDirectory, _ => encoder);
+            var configManager = new Mock<IConfigManager>();
+            configManager.SetupGet(manager => manager.Config).Returns(new ConfigData());
+            var queued = new List<Action>();
+            var context = new Mock<IGameContext>();
+            context.SetupGet(game => game.OfflineCapture).Returns(session);
+            context.SetupGet(game => game.ConfigManager).Returns(configManager.Object);
+            context.SetupGet(game => game.StageManager).Returns(stageManager.Object);
+            context
+                .Setup(game => game.QueueMainThreadAction(It.IsAny<Action>()))
+                .Callback<Action>(queued.Add);
+            var api = new GameApiImplementation(context.Object);
+
+            // start -> preview -> stop queued as FIFO siblings in one drain.
+            var startTask = api.StartCaptureAsync();
+            var previewTask = api.StartPreparedPreviewAsync();
+            var stopTask = api.StopCaptureAsync();
+            Assert.Equal(3, queued.Count);
+
+            queued[0]();
+            var start = await startTask;
+            queued[1]();
+            var preview = await previewTask;
+            queued[2]();
+            var stop = await stopTask;
+
+            Assert.True(start.Success, start.Error);
+            Assert.True(preview.Success, preview.Error);
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Playing", telemetry.PreparedPreviewState);
+            // The preview inherited the still-active capture; the following
+            // zero-frame stop is rejected instead of sealing an empty video.
+            Assert.False(stop.Success);
+            Assert.Contains("before the first frame", stop.Error!, StringComparison.Ordinal);
+            Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
     }
 
     [Fact]
