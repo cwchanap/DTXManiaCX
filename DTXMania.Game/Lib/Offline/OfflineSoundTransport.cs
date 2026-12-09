@@ -36,6 +36,7 @@ internal interface IOfflineAudioTrack
 internal sealed class OfflineSoundTransport : IOfflineAudioTrack
 {
     private readonly object _sync = new();
+    private readonly PruneSchedule _pruneSchedule;
     private readonly FixedFrameClock _clock;
     private readonly Action<string> _reportFatalFailure;
     private readonly ILogger _logger;
@@ -49,11 +50,29 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         FixedFrameClock clock,
         Action<string> reportFatalFailure,
         ILogger? logger = null)
+        : this(clock, reportFatalFailure, logger, TimeSpan.FromSeconds(1))
+    {
+    }
+
+    internal OfflineSoundTransport(
+        FixedFrameClock clock,
+        Action<string> reportFatalFailure,
+        ILogger? logger,
+        TimeSpan pruneInterval)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _reportFatalFailure = reportFatalFailure
             ?? throw new ArgumentNullException(nameof(reportFatalFailure));
         _logger = logger ?? NullLogger.Instance;
+        if (pruneInterval <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pruneInterval));
+        }
+
+        // Finished fire-and-forget voices must be released even when no further
+        // voice is created and capture never starts: a weak periodic pruner does
+        // it independently of gameplay events without keeping the transport alive.
+        _pruneSchedule = new PruneSchedule(this, pruneInterval);
     }
 
     public long SamplesPerFrame => GameConstants.OfflineCapture.SamplesPerFrame;
@@ -66,17 +85,22 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
     public OfflineSoundVoice CreateVoice(OfflineAudioSource source)
     {
         var voice = new OfflineSoundVoice(this, source);
+        RegisterVoice(voice);
+        return voice;
+    }
+
+    /// <summary>
+    /// Registers a voice that is starting playback. Called on every fresh start,
+    /// including a replay of an owned voice that a previous prune removed; active
+    /// and paused voices must stay visible for capture-start seeding.
+    /// </summary>
+    internal void RegisterVoice(OfflineSoundVoice voice)
+    {
         lock (_sync)
         {
-            // Fire-and-forget play calls (e.g. menu cursor sounds) never dispose
-            // the returned instance; pruning finished voices here releases their
-            // source references without affecting active/paused voices needed for
-            // capture-start seeding.
             PruneFinishedVoicesLocked();
             _voices[voice.VoiceId] = voice;
         }
-
-        return voice;
     }
 
     internal int RegisteredVoiceCount
@@ -87,6 +111,14 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             {
                 return _voices.Count;
             }
+        }
+    }
+
+    private void PruneFinishedVoices()
+    {
+        lock (_sync)
+        {
+            PruneFinishedVoicesLocked();
         }
     }
 
@@ -236,6 +268,34 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
     {
         var mix = RenderMix(frameCount);
         OfflineAudioMixer.WriteS16le(destination, mix, cancellationToken);
+    }
+
+    /// <summary>
+    /// Weak periodic pruner: it never roots the transport, and disposes itself
+    /// once the transport has been collected.
+    /// </summary>
+    private sealed class PruneSchedule
+    {
+        private readonly WeakReference<OfflineSoundTransport> _target;
+        private Timer? _timer;
+
+        public PruneSchedule(OfflineSoundTransport target, TimeSpan interval)
+        {
+            _target = new WeakReference<OfflineSoundTransport>(target);
+            _timer = new Timer(Tick, null, interval, interval);
+        }
+
+        private void Tick(object? state)
+        {
+            if (_target.TryGetTarget(out var target))
+            {
+                target.PruneFinishedVoices();
+                return;
+            }
+
+            _timer?.Dispose();
+            _timer = null;
+        }
     }
 
     /// <summary>
