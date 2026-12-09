@@ -22,6 +22,13 @@ namespace DTXMania.Game.Lib.Stage
         IResourceManager ResourceManager { get; }
         ILoggerFactory LoggerFactory { get; }
 
+        /// <summary>
+        /// The game-owned mode-aware sound factory (HPA-1019). Live by default so
+        /// existing implementations and test stubs stay valid; render mode swaps
+        /// in normalization plus simulated voices.
+        /// </summary>
+        IGameSoundFactory SoundFactory => LiveGameSoundFactory.Default;
+
         bool CanPerformStageTransition();
         void MarkStageTransition();
 

@@ -172,7 +172,7 @@ public class GameplayAudioSessionTests
     {
         var sound = new Mock<ISound>();
         sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
-            .Returns(CreateSoundEffectInstance());
+            .Returns(new SoundInstanceWrapper(CreateSoundEffectInstance()));
         var session = CreateBgmSession(("01", 100.0, sound.Object));
 
         session.Advance(150.0);
@@ -193,7 +193,7 @@ public class GameplayAudioSessionTests
             var sound = new Mock<ISound>();
             sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
                 .Callback(() => played.Add(wavId))
-                .Returns(CreateSoundEffectInstance());
+                .Returns(new SoundInstanceWrapper(CreateSoundEffectInstance()));
             return sound;
         }
         var session = CreateBgmSession(("01", 0.0, CreateSound("01").Object), ("02", 500.0, CreateSound("02").Object));
@@ -212,7 +212,7 @@ public class GameplayAudioSessionTests
         var sound = new Mock<ISound>();
         sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
             .Callback(() => played.Add("01"))
-            .Returns(CreateSoundEffectInstance());
+            .Returns(new SoundInstanceWrapper(CreateSoundEffectInstance()));
         var session = CreateBgmSession(("01", 100.0, sound.Object));
 
         session.Advance(99.0);
@@ -235,7 +235,7 @@ public class GameplayAudioSessionTests
             var sound = new Mock<ISound>();
             sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
                 .Callback(() => playedOrder.Add(wavId))
-                .Returns(CreateSoundEffectInstance());
+                .Returns(new SoundInstanceWrapper(CreateSoundEffectInstance()));
             return sound.Object;
         }
         // Declared in non-alphabetical order so an unstable or reversed
@@ -256,7 +256,7 @@ public class GameplayAudioSessionTests
     {
         var sound = new Mock<ISound>();
         sound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
-            .Returns(CreateSoundEffectInstance());
+            .Returns(new SoundInstanceWrapper(CreateSoundEffectInstance()));
         var session = CreateBgmSession(("01", 100.0, sound.Object));
 
         session.Advance(150.0);
@@ -501,11 +501,11 @@ public class GameplayAudioSessionTests
         var bgmInstance = bgm.Instance;
         var bgmSound = new Mock<ISound>();
         bgmSound.Setup(x => x.Play(It.IsAny<float>(), It.IsAny<float>(), It.IsAny<float>()))
-            .Returns(bgmInstance);
+            .Returns(new SoundInstanceWrapper(bgmInstance));
         using var chip = PlayingSoundInstance.Create();
         var chipInstance = chip.Instance;
         var chipSound = new Mock<ISound>();
-        chipSound.Setup(x => x.Play()).Returns(chipInstance);
+        chipSound.Setup(x => x.Play()).Returns(new SoundInstanceWrapper(chipInstance));
 
         var bgmPath = Path.GetFullPath(WriteTempStubWav());
         var chipPath = Path.GetFullPath(WriteTempStubWav());
@@ -540,7 +540,7 @@ public class GameplayAudioSessionTests
         session.PlayChip(new Note(laneIndex: 0, bar: 0, tick: 0, channel: 0x11, value: "07") { TimeMs = 120.0 });
         Assert.Equal(SoundState.Playing, bgmInstance.State);
         Assert.Equal(SoundState.Playing, chipInstance.State);
-        Assert.Same(bgmInstance, Assert.Single(session.ActiveBgmInstances));
+        Assert.Equal(SoundState.Playing, Assert.Single(session.ActiveBgmInstances).State);
 
         session.StopAll();
 
@@ -781,7 +781,7 @@ public class GameplayAudioSessionTests
         SoundEffectInstance instance)
     {
         var mainSound = new Mock<ISound>();
-        mainSound.Setup(x => x.CreateInstance()).Returns(instance);
+        mainSound.Setup(x => x.CreateInstance()).Returns(new SoundInstanceWrapper(instance));
         var mainPath = Path.GetFullPath(WriteTempStubWav());
         return PreparedGameplayAudioSet.PrepareAsync(
             mainBackgroundPath: mainPath,

@@ -30,6 +30,11 @@ namespace DTXMania.Game.Lib.Resources
         SoundState State { get; }
 
         /// <summary>
+        /// Whether the instance has been disposed
+        /// </summary>
+        bool IsDisposed { get; }
+
+        /// <summary>
         /// Gets or sets whether the sound instance should loop
         /// </summary>
         bool IsLooped { get; set; }
@@ -43,6 +48,11 @@ namespace DTXMania.Game.Lib.Resources
         /// Pause the sound instance
         /// </summary>
         void Pause();
+
+        /// <summary>
+        /// Resume a paused sound instance from its paused position
+        /// </summary>
+        void Resume();
 
         /// <summary>
         /// Stop the sound instance

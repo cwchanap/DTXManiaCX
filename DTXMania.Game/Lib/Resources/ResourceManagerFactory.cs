@@ -16,5 +16,18 @@ namespace DTXMania.Game.Lib.Resources
         {
             return new ResourceManager(graphicsDevice, logger);
         }
+
+        /// <summary>
+        /// Creates the manager with the game-owned mode-aware sound factory
+        /// (HPA-1019). Render mode passes one that normalizes and hands out
+        /// simulated voices; live mode keeps the default.
+        /// </summary>
+        internal static ResourceManager CreateResourceManager(
+            GraphicsDevice graphicsDevice,
+            ILogger<ResourceManager>? logger,
+            IGameSoundFactory soundFactory)
+        {
+            return new ResourceManager(graphicsDevice, logger, soundFactory);
+        }
     }
 }

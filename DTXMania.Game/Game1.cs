@@ -72,6 +72,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     public IResourceManager ResourceManager { get; protected set; } = null!;
 
     /// <summary>
+    /// Mode-aware sound factory (HPA-1019): live by default, swapped once during
+    /// render-mode startup so capture sources never construct native effects.
+    /// </summary>
+    public IGameSoundFactory SoundFactory { get; private set; } = LiveGameSoundFactory.Default;
+
+    /// <summary>
     /// The one game-owned song library (HPA-801). Constructed in
     /// <c>CreateLoadContentServices</c> before the StageManager — never in the
     /// constructor, so ordinary game construction cannot create host AppData
@@ -111,6 +117,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     // _fixedFrameClock is non-null exactly when DTXMANIA_RENDER_DIR enabled render mode.
     private FixedFrameClock? _fixedFrameClock;
     private OfflineCaptureSession? _offlineCapture;
+    private OfflineSoundTransport? _offlineAudioTransport;
 
     /// <summary>
     /// Checks if enough time has passed since the last stage transition to allow a new one
@@ -337,6 +344,19 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             encoder,
             _loggerFactory.CreateLogger<OfflineCaptureSession>());
 
+        // One game-owned simulated-voice transport per render process: it records
+        // only capture-relative decisions, keeps normalized sources alive for the
+        // mix, and forwards required-load failures to the sticky capture failure.
+        _offlineAudioTransport = new OfflineSoundTransport(
+            _fixedFrameClock,
+            message => _offlineCapture!.ReportFatalFailure(message),
+            _loggerFactory.CreateLogger<OfflineSoundTransport>());
+        _offlineCapture.AttachAudioTrack(_offlineAudioTransport);
+        SoundFactory = new OfflineGameSoundFactory(
+            encoder.FfmpegPath,
+            _offlineAudioTransport,
+            _loggerFactory.CreateLogger<OfflineGameSoundFactory>());
+
         // Every completed Update/Draw pair advances media time by exactly 1/60 s,
         // independently of wall time, and the loop never idles between frames.
         IsFixedTimeStep = false;
@@ -440,7 +460,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     {
         var resourceManager = ResourceManagerFactory.CreateResourceManager(
             GraphicsDevice,
-            _loggerFactory.CreateLogger<ResourceManager>());
+            _loggerFactory.CreateLogger<ResourceManager>(),
+            SoundFactory);
         ManagedFont.InitializeFontFactory(Content);
         // The font factory is static (like the retired SongManager singleton was): wire its
         // logger here (null logger default keeps independent tests silent).
@@ -1091,6 +1112,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         // stopCapture finalization cannot keep the process (or a child FFmpeg) alive.
         TryRunTeardownStep("offline capture", () => _offlineCapture?.Dispose());
         _offlineCapture = null;
+        _offlineAudioTransport = null;
         _fixedFrameClock = null;
 
         // Dispose StageManager first to properly cleanup all stages

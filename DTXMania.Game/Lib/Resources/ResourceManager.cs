@@ -78,6 +78,10 @@ namespace DTXMania.Game.Lib.Resources
         // Cached app data root to avoid repeated OS checks and path calculations
         private readonly string _cachedAppDataRoot;
 
+        // Mode-aware sound factory (HPA-1019): live by default, render mode swaps
+        // in normalization + simulated voices. Skin sharing/caching is unchanged.
+        private readonly IGameSoundFactory _soundFactory;
+
         // Statistics tracking
         private int _cacheHits = 0;
         private int _cacheMisses = 0;
@@ -88,9 +92,18 @@ namespace DTXMania.Game.Lib.Resources
         #region Constructor
 
         public ResourceManager(GraphicsDevice graphicsDevice, ILogger<ResourceManager>? logger = null)
+            : this(graphicsDevice, logger, LiveGameSoundFactory.Default)
+        {
+        }
+
+        internal ResourceManager(
+            GraphicsDevice graphicsDevice,
+            ILogger<ResourceManager>? logger,
+            IGameSoundFactory soundFactory)
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _logger = logger ?? NullLogger<ResourceManager>.Instance;
+            _soundFactory = soundFactory ?? throw new ArgumentNullException(nameof(soundFactory));
             _textureCache = new ConcurrentDictionary<string, ITexture>();
             _fontCache = new ConcurrentDictionary<string, IFont>();
             _soundCache = new ConcurrentDictionary<string, ISound>();
@@ -390,7 +403,17 @@ namespace DTXMania.Game.Lib.Resources
             catch (Exception ex)
             {
                 var errorMsg = $"Failed to load sound: {path}";
+                // The mode-aware signal reaches the capture session even when this
+                // caller or an upstream stage catches the failure.
+                _soundFactory.ReportLoadFailure(path, ex);
                 OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path, ex, errorMsg));
+                if (!_soundFactory.AllowsSilentLoadFallback)
+                {
+                    // Render mode: a decoded-required source must fail loudly, not
+                    // become silent PCM.
+                    throw;
+                }
+
                 // Null only when even the silent fallback could not be created (logged there).
                 return CreateFallbackSound(path);
             }
@@ -1085,7 +1108,8 @@ namespace DTXMania.Game.Lib.Resources
 
         protected virtual ISound CreateSoundCore(string resolvedPath, string originalPath)
         {
-            return new ManagedSound(resolvedPath, originalPath);
+            var decoded = _soundFactory.Decode(resolvedPath, originalPath);
+            return _soundFactory.Create(decoded, originalPath);
         }
 
         protected virtual ITexture CreateColorTextureCore(Color color, string cacheKey)
@@ -1327,16 +1351,12 @@ namespace DTXMania.Game.Lib.Resources
 
         protected virtual ISound? CreateFallbackSound(string originalPath)
         {
-            // Create a silent fallback sound (stub implementation)
+            // Create the factory's silent fallback: a native effect in live mode,
+            // normalized silence in render mode (never a SoundEffect there).
             try
             {
-                // Create a minimal silent sound effect (1 sample at 44.1kHz)
-                // Use mono for minimal memory usage in fallback scenario
-                var sampleData = new byte[2]; // 1 sample, 16-bit mono
-                var soundEffect = new Microsoft.Xna.Framework.Audio.SoundEffect(sampleData, 44100, Microsoft.Xna.Framework.Audio.AudioChannels.Mono);
-
-                var fallback = new ManagedSound(soundEffect, originalPath);
-                fallback.AddReference();
+                var fallback = _soundFactory.CreateSilent(originalPath);
+                fallback?.AddReference();
                 return fallback;
             }
             catch (Exception ex)

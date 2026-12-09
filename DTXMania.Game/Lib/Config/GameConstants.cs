@@ -81,6 +81,16 @@ namespace DTXMania.Game.Lib.Config
             public const int FramesPerSecond = 60;
 
             /// <summary>
+            /// Normalized offline audio output: 48 kHz stereo s16le, mixed on the
+            /// exact integer sample grid (800 samples per channel per frame).
+            /// </summary>
+            public const int SampleRate = 48_000;
+
+            public const int Channels = 2;
+
+            public const int SamplesPerFrame = SampleRate / FramesPerSecond;
+
+            /// <summary>
             /// Bounded server-owned deadline for stopCapture finalization (encoder drain,
             /// process exit and publication), independent of the requesting HTTP client.
             /// </summary>

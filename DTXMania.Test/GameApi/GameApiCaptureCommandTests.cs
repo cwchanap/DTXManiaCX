@@ -479,7 +479,7 @@ public sealed class GameApiCaptureCommandTests
         public void WriteFrame(Microsoft.Xna.Framework.Graphics.RenderTarget2D renderTarget) =>
             FramesWritten++;
 
-        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken, IOfflineAudioTrack? audioTrack = null, long frameCount = 0) =>
             Task.CompletedTask;
 
         public void Abort()

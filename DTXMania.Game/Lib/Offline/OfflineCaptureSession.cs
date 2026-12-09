@@ -28,6 +28,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     private readonly ILogger _logger;
     private OfflineCaptureSnapshot _snapshot = new(OfflineCaptureState.Ready, 0);
     private IVideoFrameEncoder? _encoder;
+    private IOfflineAudioTrack? _audioTrack;
     private string? _outputPath;
     private long _startFrameIndex;
     private long _writtenFrames;
@@ -53,7 +54,10 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         OfflineEncoderSelection encoder)
     {
         ArgumentNullException.ThrowIfNull(encoder);
-        return outputPath => FfmpegVideoFrameEncoder.Start(encoder.FfmpegPath, outputPath);
+        return outputPath => FfmpegVideoFrameEncoder.Start(
+            encoder.FfmpegPath,
+            encoder.FfprobePath,
+            outputPath);
     }
 
     internal OfflineCaptureSession(
@@ -70,6 +74,64 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     }
 
     public OfflineCaptureSnapshot GetSnapshot() => Volatile.Read(ref _snapshot);
+
+    /// <summary>
+    /// Attaches the game-owned simulated-voice track. Called once during render
+    /// startup, before the single capture can start; the track then records only
+    /// the capture-relative decisions and renders the mux PCM after sealing.
+    /// </summary>
+    internal void AttachAudioTrack(IOfflineAudioTrack audioTrack)
+    {
+        ArgumentNullException.ThrowIfNull(audioTrack);
+        lock (_sync)
+        {
+            if (_snapshot.State != OfflineCaptureState.Ready)
+            {
+                throw new InvalidOperationException(
+                    "The offline audio track must be attached before the capture starts.");
+            }
+
+            _audioTrack = audioTrack;
+        }
+    }
+
+    /// <summary>
+    /// Mode-aware fatal load failure (HPA-1019). One sticky failure: a required
+    /// sound load that failed before start rejects the capture, one that fails
+    /// during capture fails it with the original cause, and one after sealing is
+    /// logged only. Thread-safe: decode workers and the game thread both report.
+    /// </summary>
+    public void ReportFatalFailure(string error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            error = "A required offline render audio source failed.";
+        }
+
+        lock (_sync)
+        {
+            switch (_snapshot.State)
+            {
+                case OfflineCaptureState.Capturing:
+                    // Fail takes the same lock (Monitor is reentrant here) and
+                    // aborts the encoder after publishing Failed.
+                    break;
+                case OfflineCaptureState.Ready:
+                    _failure = error;
+                    SetStateLocked(OfflineCaptureState.Failed);
+                    _logger.LogError("Offline capture rejected before start: {Error}", error);
+                    return;
+                default:
+                    _logger.LogWarning(
+                        "Offline capture failure ignored in state {State}: {Error}",
+                        _snapshot.State,
+                        error);
+                    return;
+            }
+        }
+
+        Fail(error);
+    }
 
     public OfflineCaptureStartResult StartCapture()
     {
@@ -117,6 +179,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             _encoder = encoder;
             _outputPath = outputPath;
             _startFrameIndex = _clock.CompletedFrameCount;
+            _audioTrack?.BeginCapture(_startFrameIndex);
             _writtenFrames = 0;
             _capturedFrames = 0;
             _frameWrittenPendingCommit = false;
@@ -166,9 +229,11 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                     _snapshot);
             }
 
+            _audioTrack?.EndCapture(_capturedFrames);
             var seal = new SealedCapture(
                 this,
                 _encoder,
+                _audioTrack,
                 _capturedFrames,
                 _outputPath ?? throw new InvalidOperationException("Capture output path is missing."));
             SetStateLocked(OfflineCaptureState.Finalizing);
@@ -363,6 +428,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     {
         private readonly OfflineCaptureSession _session;
         private readonly IVideoFrameEncoder _encoder;
+        private readonly IOfflineAudioTrack? _audioTrack;
         private readonly long _frameCount;
         private readonly string _outputPath;
         private int _finalizeStarted;
@@ -370,11 +436,13 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         public SealedCapture(
             OfflineCaptureSession session,
             IVideoFrameEncoder encoder,
+            IOfflineAudioTrack? audioTrack,
             long frameCount,
             string outputPath)
         {
             _session = session;
             _encoder = encoder;
+            _audioTrack = audioTrack;
             _frameCount = frameCount;
             _outputPath = outputPath;
         }
@@ -394,7 +462,9 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
 
             try
             {
-                await _encoder.FinalizeAsync(timeout, cancellationToken).ConfigureAwait(false);
+                await _encoder
+                    .FinalizeAsync(timeout, cancellationToken, _audioTrack, _frameCount)
+                    .ConfigureAwait(false);
                 _session.CompleteFinalization(
                     success: true,
                     _outputPath,

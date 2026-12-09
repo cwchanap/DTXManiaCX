@@ -308,7 +308,7 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
         {
         }
 
-        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken)
+        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken, IOfflineAudioTrack? audioTrack = null, long frameCount = 0)
         {
             ReceivedToken = cancellationToken;
             FinalizeStarted.TrySetResult(null);
@@ -336,7 +336,7 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
         {
         }
 
-        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken, IOfflineAudioTrack? audioTrack = null, long frameCount = 0) =>
             _inner.FinalizeAsync(timeout, cancellationToken);
 
         public void Abort() => _inner.Abort();

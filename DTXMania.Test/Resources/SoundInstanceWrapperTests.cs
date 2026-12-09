@@ -32,6 +32,16 @@ namespace DTXMania.Test.Resources
             Assert.Equal("instance", ex.ParamName);
         }
 
+        [Fact]
+        public void ISoundInstance_ShouldDeclareResume()
+        {
+            var resume = typeof(ISoundInstance).GetMethod("Resume");
+
+            Assert.NotNull(resume);
+            Assert.Empty(resume!.GetParameters());
+            Assert.NotNull(typeof(SoundInstanceWrapper).GetMethod("Resume"));
+        }
+
         #endregion
 
         #region Interface / Type Compliance Tests

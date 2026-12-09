@@ -1875,6 +1875,9 @@ namespace DTXMania.Test.Resources
             SetPrivateField(resourceManager, "_useBoxDefSkin", true);
             SetPrivateField(resourceManager, "_disposed", false);
             SetPrivateField(resourceManager, "_logger", NullLogger<ResourceManager>.Instance);
+            // HPA-1019: the uninitialized object bypasses the constructor, so the
+            // mode-aware factory must be seeded like the other constructor state.
+            SetPrivateField(resourceManager, "_soundFactory", LiveGameSoundFactory.Default);
 
             return resourceManager;
         }
@@ -1897,6 +1900,8 @@ namespace DTXMania.Test.Resources
             SetPrivateField(resourceManager, "_useBoxDefSkin", true);
             SetPrivateField(resourceManager, "_disposed", false);
             SetPrivateField(resourceManager, "_logger", NullLogger<ResourceManager>.Instance);
+            // HPA-1019: seed the mode-aware factory bypassed by GetUninitializedObject.
+            SetPrivateField(resourceManager, "_soundFactory", LiveGameSoundFactory.Default);
             SetPrivateField(resourceManager, "_currentSkinPath", NormalizeDirectory(currentSkinPath ?? AppPaths.GetDefaultSystemSkinRoot()));
             SetPrivateField(resourceManager, "_fallbackSkinPath", NormalizeDirectory(fallbackSkinPath ?? currentSkinPath ?? AppPaths.GetDefaultSystemSkinRoot()));
             return resourceManager;

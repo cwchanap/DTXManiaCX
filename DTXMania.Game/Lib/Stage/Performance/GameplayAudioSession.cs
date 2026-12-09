@@ -39,6 +39,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly PlaybackModifiers _playbackModifiers;
         private readonly bool _metronomeEnabled;
         private readonly Action<BeatMarker> _playClick;
+        private readonly IGameSoundFactory _soundFactory;
 
         private ParsedChart? _chart;
         private PreparedGameplayAudioSet? _preparedAudioSet;
@@ -48,7 +49,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly Dictionary<string, ISound> _bgmSounds = new();
         private readonly HashSet<string> _bgmPlayFailureReported = new();
         private List<BGMEvent> _scheduledBGMEvents = new();
-        private readonly List<SoundEffectInstance> _activeBgmInstances = new();
+        private readonly List<ISoundInstance> _activeBgmInstances = new();
         private MetronomePlayer? _metronomePlayer;
         private ISound? _metronomeBeatSound;
         private ISound? _metronomeAccentSound;
@@ -75,9 +76,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ILogger logger,
             PlaybackModifiers playbackModifiers,
             bool metronomeEnabled,
-            Action<BeatMarker>? playClick = null)
+            Action<BeatMarker>? playClick = null,
+            IGameSoundFactory? soundFactory = null)
         {
             _resourceManager = resourceManager;
+            _soundFactory = soundFactory ?? LiveGameSoundFactory.Default;
             _loggerFactory = loggerFactory;
             _logger = logger;
             _playbackModifiers = playbackModifiers;
@@ -107,8 +110,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Action<ParsedChart, NotationChart?> publishChart,
             Func<IAudioVariantProcessor>? audioVariantProcessorFactory,
             Func<PlaybackAudioVariantCache>? audioVariantCacheFactory,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            IGameSoundFactory? soundFactory = null)
         {
+            var factory = soundFactory ?? LiveGameSoundFactory.Default;
             cancellationToken.ThrowIfCancellationRequested();
 
             ParsedChart chart = chartSnapshot ??
@@ -157,11 +162,25 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 playbackModifiers.IsDefault ? null : audioVariantCacheFactory?.Invoke(),
                 progress,
                 cancellationToken,
+                defaultSoundLoader: sourcePath =>
+                    factory.Create(factory.Decode(sourcePath, sourcePath), sourcePath),
+                // Render mode captures only the default playback profile, so a
+                // native prepared-effect construction is never reached there.
+                preparedSoundFactory: factory.AllowsSilentLoadFallback
+                    ? PreparedGameplayAudioSet.CreatePreparedSound
+                    : (_, _) => throw new NotSupportedException(
+                        "Offline render mode captures only the 100%/0-pitch default playback profile."),
+                failOnLoadError: !factory.AllowsSilentLoadFallback,
                 reportSoundLoadFailure: (path, ex) =>
+                {
+                    // Render mode records the sticky capture failure here as well
+                    // as the stage log; the stage's onError handles FailLoading.
+                    factory.ReportLoadFailure(path, ex);
                     LogCapturedError(
                         workerLogger,
                         $"PerformanceStage: Gameplay audio load failed ({path})",
-                        ex)).GetAwaiter().GetResult();
+                        ex);
+                }).GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -174,7 +193,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _chart = chart;
             _preparedAudioSet = preparedSet;
 
-            _audioLoader = new AudioLoader(_resourceManager!);
+            _audioLoader = new AudioLoader(_resourceManager!, _soundFactory);
             _audioLoader.BindBorrowedBackground(
                 preparedSet.MainBackground,
                 chart.BackgroundAudioPath);
@@ -359,6 +378,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 : _metronomeBeatSound;
             try
             {
+                // Native-only direct playback is unreachable during a capture: the
+                // v1 render contract requires Metronome=false and startCapture
+                // rejects any other setting. Offline sounds expose no SoundEffect.
                 sound?.SoundEffect?.Play(1.0f, 0.0f, 0.0f);
             }
             catch (Exception ex)
@@ -417,7 +439,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>
         /// Live scheduled-BGM playback instances owned by the session.
         /// </summary>
-        internal IReadOnlyList<SoundEffectInstance> ActiveBgmInstances => _activeBgmInstances;
+        internal IReadOnlyList<ISoundInstance> ActiveBgmInstances => _activeBgmInstances;
 
         /// <summary>
         /// Releases the owned timer, loader, live BGM instances, chip cache,

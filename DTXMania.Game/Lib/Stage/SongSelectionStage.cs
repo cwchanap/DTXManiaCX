@@ -218,7 +218,11 @@ namespace DTXMania.Game.Lib.Stage
             _navigationStack = new Stack<SongListNode>();
             // HPA-1224: preview sound, preview image and bar jackets decode on the
             // stage's background scope; tests may pass a loader they complete by hand.
-            _assetLoader = assetLoader ?? new StageAssetLoader(() => BackgroundWork, () => _game.GraphicsDevice, Logger);
+            _assetLoader = assetLoader ?? new StageAssetLoader(
+                () => BackgroundWork,
+                () => _game.GraphicsDevice,
+                Logger,
+                _game.SoundFactory ?? LiveGameSoundFactory.Default);
             // HPA-802: the preview controller resolves the resource manager lazily,
             // only when a preview loads — construction does no filesystem work.
             _previewController = createPreviewInstance == null

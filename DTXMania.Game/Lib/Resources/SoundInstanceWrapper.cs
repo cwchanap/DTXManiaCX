@@ -54,6 +54,11 @@ namespace DTXMania.Game.Lib.Resources
         public SoundState State => _instance.State;
 
         /// <summary>
+        /// Whether the wrapper has been disposed
+        /// </summary>
+        public bool IsDisposed => _disposed;
+
+        /// <summary>
         /// Gets or sets whether the sound instance should loop
         /// </summary>
         public bool IsLooped
@@ -76,6 +81,14 @@ namespace DTXMania.Game.Lib.Resources
         public void Pause()
         {
             _instance.Pause();
+        }
+
+        /// <summary>
+        /// Resume a paused sound instance from its paused position
+        /// </summary>
+        public void Resume()
+        {
+            _instance.Resume();
         }
 
         /// <summary>

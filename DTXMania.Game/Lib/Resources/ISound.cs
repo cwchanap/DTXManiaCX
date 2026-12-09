@@ -59,14 +59,14 @@ namespace DTXMania.Game.Lib.Resources
         /// Play the sound once
         /// </summary>
         /// <returns>Sound effect instance for advanced control, or null when the sound is disposed or unavailable</returns>
-        SoundEffectInstance? Play();
+        ISoundInstance? Play();
 
         /// <summary>
         /// Play the sound with volume control
         /// </summary>
         /// <param name="volume">Volume (0.0 to 1.0)</param>
         /// <returns>Sound effect instance for advanced control, or null when the sound is disposed or unavailable</returns>
-        SoundEffectInstance? Play(float volume);
+        ISoundInstance? Play(float volume);
 
         /// <summary>
         /// Play the sound with full control
@@ -75,13 +75,13 @@ namespace DTXMania.Game.Lib.Resources
         /// <param name="pitch">Pitch (-1.0 to 1.0)</param>
         /// <param name="pan">Pan (-1.0 to 1.0)</param>
         /// <returns>Sound effect instance for advanced control, or null when the sound is disposed or unavailable</returns>
-        SoundEffectInstance? Play(float volume, float pitch, float pan);
+        ISoundInstance? Play(float volume, float pitch, float pan);
 
         /// <summary>
         /// Create a sound effect instance for advanced playback control
         /// </summary>
         /// <returns>Sound effect instance, or null when the sound is disposed or unavailable</returns>
-        SoundEffectInstance? CreateInstance();
+        ISoundInstance? CreateInstance();
 
         #endregion
     }

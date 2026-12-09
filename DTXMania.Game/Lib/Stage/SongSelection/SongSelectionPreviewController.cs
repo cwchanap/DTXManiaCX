@@ -57,10 +57,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
         }
 
-        // HPA-802 review: narrow test seam — MonoGame's SoundEffectInstance cannot be
-        // constructed headlessly, so tests supply this delegate to drive the real
-        // successful-play path with fake instances. Production keeps the
-        // three-argument constructor and always wraps the real instance.
+        // HPA-802 review: narrow test seam — tests supply this delegate to drive the
+        // real successful-play path with fake instances. Production keeps the
+        // three-argument constructor; the sound factory already chose the voice
+        // implementation when the ManagedSound was constructed (HPA-1019).
         internal SongSelectionPreviewController(
             Func<IResourceManager?> getResourceManager,
             IBackgroundAssetLoader? loader,
@@ -73,11 +73,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _createInstance = createInstance ?? throw new ArgumentNullException(nameof(createInstance));
         }
 
-        private static ISoundInstance? CreateProductionInstance(ISound? previewSound)
-        {
-            var rawInstance = previewSound?.CreateInstance();
-            return rawInstance == null ? null : new SoundInstanceWrapper(rawInstance);
-        }
+        private static ISoundInstance? CreateProductionInstance(ISound? previewSound) =>
+            previewSound?.CreateInstance();
 
         /// <summary>Playback state of the prepared preview; <see cref="SongSelectionPreviewState.None"/> in ordinary mode.</summary>
         public SongSelectionPreviewState PreparedState => _state;
