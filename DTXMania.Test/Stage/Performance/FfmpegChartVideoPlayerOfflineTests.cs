@@ -319,23 +319,30 @@ namespace DTXMania.Test.Stage.Performance
 
             var handoffEntered = new ManualResetEventSlim();
             var releaseHandoff = new ManualResetEventSlim();
+            var handoffOwnedLock = false;
             var gateCalls = 0;
+            Action? gatedHandoff = null;
             using var player = new FfmpegChartVideoPlayer(
                 work => Task.Run(work),
                 surface: null,
                 log: null,
                 captureFailureReporter: reports.Add,
                 decoder: decoder,
-                failureHandoffGate: () =>
+                failureHandoffGate: () => gatedHandoff?.Invoke());
+            gatedHandoff = () =>
+            {
+                if (Interlocked.Exchange(ref gateCalls, 1) == 1)
                 {
-                    if (Interlocked.Exchange(ref gateCalls, 1) == 1)
-                    {
-                        return;
-                    }
+                    return;
+                }
 
-                    handoffEntered.Set();
-                    releaseHandoff.Wait(TimeSpan.FromSeconds(10));
-                });
+                // Recorded on the gated handoff thread itself: the critical
+                // section must own the lock, not merely be observed as held by
+                // some other thread.
+                handoffOwnedLock = player.IsStateLockEnteredByCurrentThreadForTest();
+                handoffEntered.Set();
+                releaseHandoff.Wait(TimeSpan.FromSeconds(10));
+            };
 
             player.Start("first.avi");
             await decodeEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -348,18 +355,23 @@ namespace DTXMania.Test.Stage.Performance
                 "The failure handoff did not reach its critical section.");
 
             // The retrigger must not be able to retire the generation between
-            // validation and handoff: the handoff still owns the state lock and
-            // Start cannot complete until it is released.
-            var retriggerStarted = new ManualResetEventSlim();
+            // validation and handoff: the handoff owns the state lock and the
+            // retrigger path's genuine non-blocking acquisition must fail.
+            var retriggerAttempted = new ManualResetEventSlim();
+            var retriggerContended = false;
             var retrigger = Task.Run(() =>
             {
-                retriggerStarted.Set();
+                retriggerContended = player.IsStateLockHeldByAnotherThreadForTest();
+                retriggerAttempted.Set();
                 player.Start("second.avi");
             });
-            Assert.True(retriggerStarted.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(retriggerAttempted.Wait(TimeSpan.FromSeconds(5)));
             Assert.True(
-                player.IsStateLockHeldByAnotherThreadForTest(),
-                "The failure handoff must hold the state lock so retirement cannot interleave.");
+                handoffOwnedLock,
+                "The gated handoff thread must own the state lock so retirement cannot interleave.");
+            Assert.True(
+                retriggerContended,
+                "The retrigger path's lock-acquisition attempt must fail while the handoff holds the lock.");
             Assert.False(
                 retrigger.IsCompleted,
                 "Start must not retire the generation while the handoff critical section is in progress.");
