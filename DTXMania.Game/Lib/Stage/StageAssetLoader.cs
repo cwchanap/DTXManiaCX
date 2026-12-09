@@ -125,7 +125,7 @@ namespace DTXMania.Game.Lib.Stage
                 // FFmpeg). A missing preview file is ordinary metadata drift,
                 // not a failure.
                 token => !token.IsCancellationRequested && isStillWanted() && System.IO.File.Exists(path)
-                    ? _soundFactory.Decode(path, path)
+                    ? _soundFactory.Decode(path, path, token)
                     : null,
                 decoded =>
                 {

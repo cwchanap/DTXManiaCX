@@ -14,6 +14,7 @@ using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.JsonRpc;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Input.Midi;
+using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
@@ -471,6 +472,32 @@ namespace DTXMania.Test
             Assert.Contains(
                 diagnostics.Breadcrumbs.Events,
                 item => item.EventName == "graphics_device_lost");
+        }
+
+        [Fact]
+        public void OnGraphicsDeviceLost_DuringOfflineCapture_ShouldFailTheCaptureWithTheCause()
+        {
+            // HPA-1019: a lost device cannot produce valid capture frames. The
+            // draw-time check only sees null/disposed devices, so the session's
+            // game-thread failure path must be told about the loss.
+            var game = CreateGameForLifecycle();
+            var outputDirectory = Path.Combine(
+                Path.GetTempPath(),
+                "hpa1019-device-loss-" + Guid.NewGuid().ToString("N"));
+            using var capture = new OfflineCaptureSession(
+                new FixedFrameClock(),
+                outputDirectory,
+                _ => new CaptureTestEncoder());
+            Assert.True(capture.StartCapture().Success, "The capture test session did not start.");
+            ReflectionHelpers.SetPrivateField(game, "_offlineCapture", capture);
+
+            ReflectionHelpers.InvokePrivateMethod(game, "OnGraphicsDeviceLost", null!, EventArgs.Empty);
+
+            Assert.Equal(OfflineCaptureState.Failed, capture.GetSnapshot().State);
+            var stop = capture.StopCapture();
+            Assert.False(stop.Success);
+            Assert.Contains("graphics device was lost", stop.Error, StringComparison.Ordinal);
+            Directory.Delete(outputDirectory, recursive: true);
         }
 
         [Fact]
@@ -1487,6 +1514,27 @@ namespace DTXMania.Test
                 game,
                 "_logger",
                 diagnostics.LoggerFactory.CreateLogger<BaseGame>());
+        }
+
+        private sealed class CaptureTestEncoder : IVideoFrameEncoder
+        {
+            public void WriteFrame(RenderTarget2D renderTarget)
+            {
+            }
+
+            public Task FinalizeAsync(
+                TimeSpan timeout,
+                CancellationToken cancellationToken,
+                IOfflineAudioTrack? audioTrack = null,
+                long frameCount = 0) => Task.CompletedTask;
+
+            public void Abort()
+            {
+            }
+
+            public void Dispose()
+            {
+            }
         }
 
         private static TestableBaseGame CreateGameForUpdate(

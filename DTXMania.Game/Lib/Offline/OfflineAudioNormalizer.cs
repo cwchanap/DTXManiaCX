@@ -44,12 +44,19 @@ internal sealed class OfflineAudioNormalizer
 
     /// <summary>
     /// Normalizes one sound file. Returns non-empty frame-aligned s16le stereo
-    /// 48 kHz bytes or throws <see cref="SoundLoadException"/>.
+    /// 48 kHz bytes or throws <see cref="SoundLoadException"/>. A cancellation of
+    /// <paramref name="cancellationToken"/> (a retired load) kills and reaps the
+    /// decoder child and surfaces as <see cref="OperationCanceledException"/>, so
+    /// retired work stays silent and never poisons a capture.
     /// </summary>
-    public byte[] Normalize(string resolvedPath, string sourcePath)
+    public byte[] Normalize(
+        string resolvedPath,
+        string sourcePath,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resolvedPath);
         sourcePath = string.IsNullOrWhiteSpace(sourcePath) ? resolvedPath : sourcePath;
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (!File.Exists(resolvedPath))
         {
@@ -63,8 +70,8 @@ internal sealed class OfflineAudioNormalizer
         {
             var pcm = extension switch
             {
-                ".wav" or ".ogg" or ".mp3" => NormalizeFileInput(resolvedPath),
-                ".xa" => NormalizeXaInput(resolvedPath),
+                ".wav" or ".ogg" or ".mp3" => NormalizeFileInput(resolvedPath, cancellationToken),
+                ".xa" => NormalizeXaInput(resolvedPath, cancellationToken),
                 _ => throw new NotSupportedException(
                     $"Audio format not supported in offline render mode: {extension}")
             };
@@ -83,6 +90,12 @@ internal sealed class OfflineAudioNormalizer
         {
             throw;
         }
+        catch (OperationCanceledException)
+        {
+            // A retired/canceled load is not a capture failure; the caller's scope
+            // recognizes the cancellation. Never wrap it in SoundLoadException.
+            throw;
+        }
         catch (Exception ex)
         {
             throw new SoundLoadException(
@@ -92,7 +105,7 @@ internal sealed class OfflineAudioNormalizer
         }
     }
 
-    private byte[] NormalizeFileInput(string resolvedPath)
+    private byte[] NormalizeFileInput(string resolvedPath, CancellationToken cancellationToken)
     {
         var arguments = new List<string>
         {
@@ -105,10 +118,10 @@ internal sealed class OfflineAudioNormalizer
             "-f", "s16le",
             "pipe:1"
         };
-        return RunFfmpeg(arguments, stdinPcm: null);
+        return RunFfmpeg(arguments, stdinPcm: null, cancellationToken);
     }
 
-    private byte[] NormalizeXaInput(string resolvedPath)
+    private byte[] NormalizeXaInput(string resolvedPath, CancellationToken cancellationToken)
     {
         var decoded = XaDecoder.Decode(File.ReadAllBytes(resolvedPath));
         var arguments = new List<string>
@@ -125,10 +138,13 @@ internal sealed class OfflineAudioNormalizer
             "-f", "s16le",
             "pipe:1"
         };
-        return RunFfmpeg(arguments, decoded.PcmData);
+        return RunFfmpeg(arguments, decoded.PcmData, cancellationToken);
     }
 
-    private byte[] RunFfmpeg(IReadOnlyList<string> arguments, byte[]? stdinPcm)
+    private byte[] RunFfmpeg(
+        IReadOnlyList<string> arguments,
+        byte[]? stdinPcm,
+        CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -158,7 +174,10 @@ internal sealed class OfflineAudioNormalizer
                 $"Unable to start FFmpeg '{_ffmpegPath}': {ex.Message}", ex);
         }
 
-        using var deadline = new CancellationTokenSource(_timeout);
+        // The deadline and the caller's scope token are linked: a retired load
+        // cancels the child immediately, while a hung decoder still hits the bound.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_timeout);
         var standardOutput = ReadAllBytesAsync(process.StandardOutput.BaseStream, deadline.Token);
         var standardError = process.StandardError.ReadToEndAsync(deadline.Token);
         var standardInput = stdinPcm == null
@@ -175,15 +194,22 @@ internal sealed class OfflineAudioNormalizer
                 .GetAwaiter()
                 .GetResult();
         }
-        catch (OperationCanceledException) when (!process.HasExited)
+        catch (OperationCanceledException)
         {
-            TryKill(process);
+            // Kill and reap before surfacing: the decoder child must not outlive the
+            // retired load, and its reaped handle keeps no pipe/file open.
+            TryKillAndReap(process);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
             throw new TimeoutException(
                 $"FFmpeg normalization did not finish within {_timeout.TotalSeconds:0.#} seconds.");
         }
         catch (AggregateException aggregate)
         {
-            TryKill(process);
+            TryKillAndReap(process);
             throw aggregate.GetBaseException();
         }
 
@@ -245,6 +271,24 @@ internal sealed class OfflineAudioNormalizer
         }
         catch (Exception ex) when (
             ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Kills the decoder and waits, bounded, for the exit so a retired load never
+    /// leaves a running or unreaped child process behind.
+    /// </summary>
+    private static void TryKillAndReap(Process process)
+    {
+        TryKill(process);
+        try
+        {
+            process.WaitForExit(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex) when (
+            ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                or NotSupportedException)
         {
         }
     }

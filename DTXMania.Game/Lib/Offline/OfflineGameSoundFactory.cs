@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using DTXMania.Game.Lib.Resources;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,9 +30,12 @@ internal sealed class OfflineGameSoundFactory : IGameSoundFactory
 
     public bool AllowsSilentLoadFallback => false;
 
-    public DecodedSound Decode(string filePath, string? sourcePath = null)
+    public DecodedSound Decode(
+        string filePath,
+        string? sourcePath = null,
+        CancellationToken cancellationToken = default)
     {
-        var pcm = _normalizer.Normalize(filePath, sourcePath ?? filePath);
+        var pcm = _normalizer.Normalize(filePath, sourcePath ?? filePath, cancellationToken);
         return new DecodedSound(
             pcm,
             Config.GameConstants.OfflineCapture.SampleRate,

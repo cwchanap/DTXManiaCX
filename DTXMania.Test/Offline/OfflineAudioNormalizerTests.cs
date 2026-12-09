@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
@@ -105,6 +106,75 @@ public sealed class OfflineAudioNormalizerTests
         var normalizer = new OfflineAudioNormalizer("ffmpeg");
 
         Assert.Throws<SoundLoadException>(() => normalizer.Normalize(missingPath, missingPath));
+    }
+
+    [UnixFact]
+    public void Normalize_WhenTheLoadIsRetiredMidDecode_ShouldKillAndReapTheDecoderChild()
+    {
+        var directory = CreateTempDirectory();
+        var pidPath = Path.Combine(directory, "decoder.pid");
+        var fakeFfmpeg = WriteHangingDecoderScript(directory, pidPath);
+        var audioPath = Path.Combine(directory, "tone.wav");
+        File.WriteAllBytes(audioPath, new byte[] { 1, 2, 3 });
+
+        var normalizer = new OfflineAudioNormalizer(fakeFfmpeg);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var stopwatch = Stopwatch.StartNew();
+
+        // A retired load surfaces as cancellation, never as a capture failure.
+        Assert.ThrowsAny<OperationCanceledException>(
+            () => normalizer.Normalize(audioPath, audioPath, cancellation.Token));
+
+        stopwatch.Stop();
+        Assert.True(
+            SpinWait.SpinUntil(() => File.Exists(pidPath), TimeSpan.FromSeconds(5)),
+            "The fake decoder never started.");
+        var childId = int.Parse(File.ReadAllText(pidPath).Trim());
+        Assert.True(
+            SpinWait.SpinUntil(() => !IsProcessRunning(childId), TimeSpan.FromSeconds(5)),
+            "The retired decode left its decoder child running instead of killing and reaping it.");
+        Assert.True(
+            stopwatch.Elapsed < TimeSpan.FromSeconds(15),
+            $"The retired decode took {stopwatch.Elapsed}.");
+    }
+
+    private static bool IsProcessRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static string WriteHangingDecoderScript(string directory, string pidPath)
+    {
+        var scriptPath = Path.Combine(directory, "hanging-ffmpeg.sh");
+        File.WriteAllText(
+            scriptPath,
+            "#!/bin/sh\n"
+            + $"echo $$ > '{pidPath}'\n"
+            + "sleep 60\n");
+        File.SetUnixFileMode(
+            scriptPath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return scriptPath;
+    }
+
+    /// <summary>Runs only where a POSIX shell can stand in for FFmpeg.</summary>
+    public sealed class UnixFactAttribute : FactAttribute
+    {
+        public UnixFactAttribute()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Skip = "Uses a POSIX shell script as the hanging decoder.";
+            }
+        }
     }
 
     private static void AssertFrameAlignedStereo(byte[] pcm)

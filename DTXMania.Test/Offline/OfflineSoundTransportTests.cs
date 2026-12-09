@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
@@ -470,6 +471,62 @@ public sealed class OfflineSoundTransportTests
         Assert.Equal(0.5f, mix[0], 4);
         Assert.Equal(0.5f, mix[SamplesPerFrame * 2], 4);
     }
+
+    [Fact]
+    public void AbandonCapture_ShouldDropTheRecordedLogStopRecordingAndReleasePcm()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(clock.CompletedFrameCount);
+        var weakSource = RecordDecisionAndDropSource(transport);
+        AssertHasRecordedEvents(transport);
+
+        transport.AbandonCapture();
+
+        Assert.Empty(transport.SnapshotEvents());
+
+        // Decisions after the failure are outside any capture and never append.
+        transport.RecordDecision(
+            2,
+            OfflineVoiceEventKind.Start,
+            OfflineAudioSource.Silence(),
+            1f,
+            0f,
+            loop: false,
+            sampleOffset: 0);
+        Assert.Empty(transport.SnapshotEvents());
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(
+            weakSource.IsAlive,
+            "The abandoned capture log still retains its normalized PCM sources.");
+    }
+
+    /// <summary>
+    /// Records one decision with a source that has no other owner, so returning
+    /// only a weak reference proves the log was its sole retainer. Kept out of
+    /// line so no debug-build temp from the snapshot array roots the source.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference RecordDecisionAndDropSource(OfflineSoundTransport transport)
+    {
+        var source = ConstantSource(0.5f, SamplesPerFrame);
+        transport.RecordDecision(
+            1,
+            OfflineVoiceEventKind.Start,
+            source,
+            1f,
+            0f,
+            loop: false,
+            sampleOffset: 0);
+        return new WeakReference(source);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AssertHasRecordedEvents(OfflineSoundTransport transport) =>
+        Assert.NotEmpty(transport.SnapshotEvents());
 
     [Fact]
     public void ReportLoadFailure_ShouldForwardOneStickyMessage()

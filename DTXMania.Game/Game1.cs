@@ -1027,6 +1027,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
         _gameCrashDiagnostics.Breadcrumbs.Record(CrashBreadcrumbEvents.GraphicsDeviceLost);
         _logger.LogCrashEvent(LogLevel.Warning, CrashLogEvents.GraphicsDeviceLost);
+
+        // HPA-1019: a lost device can no longer produce valid captured frames. The
+        // event is raised on the game thread, so fail the active capture with this
+        // cause instead of letting the render loop silently continue; live play is
+        // unchanged (the session is null outside render mode).
+        _offlineCapture?.Fail("The graphics device was lost during the offline capture.");
     }
 
     private void OnGameExiting(object? sender, EventArgs e)

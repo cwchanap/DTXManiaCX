@@ -30,6 +30,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     private readonly ILogger _logger;
     private readonly Action? _sealingRaceGate;
     private readonly Action? _sealingLockContentionReporter;
+    private readonly Action? _startupRaceGate;
     private OfflineCaptureSnapshot _snapshot = new(OfflineCaptureState.Ready, 0);
     private IVideoFrameEncoder? _encoder;
     private IOfflineAudioTrack? _audioTrack;
@@ -70,7 +71,8 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         Func<string, IVideoFrameEncoder> encoderFactory,
         ILogger? logger = null,
         Action? sealingRaceGate = null,
-        Action? sealingLockContentionReporter = null)
+        Action? sealingLockContentionReporter = null,
+        Action? startupRaceGate = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
@@ -79,6 +81,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         _logger = logger ?? NullLogger<OfflineCaptureSession>.Instance;
         _sealingRaceGate = sealingRaceGate;
         _sealingLockContentionReporter = sealingLockContentionReporter;
+        _startupRaceGate = startupRaceGate;
     }
 
     public OfflineCaptureSnapshot GetSnapshot() => Volatile.Read(ref _snapshot);
@@ -277,12 +280,24 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
 
     public OfflineCaptureStartResult StartCapture()
     {
-        // A failure reported by a worker between frames must reject this capture
-        // before its encoder starts.
-        ConsumeGameThreadFailures();
+        // Test seam: a worker can report a failure between the per-update drain and
+        // this call's critical section. The gate runs in exactly that window, so the
+        // deterministic race test enqueues a failure there.
+        _startupRaceGate?.Invoke();
 
         lock (_sync)
         {
+            // Consume failures under the same lock as Ready→Capturing, exactly like
+            // stop does for sealing: a failure queued while still Ready can never be
+            // missed between the drain and the state transition, so the start is
+            // rejected instead of starting an encoder on a failed capture.
+            var (queuedFailure, discarded) = ConsumeQueuedFailuresLocked();
+            LogDiscardedFailures(discarded);
+            if (queuedFailure != null)
+            {
+                Fail(queuedFailure);
+            }
+
             if (_disposed)
             {
                 return new OfflineCaptureStartResult(
@@ -394,6 +409,9 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                 _audioTrack,
                 _capturedFrames,
                 _outputPath ?? throw new InvalidOperationException("Capture output path is missing."));
+            // Finalization now owns the sealed log; the session must not abandon it
+            // (e.g. from Dispose during finalization) or double-retain it.
+            _audioTrack = null;
             SetStateLocked(OfflineCaptureState.Finalizing);
             _logger.LogInformation(
                 "Offline capture sealed after {FrameCount} frames: {OutputPath}",
@@ -482,6 +500,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         }
 
         IVideoFrameEncoder? encoder;
+        IOfflineAudioTrack? abandonedAudio;
         lock (_sync)
         {
             if (_snapshot.State != OfflineCaptureState.Capturing)
@@ -493,9 +512,14 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             _failure = error;
             encoder = _encoder;
             _encoder = null;
+            // The failed capture never renders audio: stop the log and release it
+            // (and its retained PCM) instead of letting every later decision append.
+            abandonedAudio = _audioTrack;
+            _audioTrack = null;
             SetStateLocked(OfflineCaptureState.Failed);
         }
 
+        abandonedAudio?.AbandonCapture();
         _logger.LogError("Offline capture failed: {Error}", error);
         try
         {
@@ -565,6 +589,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     public void Dispose()
     {
         IVideoFrameEncoder? encoder;
+        IOfflineAudioTrack? abandonedAudio;
         lock (_sync)
         {
             if (_disposed)
@@ -575,8 +600,12 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             _disposed = true;
             encoder = _encoder;
             _encoder = null;
+            // A capture that never sealed has no finalization to render its log.
+            abandonedAudio = _audioTrack;
+            _audioTrack = null;
         }
 
+        abandonedAudio?.AbandonCapture();
         try
         {
             encoder?.Abort();

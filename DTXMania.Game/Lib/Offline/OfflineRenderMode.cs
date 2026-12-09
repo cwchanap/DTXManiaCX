@@ -22,9 +22,17 @@ public static class OfflineRenderMode
     {
         var raw = Environment.GetEnvironmentVariable(
             GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(raw))
+        if (raw is null)
         {
             return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            throw new InvalidOperationException(
+                $"{GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable} is set to a "
+                + "blank value; set it to an absolute directory path or unset it to disable "
+                + "offline render mode.");
         }
 
         if (!Path.IsPathFullyQualified(raw))

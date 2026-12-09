@@ -24,6 +24,12 @@ internal interface IOfflineAudioTrack
 
     void EndCapture(long frameCount);
 
+    /// <summary>
+    /// Discards the recorded log of a failed or disposed capture: later decisions
+    /// are outside any capture, and the retained normalized PCM is released.
+    /// </summary>
+    void AbandonCapture();
+
     void WritePcm(Stream destination, long frameCount, CancellationToken cancellationToken);
 }
 
@@ -234,6 +240,18 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         lock (_sync)
         {
             _sealedFrame = frameCount;
+        }
+    }
+
+    public void AbandonCapture()
+    {
+        lock (_sync)
+        {
+            // The failed/disposed capture never renders its log: stop recording and
+            // drop the events, which is what retains the normalized PCM sources.
+            _captureStartFrame = -1;
+            _sealedFrame = -1;
+            _events.Clear();
         }
     }
 

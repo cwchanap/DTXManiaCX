@@ -126,6 +126,39 @@ public sealed class RecorderGameLaunchPolicyTests
         }
     }
 
+    [Fact]
+    public void CreateOptions_ShouldClearInheritedRenderDirectoryOverrideOnly()
+    {
+        var repo = CreateFakeRepo();
+        var sourceRoot = CreateSandboxSourceRoot();
+        RecordingSandbox? sandbox = null;
+        const string environmentVariable = "DTXMANIA_RENDER_DIR";
+        var previous = Environment.GetEnvironmentVariable(environmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(environmentVariable, "/tmp/offline-render");
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            var resolved = RecorderGameLaunchPolicy.ResolveTarget(repo);
+
+            var options = RecorderGameLaunchPolicy.CreateOptions(sandbox, resolved);
+
+            // An exported DTXMANIA_RENDER_DIR would make the OBS-recorded game run
+            // as a simulated unpaced render with no native audio; the launch must
+            // remove it and must not alter any other environment entry.
+            var overrides = Assert.Single(options.EnvironmentOverrides!);
+            Assert.Equal(environmentVariable, overrides.Key);
+            Assert.Null(overrides.Value);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(environmentVariable, previous);
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(sourceRoot);
+            Delete(repo);
+        }
+    }
+
     private static string CreateFakeRepo()
     {
         var root = Path.Combine(

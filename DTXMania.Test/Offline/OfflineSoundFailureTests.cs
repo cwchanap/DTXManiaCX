@@ -441,6 +441,105 @@ public sealed class OfflineSoundFailureTests : IDisposable
     }
 
     [Fact]
+    public void LoadSound_WhenTheScopeRetiresDuringTheDecode_ShouldCancelTheDecodeWithoutReporting()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new CancellingSoundFactory();
+        var loader = new StageAssetLoader(
+            () => scope,
+            () => null,
+            NullLogger.Instance,
+            factory);
+        var path = Path.Combine(_tempDirectory, "preview.ogg");
+        File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
+
+        loader.LoadSound(path, () => true, _ => { });
+        Assert.True(factory.DecodeStarted.Wait(TimeSpan.FromSeconds(5)), "The decode never started.");
+
+        // The stage retires the activation while the offline normalizer child is
+        // still decoding: the existing scope token must reach the decode so the
+        // child is killed, and the resulting cancellation must stay silent (a
+        // retired request can never poison an unrelated capture).
+        scope.Retire();
+
+        Assert.True(
+            factory.DecodeCancelled.Wait(TimeSpan.FromSeconds(5)),
+            "The scope retirement did not cancel the offline decode.");
+        Assert.Empty(factory.ReportedPaths);
+    }
+
+    [Fact]
+    public void Fail_WhileCapturing_ShouldAbandonTheAudioLog()
+    {
+        var clock = new FixedFrameClock();
+        var transport = new OfflineSoundTransport(clock, _ => { });
+        using var session = CreateSession(clock, new FakeEncoder());
+        session.AttachAudioTrack(transport);
+        Assert.True(session.StartCapture().Success);
+        transport.RecordDecision(
+            1,
+            OfflineVoiceEventKind.Start,
+            ConstantSource(0.5f, 800),
+            1f,
+            0f,
+            loop: false,
+            sampleOffset: 0);
+        Assert.NotEmpty(transport.SnapshotEvents());
+
+        session.Fail("graphics device was lost");
+
+        // A failed capture never renders its log: recorded events (and their
+        // retained PCM) are dropped, and later decisions never append.
+        Assert.Empty(transport.SnapshotEvents());
+        transport.RecordDecision(
+            2,
+            OfflineVoiceEventKind.Start,
+            ConstantSource(0.5f, 800),
+            1f,
+            0f,
+            loop: false,
+            sampleOffset: 0);
+        Assert.Empty(transport.SnapshotEvents());
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+    }
+
+    [Fact]
+    public void StopCapture_ShouldHandTheSealedLogToFinalizationWithoutDisposeAbandoningIt()
+    {
+        var clock = new FixedFrameClock();
+        var transport = new OfflineSoundTransport(clock, _ => { });
+        var session = CreateSession(clock, new FakeEncoder());
+        session.AttachAudioTrack(transport);
+        Assert.True(session.StartCapture().Success);
+        transport.RecordDecision(
+            1,
+            OfflineVoiceEventKind.Start,
+            ConstantSource(0.5f, 800),
+            1f,
+            0f,
+            loop: false,
+            sampleOffset: 0);
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
+        Assert.True(clock.CompleteDraw());
+
+        var stop = session.StopCapture();
+        Assert.True(stop.Success, stop.Error);
+        var sealedEventCount = transport.SnapshotEvents().Count;
+        Assert.Equal(1, sealedEventCount);
+
+        // Finalization owns the sealed log: disposing the session (e.g. process
+        // teardown while the stop RPC is still muxing) must neither abandon it nor
+        // clear the PCM it still needs.
+        session.Dispose();
+
+        Assert.Equal(sealedEventCount, transport.SnapshotEvents().Count);
+        var mix = transport.RenderMix(1);
+        Assert.Equal(0.5f, mix[0], 4);
+    }
+
+    [Fact]
     public void OfflineFactory_OptionalFallingBackToSilence_ShouldNotSignalAFailure()
     {
         var clock = new FixedFrameClock();
@@ -485,13 +584,66 @@ public sealed class OfflineSoundFailureTests : IDisposable
             sealingRaceGate,
             sealingLockContentionReporter);
 
-    private sealed class FailingSoundFactory : IGameSoundFactory
+    private static OfflineAudioSource ConstantSource(float value, int sampleFrames)
     {
-        public bool AllowsSilentLoadFallback { get; init; }
+        var pcm = new byte[sampleFrames * 4];
+        var sample = (short)Math.Round(value * short.MaxValue);
+        for (var i = 0; i < pcm.Length / 2; i++)
+        {
+            pcm[i * 2] = (byte)(sample & 0xFF);
+            pcm[i * 2 + 1] = (byte)((sample >> 8) & 0xFF);
+        }
+
+        return OfflineAudioSource.FromS16leStereo48k(pcm);
+    }
+
+    private sealed class CancellingSoundFactory : IGameSoundFactory
+    {
+        public ManualResetEventSlim DecodeStarted { get; } = new(false);
+
+        public ManualResetEventSlim DecodeCancelled { get; } = new(false);
 
         public List<string> ReportedPaths { get; } = new();
 
-        public DecodedSound Decode(string filePath, string? sourcePath = null) =>
+        public bool AllowsSilentLoadFallback => false;
+
+        public DecodedSound Decode(
+            string filePath,
+            string? sourcePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            DecodeStarted.Set();
+            try
+            {
+                cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(5));
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("unreachable");
+            }
+            catch (OperationCanceledException)
+            {
+                DecodeCancelled.Set();
+                throw;
+            }
+        }
+
+        public ISound Create(DecodedSound decoded, string sourcePath) =>
+            throw new InvalidOperationException("unreachable");
+
+        public ISound? CreateSilent(string sourcePath) => null;
+
+        public void ReportLoadFailure(string sourcePath, Exception exception) =>
+            ReportedPaths.Add(sourcePath);
+    }
+
+    private sealed class FailingSoundFactory : IGameSoundFactory
+    {        public bool AllowsSilentLoadFallback { get; init; }
+
+        public List<string> ReportedPaths { get; } = new();
+
+        public DecodedSound Decode(
+            string filePath,
+            string? sourcePath = null,
+            CancellationToken cancellationToken = default) =>
             throw new InvalidDataException("decode failed");
 
         public ISound Create(DecodedSound decoded, string sourcePath) =>
