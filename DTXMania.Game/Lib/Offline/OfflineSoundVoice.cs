@@ -45,6 +45,7 @@ internal sealed class OfflineSoundVoice : ISoundInstance
     /// one-shot duration. Never-started voices and paused/looped voices are kept
     /// because an owner may still start or resume them inside the capture.
     /// </summary>
+    /// <remarks>Callers must hold <see cref="OfflineSoundTransport.VoiceStateLock"/>.</remarks>
     internal bool IsFinished
     {
         get
@@ -74,6 +75,7 @@ internal sealed class OfflineSoundVoice : ISoundInstance
     /// is not lost (the mixer cannot create a voice from a later volume/stop
     /// event). Returns false for stopped or naturally-ended voices.
     /// </summary>
+    /// <remarks>Callers must hold <see cref="OfflineSoundTransport.VoiceStateLock"/>.</remarks>
     internal bool TryCaptureStartState(out OfflineVoiceEvent startEvent, out bool paused)
     {
         startEvent = default;
@@ -109,9 +111,12 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         get => _volume;
         set
         {
-            ThrowIfDisposed();
-            _volume = Math.Clamp(value, 0.0f, 1.0f);
-            RecordIfRunning(OfflineVoiceEventKind.Volume);
+            lock (_transport.VoiceStateLock)
+            {
+                ThrowIfDisposed();
+                _volume = Math.Clamp(value, 0.0f, 1.0f);
+                RecordIfRunning(OfflineVoiceEventKind.Volume);
+            }
         }
     }
 
@@ -132,9 +137,12 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         get => _pan;
         set
         {
-            ThrowIfDisposed();
-            _pan = Math.Clamp(value, -1.0f, 1.0f);
-            RecordIfRunning(OfflineVoiceEventKind.Pan);
+            lock (_transport.VoiceStateLock)
+            {
+                ThrowIfDisposed();
+                _pan = Math.Clamp(value, -1.0f, 1.0f);
+                RecordIfRunning(OfflineVoiceEventKind.Pan);
+            }
         }
     }
 
@@ -142,14 +150,17 @@ internal sealed class OfflineSoundVoice : ISoundInstance
     {
         get
         {
-            if (_disposed || _state != SoundState.Playing || _looped)
+            lock (_transport.VoiceStateLock)
             {
-                return _state;
-            }
+                if (_disposed || _state != SoundState.Playing || _looped)
+                {
+                    return _state;
+                }
 
-            return ElapsedSamples() >= _source.SampleFrames
-                ? SoundState.Stopped
-                : SoundState.Playing;
+                return ElapsedSamples() >= _source.SampleFrames
+                    ? SoundState.Stopped
+                    : SoundState.Playing;
+            }
         }
     }
 
@@ -160,119 +171,146 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         get => _looped;
         set
         {
-            ThrowIfDisposed();
-            _looped = value;
-            RecordIfRunning(OfflineVoiceEventKind.Loop);
+            lock (_transport.VoiceStateLock)
+            {
+                ThrowIfDisposed();
+                _looped = value;
+                RecordIfRunning(OfflineVoiceEventKind.Loop);
+            }
         }
     }
 
     public void Play()
     {
-        ThrowIfDisposed();
-        if (State == SoundState.Playing)
+        lock (_transport.VoiceStateLock)
         {
-            return;
-        }
+            ThrowIfDisposed();
+            if (State == SoundState.Playing)
+            {
+                return;
+            }
 
-        if (_state == SoundState.Paused)
-        {
-            Resume();
-            return;
-        }
+            if (_state == SoundState.Paused)
+            {
+                Resume();
+                return;
+            }
 
-        _state = SoundState.Playing;
-        _hasStarted = true;
-        _sampleOffset = 0;
-        _segmentStartFrame = _transport.CurrentFrame;
-        // A replay of an owned voice that a prune previously removed must be
-        // visible again for capture-start seeding.
-        _transport.RegisterVoice(this);
-        _transport.RecordDecision(
-            _voiceId,
-            OfflineVoiceEventKind.Start,
-            _source,
-            _volume,
-            _pan,
-            _looped,
-            sampleOffset: 0);
-    }
-
-    public void Pause()
-    {
-        ThrowIfDisposed();
-        if (_state != SoundState.Playing)
-        {
-            return;
-        }
-
-        _sampleOffset = ElapsedSamples();
-        _state = SoundState.Paused;
-        _transport.RecordDecision(
-            _voiceId,
-            OfflineVoiceEventKind.Pause,
-            _source,
-            _volume,
-            _pan,
-            _looped,
-            sampleOffset: _sampleOffset);
-    }
-
-    public void Resume()
-    {
-        ThrowIfDisposed();
-        if (_state != SoundState.Paused)
-        {
-            return;
-        }
-
-        _state = SoundState.Playing;
-        _segmentStartFrame = _transport.CurrentFrame;
-        _transport.RecordDecision(
-            _voiceId,
-            OfflineVoiceEventKind.Resume,
-            _source,
-            _volume,
-            _pan,
-            _looped,
-            sampleOffset: _sampleOffset);
-    }
-
-    public void Stop()
-    {
-        ThrowIfDisposed();
-        StopCore();
-    }
-
-    public void Stop(bool immediate)
-    {
-        ThrowIfDisposed();
-        StopCore();
-    }
-
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        if (_state != SoundState.Stopped)
-        {
+            _state = SoundState.Playing;
+            _hasStarted = true;
+            _sampleOffset = 0;
+            _segmentStartFrame = _transport.CurrentFrame;
+            // A replay of an owned voice that a prune previously removed must be
+            // visible again for capture-start seeding.
+            _transport.RegisterVoice(this);
             _transport.RecordDecision(
                 _voiceId,
-                OfflineVoiceEventKind.Dispose,
+                OfflineVoiceEventKind.Start,
                 _source,
                 _volume,
                 _pan,
                 _looped,
                 sampleOffset: 0);
         }
-
-        _state = SoundState.Stopped;
-        _disposed = true;
-        _transport.UnregisterVoice(_voiceId);
     }
 
+    public void Pause()
+    {
+        lock (_transport.VoiceStateLock)
+        {
+            ThrowIfDisposed();
+            if (_state != SoundState.Playing)
+            {
+                return;
+            }
+
+            _sampleOffset = ElapsedSamples();
+            _state = SoundState.Paused;
+            _transport.RecordDecision(
+                _voiceId,
+                OfflineVoiceEventKind.Pause,
+                _source,
+                _volume,
+                _pan,
+                _looped,
+                sampleOffset: _sampleOffset);
+        }
+    }
+
+    public void Resume()
+    {
+        lock (_transport.VoiceStateLock)
+        {
+            ThrowIfDisposed();
+            if (_state != SoundState.Paused)
+            {
+                return;
+            }
+
+            _state = SoundState.Playing;
+            _transport.ResumeTransitionGate?.Invoke();
+            _segmentStartFrame = _transport.CurrentFrame;
+            // The periodic prune pass may have observed this transition and removed
+            // the voice; re-register so a resumable voice is never lost for
+            // capture-start seeding.
+            _transport.RegisterVoice(this);
+            _transport.RecordDecision(
+                _voiceId,
+                OfflineVoiceEventKind.Resume,
+                _source,
+                _volume,
+                _pan,
+                _looped,
+                sampleOffset: _sampleOffset);
+        }
+    }
+
+    public void Stop()
+    {
+        lock (_transport.VoiceStateLock)
+        {
+            ThrowIfDisposed();
+            StopCore();
+        }
+    }
+
+    public void Stop(bool immediate)
+    {
+        lock (_transport.VoiceStateLock)
+        {
+            ThrowIfDisposed();
+            StopCore();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_transport.VoiceStateLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_state != SoundState.Stopped)
+            {
+                _transport.RecordDecision(
+                    _voiceId,
+                    OfflineVoiceEventKind.Dispose,
+                    _source,
+                    _volume,
+                    _pan,
+                    _looped,
+                    sampleOffset: 0);
+            }
+
+            _state = SoundState.Stopped;
+            _disposed = true;
+            _transport.UnregisterVoice(_voiceId);
+        }
+    }
+
+    /// <summary>Caller must hold <see cref="OfflineSoundTransport.VoiceStateLock"/>.</summary>
     private void StopCore()
     {
         if (_state == SoundState.Stopped)

@@ -58,7 +58,8 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         FixedFrameClock clock,
         Action<string> reportFatalFailure,
         ILogger? logger,
-        TimeSpan pruneInterval)
+        TimeSpan pruneInterval,
+        Action<Action>? pruneScheduler = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _reportFatalFailure = reportFatalFailure
@@ -72,10 +73,26 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         // Finished fire-and-forget voices must be released even when no further
         // voice is created and capture never starts: a weak periodic pruner does
         // it independently of gameplay events without keeping the transport alive.
-        _pruneSchedule = new PruneSchedule(this, pruneInterval);
+        _pruneSchedule = new PruneSchedule(this, pruneInterval, pruneScheduler);
     }
 
     public long SamplesPerFrame => GameConstants.OfflineCapture.SamplesPerFrame;
+
+    /// <summary>
+    /// Lock guarding the voice registry and every voice's playback state. The
+    /// periodic pruner and the game thread's play/pause/resume/stop transitions
+    /// are serialized on it, so a prune pass can never observe a half-applied
+    /// transition (e.g. Playing republished before its new segment start).
+    /// </summary>
+    internal object VoiceStateLock => _sync;
+
+    /// <summary>
+    /// Test-only seam: invoked inside a paused voice's Resume transition after
+    /// Playing is published and before the new segment start is set, while
+    /// <see cref="VoiceStateLock"/> is held. Lets the deterministic resume/prune
+    /// race test run a real prune pass exactly in that window.
+    /// </summary>
+    internal Action? ResumeTransitionGate { get; set; }
 
     /// <summary>Current absolute frame index on the fixed clock.</summary>
     public long CurrentFrame => _clock.CompletedFrameCount;
@@ -120,6 +137,24 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         {
             PruneFinishedVoicesLocked();
         }
+    }
+
+    /// <summary>Test-only: runs one periodic prune pass synchronously.</summary>
+    internal void PruneFinishedVoicesNow() => PruneFinishedVoices();
+
+    /// <summary>
+    /// Test-only: true when another thread currently owns
+    /// <see cref="VoiceStateLock"/>.
+    /// </summary>
+    internal bool IsVoiceStateLockHeldByAnotherThreadForTest()
+    {
+        if (!Monitor.TryEnter(_sync))
+        {
+            return true;
+        }
+
+        Monitor.Exit(_sync);
+        return false;
     }
 
     private void PruneFinishedVoicesLocked()
@@ -279,13 +314,24 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         private readonly WeakReference<OfflineSoundTransport> _target;
         private Timer? _timer;
 
-        public PruneSchedule(OfflineSoundTransport target, TimeSpan interval)
+        public PruneSchedule(
+            OfflineSoundTransport target,
+            TimeSpan interval,
+            Action<Action>? scheduler = null)
         {
             _target = new WeakReference<OfflineSoundTransport>(target);
-            _timer = new Timer(Tick, null, interval, interval);
+            if (scheduler != null)
+            {
+                // Test seam: the periodic pass is driven explicitly instead of by
+                // a wall-clock timer, so release tests need no interval assumption.
+                scheduler(Tick);
+                return;
+            }
+
+            _timer = new Timer(_ => Tick(), null, interval, interval);
         }
 
-        private void Tick(object? state)
+        private void Tick()
         {
             if (_target.TryGetTarget(out var target))
             {
