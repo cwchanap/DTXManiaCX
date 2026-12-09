@@ -7,6 +7,7 @@ using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Stage;
+using DTXMania.Test.Stage;
 using Moq;
 
 namespace DTXMania.Test.GameApi;
@@ -308,9 +309,60 @@ public sealed class GameApiCaptureCommandTests
         // The rejected stop did not seal anything: later frames still append.
         Assert.True(clock.BeginUpdate());
         session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
         Assert.True(clock.CompleteDraw());
         Assert.Equal(1, session.GetSnapshot().CapturedFrameCount);
         Assert.Equal(1, encoder.FramesWritten);
+
+        Directory.Delete(outputDirectory, recursive: true);
+    }
+
+    [Fact]
+    public async Task QueuedSiblings_StartPreviewStop_ShouldRunFifoAndKeepCaptureActive()
+    {
+        var outputDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-fifo-siblings-" + Guid.NewGuid().ToString("N"));
+        var clock = new FixedFrameClock();
+        var encoder = new NoOpEncoder();
+        using var session = new OfflineCaptureSession(clock, outputDirectory, _ => encoder);
+        var stage = SongSelectionStageTestFactory.CreateStage();
+        var stageManager = new Mock<IStageManager>();
+        stageManager.SetupGet(manager => manager.CurrentStage).Returns(stage);
+        stage.StageManager = stageManager.Object;
+        var configManager = new Mock<IConfigManager>();
+        configManager.SetupGet(manager => manager.Config).Returns(new ConfigData());
+        var queued = new List<Action>();
+        var context = new Mock<IGameContext>();
+        context.SetupGet(game => game.OfflineCapture).Returns(session);
+        context.SetupGet(game => game.ConfigManager).Returns(configManager.Object);
+        context.SetupGet(game => game.StageManager).Returns(stageManager.Object);
+        context
+            .Setup(game => game.QueueMainThreadAction(It.IsAny<Action>()))
+            .Callback<Action>(queued.Add);
+        var api = new GameApiImplementation(context.Object);
+
+        var startTask = api.StartCaptureAsync();
+        var previewTask = api.StartPreparedPreviewAsync();
+        var stopTask = api.StopCaptureAsync();
+        Assert.Equal(3, queued.Count);
+
+        queued[0]();
+        var start = await startTask;
+        queued[1]();
+        var preview = await previewTask;
+        queued[2]();
+        var stop = await stopTask;
+
+        Assert.True(start.Success, start.Error);
+        // The preview command executed in order and reported the unprepared stage.
+        Assert.False(preview.Success);
+        Assert.Equal("No prepared chart preview is available.", preview.Error);
+        // The zero-frame stop that follows in the same drain is rejected, leaving
+        // the capture active rather than sealing an empty video.
+        Assert.False(stop.Success);
+        Assert.Contains("before the first frame", stop.Error!, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
 
         Directory.Delete(outputDirectory, recursive: true);
     }

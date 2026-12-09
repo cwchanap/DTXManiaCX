@@ -441,6 +441,18 @@ jobs:
     - name: Build Windows game
       run: dotnet build DTXMania.Game/DTXMania.Game.Windows.csproj --configuration Debug --no-restore
 
+    - name: Install FFmpeg for offline render artifact verification
+      shell: pwsh
+      run: |
+        # The offline render smoke verifies its MP4 with a PATH ffprobe while the
+        # game itself prefers a capable bundled pair. Make the prerequisite explicit
+        # so a bundled-only runner cannot fail the required render E2E gate.
+        choco install ffmpeg -y --no-progress
+        if ($LASTEXITCODE -ne 0) { throw "Failed to install FFmpeg" }
+        if (-not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+          throw "ffprobe was not found on PATH after installing FFmpeg"
+        }
+
     - name: Run gameplay E2E smoke
       shell: pwsh
       env:

@@ -369,7 +369,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         if (ConfigManager is not ConfigManager concreteConfig)
             throw new InvalidOperationException("InputManager requires the concrete ConfigManager created during initialization.");
 
-        InputManager = new InputManager(concreteConfig);
+        var fixedFrameClock = _fixedFrameClock;
+        InputManager = fixedFrameClock is null
+            ? new InputManager(concreteConfig)
+            : new InputManager(concreteConfig, fixedFrameClock.GetTimestamp);
         InputManager.PadCommandResolver = lane =>
             DrumPadSystemKeys.GetCommand(StageManager?.CurrentStage?.Type, lane);
         _lastKnownMidiDeviceCount = InputManager.ConnectedMidiDeviceCount;
@@ -688,6 +691,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         }
 
         CompleteBaseDraw(effectiveGameTime);
+
+        // Publish the captured count only after the whole Draw completed, so a
+        // failed Draw cannot report a frame whose Update/Draw pair is incomplete.
+        _offlineCapture?.CommitCapturedFrame();
 
         if (renderMode)
         {

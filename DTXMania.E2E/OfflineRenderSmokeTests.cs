@@ -159,9 +159,13 @@ public sealed class OfflineRenderSmokeTests
             await E2EArtifactWriter.WriteJsonAsync(fixture, "offline-terminal-state.json", doneState);
 
             var ffprobePath = RecordingArtifactVerifier.FindFfprobeOnPath();
+            // A full FFmpeg build on PATH is an explicit prerequisite of this gate
+            // (the Windows CI job installs it); render mode itself prefers a capable
+            // bundled pair for encoding, but the verifier must not depend on it.
             Assert.False(
                 string.IsNullOrWhiteSpace(ffprobePath),
-                "ffprobe must be on PATH to verify the render artifact.");
+                "The render smoke verifies the artifact with a PATH ffprobe; install a full "
+                + "FFmpeg build and put ffprobe on PATH.");
             var probe = await ProbeVideoAsync(ffprobePath!, stop.OutputPath, cancellation.Token);
 
             Assert.Equal("h264", probe.CodecName);

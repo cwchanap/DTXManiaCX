@@ -11,6 +11,7 @@ using DTXMania.Game;
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
@@ -6434,6 +6435,71 @@ public class PerformanceStageDeterministicTests
         internal override void DrawFallbackRectangle(Rectangle bounds, Color color, float depth) =>
             FallbackRectangles.Add((bounds, color, depth));
         internal override void DrawFallbackBackground(Rectangle viewport) => FallbackBackgrounds.Add(viewport);
+    }
+
+    [Fact]
+    public void TimestampedHit_WithFixedFrameClock_ShouldUseFrameDerivedSongTime()
+    {
+        // HPA-1019 finding 1: render mode must stamp inputs with the same frame clock
+        // the PerformanceStage uses, otherwise a wall-clock timestamp lands far in the
+        // future of the virtual origin and the hit is judged at a wildly wrong time.
+        var clock = new FixedFrameClock();
+        for (var frame = 0; frame < 600; frame++)
+        {
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+        }
+
+        using var input = InputManagerTestFactory.CreateIsolatedRealInputManager(
+            out _,
+            clock: clock.GetTimestamp);
+        using var stage = new HeadlessPerformanceStage(
+            CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input),
+            clock.GetTimestamp);
+        var chart = new ParsedChart("frame-clock-hit.dtx") { DurationMs = 20000 };
+        chart.Notes.Add(new Note { LaneIndex = 3, TimeMs = 9000 });
+        input.KeyBindings.BindButton("Key.L", 3);
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Frame Clock" }, 0, chart));
+
+        var deltaSeconds = (float)clock.FrameDelta.TotalSeconds;
+        // Audio preparation is asynchronous worker work: keep advancing frames while
+        // allowing real time for the worker under a loaded test run.
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    Assert.True(clock.BeginUpdate());
+                    Assert.True(clock.CompleteDraw());
+                    stage.Update(deltaSeconds);
+                    return stage.AudioSession?.IsPlaying == true;
+                },
+                TimeSpan.FromSeconds(15)),
+            "song playback did not start");
+        var audioStartFrame = clock.CompletedFrameCount;
+
+        for (var frame = 0; frame < 120; frame++)
+        {
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+            stage.Update(deltaSeconds);
+        }
+
+        Assert.True(input.InjectButton("Key.L", true));
+        input.Update();
+        stage.Update(deltaSeconds);
+
+        var telemetry = new GameTelemetrySnapshot();
+        stage.PopulateTelemetry(telemetry);
+
+        Assert.Equal(3, telemetry.LastLaneHitLane);
+        Assert.NotNull(telemetry.LastLaneHitSongTimeMs);
+        var expectedSongMs =
+            (clock.CompletedFrameCount - audioStartFrame) * 1000.0 / FixedFrameClock.FramesPerSecond;
+        Assert.InRange(
+            telemetry.LastLaneHitSongTimeMs!.Value,
+            expectedSongMs - 40,
+            expectedSongMs + 40);
+        stage.AudioSession!.StopAll();
     }
 
     private static TabHudDisplay CreateReadyHeadlessTabHud()

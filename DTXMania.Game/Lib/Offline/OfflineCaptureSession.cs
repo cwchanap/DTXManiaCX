@@ -30,7 +30,9 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     private IVideoFrameEncoder? _encoder;
     private string? _outputPath;
     private long _startFrameIndex;
+    private long _writtenFrames;
     private long _capturedFrames;
+    private bool _frameWrittenPendingCommit;
     private string? _failure;
     private bool _disposed;
 
@@ -115,7 +117,9 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             _encoder = encoder;
             _outputPath = outputPath;
             _startFrameIndex = _clock.CompletedFrameCount;
+            _writtenFrames = 0;
             _capturedFrames = 0;
+            _frameWrittenPendingCommit = false;
             _failure = null;
             SetStateLocked(OfflineCaptureState.Capturing);
             _logger.LogInformation(
@@ -135,6 +139,18 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                 return new OfflineCaptureSealResult(
                     false,
                     DescribeStopRejection(),
+                    null,
+                    _snapshot);
+            }
+
+            if (_frameWrittenPendingCommit)
+            {
+                // The last frame reached the encoder but its Draw never completed:
+                // the pair is broken, so it cannot be sealed as a complete frame.
+                Fail("The last captured frame never completed its Draw; the capture cannot be sealed.");
+                return new OfflineCaptureSealResult(
+                    false,
+                    _failure ?? "The last captured frame never completed its Draw.",
                     null,
                     _snapshot);
             }
@@ -167,7 +183,9 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     /// <summary>
     /// Writes the bound virtual render target for the current logical frame. Called
     /// once per completed Update/Draw pair on the game thread while the target is
-    /// still bound; a skipped or duplicated frame fails the capture.
+    /// still bound; a skipped or duplicated frame fails the capture. The published
+    /// captured count still advances only in <see cref="CommitCapturedFrame"/> after
+    /// the whole Draw (including base.Draw) succeeded.
     /// </summary>
     public void CaptureFrame(RenderTarget2D renderTarget)
     {
@@ -176,11 +194,18 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             return;
         }
 
-        var relativeFrame = _clock.CompletedFrameCount - _startFrameIndex;
-        if (relativeFrame != _capturedFrames)
+        if (_frameWrittenPendingCommit)
         {
             Fail(
-                $"The capture frame sequence broke: expected captured frame {_capturedFrames} "
+                "The previous captured frame reached the encoder but its Draw never completed.");
+            return;
+        }
+
+        var relativeFrame = _clock.CompletedFrameCount - _startFrameIndex;
+        if (relativeFrame != _writtenFrames)
+        {
+            Fail(
+                $"The capture frame sequence broke: expected captured frame {_writtenFrames} "
                 + $"but the render loop produced frame {relativeFrame}.");
             return;
         }
@@ -195,7 +220,24 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             return;
         }
 
-        _capturedFrames++;
+        _writtenFrames++;
+        _frameWrittenPendingCommit = true;
+    }
+
+    /// <summary>
+    /// Publishes the captured frame count after the complete Draw succeeded. A
+    /// failed Draw never reaches this commit, so telemetry cannot report a frame
+    /// whose Update/Draw pair did not complete.
+    /// </summary>
+    public void CommitCapturedFrame()
+    {
+        if (_snapshot.State != OfflineCaptureState.Capturing || !_frameWrittenPendingCommit)
+        {
+            return;
+        }
+
+        _frameWrittenPendingCommit = false;
+        _capturedFrames = _writtenFrames;
         PublishSnapshot(OfflineCaptureState.Capturing);
     }
 
