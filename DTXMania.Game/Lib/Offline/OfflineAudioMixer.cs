@@ -188,7 +188,9 @@ internal static class OfflineAudioMixer
                     Pan = voiceEvent.Pan,
                     Loop = voiceEvent.Loop,
                     Playing = true,
-                    SampleOffset = 0,
+                    // A frame-zero seeded start carries the playback position an
+                    // already-playing voice had when capture began.
+                    SampleOffset = voiceEvent.SampleOffset,
                     SegmentStartFrame = voiceEvent.Frame
                 };
                 break;

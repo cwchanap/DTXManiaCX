@@ -16,7 +16,12 @@ namespace DTXMania.Game.Lib.Offline;
 /// </summary>
 internal static class OfflineMediaProbe
 {
-    private const double DurationToleranceSeconds = 0.25;
+    // Video stream duration must match the sealed frame count within container
+    // rounding (one frame plus a small margin).
+    private const double VideoDurationToleranceSeconds = 0.05;
+
+    // AAC priming/padding is at most two 1024-sample frames (~43 ms) at 48 kHz.
+    private const double AacDurationToleranceSeconds = 0.1;
 
     public static async Task VerifyAsync(
         string ffprobePath,
@@ -96,13 +101,19 @@ internal static class OfflineMediaProbe
     internal static IReadOnlyList<string> BuildArguments(string mediaPath) => new[]
     {
         "-v", "error",
+        "-count_frames",
         "-show_entries",
-        "stream=codec_type,codec_name,width,height,pix_fmt,sample_rate,channels:format=duration",
+        "stream=codec_type,codec_name,width,height,pix_fmt,sample_rate,channels,nb_read_frames,duration:format=duration",
         "-of", "json",
         mediaPath
     };
 
-    /// <summary>Validates the ffprobe JSON contract for a muxed capture.</summary>
+    /// <summary>
+    /// Validates the ffprobe JSON contract for a muxed capture: H.264/yuv420p
+    /// 1280x720 video with exactly the sealed decoded frame count, 48 kHz stereo
+    /// AAC audio, and each stream's duration independently (full-length audio
+    /// must not mask dropped video frames).
+    /// </summary>
     internal static void Validate(string json, long frameCount)
     {
         using var document = JsonDocument.Parse(json);
@@ -112,6 +123,7 @@ internal static class OfflineMediaProbe
             throw new InvalidOperationException("ffprobe reported no streams for the muxed capture.");
         }
 
+        var expectedVideoDuration = frameCount / (double)GameConstants.OfflineCapture.FramesPerSecond;
         var hasVideo = false;
         var hasAudio = false;
         foreach (var stream in streams.EnumerateArray())
@@ -127,6 +139,19 @@ internal static class OfflineMediaProbe
                     "The muxed capture video must be 1280x720.");
                 Require(GetString(stream, "pix_fmt") == "yuv420p",
                     "The muxed capture video must be yuv420p.");
+
+                var decodedFrames = GetLong(stream, "nb_read_frames");
+                Require(
+                    decodedFrames == frameCount,
+                    $"The muxed capture contains {decodedFrames} decoded video frames; "
+                    + $"the capture sealed {frameCount}.");
+
+                var videoDuration = GetDouble(stream, "duration");
+                Require(
+                    videoDuration >= 0.0
+                    && Math.Abs(videoDuration - expectedVideoDuration) <= VideoDurationToleranceSeconds,
+                    $"The muxed capture video duration {videoDuration:0.###}s does not match the "
+                    + $"sealed {frameCount} frames ({expectedVideoDuration:0.###}s).");
             }
             else if (string.Equals(codecType, "audio", StringComparison.OrdinalIgnoreCase))
             {
@@ -137,6 +162,14 @@ internal static class OfflineMediaProbe
                     "The muxed capture audio must be 48 kHz.");
                 Require(GetInt(stream, "channels") == 2,
                     "The muxed capture audio must be stereo.");
+
+                var audioDuration = GetDouble(stream, "duration");
+                Require(
+                    audioDuration >= 0.0
+                    && Math.Abs(audioDuration - expectedVideoDuration) <= AacDurationToleranceSeconds,
+                    $"The muxed capture audio duration {audioDuration:0.###}s does not match the "
+                    + $"sealed {frameCount} frames within AAC padding tolerance "
+                    + $"({expectedVideoDuration:0.###}s).");
             }
         }
 
@@ -149,11 +182,10 @@ internal static class OfflineMediaProbe
         Require(
             double.TryParse(durationText, NumberStyles.Float, CultureInfo.InvariantCulture, out var duration),
             "ffprobe reported no usable duration for the muxed capture.");
-        var expected = frameCount / (double)GameConstants.OfflineCapture.FramesPerSecond;
         Require(
-            Math.Abs(duration - expected) <= DurationToleranceSeconds,
-            $"The muxed capture duration {duration:0.###}s does not match the sealed "
-            + $"{frameCount} frames ({expected:0.###}s).");
+            Math.Abs(duration - expectedVideoDuration) <= AacDurationToleranceSeconds,
+            $"The muxed capture container duration {duration:0.###}s does not match the sealed "
+            + $"{frameCount} frames ({expectedVideoDuration:0.###}s).");
     }
 
     private static string? GetString(JsonElement element, string name) =>
@@ -162,6 +194,16 @@ internal static class OfflineMediaProbe
             : element.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number
                 ? value.GetRawText()
                 : null;
+
+    private static long GetLong(JsonElement element, string name) =>
+        long.TryParse(GetString(element, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : -1;
+
+    private static double GetDouble(JsonElement element, string name) =>
+        double.TryParse(GetString(element, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : -1.0;
 
     private static int GetInt(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value)

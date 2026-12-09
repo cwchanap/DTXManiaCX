@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.Performance;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework.Graphics;
@@ -103,7 +104,7 @@ public sealed class OfflineSoundFailureTests : IDisposable
     }
 
     [Fact]
-    public void GameplayPrepare_WhenRenderDecodeFails_ShouldReportAndThrow()
+    public void GameplayPrepare_WhenRenderDecodeFails_ShouldThrowWithoutReportingFromTheWorker()
     {
         var sourcePath = Path.Combine(_tempDirectory, "prepared.wav");
         File.WriteAllBytes(sourcePath, new byte[] { 1, 2, 3 });
@@ -128,8 +129,66 @@ public sealed class OfflineSoundFailureTests : IDisposable
                 cancellationToken: CancellationToken.None,
                 soundFactory: factory));
 
-        Assert.Contains(sourcePath, factory.ReportedPaths);
+        // Reporting is stage-scope-owned: a retired activation must not poison an
+        // unrelated capture from the preparation worker.
+        Assert.Empty(factory.ReportedPaths);
         Assert.IsType<InvalidDataException>(exception.InnerException);
+    }
+
+    [Fact]
+    public void ReportCaptureAudioFailure_WhenCalledWithASoundLoadError_ShouldForwardItsPath()
+    {
+        var factory = new FailingSoundFactory();
+
+        PerformanceStage.ReportCaptureAudioFailure(
+            factory,
+            new AudioPreparationException(
+                "chip failed",
+                new SoundLoadException("chart/chip.wav", "decode failed")));
+
+        Assert.Contains("chart/chip.wav", factory.ReportedPaths);
+    }
+
+    [Fact]
+    public async Task CurrentScopePreparationFailure_ShouldReportToTheCapture()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new FailingSoundFactory();
+
+        var run = scope.Run<object?>(
+            _ => throw new InvalidDataException("decode failed"),
+            _ => { },
+            ex => PerformanceStage.ReportCaptureAudioFailure(factory, ex));
+        await run;
+        scope.Drain();
+
+        Assert.Single(factory.ReportedPaths);
+    }
+
+    [Fact]
+    public async Task RetiredPreparationFailure_ShouldNotReachTheCapture()
+    {
+        var scope = new StageBackgroundWorkScope();
+        var factory = new FailingSoundFactory();
+        using var release = new ManualResetEventSlim(false);
+
+        var run = scope.Run<object?>(
+            _ =>
+            {
+                release.Wait(TimeSpan.FromSeconds(5));
+                throw new InvalidDataException("decode failed after retirement");
+            },
+            _ => { },
+            ex => PerformanceStage.ReportCaptureAudioFailure(factory, ex));
+
+        // The stage deactivates while the decode is still running; its failure
+        // arrives afterwards and must be dropped with the retired scope.
+        scope.Retire();
+        release.Set();
+        await run;
+        scope.Drain();
+
+        Assert.Empty(factory.ReportedPaths);
     }
 
     [Fact]
@@ -199,12 +258,68 @@ public sealed class OfflineSoundFailureTests : IDisposable
         Assert.True(clock.CompleteDraw());
 
         session.ReportFatalFailure("chip decode failed");
+        session.ConsumeGameThreadFailures();
 
         Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
         Assert.True(encoder.Aborted);
         var stop = session.StopCapture();
         Assert.False(stop.Success);
         Assert.Contains("chip decode failed", stop.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WorkerFailure_WhenCommittedAfterTheReport_ShouldNotPublishAStaleCapturingState()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+
+        // Worker reports while the game thread's commit already observed Capturing.
+        session.ReportFatalFailure("worker audio failure");
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+        Assert.False(encoder.Aborted);
+
+        session.CommitCapturedFrame();
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+        Assert.Equal(1, session.GetSnapshot().CapturedFrameCount);
+        Assert.True(clock.CompleteDraw());
+
+        // The game-thread consumption owns the Failed publication and abort.
+        session.ConsumeGameThreadFailures();
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.Equal(1, session.GetSnapshot().CapturedFrameCount);
+        Assert.True(encoder.Aborted);
+
+        // A commit already in flight can no longer append to the failed capture.
+        session.CommitCapturedFrame();
+        Assert.Equal(1, session.GetSnapshot().CapturedFrameCount);
+    }
+
+    [Fact]
+    public void WorkerFailure_WhenSealingBeforeConsumption_ShouldFailTheStopWithTheCause()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
+        Assert.True(clock.CompleteDraw());
+
+        session.ReportFatalFailure("worker audio failure");
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+
+        // Stop consumes the queued failure before it can seal a frame log.
+        var stop = session.StopCapture();
+
+        Assert.False(stop.Success);
+        Assert.Contains("worker audio failure", stop.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
     }
 
     [Fact]

@@ -571,6 +571,11 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
             effectiveGameTime = _fixedFrameClock!.CreateGameTime();
 
+            // Sticky audio/load failures are reported by decode workers and consumed
+            // here, on the game thread, before any capture command or gameplay
+            // update can observe or mutate capture state (HPA-1019).
+            _offlineCapture?.ConsumeGameThreadFailures();
+
             // Render mode drains main-thread actions before StageManager.Update so
             // capture commands and gameplay updates share the current frame index.
             DrainMainThreadActions();

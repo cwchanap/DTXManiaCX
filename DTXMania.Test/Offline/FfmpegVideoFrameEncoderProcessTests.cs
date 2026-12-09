@@ -123,6 +123,127 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         }
     }
 
+    [UnixFact]
+    public async Task FinalizeAsync_WhenMuxChildNeverReadsStdin_ShouldHitTheDeadlineAndKillTheMux()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-mux-timeout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var temporaryPath = Path.Combine(root, "capture.mp4.partial.mp4");
+        var muxTemporaryPath = Path.Combine(root, "capture.mp4.mux.partial.mp4");
+        var outputPath = Path.Combine(root, "capture.mp4");
+        // A pre-existing, non-empty video stream: the attached child never writes
+        // it, but finalization only requires the encoded video file to exist.
+        File.WriteAllBytes(temporaryPath, new byte[] { 1, 2, 3 });
+        var scriptPath = WriteMuxBehaviourScript(root);
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = scriptPath,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        using var process = new Process { StartInfo = startInfo };
+        Assert.True(process.Start(), "Could not start the mux-behaviour test child.");
+
+        var encoder = FfmpegVideoFrameEncoder.AttachForTesting(
+            process,
+            temporaryPath,
+            outputPath,
+            frameWriteTimeout: TimeSpan.FromSeconds(1));
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            // The mux child sleeps without draining stdin, and the audio writer uses
+            // synchronous stream writes that cannot observe cancellation while
+            // blocked. The finalization deadline must still win.
+            var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
+                encoder.FinalizeAsync(
+                    TimeSpan.FromMilliseconds(400),
+                    CancellationToken.None,
+                    new BlockingAudioTrack(),
+                    frameCount: 60));
+            stopwatch.Stop();
+
+            Assert.Contains("audio mux", exception.Message, StringComparison.Ordinal);
+            Assert.True(
+                stopwatch.Elapsed < TimeSpan.FromSeconds(10),
+                $"The mux deadline took {stopwatch.Elapsed}.");
+            Assert.False(File.Exists(muxTemporaryPath), "The stuck mux temporary file was not deleted.");
+            Assert.False(File.Exists(outputPath), "A timed-out mux must not publish an output.");
+            Assert.False(File.Exists(temporaryPath), "The video temporary file was not deleted.");
+        }
+        finally
+        {
+            TryKill(process);
+            process.WaitForExit(5_000);
+            encoder.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// A child that behaves like the encoder for the video invocation (cat, exits
+    /// on stdin close) and like a hung mux for the pipe:0 invocation (sleeps
+    /// without reading stdin).
+    /// </summary>
+    private static string WriteMuxBehaviourScript(string root)
+    {
+        var scriptPath = Path.Combine(root, "mux-child.sh");
+        File.WriteAllText(scriptPath, """
+            #!/bin/sh
+            for argument in "$@"; do
+              if [ "$argument" = "pipe:0" ]; then
+                sleep 60
+                exit 0
+              fi
+            done
+            cat > /dev/null
+            """);
+        File.SetUnixFileMode(
+            scriptPath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return scriptPath;
+    }
+
+    private sealed class BlockingAudioTrack : IOfflineAudioTrack
+    {
+        public long SamplesPerFrame => 800;
+
+        public void BeginCapture(long startFrameIndex)
+        {
+        }
+
+        public void EndCapture(long frameCount)
+        {
+        }
+
+        public void WritePcm(Stream destination, long frameCount, CancellationToken cancellationToken)
+        {
+            // Far larger than any platform pipe buffer: the child never drains it.
+            var chunk = new byte[1024 * 1024];
+            for (var i = 0; i < 64; i++)
+            {
+                destination.Write(chunk, 0, chunk.Length);
+            }
+        }
+    }
+
+    /// <summary>Runs only where a POSIX shell can drive the non-reading mux child.</summary>
+    public sealed class UnixFactAttribute : FactAttribute
+    {
+        public UnixFactAttribute()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Skip = "Uses a POSIX shell script for the deterministic non-reading mux child.";
+            }
+        }
+    }
+
     private static Process StartNonReadingChild()
     {
         var startInfo = new ProcessStartInfo

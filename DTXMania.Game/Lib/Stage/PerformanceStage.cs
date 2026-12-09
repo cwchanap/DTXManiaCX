@@ -799,6 +799,25 @@ namespace DTXMania.Game.Lib.Stage
             _chartVideoPlayer?.Stop();
         }
 
+        /// <summary>
+        /// Forwards a gameplay audio preparation failure to the game-owned capture
+        /// failure. Called from the current scope's game-thread error callback, so
+        /// retired/canceled requests never reach it (HPA-1019).
+        /// </summary>
+        internal static void ReportCaptureAudioFailure(
+            DTXMania.Game.Lib.Resources.IGameSoundFactory? soundFactory,
+            Exception exception)
+        {
+            var sourcePath = exception switch
+            {
+                AudioPreparationException { InnerException: DTXMania.Game.Lib.Resources.SoundLoadException sound }
+                    => sound.SoundPath,
+                _ => "gameplay audio preparation"
+            };
+            (soundFactory ?? DTXMania.Game.Lib.Resources.LiveGameSoundFactory.Default)
+                .ReportLoadFailure(sourcePath, exception);
+        }
+
         private void FailLoading(string message, Exception? exception = null)
         {
             var scope = BackgroundWork;
@@ -934,6 +953,12 @@ namespace DTXMania.Game.Lib.Stage
                 onSuccess: audioSet => ApplyPreparedAudio(audioSet),
                 onError: exception =>
                 {
+                    // This terminal callback only runs while the activation's scope
+                    // is current: a retired request's failure is dropped with the
+                    // scope, so it can never poison an unrelated capture
+                    // (HPA-1019).
+                    ReportCaptureAudioFailure(_game?.SoundFactory, exception);
+
                     // An earlier failure (e.g. chart setup) already recorded the
                     // load outcome: keep its root-cause message and log this later
                     // audio fault alongside it instead of overwriting it.

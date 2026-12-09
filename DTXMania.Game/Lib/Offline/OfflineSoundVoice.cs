@@ -36,6 +36,44 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         _voiceId = transport.CreateVoiceId();
     }
 
+    internal int VoiceId => _voiceId;
+
+    /// <summary>
+    /// Snapshot of a voice that is already playing or paused when the capture
+    /// starts. The transport seeds it as a frame-zero event so its earlier start
+    /// is not lost (the mixer cannot create a voice from a later volume/stop
+    /// event). Returns false for stopped or naturally-ended voices.
+    /// </summary>
+    internal bool TryCaptureStartState(out OfflineVoiceEvent startEvent, out bool paused)
+    {
+        startEvent = default;
+        paused = false;
+        if (_disposed || _state == SoundState.Stopped)
+        {
+            return false;
+        }
+
+        var elapsed = ElapsedSamples();
+        if (_state == SoundState.Playing
+            && !_looped
+            && elapsed >= _source.SampleFrames)
+        {
+            return false;
+        }
+
+        startEvent = new OfflineVoiceEvent(
+            0,
+            _voiceId,
+            OfflineVoiceEventKind.Start,
+            _source,
+            _volume,
+            _pan,
+            _looped,
+            elapsed);
+        paused = _state == SoundState.Paused;
+        return true;
+    }
+
     public float Volume
     {
         get => _volume;
@@ -198,6 +236,7 @@ internal sealed class OfflineSoundVoice : ISoundInstance
 
         _state = SoundState.Stopped;
         _disposed = true;
+        _transport.UnregisterVoice(_voiceId);
     }
 
     private void StopCore()
