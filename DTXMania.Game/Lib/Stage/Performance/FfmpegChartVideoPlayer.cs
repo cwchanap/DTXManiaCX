@@ -267,6 +267,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly IChartVideoDecoder _decoder;
         private readonly Action<string>? _captureFailureReporter;
         private readonly TimeSpan _frameWaitTimeout;
+        private readonly Action? _failureHandoffGate;
         private readonly object _stateLock = new();
 
         private bool _disposed;
@@ -344,14 +345,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>Test seam: injectable startup dispatch, texture surface, logger,
-        /// capture failure reporter, wait timeout and generation decoder.</summary>
+        /// capture failure reporter, wait timeout, generation decoder and the
+        /// between-validation-and-handoff failure gate.</summary>
         internal FfmpegChartVideoPlayer(
             Func<Func<Task>, Task> startupScheduler,
             IVideoFrameSurface? surface,
             Action<string>? log,
             Action<string>? captureFailureReporter = null,
             TimeSpan? frameWaitTimeout = null,
-            IChartVideoDecoder? decoder = null)
+            IChartVideoDecoder? decoder = null,
+            Action? failureHandoffGate = null)
         {
             _startupScheduler = startupScheduler ?? throw new ArgumentNullException(nameof(startupScheduler));
             _surface = surface;
@@ -359,6 +362,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _captureFailureReporter = captureFailureReporter;
             _frameWaitTimeout = frameWaitTimeout ?? DefaultFrameWaitTimeout;
             _decoder = decoder ?? new FfmpegChartVideoDecoder(log);
+            _failureHandoffGate = failureHandoffGate;
         }
 
         /// <summary>Task observing the current generation, or null before Start.</summary>
@@ -668,6 +672,20 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// A replaced/retired generation and a duplicate observation are ignored,
         /// so Stop/retrigger can never fail an unrelated capture.
         /// </summary>
+        /// <remarks>
+        /// Ownership validation and the capture-owner handoff are one critical
+        /// section of <see cref="_stateLock"/>. <see cref="Start"/> and
+        /// <see cref="Stop"/> retire a generation by clearing
+        /// <see cref="_generationHandle"/> under the same lock, so retirement
+        /// cannot interleave between the check and the handoff: either the
+        /// failure is handed off while the generation is still active, or the
+        /// generation is already retired and the failure is dropped.
+        ///
+        /// Lock order: <see cref="_stateLock"/> → capture session report lock
+        /// (<c>OfflineCaptureSession.ReportFatalFailure</c> only queues; the
+        /// session never calls back into the player). No code may hold the
+        /// capture session lock and then take <see cref="_stateLock"/>.
+        /// </remarks>
         private void ReportActiveFailure(GenerationHandle handle, string message)
         {
             if (_captureFailureReporter == null)
@@ -683,9 +701,30 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 }
 
                 handle.FailureReported = true;
+
+                // Test-only seam: pauses between validation and handoff while the
+                // ownership lock is held, so the retrigger test can prove
+                // retirement is serialized behind the handoff.
+                _failureHandoffGate?.Invoke();
+
+                _captureFailureReporter(message);
+            }
+        }
+
+        /// <summary>
+        /// Test-only: true when another thread currently owns <see cref="_stateLock"/>.
+        /// Used by the deterministic failure-handoff/retrigger race test to prove
+        /// the handoff critical section blocks retirement.
+        /// </summary>
+        internal bool IsStateLockHeldByAnotherThreadForTest()
+        {
+            if (!Monitor.TryEnter(_stateLock))
+            {
+                return true;
             }
 
-            _captureFailureReporter(message);
+            Monitor.Exit(_stateLock);
+            return false;
         }
 
         private static (int DueCount, VideoFrame? NewestDueFrame) DrainDueFrames(
