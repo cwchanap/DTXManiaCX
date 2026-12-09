@@ -22,6 +22,7 @@ internal sealed class OfflineSoundVoice : ISoundInstance
     private float _pan;
     private bool _looped;
     private bool _disposed;
+    private bool _hasStarted;
     private SoundState _state = SoundState.Stopped;
 
     // Playback position bookkeeping: samples already played before the current
@@ -37,6 +38,35 @@ internal sealed class OfflineSoundVoice : ISoundInstance
     }
 
     internal int VoiceId => _voiceId;
+
+    /// <summary>
+    /// True when the voice no longer needs to be tracked for capture-start
+    /// seeding: it was started and has stopped or reached the end of its
+    /// one-shot duration. Never-started voices and paused/looped voices are kept
+    /// because an owner may still start or resume them inside the capture.
+    /// </summary>
+    internal bool IsFinished
+    {
+        get
+        {
+            if (_disposed)
+            {
+                return true;
+            }
+
+            if (_state == SoundState.Paused)
+            {
+                return false;
+            }
+
+            if (_state == SoundState.Stopped)
+            {
+                return _hasStarted;
+            }
+
+            return !_looped && ElapsedSamples() >= _source.SampleFrames;
+        }
+    }
 
     /// <summary>
     /// Snapshot of a voice that is already playing or paused when the capture
@@ -151,6 +181,7 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         }
 
         _state = SoundState.Playing;
+        _hasStarted = true;
         _sampleOffset = 0;
         _segmentStartFrame = _transport.CurrentFrame;
         _transport.RecordDecision(

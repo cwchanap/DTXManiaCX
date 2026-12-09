@@ -110,13 +110,24 @@ public sealed class OfflineMediaProbeTests
     }
 
     [Fact]
-    public void Validate_WhenAudioDurationIsTruncated_ShouldRejectTheCapture()
+    public void Validate_WhenAudioDurationIsTruncatedBeyondPadding_ShouldRejectTheCapture()
     {
-        var json = ValidProbeJson.Replace("\"2.010000\"", "\"1.500000\"");
+        // 60 ms short: above the ~43 ms AAC priming/padding maximum and the
+        // 50 ms tolerance, so it cannot be explained by codec padding.
+        var json = ValidProbeJson.Replace("\"2.010000\"", "\"1.940000\"");
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => OfflineMediaProbe.Validate(json, frameCount: 120));
         Assert.Contains("audio duration", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validate_WhenAudioDurationIsWithinAacPadding_ShouldAcceptTheCapture()
+    {
+        // 30 ms long: inside the two-frame priming/padding allowance.
+        var json = ValidProbeJson.Replace("\"2.010000\"", "\"2.030000\"");
+
+        OfflineMediaProbe.Validate(json, frameCount: 120);
     }
 
     [Fact]
@@ -127,6 +138,20 @@ public sealed class OfflineMediaProbeTests
         var exception = Assert.Throws<InvalidOperationException>(
             () => OfflineMediaProbe.Validate(json, frameCount: 120));
         Assert.Contains("decoded video frames", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ComputeVerifyTimeout_ShouldScaleWithRecordingLength()
+    {
+        // Short capture keeps the 60 s floor.
+        Assert.Equal(TimeSpan.FromSeconds(60), OfflineMediaProbe.ComputeVerifyTimeout(120));
+        // One minute of video: startup plus three real-time passes.
+        Assert.Equal(TimeSpan.FromSeconds(210), OfflineMediaProbe.ComputeVerifyTimeout(3600));
+        // Ten minutes of video: three passes exceed the 15-minute clamp.
+        Assert.Equal(TimeSpan.FromSeconds(900), OfflineMediaProbe.ComputeVerifyTimeout(36000));
+        Assert.True(
+            OfflineMediaProbe.ComputeVerifyTimeout(18000)
+            > OfflineMediaProbe.ComputeVerifyTimeout(3600));
     }
 
     [Fact]

@@ -479,12 +479,15 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         {
             try
             {
+                // The probe decodes the whole video for -count_frames: scale its
+                // budget with the recording length and keep it bounded by the
+                // caller's finalization deadline (shared token).
                 await OfflineMediaProbe.VerifyAsync(
                     _ffprobePath!,
                     _muxTemporaryPath,
                     frameCount,
-                    TimeSpan.FromSeconds(60),
-                    cancellationToken).ConfigureAwait(false);
+                    OfflineMediaProbe.ComputeVerifyTimeout(frameCount),
+                    deadline.Token).ConfigureAwait(false);
             }
             catch
             {
