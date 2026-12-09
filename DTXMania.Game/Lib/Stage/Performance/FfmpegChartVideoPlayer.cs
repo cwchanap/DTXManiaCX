@@ -727,6 +727,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return false;
         }
 
+        /// <summary>
+        /// Test-only: true when the calling thread currently owns
+        /// <see cref="_stateLock"/>. The race test calls this from inside the
+        /// failure-handoff gate to prove the gate runs under the same critical
+        /// section that validates ownership and hands the failure off.
+        /// </summary>
+        internal bool IsStateLockEnteredByCurrentThreadForTest() => Monitor.IsEntered(_stateLock);
+
         private static (int DueCount, VideoFrame? NewestDueFrame) DrainDueFrames(
             GenerationState generation,
             double mediaTimeMs)
