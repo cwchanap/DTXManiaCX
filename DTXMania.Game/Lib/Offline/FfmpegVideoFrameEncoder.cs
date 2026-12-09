@@ -182,7 +182,20 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         Stream destination,
         byte[] buffer,
         TimeSpan timeout,
-        Action abort)
+        Action abort) =>
+        WriteWithTimeout(destination, buffer, timeout, abort, out _);
+
+    /// <summary>
+    /// Same bounded write, exposing the underlying write task so a test can prove
+    /// the aborted pipe write really unblocks (not merely that the caller returned
+    /// after its own wait). Production uses the overload that discards the task.
+    /// </summary>
+    internal static void WriteWithTimeout(
+        Stream destination,
+        byte[] buffer,
+        TimeSpan timeout,
+        Action abort,
+        out Task writeTask)
     {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(buffer);
@@ -192,7 +205,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             throw new ArgumentOutOfRangeException(nameof(timeout));
         }
 
-        var writeTask = destination.WriteAsync(buffer.AsMemory(), CancellationToken.None).AsTask();
+        writeTask = destination.WriteAsync(buffer.AsMemory(), CancellationToken.None).AsTask();
         try
         {
             if (writeTask.Wait(timeout))

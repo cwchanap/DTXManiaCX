@@ -41,18 +41,26 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             var frame = new byte[4 * 1024 * 1024];
             var stopwatch = Stopwatch.StartNew();
 
+            Task? abortedWrite = null;
             var exception = Assert.Throws<InvalidOperationException>(() =>
                 FfmpegVideoFrameEncoder.WriteWithTimeout(
                     process.StandardInput.BaseStream,
                     frame,
                     TimeSpan.FromMilliseconds(500),
-                    encoder.Abort));
+                    encoder.Abort,
+                    out abortedWrite));
 
             stopwatch.Stop();
             Assert.Contains("stopped reading capture frames", exception.Message, StringComparison.Ordinal);
             Assert.True(
                 stopwatch.Elapsed < TimeSpan.FromSeconds(10),
                 $"The bounded write took {stopwatch.Elapsed}.");
+            Assert.NotNull(abortedWrite);
+            Assert.True(
+                SpinWait.SpinUntil(
+                    () => abortedWrite!.IsCompleted,
+                    TimeSpan.FromSeconds(5)),
+                "The aborted pipe write task was still pending after the production Abort returned.");
             Assert.True(
                 process.WaitForExit(5_000),
                 "The production Abort path did not kill the non-reading child.");
