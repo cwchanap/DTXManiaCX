@@ -1055,9 +1055,13 @@ namespace DTXMania.Game.Lib.Song.Components
             if (currentChart == null)
                 return;
 
-            // Find the chart info for the current chart
+            // Find the chart info for the current chart, preferring the active
+            // instrument entry (matching IsChartSelected) when the resolved
+            // chart appears in multiple columns and a non-drum column was
+            // discovered first via another chart.
             var availableCharts = GetAvailableChartsWithLevels();
-            var currentChartInfo = availableCharts.FirstOrDefault(chart => chart.Chart == currentChart);
+            var currentChartInfo = availableCharts.FirstOrDefault(IsChartSelected)
+                ?? availableCharts.FirstOrDefault(chart => ReferenceEquals(chart.Chart, currentChart));
 
             if (currentChartInfo == null)
                 return;
@@ -1949,15 +1953,17 @@ namespace DTXMania.Game.Lib.Song.Components
             if (allCharts == null)
                 return chartLevels;
 
+            var drumSlotCharts = allCharts.GetDifficultySlotCharts();
+
             foreach (var chart in allCharts)
             {
                 // Each chart should be represented only once per instrument that it actually supports
                 // Use the chart's DifficultyLevel (from SET.def) as the grid level
 
                 // Add drum chart if available. A chart with drum notes but no
-                // #DLEVEL is still drum-played, so it uses the drums column and
-                // the same level fallback as its score slot.
-                if (chart.DrumNoteCount > 0 || (chart.HasDrumChart && chart.DrumLevel > 0))
+                // #DLEVEL is still drum-played, and a string-only chart that
+                // takes a fallback drum slot must read its DRUMS score here.
+                if (chart.DrumNoteCount > 0 || drumSlotCharts.Contains(chart))
                 {
                     var drumSlotLevel = SongChartHelper.GetDrumSlotLevel(chart);
                     chartLevels.Add(new ChartLevelInfo

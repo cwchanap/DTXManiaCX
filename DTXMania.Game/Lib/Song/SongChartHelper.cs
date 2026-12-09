@@ -181,6 +181,15 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
+        /// Largest whole-second duration guaranteed safe for <see cref="TimeSpan.FromSeconds(double)"/>.
+        /// <see cref="TimeSpan.MaxValue"/>.<see cref="TimeSpan.TotalSeconds"/> rounds past
+        /// <see cref="long.MaxValue"/> ticks when rescaled inside <see cref="TimeSpan.FromSeconds(double)"/>
+        /// and throws <see cref="OverflowException"/>.
+        /// </summary>
+        internal static readonly double MaxRepresentableDurationSeconds =
+            TimeSpan.MaxValue.Ticks / TimeSpan.TicksPerSecond;
+
+        /// <summary>
         /// Whether a chart duration in seconds is finite, non-negative and small
         /// enough for <see cref="TimeSpan.FromSeconds"/> to represent. The catalog
         /// persists only representable durations and the song-select TIME
@@ -190,7 +199,7 @@ namespace DTXMania.Game.Lib.Song
         internal static bool IsRepresentableDurationSeconds(double durationSeconds) =>
             double.IsFinite(durationSeconds)
             && durationSeconds >= 0
-            && durationSeconds <= TimeSpan.MaxValue.TotalSeconds;
+            && durationSeconds <= MaxRepresentableDurationSeconds;
 
         /// <summary>
         /// Caps an authored difficulty label at the 50-code-unit

@@ -1135,7 +1135,12 @@ namespace DTXMania.Game.Lib.Song
                         // The label chooses its clean decoding independently of
                         // title/artist: a legitimate '?' run there must not force
                         // the label onto the corrupted first-encoding fallback.
-                        if (bestDifficultyLabel == null && IsAuthoredLabelDecoded(tempChart.DifficultyLabel))
+                        // Only capture a non-empty label so an earlier attempt
+                        // that stopped before #DLABEL (leaving it empty) cannot
+                        // shadow a later encoding's cleanly decoded label.
+                        if (bestDifficultyLabel == null &&
+                            !string.IsNullOrEmpty(tempChart.DifficultyLabel) &&
+                            IsAuthoredLabelDecoded(tempChart.DifficultyLabel))
                         {
                             bestDifficultyLabel = tempChart.DifficultyLabel;
                         }
@@ -1151,6 +1156,7 @@ namespace DTXMania.Game.Lib.Song
                         {
                             bestSong = tempSong;
                             bestChart = tempChart;
+                            bestDifficultyLabel = tempChart.DifficultyLabel;
                             break;
                         }
                         else if (bestSong == null)

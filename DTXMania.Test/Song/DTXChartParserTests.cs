@@ -1470,6 +1470,56 @@ namespace DTXMania.Test.Song
             Assert.Equal("上級", chart.DifficultyLabel);
         }
 
+        [Fact]
+        public async Task ParseSongEntitiesAsync_ShiftJisWithPipeTrailByteBeforeDLABEL_ShouldKeepShiftJisLabel()
+        {
+            // Shift_JIS 'ポ' encodes as 0x83 0x7C (trail byte 0x7C = '|'). Under
+            // UTF-8 (attempted first), a non-'#' comment/text line containing 'ポ'
+            // triggers the '|' header-scan break before #DLABEL is read, leaving
+            // DifficultyLabel empty. That empty label from the rejected UTF-8
+            // attempt must not shadow the Shift_JIS attempt's cleanly decoded label.
+            try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+            catch (Exception) { /* provider already registered or unavailable */ }
+            var sjis = Encoding.GetEncoding("Shift_JIS");
+            var content =
+                "#TITLE: 日本語\n" +
+                "#BPM: 120.0\n" +
+                "ポップス\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: 上級\n";
+            var path = Path.Combine(EnsureTempDir(), $"{Guid.NewGuid():N}.dtx");
+            await File.WriteAllBytesAsync(path, sjis.GetBytes(content));
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("日本語", song.Title);
+            Assert.Equal("上級", chart.DifficultyLabel);
+        }
+
+        [Fact]
+        public async Task ParseSongEntitiesAsync_ShiftJisLabelBytesValidUtf8_ShouldPreferFullyAcceptedEncodingLabel()
+        {
+            // Shift_JIS half-width katakana 'ﾂ｢' is bytes C2 A2, which UTF-8
+            // decodes as '¢'. The UTF-8 attempt can retain that wrong label even
+            // though its corrupted kanji title rejects the attempt; the fully
+            // accepted Shift_JIS attempt must overwrite the retained label.
+            try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
+            catch (Exception) { /* provider already registered or unavailable */ }
+            var sjis = Encoding.GetEncoding("Shift_JIS");
+            var content =
+                "#TITLE: 漢字\n" +
+                "#BPM: 120.0\n" +
+                "#DLEVEL: 5\n" +
+                "#DLABEL: ﾂ｢\n";
+            var path = Path.Combine(EnsureTempDir(), $"{Guid.NewGuid():N}.dtx");
+            await File.WriteAllBytesAsync(path, sjis.GetBytes(content));
+
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
+
+            Assert.Equal("漢字", song.Title);
+            Assert.Equal("ﾂ｢", chart.DifficultyLabel);
+        }
+
         #endregion
 
         #region ParseSongEntitiesAsync Timeline Metadata Tests (HPA-732)
