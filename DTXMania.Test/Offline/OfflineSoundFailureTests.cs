@@ -303,32 +303,21 @@ public sealed class OfflineSoundFailureTests : IDisposable
     {
         var clock = new FixedFrameClock();
         var encoder = new FakeEncoder();
-        using var startWorker = new ManualResetEventSlim(false);
-        using var workerReturned = new ManualResetEventSlim(false);
+        using var consumePointEntered = new ManualResetEventSlim(false);
+        using var releaseConsumePoint = new ManualResetEventSlim(false);
         OfflineCaptureSession? session = null;
-        Thread? worker = null;
         session = CreateSession(
             clock,
             encoder,
             sealingRaceGate: () =>
             {
-                // Called by StopCapture after consuming the queue and while it
-                // still holds the sealing lock, i.e. exactly inside the window.
-                startWorker.Set();
-
-                // The worker signals only after it has actually attempted the
-                // lock: a Monitor-blocked thread reports WaitSleepJoin, so this
-                // observes it waiting for the sealing lock rather than merely
-                // being about to call ReportFatalFailure.
+                // Runs on the stop thread at the consume point, which is inside
+                // the sealing critical section. Hold that window open until the
+                // test has inspected it and attempted a worker failure.
+                consumePointEntered.Set();
                 Assert.True(
-                    SpinWait.SpinUntil(
-                        () => worker != null
-                            && (worker.ThreadState & ThreadState.WaitSleepJoin) != 0,
-                        TimeSpan.FromSeconds(5)),
-                    $"The gated worker never waited on the sealing lock (state: {worker?.ThreadState}).");
-                Assert.False(
-                    workerReturned.IsSet,
-                    "The worker returned before the capture sealed; it did not contend for the lock.");
+                    releaseConsumePoint.Wait(TimeSpan.FromSeconds(5)),
+                    "The test never released the consume-point window.");
             });
         Assert.True(session.StartCapture().Success);
         Assert.True(clock.BeginUpdate());
@@ -336,27 +325,56 @@ public sealed class OfflineSoundFailureTests : IDisposable
         session.CommitCapturedFrame();
         Assert.True(clock.CompleteDraw());
 
-        // The worker attempts to report the failure exactly inside the
-        // consume→seal window; the sealing lock must serialize it after the seal.
-        worker = new Thread(() =>
+        OfflineCaptureSealResult stop = default;
+        Exception? stopError = null;
+        var stopThread = new Thread(() =>
         {
-            startWorker.Wait();
-            session.ReportFatalFailure("late worker failure");
+            try
+            {
+                stop = session!.StopCapture();
+            }
+            catch (Exception ex)
+            {
+                stopError = ex;
+            }
+        })
+        {
+            IsBackground = true
+        };
+        stopThread.Start();
+
+        Assert.True(consumePointEntered.Wait(TimeSpan.FromSeconds(5)));
+        // Mutation-sensitive: if consumption (and this hook) left the sealing
+        // critical section, another thread could acquire the lock here.
+        Assert.True(
+            session.IsSealingLockHeldByAnotherThreadForTest(),
+            "StopCapture reached its consume point without holding the sealing lock.");
+
+        // A worker that reports inside the consume→seal window must block on the
+        // sealing lock and be ignored after the seal instead of interrupting it.
+        using var workerAttempting = new ManualResetEventSlim(false);
+        using var workerReturned = new ManualResetEventSlim(false);
+        var worker = new Thread(() =>
+        {
+            workerAttempting.Set();
+            session!.ReportFatalFailure("late worker failure");
             workerReturned.Set();
         })
         {
             IsBackground = true
         };
         worker.Start();
+        Assert.True(workerAttempting.Wait(TimeSpan.FromSeconds(5)));
+        Assert.False(
+            workerReturned.IsSet,
+            "The worker returned inside the consume→seal window; it did not contend for the lock.");
 
-        var stop = session.StopCapture();
-
+        releaseConsumePoint.Set();
+        Assert.True(stopThread.Join(TimeSpan.FromSeconds(5)), "StopCapture never completed.");
+        Assert.Null(stopError);
+        Assert.True(workerReturned.Wait(TimeSpan.FromSeconds(5)), "The gated worker never returned.");
         Assert.True(stop.Success, stop.Error);
         Assert.Null(stop.Error);
-        Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
-        Assert.True(
-            workerReturned.Wait(TimeSpan.FromSeconds(5)),
-            "The gated worker never returned after the seal released the lock.");
         Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
 
         Assert.NotNull(stop.Capture);

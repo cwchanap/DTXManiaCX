@@ -23,7 +23,8 @@ public sealed class OfflineSoundTransportTests
     public void RepeatedFireAndForgetVoices_ShouldReleaseFinishedOnes()
     {
         var clock = new FixedFrameClock();
-        var transport = CreateTransport(clock, out _, pruneInterval: TimeSpan.FromMilliseconds(25));
+        Action? pruneTick = null;
+        var transport = CreateTransport(clock, out _, scheduler => pruneTick = scheduler);
 
         // Menu/navigation play calls discard the returned instance and never
         // dispose it; finished voices must not accumulate with their PCM.
@@ -34,30 +35,28 @@ public sealed class OfflineSoundTransportTests
             Advance(clock, 2);
         }
 
-        // The final finished voice is released by the periodic pruner without
-        // another creation or capture start.
-        Assert.True(
-            SpinWait.SpinUntil(
-                () => transport.RegisteredVoiceCount == 0,
-                TimeSpan.FromSeconds(5)),
-            $"The transport still tracked {transport.RegisteredVoiceCount} finished voice(s).");
+        // The periodic pass releases the remaining finished voices without another
+        // creation or capture start. It is driven explicitly so the test makes no
+        // wall-clock timer-interval assumption.
+        Assert.NotNull(pruneTick);
+        pruneTick();
+        Assert.Equal(0, transport.RegisteredVoiceCount);
     }
 
     [Fact]
     public void FinalFinishedVoice_ShouldBeReleasedWithoutAnotherCreationOrCaptureStart()
     {
         var clock = new FixedFrameClock();
-        var transport = CreateTransport(clock, out _, pruneInterval: TimeSpan.FromMilliseconds(25));
+        Action? pruneTick = null;
+        var transport = CreateTransport(clock, out _, scheduler => pruneTick = scheduler);
         var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
         voice.Play();
         Advance(clock, 2);
         Assert.Equal(1, transport.RegisteredVoiceCount);
 
-        Assert.True(
-            SpinWait.SpinUntil(
-                () => transport.RegisteredVoiceCount == 0,
-                TimeSpan.FromSeconds(5)),
-            "The last finished voice was never released.");
+        Assert.NotNull(pruneTick);
+        pruneTick();
+        Assert.Equal(0, transport.RegisteredVoiceCount);
     }
 
     [Fact]
@@ -113,6 +112,73 @@ public sealed class OfflineSoundTransportTests
 
         var mix = transport.RenderMix(2);
         Assert.Equal(0.5f, mix[0], 4);
+    }
+
+    [Fact]
+    public void ResumeTransition_WhenThePrunePassRunsInTheWindow_ShouldStayRegisteredAndBeSeeded()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        using var transitionEntered = new ManualResetEventSlim(false);
+        using var releaseTransition = new ManualResetEventSlim(false);
+        transport.ResumeTransitionGate = () =>
+        {
+            // Same thread as the resuming voice, inside its transition window:
+            // run a real prune pass while the new segment start is not set yet.
+            transport.PruneFinishedVoicesNow();
+            transitionEntered.Set();
+            Assert.True(
+                releaseTransition.Wait(TimeSpan.FromSeconds(5)),
+                "The test never released the resume transition window.");
+        };
+
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 4 * SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 2);
+        voice.Pause();
+        Advance(clock, 2); // the stale segment start now looks past the one-shot end
+
+        Exception? resumeError = null;
+        var resumeThread = new Thread(() =>
+        {
+            try
+            {
+                voice.Resume();
+            }
+            catch (Exception ex)
+            {
+                resumeError = ex;
+            }
+        })
+        {
+            IsBackground = true
+        };
+        resumeThread.Start();
+
+        Assert.True(transitionEntered.Wait(TimeSpan.FromSeconds(5)));
+        // Mutation-sensitive: the Playing transition must be serialized on the
+        // same lock the prune pass uses, otherwise the pruner could acquire it
+        // mid-transition.
+        Assert.True(
+            transport.IsVoiceStateLockHeldByAnotherThreadForTest(),
+            "Resume published Playing without holding the voice-state lock.");
+        releaseTransition.Set();
+
+        Assert.True(resumeThread.Join(TimeSpan.FromSeconds(5)), "Resume never completed.");
+        Assert.Null(resumeError);
+        Assert.Equal(1, transport.RegisteredVoiceCount);
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+        var seeded = Assert.Single(transport.SnapshotEvents());
+        Assert.Equal(OfflineVoiceEventKind.Start, seeded.Kind);
+        Assert.Equal(voice.VoiceId, seeded.VoiceId);
+        Assert.Equal(2 * SamplesPerFrame, seeded.SampleOffset);
+
+        // The resumed voice continues from its paused position and is audible.
+        var mix = transport.RenderMix(3);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.5f, mix[SamplesPerFrame * 2], 4);
+        Assert.Equal(0.0f, mix[2 * SamplesPerFrame * 2], 4);
     }
 
     [Fact]
@@ -421,13 +487,18 @@ public sealed class OfflineSoundTransportTests
     private static OfflineSoundTransport CreateTransport(
         FixedFrameClock clock,
         out List<string> failures,
-        TimeSpan? pruneInterval = null)
+        Action<Action>? pruneScheduler = null)
     {
         var captured = new List<string>();
         failures = captured;
-        return pruneInterval is { } interval
-            ? new OfflineSoundTransport(clock, captured.Add, logger: null, interval)
-            : new OfflineSoundTransport(clock, captured.Add);
+        // Tests drive (or skip) the periodic pass explicitly; they never depend
+        // on a wall-clock timer interval.
+        return new OfflineSoundTransport(
+            clock,
+            captured.Add,
+            logger: null,
+            TimeSpan.FromHours(1),
+            pruneScheduler ?? (_ => { }));
     }
 
     private static void Advance(FixedFrameClock clock, int frames)

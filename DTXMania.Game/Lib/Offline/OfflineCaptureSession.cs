@@ -146,48 +146,88 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     /// </summary>
     public void ConsumeGameThreadFailures()
     {
-        string? failure = null;
-        var discarded = 0;
+        string? failure;
+        int discarded;
         lock (_sync)
         {
-            if (_pendingFailures.Count == 0)
-            {
-                return;
-            }
-
-            failure = _pendingFailures.Dequeue();
-            discarded = _pendingFailures.Count;
-            _pendingFailures.Clear();
-
-            if (_snapshot.State == OfflineCaptureState.Ready)
-            {
-                _failure = failure;
-                SetStateLocked(OfflineCaptureState.Failed);
-                _logger.LogError("Offline capture rejected before start: {Error}", failure);
-                failure = null;
-            }
-            else if (_snapshot.State != OfflineCaptureState.Capturing)
-            {
-                _logger.LogWarning(
-                    "Offline capture failure ignored in state {State}: {Error}",
-                    _snapshot.State,
-                    failure);
-                failure = null;
-            }
+            (failure, discarded) = ConsumeQueuedFailuresLocked();
         }
 
-        if (discarded > 0)
-        {
-            _logger.LogWarning(
-                "Offline render reported {Count} additional failure(s); the first one is the root cause.",
-                discarded);
-        }
+        LogDiscardedFailures(discarded);
 
         if (failure != null)
         {
             // Still Capturing: fail with the original cause on the game thread.
             Fail(failure);
         }
+    }
+
+    /// <summary>
+    /// Dequeues and applies the queued failure. The caller must already hold the
+    /// sealing lock: <see cref="StopCapture"/> consumes inside its critical
+    /// section so a worker cannot enqueue between consume and seal.
+    /// </summary>
+    private (string? Failure, int Discarded) ConsumeQueuedFailuresLocked(
+        Action? consumePointGate = null)
+    {
+        // Test-only seam at the sealing consume point. It runs while this thread
+        // still holds the sealing lock, which lets the deterministic race test
+        // prove the consume is part of the critical section without observing
+        // thread states.
+        consumePointGate?.Invoke();
+
+        if (_pendingFailures.Count == 0)
+        {
+            return (null, 0);
+        }
+
+        var failure = _pendingFailures.Dequeue();
+        var discarded = _pendingFailures.Count;
+        _pendingFailures.Clear();
+
+        if (_snapshot.State == OfflineCaptureState.Ready)
+        {
+            _failure = failure;
+            SetStateLocked(OfflineCaptureState.Failed);
+            _logger.LogError("Offline capture rejected before start: {Error}", failure);
+            failure = null;
+        }
+        else if (_snapshot.State != OfflineCaptureState.Capturing)
+        {
+            _logger.LogWarning(
+                "Offline capture failure ignored in state {State}: {Error}",
+                _snapshot.State,
+                failure);
+            failure = null;
+        }
+
+        return (failure, discarded);
+    }
+
+    private void LogDiscardedFailures(int discarded)
+    {
+        if (discarded > 0)
+        {
+            _logger.LogWarning(
+                "Offline render reported {Count} additional failure(s); the first one is the root cause.",
+                discarded);
+        }
+    }
+
+    /// <summary>
+    /// Test-only: true when another thread currently owns the sealing lock. Used
+    /// by the deterministic consume→seal race test to prove the consume point is
+    /// inside the sealing critical section.
+    /// </summary>
+    internal bool IsSealingLockHeldByAnotherThreadForTest()
+    {
+        if (!Monitor.TryEnter(_sync))
+        {
+            return true;
+        }
+
+        Monitor.Exit(_sync);
+        return false;
     }
 
     public OfflineCaptureStartResult StartCapture()
@@ -261,7 +301,12 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             // Consume and seal under one lock: a worker's ReportFatalFailure
             // cannot land between them, so a failure either rejects the stop or
             // (after sealing made the state non-Capturing) is logged as ignored.
-            ConsumeGameThreadFailures();
+            var (queuedFailure, discarded) = ConsumeQueuedFailuresLocked(_sealingRaceGate);
+            LogDiscardedFailures(discarded);
+            if (queuedFailure != null)
+            {
+                Fail(queuedFailure);
+            }
 
             if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
             {
@@ -294,10 +339,6 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                     null,
                     _snapshot);
             }
-
-            // Test-only seam for the deterministic consume→enqueue→seal race: the
-            // worker attempts to enqueue while this thread still holds the lock.
-            _sealingRaceGate?.Invoke();
 
             _audioTrack?.EndCapture(_capturedFrames);
             var seal = new SealedCapture(
