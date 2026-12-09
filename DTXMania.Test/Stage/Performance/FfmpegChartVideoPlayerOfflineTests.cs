@@ -245,6 +245,8 @@ namespace DTXMania.Test.Stage.Performance
         {
             var reports = new List<string>();
             var probeCalls = 0;
+            var firstProbeEntered = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
             var decoder = new FakeChartVideoDecoder
             {
                 Probe = async (_, cancellationToken) =>
@@ -252,6 +254,7 @@ namespace DTXMania.Test.Stage.Performance
                     if (Interlocked.Increment(ref probeCalls) == 1)
                     {
                         // Retired before publication: only cancellation ends it.
+                        firstProbeEntered.TrySetResult(true);
                         await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
                     }
 
@@ -268,6 +271,11 @@ namespace DTXMania.Test.Stage.Performance
 
             player.Start("first.avi");
             var retiredTask = player.GenerationTask!;
+            // Gate on the first worker actually entering the retired probe before
+            // creating the replacement: whichever scheduled worker runs first,
+            // the infinite probe branch is then guaranteed to belong to the
+            // generation that Start("second.avi") retires.
+            await firstProbeEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             player.Start("second.avi");
 
             await retiredTask.WaitAsync(TimeSpan.FromSeconds(10));
@@ -280,6 +288,98 @@ namespace DTXMania.Test.Stage.Performance
             player.Stop();
             await player.GenerationTask!.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Empty(reports);
+        }
+
+        [Fact]
+        public async Task ReportActiveFailure_WhenRetriggerRacesTheHandoff_ShouldSerializeBehindTheActiveCheck()
+        {
+            var reports = new List<string>();
+            var decodeEntered = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var failFirstGeneration = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var decodeCalls = 0;
+            var decoder = new FakeChartVideoDecoder
+            {
+                Decode = async (_, writer, cancellationToken) =>
+                {
+                    if (Interlocked.Increment(ref decodeCalls) == 1)
+                    {
+                        await writer.WriteAsync(Frame(0), cancellationToken);
+                        decodeEntered.TrySetResult(true);
+                        await failFirstGeneration.Task.WaitAsync(cancellationToken);
+                        throw new InvalidOperationException("first generation exploded");
+                    }
+
+                    await writer.WriteAsync(Frame(0), cancellationToken);
+                    await writer.WriteAsync(Frame(100), cancellationToken);
+                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                },
+            };
+
+            var handoffEntered = new ManualResetEventSlim();
+            var releaseHandoff = new ManualResetEventSlim();
+            var gateCalls = 0;
+            using var player = new FfmpegChartVideoPlayer(
+                work => Task.Run(work),
+                surface: null,
+                log: null,
+                captureFailureReporter: reports.Add,
+                decoder: decoder,
+                failureHandoffGate: () =>
+                {
+                    if (Interlocked.Exchange(ref gateCalls, 1) == 1)
+                    {
+                        return;
+                    }
+
+                    handoffEntered.Set();
+                    releaseHandoff.Wait(TimeSpan.FromSeconds(10));
+                });
+
+            player.Start("first.avi");
+            await decodeEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // Fail the active first generation: the player validates ownership
+            // and then pauses inside the handoff critical section.
+            failFirstGeneration.TrySetResult(true);
+            Assert.True(
+                handoffEntered.Wait(TimeSpan.FromSeconds(10)),
+                "The failure handoff did not reach its critical section.");
+
+            // The retrigger must not be able to retire the generation between
+            // validation and handoff: the handoff still owns the state lock and
+            // Start cannot complete until it is released.
+            var retriggerStarted = new ManualResetEventSlim();
+            var retrigger = Task.Run(() =>
+            {
+                retriggerStarted.Set();
+                player.Start("second.avi");
+            });
+            Assert.True(retriggerStarted.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(
+                player.IsStateLockHeldByAnotherThreadForTest(),
+                "The failure handoff must hold the state lock so retirement cannot interleave.");
+            Assert.False(
+                retrigger.IsCompleted,
+                "Start must not retire the generation while the handoff critical section is in progress.");
+
+            releaseHandoff.Set();
+            await retrigger.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // The validated active-generation failure was handed off before
+            // retirement could replace the generation.
+            var report = Assert.Single(reports);
+            Assert.Contains("decode failed", report, StringComparison.Ordinal);
+
+            // The replacement generation is unaffected and decodes normally.
+            player.Update(0);
+            Assert.True(player.HasCurrentFrame);
+            Assert.Equal(0, player.CurrentFrameTimestampMs);
+            Assert.Single(reports);
+
+            player.Stop();
+            await player.GenerationTask!.WaitAsync(TimeSpan.FromSeconds(10));
         }
 
         [Fact]
