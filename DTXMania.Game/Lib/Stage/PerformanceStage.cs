@@ -207,8 +207,13 @@ namespace DTXMania.Game.Lib.Stage
             // Only reached through CreateChartVideoPlayerIfAvailable, which returns
             // early when the headless seam left the batch null.
             var spriteBatch = _spriteBatch!;
+            // In render mode the game exposes the capture session's failure sink:
+            // passing it also opts the player into its bounded offline frame wait.
+            // Live play passes null and keeps the non-blocking fallback path.
             return new FfmpegChartVideoPlayer(
-                spriteBatch.GraphicsDevice, message => LogPerformanceError(message));
+                spriteBatch.GraphicsDevice,
+                message => LogPerformanceError(message),
+                _game.OfflineCaptureFailureReporter);
         }
 
         protected virtual IChartVideoPlayer? CreateChartVideoPlayerIfAvailable() =>

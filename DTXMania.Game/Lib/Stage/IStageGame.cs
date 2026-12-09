@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Update;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using System;
 using System.Threading.Tasks;
 
 namespace DTXMania.Game.Lib.Stage
@@ -28,6 +29,14 @@ namespace DTXMania.Game.Lib.Stage
         /// in normalization plus simulated voices.
         /// </summary>
         IGameSoundFactory SoundFactory => LiveGameSoundFactory.Default;
+
+        /// <summary>
+        /// Render-mode capture failure sink (HPA-1019). Null in live play; render
+        /// mode returns the game-owned capture session's thread-safe reporter so
+        /// active chart-background-video failures fail the capture. A non-null
+        /// reporter also opts the chart video player into its bounded frame wait.
+        /// </summary>
+        Action<string>? OfflineCaptureFailureReporter => null;
 
         bool CanPerformStageTransition();
         void MarkStageTransition();
