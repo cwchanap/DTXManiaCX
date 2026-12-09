@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
 using DTXMania.Game.Lib.Config;
 using Microsoft.Xna.Framework;
 
@@ -28,18 +29,28 @@ public sealed class FixedFrameClock
     /// Number of completed Update/Draw pairs since process start. This is also the
     /// logical tick of the Update currently being prepared.
     /// </summary>
-    public long CompletedFrameCount => _completedFrames;
+    public long CompletedFrameCount => Volatile.Read(ref _completedFrames);
 
     /// <summary>True while an Update has run without its matching Draw.</summary>
     public bool HasPendingUpdate => _updatePending;
 
     /// <summary>Elapsed media time derived from the completed frame index.</summary>
-    public TimeSpan Elapsed =>
-        TimeSpan.FromTicks(_completedFrames * TimeSpan.TicksPerSecond / FramesPerSecond);
+    public TimeSpan Elapsed => GetElapsedAt(_completedFrames);
 
-    /// <summary>Fixed delta passed to every stage and transition for one frame.</summary>
-    public TimeSpan FixedDelta =>
-        TimeSpan.FromTicks((TimeSpan.TicksPerSecond + FramesPerSecond / 2) / FramesPerSecond);
+    /// <summary>
+    /// Media time at an arbitrary frame index, derived by rational integer
+    /// division from that index so no per-frame rounding is accumulated.
+    /// </summary>
+    public TimeSpan GetElapsedAt(long frameIndex) =>
+        TimeSpan.FromTicks(frameIndex * TimeSpan.TicksPerSecond / FramesPerSecond);
+
+    /// <summary>
+    /// Delta for the current logical frame, taken as the difference of adjacent
+    /// rational frame timestamps. The per-frame values alternate between the two
+    /// integer tick neighbours so their sum over any span telescopes back to the
+    /// exact rational elapsed time (no rounding drift).
+    /// </summary>
+    public TimeSpan FrameDelta => GetElapsedAt(_completedFrames + 1) - GetElapsedAt(_completedFrames);
 
     /// <summary>
     /// Stopwatch-compatible ticks for the current frame index, used as the
@@ -47,10 +58,10 @@ public sealed class FixedFrameClock
     /// exactly one frame per completed pair.
     /// </summary>
     public long GetTimestamp() =>
-        (long)((Int128)_completedFrames * Stopwatch.Frequency / FramesPerSecond);
+        (long)((Int128)Volatile.Read(ref _completedFrames) * Stopwatch.Frequency / FramesPerSecond);
 
     /// <summary>Game time for the current logical frame.</summary>
-    public GameTime CreateGameTime() => new(Elapsed, FixedDelta);
+    public GameTime CreateGameTime() => new(Elapsed, FrameDelta);
 
     /// <summary>
     /// Marks the start of an Update. Returns false when the previous Update never

@@ -180,6 +180,17 @@ namespace DTXMania.Game.Lib.Input
             _configManager.SystemKeyBindingsChanged += OnConfigSystemKeyBindingsChanged;
         }
 
+        /// <summary>
+        /// Creates an input manager whose timestamps use the supplied clock (render
+        /// mode supplies the fixed frame clock so hits, judgement and stage time share
+        /// one time domain). Live play keeps the default real-time clock.
+        /// </summary>
+        internal InputManager(ConfigManager configManager, Func<long> clock)
+            : this(configManager, MidiDeviceBackendFactory.CreateDefault(), clock: clock)
+        {
+            ArgumentNullException.ThrowIfNull(clock);
+        }
+
         public KeyBindings KeyBindings => _keyBindings;
 
         /// <summary>

@@ -23,6 +23,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
 {
     private const int OutputWidth = GameConstants.Display.VirtualWidth;
     private const int OutputHeight = GameConstants.Display.VirtualHeight;
+    private static readonly TimeSpan DefaultFrameWriteTimeout = TimeSpan.FromSeconds(10);
 
     private readonly object _sync = new();
     private readonly Process _process;
@@ -31,13 +32,15 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private readonly byte[] _frameBuffer = new byte[OutputWidth * OutputHeight * 4];
     private readonly string _temporaryPath;
     private readonly string _outputPath;
+    private readonly TimeSpan _frameWriteTimeout;
     private bool _standardInputClosed;
     private bool _aborted;
 
     private FfmpegVideoFrameEncoder(
         Process process,
         string temporaryPath,
-        string outputPath)
+        string outputPath,
+        TimeSpan frameWriteTimeout)
     {
         _process = process;
         _standardInput = process.StandardInput.BaseStream;
@@ -49,6 +52,28 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
         _temporaryPath = temporaryPath;
         _outputPath = outputPath;
+        _frameWriteTimeout = frameWriteTimeout;
+    }
+
+    /// <summary>
+    /// Test seam: attaches the encoder around an already-started real child process
+    /// with stdin/stderr redirected, so the bounded write/finalize failure paths can
+    /// be exercised with a real non-reading child instead of FFmpeg.
+    /// </summary>
+    internal static IVideoFrameEncoder AttachForTesting(
+        Process process,
+        string temporaryPath,
+        string outputPath,
+        TimeSpan? frameWriteTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        ArgumentException.ThrowIfNullOrWhiteSpace(temporaryPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        return new FfmpegVideoFrameEncoder(
+            process,
+            temporaryPath,
+            outputPath,
+            frameWriteTimeout ?? DefaultFrameWriteTimeout);
     }
 
     /// <summary>
@@ -88,7 +113,11 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
                 ex);
         }
 
-        return new FfmpegVideoFrameEncoder(process, temporaryPath, outputPath);
+        return new FfmpegVideoFrameEncoder(
+            process,
+            temporaryPath,
+            outputPath,
+            DefaultFrameWriteTimeout);
     }
 
     internal static void AddArguments(ProcessStartInfo startInfo, string outputPath)
@@ -140,17 +169,67 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
 
         renderTarget.GetData(_frameBuffer);
 
+        WriteWithTimeout(_standardInput, _frameBuffer, _frameWriteTimeout, Abort);
+    }
+
+    /// <summary>
+    /// Writes one raw frame with the intended backpressure, but bounded: if the
+    /// child stays alive without draining stdin, the abort callback kills it so the
+    /// blocked pipe write unblocks and the game thread regains control to fail the
+    /// capture instead of freezing the render loop.
+    /// </summary>
+    internal static void WriteWithTimeout(
+        Stream destination,
+        byte[] buffer,
+        TimeSpan timeout,
+        Action abort)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(abort);
+        if (timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        }
+
+        var writeTask = destination.WriteAsync(buffer.AsMemory(), CancellationToken.None).AsTask();
         try
         {
-            _standardInput.Write(_frameBuffer, 0, _frameBuffer.Length);
+            if (writeTask.Wait(timeout))
+            {
+                return;
+            }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        catch (AggregateException exception)
         {
             throw new InvalidOperationException(
                 "The FFmpeg encoder rejected a frame (its process exited or the input pipe closed).",
-                ex);
+                exception.GetBaseException());
         }
+
+        // Still blocked: kill the child so the pending write cannot outlive the
+        // capture. The session fails the capture from the thrown exception.
+        abort();
+        try
+        {
+            writeTask.Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            // The aborted child faults the pending write; its failure is the
+            // timeout reported below.
+        }
+
+        ObserveFailure(writeTask);
+        throw new InvalidOperationException(
+            $"The FFmpeg encoder stopped reading capture frames for more than "
+            + $"{timeout.TotalSeconds:0.#} seconds.");
     }
+
+    private static void ObserveFailure(Task task) =>
+        _ = task.ContinueWith(
+            static failed => _ = failed.Exception,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
 
     public async Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {

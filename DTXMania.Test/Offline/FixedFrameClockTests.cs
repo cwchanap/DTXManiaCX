@@ -31,15 +31,42 @@ public sealed class FixedFrameClockTests
     }
 
     [Fact]
-    public void FixedDelta_ShouldBeOneSixtiethOfASecondWithinOneTick()
+    public void FrameDelta_ShouldUseAdjacentRationalTimestampsWithoutAccumulatedDrift()
     {
         var clock = new FixedFrameClock();
-
         var exactTicks = TimeSpan.TicksPerSecond / (double)FixedFrameClock.FramesPerSecond;
-        Assert.InRange(
-            (double)clock.FixedDelta.Ticks,
-            Math.Floor(exactTicks),
-            Math.Ceiling(exactTicks));
+        long deltaSum = 0;
+
+        // 60 updates must advance delta-based consumers by exactly one second,
+        // not one second plus accumulated rounding.
+        for (var frame = 0; frame < 60; frame++)
+        {
+            var gameTime = clock.CreateGameTime();
+            Assert.InRange((double)gameTime.ElapsedGameTime.Ticks,
+                Math.Floor(exactTicks), Math.Ceiling(exactTicks));
+            Assert.Equal(clock.Elapsed, gameTime.TotalGameTime);
+            deltaSum += gameTime.ElapsedGameTime.Ticks;
+
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+        }
+
+        Assert.Equal(TimeSpan.TicksPerSecond, deltaSum);
+        Assert.Equal(TimeSpan.FromSeconds(1), clock.Elapsed);
+
+        // And over a long capture the telescoping delta sum still matches exactly.
+        deltaSum = 0;
+        for (var frame = 60; frame < 10_060; frame++)
+        {
+            deltaSum += clock.CreateGameTime().ElapsedGameTime.Ticks;
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+        }
+
+        Assert.Equal(clock.Elapsed.Ticks - TimeSpan.TicksPerSecond, deltaSum);
+        Assert.Equal(
+            TimeSpan.FromTicks(10_060 * TimeSpan.TicksPerSecond / FixedFrameClock.FramesPerSecond),
+            clock.Elapsed);
     }
 
     [Fact]
@@ -56,7 +83,7 @@ public sealed class FixedFrameClockTests
 
         Assert.Equal(clock.Elapsed, gameTime.TotalGameTime);
         Assert.Equal(TimeSpan.FromSeconds(2), gameTime.TotalGameTime);
-        Assert.Equal(clock.FixedDelta, gameTime.ElapsedGameTime);
+        Assert.Equal(clock.FrameDelta, gameTime.ElapsedGameTime);
     }
 
     [Fact]

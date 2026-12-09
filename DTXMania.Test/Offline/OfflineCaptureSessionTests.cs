@@ -126,6 +126,31 @@ public sealed class OfflineCaptureSessionTests : IDisposable
     }
 
     [Fact]
+    public void CaptureFrame_WhenDrawFailsAfterReadback_ShouldNotPublishOrSealTheFrame()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+
+        // The frame reached the encoder (readback/write succeeded) but the rest of
+        // the Draw failed, so the commit never runs.
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+        Assert.Equal(0, session.GetSnapshot().CapturedFrameCount);
+        Assert.Equal(1, encoder.FramesWritten);
+
+        // Stop must refuse to seal a frame whose Update/Draw pair never completed.
+        var stop = session.StopCapture();
+
+        Assert.False(stop.Success);
+        Assert.Contains("never completed its Draw", stop.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.Equal(0, session.GetSnapshot().CapturedFrameCount);
+        Assert.True(encoder.Aborted);
+    }
+
+    [Fact]
     public void CaptureFrame_WhenFrameIndexIsSkipped_ShouldFailCapture()
     {
         var clock = new FixedFrameClock();
@@ -300,6 +325,7 @@ public sealed class OfflineCaptureSessionTests : IDisposable
         }
 
         session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
         Assert.True(clock.CompleteDraw());
     }
 
