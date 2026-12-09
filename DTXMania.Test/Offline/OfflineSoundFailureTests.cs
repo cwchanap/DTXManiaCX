@@ -304,8 +304,10 @@ public sealed class OfflineSoundFailureTests : IDisposable
         var clock = new FixedFrameClock();
         var encoder = new FakeEncoder();
         using var startWorker = new ManualResetEventSlim(false);
-        using var workerAttempting = new ManualResetEventSlim(false);
-        var session = CreateSession(
+        using var workerReturned = new ManualResetEventSlim(false);
+        OfflineCaptureSession? session = null;
+        Thread? worker = null;
+        session = CreateSession(
             clock,
             encoder,
             sealingRaceGate: () =>
@@ -313,9 +315,20 @@ public sealed class OfflineSoundFailureTests : IDisposable
                 // Called by StopCapture after consuming the queue and while it
                 // still holds the sealing lock, i.e. exactly inside the window.
                 startWorker.Set();
+
+                // The worker signals only after it has actually attempted the
+                // lock: a Monitor-blocked thread reports WaitSleepJoin, so this
+                // observes it waiting for the sealing lock rather than merely
+                // being about to call ReportFatalFailure.
                 Assert.True(
-                    workerAttempting.Wait(TimeSpan.FromSeconds(5)),
-                    "The gated worker never attempted to enqueue its failure.");
+                    SpinWait.SpinUntil(
+                        () => worker != null
+                            && (worker.ThreadState & ThreadState.WaitSleepJoin) != 0,
+                        TimeSpan.FromSeconds(5)),
+                    $"The gated worker never waited on the sealing lock (state: {worker?.ThreadState}).");
+                Assert.False(
+                    workerReturned.IsSet,
+                    "The worker returned before the capture sealed; it did not contend for the lock.");
             });
         Assert.True(session.StartCapture().Success);
         Assert.True(clock.BeginUpdate());
@@ -325,19 +338,25 @@ public sealed class OfflineSoundFailureTests : IDisposable
 
         // The worker attempts to report the failure exactly inside the
         // consume→seal window; the sealing lock must serialize it after the seal.
-        var worker = Task.Run(() =>
+        worker = new Thread(() =>
         {
             startWorker.Wait();
-            workerAttempting.Set();
             session.ReportFatalFailure("late worker failure");
-        });
+            workerReturned.Set();
+        })
+        {
+            IsBackground = true
+        };
+        worker.Start();
 
         var stop = session.StopCapture();
 
         Assert.True(stop.Success, stop.Error);
         Assert.Null(stop.Error);
         Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
-        Assert.True(await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(5))) == worker);
+        Assert.True(
+            workerReturned.Wait(TimeSpan.FromSeconds(5)),
+            "The gated worker never returned after the seal released the lock.");
         Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
 
         Assert.NotNull(stop.Capture);
@@ -345,6 +364,36 @@ public sealed class OfflineSoundFailureTests : IDisposable
         Assert.True(finalize.Success, finalize.Error);
         Assert.Equal(OfflineCaptureState.Done, session.GetSnapshot().State);
         Assert.False(encoder.Aborted);
+    }
+
+    [Fact]
+    public void WorkerFailure_AfterAnEarlierGameThreadConsume_ShouldStillRejectTheSealingStop()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
+        Assert.True(clock.CompleteDraw());
+
+        // The render update already consumed the (empty) queue; the worker's
+        // failure lands after that consume but before the stop. The sealing
+        // critical section must consume it again; otherwise the stop seals and
+        // later discards the failure.
+        session.ConsumeGameThreadFailures();
+        session.ReportFatalFailure("worker failure between consume and stop");
+
+        var stop = session.StopCapture();
+
+        Assert.False(stop.Success);
+        Assert.Contains(
+            "worker failure between consume and stop",
+            stop.Error,
+            StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
     }
 
     [Fact]

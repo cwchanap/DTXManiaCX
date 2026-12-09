@@ -23,7 +23,7 @@ public sealed class OfflineSoundTransportTests
     public void RepeatedFireAndForgetVoices_ShouldReleaseFinishedOnes()
     {
         var clock = new FixedFrameClock();
-        var transport = CreateTransport(clock, out _);
+        var transport = CreateTransport(clock, out _, pruneInterval: TimeSpan.FromMilliseconds(25));
 
         // Menu/navigation play calls discard the returned instance and never
         // dispose it; finished voices must not accumulate with their PCM.
@@ -34,7 +34,58 @@ public sealed class OfflineSoundTransportTests
             Advance(clock, 2);
         }
 
-        Assert.InRange(transport.RegisteredVoiceCount, 0, 2);
+        // The final finished voice is released by the periodic pruner without
+        // another creation or capture start.
+        Assert.True(
+            SpinWait.SpinUntil(
+                () => transport.RegisteredVoiceCount == 0,
+                TimeSpan.FromSeconds(5)),
+            $"The transport still tracked {transport.RegisteredVoiceCount} finished voice(s).");
+    }
+
+    [Fact]
+    public void FinalFinishedVoice_ShouldBeReleasedWithoutAnotherCreationOrCaptureStart()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _, pruneInterval: TimeSpan.FromMilliseconds(25));
+        var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 2);
+        Assert.Equal(1, transport.RegisteredVoiceCount);
+
+        Assert.True(
+            SpinWait.SpinUntil(
+                () => transport.RegisteredVoiceCount == 0,
+                TimeSpan.FromSeconds(5)),
+            "The last finished voice was never released.");
+    }
+
+    [Fact]
+    public void OwnedVoiceStoppedThenPruned_WhenReplayed_ShouldBeSeededAtCaptureStart()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        var owned = transport.CreateVoice(ConstantSource(0.5f, 100 * SamplesPerFrame));
+        owned.Play();
+        Advance(clock, 2);
+        owned.Stop();
+
+        // A later creation prunes the stopped owned voice.
+        var other = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+        other.Play();
+        Advance(clock, 2);
+
+        // The owner replays the retained voice before capture starts.
+        owned.Play();
+        Advance(clock, 1);
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+        var seeded = Assert.Single(transport.SnapshotEvents());
+        Assert.Equal(OfflineVoiceEventKind.Start, seeded.Kind);
+        Assert.Equal(owned.VoiceId, seeded.VoiceId);
+
+        var mix = transport.RenderMix(1);
+        Assert.Equal(0.5f, mix[0], 4);
     }
 
     [Fact]
@@ -369,11 +420,14 @@ public sealed class OfflineSoundTransportTests
 
     private static OfflineSoundTransport CreateTransport(
         FixedFrameClock clock,
-        out List<string> failures)
+        out List<string> failures,
+        TimeSpan? pruneInterval = null)
     {
         var captured = new List<string>();
         failures = captured;
-        return new OfflineSoundTransport(clock, captured.Add);
+        return pruneInterval is { } interval
+            ? new OfflineSoundTransport(clock, captured.Add, logger: null, interval)
+            : new OfflineSoundTransport(clock, captured.Add);
     }
 
     private static void Advance(FixedFrameClock clock, int frames)

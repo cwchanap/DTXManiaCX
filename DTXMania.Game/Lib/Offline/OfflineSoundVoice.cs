@@ -184,6 +184,9 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         _hasStarted = true;
         _sampleOffset = 0;
         _segmentStartFrame = _transport.CurrentFrame;
+        // A replay of an owned voice that a prune previously removed must be
+        // visible again for capture-start seeding.
+        _transport.RegisterVoice(this);
         _transport.RecordDecision(
             _voiceId,
             OfflineVoiceEventKind.Start,
