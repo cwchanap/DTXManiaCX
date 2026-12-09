@@ -299,6 +299,55 @@ public sealed class OfflineSoundFailureTests : IDisposable
     }
 
     [Fact]
+    public async Task WorkerFailure_AttemptedBetweenConsumeAndSeal_ShouldNotInterruptSealing()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        using var startWorker = new ManualResetEventSlim(false);
+        using var workerAttempting = new ManualResetEventSlim(false);
+        var session = CreateSession(
+            clock,
+            encoder,
+            sealingRaceGate: () =>
+            {
+                // Called by StopCapture after consuming the queue and while it
+                // still holds the sealing lock, i.e. exactly inside the window.
+                startWorker.Set();
+                Assert.True(
+                    workerAttempting.Wait(TimeSpan.FromSeconds(5)),
+                    "The gated worker never attempted to enqueue its failure.");
+            });
+        Assert.True(session.StartCapture().Success);
+        Assert.True(clock.BeginUpdate());
+        session.CaptureFrame(null!);
+        session.CommitCapturedFrame();
+        Assert.True(clock.CompleteDraw());
+
+        // The worker attempts to report the failure exactly inside the
+        // consume→seal window; the sealing lock must serialize it after the seal.
+        var worker = Task.Run(() =>
+        {
+            startWorker.Wait();
+            workerAttempting.Set();
+            session.ReportFatalFailure("late worker failure");
+        });
+
+        var stop = session.StopCapture();
+
+        Assert.True(stop.Success, stop.Error);
+        Assert.Null(stop.Error);
+        Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
+        Assert.True(await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(5))) == worker);
+        Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
+
+        Assert.NotNull(stop.Capture);
+        var finalize = await stop.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.True(finalize.Success, finalize.Error);
+        Assert.Equal(OfflineCaptureState.Done, session.GetSnapshot().State);
+        Assert.False(encoder.Aborted);
+    }
+
+    [Fact]
     public void WorkerFailure_WhenSealingBeforeConsumption_ShouldFailTheStopWithTheCause()
     {
         var clock = new FixedFrameClock();
@@ -354,8 +403,11 @@ public sealed class OfflineSoundFailureTests : IDisposable
         return new ResourceManager(graphicsDevice, NullLogger<ResourceManager>.Instance, factory);
     }
 
-    private OfflineCaptureSession CreateSession(FixedFrameClock clock, FakeEncoder encoder) =>
-        new(clock, _tempDirectory, _ => encoder);
+    private OfflineCaptureSession CreateSession(
+        FixedFrameClock clock,
+        FakeEncoder encoder,
+        Action? sealingRaceGate = null) =>
+        new(clock, _tempDirectory, _ => encoder, logger: null, sealingRaceGate);
 
     private sealed class FailingSoundFactory : IGameSoundFactory
     {

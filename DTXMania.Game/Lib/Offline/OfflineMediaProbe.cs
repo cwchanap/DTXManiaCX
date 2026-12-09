@@ -20,8 +20,40 @@ internal static class OfflineMediaProbe
     // rounding (one frame plus a small margin).
     private const double VideoDurationToleranceSeconds = 0.05;
 
-    // AAC priming/padding is at most two 1024-sample frames (~43 ms) at 48 kHz.
-    private const double AacDurationToleranceSeconds = 0.1;
+    // Minimum probe budget: process startup plus a short-capture frame count.
+    private static readonly TimeSpan MinimumVerifyTimeout = TimeSpan.FromSeconds(60);
+
+    // Upper clamp for the scaled budget; the caller's finalization deadline still
+    // cuts this shorter, so a very long render remains bounded by its own budget.
+    private static readonly TimeSpan MaximumVerifyTimeout = TimeSpan.FromSeconds(900);
+
+    // AAC priming/padding is at most two 1024-sample encoder frames at 48 kHz:
+    // 2 * 1024 / 48000 = 42.67 ms. Allow 50 ms so an additional container
+    // timebase rounding step cannot reject a valid stream; a longer audio track
+    // than this cannot be explained by codec padding and is rejected.
+    private const double AacDurationToleranceSeconds = 0.05;
+
+    /// <summary>
+    /// Verification budget for a sealed capture. <c>-count_frames</c> decodes the
+    /// entire video, so the budget scales with recording length instead of a fixed
+    /// 60 s: three times real duration plus 30 s startup, clamped to
+    /// [60 s, 15 min]. The caller's finalization deadline remains the hard bound.
+    /// </summary>
+    internal static TimeSpan ComputeVerifyTimeout(long frameCount)
+    {
+        if (frameCount < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frameCount));
+        }
+
+        var seconds = 30.0 + frameCount
+            / (double)GameConstants.OfflineCapture.FramesPerSecond * 3.0;
+        var clamped = Math.Clamp(
+            seconds,
+            MinimumVerifyTimeout.TotalSeconds,
+            MaximumVerifyTimeout.TotalSeconds);
+        return TimeSpan.FromSeconds(clamped);
+    }
 
     public static async Task VerifyAsync(
         string ffprobePath,

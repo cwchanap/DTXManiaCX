@@ -68,10 +68,53 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         var voice = new OfflineSoundVoice(this, source);
         lock (_sync)
         {
+            // Fire-and-forget play calls (e.g. menu cursor sounds) never dispose
+            // the returned instance; pruning finished voices here releases their
+            // source references without affecting active/paused voices needed for
+            // capture-start seeding.
+            PruneFinishedVoicesLocked();
             _voices[voice.VoiceId] = voice;
         }
 
         return voice;
+    }
+
+    internal int RegisteredVoiceCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _voices.Count;
+            }
+        }
+    }
+
+    private void PruneFinishedVoicesLocked()
+    {
+        if (_voices.Count == 0)
+        {
+            return;
+        }
+
+        List<int>? finished = null;
+        foreach (var pair in _voices)
+        {
+            if (pair.Value.IsFinished)
+            {
+                (finished ??= new List<int>()).Add(pair.Key);
+            }
+        }
+
+        if (finished == null)
+        {
+            return;
+        }
+
+        foreach (var voiceId in finished)
+        {
+            _voices.Remove(voiceId);
+        }
     }
 
     internal void UnregisterVoice(int voiceId)
@@ -89,6 +132,7 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             _captureStartFrame = startFrameIndex;
             _sealedFrame = -1;
             _events.Clear();
+            PruneFinishedVoicesLocked();
 
             // Voices that were already playing when capture started (menu/transition
             // skins, background, or a caller that started mid-playback) are seeded as

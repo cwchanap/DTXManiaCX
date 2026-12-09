@@ -20,6 +20,51 @@ public sealed class OfflineSoundTransportTests
     private const int SamplesPerFrame = 800;
 
     [Fact]
+    public void RepeatedFireAndForgetVoices_ShouldReleaseFinishedOnes()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+
+        // Menu/navigation play calls discard the returned instance and never
+        // dispose it; finished voices must not accumulate with their PCM.
+        for (var i = 0; i < 40; i++)
+        {
+            var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+            voice.Play();
+            Advance(clock, 2);
+        }
+
+        Assert.InRange(transport.RegisteredVoiceCount, 0, 2);
+    }
+
+    [Fact]
+    public void PruningFinishedVoices_ShouldKeepAnActiveVoiceForCaptureStartSeeding()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        var active = transport.CreateVoice(ConstantSource(0.5f, 100 * SamplesPerFrame));
+        active.Play();
+        Advance(clock, 1);
+
+        for (var i = 0; i < 20; i++)
+        {
+            var shortVoice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+            shortVoice.Play();
+            Advance(clock, 2);
+        }
+
+        Assert.InRange(transport.RegisteredVoiceCount, 1, 2);
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+        var seeded = Assert.Single(transport.SnapshotEvents());
+        Assert.Equal(OfflineVoiceEventKind.Start, seeded.Kind);
+        Assert.Equal(active.VoiceId, seeded.VoiceId);
+
+        var mix = transport.RenderMix(2);
+        Assert.Equal(0.5f, mix[0], 4);
+    }
+
+    [Fact]
     public void RecordDecision_BeforeCaptureStart_ShouldNotBeRecorded()
     {
         var clock = new FixedFrameClock();

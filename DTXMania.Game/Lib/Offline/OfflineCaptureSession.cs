@@ -28,6 +28,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     private readonly string _outputDirectory;
     private readonly Func<string, IVideoFrameEncoder> _encoderFactory;
     private readonly ILogger _logger;
+    private readonly Action? _sealingRaceGate;
     private OfflineCaptureSnapshot _snapshot = new(OfflineCaptureState.Ready, 0);
     private IVideoFrameEncoder? _encoder;
     private IOfflineAudioTrack? _audioTrack;
@@ -66,13 +67,15 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         FixedFrameClock clock,
         string outputDirectory,
         Func<string, IVideoFrameEncoder> encoderFactory,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Action? sealingRaceGate = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
         _outputDirectory = Path.GetFullPath(outputDirectory);
         _encoderFactory = encoderFactory ?? throw new ArgumentNullException(nameof(encoderFactory));
         _logger = logger ?? NullLogger<OfflineCaptureSession>.Instance;
+        _sealingRaceGate = sealingRaceGate;
     }
 
     public OfflineCaptureSnapshot GetSnapshot() => Volatile.Read(ref _snapshot);
@@ -253,10 +256,13 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
 
     public OfflineCaptureSealResult StopCapture()
     {
-        // Seal only frames produced before the game thread observed the failure.
-        ConsumeGameThreadFailures();
         lock (_sync)
         {
+            // Consume and seal under one lock: a worker's ReportFatalFailure
+            // cannot land between them, so a failure either rejects the stop or
+            // (after sealing made the state non-Capturing) is logged as ignored.
+            ConsumeGameThreadFailures();
+
             if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
             {
                 return new OfflineCaptureSealResult(
@@ -288,6 +294,10 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                     null,
                     _snapshot);
             }
+
+            // Test-only seam for the deterministic consume→enqueue→seal race: the
+            // worker attempts to enqueue while this thread still holds the lock.
+            _sealingRaceGate?.Invoke();
 
             _audioTrack?.EndCapture(_capturedFrames);
             var seal = new SealedCapture(
