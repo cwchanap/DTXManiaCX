@@ -19,13 +19,16 @@ public sealed class OfflineMediaProbeTests
               "codec_name": "h264",
               "width": 1280,
               "height": 720,
-              "pix_fmt": "yuv420p"
+              "pix_fmt": "yuv420p",
+              "nb_read_frames": "120",
+              "duration": "2.000000"
             },
             {
               "codec_type": "audio",
               "codec_name": "aac",
               "sample_rate": "48000",
-              "channels": 2
+              "channels": 2,
+              "duration": "2.010000"
             }
           ],
           "format": { "duration": "2.000000" }
@@ -83,12 +86,59 @@ public sealed class OfflineMediaProbeTests
     }
 
     [Fact]
-    public void BuildArguments_ShouldProbeStreamsAndFormatWithoutRawValuesInShell()
+    public void Validate_WhenVideoFramesWereDropped_ShouldRejectTheCapture()
+    {
+        var json = ValidProbeJson.Replace("\"nb_read_frames\": \"120\"", "\"nb_read_frames\": \"119\"");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(json, frameCount: 120));
+        Assert.Contains("decoded video frames", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validate_WhenVideoDurationIsShortDespiteFullLengthAudio_ShouldRejectTheCapture()
+    {
+        // Container duration stays 2.0 s because of the audio; the video stream
+        // itself is short and must not publish.
+        var json = ValidProbeJson
+            .Replace("\"duration\": \"2.000000\"", "\"duration\": \"1.900000\"")
+            .Replace("\"2.010000\"", "\"2.020000\"");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(json, frameCount: 120));
+        Assert.Contains("video duration", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validate_WhenAudioDurationIsTruncated_ShouldRejectTheCapture()
+    {
+        var json = ValidProbeJson.Replace("\"2.010000\"", "\"1.500000\"");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(json, frameCount: 120));
+        Assert.Contains("audio duration", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Validate_WhenDecodedFrameCountIsMissing_ShouldRejectTheCapture()
+    {
+        var json = ValidProbeJson.Replace("\"nb_read_frames\": \"120\",", string.Empty);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => OfflineMediaProbe.Validate(json, frameCount: 120));
+        Assert.Contains("decoded video frames", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildArguments_ShouldProbeStreamsFormatAndDecodedFrameCount()
     {
         var arguments = OfflineMediaProbe.BuildArguments("/out/capture.mp4");
 
+        Assert.Contains("-count_frames", arguments);
         Assert.Contains("-show_entries", arguments);
         Assert.Contains("/out/capture.mp4", arguments);
-        Assert.Contains("stream=codec_type,codec_name,width,height,pix_fmt,sample_rate,channels:format=duration", arguments);
+        Assert.Contains(
+            "stream=codec_type,codec_name,width,height,pix_fmt,sample_rate,channels,nb_read_frames,duration:format=duration",
+            arguments);
     }
 }

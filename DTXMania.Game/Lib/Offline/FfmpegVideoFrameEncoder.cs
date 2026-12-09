@@ -423,19 +423,30 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             },
             deadline.Token);
 
+        // The synchronous audio writer does not observe cancellation while it is
+        // blocked on a full pipe, so the combined work is raced against the
+        // deadline directly: cancellation of WaitForExitAsync alone would never
+        // complete Task.WhenAll and the kill below would be unreachable.
+        var muxWork = Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline.Token));
         try
         {
-            await Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline.Token)).ConfigureAwait(false);
+            await muxWork.WaitAsync(deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            TryKill(mux);
+            KillAfterDeadline(mux, audioWrite, muxWork, standardError);
             DeleteTemporaryFiles();
             throw new TimeoutException("The offline audio mux did not finish within the deadline.");
         }
+        catch (OperationCanceledException)
+        {
+            KillAfterDeadline(mux, audioWrite, muxWork, standardError);
+            DeleteTemporaryFiles();
+            throw;
+        }
         catch
         {
-            TryKill(mux);
+            KillAfterDeadline(mux, audioWrite, muxWork, standardError);
             DeleteTemporaryFiles();
             throw;
         }
@@ -481,6 +492,22 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
                 throw;
             }
         }
+    }
+
+    /// <summary>
+    /// Kills the stuck mux so a blocked pipe writer cannot outlive finalization,
+    /// then observes the now-abandoned work so its failure is not unobserved.
+    /// </summary>
+    private static void KillAfterDeadline(
+        Process mux,
+        Task audioWrite,
+        Task muxWork,
+        Task standardError)
+    {
+        TryKill(mux);
+        ObserveFailure(audioWrite);
+        ObserveFailure(muxWork);
+        ObserveFailure(standardError);
     }
 
     private static void TryKill(Process process)

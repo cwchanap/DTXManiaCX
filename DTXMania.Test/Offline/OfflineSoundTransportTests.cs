@@ -33,6 +33,84 @@ public sealed class OfflineSoundTransportTests
     }
 
     [Fact]
+    public void BeginCapture_WithAnAlreadyPlayingLoopedVoice_ShouldSeedItAtFrameZero()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+        voice.IsLooped = true;
+        voice.Play();
+        Advance(clock, 10);
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+
+        var mix = transport.RenderMix(2);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.5f, mix[SamplesPerFrame * 2], 4);
+        var seeded = Assert.Single(transport.SnapshotEvents());
+        Assert.Equal(0, seeded.Frame);
+        Assert.Equal(10 * SamplesPerFrame, seeded.SampleOffset);
+    }
+
+    [Fact]
+    public void BeginCapture_WithAnAlreadyPlayingOneShot_ShouldContinueFromItsCurrentPosition()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 4 * SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 2);
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+
+        var mix = transport.RenderMix(4);
+        // Two capture frames of the four-frame source remain when capture starts.
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.5f, mix[SamplesPerFrame * 2], 4);
+        Assert.Equal(0.0f, mix[2 * SamplesPerFrame * 2], 4);
+        Assert.Equal(0.0f, mix[3 * SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
+    public void BeginCapture_WithAVoiceStoppedBeforeCapture_ShouldNotSeedIt()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 1);
+        voice.Stop();
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+
+        Assert.Empty(transport.SnapshotEvents());
+        var mix = transport.RenderMix(1);
+        Assert.All(mix, sample => Assert.Equal(0.0f, sample));
+    }
+
+    [Fact]
+    public void BeginCapture_WithAPausedVoice_ShouldSeedItPausedAndResumeFromItsPosition()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, 8 * SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 2);
+        voice.Pause();
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+        var pausedMix = transport.RenderMix(1);
+        Assert.All(pausedMix, sample => Assert.Equal(0.0f, sample));
+
+        Advance(clock, 1);
+        voice.Resume();
+        var mix = transport.RenderMix(2);
+        Assert.Equal(0.0f, mix[0], 4);
+        // Resume continues at the two-frame paused position.
+        Assert.Equal(0.5f, mix[SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
     public void RecordDecision_DuringCapture_ShouldUseCaptureRelativeFrame()
     {
         var clock = new FixedFrameClock();

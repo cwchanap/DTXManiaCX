@@ -173,9 +173,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 failOnLoadError: !factory.AllowsSilentLoadFallback,
                 reportSoundLoadFailure: (path, ex) =>
                 {
-                    // Render mode records the sticky capture failure here as well
-                    // as the stage log; the stage's onError handles FailLoading.
-                    factory.ReportLoadFailure(path, ex);
+                    // Logging only: the stage's current-scope onError owns the
+                    // sticky capture report, so a retired activation whose worker
+                    // still fails cannot poison an unrelated capture.
                     LogCapturedError(
                         workerLogger,
                         $"PerformanceStage: Gameplay audio load failed ({path})",

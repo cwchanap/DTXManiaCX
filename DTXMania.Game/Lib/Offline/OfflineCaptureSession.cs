@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ namespace DTXMania.Game.Lib.Offline;
 public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
 {
     private readonly object _sync = new();
+    private readonly Queue<string> _pendingFailures = new();
     private readonly FixedFrameClock _clock;
     private readonly string _outputDirectory;
     private readonly Func<string, IVideoFrameEncoder> _encoderFactory;
@@ -96,10 +98,13 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     }
 
     /// <summary>
-    /// Mode-aware fatal load failure (HPA-1019). One sticky failure: a required
-    /// sound load that failed before start rejects the capture, one that fails
-    /// during capture fails it with the original cause, and one after sealing is
-    /// logged only. Thread-safe: decode workers and the game thread both report.
+    /// Mode-aware fatal load failure (HPA-1019). Thread-safe: decode workers and
+    /// the game thread both report, but the sticky failure is only <em>queued</em>
+    /// here. It is consumed on the game thread by
+    /// <see cref="ConsumeGameThreadFailures"/> (every render update, and before
+    /// start/stop), so a worker can never publish a state snapshot that races a
+    /// game-thread frame commit or sealing. Only the first failure is retained as
+    /// the root cause; later ones are logged.
     /// </summary>
     public void ReportFatalFailure(string error)
     {
@@ -113,13 +118,13 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             switch (_snapshot.State)
             {
                 case OfflineCaptureState.Capturing:
-                    // Fail takes the same lock (Monitor is reentrant here) and
-                    // aborts the encoder after publishing Failed.
-                    break;
                 case OfflineCaptureState.Ready:
-                    _failure = error;
-                    SetStateLocked(OfflineCaptureState.Failed);
-                    _logger.LogError("Offline capture rejected before start: {Error}", error);
+                    if (_pendingFailures.Count == 0)
+                    {
+                        _pendingFailures.Enqueue(error);
+                    }
+
+                    _logger.LogError("Offline render failure queued for the game thread: {Error}", error);
                     return;
                 default:
                     _logger.LogWarning(
@@ -129,12 +134,65 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                     return;
             }
         }
+    }
 
-        Fail(error);
+    /// <summary>
+    /// Consumes queued failures on the game thread. A queued failure rejects a
+    /// not-yet-started capture, fails an active capture with its original cause,
+    /// and is only logged once the capture sealed or already failed.
+    /// </summary>
+    public void ConsumeGameThreadFailures()
+    {
+        string? failure = null;
+        var discarded = 0;
+        lock (_sync)
+        {
+            if (_pendingFailures.Count == 0)
+            {
+                return;
+            }
+
+            failure = _pendingFailures.Dequeue();
+            discarded = _pendingFailures.Count;
+            _pendingFailures.Clear();
+
+            if (_snapshot.State == OfflineCaptureState.Ready)
+            {
+                _failure = failure;
+                SetStateLocked(OfflineCaptureState.Failed);
+                _logger.LogError("Offline capture rejected before start: {Error}", failure);
+                failure = null;
+            }
+            else if (_snapshot.State != OfflineCaptureState.Capturing)
+            {
+                _logger.LogWarning(
+                    "Offline capture failure ignored in state {State}: {Error}",
+                    _snapshot.State,
+                    failure);
+                failure = null;
+            }
+        }
+
+        if (discarded > 0)
+        {
+            _logger.LogWarning(
+                "Offline render reported {Count} additional failure(s); the first one is the root cause.",
+                discarded);
+        }
+
+        if (failure != null)
+        {
+            // Still Capturing: fail with the original cause on the game thread.
+            Fail(failure);
+        }
     }
 
     public OfflineCaptureStartResult StartCapture()
     {
+        // A failure reported by a worker between frames must reject this capture
+        // before its encoder starts.
+        ConsumeGameThreadFailures();
+
         lock (_sync)
         {
             if (_disposed)
@@ -195,6 +253,8 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
 
     public OfflineCaptureSealResult StopCapture()
     {
+        // Seal only frames produced before the game thread observed the failure.
+        ConsumeGameThreadFailures();
         lock (_sync)
         {
             if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
@@ -311,6 +371,11 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     /// <see cref="OfflineCaptureState.Capturing"/> only logs: it cannot consume the
     /// single capture attempt of a capture that already sealed.
     /// </summary>
+    /// <remarks>
+    /// Game thread only. Off-thread reporters (decode workers) must use
+    /// <see cref="ReportFatalFailure"/>, whose queued failure is consumed on the
+    /// game thread so it cannot race a frame commit or sealing.
+    /// </remarks>
     public void Fail(string error)
     {
         if (string.IsNullOrWhiteSpace(error))

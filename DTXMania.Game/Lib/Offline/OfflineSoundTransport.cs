@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
@@ -39,6 +40,7 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
     private readonly Action<string> _reportFatalFailure;
     private readonly ILogger _logger;
     private readonly List<OfflineVoiceEvent> _events = new();
+    private readonly Dictionary<int, OfflineSoundVoice> _voices = new();
     private long _captureStartFrame = -1;
     private long _sealedFrame = -1;
     private int _nextVoiceId;
@@ -61,8 +63,24 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
 
     internal int CreateVoiceId() => Interlocked.Increment(ref _nextVoiceId);
 
-    public OfflineSoundVoice CreateVoice(OfflineAudioSource source) =>
-        new(this, source);
+    public OfflineSoundVoice CreateVoice(OfflineAudioSource source)
+    {
+        var voice = new OfflineSoundVoice(this, source);
+        lock (_sync)
+        {
+            _voices[voice.VoiceId] = voice;
+        }
+
+        return voice;
+    }
+
+    internal void UnregisterVoice(int voiceId)
+    {
+        lock (_sync)
+        {
+            _voices.Remove(voiceId);
+        }
+    }
 
     public void BeginCapture(long startFrameIndex)
     {
@@ -71,6 +89,32 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             _captureStartFrame = startFrameIndex;
             _sealedFrame = -1;
             _events.Clear();
+
+            // Voices that were already playing when capture started (menu/transition
+            // skins, background, or a caller that started mid-playback) are seeded as
+            // frame-zero decisions carrying their current position and settings; a
+            // later stop/volume event alone could not create them in the mixer.
+            foreach (var voice in _voices.Values.OrderBy(voice => voice.VoiceId))
+            {
+                if (!voice.TryCaptureStartState(out var startEvent, out var paused))
+                {
+                    continue;
+                }
+
+                _events.Add(startEvent);
+                if (paused)
+                {
+                    _events.Add(new OfflineVoiceEvent(
+                        0,
+                        voice.VoiceId,
+                        OfflineVoiceEventKind.Pause,
+                        startEvent.Source,
+                        startEvent.Volume,
+                        startEvent.Pan,
+                        startEvent.Loop,
+                        startEvent.SampleOffset));
+                }
+            }
         }
     }
 
