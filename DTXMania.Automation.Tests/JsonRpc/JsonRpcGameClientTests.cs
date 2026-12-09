@@ -454,6 +454,73 @@ public sealed class JsonRpcGameClientTests
         Assert.False(handler.Requests.Single().Headers.Contains("X-Api-Key"));
     }
 
+    [Fact]
+    public async Task StartCaptureAsync_ShouldReturnSessionMetadataFromResult()
+    {
+        using var handler = new FakeHandler(req => EchoJsonRpcResponseAsync(
+            req,
+            "{\"success\":true,\"error\":null,\"state\":\"Capturing\",\"capturedFrameCount\":0,"
+            + "\"outputPath\":\"/render/capture.mp4\"}"));
+        using var httpClient = CreateHttpClient(handler);
+        var client = CreateClient(httpClient);
+
+        var result = await client.StartCaptureAsync(CancellationToken.None);
+
+        Assert.Equal("Capturing", result.State);
+        Assert.Equal(0, result.CapturedFrameCount);
+        Assert.Equal("/render/capture.mp4", result.OutputPath);
+        Assert.Contains("\"method\":\"startCapture\"", handler.RequestBodies[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StopCaptureAsync_ShouldReturnPublishedPathAndFrameCount()
+    {
+        using var handler = new FakeHandler(req => EchoJsonRpcResponseAsync(
+            req,
+            "{\"success\":true,\"error\":null,\"outputPath\":\"/render/final.mp4\","
+            + "\"frameCount\":1234,\"state\":\"Done\"}"));
+        using var httpClient = CreateHttpClient(handler);
+        var client = CreateClient(httpClient);
+
+        var result = await client.StopCaptureAsync(CancellationToken.None);
+
+        Assert.Equal("/render/final.mp4", result.OutputPath);
+        Assert.Equal(1234, result.FrameCount);
+        Assert.Equal("Done", result.State);
+        Assert.Contains("\"method\":\"stopCapture\"", handler.RequestBodies[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartCaptureAsync_WhenGameReportsFailure_ShouldThrowWithServerError()
+    {
+        using var handler = new FakeHandler(req => EchoJsonRpcResponseAsync(
+            req,
+            "{\"success\":false,\"error\":\"Offline capture is not enabled in this process.\","
+            + "\"state\":\"Disabled\",\"capturedFrameCount\":0,\"outputPath\":null}"));
+        using var httpClient = CreateHttpClient(handler);
+        var client = CreateClient(httpClient);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.StartCaptureAsync(CancellationToken.None));
+
+        Assert.Contains("Offline capture is not enabled", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StopCaptureAsync_WhenSuccessOmitsOutputPath_ShouldThrow()
+    {
+        using var handler = new FakeHandler(req => EchoJsonRpcResponseAsync(
+            req,
+            "{\"success\":true,\"outputPath\":null,\"frameCount\":3,\"state\":\"Done\"}"));
+        using var httpClient = CreateHttpClient(handler);
+        var client = CreateClient(httpClient);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.StopCaptureAsync(CancellationToken.None));
+
+        Assert.Contains("outputPath", exception.Message, StringComparison.Ordinal);
+    }
+
     private static JsonRpcGameClient CreateClient(HttpClient httpClient) =>
         new(httpClient, new GameApiConnectionOptions(new Uri("http://127.0.0.1:18080/root/"), "secret"));
 

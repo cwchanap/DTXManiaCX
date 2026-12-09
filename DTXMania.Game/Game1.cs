@@ -4,6 +4,7 @@ using DTXMania.Game.Lib.Diagnostics.CrashReporting;
 using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.JsonRpc;
+using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
@@ -106,6 +107,11 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     // Screenshot capture: set by a background thread, fulfilled during Draw()
     private TaskCompletionSource<byte[]?>? _pendingScreenshot;
 
+    // HPA-1019 launch-only offline render capture. Both stay null in live play:
+    // _fixedFrameClock is non-null exactly when DTXMANIA_RENDER_DIR enabled render mode.
+    private FixedFrameClock? _fixedFrameClock;
+    private OfflineCaptureSession? _offlineCapture;
+
     /// <summary>
     /// Checks if enough time has passed since the last stage transition to allow a new one
     /// </summary>
@@ -202,6 +208,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         _mainThreadActions.Enqueue(action);
     }
 
+    /// <summary>
+    /// Game-owned offline capture control (HPA-1019); null when
+    /// <c>DTXMANIA_RENDER_DIR</c> was unset at launch (live play).
+    /// </summary>
+    IOfflineCaptureControl? IGameContext.OfflineCapture => _offlineCapture;
+
     Task<byte[]?> IGameContext.CaptureScreenshotAsync()
     {
         return QueueScreenshotCapture();
@@ -275,6 +287,11 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         CrashContextPublisher.RegisterSensitivePrefixes(_gameCrashDiagnostics, config);
         CrashContextPublisher.PublishAudioUnavailable(_gameCrashDiagnostics);
 
+        // HPA-1019: resolve and validate the launch-only offline render mode before
+        // any graphics settings are applied. Invalid configuration fails startup with
+        // an actionable diagnostic instead of silently running without capture.
+        InitializeOfflineRenderMode();
+
         // Ensure deferred config writes (e.g. scroll-speed changes) are flushed
         // even if the normal deactivate path is skipped during abrupt exit.
         Exiting += OnGameExiting;
@@ -284,6 +301,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
         // Apply graphics settings from config
         var graphicsSettings = config.ToGraphicsSettings();
+        ApplyOfflineGraphicsOverrides(graphicsSettings);
 
         _graphicsManager.ApplySettings(graphicsSettings);
 
@@ -295,6 +313,53 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         base.Initialize();
 
         InitializeAfterBase();
+    }
+
+    /// <summary>
+    /// Resolves the launch-only offline render mode (HPA-1019). When
+    /// <c>DTXMANIA_RENDER_DIR</c> is unset nothing changes. When set, the output
+    /// directory is validated and the encoder pair is probed once; render mode
+    /// then owns a fixed 60-fps frame clock and disables fixed-timestep pacing.
+    /// </summary>
+    private void InitializeOfflineRenderMode()
+    {
+        var outputDirectory = OfflineRenderMode.ResolveOutputDirectory();
+        if (outputDirectory == null)
+        {
+            return;
+        }
+
+        var encoder = OfflineEncoderDiscovery.Resolve();
+        _fixedFrameClock = new FixedFrameClock();
+        _offlineCapture = new OfflineCaptureSession(
+            _fixedFrameClock,
+            outputDirectory,
+            encoder,
+            _loggerFactory.CreateLogger<OfflineCaptureSession>());
+
+        // Every completed Update/Draw pair advances media time by exactly 1/60 s,
+        // independently of wall time, and the loop never idles between frames.
+        IsFixedTimeStep = false;
+        InactiveSleepTime = TimeSpan.Zero;
+
+        _logger.LogInformation(
+            "Offline render mode active: output={OutputDirectory}, ffmpeg={FfmpegPath}, ffprobe={FfprobePath}",
+            outputDirectory,
+            encoder.FfmpegPath,
+            encoder.FfprobePath);
+    }
+
+    /// <summary>
+    /// Forces the transient VSync=false for offline render mode before
+    /// <see cref="GraphicsManager.ApplySettings"/>. The override is never written
+    /// to the config store; live play keeps the configured value.
+    /// </summary>
+    private void ApplyOfflineGraphicsOverrides(GraphicsSettings settings)
+    {
+        if (_fixedFrameClock != null)
+        {
+            settings.VSync = false;
+        }
     }
 
     private void InitializeAfterBase()
@@ -395,7 +460,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
                 this,
                 _loggerFactory.CreateLogger<StageManager>(),
                 _gameCrashDiagnostics.Breadcrumbs,
-                _gameCrashDiagnostics.Contexts),
+                _gameCrashDiagnostics.Contexts,
+                _fixedFrameClock is null ? null : () => _fixedFrameClock.GetTimestamp()),
             songLibrary);
     }
 
@@ -467,8 +533,27 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         DebugCrashInjection.ThrowIfRequested(DebugCrashInjectionPoint.Update);
 #endif
 
+        var renderMode = _fixedFrameClock != null;
+        var effectiveGameTime = gameTime;
+        if (renderMode)
+        {
+            // Establish the current logical tick and verify the preceding pair
+            // completed before any RPC action can observe or mutate capture state.
+            if (!_fixedFrameClock!.BeginUpdate())
+            {
+                _offlineCapture?.Fail(
+                    "The render loop started a new Update before the previous Update/Draw pair completed.");
+            }
+
+            effectiveGameTime = _fixedFrameClock!.CreateGameTime();
+
+            // Render mode drains main-thread actions before StageManager.Update so
+            // capture commands and gameplay updates share the current frame index.
+            DrainMainThreadActions();
+        }
+
         // Update total game time for global debouncing
-        _totalGameTime += gameTime.ElapsedGameTime.TotalSeconds;
+        _totalGameTime += effectiveGameTime.ElapsedGameTime.TotalSeconds;
 
         // Handle gamepad back button (but let stages handle ESC key)
         if (GamePad.GetState(PlayerIndex.One).Buttons.Back == Microsoft.Xna.Framework.Input.ButtonState.Pressed)
@@ -477,7 +562,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         // Update input manager before stage manager updates
         if (InputManager != null)
         {
-            InputManager.Update(gameTime.ElapsedGameTime.TotalSeconds);
+            InputManager.Update(effectiveGameTime.ElapsedGameTime.TotalSeconds);
             PublishMidiDeviceCountIfChanged();
         }
 
@@ -489,10 +574,14 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         }
 
         // Update stage manager after config is loaded
-        StageManager?.Update(gameTime.ElapsedGameTime.TotalSeconds);
+        StageManager?.Update(effectiveGameTime.ElapsedGameTime.TotalSeconds);
 
-        DrainMainThreadActions();
-        CompleteBaseUpdate(gameTime);
+        if (!renderMode)
+        {
+            DrainMainThreadActions();
+        }
+
+        CompleteBaseUpdate(effectiveGameTime);
     }
 
     internal virtual bool ShouldToggleFullscreen(KeyboardState keyboardState)
@@ -525,12 +614,32 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         DebugCrashInjection.ThrowIfRequested(DebugCrashInjectionPoint.Draw);
 #endif
 
+        var renderMode = _fixedFrameClock != null;
+        var effectiveGameTime = renderMode ? _fixedFrameClock!.CreateGameTime() : gameTime;
+
         if (!_graphicsManager.IsDeviceAvailable)
         {
+            // A captured frame cannot be produced without a device: fail the capture
+            // rather than silently skipping media time. The clock stays unadvanced so
+            // the next Update reports the unpaired Draw.
+            if (renderMode)
+            {
+                _offlineCapture?.Fail(
+                    "The graphics device was unavailable while offline capture was active.");
+            }
+
             // Fulfill any pending screenshot with null so callers are not blocked indefinitely
             var skippedScreenshot = Interlocked.Exchange(ref _pendingScreenshot, null);
             skippedScreenshot?.TrySetResult(null);
             return;
+        }
+
+        if (renderMode && !_fixedFrameClock!.HasPendingUpdate)
+        {
+            // A Draw without its Update would duplicate or skip media time; fail the
+            // capture before writing the mismatched frame.
+            _offlineCapture?.Fail(
+                "The render loop completed a Draw without a matching Update.");
         }
 
         // Ensure render target is valid before using it
@@ -546,7 +655,11 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         SetDrawRenderTarget(_renderTarget);
         ClearDrawSurface(Color.Black);
 
-        StageManager?.Draw(gameTime.ElapsedGameTime.TotalSeconds);
+        StageManager?.Draw(effectiveGameTime.ElapsedGameTime.TotalSeconds);
+
+        // Capture the already-rendered virtual target once per completed pair while
+        // it is still bound (DiscardContents makes pixels unavailable after unbind).
+        _offlineCapture?.CaptureFrame(_renderTarget);
 
         // Fulfill any pending screenshot request while the render target is still bound
         // so its contents are guaranteed valid (DiscardContents permits the driver to
@@ -574,7 +687,13 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             DrawRenderTargetToBackBuffer(_renderTarget);
         }
 
-        CompleteBaseDraw(gameTime);
+        CompleteBaseDraw(effectiveGameTime);
+
+        if (renderMode)
+        {
+            // Advance media time only after the complete Update/Draw pair succeeded.
+            _fixedFrameClock!.CompleteDraw();
+        }
     }
 
     [ExcludeFromCodeCoverage]
@@ -785,8 +904,26 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     private void OnGraphicsSettingsChanged(object? sender, GraphicsSettingsChangedEventArgs e)
     {
-        // Update configuration when graphics settings change
-        ConfigManager.Config.UpdateFromGraphicsSettings(e.NewSettings);
+        if (_fixedFrameClock != null && e.NewSettings.VSync)
+        {
+            // Offline render mode keeps the transient VSync=false on every reapply.
+            // Reasserting fires a nested event with the corrected settings, which
+            // publishes config/telemetry and recreates the render target once.
+            _graphicsManager.SetVSync(false);
+            return;
+        }
+
+        // Update configuration when graphics settings change. In render mode the
+        // forced VSync=false is transient: keep the configured value so the override
+        // is never written back to config.db.
+        var configSettings = e.NewSettings;
+        if (_fixedFrameClock != null && e.NewSettings.VSync != ConfigManager.Config.VSyncWait)
+        {
+            configSettings = e.NewSettings.Clone();
+            configSettings.VSync = ConfigManager.Config.VSyncWait;
+        }
+
+        ConfigManager.Config.UpdateFromGraphicsSettings(configSettings);
         CrashContextPublisher.PublishConfiguration(_gameCrashDiagnostics, ConfigManager.Config);
         CrashContextPublisher.PublishGraphics(
             _gameCrashDiagnostics,
@@ -942,6 +1079,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         // disposing. Queued update delegates observe the same lifecycle token and become
         // no-ops if they are drained after shutdown starts.
         TryRunTeardownStep("game API implementation", () => _gameApiImplementation?.Dispose());
+
+        // Abort any in-flight encoder after the API lifecycle cancellation so a
+        // stopCapture finalization cannot keep the process (or a child FFmpeg) alive.
+        TryRunTeardownStep("offline capture", () => _offlineCapture?.Dispose());
+        _offlineCapture = null;
+        _fixedFrameClock = null;
 
         // Dispose StageManager first to properly cleanup all stages
         if (StageManager != null)

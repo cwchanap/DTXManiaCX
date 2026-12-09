@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
+using DTXMania.Game.Lib.Config;
 
 namespace DTXMania.E2E.Fixtures;
 
@@ -62,12 +63,15 @@ public static class E2EGameLaunch
     /// <summary>
     /// Creates the shared driver + HTTP client + JSON-RPC client bundle used by
     /// every E2E test, preserving the no-cookie SocketsHttpHandler, 5-second
-    /// timeout, and fixture API credentials.
+    /// timeout (unless a longer budget is needed for capture finalization), and
+    /// fixture API credentials.
     /// </summary>
-    public static E2EClientBundle CreateClientBundle(E2EFixture fixture)
+    public static E2EClientBundle CreateClientBundle(
+        E2EFixture fixture,
+        TimeSpan? requestTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(fixture);
-        return new E2EClientBundle(fixture);
+        return new E2EClientBundle(fixture, requestTimeout);
     }
 
     public static GameProcessStartOptions CreateOptions(
@@ -98,6 +102,14 @@ public static class E2EGameLaunch
             : new Dictionary<string, string?>(extraEnvironment, StringComparer.Ordinal);
         environment[SimulatedMidiEnvironmentVariable] = enableSimulatedMidi ? "1" : null;
 
+        // Only a render-mode test opts into offline capture. Every other launch
+        // explicitly clears an inherited value so live tests can never pick it up
+        // from the developer's shell.
+        if (!environment.ContainsKey(GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable))
+        {
+            environment[GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable] = null;
+        }
+
         return new GameProcessStartOptions(
             ResolveRepoRoot(),
             E2EGameProject.ResolveLaunchTarget(),
@@ -120,13 +132,13 @@ public sealed class E2EClientBundle : IAsyncDisposable
     public HttpClient HttpClient { get; }
     public JsonRpcGameClient Client { get; }
 
-    public E2EClientBundle(E2EFixture fixture)
+    public E2EClientBundle(E2EFixture fixture, TimeSpan? requestTimeout = null)
     {
         ArgumentNullException.ThrowIfNull(fixture);
         Process = new GameProcessDriver();
         HttpClient = new HttpClient(new SocketsHttpHandler { UseCookies = false })
         {
-            Timeout = TimeSpan.FromSeconds(5)
+            Timeout = requestTimeout ?? TimeSpan.FromSeconds(5)
         };
         Client = new JsonRpcGameClient(
             HttpClient,

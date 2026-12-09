@@ -114,6 +114,15 @@ public sealed class GameStateSnapshot
     public string? SkinPath => GetTelemetryString("skinPath");
 
     /// <summary>
+    /// Offline capture lifecycle (HPA-1019): Disabled, Ready, Capturing,
+    /// Finalizing, Done or Failed. Disabled represents live play.
+    /// </summary>
+    public string? CaptureState => GetTelemetryString("captureState");
+
+    /// <summary>Captured frame count published by the game-owned render session.</summary>
+    public long CapturedFrameCount => GetTelemetryLong("capturedFrameCount") ?? 0L;
+
+    /// <summary>
     /// Compact one-line summary of the fields that explain a failed wait, so a
     /// timeout message ("Last value: ...") carries the facts in the job log.
     /// </summary>

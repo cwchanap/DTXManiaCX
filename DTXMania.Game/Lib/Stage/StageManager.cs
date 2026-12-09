@@ -29,6 +29,7 @@ namespace DTXMania.Game.Lib.Stage
         private readonly ICrashBreadcrumbSink _breadcrumbs;
         private readonly ICrashContextSink _contexts;
         private readonly Dictionary<StageType, IStage> _stages;
+        private readonly Func<long>? _performanceClock;
         private IStage? _currentStage;
         private IStage? _previousStage;
         private IStageTransition? _currentTransition;
@@ -47,13 +48,15 @@ namespace DTXMania.Game.Lib.Stage
             IStageGame game,
             ILogger<StageManager>? logger = null,
             ICrashBreadcrumbSink? breadcrumbs = null,
-            ICrashContextSink? contexts = null)
+            ICrashContextSink? contexts = null,
+            Func<long>? performanceClock = null)
         {
             _game = game ?? throw new ArgumentNullException(nameof(game));
             _logger = logger ?? NullLogger<StageManager>.Instance;
             _breadcrumbs = breadcrumbs ?? EmptyCrashBreadcrumbSink.Instance;
             _contexts = contexts ?? EmptyCrashContextSink.Instance;
             _stages = new Dictionary<StageType, IStage>();
+            _performanceClock = performanceClock;
             // Don't initialize stages immediately - use lazy initialization
         }
 
@@ -75,7 +78,7 @@ namespace DTXMania.Game.Lib.Stage
                 StageType.Config => new ConfigStage(_game),
                 StageType.SongSelect => new SongSelectionStage(_game),
                 StageType.SongTransition => new SongTransitionStage(_game),
-                StageType.Performance => new PerformanceStage(_game, InputClock.Now),
+                StageType.Performance => new PerformanceStage(_game, _performanceClock ?? InputClock.Now),
                 StageType.Result => new ResultStage(_game),
                 StageType.DrumConfig => new DrumConfigStage(_game),
                 _ => throw new ArgumentException($"Unknown stage type: {stageType}")

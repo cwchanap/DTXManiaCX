@@ -1,0 +1,65 @@
+using System;
+using System.IO;
+using DTXMania.Game.Lib.Config;
+
+namespace DTXMania.Game.Lib.Offline;
+
+/// <summary>
+/// Launch-only switch for offline render capture (HPA-1019). The environment
+/// variable is read exactly once during startup; an unset value keeps the entire
+/// feature inactive with the existing live clock, pacing and graphics behavior.
+/// </summary>
+public static class OfflineRenderMode
+{
+    /// <summary>
+    /// Resolves the configured output directory, creating it when necessary.
+    /// Returns null when the feature is disabled. Throws
+    /// <see cref="InvalidOperationException"/> with an actionable message when the
+    /// variable is set but invalid, so startup fails clearly instead of silently
+    /// running without capture.
+    /// </summary>
+    public static string? ResolveOutputDirectory()
+    {
+        var raw = Environment.GetEnvironmentVariable(
+            GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        if (!Path.IsPathFullyQualified(raw))
+        {
+            throw new InvalidOperationException(
+                $"{GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable} must be an "
+                + $"absolute directory path (configured value: '{raw}').");
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(raw);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new InvalidOperationException(
+                $"{GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable} value '{raw}' "
+                + $"is not a usable directory path: {ex.Message}",
+                ex);
+        }
+
+        try
+        {
+            Directory.CreateDirectory(fullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or ArgumentException or PathTooLongException)
+        {
+            throw new InvalidOperationException(
+                $"Cannot create the offline render output directory '{fullPath}' from "
+                + $"{GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable}: {ex.Message}",
+                ex);
+        }
+
+        return fullPath;
+    }
+}

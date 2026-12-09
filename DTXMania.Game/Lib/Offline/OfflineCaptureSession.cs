@@ -1,0 +1,398 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace DTXMania.Game.Lib.Offline;
+
+/// <summary>
+/// Game-owned one-shot offline capture session (HPA-1019).
+/// </summary>
+/// <remarks>
+/// Lifecycle: Ready → Capturing → Finalizing → Done/Failed. Exactly one capture is
+/// allowed per process, including failures; a second start, duplicate stop or
+/// stop-before-start returns a clear error and no reset/retry exists. Start and
+/// stop run on the game thread and use the fixed frame clock to keep the
+/// capture-relative frame index aligned with media time; finalization runs off
+/// the game thread against a sealed immutable frame count.
+/// </remarks>
+public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
+{
+    private readonly object _sync = new();
+    private readonly FixedFrameClock _clock;
+    private readonly string _outputDirectory;
+    private readonly Func<string, IVideoFrameEncoder> _encoderFactory;
+    private readonly ILogger _logger;
+    private OfflineCaptureSnapshot _snapshot = new(OfflineCaptureState.Ready, 0);
+    private IVideoFrameEncoder? _encoder;
+    private string? _outputPath;
+    private long _startFrameIndex;
+    private long _capturedFrames;
+    private string? _failure;
+    private bool _disposed;
+
+    public OfflineCaptureSession(
+        FixedFrameClock clock,
+        string outputDirectory,
+        OfflineEncoderSelection encoder,
+        ILogger<OfflineCaptureSession>? logger = null)
+        : this(
+            clock,
+            outputDirectory,
+            CreateEncoderFactory(encoder),
+            logger)
+    {
+    }
+
+    private static Func<string, IVideoFrameEncoder> CreateEncoderFactory(
+        OfflineEncoderSelection encoder)
+    {
+        ArgumentNullException.ThrowIfNull(encoder);
+        return outputPath => FfmpegVideoFrameEncoder.Start(encoder.FfmpegPath, outputPath);
+    }
+
+    internal OfflineCaptureSession(
+        FixedFrameClock clock,
+        string outputDirectory,
+        Func<string, IVideoFrameEncoder> encoderFactory,
+        ILogger? logger = null)
+    {
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        _outputDirectory = Path.GetFullPath(outputDirectory);
+        _encoderFactory = encoderFactory ?? throw new ArgumentNullException(nameof(encoderFactory));
+        _logger = logger ?? NullLogger<OfflineCaptureSession>.Instance;
+    }
+
+    public OfflineCaptureSnapshot GetSnapshot() => Volatile.Read(ref _snapshot);
+
+    public OfflineCaptureStartResult StartCapture()
+    {
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return new OfflineCaptureStartResult(
+                    false,
+                    "The offline capture session is disposed.",
+                    null,
+                    _snapshot);
+            }
+
+            var rejection = _snapshot.State switch
+            {
+                OfflineCaptureState.Capturing => "A capture is already in progress.",
+                OfflineCaptureState.Finalizing => "The capture is finalizing; a second capture is not allowed.",
+                OfflineCaptureState.Done => "This process already completed its single capture.",
+                OfflineCaptureState.Failed => _failure is null
+                    ? "This process already used its single capture attempt."
+                    : $"This process already used its single capture attempt: {_failure}",
+                _ => null
+            };
+            if (rejection != null)
+            {
+                return new OfflineCaptureStartResult(false, rejection, null, _snapshot);
+            }
+
+            var outputPath = CreateUniqueOutputPath();
+            IVideoFrameEncoder encoder;
+            try
+            {
+                Directory.CreateDirectory(_outputDirectory);
+                encoder = _encoderFactory(outputPath);
+            }
+            catch (Exception ex)
+            {
+                SetStateLocked(OfflineCaptureState.Failed);
+                _failure = $"The video encoder could not be started: {ex.Message}";
+                _logger.LogError(ex, "Offline capture encoder start failed: {Error}", _failure);
+                return new OfflineCaptureStartResult(false, _failure, null, _snapshot);
+            }
+
+            _encoder = encoder;
+            _outputPath = outputPath;
+            _startFrameIndex = _clock.CompletedFrameCount;
+            _capturedFrames = 0;
+            _failure = null;
+            SetStateLocked(OfflineCaptureState.Capturing);
+            _logger.LogInformation(
+                "Offline capture started at frame {StartFrame}: {OutputPath}",
+                _startFrameIndex,
+                outputPath);
+            return new OfflineCaptureStartResult(true, null, outputPath, _snapshot);
+        }
+    }
+
+    public OfflineCaptureSealResult StopCapture()
+    {
+        lock (_sync)
+        {
+            if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
+            {
+                return new OfflineCaptureSealResult(
+                    false,
+                    DescribeStopRejection(),
+                    null,
+                    _snapshot);
+            }
+
+            if (_capturedFrames == 0)
+            {
+                // Paired start+stop drained before a frame was rendered: reject the
+                // zero-frame stop and leave the capture active (no sealed event log).
+                return new OfflineCaptureSealResult(
+                    false,
+                    "Capture stop was rejected before the first frame was completed; the capture remains active.",
+                    null,
+                    _snapshot);
+            }
+
+            var seal = new SealedCapture(
+                this,
+                _encoder,
+                _capturedFrames,
+                _outputPath ?? throw new InvalidOperationException("Capture output path is missing."));
+            SetStateLocked(OfflineCaptureState.Finalizing);
+            _logger.LogInformation(
+                "Offline capture sealed after {FrameCount} frames: {OutputPath}",
+                _capturedFrames,
+                _outputPath);
+            return new OfflineCaptureSealResult(true, null, seal, _snapshot);
+        }
+    }
+
+    /// <summary>
+    /// Writes the bound virtual render target for the current logical frame. Called
+    /// once per completed Update/Draw pair on the game thread while the target is
+    /// still bound; a skipped or duplicated frame fails the capture.
+    /// </summary>
+    public void CaptureFrame(RenderTarget2D renderTarget)
+    {
+        if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
+        {
+            return;
+        }
+
+        var relativeFrame = _clock.CompletedFrameCount - _startFrameIndex;
+        if (relativeFrame != _capturedFrames)
+        {
+            Fail(
+                $"The capture frame sequence broke: expected captured frame {_capturedFrames} "
+                + $"but the render loop produced frame {relativeFrame}.");
+            return;
+        }
+
+        try
+        {
+            _encoder.WriteFrame(renderTarget);
+        }
+        catch (Exception ex)
+        {
+            Fail($"The video encoder rejected captured frame {relativeFrame}: {ex.Message}");
+            return;
+        }
+
+        _capturedFrames++;
+        PublishSnapshot(OfflineCaptureState.Capturing);
+    }
+
+    /// <summary>
+    /// Fails the active capture with a root-cause message. A failure outside
+    /// <see cref="OfflineCaptureState.Capturing"/> only logs: it cannot consume the
+    /// single capture attempt of a capture that already sealed.
+    /// </summary>
+    public void Fail(string error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            error = "The offline capture failed.";
+        }
+
+        IVideoFrameEncoder? encoder;
+        lock (_sync)
+        {
+            if (_snapshot.State != OfflineCaptureState.Capturing)
+            {
+                _logger.LogWarning("Offline capture failure ignored in state {State}: {Error}", _snapshot.State, error);
+                return;
+            }
+
+            _failure = error;
+            encoder = _encoder;
+            _encoder = null;
+            SetStateLocked(OfflineCaptureState.Failed);
+        }
+
+        _logger.LogError("Offline capture failed: {Error}", error);
+        try
+        {
+            encoder?.Abort();
+            encoder?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Offline capture encoder cleanup failed after a capture failure");
+        }
+    }
+
+    private string DescribeStopRejection()
+    {
+        return _snapshot.State switch
+        {
+            OfflineCaptureState.Ready => "No capture has been started; startCapture must run before stopCapture.",
+            OfflineCaptureState.Finalizing => "The capture is already finalizing; a duplicate stopCapture is rejected.",
+            OfflineCaptureState.Done => "The capture has already completed; there is nothing left to stop.",
+            OfflineCaptureState.Failed => FailureMessage("The capture has already failed."),
+            _ => "The capture cannot be stopped in its current state."
+        };
+    }
+
+    private string FailureMessage(string fallback) => _failure ?? fallback;
+
+    private string CreateUniqueOutputPath() =>
+        Path.Combine(
+            _outputDirectory,
+            $"capture-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}.mp4");
+
+    private void CompleteFinalization(
+        bool success,
+        string? outputPath,
+        long frameCount,
+        string? error)
+    {
+        lock (_sync)
+        {
+            _encoder = null;
+            _failure = success ? null : error;
+            SetStateLocked(success ? OfflineCaptureState.Done : OfflineCaptureState.Failed);
+        }
+
+        if (success)
+        {
+            _logger.LogInformation(
+                "Offline capture completed: {FrameCount} frames -> {OutputPath}",
+                frameCount,
+                outputPath);
+        }
+        else
+        {
+            _logger.LogError(
+                "Offline capture finalization failed after {FrameCount} frames: {Error}",
+                frameCount,
+                error);
+        }
+    }
+
+    private void SetStateLocked(OfflineCaptureState state) =>
+        PublishSnapshot(state);
+
+    private void PublishSnapshot(OfflineCaptureState state) =>
+        Volatile.Write(ref _snapshot, new OfflineCaptureSnapshot(state, _capturedFrames));
+
+    public void Dispose()
+    {
+        IVideoFrameEncoder? encoder;
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            encoder = _encoder;
+            _encoder = null;
+        }
+
+        try
+        {
+            encoder?.Abort();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Offline capture encoder abort failed during disposal");
+        }
+    }
+
+    private sealed class SealedCapture : IOfflineCaptureSeal
+    {
+        private readonly OfflineCaptureSession _session;
+        private readonly IVideoFrameEncoder _encoder;
+        private readonly long _frameCount;
+        private readonly string _outputPath;
+        private int _finalizeStarted;
+
+        public SealedCapture(
+            OfflineCaptureSession session,
+            IVideoFrameEncoder encoder,
+            long frameCount,
+            string outputPath)
+        {
+            _session = session;
+            _encoder = encoder;
+            _frameCount = frameCount;
+            _outputPath = outputPath;
+        }
+
+        public async Task<OfflineCaptureFinalizeResult> FinalizeAsync(
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            if (Interlocked.Exchange(ref _finalizeStarted, 1) != 0)
+            {
+                return new OfflineCaptureFinalizeResult(
+                    false,
+                    "The capture is already finalizing.",
+                    null,
+                    _frameCount);
+            }
+
+            try
+            {
+                await _encoder.FinalizeAsync(timeout, cancellationToken).ConfigureAwait(false);
+                _session.CompleteFinalization(
+                    success: true,
+                    _outputPath,
+                    _frameCount,
+                    error: null);
+                return new OfflineCaptureFinalizeResult(
+                    true,
+                    null,
+                    _outputPath,
+                    _frameCount);
+            }
+            catch (Exception ex)
+            {
+                var message = DescribeFinalizeFailure(ex);
+                _session.CompleteFinalization(
+                    success: false,
+                    outputPath: null,
+                    _frameCount,
+                    message);
+                return new OfflineCaptureFinalizeResult(
+                    false,
+                    message,
+                    null,
+                    _frameCount);
+            }
+            finally
+            {
+                _encoder.Dispose();
+            }
+        }
+
+        private static string DescribeFinalizeFailure(Exception exception)
+        {
+            return exception switch
+            {
+                TimeoutException => $"Capture finalization timed out: {exception.Message}",
+                OperationCanceledException =>
+                    "Capture finalization was cancelled (server shutdown or process exit).",
+                _ => $"Capture finalization failed: {exception.Message}"
+            };
+        }
+    }
+}

@@ -70,6 +70,24 @@ public interface IGameApi
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Starts the one-shot offline capture on the game's update thread (HPA-1019).
+    /// Requires a render-mode process (DTXMANIA_RENDER_DIR set at launch), the
+    /// Ready state, and the v1 capture settings (100% speed, 0 semitones, metronome
+    /// off). Returns the session's output path and current telemetry snapshot.
+    /// </summary>
+    Task<CaptureStartCommandResult> StartCaptureAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Seals the completed capture frames on the game's update thread and returns
+    /// after the encoder finalized the video. Once the game thread accepted the
+    /// stop, finalization ignores request cancellation and runs to its bounded
+    /// server deadline or process-exit cancellation.
+    /// </summary>
+    Task<CaptureStopCommandResult> StopCaptureAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Check if game is running
     /// </summary>
     bool IsRunning { get; }
@@ -79,6 +97,26 @@ public interface IGameApi
 /// Result returned by an explicit prepared-chart command.
 /// </summary>
 public readonly record struct PreparedChartCommandResult(bool Success, string? Error);
+
+/// <summary>
+/// Result returned by startCapture: session metadata only (never a caller-chosen path).
+/// </summary>
+public readonly record struct CaptureStartCommandResult(
+    bool Success,
+    string? Error,
+    string? State,
+    long CapturedFrameCount,
+    string? OutputPath);
+
+/// <summary>
+/// Result returned by stopCapture: published output path and sealed frame count.
+/// </summary>
+public readonly record struct CaptureStopCommandResult(
+    bool Success,
+    string? Error,
+    string? OutputPath,
+    long FrameCount,
+    string? State);
 
 /// <summary>
 /// Represents the current state of the game

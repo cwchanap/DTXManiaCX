@@ -166,6 +166,81 @@ public sealed class JsonRpcGameClient
         EnsurePreparedChartCommandSucceeded("cancelPreparedChart", result);
     }
 
+    /// <summary>
+    /// Starts the one-shot offline capture (HPA-1019). Requires a render-mode game
+    /// process and the v1 capture settings; returns the session metadata including
+    /// the game-chosen output path.
+    /// </summary>
+    public async Task<CaptureStartResult> StartCaptureAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await SendAsync("startCapture", null, cancellationToken).ConfigureAwait(false);
+        EnsureCaptureCommandSucceeded("startCapture", result);
+
+        var outputPath = GetRequiredString(result, "outputPath", "startCapture");
+        return new CaptureStartResult(
+            GetOptionalString(result, "state"),
+            GetOptionalLong(result, "capturedFrameCount"),
+            outputPath);
+    }
+
+    /// <summary>
+    /// Seals the completed capture frames and waits for the finalized video. The
+    /// caller should give this call a deadline that budgets encoding and probing
+    /// (for example an infinite per-request timeout plus its own cancellation).
+    /// </summary>
+    public async Task<CaptureStopResult> StopCaptureAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await SendAsync("stopCapture", null, cancellationToken).ConfigureAwait(false);
+        EnsureCaptureCommandSucceeded("stopCapture", result);
+
+        return new CaptureStopResult(
+            GetRequiredString(result, "outputPath", "stopCapture"),
+            GetOptionalLong(result, "frameCount"),
+            GetOptionalString(result, "state"));
+    }
+
+    private static void EnsureCaptureCommandSucceeded(string method, JsonElement result)
+    {
+        if (result.TryGetProperty("success", out var success)
+            && success.ValueKind == JsonValueKind.True)
+        {
+            return;
+        }
+
+        var error = result.TryGetProperty("error", out var errorElement)
+            && errorElement.ValueKind == JsonValueKind.String
+            ? errorElement.GetString()
+            : null;
+
+        throw new InvalidOperationException(
+            error ?? $"JSON-RPC {method} command failed.");
+    }
+
+    private static string GetRequiredString(JsonElement result, string propertyName, string method)
+    {
+        if (result.TryGetProperty(propertyName, out var value)
+            && value.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(value.GetString()))
+        {
+            return value.GetString()!;
+        }
+
+        throw new InvalidOperationException(
+            $"JSON-RPC {method} did not return a non-empty '{propertyName}'.");
+    }
+
+    private static string? GetOptionalString(JsonElement result, string propertyName) =>
+        result.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static long GetOptionalLong(JsonElement result, string propertyName) =>
+        result.TryGetProperty(propertyName, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt64(out var number)
+            ? number
+            : 0L;
+
     public async Task<string?> TakeScreenshotBase64Async(CancellationToken cancellationToken)
     {
         var result = await SendAsync("takeScreenshot", null, cancellationToken).ConfigureAwait(false);
