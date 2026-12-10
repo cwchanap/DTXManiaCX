@@ -232,17 +232,18 @@ public sealed class OfflineSoundFailureTests : IDisposable
     }
 
     [Fact]
-    public void CaptureSession_WhenRequiredLoadFailedBeforeStart_ShouldRejectStart()
+    public void CaptureSession_WhenLoadFailedBeforeStart_ShouldIgnoreItAndStart()
     {
         var clock = new FixedFrameClock();
         var session = CreateSession(clock, new FakeEncoder());
 
-        session.ReportFatalFailure("chart audio could not be decoded");
+        session.ReportFatalFailure("preview audio could not be decoded");
+        session.ConsumeGameThreadFailures();
 
+        Assert.Equal(OfflineCaptureState.Ready, session.GetSnapshot().State);
         var start = session.StartCapture();
-        Assert.False(start.Success);
-        Assert.Contains("chart audio could not be decoded", start.Error, StringComparison.Ordinal);
-        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(start.Success, start.Error);
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
     }
 
     [Fact]

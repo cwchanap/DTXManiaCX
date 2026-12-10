@@ -111,9 +111,11 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     /// the game thread both report, but the sticky failure is only <em>queued</em>
     /// here. It is consumed on the game thread by
     /// <see cref="ConsumeGameThreadFailures"/> (every render update, and before
-    /// start/stop), so a worker can never publish a state snapshot that races a
-    /// game-thread frame commit or sealing. Only the first failure is retained as
-    /// the root cause; later ones are logged.
+    /// stop), so a worker can never publish a state snapshot that races a
+    /// game-thread frame commit or sealing. A failure reported while no capture
+    /// exists is dropped: pre-capture preview or skin audio is outside the captured
+    /// run and must not consume the single capture attempt. Only the first failure
+    /// is retained as the root cause; later ones are logged.
     /// </summary>
     public void ReportFatalFailure(string error)
     {
@@ -159,30 +161,27 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
 
     private void QueueFailureLocked(string error)
     {
-        switch (_snapshot.State)
+        if (_snapshot.State == OfflineCaptureState.Capturing)
         {
-            case OfflineCaptureState.Capturing:
-            case OfflineCaptureState.Ready:
-                if (_pendingFailures.Count == 0)
-                {
-                    _pendingFailures.Enqueue(error);
-                }
+            if (_pendingFailures.Count == 0)
+            {
+                _pendingFailures.Enqueue(error);
+            }
 
-                _logger.LogError("Offline render failure queued for the game thread: {Error}", error);
-                return;
-            default:
-                _logger.LogWarning(
-                    "Offline capture failure ignored in state {State}: {Error}",
-                    _snapshot.State,
-                    error);
-                return;
+            _logger.LogError("Offline render failure queued for the game thread: {Error}", error);
+            return;
         }
+
+        _logger.LogWarning(
+            "Offline capture failure ignored in state {State}: {Error}",
+            _snapshot.State,
+            error);
     }
 
     /// <summary>
-    /// Consumes queued failures on the game thread. A queued failure rejects a
-    /// not-yet-started capture, fails an active capture with its original cause,
-    /// and is only logged once the capture sealed or already failed.
+    /// Consumes queued failures on the game thread. A queued failure fails an
+    /// active capture with its original cause and is only logged once the capture
+    /// sealed or already failed.
     /// </summary>
     public void ConsumeGameThreadFailures()
     {
@@ -233,14 +232,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         var discarded = _pendingFailures.Count;
         _pendingFailures.Clear();
 
-        if (_snapshot.State == OfflineCaptureState.Ready)
-        {
-            _failure = failure;
-            SetStateLocked(OfflineCaptureState.Failed);
-            _logger.LogError("Offline capture rejected before start: {Error}", failure);
-            failure = null;
-        }
-        else if (_snapshot.State != OfflineCaptureState.Capturing)
+        if (_snapshot.State != OfflineCaptureState.Capturing)
         {
             _logger.LogWarning(
                 "Offline capture failure ignored in state {State}: {Error}",
@@ -282,15 +274,14 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     {
         // Test seam: a worker can report a failure between the per-update drain and
         // this call's critical section. The gate runs in exactly that window, so the
-        // deterministic race test enqueues a failure there.
+        // deterministic race test reports one there.
         _startupRaceGate?.Invoke();
 
         lock (_sync)
         {
-            // Consume failures under the same lock as Ready→Capturing, exactly like
-            // stop does for sealing: a failure queued while still Ready can never be
-            // missed between the drain and the state transition, so the start is
-            // rejected instead of starting an encoder on a failed capture.
+            // Consume under the same lock as the lifecycle transition. Only failures
+            // from an active capture are queued; pre-capture reports are dropped at
+            // ReportFatalFailure and can never consume this start.
             var (queuedFailure, discarded) = ConsumeQueuedFailuresLocked();
             LogDiscardedFailures(discarded);
             if (queuedFailure != null)
