@@ -176,6 +176,15 @@ internal sealed class OfflineSoundVoice : ISoundInstance
             lock (_transport.VoiceStateLock)
             {
                 ThrowIfDisposed();
+                // Persist natural completion before changing _looped: once looped,
+                // State can no longer derive that the one-shot reached its end.
+                if (!_looped
+                    && _state == SoundState.Playing
+                    && ElapsedSamples() >= _source.SampleFrames)
+                {
+                    _state = SoundState.Stopped;
+                }
+
                 // Capture before flipping _looped: State derives Stopped from
                 // !_looped, so rechecking afterwards would resurrect a
                 // naturally finished one-shot (or drop unlooping a live loop).

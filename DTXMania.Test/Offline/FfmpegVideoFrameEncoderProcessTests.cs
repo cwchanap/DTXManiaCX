@@ -160,10 +160,11 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             var stopwatch = Stopwatch.StartNew();
             // The mux child sleeps without draining stdin, and the audio writer uses
             // synchronous stream writes that cannot observe cancellation while
-            // blocked. The finalization deadline must still win.
+            // blocked. The budget includes the shell startup needed before the
+            // deadline can cut off the blocked write.
             var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
                 encoder.FinalizeAsync(
-                    TimeSpan.FromMilliseconds(400),
+                    TimeSpan.FromSeconds(2),
                     CancellationToken.None,
                     new BlockingAudioTrack(),
                     frameCount: 60));
@@ -236,6 +237,49 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             Assert.Contains("Unable to publish", exception.Message, StringComparison.Ordinal);
             Assert.False(File.Exists(outputPath), "A vanished mux file must not publish the video-only file.");
             Assert.False(File.Exists(temporaryPath), "The video temporary file was not deleted.");
+        }
+        finally
+        {
+            encoder.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [UnixFact]
+    public async Task FinalizeAsync_WhenSharedDeadlineExpiresDuringProbe_ShouldReportTimeout()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-probe-deadline-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var outputPath = Path.Combine(root, "capture.mp4");
+        var temporaryPath = outputPath + ".partial.mp4";
+        var muxTemporaryPath = outputPath + ".mux.partial.mp4";
+        var ffmpegPath = WriteExecutableScript(root, "ffmpeg.sh", """
+            #!/bin/sh
+            for a in "$@"; do last=$a; done
+            cat > /dev/null
+            printf x > "$last"
+            """);
+        var ffprobePath = WriteExecutableScript(root, "ffprobe.sh", """
+            #!/bin/sh
+            sleep 10
+            """);
+
+        var encoder = FfmpegVideoFrameEncoder.Start(ffmpegPath, ffprobePath, outputPath);
+        try
+        {
+            var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
+                encoder.FinalizeAsync(
+                    TimeSpan.FromSeconds(2),
+                    CancellationToken.None,
+                    new MinimalAudioTrack(),
+                    frameCount: 60));
+
+            Assert.Contains("probe", exception.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(outputPath), "A probe timeout must not publish an output.");
+            Assert.False(File.Exists(temporaryPath), "The video temporary file was not deleted.");
+            Assert.False(File.Exists(muxTemporaryPath), "The mux temporary file was not deleted.");
         }
         finally
         {

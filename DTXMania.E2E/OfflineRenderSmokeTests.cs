@@ -319,11 +319,26 @@ public sealed class OfflineRenderSmokeTests
         catch (Exception exception)
         {
             smokeFailed = true;
-            await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", exception.ToString());
+            // Catch-block diagnostics are best-effort and independent: an
+            // unwritable artifact directory must not replace the capture failure.
+            try
+            {
+                await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", exception.ToString());
+            }
+            catch (Exception)
+            {
+            }
+
             var failureState = await TryReadFailureStateAsync(client, FailureDiagnosticsTimeout);
             if (failureState != null)
             {
-                await E2EArtifactWriter.WriteJsonAsync(fixture, "failure-state.json", failureState);
+                try
+                {
+                    await E2EArtifactWriter.WriteJsonAsync(fixture, "failure-state.json", failureState);
+                }
+                catch (Exception)
+                {
+                }
             }
 
             throw;

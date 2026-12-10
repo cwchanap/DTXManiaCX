@@ -325,24 +325,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             // could apply). Retry with valid device settings; fail startup
             // with a diagnostic if even those cannot be applied. Live play
             // keeps the existing ignore-the-result fallback above.
-            var retry = graphicsSettings.Clone();
-            if (retry.Width <= 0 || retry.Width > 7680)
-            {
-                retry.Width = 1280;
-            }
-
-            if (retry.Height <= 0 || retry.Height > 4320)
-            {
-                retry.Height = 720;
-            }
-
-            if (retry.MultiSampleCount < 0)
-            {
-                retry.MultiSampleCount = 0;
-            }
-
-            retry.VSync = false;
-            if (!_graphicsManager.ApplySettings(retry))
+            var retry = CreateOfflineGraphicsRetrySettings(graphicsSettings);
+            if (retry == null || !_graphicsManager.ApplySettings(retry))
             {
                 throw new InvalidOperationException(
                     "Offline render mode requires graphics settings with VSync disabled, "
@@ -419,6 +403,27 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         {
             settings.VSync = false;
         }
+    }
+
+    /// <summary>
+    /// Render-mode capture reads the fixed virtual render target, so the fallback
+    /// back buffer can use the virtual size even when the configured size was rejected.
+    /// Returns null when the fallback would repeat the rejected settings unchanged.
+    /// </summary>
+    internal static GraphicsSettings? CreateOfflineGraphicsRetrySettings(GraphicsSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var retry = settings.Clone();
+        retry.Width = GameConstants.Display.VirtualWidth;
+        retry.Height = GameConstants.Display.VirtualHeight;
+        if (retry.MultiSampleCount < 0)
+        {
+            retry.MultiSampleCount = 0;
+        }
+
+        retry.VSync = false;
+        return retry.Equals(settings) ? null : retry;
     }
 
     private void InitializeAfterBase()
