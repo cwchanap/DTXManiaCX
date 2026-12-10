@@ -156,13 +156,31 @@ public sealed class OfflineAudioNormalizerTests
         // Cancel only after the decoder signals readiness: a pre-canceled token
         // would throw before launch and never create the pid file.
         var worker = Task.Run(() => normalizer.Normalize(audioPath, audioPath, cancellation.Token));
-        Assert.True(
-            SpinWait.SpinUntil(() => File.Exists(pidPath), TimeSpan.FromSeconds(5)),
-            "The fake decoder never started.");
-        cancellation.Cancel();
+        try
+        {
+            Assert.True(
+                SpinWait.SpinUntil(() => File.Exists(pidPath), TimeSpan.FromSeconds(5)),
+                "The fake decoder never started.");
+            cancellation.Cancel();
 
-        // A retired load surfaces as cancellation, never as a capture failure.
-        Assert.ThrowsAny<OperationCanceledException>(() => worker.GetAwaiter().GetResult());
+            // A retired load surfaces as cancellation, never as a capture failure.
+            Assert.ThrowsAny<OperationCanceledException>(() => worker.GetAwaiter().GetResult());
+        }
+        finally
+        {
+            // Even when the readiness assert fails, cancel and reap the worker
+            // (bounded) so its decoder child cannot outlive the test.
+            cancellation.Cancel();
+            try
+            {
+                _ = worker.Wait(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception)
+            {
+                // The worker's cancellation is the expected outcome here; a
+                // primary assert failure above must not be masked.
+            }
+        }
 
         stopwatch.Stop();
         var childId = int.Parse(File.ReadAllText(pidPath).Trim());

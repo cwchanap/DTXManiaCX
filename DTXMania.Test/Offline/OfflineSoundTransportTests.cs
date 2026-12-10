@@ -395,6 +395,48 @@ public sealed class OfflineSoundTransportTests
     }
 
     [Fact]
+    public void Pause_AfterOneShotEndsNaturally_ShouldNotPauseOrRecord()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 2);
+        Assert.Equal(SoundState.Stopped, voice.State);
+
+        voice.Pause();
+
+        // Pausing a finished voice must not resurrect it as Paused (which
+        // would block pruning and seed it at a later capture start).
+        Assert.Equal(SoundState.Stopped, voice.State);
+        Assert.DoesNotContain(
+            transport.SnapshotEvents(),
+            e => e.Kind == OfflineVoiceEventKind.Pause);
+    }
+
+    [Fact]
+    public void SettingLoopAfterOneShotEndsNaturally_ShouldNotResurrectTheVoice()
+    {
+        var clock = new FixedFrameClock();
+        var transport = CreateTransport(clock, out _);
+        transport.BeginCapture(0);
+        var voice = transport.CreateVoice(ConstantSource(0.5f, SamplesPerFrame));
+        voice.Play();
+        Advance(clock, 2);
+
+        voice.IsLooped = true;
+
+        Assert.DoesNotContain(
+            transport.SnapshotEvents(),
+            e => e.Kind == OfflineVoiceEventKind.Loop);
+        var mix = transport.RenderMix(3);
+        Assert.Equal(0.5f, mix[0], 4);
+        Assert.Equal(0.0f, mix[SamplesPerFrame * 2], 4);
+        Assert.Equal(0.0f, mix[2 * SamplesPerFrame * 2], 4);
+    }
+
+    [Fact]
     public void DisposeWhilePlaying_ShouldRemoveTheVoiceFromTheMix()
     {
         var clock = new FixedFrameClock();

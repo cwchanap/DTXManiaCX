@@ -386,10 +386,12 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         }
         catch (OperationCanceledException)
         {
+            DeleteTemporaryFiles();
             throw;
         }
         catch (TimeoutException)
         {
+            DeleteTemporaryFiles();
             throw;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -489,97 +491,120 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             throw new InvalidOperationException("Unable to start the FFmpeg mux process.");
         }
 
+        // Capture the input stream/writer before the background write: on a
+        // deadline exit the mux is disposed here without waiting for the
+        // writer, so the writer's finally must not go through the disposed
+        // Process again.
+        var muxInput = mux.StandardInput;
+        var muxStream = muxInput.BaseStream;
         var standardError = mux.StandardError.ReadToEndAsync(deadline.Token);
         var audioWrite = Task.Run(
             () =>
             {
                 try
                 {
-                    audioTrack.WritePcm(mux.StandardInput.BaseStream, frameCount, deadline.Token);
+                    audioTrack.WritePcm(muxStream, frameCount, deadline.Token);
                 }
                 finally
                 {
                     try
                     {
-                        mux.StandardInput.Close();
+                        muxInput.Close();
                     }
-                    catch (IOException)
+                    catch (Exception ex) when (
+                        ex is IOException or ObjectDisposedException
+                            or InvalidOperationException)
                     {
                     }
                 }
             },
             deadline.Token);
 
-        // The synchronous audio writer does not observe cancellation while it is
-        // blocked on a full pipe, so the combined work is raced against the
-        // deadline directly: cancellation of WaitForExitAsync alone would never
-        // complete Task.WhenAll and the kill below would be unreachable.
-        var muxWork = Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline.Token));
         try
         {
-            await muxWork.WaitAsync(deadline.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            KillAfterDeadline(mux, audioWrite, muxWork, standardError);
-            DeleteTemporaryFiles();
-            throw new TimeoutException("The offline audio mux did not finish within the deadline.");
-        }
-        catch (OperationCanceledException)
-        {
-            KillAfterDeadline(mux, audioWrite, muxWork, standardError);
-            DeleteTemporaryFiles();
-            throw;
-        }
-        catch
-        {
-            KillAfterDeadline(mux, audioWrite, muxWork, standardError);
-            DeleteTemporaryFiles();
-            throw;
-        }
-
-        string stderr;
-        try
-        {
-            stderr = await standardError.ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            stderr = $"<stderr drain failed: {ex.Message}>";
-        }
-
-        if (mux.ExitCode != 0)
-        {
-            DeleteTemporaryFiles();
-            throw new InvalidOperationException(
-                $"The FFmpeg audio mux exited with code {mux.ExitCode}: {Tail(stderr)}");
-        }
-
-        if (!File.Exists(_muxTemporaryPath) || new FileInfo(_muxTemporaryPath).Length == 0)
-        {
-            DeleteTemporaryFiles();
-            throw new InvalidOperationException(
-                "The FFmpeg audio mux produced no output file; the capture is invalid.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(_ffprobePath))
-        {
+            // The synchronous audio writer does not observe cancellation while it is
+            // blocked on a full pipe, so the combined work is raced against the
+            // deadline directly: cancellation of WaitForExitAsync alone would never
+            // complete Task.WhenAll and the kill below would be unreachable.
+            var muxWork = Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline.Token));
             try
             {
-                // The probe decodes the whole video for -count_frames: scale its
-                // budget with the recording length and keep it bounded by the
-                // caller's finalization deadline (shared token).
-                await OfflineMediaProbe.VerifyAsync(
-                    _ffprobePath!,
-                    _muxTemporaryPath,
-                    frameCount,
-                    OfflineMediaProbe.ComputeVerifyTimeout(frameCount),
-                    deadline.Token).ConfigureAwait(false);
+                await muxWork.WaitAsync(deadline.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                KillAfterDeadline(mux, audioWrite, muxWork, standardError);
+                DeleteTemporaryFiles();
+                throw new TimeoutException("The offline audio mux did not finish within the deadline.");
+            }
+            catch (OperationCanceledException)
+            {
+                KillAfterDeadline(mux, audioWrite, muxWork, standardError);
+                DeleteTemporaryFiles();
+                throw;
             }
             catch
             {
+                KillAfterDeadline(mux, audioWrite, muxWork, standardError);
                 DeleteTemporaryFiles();
                 throw;
+            }
+
+            string stderr;
+            try
+            {
+                stderr = await standardError.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                stderr = $"<stderr drain failed: {ex.Message}>";
+            }
+
+            if (mux.ExitCode != 0)
+            {
+                DeleteTemporaryFiles();
+                throw new InvalidOperationException(
+                    $"The FFmpeg audio mux exited with code {mux.ExitCode}: {Tail(stderr)}");
+            }
+
+            if (!File.Exists(_muxTemporaryPath) || new FileInfo(_muxTemporaryPath).Length == 0)
+            {
+                DeleteTemporaryFiles();
+                throw new InvalidOperationException(
+                    "The FFmpeg audio mux produced no output file; the capture is invalid.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(_ffprobePath))
+            {
+                try
+                {
+                    // The probe decodes the whole video for -count_frames: scale its
+                    // budget with the recording length and keep it bounded by the
+                    // caller's finalization deadline (shared token).
+                    await OfflineMediaProbe.VerifyAsync(
+                        _ffprobePath!,
+                        _muxTemporaryPath,
+                        frameCount,
+                        OfflineMediaProbe.ComputeVerifyTimeout(frameCount),
+                        deadline.Token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    DeleteTemporaryFiles();
+                    throw;
+                }
+            }
+        }
+        finally
+        {
+            // Unregister before `using var mux` disposes the process, so a
+            // later Abort never touches a disposed Process through _muxProcess.
+            lock (_abortSync)
+            {
+                if (ReferenceEquals(_muxProcess, mux))
+                {
+                    _muxProcess = null;
+                }
             }
         }
     }

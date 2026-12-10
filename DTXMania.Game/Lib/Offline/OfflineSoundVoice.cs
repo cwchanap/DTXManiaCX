@@ -114,8 +114,9 @@ internal sealed class OfflineSoundVoice : ISoundInstance
             lock (_transport.VoiceStateLock)
             {
                 ThrowIfDisposed();
+                var wasRunning = State != SoundState.Stopped;
                 _volume = Math.Clamp(value, 0.0f, 1.0f);
-                RecordIfRunning(OfflineVoiceEventKind.Volume);
+                RecordIfRunning(OfflineVoiceEventKind.Volume, wasRunning);
             }
         }
     }
@@ -140,8 +141,9 @@ internal sealed class OfflineSoundVoice : ISoundInstance
             lock (_transport.VoiceStateLock)
             {
                 ThrowIfDisposed();
+                var wasRunning = State != SoundState.Stopped;
                 _pan = Math.Clamp(value, -1.0f, 1.0f);
-                RecordIfRunning(OfflineVoiceEventKind.Pan);
+                RecordIfRunning(OfflineVoiceEventKind.Pan, wasRunning);
             }
         }
     }
@@ -174,8 +176,12 @@ internal sealed class OfflineSoundVoice : ISoundInstance
             lock (_transport.VoiceStateLock)
             {
                 ThrowIfDisposed();
+                // Capture before flipping _looped: State derives Stopped from
+                // !_looped, so rechecking afterwards would resurrect a
+                // naturally finished one-shot (or drop unlooping a live loop).
+                var wasRunning = State != SoundState.Stopped;
                 _looped = value;
-                RecordIfRunning(OfflineVoiceEventKind.Loop);
+                RecordIfRunning(OfflineVoiceEventKind.Loop, wasRunning);
             }
         }
     }
@@ -219,7 +225,9 @@ internal sealed class OfflineSoundVoice : ISoundInstance
         lock (_transport.VoiceStateLock)
         {
             ThrowIfDisposed();
-            if (_state != SoundState.Playing)
+            // State (not _state) reports a naturally finished one-shot as
+            // Stopped even though _state is still Playing.
+            if (State != SoundState.Playing)
             {
                 return;
             }
@@ -330,9 +338,9 @@ internal sealed class OfflineSoundVoice : ISoundInstance
             sampleOffset: 0);
     }
 
-    private void RecordIfRunning(OfflineVoiceEventKind kind)
+    private void RecordIfRunning(OfflineVoiceEventKind kind, bool wasRunning)
     {
-        if (_state == SoundState.Stopped)
+        if (!wasRunning)
         {
             // The next Start event carries the current values.
             return;
