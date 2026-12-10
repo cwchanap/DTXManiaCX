@@ -109,7 +109,7 @@ internal sealed class OfflineAudioNormalizer
     {
         var arguments = new List<string>
         {
-            "-hide_banner", "-loglevel", "error",
+            "-hide_banner", "-loglevel", "error", "-nostdin",
             "-i", resolvedPath,
             "-vn",
             "-acodec", "pcm_s16le",
@@ -126,7 +126,7 @@ internal sealed class OfflineAudioNormalizer
         var decoded = XaDecoder.Decode(File.ReadAllBytes(resolvedPath));
         var arguments = new List<string>
         {
-            "-hide_banner", "-loglevel", "error",
+            "-hide_banner", "-loglevel", "error", "-nostdin",
             "-f", "s16le",
             "-ar", decoded.SampleRate.ToString(),
             "-ac", decoded.Channels.ToString(),
@@ -184,15 +184,40 @@ internal sealed class OfflineAudioNormalizer
             ? Task.CompletedTask
             : WriteStandardInputAsync(process, stdinPcm, deadline.Token);
 
+        WaitForDecoderCompletion(
+            process,
+            Task.WhenAll(
+                standardOutput,
+                standardError,
+                process.WaitForExitAsync(deadline.Token),
+                standardInput),
+            cancellationToken,
+            _timeout);
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                $"FFmpeg normalization exited with code {process.ExitCode}: "
+                + Tail(standardError.GetAwaiter().GetResult()));
+        }
+
+        return standardOutput.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Waits for the decoder and pipe drains, converting a deadline cancellation
+    /// to a timeout. Internal so process-failure tests can inject a faulted pipe
+    /// task against a real child.
+    /// </summary>
+    internal static void WaitForDecoderCompletion(
+        Process process,
+        Task completion,
+        CancellationToken cancellationToken,
+        TimeSpan timeout)
+    {
         try
         {
-            Task.WhenAll(
-                    standardOutput,
-                    standardError,
-                    process.WaitForExitAsync(deadline.Token),
-                    standardInput)
-                .GetAwaiter()
-                .GetResult();
+            completion.GetAwaiter().GetResult();
         }
         catch (OperationCanceledException)
         {
@@ -205,22 +230,16 @@ internal sealed class OfflineAudioNormalizer
             }
 
             throw new TimeoutException(
-                $"FFmpeg normalization did not finish within {_timeout.TotalSeconds:0.#} seconds.");
+                $"FFmpeg normalization did not finish within {timeout.TotalSeconds:0.#} seconds.");
         }
-        catch (AggregateException aggregate)
+        catch (Exception)
         {
+            // GetAwaiter().GetResult() rethrows the first inner failure directly,
+            // not an AggregateException; every non-cancellation failure still owns
+            // the decoder child and must reap it before surfacing.
             TryKillAndReap(process);
-            throw aggregate.GetBaseException();
+            throw;
         }
-
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"FFmpeg normalization exited with code {process.ExitCode}: "
-                + Tail(standardError.GetAwaiter().GetResult()));
-        }
-
-        return standardOutput.GetAwaiter().GetResult();
     }
 
     private static async Task WriteStandardInputAsync(

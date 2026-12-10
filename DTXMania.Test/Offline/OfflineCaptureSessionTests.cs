@@ -295,7 +295,7 @@ public sealed class OfflineCaptureSessionTests : IDisposable
     }
 
     [Fact]
-    public void StartCapture_WhenFailureQueuedBeforeTheLockIsAcquired_ShouldRejectWithTheCause()
+    public void StartCapture_WhenFailureIsReportedBeforeTheLockIsAcquired_ShouldIgnoreItAndStart()
     {
         var clock = new FixedFrameClock();
         var encoder = new FakeEncoder();
@@ -303,19 +303,21 @@ public sealed class OfflineCaptureSessionTests : IDisposable
         session = new OfflineCaptureSession(
             clock,
             _outputDirectory,
-            _ => encoder,
-            startupRaceGate: () => session!.ReportFatalFailure("decoder child failed"));
+            outputPath =>
+            {
+                encoder.CreatedPath = outputPath;
+                return encoder;
+            },
+            startupRaceGate: () => session!.ReportFatalFailure("preview decoder failed"));
 
         // The render update already drained an empty queue and a worker reported a
-        // failure in the window before start acquired the lock. Start must consume
-        // inside the same critical section as Ready→Capturing and reject the start
-        // instead of creating an encoder on an already-failed capture.
+        // pre-capture failure in the window before start acquired the lock. No
+        // capture exists yet, so the failure must not consume the single attempt.
         var start = session.StartCapture();
 
-        Assert.False(start.Success);
-        Assert.Contains("decoder child failed", start.Error, StringComparison.Ordinal);
-        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
-        Assert.Equal(string.Empty, encoder.CreatedPath);
+        Assert.True(start.Success, start.Error);
+        Assert.Equal(OfflineCaptureState.Capturing, session.GetSnapshot().State);
+        Assert.NotEqual(string.Empty, encoder.CreatedPath);
         session.Dispose();
     }
 

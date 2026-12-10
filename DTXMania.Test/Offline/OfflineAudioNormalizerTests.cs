@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
@@ -109,6 +110,37 @@ public sealed class OfflineAudioNormalizerTests
     }
 
     [UnixFact]
+    public void Normalize_WavAndXa_ShouldPassNoStdinToFfmpeg()
+    {
+        var directory = CreateTempDirectory();
+        var argumentsPath = Path.Combine(directory, "ffmpeg.args");
+        var fakeFfmpeg = WriteArgumentRecordingDecoderScript(directory, argumentsPath);
+        var normalizer = new OfflineAudioNormalizer(fakeFfmpeg);
+
+        foreach (var extension in new[] { ".wav", ".xa" })
+        {
+            if (File.Exists(argumentsPath))
+            {
+                File.Delete(argumentsPath);
+            }
+
+            var audioPath = Path.Combine(directory, "tone" + extension);
+            if (extension == ".xa")
+            {
+                WriteSingleBlockXa(audioPath);
+            }
+            else
+            {
+                File.WriteAllBytes(audioPath, new byte[] { 1, 2, 3 });
+            }
+
+            normalizer.Normalize(audioPath, audioPath);
+
+            Assert.Contains("-nostdin", File.ReadAllLines(argumentsPath));
+        }
+    }
+
+    [UnixFact]
     public void Normalize_WhenTheLoadIsRetiredMidDecode_ShouldKillAndReapTheDecoderChild()
     {
         var directory = CreateTempDirectory();
@@ -138,6 +170,53 @@ public sealed class OfflineAudioNormalizerTests
             $"The retired decode took {stopwatch.Elapsed}.");
     }
 
+    [UnixFact]
+    public void WaitForDecoderCompletion_WhenAPipeReadFaults_ShouldKillAndReapTheDecoderChild()
+    {
+        var directory = CreateTempDirectory();
+        var pidPath = Path.Combine(directory, "decoder.pid");
+        var fakeFfmpeg = WriteHangingDecoderScript(directory, pidPath);
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = fakeFfmpeg,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var process = new Process { StartInfo = startInfo };
+        Assert.True(process.Start(), "Could not start the hanging decoder test child.");
+
+        try
+        {
+            var completion = Task.FromException(new IOException("stdout pipe broke"));
+
+            Assert.Throws<IOException>(() =>
+                OfflineAudioNormalizer.WaitForDecoderCompletion(
+                    process,
+                    completion,
+                    CancellationToken.None,
+                    TimeSpan.FromSeconds(30)));
+
+            Assert.True(
+                process.WaitForExit(5_000),
+                "A faulted pipe read left its decoder child running instead of killing and reaping it.");
+        }
+        finally
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            process.WaitForExit(5_000);
+        }
+    }
+
     private static bool IsProcessRunning(int processId)
     {
         try
@@ -159,6 +238,20 @@ public sealed class OfflineAudioNormalizerTests
             "#!/bin/sh\n"
             + $"echo $$ > '{pidPath}'\n"
             + "sleep 60\n");
+        File.SetUnixFileMode(
+            scriptPath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return scriptPath;
+    }
+
+    private static string WriteArgumentRecordingDecoderScript(string directory, string argumentsPath)
+    {
+        var scriptPath = Path.Combine(directory, "argument-recording-ffmpeg.sh");
+        File.WriteAllText(
+            scriptPath,
+            "#!/bin/sh\n"
+            + $"printf '%s\\n' \"$@\" > '{argumentsPath}'\n"
+            + "printf abcd\n");
         File.SetUnixFileMode(
             scriptPath,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
