@@ -183,6 +183,57 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public async Task ReadAsync_WhenLibraryTokenCancelsWhileQueueFull_ShouldKeepFrameAndDrainToEof()
+        {
+            // FFMpegCore cancels the token it hands the sink when ffmpeg exits,
+            // even on exit 0. That cancellation must not drop a frame that is
+            // already read but blocked on the full queue.
+            using var generationCts = new CancellationTokenSource();
+            using var libraryCts = new CancellationTokenSource();
+            var queue = Channel.CreateBounded<VideoFrame>(
+                new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.Wait });
+            await queue.Writer.WriteAsync(new VideoFrame(0, new byte[4]));
+            var sink = new VideoFramePipeSink(1, 1, 100, queue.Writer, generationCts.Token);
+            using var input = new MemoryStream(new byte[] { 9, 8, 7, 6 });
+
+            var producer = sink.ReadAsync(input, libraryCts.Token);
+            Assert.False(producer.IsCompleted);
+
+            libraryCts.Cancel();
+            await Task.Delay(100);
+            Assert.False(
+                producer.IsCompleted,
+                "Cancelling the library token dropped the queued frame instead of draining to EOF.");
+
+            var sentinel = await queue.Reader.ReadAsync();
+            Assert.Equal(0, sentinel.TimestampMs);
+
+            await producer.WaitAsync(TimeSpan.FromSeconds(10));
+            var frame = await queue.Reader.ReadAsync();
+            Assert.Equal(new byte[] { 9, 8, 7, 6 }, frame.Rgba);
+        }
+
+        [Fact]
+        public async Task ReadAsync_WhenGenerationCancelsWhileQueueFull_ShouldThrowCancellation()
+        {
+            using var generationCts = new CancellationTokenSource();
+            using var libraryCts = new CancellationTokenSource();
+            var queue = Channel.CreateBounded<VideoFrame>(
+                new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.Wait });
+            await queue.Writer.WriteAsync(new VideoFrame(0, new byte[4]));
+            var sink = new VideoFramePipeSink(1, 1, 100, queue.Writer, generationCts.Token);
+            using var input = new MemoryStream(new byte[] { 9, 8, 7, 6 });
+
+            var producer = sink.ReadAsync(input, libraryCts.Token);
+            Assert.False(producer.IsCompleted);
+
+            generationCts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => producer.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+
+        [Fact]
         public async Task AnalyseAsync_MissingInput_ShouldThrow()
         {
             var missing = Path.Combine(_tempDirectory, "does-not-exist.avi");
