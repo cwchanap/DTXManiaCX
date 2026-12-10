@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using DTXMania.Game.Lib.Resources;
 
 namespace DTXMania.Game.Lib.Offline;
@@ -86,11 +87,17 @@ public static class OfflineEncoderDiscovery
         }
 
         var pathPair = FfmpegRuntime.FindPairOnPath(Environment.GetEnvironmentVariable("PATH"));
+        // A pair is only a duplicate when BOTH executables match: PATH may
+        // resolve the same ffmpeg with a working ffprobe the bundle lacks.
         if (pathPair is { } onPath
             && !candidates.Any(candidate => string.Equals(
-                candidate.FfmpegPath,
-                onPath.FfmpegPath,
-                StringComparison.OrdinalIgnoreCase)))
+                    candidate.FfmpegPath,
+                    onPath.FfmpegPath,
+                    StringComparison.OrdinalIgnoreCase)
+                && string.Equals(
+                    candidate.FfprobePath,
+                    onPath.FfprobePath,
+                    StringComparison.OrdinalIgnoreCase)))
         {
             candidates.Add(onPath);
         }
@@ -239,18 +246,25 @@ public static class OfflineEncoderDiscovery
             throw new InvalidOperationException($"Unable to start '{executable}'.");
         }
 
-        var standardOutput = process.StandardOutput.ReadToEndAsync();
-        var standardError = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(milliseconds: 20_000))
+        // One deadline bounds process exit and both stream reads: the process
+        // can exit while a helper still holds a pipe open, and an unbounded
+        // read would then hang startup instead of failing this candidate.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var standardOutput = process.StandardOutput.ReadToEndAsync(deadline.Token);
+        var standardError = process.StandardError.ReadToEndAsync(deadline.Token);
+        try
+        {
+            process.WaitForExitAsync(deadline.Token).GetAwaiter().GetResult();
+            return new CommandResult(
+                process.ExitCode,
+                standardOutput.WaitAsync(deadline.Token).GetAwaiter().GetResult(),
+                standardError.WaitAsync(deadline.Token).GetAwaiter().GetResult());
+        }
+        catch (OperationCanceledException)
         {
             TryKill(process);
             throw new TimeoutException($"'{executable}' did not finish within 20 seconds.");
         }
-
-        return new CommandResult(
-            process.ExitCode,
-            standardOutput.GetAwaiter().GetResult(),
-            standardError.GetAwaiter().GetResult());
     }
 
     private static void TryKill(Process process)

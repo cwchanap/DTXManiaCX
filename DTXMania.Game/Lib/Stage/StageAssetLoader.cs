@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework.Graphics;
@@ -50,7 +51,7 @@ namespace DTXMania.Game.Lib.Stage
             _soundFactory = soundFactory ?? throw new ArgumentNullException(nameof(soundFactory));
         }
 
-        public void LoadTexture(
+        public Task LoadTexture(
             Func<string?> resolvePath,
             Func<bool> isStillWanted,
             Action<TextureLoadResult> onLoaded,
@@ -58,9 +59,9 @@ namespace DTXMania.Game.Lib.Stage
         {
             var scope = _getScope();
             if (scope == null)
-                return;
+                return Task.CompletedTask;
 
-            scope.RunAsync<(string? Path, DecodedImage? Image, bool CacheableFailure)>(
+            return scope.RunAsync<(string? Path, DecodedImage? Image, bool CacheableFailure)>(
                 async token =>
                 {
                     await _imageDecodeSlots.WaitAsync(token).ConfigureAwait(false);
@@ -111,16 +112,16 @@ namespace DTXMania.Game.Lib.Stage
                 });
         }
 
-        public void LoadSound(
+        public Task LoadSound(
             string path,
             Func<bool> isStillWanted,
             Action<ISound?> onLoaded)
         {
             var scope = _getScope();
             if (scope == null)
-                return;
+                return Task.CompletedTask;
 
-            scope.Run(
+            return scope.Run(
                 // A stale request is skipped before any decode (an MP3 starts
                 // FFmpeg). A missing preview file is ordinary metadata drift,
                 // not a failure.

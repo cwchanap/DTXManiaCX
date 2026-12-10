@@ -186,10 +186,15 @@ namespace DTXMania.Game.Lib.Input
         /// one time domain). Live play keeps the default real-time clock.
         /// </summary>
         internal InputManager(ConfigManager configManager, Func<long> clock)
-            : this(configManager, MidiDeviceBackendFactory.CreateDefault(), clock: clock)
+            : this(configManager, MidiDeviceBackendFactory.CreateDefault(), clock: RequireClock(clock))
         {
-            ArgumentNullException.ThrowIfNull(clock);
         }
+
+        // Validated in the initializer so a null clock throws before the
+        // delegated constructor creates the MIDI backend or subscribes to the
+        // config events (which would retain an unreachable instance).
+        private static Func<long> RequireClock(Func<long> clock) =>
+            clock ?? throw new ArgumentNullException(nameof(clock));
 
         public KeyBindings KeyBindings => _keyBindings;
 

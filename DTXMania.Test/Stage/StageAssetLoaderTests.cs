@@ -1,9 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,13 +23,13 @@ public class StageAssetLoaderTests
         int resolved = 0;
         int loaded = 0;
 
-        loader.LoadTexture(
+        var worker = loader.LoadTexture(
             () => { Interlocked.Increment(ref resolved); return null; },
             () => false,
             _ => loaded++,
             thumbnailSize: 44);
 
-        WaitForCompletionQueued(scope);
+        WaitForWorker(worker);
         scope.Drain();
 
         Assert.Equal(0, Volatile.Read(ref resolved));
@@ -45,12 +44,12 @@ public class StageAssetLoaderTests
         int resolved = 0;
         TextureLoadResult? result = null;
 
-        loader.LoadTexture(
+        var worker = loader.LoadTexture(
             () => { Interlocked.Increment(ref resolved); return null; },
             () => true,
             r => result = r);
 
-        WaitForCompletionQueued(scope);
+        WaitForWorker(worker);
         Assert.Null(result);
         scope.Drain();
 
@@ -73,12 +72,13 @@ public class StageAssetLoaderTests
         int running = 0;
         int peak = 0;
         int completed = 0;
+        var workers = new List<Task>();
 
         try
         {
             for (int i = 0; i < requests; i++)
             {
-                loader.LoadTexture(
+                workers.Add(loader.LoadTexture(
                     () =>
                     {
                         lock (counterLock) { running++; peak = Math.Max(peak, running); }
@@ -87,7 +87,7 @@ public class StageAssetLoaderTests
                         return null;
                     },
                     () => true,
-                    _ => completed++);
+                    _ => completed++));
             }
 
             Assert.True(SpinWait.SpinUntil(
@@ -101,7 +101,11 @@ public class StageAssetLoaderTests
             release.Set();
         }
 
-        WaitForCompletionQueued(scope, requests);
+        foreach (var worker in workers)
+        {
+            WaitForWorker(worker);
+        }
+
         scope.Drain();
 
         Assert.Equal(requests, completed);
@@ -121,9 +125,9 @@ public class StageAssetLoaderTests
         var path = WriteTempAudioFile();
         try
         {
-            loader.LoadSound(path, () => true, _ => { });
+            var worker = loader.LoadSound(path, () => true, _ => { });
 
-            WaitForCompletionQueued(scope);
+            WaitForWorker(worker);
             scope.Drain();
 
             Assert.Single(factory.ReportedPaths);
@@ -149,9 +153,12 @@ public class StageAssetLoaderTests
         var wanted = true;
         try
         {
-            loader.LoadSound(path, () => Volatile.Read(ref wanted), _ => { });
+            var worker = loader.LoadSound(path, () => Volatile.Read(ref wanted), _ => { });
 
-            WaitForCompletionQueued(scope);
+            // The worker task completes only after the terminal callback is
+            // queued, so decode has provably run before the request goes stale.
+            WaitForWorker(worker);
+            Assert.Equal(1, Volatile.Read(ref factory.DecodeCount));
             Volatile.Write(ref wanted, false);
             scope.Drain();
 
@@ -176,11 +183,16 @@ public class StageAssetLoaderTests
 
         public bool AllowsSilentLoadFallback => false;
 
+        public int DecodeCount;
+
         public DecodedSound Decode(
             string filePath,
             string? sourcePath = null,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref DecodeCount);
             throw new InvalidDataException("decode failed");
+        }
 
         public ISound Create(DecodedSound decoded, string sourcePath) =>
             throw new InvalidOperationException("unreachable");
@@ -195,15 +207,12 @@ public class StageAssetLoaderTests
         new(() => scope, () => null, NullLogger.Instance);
 
     /// <summary>
-    /// The worker enqueues its completion under the scope's gate, so the
-    /// pending item count shows deterministically that the work has ended.
+    /// The scope's worker task completes only after its terminal callback has
+    /// been queued under the scope gate, so awaiting it is a synchronized
+    /// enqueue barrier (no polling of the private queue).
     /// </summary>
-    private static void WaitForCompletionQueued(StageBackgroundWorkScope scope, int count = 1)
-    {
-        var field = typeof(StageBackgroundWorkScope).GetField("_queue", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.NotNull(field);
-        var queue = Assert.IsAssignableFrom<ICollection>(field!.GetValue(scope));
-        Assert.True(SpinWait.SpinUntil(() => queue.Count >= count, TimeSpan.FromSeconds(5)),
+    private static void WaitForWorker(Task worker) =>
+        Assert.True(
+            worker.Wait(TimeSpan.FromSeconds(5)),
             "The worker never queued its completion.");
-    }
 }

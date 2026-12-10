@@ -43,6 +43,8 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private readonly TimeSpan _frameWriteTimeout;
     private bool _standardInputClosed;
     private bool _aborted;
+    private Process? _muxProcess;
+    private bool _abortCleanupDone;
 
     private FfmpegVideoFrameEncoder(
         Process process,
@@ -355,7 +357,40 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
 
         try
         {
-            File.Move(publishedTemporaryPath, _outputPath, overwrite: false);
+            // Serialize with Abort: either publication wins under this lock
+            // (Abort then only deletes temp files, the artifact is retained)
+            // or abort/the deadline wins and nothing is published.
+            lock (_abortSync)
+            {
+                bool abortedAtPublication;
+                lock (_sync)
+                {
+                    abortedAtPublication = _aborted;
+                }
+
+                if (abortedAtPublication)
+                {
+                    throw new OperationCanceledException(
+                        "The FFmpeg encoder was aborted before publication.");
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (deadline.Token.IsCancellationRequested)
+                {
+                    throw new TimeoutException(
+                        $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
+                }
+
+                File.Move(publishedTemporaryPath, _outputPath, overwrite: false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -409,19 +444,49 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         }
 
         using var mux = new Process { StartInfo = startInfo };
+        bool muxStarted;
         try
         {
-            if (!mux.Start())
+            // Serialize with Abort: check the abort flag, start, and register
+            // the mux under the same lock Abort cleanup takes, so an abort
+            // either prevents the launch or can kill the registered mux.
+            lock (_abortSync)
             {
-                DeleteTemporaryFiles();
-                throw new InvalidOperationException("Unable to start the FFmpeg mux process.");
+                bool aborted;
+                lock (_sync)
+                {
+                    aborted = _aborted;
+                }
+
+                if (aborted)
+                {
+                    throw new OperationCanceledException(
+                        "The FFmpeg encoder was aborted before the audio mux started.");
+                }
+
+                muxStarted = mux.Start();
+                if (muxStarted)
+                {
+                    _muxProcess = mux;
+                }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            DeleteTemporaryFiles();
+            throw;
         }
         catch (Exception ex)
         {
             DeleteTemporaryFiles();
             throw new InvalidOperationException(
                 $"Unable to start the FFmpeg mux process: {ex.Message}", ex);
+        }
+
+        if (!muxStarted)
+        {
+            DeleteTemporaryFiles();
+            throw new InvalidOperationException("Unable to start the FFmpeg mux process.");
         }
 
         var standardError = mux.StandardError.ReadToEndAsync(deadline.Token);
@@ -544,13 +609,40 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
 
         // Cleanup is idempotent and retried: a killed child can still hold its
         // temporary file open, so deletion waits (bounded) for the process to exit
-        // instead of failing silently and leaving the partial file behind.
+        // instead of failing silently and leaving the partial file behind. Once
+        // a full cleanup has actually completed (processes exited, temp files
+        // gone), a repeat Abort (e.g. Dispose after a deadline Abort) only
+        // re-attempts termination and does not repeat the wait/delete retry
+        // budget, so the caller's stop deadline covers cleanup once. While a
+        // temp file remains (its handle was held through the first abort), the
+        // next abort still retries the delete.
         lock (_abortSync)
         {
             CloseStandardInput();
             TryKill(_process);
+            if (_muxProcess != null)
+            {
+                TryKill(_muxProcess);
+            }
+
+            if (_abortCleanupDone
+                && !File.Exists(_temporaryPath)
+                && !File.Exists(_muxTemporaryPath)
+                && HasExited(_process)
+                && (_muxProcess == null || HasExited(_muxProcess)))
+            {
+                return;
+            }
+
             WaitForExitBounded(_process);
+            if (_muxProcess != null)
+            {
+                WaitForExitBounded(_muxProcess);
+            }
+
             DeleteTemporaryFiles();
+            _abortCleanupDone =
+                !File.Exists(_temporaryPath) && !File.Exists(_muxTemporaryPath);
         }
     }
 
@@ -558,6 +650,20 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     {
         Abort();
         _process.Dispose();
+    }
+
+    private static bool HasExited(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch (Exception ex) when (
+            ex is InvalidOperationException or ObjectDisposedException)
+        {
+            // A disposed process has exited by definition here.
+            return true;
+        }
     }
 
     private static void TryKill(Process process)

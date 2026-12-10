@@ -112,16 +112,22 @@ public sealed class OfflineCaptureSessionTests : IDisposable
         Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
         Assert.NotNull(stop.Capture);
 
+        // A draw sneaking in while Finalizing must not reach the encoder.
+        CompletePair(clock, session);
+        Assert.Equal(3, encoder.FramesWritten);
+
         var finalize = await stop.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
 
         Assert.True(finalize.Success, finalize.Error);
         Assert.Equal(encoder.CreatedPath, finalize.OutputPath);
         Assert.Equal(3, finalize.FrameCount);
+        Assert.Equal(3, encoder.FinalizeFrameCount);
         Assert.Equal(OfflineCaptureState.Done, session.GetSnapshot().State);
         Assert.Equal(3, session.GetSnapshot().CapturedFrameCount);
 
         // Captured frames are not appended after sealing, even if a draw sneaks in.
         CompletePair(clock, session);
+        Assert.Equal(3, encoder.FramesWritten);
         Assert.Equal(3, session.GetSnapshot().CapturedFrameCount);
     }
 
@@ -362,6 +368,8 @@ public sealed class OfflineCaptureSessionTests : IDisposable
 
         public int FramesWritten { get; private set; }
 
+        public long FinalizeFrameCount { get; private set; }
+
         public bool Aborted { get; private set; }
 
         public bool Disposed { get; private set; }
@@ -380,10 +388,13 @@ public sealed class OfflineCaptureSessionTests : IDisposable
             FramesWritten++;
         }
 
-        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken, IOfflineAudioTrack? audioTrack = null, long frameCount = 0) =>
-            FinalizeException is null
+        public Task FinalizeAsync(TimeSpan timeout, CancellationToken cancellationToken, IOfflineAudioTrack? audioTrack = null, long frameCount = 0)
+        {
+            FinalizeFrameCount = frameCount;
+            return FinalizeException is null
                 ? Task.CompletedTask
                 : Task.FromException(FinalizeException);
+        }
 
         public void Abort() => Aborted = true;
 
