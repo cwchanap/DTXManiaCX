@@ -487,6 +487,25 @@ public class GameApiImplementation : IGameApi, IDisposable
                 OfflineCaptureState.Disabled.ToString());
         }
 
+        // Capture the lifecycle token while this API is alive: reading
+        // _lifecycleCancellation.Token after Dispose would throw before
+        // finalization starts and skip its terminal-state/cleanup handling.
+        CancellationToken lifecycleToken;
+        try
+        {
+            lifecycleToken = _lifecycleCancellation.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            var disposedSnapshot = capture.GetSnapshot();
+            return new CaptureStopCommandResult(
+                false,
+                "Capture stop failed because the game API is shutting down.",
+                null,
+                disposedSnapshot.CapturedFrameCount,
+                disposedSnapshot.State.ToString());
+        }
+
         var sealedResult = await QueueMainThreadCommandAsync(
             capture.StopCapture,
             new OfflineCaptureSealResult(
@@ -520,7 +539,7 @@ public class GameApiImplementation : IGameApi, IDisposable
         {
             finalize = await sealedResult.Capture.FinalizeAsync(
                 _captureFinalizeTimeout,
-                _lifecycleCancellation.Token).ConfigureAwait(false);
+                lifecycleToken).ConfigureAwait(false);
         }
         catch (Exception exception)
         {

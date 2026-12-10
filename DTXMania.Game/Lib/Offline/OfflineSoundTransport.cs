@@ -306,7 +306,7 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         }
     }
 
-    public float[] RenderMix(long frameCount)
+    public float[] RenderMix(long frameCount, CancellationToken cancellationToken = default)
     {
         OfflineVoiceEvent[] snapshot;
         lock (_sync)
@@ -314,12 +314,12 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             snapshot = _events.ToArray();
         }
 
-        return OfflineAudioMixer.Mix(snapshot, frameCount);
+        return OfflineAudioMixer.Mix(snapshot, frameCount, cancellationToken);
     }
 
     public void WritePcm(Stream destination, long frameCount, CancellationToken cancellationToken)
     {
-        var mix = RenderMix(frameCount);
+        var mix = RenderMix(frameCount, cancellationToken);
         OfflineAudioMixer.WriteS16le(destination, mix, cancellationToken);
     }
 

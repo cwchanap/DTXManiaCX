@@ -136,7 +136,8 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         // A pre-existing, non-empty video stream: the attached child never writes
         // it, but finalization only requires the encoded video file to exist.
         File.WriteAllBytes(temporaryPath, new byte[] { 1, 2, 3 });
-        var scriptPath = WriteMuxBehaviourScript(root);
+        var muxPidPath = Path.Combine(root, "mux.pid");
+        var scriptPath = WriteMuxBehaviourScript(root, muxPidPath);
 
         var startInfo = new ProcessStartInfo
         {
@@ -175,6 +176,17 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             Assert.False(File.Exists(muxTemporaryPath), "The stuck mux temporary file was not deleted.");
             Assert.False(File.Exists(outputPath), "A timed-out mux must not publish an output.");
             Assert.False(File.Exists(temporaryPath), "The video temporary file was not deleted.");
+
+            // The mux child itself must have exited, not merely been reported
+            // as timed out: its pid file and partial file were written before
+            // it blocked, and both are asserted before the finally cleanup.
+            Assert.True(
+                SpinWait.SpinUntil(() => File.Exists(muxPidPath), TimeSpan.FromSeconds(5)),
+                "The mux stub never started.");
+            var muxPid = int.Parse(File.ReadAllText(muxPidPath).Trim());
+            Assert.True(
+                SpinWait.SpinUntil(() => !IsProcessRunning(muxPid), TimeSpan.FromSeconds(5)),
+                "The timed-out mux child did not exit.");
         }
         finally
         {
@@ -326,19 +338,34 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
     /// on stdin close) and like a hung mux for the pipe:0 invocation (sleeps
     /// without reading stdin).
     /// </summary>
-    private static string WriteMuxBehaviourScript(string root)
+    private static bool IsProcessRunning(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static string WriteMuxBehaviourScript(string root, string muxPidPath)
     {
         var scriptPath = Path.Combine(root, "mux-child.sh");
-        File.WriteAllText(scriptPath, """
-            #!/bin/sh
-            for argument in "$@"; do
-              if [ "$argument" = "pipe:0" ]; then
-                sleep 60
-                exit 0
-              fi
-            done
-            cat > /dev/null
-            """);
+        File.WriteAllText(scriptPath,
+            "#!/bin/sh\n"
+            + "for argument in \"$@\"; do\n"
+            + "  if [ \"$argument\" = \"pipe:0\" ]; then\n"
+            + "    echo $$ > '" + muxPidPath + "'\n"
+            + "    for a in \"$@\"; do last=$a; done\n"
+            + "    : > \"$last\"\n"
+            + "    sleep 60\n"
+            + "    exit 0\n"
+            + "  fi\n"
+            + "done\n"
+            + "cat > /dev/null\n");
         File.SetUnixFileMode(
             scriptPath,
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -529,7 +556,8 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
     }
 
     private static Process StartNonReadingChild()
-    {        var startInfo = new ProcessStartInfo
+    {
+        var startInfo = new ProcessStartInfo
         {
             UseShellExecute = false,
             RedirectStandardInput = true,

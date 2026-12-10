@@ -11,6 +11,16 @@ namespace DTXMania.Test.Offline;
 [Trait("Category", "Unit")]
 public sealed class OfflineMediaProbeTests
 {
+    private static string ReplaceFirst(string source, string oldValue, string newValue)
+    {
+        var index = source.IndexOf(oldValue, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"Fixture does not contain '{oldValue}'.");
+        return string.Concat(
+            source.AsSpan(0, index),
+            newValue,
+            source.AsSpan(index + oldValue.Length));
+    }
+
     private const string ValidProbeJson = """
         {
           "streams": [
@@ -78,11 +88,15 @@ public sealed class OfflineMediaProbeTests
     [Fact]
     public void Validate_WhenDurationDoesNotMatchFrames_ShouldRejectTheCapture()
     {
-        var json = ValidProbeJson.Replace("\"2.000000\"", "\"4.000000\"");
+        // Only the container (format) duration changes; both stream durations
+        // stay at 2.0 s, so this fails if the container check is removed.
+        var json = ValidProbeJson.Replace(
+            "\"format\": { \"duration\": \"2.000000\" }",
+            "\"format\": { \"duration\": \"4.000000\" }");
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => OfflineMediaProbe.Validate(json, frameCount: 120));
-        Assert.Contains("duration", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("container duration", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -99,10 +113,12 @@ public sealed class OfflineMediaProbeTests
     public void Validate_WhenVideoDurationIsShortDespiteFullLengthAudio_ShouldRejectTheCapture()
     {
         // Container duration stays 2.0 s because of the audio; the video stream
-        // itself is short and must not publish.
-        var json = ValidProbeJson
-            .Replace("\"duration\": \"2.000000\"", "\"duration\": \"1.900000\"")
-            .Replace("\"2.010000\"", "\"2.020000\"");
+        // itself is short and must not publish. The video stream duration is
+        // the first "2.000000" occurrence; the format duration must stay 2.0.
+        var json = ReplaceFirst(
+            ValidProbeJson,
+            "\"duration\": \"2.000000\"",
+            "\"duration\": \"1.900000\"");
 
         var exception = Assert.Throws<InvalidOperationException>(
             () => OfflineMediaProbe.Validate(json, frameCount: 120));

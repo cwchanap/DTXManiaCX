@@ -267,6 +267,10 @@ public sealed class OfflineSoundTransportTests
 
         Advance(clock, 1);
         voice.Resume();
+        var resume = Assert.Single(
+            transport.SnapshotEvents(),
+            e => e.Kind == OfflineVoiceEventKind.Resume);
+        Assert.Equal(2 * SamplesPerFrame, resume.SampleOffset);
         var mix = transport.RenderMix(2);
         Assert.Equal(0.0f, mix[0], 4);
         // Resume continues at the two-frame paused position.
@@ -286,6 +290,10 @@ public sealed class OfflineSoundTransportTests
         Advance(clock, 2);
         voice.Stop();
 
+        var events = transport.SnapshotEvents();
+        Assert.Contains(events, e => e.Kind == OfflineVoiceEventKind.Start && e.Frame == 0);
+        Assert.Contains(events, e => e.Kind == OfflineVoiceEventKind.Stop && e.Frame == 2);
+
         var mix = transport.RenderMix(3);
         // Start on capture frame 0, stop on capture frame 2.
         Assert.Equal(0.5f, mix[0], 4);
@@ -301,12 +309,14 @@ public sealed class OfflineSoundTransportTests
         transport.BeginCapture(clock.CompletedFrameCount);
         var voice = transport.CreateVoice(ConstantSource(0.5f, 2));
         voice.Play();
+        var eventsBeforeSeal = transport.SnapshotEvents();
         transport.EndCapture(1);
 
         // A later gameplay update must not append to the sealed log.
         Advance(clock, 1);
         voice.Volume = 0.0f;
         voice.Stop();
+        Assert.Equal(eventsBeforeSeal, transport.SnapshotEvents());
 
         var mix = transport.RenderMix(2);
         Assert.Equal(0.5f, mix[0], 4);
@@ -374,6 +384,8 @@ public sealed class OfflineSoundTransportTests
 
         var recorded = transport.SnapshotEvents();
         Assert.Equal(3, recorded.Count);
+        var resume = Assert.Single(recorded, e => e.Kind == OfflineVoiceEventKind.Resume);
+        Assert.Equal(SamplesPerFrame, resume.SampleOffset);
         var mix = transport.RenderMix(4);
         Assert.Equal(0.5f, mix[0], 4);
         Assert.Equal(0.0f, mix[SamplesPerFrame * 2], 4);

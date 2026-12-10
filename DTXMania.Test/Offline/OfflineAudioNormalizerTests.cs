@@ -150,17 +150,21 @@ public sealed class OfflineAudioNormalizerTests
         File.WriteAllBytes(audioPath, new byte[] { 1, 2, 3 });
 
         var normalizer = new OfflineAudioNormalizer(fakeFfmpeg);
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        using var cancellation = new CancellationTokenSource();
         var stopwatch = Stopwatch.StartNew();
 
-        // A retired load surfaces as cancellation, never as a capture failure.
-        Assert.ThrowsAny<OperationCanceledException>(
-            () => normalizer.Normalize(audioPath, audioPath, cancellation.Token));
-
-        stopwatch.Stop();
+        // Cancel only after the decoder signals readiness: a pre-canceled token
+        // would throw before launch and never create the pid file.
+        var worker = Task.Run(() => normalizer.Normalize(audioPath, audioPath, cancellation.Token));
         Assert.True(
             SpinWait.SpinUntil(() => File.Exists(pidPath), TimeSpan.FromSeconds(5)),
             "The fake decoder never started.");
+        cancellation.Cancel();
+
+        // A retired load surfaces as cancellation, never as a capture failure.
+        Assert.ThrowsAny<OperationCanceledException>(() => worker.GetAwaiter().GetResult());
+
+        stopwatch.Stop();
         var childId = int.Parse(File.ReadAllText(pidPath).Trim());
         Assert.True(
             SpinWait.SpinUntil(() => !IsProcessRunning(childId), TimeSpan.FromSeconds(5)),
@@ -376,8 +380,27 @@ public sealed class OfflineAudioNormalizerTests
             return false;
         }
 
-        process.StandardError.ReadToEnd();
-        process.WaitForExit(60_000);
+        // Drain asynchronously under the deadline: a blocking ReadToEnd before
+        // the timed wait would ignore the 60-second bound if the child stalls
+        // with stderr open.
+        var standardOutput = process.StandardOutput.ReadToEndAsync();
+        var standardError = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(60_000))
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception)
+            {
+                // The child may have exited between the timeout and the kill.
+            }
+
+            return false;
+        }
+
+        standardOutput.GetAwaiter().GetResult();
+        standardError.GetAwaiter().GetResult();
         return process.ExitCode == 0 && File.Exists(destinationPath);
     }
 

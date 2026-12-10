@@ -6477,15 +6477,33 @@ public class PerformanceStageDeterministicTests
             "song playback did not start");
         var audioStartFrame = clock.CompletedFrameCount;
 
-        for (var frame = 0; frame < 120; frame++)
+        // 540 frames = 9 s: the injection lands exactly on the charted note.
+        for (var frame = 0; frame < 540; frame++)
         {
             Assert.True(clock.BeginUpdate());
             Assert.True(clock.CompleteDraw());
             stage.Update(deltaSeconds);
         }
 
+        var baseline = new GameTelemetrySnapshot();
+        stage.PopulateTelemetry(baseline);
+        var baselineJudged =
+            baseline.PerfectCount + baseline.GreatCount + baseline.GoodCount + baseline.PoorCount;
+
+        var injectionFrame = clock.CompletedFrameCount;
         Assert.True(input.InjectButton("Key.L", true));
         input.Update();
+
+        // Advance the input clock 500 ms past the injection WITHOUT processing
+        // the hit: a stage that stamps processing time instead of the hit's
+        // own timestamp would judge/report the hit 500 ms late, far outside
+        // both assertions below.
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Assert.True(clock.BeginUpdate());
+            Assert.True(clock.CompleteDraw());
+        }
+
         stage.Update(deltaSeconds);
 
         var telemetry = new GameTelemetrySnapshot();
@@ -6494,11 +6512,14 @@ public class PerformanceStageDeterministicTests
         Assert.Equal(3, telemetry.LastLaneHitLane);
         Assert.NotNull(telemetry.LastLaneHitSongTimeMs);
         var expectedSongMs =
-            (clock.CompletedFrameCount - audioStartFrame) * 1000.0 / FixedFrameClock.FramesPerSecond;
+            (injectionFrame - audioStartFrame) * 1000.0 / FixedFrameClock.FramesPerSecond;
         Assert.InRange(
             telemetry.LastLaneHitSongTimeMs!.Value,
             expectedSongMs - 40,
             expectedSongMs + 40);
+        Assert.Equal(
+            baselineJudged + 1,
+            telemetry.PerfectCount + telemetry.GreatCount + telemetry.GoodCount + telemetry.PoorCount);
         stage.AudioSession!.StopAll();
     }
 

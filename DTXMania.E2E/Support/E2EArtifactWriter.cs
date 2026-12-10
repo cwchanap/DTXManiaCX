@@ -35,6 +35,32 @@ public static class E2EArtifactWriter
         if (File.Exists(fixture.ChartPath))
             File.Copy(fixture.ChartPath, Path.Combine(fixture.ArtifactRoot, "autoplay-smoke.dtx"), overwrite: true);
         File.Copy(fixture.AudioPath, Path.Combine(fixture.ArtifactRoot, E2EFixtureBuilder.AudioFileName), overwrite: true);
+
+        // Render fixture (HPA-1019): also copy the chart and its three WAVs
+        // under their original names so the artifact can reproduce the render.
+        // Live fixtures have none of these files and keep the layout above.
+        var audioDirectory = Path.GetDirectoryName(fixture.AudioPath);
+        if (audioDirectory != null
+            && File.Exists(Path.Combine(audioDirectory, E2EFixtureBuilder.RenderChipFileName)))
+        {
+            File.Copy(
+                fixture.ChartPath,
+                Path.Combine(fixture.ArtifactRoot, Path.GetFileName(fixture.ChartPath)),
+                overwrite: true);
+            foreach (var name in new[]
+                     {
+                         E2EFixtureBuilder.RenderChipFileName,
+                         E2EFixtureBuilder.RenderBgmFileName,
+                         E2EFixtureBuilder.RenderPreviewFileName
+                     })
+            {
+                var source = Path.Combine(audioDirectory, name);
+                if (File.Exists(source))
+                {
+                    File.Copy(source, Path.Combine(fixture.ArtifactRoot, name), overwrite: true);
+                }
+            }
+        }
     }
 
     private static string GetArtifactPath(E2EFixture fixture, string fileName)

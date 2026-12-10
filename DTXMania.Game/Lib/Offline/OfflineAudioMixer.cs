@@ -54,13 +54,18 @@ internal static class OfflineAudioMixer
     /// <paramref name="events"/> must be in frame order; same-frame events apply
     /// in list order before that frame is summed.
     /// </summary>
-    public static float[] Mix(IReadOnlyList<OfflineVoiceEvent> events, long frameCount)
+    public static float[] Mix(
+        IReadOnlyList<OfflineVoiceEvent> events,
+        long frameCount,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(events);
         if (frameCount < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(frameCount));
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         const int samplesPerFrame = GameConstants.OfflineCapture.SamplesPerFrame;
         const int channels = GameConstants.OfflineCapture.Channels;
@@ -86,6 +91,7 @@ internal static class OfflineAudioMixer
         var eventIndex = 0;
         for (long frame = 0; frame < frameCount; frame++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             while (eventIndex < events.Count && events[eventIndex].Frame <= frame)
             {
                 ApplyEvent(events[eventIndex], voices);
@@ -106,6 +112,11 @@ internal static class OfflineAudioMixer
 
         for (var i = 0; i < buffer.Length; i++)
         {
+            if ((i & 0xFFFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             buffer[i] = Math.Clamp(buffer[i], -1.0f, 1.0f);
         }
 

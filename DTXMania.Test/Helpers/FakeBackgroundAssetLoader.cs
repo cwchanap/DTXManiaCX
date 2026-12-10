@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 
 namespace DTXMania.Test.Helpers;
@@ -14,12 +15,18 @@ internal sealed class FakeBackgroundAssetLoader : IBackgroundAssetLoader
     public List<TextureRequest> TextureRequests { get; } = new();
     public List<SoundRequest> SoundRequests { get; } = new();
 
-    public void LoadTexture(
+    public Task LoadTexture(
         Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0)
-        => TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded, thumbnailSize));
+    {
+        TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded, thumbnailSize));
+        return Task.CompletedTask;
+    }
 
-    public void LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
-        => SoundRequests.Add(new SoundRequest(path, isStillWanted, onLoaded));
+    public Task LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
+    {
+        SoundRequests.Add(new SoundRequest(path, isStillWanted, onLoaded));
+        return Task.CompletedTask;
+    }
 
     internal sealed record TextureRequest(
         Func<string?> ResolvePath,

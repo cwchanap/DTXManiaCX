@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
 
 namespace DTXMania.Test.Helpers;
@@ -18,14 +19,15 @@ internal sealed class ResourceManagerAssetLoader : IBackgroundAssetLoader
         _getResourceManager = getResourceManager;
     }
 
-    public void LoadTexture(
+    public Task LoadTexture(
         Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0)
     {
         if (isStillWanted())
             onLoaded(new TextureLoadResult(null, resolvePath(), CacheableFailure: false));
+        return Task.CompletedTask;
     }
 
-    public void LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
+    public Task LoadSound(string path, Func<bool> isStillWanted, Action<ISound?> onLoaded)
     {
         ISound? sound = null;
         var resourceManager = _getResourceManager();
@@ -48,5 +50,6 @@ internal sealed class ResourceManagerAssetLoader : IBackgroundAssetLoader
             onLoaded(sound);
         else
             sound?.RemoveReference();
+        return Task.CompletedTask;
     }
 }

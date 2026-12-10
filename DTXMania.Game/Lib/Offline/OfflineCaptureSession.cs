@@ -676,6 +676,10 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             finally
             {
                 _encoder.Dispose();
+                // The mixer has copied its snapshot by now (or finalization
+                // failed before it could); release the sealed event log so its
+                // decoded PCM is not retained for the rest of the process.
+                _audioTrack?.AbandonCapture();
             }
         }
 

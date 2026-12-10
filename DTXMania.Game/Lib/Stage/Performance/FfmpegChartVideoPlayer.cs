@@ -31,8 +31,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public byte[] Rgba { get; }
     }
 
-    /// <summary>Usable chart-video metadata from a successful probe.</summary>
-    internal sealed record ChartVideoStream(int Width, int Height, double FrameIntervalMs);
+    /// <summary>Usable chart-video metadata from a successful probe.
+    /// <paramref name="VideoStreamIndex"/> is the probed stream's ordinal among
+    /// video streams (the <c>0:v:n</c> map index), so decode reads the same
+    /// stream the probe measured rather than always the first video track.</summary>
+    internal sealed record ChartVideoStream(
+        int Width, int Height, double FrameIntervalMs, int VideoStreamIndex = 0);
 
     /// <summary>
     /// Probe and rawvideo decode for one chart-video generation. Test seam:
@@ -74,10 +78,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return null;
             }
 
+            // Per-type ordinal of the probed stream for the 0:v:n decode map.
+            var videoStreamIndex = 0;
+            for (var i = 0; i < media.VideoStreams.Count; i++)
+            {
+                if (media.VideoStreams[i].Index == video.Index)
+                {
+                    videoStreamIndex = i;
+                    break;
+                }
+            }
+
             return new ChartVideoStream(
                 video.Width.Value,
                 video.Height.Value,
-                1000.0 / video.RealFrameRate);
+                1000.0 / video.RealFrameRate,
+                videoStreamIndex);
         }
 
         public async Task DecodeAsync(
@@ -93,8 +109,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 .FromFileInput(videoFilePath)
                 .OutputToPipe(sink, options => options
                     // v6: SelectStream/DisableChannel were replaced by
-                    // WithMap/DisableAudio with identical ffmpeg args.
-                    .WithMap(0, FFMpegCore.Enums.StreamType.Video, 0)
+                    // WithMap/DisableAudio with identical ffmpeg args. The map
+                    // index is the probed stream's per-type ordinal.
+                    .WithMap(0, FFMpegCore.Enums.StreamType.Video, stream.VideoStreamIndex)
                     .DisableAudio()
                     .WithVideoCodec("rawvideo")
                     .WithPixelFormat("rgba")
@@ -589,6 +606,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 if (!IsActiveGeneration(handle, generation))
                 {
+                    return (dueCount, newestDueFrame);
+                }
+
+                // The deadline applies even when lookahead is already queued:
+                // a wait that woke just before the deadline must not finish
+                // successfully when processing resumes after it.
+                if (elapsed.Elapsed > _frameWaitTimeout)
+                {
+                    _timedOutGeneration = generation;
+                    ReportWaitTimeout(
+                        handle,
+                        $"Chart video frame wait timed out after {_frameWaitTimeout.TotalSeconds:0.###}s.");
                     return (dueCount, newestDueFrame);
                 }
 

@@ -20,7 +20,7 @@ namespace DTXMania.Game.Lib.Resources
         private SoundEffect? _soundEffect;
         private readonly string _sourcePath;
         private readonly OfflineSoundTransport? _offlineTransport;
-        private readonly OfflineAudioSource? _offlineSource;
+        private OfflineAudioSource? _offlineSource;
         private int _referenceCount = 0;
         private bool _disposed = false;
 
@@ -376,6 +376,10 @@ namespace DTXMania.Game.Lib.Resources
                 {
                     _soundEffect?.Dispose();
                     _soundEffect = null;
+                    // Release the normalized PCM so a disposed cache entry does
+                    // not retain decoded audio; live voices/events keep their
+                    // own source references.
+                    _offlineSource = null;
                 }
                 _disposed = true;
             }

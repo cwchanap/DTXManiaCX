@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace DTXMania.Game.Lib.Resources
 {
@@ -23,7 +24,7 @@ namespace DTXMania.Game.Lib.Resources
         /// A positive <paramref name="thumbnailSize"/> shrinks the image on the
         /// worker so neither side of the texture exceeds it.
         /// </summary>
-        void LoadTexture(
+        Task LoadTexture(
             Func<string?> resolvePath,
             Func<bool> isStillWanted,
             Action<TextureLoadResult> onLoaded,
@@ -34,7 +35,7 @@ namespace DTXMania.Game.Lib.Resources
         /// with RemoveReference) to <paramref name="onLoaded"/>, or null on
         /// failure.
         /// </summary>
-        void LoadSound(
+        Task LoadSound(
             string path,
             Func<bool> isStillWanted,
             Action<ISound?> onLoaded);

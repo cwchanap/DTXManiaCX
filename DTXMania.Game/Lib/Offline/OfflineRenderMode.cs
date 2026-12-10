@@ -68,6 +68,26 @@ public static class OfflineRenderMode
                 ex);
         }
 
+        // CreateDirectory accepts an existing read-only directory without
+        // testing writability, so prove a file can be created before capture.
+        try
+        {
+            var probePath = Path.Combine(
+                fullPath,
+                ".dtxmania-render-write-" + Guid.NewGuid().ToString("N") + ".tmp");
+            File.WriteAllBytes(probePath, Array.Empty<byte>());
+            File.Delete(probePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+            or NotSupportedException or ArgumentException or PathTooLongException)
+        {
+            throw new InvalidOperationException(
+                $"The offline render output directory '{fullPath}' from "
+                + $"{GameConstants.OfflineCapture.RenderDirectoryEnvironmentVariable} "
+                + $"is not writable: {ex.Message}",
+                ex);
+        }
+
         return fullPath;
     }
 }

@@ -34,6 +34,13 @@ public static class FrameComparison
                 nameof(candidateRgb));
         }
 
+        if (referenceRgb.Length == 0)
+        {
+            throw new ArgumentException(
+                "The frames to compare must not be empty.",
+                nameof(referenceRgb));
+        }
+
         if (perSampleTolerance is < 0 or > 255)
         {
             throw new ArgumentOutOfRangeException(nameof(perSampleTolerance));
@@ -72,7 +79,10 @@ public static class FrameComparison
         ReadOnlySpan<byte> referenceRgb,
         ReadOnlySpan<byte> framesRgb,
         int frameByteCount,
-        int perSampleTolerance)
+        int perSampleTolerance,
+        double maxMeanAbsoluteError = double.PositiveInfinity,
+        double maxFractionAboveTolerance = double.PositiveInfinity,
+        int maxChannelDelta = int.MaxValue)
     {
         if (frameByteCount <= 0)
         {
@@ -95,6 +105,8 @@ public static class FrameComparison
 
         var bestIndex = -1;
         var best = default(FrameDifference);
+        var qualifyingIndex = -1;
+        var qualifying = default(FrameDifference);
         var frameCount = framesRgb.Length / frameByteCount;
         for (var index = 0; index < frameCount; index++)
         {
@@ -107,8 +119,22 @@ public static class FrameComparison
                 bestIndex = index;
                 best = difference;
             }
+
+            // A frame that passes every tolerance wins over a lower-mean frame
+            // that breaches one limit (e.g. a single large channel delta).
+            var passesAll =
+                difference.MeanAbsoluteError <= maxMeanAbsoluteError
+                && difference.FractionAboveTolerance <= maxFractionAboveTolerance
+                && difference.MaxChannelDelta <= maxChannelDelta;
+            if (passesAll
+                && (qualifyingIndex < 0 || difference.MeanAbsoluteError < qualifying.MeanAbsoluteError))
+            {
+                qualifyingIndex = index;
+                qualifying = difference;
+            }
         }
 
-        return (bestIndex, best);
+        // No frame passes every limit: keep the closest candidate for diagnostics.
+        return qualifyingIndex >= 0 ? (qualifyingIndex, qualifying) : (bestIndex, best);
     }
 }

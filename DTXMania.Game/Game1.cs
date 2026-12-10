@@ -318,7 +318,38 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         var graphicsSettings = config.ToGraphicsSettings();
         ApplyOfflineGraphicsOverrides(graphicsSettings);
 
-        _graphicsManager.ApplySettings(graphicsSettings);
+        if (!_graphicsManager.ApplySettings(graphicsSettings) && _fixedFrameClock != null)
+        {
+            // Render mode must not continue with VSync still enabled (e.g. the
+            // configured resolution was rejected wholesale before VSync=false
+            // could apply). Retry with valid device settings; fail startup
+            // with a diagnostic if even those cannot be applied. Live play
+            // keeps the existing ignore-the-result fallback above.
+            var retry = graphicsSettings.Clone();
+            if (retry.Width <= 0 || retry.Width > 7680)
+            {
+                retry.Width = 1280;
+            }
+
+            if (retry.Height <= 0 || retry.Height > 4320)
+            {
+                retry.Height = 720;
+            }
+
+            if (retry.MultiSampleCount < 0)
+            {
+                retry.MultiSampleCount = 0;
+            }
+
+            retry.VSync = false;
+            if (!_graphicsManager.ApplySettings(retry))
+            {
+                throw new InvalidOperationException(
+                    "Offline render mode requires graphics settings with VSync disabled, "
+                    + "but the settings could not be applied. Check the ScreenWidth/"
+                    + "ScreenHeight/VSync values in config.db and retry.");
+            }
+        }
 
         // Subscribe to graphics events
         _graphicsManager.SettingsChanged += OnGraphicsSettingsChanged;

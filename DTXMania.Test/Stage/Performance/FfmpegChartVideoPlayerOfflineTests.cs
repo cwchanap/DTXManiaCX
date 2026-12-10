@@ -60,13 +60,14 @@ namespace DTXMania.Test.Stage.Performance
         public async Task Update_WhenStartupIsSlow_ShouldWaitAndPresentTheFirstFrame()
         {
             var reports = new List<string>();
+            var probeGate = new TaskCompletionSource<ChartVideoStream?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
             var decoder = new FakeChartVideoDecoder
             {
+                // Explicit gate instead of a producer delay: startup cannot
+                // complete before the test releases it, so Update provably waits.
                 Probe = async (_, cancellationToken) =>
-                {
-                    await Task.Delay(150, cancellationToken);
-                    return Stream;
-                },
+                    await probeGate.Task.WaitAsync(cancellationToken),
                 Decode = async (_, writer, cancellationToken) =>
                 {
                     await writer.WriteAsync(Frame(0), cancellationToken);
@@ -77,13 +78,13 @@ namespace DTXMania.Test.Stage.Performance
             using var player = CreatePlayer(decoder, reports.Add);
 
             player.Start("slow-start.avi");
-            var elapsed = Stopwatch.StartNew();
-            player.Update(0);
-            elapsed.Stop();
-
+            var update = Task.Run(() => player.Update(0));
             Assert.True(
-                elapsed.Elapsed >= TimeSpan.FromMilliseconds(100),
-                $"Update should have waited for slow startup, took {elapsed.Elapsed}.");
+                SpinWait.SpinUntil(() => update.Status == TaskStatus.Running, TimeSpan.FromSeconds(5)),
+                "Update never started.");
+            Assert.False(update.IsCompleted, "Update returned before startup completed.");
+            probeGate.TrySetResult(Stream);
+            await update.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(player.HasCurrentFrame);
             Assert.Equal(0, player.CurrentFrameTimestampMs);
             Assert.Empty(reports);
@@ -99,13 +100,17 @@ namespace DTXMania.Test.Stage.Performance
             var reports = new List<string>();
             var firstFrameWritten = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
+            var lookaheadGate = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
             var decoder = new FakeChartVideoDecoder
             {
                 Decode = async (_, writer, cancellationToken) =>
                 {
                     await writer.WriteAsync(Frame(0), cancellationToken);
                     firstFrameWritten.TrySetResult(true);
-                    await Task.Delay(150, cancellationToken);
+                    // Explicit gate instead of a delivery delay: lookahead
+                    // cannot arrive before the test releases it.
+                    await lookaheadGate.Task.WaitAsync(cancellationToken);
                     await writer.WriteAsync(Frame(100), cancellationToken);
                     await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
                 },
@@ -118,13 +123,13 @@ namespace DTXMania.Test.Stage.Performance
             // Frame 0 is due but the selector cannot know it is the newest
             // without lookahead. Offline mode waits for frame 100 instead of
             // presenting a catch-up NoFrame and skipping the generation.
-            var elapsed = Stopwatch.StartNew();
-            player.Update(0);
-            elapsed.Stop();
-
+            var update = Task.Run(() => player.Update(0));
             Assert.True(
-                elapsed.Elapsed >= TimeSpan.FromMilliseconds(100),
-                $"Update should have waited for lookahead, took {elapsed.Elapsed}.");
+                SpinWait.SpinUntil(() => update.Status == TaskStatus.Running, TimeSpan.FromSeconds(5)),
+                "Update never started.");
+            Assert.False(update.IsCompleted, "Update returned before lookahead arrived.");
+            lookaheadGate.TrySetResult(true);
+            await update.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(player.HasCurrentFrame);
             Assert.Equal(0, player.CurrentFrameTimestampMs);
             Assert.Empty(reports);
@@ -586,13 +591,14 @@ namespace DTXMania.Test.Stage.Performance
         [Fact]
         public async Task Update_InLiveMode_ShouldStayNonBlockingDuringSlowStartup()
         {
+            // Startup stays gated until after the live assertions, so a slow
+            // test thread can never let it finish before Update(0) runs.
+            var probeGate = new TaskCompletionSource<ChartVideoStream?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
             var decoder = new FakeChartVideoDecoder
             {
                 Probe = async (_, cancellationToken) =>
-                {
-                    await Task.Delay(300, cancellationToken);
-                    return Stream;
-                },
+                    await probeGate.Task.WaitAsync(cancellationToken),
                 Decode = async (_, writer, cancellationToken) =>
                 {
                     await writer.WriteAsync(Frame(0), cancellationToken);
@@ -618,6 +624,7 @@ namespace DTXMania.Test.Stage.Performance
                 $"Live Update must not wait for startup, took {elapsed.Elapsed}.");
             Assert.False(player.HasCurrentFrame);
 
+            probeGate.TrySetResult(Stream);
             player.Stop();
             await player.GenerationTask!.WaitAsync(TimeSpan.FromSeconds(10));
         }

@@ -63,24 +63,41 @@ public static class ToneOnsetDetector
             throw new ArgumentOutOfRangeException(nameof(frequencyHz));
         }
 
-        if (windowSamples <= 0 || hopSamples <= 0)
+        // Both guards must stay inside the usable band and distinct from the
+        // target: a negative guard has the same magnitude as its positive
+        // mirror in real PCM, so it could never pass the margin check.
+        if (frequencyHz - GuardOffsetHz <= 0 || frequencyHz + GuardOffsetHz >= sampleRate / 2.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frequencyHz));
+        }
+
+        // A Hann window needs at least three samples: one divides by zero and
+        // two has only zero weights, so neither can measure a tone.
+        if (windowSamples < 3)
         {
             throw new ArgumentOutOfRangeException(nameof(windowSamples));
         }
 
+        if (hopSamples <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(hopSamples));
+        }
+
         var sampleCount = interleavedStereo.Length / 2;
         var consecutive = 0;
-        var runStart = 0;
-        for (var start = 0; start + windowSamples <= sampleCount; start += hopSamples)
+        long runStart = 0;
+        // Wide counter: start + hop can overflow int for a huge hop, which
+        // would wrap negative and pass the fit check with a bogus window.
+        for (long start = 0; start + windowSamples <= sampleCount; start += hopSamples)
         {
             var isMarker =
-                BandEnergyDb(interleavedStereo, start, windowSamples, sampleRate, frequencyHz) >= thresholdDb
-                && BandEnergyDb(interleavedStereo, start, windowSamples, sampleRate, frequencyHz - GuardOffsetHz)
+                BandEnergyDb(interleavedStereo, (int)start, windowSamples, sampleRate, frequencyHz) >= thresholdDb
+                && BandEnergyDb(interleavedStereo, (int)start, windowSamples, sampleRate, frequencyHz - GuardOffsetHz)
                     + DefaultGuardMarginDb
-                    <= BandEnergyDb(interleavedStereo, start, windowSamples, sampleRate, frequencyHz)
-                && BandEnergyDb(interleavedStereo, start, windowSamples, sampleRate, frequencyHz + GuardOffsetHz)
+                    <= BandEnergyDb(interleavedStereo, (int)start, windowSamples, sampleRate, frequencyHz)
+                && BandEnergyDb(interleavedStereo, (int)start, windowSamples, sampleRate, frequencyHz + GuardOffsetHz)
                     + DefaultGuardMarginDb
-                    <= BandEnergyDb(interleavedStereo, start, windowSamples, sampleRate, frequencyHz);
+                    <= BandEnergyDb(interleavedStereo, (int)start, windowSamples, sampleRate, frequencyHz);
 
             if (!isMarker)
             {
@@ -119,6 +136,11 @@ public static class ToneOnsetDetector
         int sampleRate,
         double frequencyHz)
     {
+        if (windowSamples < 3)
+        {
+            throw new ArgumentOutOfRangeException(nameof(windowSamples));
+        }
+
         var omega = 2.0 * Math.PI * frequencyHz / sampleRate;
         var coefficient = 2.0 * Math.Cos(omega);
         double previous = 0.0;

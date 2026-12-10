@@ -73,6 +73,7 @@ public sealed class OfflineRenderSmokeTests
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture, Timeout.InfiniteTimeSpan);
         var process = bundle.Process;
         var client = bundle.Client;
+        var smokeFailed = false;
 
         try
         {
@@ -317,6 +318,7 @@ public sealed class OfflineRenderSmokeTests
         }
         catch (Exception exception)
         {
+            smokeFailed = true;
             await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", exception.ToString());
             var failureState = await TryReadFailureStateAsync(client, FailureDiagnosticsTimeout);
             if (failureState != null)
@@ -328,9 +330,41 @@ public sealed class OfflineRenderSmokeTests
         }
         finally
         {
-            E2EArtifactWriter.CopyFixtureFiles(fixture);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
-            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
+            if (smokeFailed)
+            {
+                // Diagnostics are best-effort here: each write is independent
+                // so an artifact error can neither skip the process logs nor
+                // mask the primary smoke failure escaping this finally.
+                try
+                {
+                    E2EArtifactWriter.CopyFixtureFiles(fixture);
+                }
+                catch (Exception)
+                {
+                }
+
+                try
+                {
+                    await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
+                }
+                catch (Exception)
+                {
+                }
+
+                try
+                {
+                    await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
+                }
+                catch (Exception)
+                {
+                }
+            }
+            else
+            {
+                E2EArtifactWriter.CopyFixtureFiles(fixture);
+                await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
+                await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
+            }
         }
     }
 
@@ -564,7 +598,13 @@ public sealed class OfflineRenderSmokeTests
         Assert.Equal(candidateCount * frameByteCount, frames.Length);
 
         var (bestIndex, difference) = FrameComparison.FindBestMatch(
-            screenshot, frames, frameByteCount, VisualPerSampleTolerance);
+            screenshot,
+            frames,
+            frameByteCount,
+            VisualPerSampleTolerance,
+            VisualMeanAbsoluteError,
+            VisualOutOfToleranceFraction,
+            VisualMaxChannelDelta);
         var matchingFrameIndex = candidateFirstFrame + bestIndex;
 
         var matchingFramePath = Path.Combine(fixture.ArtifactRoot, "offline-visual-frame.png");
