@@ -35,6 +35,43 @@ namespace DTXMania.Test
     public class BaseGameTests
     {
         [Fact]
+        public void CreateOfflineGraphicsRetrySettings_WhenRejectedSizeIsLarge_ShouldFallBackToVirtualSize()
+        {
+            var settings = new GraphicsSettings
+            {
+                Width = 7680,
+                Height = 4320,
+                IsFullscreen = true,
+                VSync = false,
+                MultiSampleCount = 4
+            };
+
+            var retry = BaseGame.CreateOfflineGraphicsRetrySettings(settings);
+
+            Assert.NotNull(retry);
+            Assert.Equal(GameConstants.Display.VirtualWidth, retry.Width);
+            Assert.Equal(GameConstants.Display.VirtualHeight, retry.Height);
+            Assert.True(retry.IsFullscreen);
+            Assert.False(retry.VSync);
+            Assert.Equal(4, retry.MultiSampleCount);
+        }
+
+        [Fact]
+        public void CreateOfflineGraphicsRetrySettings_WhenSettingsAlreadyMatchFallback_ShouldReturnNull()
+        {
+            var settings = new GraphicsSettings
+            {
+                Width = GameConstants.Display.VirtualWidth,
+                Height = GameConstants.Display.VirtualHeight,
+                IsFullscreen = false,
+                VSync = false,
+                MultiSampleCount = 0
+            };
+
+            Assert.Null(BaseGame.CreateOfflineGraphicsRetrySettings(settings));
+        }
+
+        [Fact]
         public void PublishConfigurationContext_ShouldUseOnlyApprovedConcreteFields()
         {
             var diagnostics = new RecordingGameCrashDiagnostics();

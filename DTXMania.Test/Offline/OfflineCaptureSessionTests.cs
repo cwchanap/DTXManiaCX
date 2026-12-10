@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Offline;
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace DTXMania.Test.Offline;
@@ -129,6 +130,25 @@ public sealed class OfflineCaptureSessionTests : IDisposable
         CompletePair(clock, session);
         Assert.Equal(3, encoder.FramesWritten);
         Assert.Equal(3, session.GetSnapshot().CapturedFrameCount);
+    }
+
+    [Fact]
+    public async Task StopCapture_WhenSealLoggerThrows_ShouldStillReturnTheSeal()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder, new ThrowingSealLogger());
+        Assert.True(session.StartCapture().Success);
+        CompletePair(clock, session);
+
+        var stop = session.StopCapture();
+
+        Assert.True(stop.Success, stop.Error);
+        Assert.NotNull(stop.Capture);
+        Assert.Equal(OfflineCaptureState.Finalizing, session.GetSnapshot().State);
+
+        var finalize = await stop.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.True(finalize.Success, finalize.Error);
     }
 
     [Fact]
@@ -409,7 +429,8 @@ public sealed class OfflineCaptureSessionTests : IDisposable
 
     private OfflineCaptureSession CreateSession(
         FixedFrameClock clock,
-        FakeEncoder encoder)
+        FakeEncoder encoder,
+        ILogger? logger = null)
     {
         return new OfflineCaptureSession(
             clock,
@@ -418,7 +439,30 @@ public sealed class OfflineCaptureSessionTests : IDisposable
             {
                 encoder.CreatedPath = outputPath;
                 return encoder;
-            });
+            },
+            logger);
+    }
+
+    private sealed class ThrowingSealLogger : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception).Contains(
+                    "Offline capture sealed",
+                    StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("seal log failed");
+            }
+        }
     }
 
     private static void CompletePair(FixedFrameClock clock, OfflineCaptureSession session)

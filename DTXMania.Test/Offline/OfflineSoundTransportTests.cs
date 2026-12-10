@@ -427,6 +427,7 @@ public sealed class OfflineSoundTransportTests
 
         voice.IsLooped = true;
 
+        Assert.Equal(SoundState.Stopped, voice.State);
         Assert.DoesNotContain(
             transport.SnapshotEvents(),
             e => e.Kind == OfflineVoiceEventKind.Loop);
@@ -434,6 +435,12 @@ public sealed class OfflineSoundTransportTests
         Assert.Equal(0.5f, mix[0], 4);
         Assert.Equal(0.0f, mix[SamplesPerFrame * 2], 4);
         Assert.Equal(0.0f, mix[2 * SamplesPerFrame * 2], 4);
+
+        voice.Play();
+        Assert.Equal(SoundState.Playing, voice.State);
+        Assert.Equal(
+            2,
+            transport.SnapshotEvents().Count(e => e.Kind == OfflineVoiceEventKind.Start));
     }
 
     [Fact]

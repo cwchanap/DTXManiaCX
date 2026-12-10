@@ -441,10 +441,17 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                 // (e.g. from Dispose during finalization) or double-retain it.
                 _audioTrack = null;
                 SetStateLocked(OfflineCaptureState.Finalizing);
-                _logger.LogInformation(
-                    "Offline capture sealed after {FrameCount} frames: {OutputPath}",
-                    _capturedFrames,
-                    _outputPath);
+                try
+                {
+                    _logger.LogInformation(
+                        "Offline capture sealed after {FrameCount} frames: {OutputPath}",
+                        _capturedFrames,
+                        _outputPath);
+                }
+                catch (Exception)
+                {
+                    // Logging is diagnostic only; ownership has already moved to the seal.
+                }
                 result = new OfflineCaptureSealResult(true, null, seal, _snapshot);
             }
         }

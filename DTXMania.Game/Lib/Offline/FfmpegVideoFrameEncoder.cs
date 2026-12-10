@@ -588,6 +588,14 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
                         OfflineMediaProbe.ComputeVerifyTimeout(frameCount),
                         deadline.Token).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // VerifyAsync receives the shared finalization token, so it
+                    // cannot distinguish its expiry from caller cancellation.
+                    DeleteTemporaryFiles();
+                    throw new TimeoutException(
+                        "The offline capture probe did not finish within the finalization deadline.");
+                }
                 catch
                 {
                     DeleteTemporaryFiles();
