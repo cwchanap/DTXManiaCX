@@ -67,7 +67,7 @@ namespace DTXMania.Test.Stage.Performance
             var token = cts.Token;
             var queue = Channel.CreateBounded<VideoFrame>(FfmpegChartVideoPlayer.QueueCapacity);
             // Production order: FFMpegCore's shutdown callback registers on the
-            // generation token first; the sink's linked source registers later,
+            // generation token first; the sink's queue wait registers later,
             // when ReadAsync starts. Cancel() invokes callbacks newest-first,
             // so the sink wakes before the failing callback runs, and Stop
             // must still contain the thrown failure and finish cleanup.

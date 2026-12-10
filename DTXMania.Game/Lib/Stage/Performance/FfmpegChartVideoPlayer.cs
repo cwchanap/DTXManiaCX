@@ -160,14 +160,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public async Task ReadAsync(Stream inputStream, CancellationToken cancellationToken)
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-                _generationToken, cancellationToken);
+            // Deliberately ignore FFMpegCore's token: it cancels when the ffmpeg
+            // process exits (including exit 0) and the library swallows the
+            // resulting cancellation, so a frame still blocked on the full
+            // queue would be dropped yet reported as clean EOF. Draining to
+            // pipe EOF keeps every read frame; only the generation token
+            // (Stop/retrigger) interrupts the drain.
+            _ = cancellationToken;
             var buffer = new byte[_frameBytes];
             while (true)
             {
                 try
                 {
-                    await inputStream.ReadExactlyAsync(buffer, linked.Token).ConfigureAwait(false);
+                    await inputStream.ReadExactlyAsync(buffer, _generationToken).ConfigureAwait(false);
                 }
                 catch (EndOfStreamException)
                 {
@@ -177,7 +182,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 var frame = new VideoFrame(_nextFrameIndex * _frameIntervalMs, (byte[])buffer.Clone());
                 _nextFrameIndex++;
-                await _queue.WriteAsync(frame, linked.Token).ConfigureAwait(false);
+                await _queue.WriteAsync(frame, _generationToken).ConfigureAwait(false);
             }
         }
     }

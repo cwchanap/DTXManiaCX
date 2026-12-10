@@ -185,6 +185,142 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         }
     }
 
+    [UnixFact]
+    public async Task FinalizeAsync_WhenMuxFileVanishesAfterProbe_ShouldFailInsteadOfPublishingVideoOnly()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-mux-vanish-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var temporaryPath = Path.Combine(root, "capture.mp4.partial.mp4");
+        var outputPath = Path.Combine(root, "capture.mp4");
+        // One script serves as both encoder and mux: drain stdin, then write a
+        // non-empty file to the output argument (the last argument in both
+        // invocations). The probe script deletes the mux file it is asked to
+        // verify, then reports a valid 60-frame / 1-second capture.
+        var ffmpegPath = WriteExecutableScript(root, "ffmpeg.sh", """
+            #!/bin/sh
+            for a in "$@"; do last=$a; done
+            cat > /dev/null
+            printf x > "$last"
+            """);
+        var ffprobePath = WriteExecutableScript(root, "ffprobe.sh", """
+            #!/bin/sh
+            for a in "$@"; do last=$a; done
+            rm -f "$last"
+            printf '%s' '{"streams":[{"codec_type":"video","codec_name":"h264","width":1280,"height":720,"pix_fmt":"yuv420p","nb_read_frames":"60","duration":"1.000000"},{"codec_type":"audio","codec_name":"aac","sample_rate":"48000","channels":2,"duration":"1.000000"}],"format":{"duration":"1.000000"}}'
+            """);
+
+        var encoder = FfmpegVideoFrameEncoder.Start(ffmpegPath, ffprobePath, outputPath);
+        try
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                encoder.FinalizeAsync(
+                    TimeSpan.FromSeconds(10),
+                    CancellationToken.None,
+                    new MinimalAudioTrack(),
+                    frameCount: 60));
+
+            Assert.Contains("Unable to publish", exception.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(outputPath), "A vanished mux file must not publish the video-only file.");
+            Assert.False(File.Exists(temporaryPath), "The video temporary file was not deleted.");
+        }
+        finally
+        {
+            encoder.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [UnixFact]
+    public async Task FinalizeAsync_WhenHelperHoldsStderrPipeOpen_ShouldHitTheDeadlineAndDeleteTemporaryFile()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "hpa1019-stderr-hold-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var temporaryPath = Path.Combine(root, "capture.mp4.partial.mp4");
+        var outputPath = Path.Combine(root, "capture.mp4");
+        File.WriteAllBytes(temporaryPath, new byte[] { 1, 2, 3 });
+        // The launcher exits at once, but its background helper inherits the
+        // stderr pipe and holds it open, so the drain cannot reach EOF until
+        // the helper ends. The finalization deadline must still win.
+        var scriptPath = WriteExecutableScript(root, "stderr-holder.sh", """
+            #!/bin/sh
+            sleep 10 >&2 &
+            exit 0
+            """);
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = scriptPath,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        using var process = new Process { StartInfo = startInfo };
+        Assert.True(process.Start(), "Could not start the stderr-holder test child.");
+
+        var encoder = FfmpegVideoFrameEncoder.AttachForTesting(
+            process,
+            temporaryPath,
+            outputPath,
+            frameWriteTimeout: TimeSpan.FromSeconds(1));
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
+                encoder.FinalizeAsync(TimeSpan.FromMilliseconds(300), CancellationToken.None));
+            stopwatch.Stop();
+
+            Assert.Contains("did not finish", exception.Message, StringComparison.Ordinal);
+            Assert.True(
+                stopwatch.Elapsed < TimeSpan.FromSeconds(5),
+                $"The stderr-drain deadline took {stopwatch.Elapsed}.");
+            Assert.False(File.Exists(temporaryPath), "The temporary output was not deleted.");
+            Assert.False(File.Exists(outputPath), "A timed-out drain must not publish an output.");
+        }
+        finally
+        {
+            TryKill(process);
+            process.WaitForExit(5_000);
+            encoder.Dispose();
+            process.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string WriteExecutableScript(string root, string name, string content)
+    {
+        var scriptPath = Path.Combine(root, name);
+        File.WriteAllText(scriptPath, content + "\n");
+        File.SetUnixFileMode(
+            scriptPath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return scriptPath;
+    }
+
+    private sealed class MinimalAudioTrack : IOfflineAudioTrack
+    {
+        public long SamplesPerFrame => 800;
+
+        public void BeginCapture(long startFrameIndex)
+        {
+        }
+
+        public void EndCapture(long frameCount)
+        {
+        }
+
+        public void AbandonCapture()
+        {
+        }
+
+        public void WritePcm(Stream destination, long frameCount, CancellationToken cancellationToken) =>
+            destination.Write(new byte[] { 1, 2, 3, 4 }, 0, 4);
+    }
+
     /// <summary>
     /// A child that behaves like the encoder for the video invocation (cat, exits
     /// on stdin close) and like a hung mux for the pipe:0 invocation (sleeps

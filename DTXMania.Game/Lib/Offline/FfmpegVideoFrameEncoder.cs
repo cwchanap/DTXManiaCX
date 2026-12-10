@@ -295,7 +295,21 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         string standardError;
         try
         {
-            standardError = await _standardError.ConfigureAwait(false);
+            // The process can exit while a helper still holds its stderr pipe
+            // open, so the drain gets the same deadline as the process wait:
+            // without it this await can outlive the caller's timeout.
+            standardError = await _standardError.WaitAsync(deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Abort();
+            throw new TimeoutException(
+                $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
+        }
+        catch (OperationCanceledException)
+        {
+            Abort();
+            throw;
         }
         catch (Exception ex)
         {
@@ -329,14 +343,19 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
                 "The FFmpeg encoder produced no output file; the capture is invalid.");
         }
 
+        // Publish the artifact the finalization branch selected, never one
+        // chosen by later file existence: if the verified mux file vanished,
+        // the move must fail instead of silently publishing video-only output.
+        var publishedTemporaryPath = _temporaryPath;
         if (audioTrack != null && frameCount > 0)
         {
             await MuxAudioAsync(audioTrack, frameCount, deadline, cancellationToken).ConfigureAwait(false);
+            publishedTemporaryPath = _muxTemporaryPath;
         }
 
         try
         {
-            File.Move(PublishedTemporaryPath, _outputPath, overwrite: false);
+            File.Move(publishedTemporaryPath, _outputPath, overwrite: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -348,9 +367,6 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
 
         DeleteTemporaryFiles();
     }
-
-    private string PublishedTemporaryPath =>
-        File.Exists(_muxTemporaryPath) ? _muxTemporaryPath : _temporaryPath;
 
     /// <summary>
     /// Copies the encoded video and encodes the exact capture-length AAC audio in
