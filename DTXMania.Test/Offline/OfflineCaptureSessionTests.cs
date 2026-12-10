@@ -327,6 +327,78 @@ public sealed class OfflineCaptureSessionTests : IDisposable
         session.Dispose();
     }
 
+    [Fact]
+    public void StopCapture_WhenQueuedFailureFailsIt_ShouldNotHoldTheSealingLockDuringAbort()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        CompletePair(clock, session);
+        session.ReportFatalFailure("chip decode failed");
+
+        var reporterReturnedDuringAbort = false;
+        encoder.AbortHook = () =>
+        {
+            // The encoder abort runs on the stop thread after the Failed
+            // transition. A reporter must be able to take the sealing lock
+            // immediately; if cleanup ran under the lock it would block here
+            // until the join times out.
+            var reporter = new Thread(() => session.ReportFatalFailure("late failure"))
+            {
+                IsBackground = true
+            };
+            reporter.Start();
+            reporterReturnedDuringAbort = reporter.Join(TimeSpan.FromSeconds(5));
+        };
+
+        var stop = session.StopCapture();
+
+        Assert.False(stop.Success);
+        Assert.Contains("chip decode failed", stop.Error, StringComparison.Ordinal);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
+        Assert.True(
+            reporterReturnedDuringAbort,
+            "The encoder abort ran while the sealing lock was held.");
+    }
+
+    [Fact]
+    public void Dispose_WhenCapturing_ShouldAbortAndDisposeTheEncoder()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+
+        session.Dispose();
+
+        Assert.True(encoder.Aborted);
+        Assert.True(encoder.Disposed);
+    }
+
+    [Fact]
+    public async Task Dispose_WhenFinalizing_ShouldLeaveEncoderDisposalToTheSeal()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        CompletePair(clock, session);
+        var stop = session.StopCapture();
+        Assert.True(stop.Success, stop.Error);
+        Assert.NotNull(stop.Capture);
+
+        session.Dispose();
+
+        // The sealed capture still owns the encoder; only its finalization
+        // may dispose it.
+        Assert.False(encoder.Disposed);
+        var finalize = await stop.Capture!.FinalizeAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.True(finalize.Success, finalize.Error);
+        Assert.True(encoder.Disposed);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_outputDirectory))
@@ -378,6 +450,8 @@ public sealed class OfflineCaptureSessionTests : IDisposable
 
         public Exception? FinalizeException { get; init; }
 
+        public Action? AbortHook { get; set; }
+
         public void WriteFrame(RenderTarget2D renderTarget)
         {
             if (WriteException != null)
@@ -396,7 +470,11 @@ public sealed class OfflineCaptureSessionTests : IDisposable
                 : Task.FromException(FinalizeException);
         }
 
-        public void Abort() => Aborted = true;
+        public void Abort()
+        {
+            Aborted = true;
+            AbortHook?.Invoke();
+        }
 
         public void Dispose() => Disposed = true;
     }

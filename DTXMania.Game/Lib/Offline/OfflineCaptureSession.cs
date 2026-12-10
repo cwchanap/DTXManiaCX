@@ -277,6 +277,10 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         // deterministic race test reports one there.
         _startupRaceGate?.Invoke();
 
+        OfflineCaptureStartResult result;
+        IVideoFrameEncoder? failedEncoder = null;
+        IOfflineAudioTrack? abandonedAudio = null;
+        string? failureToCleanUp = null;
         lock (_sync)
         {
             // Consume under the same lock as the lifecycle transition. Only failures
@@ -286,67 +290,91 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             LogDiscardedFailures(discarded);
             if (queuedFailure != null)
             {
-                Fail(queuedFailure);
+                // Same deferred cleanup as StopCapture: transition here, abort
+                // the encoder after the lock is released.
+                (failedEncoder, abandonedAudio) = TransitionToFailedLocked(queuedFailure);
+                failureToCleanUp = queuedFailure;
             }
 
             if (_disposed)
             {
-                return new OfflineCaptureStartResult(
+                result = new OfflineCaptureStartResult(
                     false,
                     "The offline capture session is disposed.",
                     null,
                     _snapshot);
             }
+            else
+            {
+                var rejection = _snapshot.State switch
+                {
+                    OfflineCaptureState.Capturing => "A capture is already in progress.",
+                    OfflineCaptureState.Finalizing => "The capture is finalizing; a second capture is not allowed.",
+                    OfflineCaptureState.Done => "This process already completed its single capture.",
+                    OfflineCaptureState.Failed => _failure is null
+                        ? "This process already used its single capture attempt."
+                        : $"This process already used its single capture attempt: {_failure}",
+                    _ => null
+                };
+                if (rejection != null)
+                {
+                    result = new OfflineCaptureStartResult(false, rejection, null, _snapshot);
+                }
+                else
+                {
+                    var outputPath = CreateUniqueOutputPath();
+                    IVideoFrameEncoder? encoder = null;
+                    try
+                    {
+                        Directory.CreateDirectory(_outputDirectory);
+                        encoder = _encoderFactory(outputPath);
+                    }
+                    catch (Exception ex)
+                    {
+                        SetStateLocked(OfflineCaptureState.Failed);
+                        _failure = $"The video encoder could not be started: {ex.Message}";
+                        _logger.LogError(ex, "Offline capture encoder start failed: {Error}", _failure);
+                    }
 
-            var rejection = _snapshot.State switch
-            {
-                OfflineCaptureState.Capturing => "A capture is already in progress.",
-                OfflineCaptureState.Finalizing => "The capture is finalizing; a second capture is not allowed.",
-                OfflineCaptureState.Done => "This process already completed its single capture.",
-                OfflineCaptureState.Failed => _failure is null
-                    ? "This process already used its single capture attempt."
-                    : $"This process already used its single capture attempt: {_failure}",
-                _ => null
-            };
-            if (rejection != null)
-            {
-                return new OfflineCaptureStartResult(false, rejection, null, _snapshot);
+                    if (encoder == null)
+                    {
+                        result = new OfflineCaptureStartResult(false, _failure, null, _snapshot);
+                    }
+                    else
+                    {
+                        _encoder = encoder;
+                        _outputPath = outputPath;
+                        _startFrameIndex = _clock.CompletedFrameCount;
+                        _audioTrack?.BeginCapture(_startFrameIndex);
+                        _writtenFrames = 0;
+                        _capturedFrames = 0;
+                        _frameWrittenPendingCommit = false;
+                        _failure = null;
+                        SetStateLocked(OfflineCaptureState.Capturing);
+                        _logger.LogInformation(
+                            "Offline capture started at frame {StartFrame}: {OutputPath}",
+                            _startFrameIndex,
+                            outputPath);
+                        result = new OfflineCaptureStartResult(true, null, outputPath, _snapshot);
+                    }
+                }
             }
-
-            var outputPath = CreateUniqueOutputPath();
-            IVideoFrameEncoder encoder;
-            try
-            {
-                Directory.CreateDirectory(_outputDirectory);
-                encoder = _encoderFactory(outputPath);
-            }
-            catch (Exception ex)
-            {
-                SetStateLocked(OfflineCaptureState.Failed);
-                _failure = $"The video encoder could not be started: {ex.Message}";
-                _logger.LogError(ex, "Offline capture encoder start failed: {Error}", _failure);
-                return new OfflineCaptureStartResult(false, _failure, null, _snapshot);
-            }
-
-            _encoder = encoder;
-            _outputPath = outputPath;
-            _startFrameIndex = _clock.CompletedFrameCount;
-            _audioTrack?.BeginCapture(_startFrameIndex);
-            _writtenFrames = 0;
-            _capturedFrames = 0;
-            _frameWrittenPendingCommit = false;
-            _failure = null;
-            SetStateLocked(OfflineCaptureState.Capturing);
-            _logger.LogInformation(
-                "Offline capture started at frame {StartFrame}: {OutputPath}",
-                _startFrameIndex,
-                outputPath);
-            return new OfflineCaptureStartResult(true, null, outputPath, _snapshot);
         }
+
+        if (failureToCleanUp != null)
+        {
+            CleanupFailedCapture(failedEncoder, abandonedAudio, failureToCleanUp);
+        }
+
+        return result;
     }
 
     public OfflineCaptureSealResult StopCapture()
     {
+        OfflineCaptureSealResult result;
+        IVideoFrameEncoder? failedEncoder = null;
+        IOfflineAudioTrack? abandonedAudio = null;
+        string? failureToCleanUp = null;
         lock (_sync)
         {
             // Consume and seal under one lock: a worker's ReportFatalFailure
@@ -358,58 +386,75 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             LogDiscardedFailures(discarded);
             if (queuedFailure != null)
             {
-                Fail(queuedFailure);
-            }
-
-            if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
-            {
-                return new OfflineCaptureSealResult(
+                // Transition under the lock, clean up after releasing it: the
+                // encoder abort can block for seconds and must not stall
+                // off-thread failure reporters queued on _sync.
+                (failedEncoder, abandonedAudio) = TransitionToFailedLocked(queuedFailure);
+                failureToCleanUp = queuedFailure;
+                result = new OfflineCaptureSealResult(
                     false,
                     DescribeStopRejection(),
                     null,
                     _snapshot);
             }
-
-            if (_frameWrittenPendingCommit)
+            else if (_snapshot.State != OfflineCaptureState.Capturing || _encoder == null)
+            {
+                result = new OfflineCaptureSealResult(
+                    false,
+                    DescribeStopRejection(),
+                    null,
+                    _snapshot);
+            }
+            else if (_frameWrittenPendingCommit)
             {
                 // The last frame reached the encoder but its Draw never completed:
                 // the pair is broken, so it cannot be sealed as a complete frame.
-                Fail("The last captured frame never completed its Draw; the capture cannot be sealed.");
-                return new OfflineCaptureSealResult(
+                failureToCleanUp =
+                    "The last captured frame never completed its Draw; the capture cannot be sealed.";
+                (failedEncoder, abandonedAudio) = TransitionToFailedLocked(failureToCleanUp);
+                result = new OfflineCaptureSealResult(
                     false,
                     _failure ?? "The last captured frame never completed its Draw.",
                     null,
                     _snapshot);
             }
-
-            if (_capturedFrames == 0)
+            else if (_capturedFrames == 0)
             {
                 // Paired start+stop drained before a frame was rendered: reject the
                 // zero-frame stop and leave the capture active (no sealed event log).
-                return new OfflineCaptureSealResult(
+                result = new OfflineCaptureSealResult(
                     false,
                     "Capture stop was rejected before the first frame was completed; the capture remains active.",
                     null,
                     _snapshot);
             }
-
-            _audioTrack?.EndCapture(_capturedFrames);
-            var seal = new SealedCapture(
-                this,
-                _encoder,
-                _audioTrack,
-                _capturedFrames,
-                _outputPath ?? throw new InvalidOperationException("Capture output path is missing."));
-            // Finalization now owns the sealed log; the session must not abandon it
-            // (e.g. from Dispose during finalization) or double-retain it.
-            _audioTrack = null;
-            SetStateLocked(OfflineCaptureState.Finalizing);
-            _logger.LogInformation(
-                "Offline capture sealed after {FrameCount} frames: {OutputPath}",
-                _capturedFrames,
-                _outputPath);
-            return new OfflineCaptureSealResult(true, null, seal, _snapshot);
+            else
+            {
+                _audioTrack?.EndCapture(_capturedFrames);
+                var seal = new SealedCapture(
+                    this,
+                    _encoder,
+                    _audioTrack,
+                    _capturedFrames,
+                    _outputPath ?? throw new InvalidOperationException("Capture output path is missing."));
+                // Finalization now owns the sealed log; the session must not abandon it
+                // (e.g. from Dispose during finalization) or double-retain it.
+                _audioTrack = null;
+                SetStateLocked(OfflineCaptureState.Finalizing);
+                _logger.LogInformation(
+                    "Offline capture sealed after {FrameCount} frames: {OutputPath}",
+                    _capturedFrames,
+                    _outputPath);
+                result = new OfflineCaptureSealResult(true, null, seal, _snapshot);
+            }
         }
+
+        if (failureToCleanUp != null)
+        {
+            CleanupFailedCapture(failedEncoder, abandonedAudio, failureToCleanUp);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -500,16 +545,38 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
                 return;
             }
 
-            _failure = error;
-            encoder = _encoder;
-            _encoder = null;
-            // The failed capture never renders audio: stop the log and release it
-            // (and its retained PCM) instead of letting every later decision append.
-            abandonedAudio = _audioTrack;
-            _audioTrack = null;
-            SetStateLocked(OfflineCaptureState.Failed);
+            (encoder, abandonedAudio) = TransitionToFailedLocked(error);
         }
 
+        CleanupFailedCapture(encoder, abandonedAudio, error);
+    }
+
+    /// <summary>
+    /// Transitions an active capture to Failed and extracts the encoder/audio
+    /// log for cleanup. The caller must hold the sealing lock; the (blocking)
+    /// cleanup itself runs in <see cref="CleanupFailedCapture"/> after the lock
+    /// is released, so a nested failure transition never holds _sync through
+    /// the encoder abort wait.
+    /// </summary>
+    private (IVideoFrameEncoder? Encoder, IOfflineAudioTrack? AbandonedAudio)
+        TransitionToFailedLocked(string error)
+    {
+        _failure = error;
+        var encoder = _encoder;
+        _encoder = null;
+        // The failed capture never renders audio: stop the log and release it
+        // (and its retained PCM) instead of letting every later decision append.
+        var abandonedAudio = _audioTrack;
+        _audioTrack = null;
+        SetStateLocked(OfflineCaptureState.Failed);
+        return (encoder, abandonedAudio);
+    }
+
+    private void CleanupFailedCapture(
+        IVideoFrameEncoder? encoder,
+        IOfflineAudioTrack? abandonedAudio,
+        string error)
+    {
         abandonedAudio?.AbandonCapture();
         _logger.LogError("Offline capture failed: {Error}", error);
         try
@@ -581,6 +648,7 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
     {
         IVideoFrameEncoder? encoder;
         IOfflineAudioTrack? abandonedAudio;
+        bool sealedCaptureOwnsEncoder;
         lock (_sync)
         {
             if (_disposed)
@@ -591,6 +659,11 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
             _disposed = true;
             encoder = _encoder;
             _encoder = null;
+            // While Finalizing, the SealedCapture owns the encoder and disposes
+            // it when finalization ends; disposing it here would race that
+            // finalization. In every other state no seal owns the encoder, so
+            // disposal must release its process handle here.
+            sealedCaptureOwnsEncoder = _snapshot.State == OfflineCaptureState.Finalizing;
             // A capture that never sealed has no finalization to render its log.
             abandonedAudio = _audioTrack;
             _audioTrack = null;
@@ -600,6 +673,10 @@ public sealed class OfflineCaptureSession : IOfflineCaptureControl, IDisposable
         try
         {
             encoder?.Abort();
+            if (!sealedCaptureOwnsEncoder)
+            {
+                encoder?.Dispose();
+            }
         }
         catch (Exception ex)
         {
