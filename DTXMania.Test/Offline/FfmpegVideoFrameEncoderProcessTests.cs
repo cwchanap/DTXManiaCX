@@ -263,15 +263,16 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
             """);
         var ffprobePath = WriteExecutableScript(root, "ffprobe.sh", """
             #!/bin/sh
-            sleep 10
+            sleep 30
             """);
 
         var encoder = FfmpegVideoFrameEncoder.Start(ffmpegPath, ffprobePath, outputPath);
         try
         {
+            // The shared deadline also covers encoder exit and mux startup.
             var exception = await Assert.ThrowsAsync<TimeoutException>(() =>
                 encoder.FinalizeAsync(
-                    TimeSpan.FromSeconds(2),
+                    TimeSpan.FromSeconds(5),
                     CancellationToken.None,
                     new MinimalAudioTrack(),
                     frameCount: 60));
