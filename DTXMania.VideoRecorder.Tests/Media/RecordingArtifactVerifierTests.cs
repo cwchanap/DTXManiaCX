@@ -360,12 +360,14 @@ public sealed class RecordingArtifactVerifierTests
             var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
             var publishRoot = Path.Combine(root, "published");
             var raw = Path.Combine(obsRoot, "capture.mp4");
-            // Large enough that cancellation fires while the staged copy is
-            // in flight (or, on instant-clone filesystems, at the post-copy
-            // commit check): both paths must leave nothing published. 256 MiB
-            // cannot finish inside the 5 ms timer below (that would need
-            // >50 GB/s through the staging buffer); 64 MiB could, and did
-            // flake on a fast macOS CI runner.
+            // 256 MiB keeps the staged copy in flight long enough for the
+            // cancel below to land mid-copy; both the copy-abort and the
+            // post-copy commit check must leave nothing published. The cancel
+            // is issued synchronously once VerifyAndPublishAsync has run to
+            // its first incomplete await (the staged copy on the threadpool),
+            // not via CancelAfter: a wall-clock timer flaked twice on the
+            // loaded macOS CI runner, where the timer was starved past the
+            // end of the copy even at 256 MiB.
             await using (var stream = File.Create(raw))
             {
                 var chunk = new byte[1024 * 1024];
@@ -374,10 +376,12 @@ public sealed class RecordingArtifactVerifierTests
             }
             var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(30), () => null);
             using var cancellation = new CancellationTokenSource();
-            cancellation.CancelAfter(TimeSpan.FromMilliseconds(5));
 
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                verifier.VerifyAndPublishAsync(raw, obsRoot, publishRoot, cancellation.Token));
+            var publishTask = verifier.VerifyAndPublishAsync(
+                raw, obsRoot, publishRoot, cancellation.Token);
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => publishTask);
 
             Assert.False(File.Exists(Path.Combine(publishRoot, "capture.mp4")));
             Assert.Empty(Directory.Exists(publishRoot)
