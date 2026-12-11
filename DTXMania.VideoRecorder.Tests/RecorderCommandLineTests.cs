@@ -585,6 +585,24 @@ public sealed class RecorderCommandLineTests
                 isMacOS: false));
     }
 
+    /// <summary>
+    /// HPA-1020: Linux is a supported render host (DesktopGL under Xvfb);
+    /// record stays Windows/macOS-only.
+    /// </summary>
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void ValidateRender_LinuxOs_ShouldSucceed()
+    {
+        using var fixture = RenderFixture.Create();
+
+        RecorderCommandLine.ValidateRender(
+            fixture.Command,
+            RecorderCommandLine.ReadRenderEnvironment(),
+            isWindows: false,
+            isMacOS: false,
+            isLinux: true);
+    }
+
     [Fact]
     public void Validate_DispatchesRenderVerbToRenderValidation()
     {

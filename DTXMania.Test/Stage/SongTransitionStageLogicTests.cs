@@ -694,6 +694,53 @@ namespace DTXMania.Test.Stage
             }
         }
 
+        /// <summary>
+        /// HPA-1020: with no #PREIMAGE, an uppercase JACKET.PNG must load
+        /// through the transition fallback's exact-first resolution. The
+        /// texture mock matches case-insensitively: on case-insensitive
+        /// volumes the resolver returns the exact-hit authored spelling,
+        /// on Linux the on-disk spelling.
+        /// </summary>
+        [Trait("Category", "LinuxCase")]
+        [Fact]
+        public void LoadPreviewImage_WhenOnlyUppercaseJacketExists_ShouldLoadJacketFallback()
+        {
+            var stage = CreateStage();
+            var resourceManager = new Mock<IResourceManager>();
+            var jacketTexture = new Mock<ITexture>();
+            var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                var chartPath = Path.Combine(tempDir, "sample.dtx");
+                File.WriteAllText(chartPath, "chart");
+                File.WriteAllText(Path.Combine(tempDir, "JACKET.PNG"), "jacket");
+
+                ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+                ReflectionHelpers.SetPrivateField(stage, "_selectedSong", CreateSongNode(new SongChart
+                {
+                    FilePath = chartPath,
+                    PreviewImage = null
+                }));
+
+                var jacketTextureResult = jacketTexture.Object;
+                resourceManager
+                    .Setup(x => x.TryLoadTexture(
+                        It.Is<string>(path => path.EndsWith("jacket.png", StringComparison.OrdinalIgnoreCase)),
+                        out jacketTextureResult))
+                    .Returns(true);
+
+                InvokePrivateMethod(stage, "LoadPreviewImage");
+
+                Assert.Same(jacketTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_previewTexture"));
+            }
+            finally
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
         [Fact]
         public void LoadPreviewImage_WhenPrimaryLoadThrows_ShouldReleaseOldAndLeavePreviewNull()
         {

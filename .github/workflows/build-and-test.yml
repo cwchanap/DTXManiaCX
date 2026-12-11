@@ -441,6 +441,14 @@ jobs:
     - name: Build Windows game
       run: dotnet build DTXMania.Game/DTXMania.Game.Windows.csproj --configuration Debug --no-restore
 
+    - name: Build render CLI
+      run: |
+        # The Category=E2E filter includes the dtx-video render CLI smoke,
+        # which launches the prebuilt recorder DLL; without this build the
+        # smoke fails with "build it first" instead of running.
+        dotnet restore DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj
+        dotnet build DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj --configuration Debug --no-restore
+
     - name: Install FFmpeg for offline render artifact verification
       shell: pwsh
       run: |
@@ -584,6 +592,168 @@ jobs:
       with:
         name: gameplay-e2e-windows
         path: ./TestResults/e2e
+
+  render-linux-ubuntu:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7.0.1
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6.1.0
+      with:
+        # Pinned: floating '10.0.x' resolves via broken aka.ms channel links
+        # (dotnet/core#10660). Revert to '10.0.x' once aka.ms is fixed.
+        dotnet-version: '10.0.403'
+
+    - name: Pin resolved SDK
+      shell: bash
+      run: |
+        # dotnet-version installs the SDK but does not force later dotnet
+        # commands to select it — without a global.json the CLI picks the
+        # newest SDK on the runner. CI-only pin (delete with the
+        # dotnet-version pin once aka.ms is fixed).
+        printf '{ "sdk": { "version": "10.0.403", "rollForward": "disable" } }\n' > global.json
+        dotnet --version
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v6
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-linux-render-${{ hashFiles('**/*.csproj') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-linux-render-
+          ${{ runner.os }}-nuget-
+
+    - name: Install Linux render prerequisites
+      shell: bash
+      run: |
+        # Xvfb/xauth provide the DISPLAY the DesktopGL game runs under
+        # (llvmpipe software GL); FFmpeg supplies PATH ffmpeg/ffprobe for
+        # render preflight, artifact verification and BGA frame evidence; SDL2
+        # + GL + OpenAL are the MonoGame DesktopGL runtime dependencies
+        # (audio stays on the null driver via ALSOFT_DRIVERS).
+        sudo apt-get update
+        sudo apt-get install -y xvfb xauth ffmpeg libgl1 libegl1 libsdl2-2.0-0 libopenal1
+
+    - name: Restore DesktopGL game and render CLI
+      run: |
+        dotnet restore DTXMania.Game/DTXMania.Game.Mac.csproj
+        dotnet restore DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj
+
+    - name: Build DesktopGL game
+      run: dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj --configuration Debug --no-restore
+
+    - name: Build render CLI
+      run: dotnet build DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj --configuration Debug --no-restore
+
+    - name: Run LinuxCase unit tests
+      env:
+        ALSOFT_DRIVERS: 'null'
+      run: dotnet test DTXMania.Test/DTXMania.Test.csproj --configuration Debug --no-build --verbosity normal --logger "trx;LogFileName=unit-linuxcase.trx" --results-directory ./TestResults/linux --filter "Category=LinuxCase"
+
+    - name: Verify LinuxCase unit tests executed
+      shell: bash
+      run: |
+        # dotnet test exits 0 when zero tests are discovered or executed.
+        trx="./TestResults/linux/unit-linuxcase.trx"
+        if [ ! -s "$trx" ]; then
+          echo "::error::LinuxCase unit test TRX report missing or empty: $trx" >&2
+          exit 1
+        fi
+        python3 - "$trx" <<'EOF'
+        import sys
+        import xml.etree.ElementTree as ET
+
+        tree = ET.parse(sys.argv[1])
+        counters = next(
+            (el for el in tree.getroot().iter() if el.tag.endswith("Counters")),
+            None,
+        )
+        if counters is None:
+            sys.exit("TRX report has no Counters element.")
+
+        total = int(counters.attrib.get("total", "0"))
+        executed = int(counters.attrib.get("executed", "0"))
+        passed = int(counters.attrib.get("passed", "0"))
+        failed = int(counters.attrib.get("failed", "0"))
+        error = int(counters.attrib.get("error", "0"))
+        print(f"LinuxCase unit TRX counters: total={total}, executed={executed}, passed={passed}, failed={failed}, error={error}")
+        if total <= 0 or executed <= 0 or passed <= 0 or failed > 0 or error > 0:
+            sys.exit(
+                "Expected non-zero passing LinuxCase unit tests without failures "
+                f"(total={total}, executed={executed}, passed={passed}, failed={failed}, error={error})."
+            )
+        # executed == total proves nothing was skipped: the case-sensitive
+        # collision and cold/warm cases must actually run on Linux.
+        if executed != total:
+            sys.exit(
+                f"Expected every LinuxCase unit test to execute (executed={executed}, total={total})."
+            )
+        EOF
+
+    - name: Run LinuxCase recorder tests
+      run: dotnet test DTXMania.VideoRecorder.Tests/DTXMania.VideoRecorder.Tests.csproj --configuration Debug --verbosity normal --logger "trx;LogFileName=recorder-linuxcase.trx" --results-directory ./TestResults/linux-recorder --filter "Category=LinuxCase"
+
+    - name: Verify LinuxCase recorder tests executed
+      shell: bash
+      run: |
+        trx="./TestResults/linux-recorder/recorder-linuxcase.trx"
+        if [ ! -s "$trx" ]; then
+          echo "::error::LinuxCase recorder test TRX report missing or empty: $trx" >&2
+          exit 1
+        fi
+        python3 - "$trx" <<'EOF'
+        import sys
+        import xml.etree.ElementTree as ET
+
+        tree = ET.parse(sys.argv[1])
+        counters = next(
+            (el for el in tree.getroot().iter() if el.tag.endswith("Counters")),
+            None,
+        )
+        if counters is None:
+            sys.exit("TRX report has no Counters element.")
+
+        total = int(counters.attrib.get("total", "0"))
+        executed = int(counters.attrib.get("executed", "0"))
+        passed = int(counters.attrib.get("passed", "0"))
+        failed = int(counters.attrib.get("failed", "0"))
+        error = int(counters.attrib.get("error", "0"))
+        print(f"LinuxCase recorder TRX counters: total={total}, executed={executed}, passed={passed}, failed={failed}, error={error}")
+        if total <= 0 or executed <= 0 or passed <= 0 or failed > 0 or error > 0:
+            sys.exit(
+                "Expected non-zero passing LinuxCase recorder tests without failures "
+                f"(total={total}, executed={executed}, passed={passed}, failed={failed}, error={error})."
+            )
+        if executed != total:
+            sys.exit(
+                f"Expected every LinuxCase recorder test to execute (executed={executed}, total={total})."
+            )
+        EOF
+
+    - name: Run render CLI smoke under Xvfb
+      env:
+        ALSOFT_DRIVERS: 'null'
+        LIBGL_ALWAYS_SOFTWARE: '1'
+        DTXMANIA_E2E_GAME_PROJECT: DTXMania.Game/DTXMania.Game.Mac.csproj
+        DTXMANIA_E2E_ARTIFACT_ROOT: TestResults/e2e-linux
+      run: >
+        xvfb-run -a -s "-screen 0 1280x720x24"
+        dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug
+        -p:EnableWindowsTargeting=true
+        --verbosity normal --logger trx --results-directory ./TestResults/e2e-linux
+        --filter "FullyQualifiedName~RenderCliSmokeTests"
+
+    - name: Upload Linux render artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      if: failure()
+      with:
+        name: render-linux-ubuntu
+        path: ./TestResults/e2e-linux
 
   build-artifacts:
     runs-on: ${{ matrix.os }}

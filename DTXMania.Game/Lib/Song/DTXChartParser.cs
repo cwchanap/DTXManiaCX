@@ -1072,6 +1072,25 @@ namespace DTXMania.Game.Lib.Song
                 return dtxRelativePath;
             }
 
+            // Strategy 1b: Unique chart-relative fallback for authored
+            // case/spelling drift (exact-first lookup preserves existing
+            // exact behavior on case-insensitive volumes and resolves
+            // case-drifted references on case-sensitive ones). This runs
+            // BEFORE the working-directory fallback so a same-named file in
+            // the process directory cannot shadow the chart's own media.
+            if (!string.IsNullOrEmpty(dtxDirectory))
+            {
+                var fallback = SongFileLookup.Resolve(
+                    dtxDirectory,
+                    wavPath,
+                    File.Exists,
+                    Directory.EnumerateFileSystemEntries);
+                if (fallback != null)
+                {
+                    return fallback;
+                }
+            }
+
             // Strategy 2: Path as-is (relative to working directory) — fallback for edge cases
             if (File.Exists(normalizedWavPath))
             {
@@ -1081,6 +1100,62 @@ namespace DTXMania.Game.Lib.Song
             // Strategy 3: Use the DTX-relative path even if file doesn't exist (let AudioLoader handle the error)
             return dtxRelativePath;
         }
+
+        /// <summary>
+        /// Canonicalizes a successfully resolved #PREVIEW/#PREIMAGE value to
+        /// its chart-relative on-disk spelling once, after the selected
+        /// decoded header is copied. Rooted references are kept rooted
+        /// (separators normalized); exact hits and missing/ambiguous values
+        /// keep their existing spelling except for necessary separator
+        /// normalization. No re-resolution happens per consumer or per
+        /// encoding attempt.
+        /// </summary>
+        private static string CanonicalizeChartRelativeMediaPath(string chartPath, string authored)
+        {
+            if (string.IsNullOrWhiteSpace(authored))
+            {
+                return authored;
+            }
+
+            var normalized = authored.Replace('\\', Path.DirectorySeparatorChar)
+                .Replace('/', Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(normalized) || IsDriveLetterRooted(normalized))
+            {
+                return normalized;
+            }
+
+            var chartDirectory = Path.GetDirectoryName(chartPath);
+            if (string.IsNullOrEmpty(chartDirectory))
+            {
+                return normalized;
+            }
+
+            var resolved = SongFileLookup.Resolve(
+                chartDirectory,
+                authored,
+                File.Exists,
+                Directory.EnumerateFileSystemEntries);
+            if (resolved is null)
+            {
+                return normalized;
+            }
+
+            try
+            {
+                return Path.GetRelativePath(chartDirectory, resolved);
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException or NotSupportedException
+                    or PathTooLongException)
+            {
+                return normalized;
+            }
+        }
+
+        private static bool IsDriveLetterRooted(string normalized)
+            => normalized.Length >= 2
+                && normalized[1] == ':'
+                && char.IsAsciiLetter(normalized[0]);
 
         /// <summary>
         /// Safely parses a double value
@@ -1193,8 +1268,8 @@ namespace DTXMania.Game.Lib.Song
                 chart.HasDrumChart = bestChart.HasDrumChart;
                 chart.HasGuitarChart = bestChart.HasGuitarChart;
                 chart.HasBassChart = bestChart.HasBassChart;
-                chart.PreviewFile = bestChart.PreviewFile;
-                chart.PreviewImage = bestChart.PreviewImage;
+                chart.PreviewFile = CanonicalizeChartRelativeMediaPath(filePath, bestChart.PreviewFile);
+                chart.PreviewImage = CanonicalizeChartRelativeMediaPath(filePath, bestChart.PreviewImage);
                 chart.BackgroundFile = bestChart.BackgroundFile;
                 chart.StageFile = bestChart.StageFile;
                 // FileFormat is not copied: it is file identity derived from the
