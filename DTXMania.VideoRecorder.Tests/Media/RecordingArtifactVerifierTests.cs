@@ -323,6 +323,93 @@ public sealed class RecordingArtifactVerifierTests
         }
     }
 
+    [Fact]
+    public async Task VerifyAndPublishAsync_WhenCanceledBeforeCopy_ShouldLeaveNoPublishedOrStagingFiles()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var publishRoot = Path.Combine(root, "published");
+            var raw = Path.Combine(obsRoot, "capture.mp4");
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                verifier.VerifyAndPublishAsync(raw, obsRoot, publishRoot, cancellation.Token));
+
+            Assert.False(File.Exists(Path.Combine(publishRoot, "capture.mp4")));
+            Assert.Empty(Directory.Exists(publishRoot)
+                ? Directory.EnumerateFiles(publishRoot, "*.staging-*")
+                : Array.Empty<string>());
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAndPublishAsync_WhenCanceledDuringCopy_ShouldLeaveNoPublishedOrStagingFiles()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var publishRoot = Path.Combine(root, "published");
+            var raw = Path.Combine(obsRoot, "capture.mp4");
+            // Large enough that cancellation fires while the staged copy is
+            // in flight (or, on instant-clone filesystems, at the post-copy
+            // commit check): both paths must leave nothing published.
+            await using (var stream = File.Create(raw))
+            {
+                var chunk = new byte[1024 * 1024];
+                for (var written = 0; written < 64; written++)
+                    await stream.WriteAsync(chunk);
+            }
+            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(30), () => null);
+            using var cancellation = new CancellationTokenSource();
+            cancellation.CancelAfter(TimeSpan.FromMilliseconds(5));
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                verifier.VerifyAndPublishAsync(raw, obsRoot, publishRoot, cancellation.Token));
+
+            Assert.False(File.Exists(Path.Combine(publishRoot, "capture.mp4")));
+            Assert.Empty(Directory.Exists(publishRoot)
+                ? Directory.EnumerateFiles(publishRoot, "*.staging-*")
+                : Array.Empty<string>());
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAndPublishAsync_WhenCommitSucceeds_ShouldLeaveNoStagingFiles()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var publishRoot = Directory.CreateDirectory(Path.Combine(root, "published")).FullName;
+            var raw = Path.Combine(obsRoot, "capture.mp4");
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+
+            var result = await verifier.VerifyAndPublishAsync(raw, obsRoot, publishRoot);
+
+            Assert.True(File.Exists(result.PublishedPath));
+            Assert.Empty(Directory.EnumerateFiles(publishRoot, "*.staging-*"));
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

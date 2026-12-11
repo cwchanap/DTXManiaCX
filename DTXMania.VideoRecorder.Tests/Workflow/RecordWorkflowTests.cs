@@ -287,6 +287,112 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
+    public async Task RunAsync_PrepareRetitlesSelection_ShouldAcceptPreparedChartResult()
+    {
+        // Song Select shows song A while the requested chart B is prepared:
+        // prepare projects B's selection (the prepared preview carries B's
+        // title), the game correctly plays B, and the Result for B must be
+        // accepted. The pre-prepare title must not reject B's Result.
+        var game = new FakeGame(
+            Title(),
+            SongSelect("song A"),
+            Preview("song B"),
+            Transition(),
+            Performance(),
+            Result("song B"));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart-b.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        var outputPath = await workflow.RunAsync(CancellationToken.None);
+
+        Assert.Equal("capture-output.mp4", outputPath);
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:True", capture.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_PrepareRetitlesSelection_ShouldRejectUnrelatedChartResult()
+    {
+        // After preparing B, a cleared Result for a genuinely unrelated
+        // chart C must still fail, naming both the observed and the
+        // prepared chart.
+        var game = new FakeGame(
+            Title(),
+            SongSelect("song A"),
+            Preview("song B"),
+            Transition(),
+            Performance(),
+            Result("song C"));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart-b.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => workflow.RunAsync(CancellationToken.None));
+
+        Assert.Contains("song C", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("song B", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:False", capture.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_BlankResultBeforePerformance_ShouldNotShortcutToResult()
+    {
+        // A blank display title proves nothing about chart identity: the
+        // direct-to-Result shortcut must not accept it. The journey reaches
+        // the valid Result through the owned Performance instead.
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "blank-result-shortcut");
+            var game = new FakeGame(
+                Title(),
+                SongSelect("indexed chart"),
+                Preview(),
+                Result(null),
+                Performance(),
+                Result("indexed chart"));
+            var capture = new FakeCapture(game.Events);
+            var workflow = new RecordWorkflow(
+                game,
+                capture,
+                "chart.dtx",
+                CreateStartOptions(),
+                FastOptions(game.Events),
+                diagnostics);
+
+            var outputPath = await workflow.RunAsync(CancellationToken.None);
+
+            Assert.Equal("capture-output.mp4", outputPath);
+            await diagnostics.WriteAsync(game.StandardOutput, game.StandardError);
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(
+                    Path.Combine(diagnostics.DiagnosticsDirectory, "run.json")));
+            var steps = document.RootElement
+                .GetProperty("steps")
+                .EnumerateArray()
+                .Select(step => step.GetProperty("name").GetString())
+                .ToArray();
+            Assert.Contains("PerformanceReady", steps);
+            Assert.Contains("ResultCompleted", steps);
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_PreviewFailed_ShouldFailFastBeforeActivation()
     {
         var game = new FakeGame(
@@ -434,7 +540,7 @@ public sealed class RecordWorkflowTests
     [Theory]
     [InlineData(false, 3)]
     [InlineData(true, 0)]
-    public async Task RunAsync_InvalidPerformanceReadiness_ShouldStopOwnedCapture(
+    public async Task RunAsync_InvalidPerformanceReadiness_ShouldFailFast(
         bool autoPlay,
         int totalNotes)
     {
@@ -455,9 +561,41 @@ public sealed class RecordWorkflowTests
                 StageTimeout = TimeSpan.FromMilliseconds(25)
             });
 
-        await Assert.ThrowsAsync<TimeoutException>(
+        // A ready snapshot that violates the journey contract is rejected,
+        // not waited through: it can never clear into the valid Result.
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => workflow.RunAsync(CancellationToken.None));
 
+        Assert.Contains("journey contract", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("capture:stop:False", capture.Events);
+        Assert.Contains("dispose", game.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_InvalidPerformanceFollowedByValidResult_ShouldFailFast()
+    {
+        // The invalid ready Performance must be rejected even when a
+        // cleared Result follows it: without the rejection the workflow
+        // would ignore the bad Performance and accept the later Result.
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(),
+            Transition(),
+            Performance(autoPlay: false),
+            Result("indexed chart"));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => workflow.RunAsync(CancellationToken.None));
+
+        Assert.Contains("journey contract", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("capture:stop:False", capture.Events);
         Assert.Contains("dispose", game.Events);
     }
@@ -823,13 +961,18 @@ public sealed class RecordWorkflowTests
 
     private static GameStateSnapshot SongSelect() => Snapshot("SongSelect");
 
+    // Real Song Select telemetry always carries the projected selection title,
+    // so the fake preview does too: the workflow takes the expected selection
+    // from this snapshot.
     private static GameStateSnapshot Preview(
+        string? title = "indexed chart",
         string state = "Playing",
         double elapsedMs = 10_000,
         string? captureState = null) =>
         Snapshot(
             "SongSelect",
-            $"\"preparedPreviewState\":{JsonSerializer.Serialize(state)},"
+            $"\"selectedSongTitle\":{JsonSerializer.Serialize(title)},"
+            + $"\"preparedPreviewState\":{JsonSerializer.Serialize(state)},"
             + $"\"preparedPreviewElapsedMs\":{elapsedMs}"
             + (captureState is null
                 ? string.Empty
@@ -842,7 +985,7 @@ public sealed class RecordWorkflowTests
             "Performance",
             $"\"performanceReady\":true,\"autoPlayEnabled\":{autoPlay.ToString().ToLowerInvariant()},\"totalNotes\":{totalNotes}");
 
-    private static GameStateSnapshot Result(string title) =>
+    private static GameStateSnapshot Result(string? title) =>
         Snapshot(
             "Result",
             $"\"selectedSongTitle\":{JsonSerializer.Serialize(title)},"

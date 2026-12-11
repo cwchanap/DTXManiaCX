@@ -81,7 +81,7 @@ internal sealed class RecordWorkflow
                     cancellationToken)
                 .ConfigureAwait(false);
             RecordStep("SongSelectReady", songSelect);
-            var preparedTitle = songSelect.SelectedSongTitle!;
+            var selectedBeforePrepare = songSelect.SelectedSongTitle!;
 
             // Preparation is intentionally one-shot. Retrying a permanent
             // chart/library failure for the full setup timeout obscures the
@@ -123,6 +123,15 @@ internal sealed class RecordWorkflow
                     cancellationToken)
                 .ConfigureAwait(false);
             RecordStep("PreviewReady", preview);
+            // The expected selection comes from the prepared-preview snapshot:
+            // prepare projects the requested chart's selection, so the title
+            // open before prepare (song A selected, chart B requested) must not
+            // be trusted after this point. A blank preview title keeps the
+            // pre-prepare title only as a degraded fallback (real telemetry
+            // always re-titles); blank never authorizes the Result shortcut.
+            var preparedTitle = !string.IsNullOrWhiteSpace(preview.SelectedSongTitle)
+                ? preview.SelectedSongTitle
+                : selectedBeforePrepare;
 
             await RunStageOperationAsync(
                     token => _game.ActivatePreparedChartAsync(token),
@@ -136,9 +145,10 @@ internal sealed class RecordWorkflow
                     {
                         _capture.ThrowIfFailed(state);
                         ThrowIfWrongChartResult(state, preparedTitle);
+                        ThrowIfInvalidPerformance(state);
                         return IsTransition(state)
                             || IsValidPerformance(state)
-                            || IsTerminalValidResult(state, preparedTitle);
+                            || IsTerminalValidResultForShortcut(state, preparedTitle);
                     },
                     _options.StageTimeout,
                     "SongTransition, ready AutoPlay Performance or completed Result",
@@ -147,7 +157,7 @@ internal sealed class RecordWorkflow
 
             GameStateSnapshot? performance = null;
             GameStateSnapshot? result = null;
-            if (IsTerminalValidResult(advanced, preparedTitle))
+            if (IsTerminalValidResultForShortcut(advanced, preparedTitle))
             {
                 result = advanced;
             }
@@ -164,14 +174,15 @@ internal sealed class RecordWorkflow
                         {
                             _capture.ThrowIfFailed(state);
                             ThrowIfWrongChartResult(state, preparedTitle);
+                            ThrowIfInvalidPerformance(state);
                             return IsValidPerformance(state)
-                                || IsTerminalValidResult(state, preparedTitle);
+                                || IsTerminalValidResultForShortcut(state, preparedTitle);
                         },
                         _options.StageTimeout,
                         "ready AutoPlay Performance or completed Result",
                         cancellationToken)
                     .ConfigureAwait(false);
-                if (IsTerminalValidResult(performanceOrResult, preparedTitle))
+                if (IsTerminalValidResultForShortcut(performanceOrResult, preparedTitle))
                     result = performanceOrResult;
                 else
                 {
@@ -185,6 +196,7 @@ internal sealed class RecordWorkflow
                     {
                         _capture.ThrowIfFailed(state);
                         ThrowIfWrongChartResult(state, preparedTitle);
+                        ThrowIfInvalidPerformance(state);
                         return IsTerminalValidResult(state, preparedTitle);
                     },
                     _options.PerformanceTimeout,
@@ -232,9 +244,14 @@ internal sealed class RecordWorkflow
             {
                 try
                 {
-                    await _capture.StopAsync(journeySucceeded: false).ConfigureAwait(false);
-                    captureStopped = true;
-                    RecordStep("CaptureStopped");
+                    // StopAsync(false) releases ownership without publishing:
+                    // the offline adapter aborts on game disposal and the OBS
+                    // adapter stops its recording, both returning null
+                    // evidence. Record the abort accurately instead of a stop
+                    // that never sealed anything.
+                    var abortEvidence = await _capture.StopAsync(journeySucceeded: false).ConfigureAwait(false);
+                    captureStopped = abortEvidence is not null;
+                    RecordStep(abortEvidence is null ? "CaptureStopAborted" : "CaptureStopped");
                 }
                 catch (Exception exception)
                 {
@@ -279,6 +296,36 @@ internal sealed class RecordWorkflow
         && state.PerformanceReady
         && state.AutoPlayEnabled
         && state.TotalNotes > 0;
+
+    private static bool IsTerminalValidResultForShortcut(GameStateSnapshot state, string preparedTitle) =>
+        // The display title is not an exact chart ID, and a blank one proves
+        // nothing about chart identity: the direct-to-Result shortcut (no
+        // observed Performance) requires a non-blank exact match. The final
+        // Result wait below keeps accepting a blank title because the owned
+        // prepare/activate sequence plus an observed valid Performance is the
+        // primary identity guarantee there.
+        !string.IsNullOrWhiteSpace(state.SelectedSongTitle)
+        && IsTerminalValidResult(state, preparedTitle);
+
+    /// <summary>
+    /// Rejects a ready Performance that violates the journey contract instead
+    /// of ignoring it: a ready snapshot with AutoPlay off or zero notes can
+    /// never clear into the valid Result this journey waits for, so waiting
+    /// through it would accept an unrelated Result from a different run.
+    /// Loading (not ready) Performance is still waited through.
+    /// </summary>
+    private static void ThrowIfInvalidPerformance(GameStateSnapshot state)
+    {
+        if (string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+            && state.PerformanceReady
+            && (!state.AutoPlayEnabled || state.TotalNotes <= 0))
+        {
+            throw new InvalidOperationException(
+                $"Ready Performance violates the recording journey contract " +
+                $"(AutoPlayEnabled={state.AutoPlayEnabled}, TotalNotes={state.TotalNotes}); " +
+                "aborting instead of waiting for an unrelated Result.");
+        }
+    }
 
     private static bool IsTerminalValidResult(GameStateSnapshot state, string preparedTitle) =>
         string.Equals(state.StageType, "Result", StringComparison.Ordinal)

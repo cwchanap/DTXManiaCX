@@ -26,7 +26,7 @@ public static class GameProjectPaths
                 return Mac;
             }
 
-            throw new PlatformNotSupportedException("DTXMania automation supports Windows and macOS only.");
+            throw new PlatformNotSupportedException("DTXMania automation game launch supports Windows, macOS and Linux (DesktopGL render) only.");
         }
     }
 }

@@ -72,6 +72,28 @@ public sealed class RecorderDiagnosticsTests
     }
 
     [Fact]
+    public async Task WriteAsync_WhenGameApiPortSet_ShouldRecordNonSecretChildPort()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "run-port", "api-secret", "obs-secret");
+            diagnostics.SetGameApiPort(43210);
+            diagnostics.MarkCompleted();
+
+            await diagnostics.WriteAsync("stdout", "stderr");
+
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output, "diagnostics", "run-port", "run.json")));
+            Assert.Equal(43210, document.RootElement.GetProperty("gameApiPort").GetInt32());
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
     public async Task WriteAsync_OnFailure_ShouldRetainFailureAndSandboxEvidence()
     {
         var output = CreateTemporaryDirectory();

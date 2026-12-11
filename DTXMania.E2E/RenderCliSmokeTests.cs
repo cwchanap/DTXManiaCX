@@ -141,18 +141,18 @@ public sealed class RenderCliSmokeTests
             var runFile = await VerifySuccessfulRender(outputDirectory, expectedTotalNotes: 6, CancellationToken.None);
 
             // Gameplay-frame evidence: decode two frames and prove non-blank
-            // advancing content (not a frozen or black capture) while #AVI01
-            // triggers are active, then resolve every mixed-case media
+            // advancing content (not a frozen or black capture) while the #AVI01
+            // trigger is active, then resolve every mixed-case media
             // reference and run the no-BGA control comparison below.
             var ffmpegPath = MediaProbe.FindOnPath("ffmpeg");
             Assert.False(
                 string.IsNullOrWhiteSpace(ffmpegPath),
                 "The mixed-case smoke inspects BGA frames with a PATH ffmpeg; install a full "
                 + "FFmpeg build and put ffmpeg on PATH.");
-            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile));
+            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, CancellationToken.None));
             var sealedCount = document.RootElement.GetProperty("sealedFrameCount").GetInt64();
             var published = Assert.Single(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
-            var (firstSeconds, secondSeconds) = await AssertGameplayBgaEvidenceAsync(
+            await AssertGameplayBgaEvidenceAsync(
                 ffmpegPath!,
                 published,
                 sealedCount,
@@ -166,8 +166,6 @@ public sealed class RenderCliSmokeTests
                 runRoot,
                 ffmpegPath!,
                 published,
-                firstSeconds,
-                secondSeconds,
                 fixture,
                 CancellationToken.None);
 
@@ -227,11 +225,10 @@ public sealed class RenderCliSmokeTests
             File.Exists(recorderDll),
             $"Recorder Debug output was not found at '{recorderDll}'. "
             + "Build it first: dotnet build DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj -c Debug");
-        var apiPort = E2EGameLaunch.ResolveApiPort();
         var fixture = E2EFixtureBuilder.BuildMixedCaseRenderFixture(
             runRoot,
             repoRoot,
-            apiPort,
+            E2EGameLaunch.ResolveApiPort(),
             includePreviewAudio: false);
         var outputDirectory = Path.Combine(runRoot, "cli-output");
         Directory.CreateDirectory(outputDirectory);
@@ -252,7 +249,7 @@ public sealed class RenderCliSmokeTests
 
         var diagnosticsRoot = Path.Combine(outputDirectory, "diagnostics");
         var runFile = Assert.Single(Directory.EnumerateFiles(diagnosticsRoot, "run.json", SearchOption.AllDirectories));
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, CancellationToken.None));
         Assert.Equal("Failed", document.RootElement.GetProperty("status").GetString());
         Assert.Contains(
             "preview",
@@ -268,8 +265,16 @@ public sealed class RenderCliSmokeTests
             Directory.Exists(sandboxRoot),
             $"Failed render must retain its sandbox, but '{sandboxRoot}' is gone.");
 
-        // The owned game must be gone with the CLI: its API port no longer answers.
-        await AssertGamePortClosedAsync(apiPort);
+        // The owned game must be gone with the CLI: the sandbox's own API
+        // port (recorded in non-secret diagnostics, chosen fresh per run) no
+        // longer answers. The fixture-seeded port is never used by render.
+        Assert.True(
+            document.RootElement.TryGetProperty("gameApiPort", out var portProperty),
+            "Failed-run diagnostics must record the owned game API port.");
+        Assert.True(
+            portProperty.TryGetInt32(out var childPort),
+            "Failed-run diagnostics must record the owned game API port as an integer.");
+        await AssertGamePortClosedAsync(childPort);
     }
 
     /// <summary>
@@ -293,7 +298,7 @@ public sealed class RenderCliSmokeTests
 
         var diagnosticsRoot = Path.Combine(outputDirectory, "diagnostics");
         var runFile = Assert.Single(Directory.EnumerateFiles(diagnosticsRoot, "run.json", SearchOption.AllDirectories));
-        using var document = JsonDocument.Parse(File.ReadAllText(runFile));
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, cancellationToken));
         var root = document.RootElement;
         Assert.Equal("Completed", root.GetProperty("status").GetString());
         Assert.Equal("offline", root.GetProperty("captureBackend").GetString());
@@ -332,6 +337,10 @@ public sealed class RenderCliSmokeTests
             resultTelemetry.GetProperty("totalJudgements").GetInt32());
 
         var hold = root.GetProperty("hold");
+        Assert.Equal(
+            300,
+            hold.GetProperty("targetFrameCount").GetInt64()
+                - hold.GetProperty("baselineFrameCount").GetInt64());
         Assert.True(
             hold.GetProperty("observedFrameCount").GetInt64()
                 >= hold.GetProperty("targetFrameCount").GetInt64(),
@@ -342,6 +351,9 @@ public sealed class RenderCliSmokeTests
             hold.GetProperty("overshoot").GetInt64());
         var sealedCount = root.GetProperty("sealedFrameCount").GetInt64();
         Assert.True(sealedCount > 0, "Sealed frame count must be positive.");
+        Assert.True(
+            sealedCount >= hold.GetProperty("observedFrameCount").GetInt64(),
+            "Sealed frame count must cover the held Result frames.");
 
         var diagnosticsDirectory = Path.GetDirectoryName(runFile)!;
         foreach (var name in new[] { "prepared-song-select.png", "completed-result.png" })
@@ -379,12 +391,11 @@ public sealed class RenderCliSmokeTests
 
     /// <summary>
     /// Decodes two gameplay frames from the published MP4 and proves
-    /// non-blank advancing content (not a frozen or black capture) while #AVI01
-    /// triggers are active, retaining the PNGs plus a timestamp record in the
-    /// artifact root. Returns the two sampled wall-clock timestamps so the
-    /// BGA control comparison samples the same journey points.
+    /// non-blank advancing content (not a frozen or black capture) while the
+    /// #AVI01 trigger is active, retaining the PNGs plus a timestamp record
+    /// in the artifact root.
     /// </summary>
-    private static async Task<(double FirstSeconds, double SecondSeconds)> AssertGameplayBgaEvidenceAsync(
+    private static async Task AssertGameplayBgaEvidenceAsync(
         string ffmpegPath,
         string publishedPath,
         long sealedFrameCount,
@@ -415,7 +426,6 @@ public sealed class RenderCliSmokeTests
             "render-bga-evidence.txt",
             $"sealedFrames={sealedFrameCount}\nfirstSeconds={firstSeconds:F2}\nsecondSeconds={secondSeconds:F2}\n"
             + $"firstBytes={firstBytes.Length}\nsecondBytes={secondBytes.Length}\n");
-        return (firstSeconds, secondSeconds);
     }
 
     private static Task DecodeFrameAsync(
@@ -572,18 +582,27 @@ public sealed class RenderCliSmokeTests
     /// <summary>
     /// Proves the mixed-case authored chart references resolve through the
     /// real <see cref="SongFileLookup"/> chokepoint to existing files with
-    /// the expected media content (RIFF for WAV/AVI, PNG magic for the
-    /// jacket) — not merely a successful library scan. The green run itself
-    /// proves preview playback; these assertions pin every fallback target
-    /// (chip, BGM, preview, jacket, AVI) to real bytes.
+    /// the expected media content (RIFF for WAV/AVI, full 8-byte PNG magic
+    /// for the jacket) — not merely a successful library scan. The green run
+    /// itself proves preview playback; these assertions pin every fallback
+    /// target (chip, BGM, preview, jacket, AVI) to real bytes. The AVI
+    /// reference is the chart's lowercase spelling; the staged on-disk file
+    /// carries drifted casing, so Linux proves the fallback while
+    /// case-insensitive volumes hit the exact path.
     /// </summary>
     private static void AssertMixedCaseMediaResolved(E2EFixture fixture)
     {
         AssertMediaFile(fixture.SongDirectory, "chip.wav", "RIFF"u8.ToArray());
         AssertMediaFile(fixture.SongDirectory, "bgm.wav", "RIFF"u8.ToArray());
         AssertMediaFile(fixture.SongDirectory, "preview.wav", "RIFF"u8.ToArray());
-        AssertMediaFile(fixture.SongDirectory, "jacket.png", new byte[] { 0x89, 0x50, 0x4E, 0x47 });
-        AssertMediaFile(fixture.SongDirectory, "tiny-raw-bgr24.avi", "RIFF"u8.ToArray());
+        AssertMediaFile(
+            fixture.SongDirectory,
+            E2EFixtureBuilder.BgaPresenceVideoFileName,
+            "RIFF"u8.ToArray());
+        AssertMediaFile(
+            fixture.SongDirectory,
+            "jacket.png",
+            new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
     }
 
     private static void AssertMediaFile(string songDirectory, string authoredReference, byte[] expectedMagic)
@@ -604,14 +623,18 @@ public sealed class RenderCliSmokeTests
     }
 
     /// <summary>
-    /// HPA-1020 §3b AVI-vs-no-AVI control render: renders the same
-    /// mixed-case scene without #AVI01/channel-54 triggers, then measures the
-    /// background-only margin strips of both MP4s at the same post-trigger
-    /// timestamps. The control must complete as a valid same-scene render;
-    /// the margin MADs plus the verdict are recorded in
-    /// render-bga-evidence.txt. No BGA-presence assertion: the margins are
-    /// pixel-identical to the control (game-side gap, fix-wave item), so a
-    /// presence gate would be red and a sameness gate would enshrine the bug.
+    /// HPA-1020 BGA presence gate: renders the same mixed-case scene without
+    /// #AVI01/channel-54 triggers, then compares both MP4s at two known
+    /// in-clip chart times (3000/3500 ms, video 18.0/18.5 s on the calibrated
+    /// ~15 s preview-to-performance offset) inside the visible in-bounds
+    /// region. The probe clip alternates full-frame red/blue at 10 fps, so a
+    /// working pipeline churns the region by tens of levels between the BGA
+    /// run and the control AND between the two BGA samples (opposite flash
+    /// phases 500 ms apart), while the control stays static. All four
+    /// comparisons are asserted: presence twice, BGA advancement (proves the
+    /// churn is the flash, not a frozen frame), and control stillness
+    /// (attributes the churn to the video, not animation). The verdict and
+    /// the margin MADs are recorded in render-bga-evidence.txt.
     /// </summary>
     private static async Task AssertBgaControlComparisonAsync(
         string repoRoot,
@@ -619,8 +642,6 @@ public sealed class RenderCliSmokeTests
         string runRoot,
         string ffmpegPath,
         string bgaPublishedPath,
-        double firstSeconds,
-        double secondSeconds,
         E2EFixture fixture,
         CancellationToken cancellationToken)
     {
@@ -652,40 +673,68 @@ public sealed class RenderCliSmokeTests
         // is frame-identical across runs (poll-overshoot lands in the Result
         // hold), so equal timestamps name equal scenes.
         var controlDuration = controlSealed / 60.0;
+        const double firstSampleSeconds = 18.0;
+        const double secondSampleSeconds = 18.5;
         Assert.True(
-            secondSeconds < controlDuration - 0.5,
-            $"Control render ({controlDuration:F1}s) is too short to sample {secondSeconds:F2}s.");
+            secondSampleSeconds < controlDuration - 0.5,
+            $"Control render ({controlDuration:F1}s) is too short to sample {secondSampleSeconds:F2}s.");
 
-        // Background-only strips outside the lane field (lanes start at x=295
-        // per PerformanceUILayout): BGA fills the fullscreen background
-        // bounds, so composited video would churn these strips.
-        var boxes = new (string Name, int Left, int Top, int Right, int Bottom)[]
+        // Left of the lane field (lanes start at x=295) but inside the
+        // aspect-fit video rect (64x48 into 1280x720 = 960x720 at x160-1120):
+        // the gauge panel covers the right side, so the left strip is the
+        // quiet in-bounds window (control self-diff <= ~2 levels).
+        const int left = 160;
+        const int top = 250;
+        const int right = 295;
+        const int bottom = 470;
+        foreach (var stale in Directory.EnumerateFiles(
+            fixture.ArtifactRoot,
+            "render-bga-control-*.rgb"))
         {
-            ("left-mid", 0, 250, 120, 470),
-            ("right-mid", 1160, 250, 1280, 470),
-        };
-        var lines = new System.Text.StringBuilder();
-        lines.AppendLine($"controlSealedFrames={controlSealed}");
-        foreach (var seconds in new[] { firstSeconds, secondSeconds })
-        {
-            var bgaFrame = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, seconds, fixture.ArtifactRoot, "bga", cancellationToken);
-            var controlFrame = await DecodeRawFrameAsync(ffmpegPath, controlPublished, seconds, fixture.ArtifactRoot, "control", cancellationToken);
-            foreach (var box in boxes)
-            {
-                var mad = RectMeanAbsDelta(bgaFrame, controlFrame, box.Left, box.Top, box.Right, box.Bottom);
-                lines.AppendLine($"bgaVsControl@{seconds:F2}s[{box.Name} MAD]={mad:F2}");
-            }
+            File.Delete(stale);
         }
 
+        var bgaFirst = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, firstSampleSeconds, fixture.ArtifactRoot, "bga-first", cancellationToken);
+        var bgaSecond = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, secondSampleSeconds, fixture.ArtifactRoot, "bga-second", cancellationToken);
+        var controlFirst = await DecodeRawFrameAsync(ffmpegPath, controlPublished, firstSampleSeconds, fixture.ArtifactRoot, "control-first", cancellationToken);
+        var controlSecond = await DecodeRawFrameAsync(ffmpegPath, controlPublished, secondSampleSeconds, fixture.ArtifactRoot, "control-second", cancellationToken);
+        var presenceFirst = RectMeanAbsDelta(bgaFirst, controlFirst, left, top, right, bottom);
+        var presenceSecond = RectMeanAbsDelta(bgaSecond, controlSecond, left, top, right, bottom);
+        var bgaAdvances = RectMeanAbsDelta(bgaFirst, bgaSecond, left, top, right, bottom);
+        var controlStill = RectMeanAbsDelta(controlFirst, controlSecond, left, top, right, bottom);
+
+        // Presence gate: the flash clip must churn the region at both
+        // in-clip samples (tens of levels measured; threshold 10 keeps an
+        // order of magnitude over the <= ~2.5 control self-diff noise).
+        Assert.True(
+            presenceFirst > 10.0,
+            $"BGA run must differ from the no-BGA control at chart 3000 ms (MAD {presenceFirst:F1}, want > 10).");
+        Assert.True(
+            presenceSecond > 10.0,
+            $"BGA run must differ from the no-BGA control at chart 3500 ms (MAD {presenceSecond:F1}, want > 10).");
+        Assert.True(
+            bgaAdvances > 10.0,
+            $"BGA run must advance between opposite flash phases (MAD {bgaAdvances:F1}, want > 10).");
+        Assert.True(
+            controlStill < 5.0,
+            $"Control run must stay static between the samples (MAD {controlStill:F1}, want < 5).");
+
+        var lines = new System.Text.StringBuilder();
+        lines.AppendLine($"controlSealedFrames={controlSealed}");
+        lines.AppendLine($"bgaVsControl@18.00s MAD={presenceFirst:F2}");
+        lines.AppendLine($"bgaVsControl@18.50s MAD={presenceSecond:F2}");
+        lines.AppendLine($"bgaAdvances18.00->18.50 MAD={bgaAdvances:F2}");
+        lines.AppendLine($"controlStill18.00->18.50 MAD={controlStill:F2}");
         lines.AppendLine(
-            "BGA attribution verdict: NOT PROVEN — BGA-run margins match the no-BGA "
-            + "control (MAD < 1, versus tens of levels for actual scene changes); the "
-            + "advancing frames above are gameplay animation, not composited background "
-            + "video. Game-side gap for the fix wave: BGA content is absent from offline "
-            + "render output (and live screenshots) for both exact- and mixed-case #AVI01 "
-            + "references. See task-3 report.");
+            "BGA attribution verdict: PROVEN - the in-clip in-bounds region churns "
+            + "tens of levels BGA-vs-control at both chart-anchored samples, advances "
+            + "between opposite flash phases, and the control is static; the signal "
+            + "is composited background video, not gameplay animation.");
         var evidencePath = Path.Combine(fixture.ArtifactRoot, "render-bga-evidence.txt");
-        await File.AppendAllTextAsync(evidencePath, lines.ToString(), cancellationToken);
+        var prior = File.Exists(evidencePath)
+            ? await File.ReadAllTextAsync(evidencePath, cancellationToken)
+            : string.Empty;
+        await File.WriteAllTextAsync(evidencePath, prior + lines.ToString(), cancellationToken);
 
         var evidence = await File.ReadAllTextAsync(evidencePath, cancellationToken);
         Assert.Contains("controlSealedFrames=", evidence);
