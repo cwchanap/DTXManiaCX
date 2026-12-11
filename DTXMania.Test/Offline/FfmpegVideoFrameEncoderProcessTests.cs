@@ -492,9 +492,20 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
         var encoder = FfmpegVideoFrameEncoder.AttachForTesting(process, temporaryPath, outputPath);
         try
         {
+            // PowerShell cold start on a loaded Windows runner can exceed
+            // 10 s (observed in CI: the wait consumed its full timeout
+            // while the sibling cmd.exe-based child test passed in 2 s).
+            // Allow 60 s, but stop waiting immediately if the child exits
+            // so a holder crash fails fast with its exit code instead of
+            // looking like a slow start.
+            var signaled = SpinWait.SpinUntil(
+                () => File.Exists(holderMarker) || process.HasExited,
+                TimeSpan.FromSeconds(60));
             Assert.True(
-                SpinWait.SpinUntil(() => File.Exists(holderMarker), TimeSpan.FromSeconds(10)),
-                "The holder child never opened the temporary file exclusively.");
+                signaled && File.Exists(holderMarker),
+                process.HasExited
+                    ? $"The holder child exited with code {process.ExitCode} before opening the temporary file exclusively."
+                    : "The holder child never opened the temporary file exclusively within 60 seconds.");
 
             encoder.Abort();
 
