@@ -422,4 +422,219 @@ public sealed class RecorderCommandLineTests
 
         public void Dispose() => Delete(_root);
     }
+
+    [Fact]
+    public void Parse_RenderWithPositionalChart_ShouldDefaultOutputToRenders()
+    {
+        var command = RecorderCommandLine.Parse(new[] { "render", "song.dtx" });
+
+        Assert.Equal(RecorderVerb.Render, command.Verb);
+        Assert.Equal(Path.GetFullPath("song.dtx"), command.ChartPath);
+        Assert.Equal(Path.Combine(Directory.GetCurrentDirectory(), "renders"), command.OutputDirectory);
+        Assert.Null(command.SongRoot);
+    }
+
+    [Fact]
+    public void Parse_RenderWithExplicitOptions_ShouldNormalizePathsOnce()
+    {
+        var command = RecorderCommandLine.Parse(new[]
+        {
+            "render", "song.dtx", "--output", "out", "--song-root", "songs"
+        });
+
+        Assert.Equal(RecorderVerb.Render, command.Verb);
+        Assert.True(Path.IsPathFullyQualified(command.ChartPath));
+        Assert.True(Path.IsPathFullyQualified(command.OutputDirectory));
+        Assert.True(Path.IsPathFullyQualified(command.SongRoot));
+    }
+
+    [Theory]
+    [InlineData("--chart")]
+    [InlineData("--verbose")]
+    public void Parse_RenderWithRejectedOption_ShouldExpectFailure(string option)
+    {
+        Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(new[] { "render", "song.dtx", option, "x" }));
+    }
+
+    [Fact]
+    public void Parse_RenderWithDuplicateOutput_ShouldExpectFailure()
+    {
+        Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(
+                new[] { "render", "song.dtx", "--output", "a", "--output", "b" }));
+    }
+
+    [Fact]
+    public void Parse_RenderWithDuplicateSongRoot_ShouldExpectFailure()
+    {
+        Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(
+                new[] { "render", "song.dtx", "--song-root", "a", "--song-root", "b" }));
+    }
+
+    [Fact]
+    public void Parse_RenderWithTwoCharts_ShouldExpectFailure()
+    {
+        Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(new[] { "render", "a.dtx", "b.dtx" }));
+    }
+
+    [Fact]
+    public void Parse_RenderWithoutChart_ShouldExpectFailure()
+    {
+        Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(new[] { "render", "--output", "out" }));
+    }
+
+    [Fact]
+    public void ReadRenderEnvironment_WithInvalidObsSettings_ShouldIgnoreThem()
+    {
+        var environment = RecorderCommandLine.ReadRenderEnvironment();
+
+        Assert.Equal(new Uri("ws://127.0.0.1:4455"), environment.ObsUrl);
+        Assert.Equal(string.Empty, environment.ObsOutputDirectory);
+        Assert.Equal(string.Empty, environment.SourceAppDataRoot);
+    }
+
+    [Fact]
+    public void ValidateRender_WithInvalidObsUrlAndMissingSourceConfig_ShouldSucceed()
+    {
+        using var fixture = RenderFixture.Create();
+        // Even a non-loopback OBS URL and a missing source config must not
+        // fail render validation: render reads neither.
+        var environment = new RecorderEnvironment(
+            new Uri("ws://192.168.0.5:4455"),
+            "secret",
+            string.Empty,
+            Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+
+        RecorderCommandLine.ValidateRender(
+            fixture.Command,
+            environment,
+            isWindows: true,
+            isMacOS: false);
+    }
+
+    [Fact]
+    public void ValidateRender_WithChartOutsideSongRoot_ShouldExpectFailure()
+    {
+        using var fixture = RenderFixture.Create();
+        var outside = new RecorderCommand(
+            RecorderVerb.Render,
+            fixture.Command.ChartPath,
+            fixture.Command.OutputDirectory,
+            fixture.OutsideRoot);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => RecorderCommandLine.ValidateRender(
+                outside,
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+
+        Assert.Contains("outside song root", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ValidateRender_WithMissingSongRoot_ShouldExpectFailure()
+    {
+        using var fixture = RenderFixture.Create();
+        var missing = fixture.Command with
+        {
+            SongRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))
+        };
+
+        Assert.Throws<InvalidOperationException>(
+            () => RecorderCommandLine.ValidateRender(
+                missing,
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+    }
+
+    [Fact]
+    public void ValidateRender_WithMissingChart_ShouldExpectFileNotFound()
+    {
+        using var fixture = RenderFixture.Create();
+        var missing = fixture.Command with
+        {
+            ChartPath = Path.Combine(
+                Path.GetDirectoryName(fixture.Command.ChartPath)!,
+                "missing.dtx")
+        };
+
+        Assert.Throws<FileNotFoundException>(
+            () => RecorderCommandLine.ValidateRender(
+                missing,
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+    }
+
+    [Fact]
+    public void ValidateRender_UnsupportedOs_ShouldExpectPlatformNotSupported()
+    {
+        using var fixture = RenderFixture.Create();
+
+        Assert.Throws<PlatformNotSupportedException>(
+            () => RecorderCommandLine.ValidateRender(
+                fixture.Command,
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: false,
+                isMacOS: false));
+    }
+
+    [Fact]
+    public void Validate_DispatchesRenderVerbToRenderValidation()
+    {
+        using var fixture = RenderFixture.Create();
+
+        // Must not throw despite the empty source root and OBS settings that
+        // would fail record validation.
+        RecorderCommandLine.Validate(
+            fixture.Command,
+            new RecorderEnvironment(
+                new Uri("ws://192.168.0.5:4455"),
+                string.Empty,
+                string.Empty,
+                string.Empty));
+    }
+
+    private sealed class RenderFixture : IDisposable
+    {
+        private readonly string _root;
+
+        private RenderFixture(string root, RecorderCommand command, string outsideRoot)
+        {
+            _root = root;
+            Command = command;
+            OutsideRoot = outsideRoot;
+        }
+
+        public RecorderCommand Command { get; }
+
+        public string OutsideRoot { get; }
+
+        public static RenderFixture Create()
+        {
+            var root = CreateTempDirectory();
+            var chartPath = Path.Combine(root, "Songs", "chart.dtx");
+            Directory.CreateDirectory(Path.GetDirectoryName(chartPath)!);
+            File.WriteAllText(chartPath, "#TITLE: test\n");
+            var publishDirectory = Path.Combine(root, "renders-out");
+            var outsideRoot = CreateTempDirectory();
+
+            return new RenderFixture(
+                root,
+                new RecorderCommand(RecorderVerb.Render, chartPath, publishDirectory),
+                outsideRoot);
+        }
+
+        public void Dispose()
+        {
+            Delete(_root);
+            Delete(OutsideRoot);
+        }
+    }
 }

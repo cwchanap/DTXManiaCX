@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using DTXMania.Automation.Process;
+using DTXMania.VideoRecorder.Media;
 using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Diagnostics;
@@ -79,6 +80,18 @@ internal static class RecorderPlatformPreflight
     /// macOS 13+.
     /// </summary>
     internal static RecorderPlatformPreflightResult Evaluate(
+        RecorderPlatformFacts facts,
+        ResolvedRecorderTarget target)
+        => EvaluateForRecord(facts, target);
+
+    /// <summary>
+    /// Record/doctor gates (unchanged native policy): game project presence,
+    /// platform Debug output apphost certification and, on macOS, the
+    /// supported 15+/arm64 scope plus the bundled runtime the OBS workflow
+    /// certifies. No PATH FFmpeg acceptance: a working PATH FFmpeg is
+    /// deliberately not evidence for record.
+    /// </summary>
+    internal static RecorderPlatformPreflightResult EvaluateForRecord(
         RecorderPlatformFacts facts,
         ResolvedRecorderTarget target)
     {
@@ -176,6 +189,144 @@ internal static class RecorderPlatformPreflight
         return new RecorderPlatformPreflightResult(
             commonGates.Concat(macGates).ToArray(),
             runtimeDirectory);
+    }
+
+    /// <summary>
+    /// Render gates: the shared TFM/apphost launch certification plus PATH
+    /// media tools. Render never inherits the OBS/bundled decoder
+    /// certification gates — Windows requires ffprobe on PATH for CLI
+    /// verification while the game's capable bundled pair remains the
+    /// encoder authority, and macOS requires full PATH ffmpeg/ffprobe. The
+    /// supported macOS 15+/Apple Silicon scope is retained.
+    /// Tool resolvers are injectable so tests stay hermetic without
+    /// process-global PATH mutation.
+    /// </summary>
+    internal static RecorderPlatformPreflightResult EvaluateForRender(
+        RecorderPlatformFacts facts,
+        ResolvedRecorderTarget target,
+        Func<string?>? ffmpegResolver = null,
+        Func<string?>? ffprobeResolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(target);
+
+        ffmpegResolver ??= FindFfmpegOnPath;
+        ffprobeResolver ??= RecordingArtifactVerifier.FindFfprobeOnPath;
+
+        var projectPath = Path.GetFullPath(target.Target.Path);
+        var commonGates = new[]
+        {
+            new RecorderPreflightGate(
+                "Game project exists",
+                File.Exists(projectPath),
+                projectPath),
+        };
+
+        if (facts.IsWindows)
+        {
+            var windowsGates = new List<RecorderPreflightGate>(
+                EvaluateWindowsGates(projectPath));
+            var ffprobePath = ffprobeResolver();
+            windowsGates.Add(new RecorderPreflightGate(
+                "ffprobe on PATH",
+                !string.IsNullOrWhiteSpace(ffprobePath),
+                string.IsNullOrWhiteSpace(ffprobePath)
+                    ? "ffprobe is required on PATH for dtx-video render verification; install a full FFmpeg build."
+                    : ffprobePath));
+            return new RecorderPlatformPreflightResult(
+                commonGates.Concat(windowsGates).ToArray(),
+                null);
+        }
+
+        if (!facts.IsMacOS)
+        {
+            return new RecorderPlatformPreflightResult(
+                commonGates
+                    .Append(new RecorderPreflightGate(
+                        "Platform",
+                        Passed: false,
+                        Detail: "dtx-video render is supported on Windows and macOS only."))
+                    .ToArray(),
+                null);
+        }
+
+        var projectDirectory = Path.GetDirectoryName(projectPath) ?? string.Empty;
+        var debugOutputResolution = ResolveDebugOutputDirectory(projectPath, projectDirectory);
+        var debugOutputDirectory = debugOutputResolution.Directory;
+        var apphost = Path.Combine(debugOutputDirectory, ApphostName(projectPath));
+
+        var macGates = new List<RecorderPreflightGate>
+        {
+            new RecorderPreflightGate(
+                "macOS >= 15",
+                facts.OsVersion.Major >= 15,
+                $"found macOS {facts.OsVersion}"),
+            new RecorderPreflightGate(
+                "Apple Silicon (arm64)",
+                facts.ProcessArchitecture == Architecture.Arm64,
+                $"process architecture is {facts.ProcessArchitecture}"),
+            new RecorderPreflightGate(
+                "Mac game project",
+                IsMacProject(projectPath),
+                projectPath),
+        };
+
+        if (debugOutputResolution.TargetFramework is null)
+        {
+            macGates.Add(new RecorderPreflightGate(
+                "Target framework",
+                Passed: false,
+                Detail: $"Could not read <TargetFramework> from '{projectPath.Replace('\\', '/')}'. "
+                    + $"Diagnostic fallback Debug output directory is '{debugOutputDirectory.Replace('\\', '/')}'; "
+                    + $"build the project so a readable <TargetFramework> is present."));
+        }
+        else
+        {
+            macGates.Add(new RecorderPreflightGate(
+                "Debug output",
+                IsUsableRuntimeBinary(apphost),
+                DescribeRuntimeBinary(apphost, MacRuntimeRecoveryCommand)));
+        }
+
+        var ffmpegPath = ffmpegResolver();
+        macGates.Add(new RecorderPreflightGate(
+            "ffmpeg on PATH",
+            !string.IsNullOrWhiteSpace(ffmpegPath),
+            string.IsNullOrWhiteSpace(ffmpegPath)
+                ? "ffmpeg is required on PATH for dtx-video render; install a full FFmpeg build."
+                : ffmpegPath));
+        var renderFfprobePath = ffprobeResolver();
+        macGates.Add(new RecorderPreflightGate(
+            "ffprobe on PATH",
+            !string.IsNullOrWhiteSpace(renderFfprobePath),
+            string.IsNullOrWhiteSpace(renderFfprobePath)
+                ? "ffprobe is required on PATH for dtx-video render verification; install a full FFmpeg build."
+                : renderFfprobePath));
+
+        return new RecorderPlatformPreflightResult(
+            commonGates.Concat(macGates).ToArray(),
+            null);
+    }
+
+    /// <summary>
+    /// Resolves a dotless ffmpeg binary from PATH. The sibling verifier owns
+    /// the ffprobe resolver; render keeps this ffmpeg-only lookup local
+    /// rather than widening the verifier's surface.
+    /// </summary>
+    internal static string? FindFfmpegOnPath()
+    {
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(directory, "ffmpeg");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 
     private static bool IsMacProject(string projectPath)

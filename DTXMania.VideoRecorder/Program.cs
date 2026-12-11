@@ -14,6 +14,10 @@ internal static class Program
         try
         {
             var command = RecorderCommandLine.Parse(args);
+
+            if (command.Verb == RecorderVerb.Render)
+                return await RunRenderCommandAsync(command).ConfigureAwait(false);
+
             var environment = RecorderCommandLine.ReadEnvironment(
                 command.Verb == RecorderVerb.Record);
 
@@ -33,6 +37,148 @@ internal static class Program
         {
             Console.Error.WriteLine($"Error: {exception.Message}");
             return 2;
+        }
+    }
+
+    private static Task<int> RunRenderCommandAsync(RecorderCommand command)
+    {
+        // Render ignores OBS settings and the source app-data root entirely,
+        // so even an invalid OBS configuration cannot fail validation here.
+        var environment = RecorderCommandLine.ReadRenderEnvironment();
+        RecorderCommandLine.Validate(command, environment);
+
+        var target = RecorderGameLaunchPolicy.ResolveTarget(Environment.CurrentDirectory);
+        var preflight = RecorderPlatformPreflight.EvaluateForRender(
+            RecorderPlatformPreflight.CaptureFacts(),
+            target);
+        return RunRenderAsync(command, environment, target, preflight);
+    }
+
+    internal static async Task<int> RunRenderAsync(
+        RecorderCommand command,
+        RecorderEnvironment environment,
+        ResolvedRecorderTarget target,
+        RecorderPlatformPreflightResult preflight)
+    {
+        RejectFailedPreflight(preflight);
+
+        // Optional --song-root exists solely for SET.def above nested chart
+        // files; default to the chart's parent and use the exact chart path.
+        var songRoot = command.SongRoot
+            ?? Path.GetDirectoryName(Path.GetFullPath(command.ChartPath!))
+            ?? throw new InvalidOperationException(
+                $"Render chart '{command.ChartPath}' has no parent directory.");
+
+        using var cancellation = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
+        {
+            eventArgs.Cancel = true;
+            cancellation.Cancel();
+        };
+        Console.CancelKeyPress += cancelHandler;
+
+        try
+        {
+            var sandbox = RecordingSandbox.CreateForRender(songRoot);
+            var diagnostics = new RecorderDiagnostics(
+                command.OutputDirectory!,
+                Path.GetFileName(sandbox.RunRoot),
+                sandbox.ApiKey,
+                obsPassword: string.Empty);
+            AutomationGameRecordingControl? game = null;
+            OfflineCaptureSession? capture = null;
+            try
+            {
+                Console.WriteLine($"Recorder sandbox ready at '{sandbox.RunRoot}'.");
+                var startOptions = RecorderGameLaunchPolicy.CreateRenderOptions(sandbox, target);
+                game = new AutomationGameRecordingControl(
+                    sandbox.ApiPort,
+                    sandbox.ApiKey);
+                var workflowOptions = new RecordWorkflowOptions();
+                capture = new OfflineCaptureSession(game, workflowOptions);
+                var workflow = new RecordWorkflow(
+                    game,
+                    capture,
+                    command.ChartPath!,
+                    startOptions,
+                    workflowOptions,
+                    diagnostics: diagnostics);
+                var rawOutputPath = await workflow.RunAsync(cancellation.Token)
+                    .ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(rawOutputPath))
+                {
+                    throw new InvalidOperationException(
+                        "Offline capture did not return a raw output path after rendering.");
+                }
+
+                var verifier = new RecordingArtifactVerifier(
+                    TimeSpan.FromSeconds(15),
+                    ffprobePathResolver: null,
+                    requireFfprobe: true);
+                var recordingGame = game ?? throw new InvalidOperationException(
+                    "Render game control was not initialized.");
+                var artifact = await RecordFinalization.CompleteAsync(
+                        new FinalizationCallbacks
+                        {
+                            VerifyAndPublish = token => verifier.VerifyAndPublishAsync(
+                                rawOutputPath,
+                                sandbox.RawCaptureDirectory!,
+                                command.OutputDirectory!,
+                                token),
+                            RecordArtifact = verifiedArtifact =>
+                            {
+                                diagnostics.SetRawOutputPath(verifiedArtifact.RawPath);
+                                diagnostics.SetPublishedPath(verifiedArtifact.PublishedPath);
+                                diagnostics.SetVerifierWarning(verifiedArtifact.Warning);
+                                diagnostics.RecordStep("ArtifactVerified");
+                                diagnostics.RecordStep("Completed");
+                            },
+                            MarkCompleted = diagnostics.MarkCompleted,
+                            WriteDiagnostics = () => diagnostics.WriteAsync(
+                                recordingGame.StandardOutput,
+                                recordingGame.StandardError,
+                                CancellationToken.None),
+                            DeleteSandbox = sandbox.DeleteOnSuccessAsync
+                        },
+                        cancellation.Token)
+                    .ConfigureAwait(false);
+                Console.WriteLine($"Capture raw output: '{artifact.RawPath}'.");
+                Console.WriteLine($"Published output: '{artifact.PublishedPath}'.");
+                return 0;
+            }
+            catch (Exception exception)
+            {
+                diagnostics.MarkFailure(exception, sandbox.RunRoot);
+                try
+                {
+                    await diagnostics.WriteAsync(
+                            game?.StandardOutput,
+                            game?.StandardError,
+                            CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception diagnosticsException)
+                {
+                    // Diagnostics are secondary evidence; preserve the primary
+                    // recording failure and make the write problem visible.
+                    Console.Error.WriteLine(
+                        $"Warning: recorder diagnostics could not be written: {diagnosticsException.Message}");
+                }
+
+                // Keep the sandbox for diagnostics when a render run fails.
+                throw;
+            }
+            finally
+            {
+                if (game is not null)
+                    await game.DisposeAsync().ConfigureAwait(false);
+                if (capture is not null)
+                    await capture.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
         }
     }
 
@@ -72,11 +218,14 @@ internal static class Program
                 obs = new ObsWebSocketRecorder(
                     environment.ObsUrl,
                     environment.ObsPassword);
+                var workflowOptions = new RecordWorkflowOptions();
+                var capture = new ObsCaptureSession(obs, workflowOptions, diagnostics);
                 var workflow = new RecordWorkflow(
                     game,
-                    obs,
+                    capture,
                     command.ChartPath!,
                     startOptions,
+                    workflowOptions,
                     diagnostics: diagnostics);
                 var rawOutputPath = await workflow.RunAsync(cancellation.Token)
                     .ConfigureAwait(false);

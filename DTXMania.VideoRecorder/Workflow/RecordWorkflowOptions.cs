@@ -10,6 +10,12 @@ internal sealed record RecordWorkflowOptions
 
     public TimeSpan ExternalIoTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// Bounded budget for the offline frame-based Result hold (baseline + 300
+    /// captured frames). Live OBS holds use a fixed wall-clock delay instead.
+    /// </summary>
+    public TimeSpan CaptureHoldTimeout { get; init; } = TimeSpan.FromMinutes(5);
+
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(250);
 
     public Func<TimeSpan, CancellationToken, Task> DelayAsync { get; init; } =
@@ -25,6 +31,8 @@ internal sealed record RecordWorkflowOptions
             throw new ArgumentOutOfRangeException(nameof(PerformanceTimeout));
         if (ExternalIoTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(ExternalIoTimeout));
+        if (CaptureHoldTimeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(CaptureHoldTimeout));
         if (PollInterval <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(PollInterval));
         ArgumentNullException.ThrowIfNull(DelayAsync);

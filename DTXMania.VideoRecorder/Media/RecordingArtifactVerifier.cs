@@ -12,8 +12,8 @@ internal sealed record RecordingArtifactVerification(
 }
 
 /// <summary>
-/// The sole owner of recorder artifact policy. Raw OBS paths are checked here,
-/// optional local media inspection happens here, and publication is a
+/// The sole owner of recorder artifact policy. Raw capture paths are checked
+/// here, optional local media inspection happens here, and publication is a
 /// non-destructive copy from the raw file.
 /// </summary>
 internal sealed class RecordingArtifactVerifier
@@ -22,53 +22,69 @@ internal sealed class RecordingArtifactVerifier
 
     private readonly TimeSpan _externalIoTimeout;
     private readonly Func<string?> _ffprobePathResolver;
+    private readonly bool _requireFfprobe;
 
     public RecordingArtifactVerifier()
-        : this(DefaultExternalIoTimeout, FindFfprobeOnPath)
+        : this(DefaultExternalIoTimeout, FindFfprobeOnPath, requireFfprobe: false)
     {
     }
 
     public RecordingArtifactVerifier(
         TimeSpan externalIoTimeout,
-        Func<string?>? ffprobePathResolver = null)
+        Func<string?>? ffprobePathResolver = null,
+        bool requireFfprobe = false)
     {
         if (externalIoTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(externalIoTimeout));
 
         _externalIoTimeout = externalIoTimeout;
         _ffprobePathResolver = ffprobePathResolver ?? FindFfprobeOnPath;
+        _requireFfprobe = requireFfprobe;
     }
 
     internal RecordingArtifactVerifier(
         Func<string?> ffprobePathResolver,
-        TimeSpan? externalIoTimeout = null)
-        : this(externalIoTimeout ?? DefaultExternalIoTimeout, ffprobePathResolver)
+        TimeSpan? externalIoTimeout = null,
+        bool requireFfprobe = false)
+        : this(externalIoTimeout ?? DefaultExternalIoTimeout, ffprobePathResolver, requireFfprobe)
     {
         ArgumentNullException.ThrowIfNull(ffprobePathResolver);
     }
 
     public async Task<RecordingArtifactVerification> VerifyAndPublishAsync(
         string rawPath,
-        string obsRoot,
+        string captureRoot,
         string publishDirectory,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rawPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(obsRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(captureRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(publishDirectory);
 
-        var containedRawPath = EnsureContained(rawPath, obsRoot);
+        var containedRawPath = EnsureContained(rawPath, captureRoot);
         if (!File.Exists(containedRawPath))
         {
             throw new InvalidOperationException(
-                $"Raw OBS output file was not found: '{containedRawPath}'.");
+                $"Raw capture output file was not found: '{containedRawPath}'.");
         }
 
         var rawInfo = new FileInfo(containedRawPath);
         if (rawInfo.Length <= 0)
         {
             throw new InvalidOperationException(
-                $"Raw OBS output file is empty: '{containedRawPath}'.");
+                $"Raw capture output file is empty: '{containedRawPath}'.");
+        }
+
+        if (!string.Equals(rawInfo.Extension, ".mp4", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Raw capture output file is not a finalized MP4: '{containedRawPath}'.");
+        }
+
+        if (rawInfo.Name.Contains(".partial.", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Raw capture output file is a partial capture, not a finalized MP4: '{containedRawPath}'.");
         }
 
         var warning = await VerifyMediaStreamsAsync(containedRawPath, cancellationToken)
@@ -80,7 +96,7 @@ internal sealed class RecordingArtifactVerifier
         if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or "..")
         {
             throw new InvalidOperationException(
-                $"Raw OBS output path does not contain a file name: '{containedRawPath}'.");
+                $"Raw capture output path does not contain a file name: '{containedRawPath}'.");
         }
 
         var destination = Path.Combine(publishRoot, fileName);
@@ -102,6 +118,12 @@ internal sealed class RecordingArtifactVerifier
         var ffprobePath = _ffprobePathResolver();
         if (string.IsNullOrWhiteSpace(ffprobePath))
         {
+            if (_requireFfprobe)
+            {
+                throw new InvalidOperationException(
+                    "ffprobe is required for verification but was not found on PATH.");
+            }
+
             return "ffprobe unavailable on PATH; media stream validation skipped.";
         }
 
@@ -243,20 +265,20 @@ internal sealed class RecordingArtifactVerifier
     private static string QuoteCommandArgument(string value) =>
         "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
-    private static string EnsureContained(string rawPath, string obsRoot)
+    private static string EnsureContained(string rawPath, string captureRoot)
     {
-        // The verifier is the sole trust boundary for raw OBS paths and the
-        // design requires OBS to return a fully qualified path. Reject a
+        // The verifier is the sole trust boundary for raw capture paths and the
+        // design requires the capture backend to return a fully qualified path. Reject a
         // relative path before normalization: GetFullPath would silently fold
         // it against the recorder working directory, which could then pass or
         // fail containment based on where the recorder happened to run.
         if (!Path.IsPathFullyQualified(rawPath))
         {
             throw new InvalidOperationException(
-                $"Raw OBS output path '{rawPath}' must be a fully qualified path.");
+                $"Raw capture output path '{rawPath}' must be a fully qualified path.");
         }
 
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(obsRoot));
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(captureRoot));
         var raw = Path.GetFullPath(rawPath);
         var relative = Path.GetRelativePath(root, raw);
         var escapes = Path.IsPathRooted(relative)
@@ -265,7 +287,7 @@ internal sealed class RecordingArtifactVerifier
         if (escapes)
         {
             throw new InvalidOperationException(
-                $"Raw OBS output path '{raw}' is outside configured OBS output directory '{root}'.");
+                $"Raw capture output path '{raw}' is outside configured capture output directory '{root}'.");
         }
 
         return raw;

@@ -25,12 +25,14 @@ internal sealed class RecordingSandbox
         string runRoot,
         string appDataRoot,
         string configDatabasePath,
+        string? rawCaptureDirectory,
         int apiPort,
         string apiKey)
     {
         RunRoot = runRoot;
         AppDataRoot = appDataRoot;
         ConfigDatabasePath = configDatabasePath;
+        RawCaptureDirectory = rawCaptureDirectory;
         ApiPort = apiPort;
         ApiKey = apiKey;
     }
@@ -44,6 +46,13 @@ internal sealed class RecordingSandbox
     /// sandbox game loads it directly as its authoritative store.
     /// </summary>
     public string ConfigDatabasePath { get; }
+
+    /// <summary>
+    /// Run-owned raw capture directory for render runs. The game writes its
+    /// offline output under this directory; publication copies out of it.
+    /// Null for record sandboxes, which use the OBS output directory instead.
+    /// </summary>
+    public string? RawCaptureDirectory { get; }
 
     public int ApiPort { get; }
 
@@ -88,7 +97,59 @@ internal sealed class RecordingSandbox
         // -shm or create an empty -wal (see SourceConfigDatabase).
         new SqliteConfigStore(configDatabasePath).Save(patchedValues);
 
-        return new RecordingSandbox(runRoot, appDataRoot, configDatabasePath, apiPort, apiKey);
+        return new RecordingSandbox(runRoot, appDataRoot, configDatabasePath, rawCaptureDirectory: null, apiPort, apiKey);
+    }
+
+    /// <summary>
+    /// Creates an isolated render sandbox from a canonical empty seed: no
+    /// reading or inheriting of the source config or
+    /// DTXMANIA_APPDATA_ROOT. Seeds the Default skin token, a run-local
+    /// SystemSkinRoot, the selected SongRoot.0, windowed 1280x720, full
+    /// AutoPlay/NoFail/API overrides and a fixed prepared-run profile
+    /// (PlaySpeedPercent=100, PitchSemitones=0, Metronome=false) with fresh
+    /// API credentials.
+    /// </summary>
+    public static RecordingSandbox CreateForRender(string songRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(songRoot);
+        var normalizedSongRoot = Path.GetFullPath(songRoot);
+        if (!Directory.Exists(normalizedSongRoot))
+        {
+            throw new InvalidOperationException(
+                $"Render song root '{normalizedSongRoot}' does not exist or is not a directory.");
+        }
+
+        var runRoot = Path.Combine(
+            Path.GetTempPath(),
+            SandboxDirectoryName,
+            Guid.NewGuid().ToString("N"));
+        var appDataRoot = Path.Combine(runRoot, "appdata");
+        var configDatabasePath = Path.Combine(appDataRoot, SourceConfigDatabase.DatabaseFileName);
+        var rawCaptureDirectory = Path.Combine(runRoot, "raw");
+
+        Directory.CreateDirectory(appDataRoot);
+        Directory.CreateDirectory(rawCaptureDirectory);
+
+        var apiPort = FindEphemeralApiPort();
+        var apiKey = GenerateApiKey();
+        var seed = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // Mirrors ConfigManager.DefaultSkinPathToken so a render run
+            // always resolves the bundled default skin, never a stale custom
+            // selection; the recorder keeps no game reference.
+            ["SkinPath"] = "Default",
+            ["SystemSkinRoot"] = Path.Combine(appDataRoot, "System"),
+            ["SongRoot.0"] = normalizedSongRoot,
+            ["UseBoxDefSkin"] = "False",
+            ["VSyncWait"] = "False",
+            ["PlaySpeedPercent"] = "100",
+            ["PitchSemitones"] = "0",
+            ["Metronome"] = "False",
+        };
+        var patchedValues = PatchOwnedConfigValues(seed, apiPort, apiKey);
+        new SqliteConfigStore(configDatabasePath).Save(patchedValues);
+
+        return new RecordingSandbox(runRoot, appDataRoot, configDatabasePath, rawCaptureDirectory, apiPort, apiKey);
     }
 
     /// <summary>

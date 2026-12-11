@@ -173,6 +173,71 @@ public sealed class RecorderGameLaunchPolicyTests
         return root;
     }
 
+    [Fact]
+    public void CreateRenderOptions_ShouldSetOwnedRawDirectoryAndClearNothingElse()
+    {
+        var repo = CreateFakeRepo();
+        var songRoot = CreateSongRoot();
+        RecordingSandbox? sandbox = null;
+        try
+        {
+            sandbox = RecordingSandbox.CreateForRender(songRoot);
+            var resolved = RecorderGameLaunchPolicy.ResolveTarget(repo);
+
+            var options = RecorderGameLaunchPolicy.CreateRenderOptions(sandbox, resolved);
+
+            Assert.Equal(resolved.WorkingDirectory, options.WorkingDirectory);
+            Assert.Equal(resolved.Target, options.Target);
+            Assert.Equal(sandbox.AppDataRoot, options.AppDataRoot);
+            Assert.Equal(new[] { "--no-build", "--configuration", "Debug" }, options.ProjectRunArguments);
+            var overrides = Assert.Single(options.EnvironmentOverrides!);
+            Assert.Equal("DTXMANIA_RENDER_DIR", overrides.Key);
+            Assert.Equal(
+                Path.GetFullPath(sandbox.RawCaptureDirectory!),
+                overrides.Value);
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(songRoot);
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void CreateRenderOptions_WithoutRawDirectory_ShouldReject()
+    {
+        var repo = CreateFakeRepo();
+        var sourceRoot = CreateSandboxSourceRoot();
+        RecordingSandbox? sandbox = null;
+        try
+        {
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            var resolved = RecorderGameLaunchPolicy.ResolveTarget(repo);
+
+            Assert.Throws<InvalidOperationException>(
+                () => RecorderGameLaunchPolicy.CreateRenderOptions(sandbox, resolved));
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(sourceRoot);
+            Delete(repo);
+        }
+    }
+
+    private static string CreateSongRoot()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-launch-policy-songs",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
     private static string CreateSandboxSourceRoot()
     {
         var root = Path.Combine(

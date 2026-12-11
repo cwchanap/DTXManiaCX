@@ -7,13 +7,15 @@ namespace DTXMania.VideoRecorder;
 internal enum RecorderVerb
 {
     Doctor,
-    Record
+    Record,
+    Render
 }
 
 internal sealed record RecorderCommand(
     RecorderVerb Verb,
     string? ChartPath = null,
-    string? OutputDirectory = null);
+    string? OutputDirectory = null,
+    string? SongRoot = null);
 
 internal static class RecorderCommandLine
 {
@@ -38,7 +40,12 @@ internal static class RecorderCommandLine
         }
 
         if (!args[0].Equals("record", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args[0].Equals("render", StringComparison.OrdinalIgnoreCase))
+                return ParseRender(args);
+
             throw new ArgumentException($"Unknown command '{args[0]}'.\n{Usage()}", nameof(args));
+        }
 
         string? chartPath = null;
         string? outputDirectory = null;
@@ -71,6 +78,71 @@ internal static class RecorderCommandLine
         return new RecorderCommand(RecorderVerb.Record, chartPath, outputDirectory);
     }
 
+    /// <summary>
+    /// Parses the offline render grammar: <c>render &lt;chart&gt; [--output
+    /// &lt;directory&gt;] [--song-root &lt;directory&gt;]</c>. The chart is
+    /// positional only; --chart is rejected so the record option loop cannot
+    /// leak into render.
+    /// </summary>
+    private static RecorderCommand ParseRender(IReadOnlyList<string> args)
+    {
+        string? chartPath = null;
+        string? outputDirectory = null;
+        string? songRoot = null;
+        for (var index = 1; index < args.Count; index++)
+        {
+            var option = args[index];
+            if (!option.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (chartPath is not null)
+                    throw new ArgumentException(
+                        "render accepts a single positional chart.\n" + Usage(), nameof(args));
+                chartPath = option;
+                continue;
+            }
+
+            if (option is "--chart")
+            {
+                throw new ArgumentException(
+                    "render does not accept --chart; pass the chart as a positional argument.\n" + Usage(),
+                    nameof(args));
+            }
+
+            if (option is not ("--output" or "--song-root"))
+                throw new ArgumentException($"Unknown render option '{option}'.\n{Usage()}", nameof(args));
+            if (index + 1 >= args.Count || string.IsNullOrWhiteSpace(args[index + 1]))
+                throw new ArgumentException($"Render option '{option}' requires a value.\n{Usage()}", nameof(args));
+
+            var value = args[++index];
+            if (option == "--output")
+            {
+                if (outputDirectory is not null)
+                    throw new ArgumentException("render accepts --output only once.", nameof(args));
+                outputDirectory = value;
+            }
+            else
+            {
+                if (songRoot is not null)
+                    throw new ArgumentException("render accepts --song-root only once.", nameof(args));
+                songRoot = value;
+            }
+        }
+
+        if (chartPath is null)
+            throw new ArgumentException("render requires a chart path.\n" + Usage(), nameof(args));
+
+        // Normalize once: invocation-directory-relative inputs resolve against
+        // the directory dtx-video was launched from.
+        chartPath = Path.GetFullPath(chartPath);
+        outputDirectory = outputDirectory is null
+            ? Path.Combine(Directory.GetCurrentDirectory(), "renders")
+            : Path.GetFullPath(outputDirectory);
+        if (songRoot is not null)
+            songRoot = Path.GetFullPath(songRoot);
+
+        return new RecorderCommand(RecorderVerb.Render, chartPath, outputDirectory, songRoot);
+    }
+
     public static RecorderEnvironment ReadEnvironment(bool requireOutputDirectory = false)
         => ReadEnvironment(Environment.GetEnvironmentVariable, requireOutputDirectory);
 
@@ -101,10 +173,28 @@ internal static class RecorderCommandLine
             Path.GetFullPath(sourceAppDataRoot));
     }
 
+    internal static RecorderEnvironment ReadRenderEnvironment() =>
+        // Render ignores OBS settings and the source app-data root entirely:
+        // the sandbox is seeded canonical and capture is game-owned. The
+        // returned environment carries loopback defaults that render
+        // validation never inspects, so even an invalid OBS configuration in
+        // the caller's shell cannot fail a render run.
+        new RecorderEnvironment(
+            new Uri(DefaultObsUrl),
+            string.Empty,
+            string.Empty,
+            string.Empty);
+
     public static void Validate(RecorderCommand command, RecorderEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(environment);
+
+        if (command.Verb == RecorderVerb.Render)
+        {
+            ValidateRender(command, environment);
+            return;
+        }
 
         ValidateObsUrl(environment.ObsUrl);
         if (command.Verb == RecorderVerb.Doctor)
@@ -156,8 +246,36 @@ internal static class RecorderCommandLine
         ValidateSource(environment.SourceAppDataRoot);
     }
 
+    public static void ValidateRender(RecorderCommand command, RecorderEnvironment environment)
+        => ValidateRender(
+            command,
+            environment,
+            OperatingSystem.IsWindows(),
+            OperatingSystem.IsMacOS());
+
+    internal static void ValidateRender(
+        RecorderCommand command,
+        RecorderEnvironment environment,
+        bool isWindows,
+        bool isMacOS)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(environment);
+
+        if (!isWindows && !isMacOS)
+        {
+            throw new PlatformNotSupportedException(
+                "dtx-video render is supported on Windows and macOS only.");
+        }
+
+        // Render never reads or validates OBS settings, even when invalid.
+        ValidateChart(command.ChartPath);
+        ValidatePublishDirectory(command.OutputDirectory);
+        ValidateSongRoot(command.ChartPath!, command.SongRoot);
+    }
+
     public static string Usage() =>
-        "Usage:\n  dtx-video doctor\n  dtx-video record --chart <absolute path> --output <directory>";
+        "Usage:\n  dtx-video doctor\n  dtx-video record --chart <absolute path> --output <directory>\n  dtx-video render <chart> [--output <directory>] [--song-root <directory>]";
 
     private static Uri ParseObsUrl(string value)
     {
@@ -267,6 +385,38 @@ internal static class RecorderCommandLine
 
     private static void ValidateSource(string sourceAppDataRoot)
         => RecordingSandbox.ValidateSourceConfig(sourceAppDataRoot);
+
+    /// <summary>
+    /// Validates the optional enclosing song root for render. The root exists
+    /// solely because the game's scanner supports SET.def files above nested
+    /// chart files; the selected chart must stay under it and the exact
+    /// selected path is used (no discovery of unrelated libraries).
+    /// </summary>
+    private static void ValidateSongRoot(string chartPath, string? songRoot)
+    {
+        var root = songRoot ?? Path.GetDirectoryName(chartPath);
+        if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root))
+        {
+            throw new InvalidOperationException(
+                "Render song root must be an absolute path.");
+        }
+
+        if (!Directory.Exists(root))
+        {
+            throw new InvalidOperationException(
+                $"Render song root '{root}' does not exist or is not a directory.");
+        }
+
+        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(chartPath));
+        var escapes = Path.IsPathRooted(relative)
+            || relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+        if (escapes)
+        {
+            throw new InvalidOperationException(
+                $"Render chart '{chartPath}' is outside song root '{root}'.");
+        }
+    }
 
     private static string? FindExistingParent(string path)
     {

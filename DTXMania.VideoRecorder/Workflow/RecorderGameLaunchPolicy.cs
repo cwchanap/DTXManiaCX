@@ -67,6 +67,35 @@ internal static class RecorderGameLaunchPolicy
             ProjectRunArguments: new[] { "--no-build", "--configuration", "Debug" });
     }
 
+    /// <summary>
+    /// Builds render launch options: the run-owned raw capture directory is
+    /// set as the offline render directory in the child so the game-owned
+    /// capture writes under the sandbox. Record keeps clearing this variable.
+    /// </summary>
+    internal static GameProcessStartOptions CreateRenderOptions(
+        RecordingSandbox sandbox,
+        ResolvedRecorderTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(sandbox);
+        ArgumentNullException.ThrowIfNull(target);
+        if (string.IsNullOrWhiteSpace(sandbox.RawCaptureDirectory))
+        {
+            throw new InvalidOperationException(
+                "Render launch requires a sandbox with a raw capture directory.");
+        }
+
+        return new GameProcessStartOptions(
+            target.WorkingDirectory,
+            target.Target,
+            sandbox.AppDataRoot,
+            Guid.NewGuid().ToString("N"),
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [RenderDirectoryEnvironmentVariable] = Path.GetFullPath(sandbox.RawCaptureDirectory)
+            },
+            ProjectRunArguments: new[] { "--no-build", "--configuration", "Debug" });
+    }
+
     internal static string ResolveRepoRoot(string startDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(startDirectory);

@@ -609,4 +609,136 @@ public sealed class RecordingSandboxTests
     }
 
     private static void Delete(string path) => TestSourceConfigDatabase.DeleteDirectory(path);
+
+    [Fact]
+    public void CreateForRender_ShouldSeedCanonicalConfigWithoutReadingSource()
+    {
+        RecordingSandbox? sandbox = null;
+        var songRoot = CreateSongRoot();
+        // A source-looking directory with no config.db at all: render must
+        // never read or inherit source config, so its absence is irrelevant.
+        var decoySource = Path.Combine(Path.GetTempPath(), "dtx-video-decoy", Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            sandbox = RecordingSandbox.CreateForRender(songRoot);
+            var rows = LoadSandboxRows(sandbox);
+
+            Assert.Equal("Default", rows["SkinPath"]);
+            Assert.Equal(Path.Combine(sandbox.AppDataRoot, "System"), rows["SystemSkinRoot"]);
+            Assert.Equal(songRoot, rows["SongRoot.0"]);
+            Assert.Equal("False", rows["UseBoxDefSkin"]);
+            Assert.Equal("False", rows["VSyncWait"]);
+            Assert.Equal("True", rows["NoFail"]);
+            Assert.Equal("1280", rows["ScreenWidth"]);
+            Assert.Equal("720", rows["ScreenHeight"]);
+            Assert.Equal("False", rows["FullScreen"]);
+            Assert.Equal("True", rows["EnableGameApi"]);
+            Assert.Equal("100", rows["PlaySpeedPercent"]);
+            Assert.Equal("0", rows["PitchSemitones"]);
+            Assert.Equal("False", rows["Metronome"]);
+            for (var lane = 0; lane < 10; lane++)
+                Assert.Equal("True", rows[$"AutoPlay.{lane}"]);
+            Assert.False(rows.ContainsKey("AutoPlay"));
+            Assert.False(string.IsNullOrWhiteSpace(rows["GameApiKey"]));
+            Assert.True(int.TryParse(rows["GameApiPort"], out var port) && port is >= 1 and <= 65535);
+
+            Assert.False(Directory.Exists(decoySource));
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(songRoot);
+        }
+    }
+
+    [Fact]
+    public void CreateForRender_ShouldOwnAbsoluteRawDirectoryUnderRunRoot()
+    {
+        RecordingSandbox? sandbox = null;
+        var songRoot = CreateSongRoot();
+
+        try
+        {
+            sandbox = RecordingSandbox.CreateForRender(songRoot);
+
+            Assert.NotNull(sandbox.RawCaptureDirectory);
+            Assert.True(Path.IsPathFullyQualified(sandbox.RawCaptureDirectory));
+            Assert.True(Directory.Exists(sandbox.RawCaptureDirectory));
+            Assert.StartsWith(
+                sandbox.RunRoot + Path.DirectorySeparatorChar,
+                sandbox.RawCaptureDirectory,
+                StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(songRoot);
+        }
+    }
+
+    [Fact]
+    public void CreateForRender_ShouldMintFreshCredentialsPerSandbox()
+    {
+        RecordingSandbox? first = null;
+        RecordingSandbox? second = null;
+        var songRoot = CreateSongRoot();
+
+        try
+        {
+            first = RecordingSandbox.CreateForRender(songRoot);
+            second = RecordingSandbox.CreateForRender(songRoot);
+
+            Assert.NotEqual(first.RunRoot, second.RunRoot);
+            Assert.NotEqual(first.ApiKey, second.ApiKey);
+            Assert.NotEqual(first.ApiPort, second.ApiPort);
+            Assert.NotEqual(first.RawCaptureDirectory, second.RawCaptureDirectory);
+        }
+        finally
+        {
+            if (first is not null)
+                Delete(first.RunRoot);
+            if (second is not null)
+                Delete(second.RunRoot);
+            Delete(songRoot);
+        }
+    }
+
+    [Fact]
+    public void CreateForRender_WhenSongRootMissing_ShouldReject()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "dtx-video-song-root", Guid.NewGuid().ToString("N"));
+
+        Assert.Throws<InvalidOperationException>(
+            () => RecordingSandbox.CreateForRender(missing));
+    }
+
+    [Fact]
+    public void Create_RecordSandbox_ShouldHaveNoRawCaptureDirectory()
+    {
+        RecordingSandbox? sandbox = null;
+        var sourceRoot = CreateSourceRoot();
+
+        try
+        {
+            sandbox = RecordingSandbox.Create(sourceRoot);
+
+            Assert.Null(sandbox.RawCaptureDirectory);
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(sourceRoot);
+        }
+    }
+
+    private static string CreateSongRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-video-song-root", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
 }

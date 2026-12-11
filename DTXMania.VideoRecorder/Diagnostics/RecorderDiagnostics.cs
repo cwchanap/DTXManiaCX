@@ -23,6 +23,16 @@ internal sealed class RecorderDiagnostics
     private string? _rawOutputPath;
     private string? _publishedPath;
     private string? _verifierWarning;
+    private string? _captureBackend;
+    private CaptureHoldEvidence? _holdEvidence;
+    private long? _sealedFrameCount;
+    private readonly Dictionary<string, byte[]> _screenshots = new(StringComparer.Ordinal);
+
+    /// <summary>Fixed screenshot file names persisted as PNGs in the diagnostics directory.</summary>
+    public const string PreparedSongSelectScreenshotFileName = "prepared-song-select.png";
+
+    /// <summary>Fixed screenshot file names persisted as PNGs in the diagnostics directory.</summary>
+    public const string CompletedResultScreenshotFileName = "completed-result.png";
 
     public RecorderDiagnostics(
         string outputDirectory,
@@ -80,6 +90,53 @@ internal sealed class RecorderDiagnostics
 
     public void SetVerifierWarning(string? warning) => _verifierWarning = Sanitize(warning);
 
+    public void SetCaptureBackend(string backend)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(backend);
+        _captureBackend = Sanitize(backend);
+    }
+
+    public void RecordHoldResult(long baselineFrameCount, long targetFrameCount, long observedFrameCount)
+    {
+        if (baselineFrameCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(baselineFrameCount));
+        if (targetFrameCount < baselineFrameCount)
+            throw new ArgumentOutOfRangeException(nameof(targetFrameCount));
+        if (observedFrameCount < targetFrameCount)
+            throw new ArgumentOutOfRangeException(nameof(observedFrameCount));
+
+        _holdEvidence = new CaptureHoldEvidence(baselineFrameCount, targetFrameCount, observedFrameCount);
+    }
+
+    public void SetSealedFrameCount(long sealedFrameCount)
+    {
+        if (sealedFrameCount <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sealedFrameCount));
+
+        _sealedFrameCount = sealedFrameCount;
+    }
+
+    /// <summary>
+    /// Stores a barrier screenshot for PNG persistence. The base64 payload is
+    /// decoded eagerly so a corrupt game payload fails fast; run.json never
+    /// carries image bytes, only the PNG file lands in the diagnostics
+    /// directory (including captured evidence on failure).
+    /// </summary>
+    public void SetScreenshot(string fileName, string base64)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(base64);
+
+        var normalized = Path.GetFileName(fileName);
+        if (!string.Equals(normalized, fileName, StringComparison.Ordinal)
+            || normalized is "." or "..")
+        {
+            throw new ArgumentException("Screenshot file name must be a single file name.", nameof(fileName));
+        }
+
+        _screenshots[normalized] = Convert.FromBase64String(base64);
+    }
+
     public void MarkCompleted()
     {
         _status = RecorderRunStatus.Completed;
@@ -109,6 +166,9 @@ internal sealed class RecorderDiagnostics
             _status.ToString(),
             _steps,
             _obsOutcomes,
+            _captureBackend,
+            _holdEvidence,
+            _sealedFrameCount,
             _rawOutputPath,
             _publishedPath,
             _verifierWarning,
@@ -142,6 +202,14 @@ internal sealed class RecorderDiagnostics
                 Sanitize(cxStandardError),
                 cancellationToken)
             .ConfigureAwait(false);
+        foreach (var screenshot in _screenshots)
+        {
+            await File.WriteAllBytesAsync(
+                    Path.Combine(DiagnosticsDirectory, screenshot.Key),
+                    screenshot.Value,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     private RecorderTelemetryEvidence SelectTelemetry(GameStateSnapshot snapshot) =>
@@ -228,6 +296,9 @@ internal sealed class RecorderDiagnostics
         string Status,
         IReadOnlyList<RecorderStepEvidence> Steps,
         IReadOnlyList<RecorderObsOutcome> ObsOutcomes,
+        string? CaptureBackend,
+        CaptureHoldEvidence? Hold,
+        long? SealedFrameCount,
         string? RawOutputPath,
         string? PublishedPath,
         string? VerifierWarning,
@@ -236,4 +307,12 @@ internal sealed class RecorderDiagnostics
         string? LastCompletedStep,
         string? RetainedSandboxPath,
         DateTimeOffset WrittenAtUtc);
+
+    private sealed record CaptureHoldEvidence(
+        long BaselineFrameCount,
+        long TargetFrameCount,
+        long ObservedFrameCount)
+    {
+        public long Overshoot => ObservedFrameCount - TargetFrameCount;
+    }
 }

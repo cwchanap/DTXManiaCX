@@ -441,6 +441,79 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
+    public async Task Build_WithRenderAudioMarkersAndBackgroundVideo_ShouldEmitVideoEventsAndSixNotes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        var repoRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-repo-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var videoDirectory = Path.Combine(repoRoot, "DTXMania.Test", "TestData", "Video");
+            Directory.CreateDirectory(videoDirectory);
+            File.WriteAllBytes(
+                Path.Combine(videoDirectory, E2EFixtureBuilder.BackgroundVideoFileName),
+                new byte[] { 0x01 });
+
+            var fixture = E2EFixtureBuilder.Build(
+                root,
+                repoRoot,
+                apiPort: 18080,
+                includeBackgroundVideo: true,
+                renderAudioMarkers: true);
+
+            var chart = File.ReadAllText(fixture.ChartPath);
+            Assert.Contains($"#AVI01: {E2EFixtureBuilder.BackgroundVideoFileName}", chart);
+            Assert.Contains("#00254: 01", chart);
+            Assert.Contains("#00354: 0101", chart);
+            Assert.True(File.Exists(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.BackgroundVideoFileName)));
+
+            var parsedChart = await DTXMania.Game.Lib.Song.DTXChartParser.ParseAsync(fixture.ChartPath);
+            Assert.Equal(6, parsedChart.TotalNotes);
+            Assert.Equal(
+                new[] { 4000.0, 6000.0, 7000.0 },
+                parsedChart.VideoEvents.Select(videoEvent => videoEvent.TimeMs).ToArray());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (Directory.Exists(repoRoot))
+                Directory.Delete(repoRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Build_WithRenderAudioMarkersAndNoBackgroundVideo_ShouldEmitNoVideoTriggers()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var fixture = E2EFixtureBuilder.Build(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                renderAudioMarkers: true);
+
+            var chart = File.ReadAllText(fixture.ChartPath);
+            Assert.DoesNotContain("54:", chart);
+            Assert.DoesNotContain("#AVI01:", chart);
+
+            var parsedChart = await DTXMania.Game.Lib.Song.DTXChartParser.ParseAsync(fixture.ChartPath);
+            Assert.Equal(6, parsedChart.TotalNotes);
+            Assert.Empty(parsedChart.VideoEvents);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Build_WhenArtifactRootEnvironmentOverrideIsSet_ShouldUseOverride()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));

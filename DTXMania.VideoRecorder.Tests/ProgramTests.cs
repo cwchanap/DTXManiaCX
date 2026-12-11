@@ -148,6 +148,47 @@ public sealed class ProgramTests
     /// by the marker paths its seeded config.db rows embed. Unique per source
     /// root, so parallel tests creating their own sandboxes never match here.
     /// </summary>
+    [Fact]
+    public async Task RunRenderAsync_FailedPreflight_RejectsBeforeSandboxOrDiagnostics()
+    {
+        var root = CreateSandboxSourceRoot();
+        var outputDirectory = Path.Combine(root, "out");
+        try
+        {
+            var command = new RecorderCommand(
+                RecorderVerb.Render,
+                Path.Combine(root, "song.dtx"),
+                outputDirectory);
+            var environment = RecorderCommandLine.ReadRenderEnvironment();
+            var target = new ResolvedRecorderTarget(
+                root,
+                root,
+                GameLaunchTarget.Project(Path.Combine(root, "DTXMania.Game", "DTXMania.Game.Mac.csproj")));
+            var preflight = new RecorderPlatformPreflightResult(
+                new[]
+                {
+                    new RecorderPreflightGate(
+                        "ffprobe on PATH",
+                        Passed: false,
+                        Detail: "ffprobe is required on PATH for dtx-video render verification; "
+                            + "install a full FFmpeg build.")
+                },
+                MacRuntimeDirectory: null);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => Program.RunRenderAsync(command, environment, target, preflight));
+
+            Assert.Contains("Recorder platform preflight failed", exception.Message);
+            Assert.Contains("ffprobe on PATH", exception.Message);
+            Assert.False(Directory.Exists(outputDirectory));
+            Assert.Empty(FindSandboxesSourcedFrom(root));
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
     private static string[] FindSandboxesSourcedFrom(string sourceRoot)
     {
         var sandboxHome = Path.Combine(Path.GetTempPath(), "DTXManiaCX-video");

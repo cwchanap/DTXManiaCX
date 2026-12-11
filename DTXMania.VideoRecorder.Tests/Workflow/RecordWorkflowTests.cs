@@ -1,8 +1,8 @@
 using System.Text.Json;
+using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Telemetry;
 using DTXMania.VideoRecorder.Diagnostics;
-using DTXMania.VideoRecorder.Obs;
 using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Tests.Workflow;
@@ -20,20 +20,20 @@ public sealed class RecordWorkflowTests
             Preview(),
             Transition(),
             Performance(),
-            Result());
-        var obs = new FakeObs(game.Events);
+            Result("indexed chart"));
+        var capture = new FakeCapture(game.Events);
         var chartPath = Path.Combine(Path.GetTempPath(), "chart.dtx");
         var options = FastOptions(game.Events);
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             chartPath,
             CreateStartOptions(),
             options);
 
         var outputPath = await workflow.RunAsync(CancellationToken.None);
 
-        Assert.Equal("raw-output.mp4", outputPath);
+        Assert.Equal("capture-output.mp4", outputPath);
         Assert.Equal(1, game.PrepareCount);
         Assert.Equal(
             new[]
@@ -45,9 +45,7 @@ public sealed class RecordWorkflowTests
                 "state:SongSelect",
                 "prepare",
                 "screenshot",
-                "obs:connect",
-                "obs:status",
-                "obs:start",
+                "capture:start",
                 "start-preview",
                 "state:SongSelect",
                 "activate",
@@ -55,13 +53,13 @@ public sealed class RecordWorkflowTests
                 "state:Performance",
                 "state:Result",
                 "screenshot",
-                "delay:00:00:05",
-                "obs:stop",
+                "capture:hold",
+                "capture:stop:True",
                 "dispose",
-                "obs:dispose"
+                "capture:dispose"
             },
             game.Events);
-        Assert.Equal(1, obs.DisposeCallCount);
+        Assert.Equal(1, capture.DisposeCallCount);
     }
 
     [Fact]
@@ -74,11 +72,11 @@ public sealed class RecordWorkflowTests
             Preview(),
             Transition(),
             Performance(),
-            Result());
-        var obs = new FakeObs();
+            Result("indexed chart"));
+        var capture = new FakeCapture();
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events));
@@ -93,7 +91,7 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
-    public async Task RunAsync_PrepareFailure_ShouldFailOnceBeforeObsAndDispose()
+    public async Task RunAsync_PrepareFailure_ShouldFailOnceBeforeCaptureAndDispose()
     {
         var failure = new InvalidOperationException("prepare failed");
         var game = new FakeGame(
@@ -102,10 +100,10 @@ public sealed class RecordWorkflowTests
         {
             PrepareException = failure
         };
-        var obs = new FakeObs(game.Events);
+        var capture = new FakeCapture(game.Events);
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events));
@@ -115,26 +113,25 @@ public sealed class RecordWorkflowTests
 
         Assert.Same(failure, exception);
         Assert.Equal(1, game.PrepareCount);
-        Assert.DoesNotContain("obs:connect", game.Events);
-        Assert.DoesNotContain("obs:start", game.Events);
-        Assert.DoesNotContain("obs:stop", game.Events);
+        Assert.DoesNotContain("capture:start", game.Events);
+        Assert.DoesNotContain("capture:stop:False", game.Events);
         Assert.Contains("dispose", game.Events);
-        Assert.Equal(1, obs.DisposeCallCount);
-        Assert.Contains("obs:dispose", game.Events);
+        Assert.Equal(1, capture.DisposeCallCount);
+        Assert.Contains("capture:dispose", game.Events);
     }
 
     [Fact]
-    public async Task RunAsync_PreviewTimeout_ShouldConsumeNearMissesAndStopOwnedObs()
+    public async Task RunAsync_PreviewTimeout_ShouldConsumeNearMissesAndStopOwnedCapture()
     {
         var game = new FakeGame(
             Title(),
             SongSelect("indexed chart"),
             Preview(state: "Playing", elapsedMs: 9_999),
             Preview(state: "Prepared", elapsedMs: 10_000));
-        var obs = new FakeObs(game.Events);
+        var capture = new FakeCapture(game.Events);
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events) with
@@ -146,27 +143,102 @@ public sealed class RecordWorkflowTests
             () => workflow.RunAsync(CancellationToken.None));
 
         Assert.Equal(3, game.Events.Count(e => e == "state:SongSelect"));
-        Assert.Contains("obs:start", game.Events);
+        Assert.Contains("capture:start", game.Events);
         Assert.Contains("start-preview", game.Events);
         Assert.DoesNotContain("activate", game.Events);
-        Assert.Equal(1, obs.StopCallCount);
-        Assert.Contains("obs:stop", game.Events);
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:False", game.Events);
         Assert.Contains("dispose", game.Events);
-        Assert.Equal(1, obs.DisposeCallCount);
+        Assert.Equal(1, capture.DisposeCallCount);
     }
 
     [Fact]
-    public async Task RunAsync_UnexpectedStageOrder_ShouldFailBeforePerformanceAndStopOwnedObs()
+    public async Task RunAsync_MissedTransitionWithValidLaterStages_ShouldSucceedWithoutFabricatingTransition()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "missed-transition");
+            var game = new FakeGame(
+                Title(),
+                SongSelect("indexed chart"),
+                Preview(),
+                Performance(),
+                Result("indexed chart"));
+            var capture = new FakeCapture(game.Events);
+            var workflow = new RecordWorkflow(
+                game,
+                capture,
+                "chart.dtx",
+                CreateStartOptions(),
+                FastOptions(game.Events),
+                diagnostics);
+
+            var outputPath = await workflow.RunAsync(CancellationToken.None);
+
+            Assert.Equal("capture-output.mp4", outputPath);
+            Assert.Contains("activate", game.Events);
+            Assert.Contains("state:Result", game.Events);
+            Assert.Equal(1, capture.StopCallCount);
+            Assert.Contains("capture:stop:True", game.Events);
+            Assert.Equal(1, capture.DisposeCallCount);
+
+            await diagnostics.WriteAsync(game.StandardOutput, game.StandardError);
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(
+                    Path.Combine(diagnostics.DiagnosticsDirectory, "run.json")));
+            var steps = document.RootElement
+                .GetProperty("steps")
+                .EnumerateArray()
+                .Select(step => step.GetProperty("name").GetString())
+                .ToArray();
+            // The missed SongTransition is never fabricated; the observed
+            // Performance and Result carry the journey instead.
+            Assert.DoesNotContain("SongTransition", steps);
+            Assert.Contains("PerformanceReady", steps);
+            Assert.Contains("ResultCompleted", steps);
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_MissedTransitionAndPerformanceWithValidResult_ShouldSucceed()
     {
         var game = new FakeGame(
             Title(),
             SongSelect("indexed chart"),
             Preview(),
-            Performance());
-        var obs = new FakeObs();
+            Result("indexed chart"));
+        var capture = new FakeCapture();
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        var outputPath = await workflow.RunAsync(CancellationToken.None);
+
+        Assert.Equal("capture-output.mp4", outputPath);
+        Assert.Equal(1, capture.StopCallCount);
+    }
+
+    [Fact]
+    public async Task RunAsync_BackwardStageAfterActivation_ShouldFailAndStopOwnedCapture()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(),
+            SongSelect("indexed chart"),
+            SongSelect("indexed chart"));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events) with
@@ -179,8 +251,124 @@ public sealed class RecordWorkflowTests
 
         Assert.Contains("activate", game.Events);
         Assert.DoesNotContain("state:Result", game.Events);
-        Assert.Equal(1, obs.StopCallCount);
-        Assert.Equal(1, obs.DisposeCallCount);
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:False", capture.Events);
+        Assert.Equal(1, capture.DisposeCallCount);
+    }
+
+    [Fact]
+    public async Task RunAsync_CompletedResultForWrongChart_ShouldFailFastWithoutAccepting()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(),
+            Transition(),
+            Performance(),
+            Result("another chart"));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events) with
+            {
+                PerformanceTimeout = TimeSpan.FromMinutes(1)
+            });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => workflow.RunAsync(CancellationToken.None));
+
+        Assert.Contains("another chart", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("indexed chart", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:False", capture.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_PreviewFailed_ShouldFailFastBeforeActivation()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(state: "Failed", elapsedMs: 0));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events) with
+            {
+                StageTimeout = TimeSpan.FromMinutes(1)
+            });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => workflow.RunAsync(CancellationToken.None));
+
+        Assert.Contains("preview", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("activate", game.Events);
+        // The capture was already started before preview, so the owned
+        // capture is still released on the failure path.
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:False", capture.Events);
+        Assert.Contains("dispose", game.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_TransientProbeFailures_ShouldRetryUntilHealthyState()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(),
+            Transition(),
+            Performance(),
+            Result("indexed chart"))
+        {
+            TransientProbeFailures = 2
+        };
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        var outputPath = await workflow.RunAsync(CancellationToken.None);
+
+        Assert.Equal("capture-output.mp4", outputPath);
+        Assert.Equal(0, game.TransientProbeFailuresRemaining);
+    }
+
+    [Fact]
+    public async Task RunAsync_CaptureFailed_ShouldFailFastDuringPreview()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(captureState: "Failed"));
+        var capture = new FakeCapture();
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events) with
+            {
+                StageTimeout = TimeSpan.FromMinutes(1)
+            });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => workflow.RunAsync(CancellationToken.None));
+
+        Assert.Contains("capture", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("activate", game.Events);
+        // The capture was already started before preview, so the owned
+        // capture is still released on the failure path.
+        Assert.Equal(1, capture.StopCallCount);
     }
 
     [Fact]
@@ -193,35 +381,14 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
-    public async Task RunAsync_PreExistingObsRecording_ShouldNotStartOrStop()
-    {
-        var game = new FakeGame(Title(), SongSelect("indexed chart"));
-        var obs = new FakeObs { IsRecording = true };
-        var workflow = new RecordWorkflow(
-            game,
-            obs,
-            "chart.dtx",
-            CreateStartOptions(),
-            FastOptions(game.Events));
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => workflow.RunAsync(CancellationToken.None));
-
-        Assert.Contains("already recording", exception.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("obs:start", obs.Events);
-        Assert.DoesNotContain("obs:stop", obs.Events);
-        Assert.Contains("dispose", game.Events);
-    }
-
-    [Fact]
-    public async Task RunAsync_StartFailure_ShouldNotStopPreExistingOwnership()
+    public async Task RunAsync_CaptureStartFailure_ShouldNotStopWithoutOwnership()
     {
         var game = new FakeGame(Title(), SongSelect("indexed chart"),
             new GameStateSnapshot());
-        var obs = new FakeObs { ThrowOnStart = true };
+        var capture = new FakeCapture { StartException = new InvalidOperationException("start failed") };
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events));
@@ -229,13 +396,13 @@ public sealed class RecordWorkflowTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => workflow.RunAsync(CancellationToken.None));
 
-        Assert.Contains("obs:start", obs.Events);
-        Assert.DoesNotContain("obs:stop", obs.Events);
+        Assert.Contains("capture:start", capture.Events);
+        Assert.Equal(0, capture.StopCallCount);
         Assert.Contains("dispose", game.Events);
     }
 
     [Fact]
-    public async Task RunAsync_CancellationAfterStart_ShouldStopOwnedObsAndDisposeGame()
+    public async Task RunAsync_CancellationAfterStart_ShouldStopOwnedCaptureAndDisposeGame()
     {
         using var cancellation = new CancellationTokenSource();
         var game = new FakeGame(
@@ -244,15 +411,15 @@ public sealed class RecordWorkflowTests
             Preview(),
             Transition(),
             Performance(),
-            Result())
+            Result("indexed chart"))
         {
             CancelAt = "start-preview",
             Cancellation = cancellation
         };
-        var obs = new FakeObs();
+        var capture = new FakeCapture();
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events));
@@ -260,14 +427,14 @@ public sealed class RecordWorkflowTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => workflow.RunAsync(cancellation.Token));
 
-        Assert.Contains("obs:stop", obs.Events);
+        Assert.Contains("capture:stop:False", capture.Events);
         Assert.Contains("dispose", game.Events);
     }
 
     [Theory]
     [InlineData(false, 3)]
     [InlineData(true, 0)]
-    public async Task RunAsync_InvalidPerformanceReadiness_ShouldStopOwnedObs(
+    public async Task RunAsync_InvalidPerformanceReadiness_ShouldStopOwnedCapture(
         bool autoPlay,
         int totalNotes)
     {
@@ -277,10 +444,10 @@ public sealed class RecordWorkflowTests
             Preview(),
             Transition(),
             Performance(autoPlay, totalNotes));
-        var obs = new FakeObs();
+        var capture = new FakeCapture();
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events) with
@@ -291,12 +458,12 @@ public sealed class RecordWorkflowTests
         await Assert.ThrowsAsync<TimeoutException>(
             () => workflow.RunAsync(CancellationToken.None));
 
-        Assert.Contains("obs:stop", obs.Events);
+        Assert.Contains("capture:stop:False", capture.Events);
         Assert.Contains("dispose", game.Events);
     }
 
     [Fact]
-    public async Task RunAsync_IncompleteResult_ShouldStopOwnedObs()
+    public async Task RunAsync_IncompleteResult_ShouldStopOwnedCapture()
     {
         var game = new FakeGame(
             Title(),
@@ -307,10 +474,10 @@ public sealed class RecordWorkflowTests
             Snapshot(
                 "Result",
                 "\"stageCompleted\":true,\"clearFlag\":false,\"completionReason\":\"SongComplete\",\"totalNotes\":3,\"totalJudgements\":2"));
-        var obs = new FakeObs();
+        var capture = new FakeCapture();
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events) with
@@ -321,11 +488,11 @@ public sealed class RecordWorkflowTests
         await Assert.ThrowsAsync<TimeoutException>(
             () => workflow.RunAsync(CancellationToken.None));
 
-        Assert.Contains("obs:stop", obs.Events);
+        Assert.Contains("capture:stop:False", capture.Events);
     }
 
     [Fact]
-    public async Task RunAsync_EmptyResultScreenshot_ShouldFailButRetainRawOutputEvidence()
+    public async Task RunAsync_EmptyResultScreenshot_ShouldFailButRetainStopEvidence()
     {
         var output = CreateTemporaryDirectory();
         try
@@ -337,14 +504,14 @@ public sealed class RecordWorkflowTests
                 Preview(),
                 Transition(),
                 Performance(),
-                Result())
+                Result("indexed chart"))
             {
                 ResultScreenshot = string.Empty
             };
-            var obs = new FakeObs(game.Events);
+            var capture = new FakeCapture(game.Events);
             var workflow = new RecordWorkflow(
                 game,
-                obs,
+                capture,
                 "chart.dtx",
                 CreateStartOptions(),
                 FastOptions(game.Events),
@@ -355,10 +522,10 @@ public sealed class RecordWorkflowTests
 
             Assert.Equal(2, game.ScreenshotCallCount);
             Assert.Contains("state:Result", game.Events);
-            Assert.DoesNotContain("delay:00:00:05", game.Events);
-            Assert.Equal(1, obs.StopCallCount);
+            Assert.Equal(1, capture.StopCallCount);
+            Assert.Contains("capture:stop:False", game.Events);
             Assert.Contains("dispose", game.Events);
-            Assert.Equal(1, obs.DisposeCallCount);
+            Assert.Equal(1, capture.DisposeCallCount);
 
             await diagnostics.WriteAsync(game.StandardOutput, game.StandardError);
 
@@ -367,10 +534,78 @@ public sealed class RecordWorkflowTests
                     Path.Combine(diagnostics.DiagnosticsDirectory, "run.json")));
             var root = document.RootElement;
             Assert.Equal("Failed", root.GetProperty("status").GetString());
+            // A failed journey never stops owned capture successfully, so no
+            // raw path is recorded.
+            Assert.False(root.TryGetProperty("rawOutputPath", out _));
+            // The completed-Result screenshot never happened, but the prepared
+            // Song Select evidence was still persisted.
+            Assert.True(File.Exists(
+                Path.Combine(diagnostics.DiagnosticsDirectory, "prepared-song-select.png")));
+            Assert.False(File.Exists(
+                Path.Combine(diagnostics.DiagnosticsDirectory, "completed-result.png")));
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_HoldAndSealEvidence_ShouldReachDiagnostics()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "hold-seal-evidence");
+            var game = new FakeGame(
+                Title(),
+                SongSelect("indexed chart"),
+                Preview(),
+                Transition(),
+                Performance(),
+                Result("indexed chart"));
+            var capture = new FakeCapture(game.Events)
+            {
+                BackendName = "offline",
+                HoldEvidence = new CaptureHoldEvidence(100, 400, 412),
+                StopEvidence = new CaptureStopEvidence("capture-output.mp4", 512)
+            };
+            var workflow = new RecordWorkflow(
+                game,
+                capture,
+                "chart.dtx",
+                CreateStartOptions(),
+                FastOptions(game.Events),
+                diagnostics);
+
+            await workflow.RunAsync(CancellationToken.None);
+            diagnostics.MarkCompleted();
+            await diagnostics.WriteAsync(game.StandardOutput, game.StandardError);
+
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(
+                    Path.Combine(diagnostics.DiagnosticsDirectory, "run.json")));
+            var root = document.RootElement;
+            Assert.Equal("Completed", root.GetProperty("status").GetString());
+            Assert.Equal("offline", root.GetProperty("captureBackend").GetString());
+            var hold = root.GetProperty("hold");
+            Assert.Equal(100, hold.GetProperty("baselineFrameCount").GetInt64());
+            Assert.Equal(400, hold.GetProperty("targetFrameCount").GetInt64());
+            Assert.Equal(412, hold.GetProperty("observedFrameCount").GetInt64());
+            Assert.Equal(12, hold.GetProperty("overshoot").GetInt64());
+            Assert.Equal(512, root.GetProperty("sealedFrameCount").GetInt64());
             Assert.EndsWith(
-                "raw-output.mp4",
+                "capture-output.mp4",
                 root.GetProperty("rawOutputPath").GetString(),
                 StringComparison.Ordinal);
+            foreach (var name in new[] { "prepared-song-select.png", "completed-result.png" })
+            {
+                var png = await File.ReadAllBytesAsync(
+                    Path.Combine(diagnostics.DiagnosticsDirectory, name));
+                Assert.Equal(
+                    Convert.FromBase64String("c2NyZWVuc2hvdA=="),
+                    png);
+            }
         }
         finally
         {
@@ -392,14 +627,14 @@ public sealed class RecordWorkflowTests
                 Preview(),
                 Transition(),
                 Performance(),
-                Result());
-            var obs = new FakeObs(game.Events)
+                Result("indexed chart"));
+            var capture = new FakeCapture(game.Events)
             {
                 StopException = stopFailure
             };
             var workflow = new RecordWorkflow(
                 game,
-                obs,
+                capture,
                 "chart.dtx",
                 CreateStartOptions(),
                 FastOptions(game.Events),
@@ -409,25 +644,17 @@ public sealed class RecordWorkflowTests
                 () => workflow.RunAsync(CancellationToken.None));
 
             Assert.Same(stopFailure, exception);
-            Assert.Equal(1, obs.StopCallCount);
-            Assert.Contains("obs:stop", game.Events);
+            Assert.Equal(1, capture.StopCallCount);
+            Assert.Contains("capture:stop:True", game.Events);
             Assert.Contains("dispose", game.Events);
-            Assert.Equal(1, obs.DisposeCallCount);
+            Assert.Equal(1, capture.DisposeCallCount);
 
             await diagnostics.WriteAsync(game.StandardOutput, game.StandardError);
 
             using var document = JsonDocument.Parse(
                 await File.ReadAllTextAsync(
                     Path.Combine(diagnostics.DiagnosticsDirectory, "run.json")));
-            var stopOutcome = document.RootElement
-                .GetProperty("obsOutcomes")
-                .EnumerateArray()
-                .Single(outcome => string.Equals(
-                    outcome.GetProperty("operation").GetString(),
-                    "Stop",
-                    StringComparison.Ordinal));
-            Assert.False(stopOutcome.GetProperty("succeeded").GetBoolean());
-            Assert.Equal("stop failed", stopOutcome.GetProperty("detail").GetString());
+            Assert.Equal("Failed", document.RootElement.GetProperty("status").GetString());
         }
         finally
         {
@@ -443,13 +670,13 @@ public sealed class RecordWorkflowTests
             SongSelect("indexed chart"),
             Preview(),
             Performance());
-        var obs = new FakeObs(game.Events)
+        var capture = new FakeCapture(game.Events)
         {
             StopException = new InvalidOperationException("stop failed")
         };
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events) with
@@ -461,14 +688,14 @@ public sealed class RecordWorkflowTests
             () => workflow.RunAsync(CancellationToken.None));
 
         Assert.Contains("activate", game.Events);
-        Assert.Equal(1, obs.StopCallCount);
-        Assert.Contains("obs:stop", game.Events);
+        Assert.Equal(1, capture.StopCallCount);
+        Assert.Contains("capture:stop:False", game.Events);
         Assert.Contains("dispose", game.Events);
-        Assert.Equal(1, obs.DisposeCallCount);
+        Assert.Equal(1, capture.DisposeCallCount);
     }
 
     [Fact]
-    public async Task RunAsync_CancellationDuringPerformance_ShouldStopOwnedObs()
+    public async Task RunAsync_CancellationDuringPerformance_ShouldStopOwnedCapture()
     {
         using var cancellation = new CancellationTokenSource();
         var game = new FakeGame(
@@ -477,15 +704,15 @@ public sealed class RecordWorkflowTests
             Preview(),
             Transition(),
             Performance(),
-            Result())
+            Result("indexed chart"))
         {
             CancelAt = "Performance",
             Cancellation = cancellation
         };
-        var obs = new FakeObs();
+        var capture = new FakeCapture();
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             FastOptions(game.Events));
@@ -493,11 +720,11 @@ public sealed class RecordWorkflowTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => workflow.RunAsync(cancellation.Token));
 
-        Assert.Contains("obs:stop", obs.Events);
+        Assert.Contains("capture:stop:False", capture.Events);
     }
 
     [Fact]
-    public async Task RunAsync_CancellationDuringResultHold_ShouldStopOwnedObsWithoutInput()
+    public async Task RunAsync_CancellationDuringResultHold_ShouldStopOwnedCaptureWithoutInput()
     {
         using var cancellation = new CancellationTokenSource();
         var game = new FakeGame(
@@ -506,20 +733,18 @@ public sealed class RecordWorkflowTests
             Preview(),
             Transition(),
             Performance(),
-            Result());
-        var obs = new FakeObs();
-        var options = FastOptions(game.Events) with
+            Result("indexed chart"));
+        var capture = new FakeCapture();
+        var options = FastOptions(game.Events);
+        capture.HoldBehavior = _ =>
         {
-            DelayAsync = (_, token) =>
-            {
-                cancellation.Cancel();
-                token.ThrowIfCancellationRequested();
-                return Task.CompletedTask;
-            }
+            cancellation.Cancel();
+            cancellation.Token.ThrowIfCancellationRequested();
+            return Task.FromResult<CaptureHoldEvidence?>(new CaptureHoldEvidence(0, 0, 0));
         };
         var workflow = new RecordWorkflow(
             game,
-            obs,
+            capture,
             "chart.dtx",
             CreateStartOptions(),
             options);
@@ -537,7 +762,35 @@ public sealed class RecordWorkflowTests
         Assert.DoesNotContain(
             game.Events.Skip(resultIndex + 1),
             e => e.StartsWith("key:", StringComparison.Ordinal));
-        Assert.Contains("obs:stop", obs.Events);
+        Assert.Contains("capture:stop:False", capture.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_NullHoldEvidence_ShouldSkipHoldRecordButStillStop()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Preview(),
+            Transition(),
+            Performance(),
+            Result("indexed chart"));
+        var capture = new FakeCapture
+        {
+            HoldEvidence = null,
+            StopEvidence = new CaptureStopEvidence("capture-output.mp4", null)
+        };
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        var outputPath = await workflow.RunAsync(CancellationToken.None);
+
+        Assert.Equal("capture-output.mp4", outputPath);
+        Assert.Equal(1, capture.HoldCallCount);
     }
 
     private static RecordWorkflowOptions FastOptions(List<string> events) =>
@@ -547,6 +800,7 @@ public sealed class RecordWorkflowTests
             StageTimeout = TimeSpan.FromSeconds(1),
             PerformanceTimeout = TimeSpan.FromSeconds(1),
             ExternalIoTimeout = TimeSpan.FromSeconds(1),
+            CaptureHoldTimeout = TimeSpan.FromSeconds(1),
             PollInterval = TimeSpan.FromMilliseconds(1),
             DelayAsync = (delay, _) =>
             {
@@ -564,18 +818,22 @@ public sealed class RecordWorkflowTests
 
     private static GameStateSnapshot Title() => Snapshot("Title");
 
-    private static GameStateSnapshot SongSelect(string title) =>
+    private static GameStateSnapshot SongSelect(string? title) =>
         Snapshot("SongSelect", $"\"selectedSongTitle\":{JsonSerializer.Serialize(title)}");
 
     private static GameStateSnapshot SongSelect() => Snapshot("SongSelect");
 
     private static GameStateSnapshot Preview(
         string state = "Playing",
-        double elapsedMs = 10_000) =>
+        double elapsedMs = 10_000,
+        string? captureState = null) =>
         Snapshot(
             "SongSelect",
             $"\"preparedPreviewState\":{JsonSerializer.Serialize(state)},"
-            + $"\"preparedPreviewElapsedMs\":{elapsedMs}");
+            + $"\"preparedPreviewElapsedMs\":{elapsedMs}"
+            + (captureState is null
+                ? string.Empty
+                : $",\"captureState\":{JsonSerializer.Serialize(captureState)}"));
 
     private static GameStateSnapshot Transition() => Snapshot("SongTransition");
 
@@ -584,10 +842,11 @@ public sealed class RecordWorkflowTests
             "Performance",
             $"\"performanceReady\":true,\"autoPlayEnabled\":{autoPlay.ToString().ToLowerInvariant()},\"totalNotes\":{totalNotes}");
 
-    private static GameStateSnapshot Result() =>
+    private static GameStateSnapshot Result(string title) =>
         Snapshot(
             "Result",
-            "\"stageCompleted\":true,\"clearFlag\":true,\"completionReason\":\"SongComplete\",\"totalNotes\":3,\"totalJudgements\":3");
+            $"\"selectedSongTitle\":{JsonSerializer.Serialize(title)},"
+            + "\"stageCompleted\":true,\"clearFlag\":true,\"completionReason\":\"SongComplete\",\"totalNotes\":3,\"totalJudgements\":3");
 
     private static GameStateSnapshot Snapshot(string stage, string extra = "")
     {
@@ -631,6 +890,8 @@ public sealed class RecordWorkflowTests
         private string? LastSelectedSongTitle { get; set; }
         public string? CancelAt { get; init; }
         public CancellationTokenSource? Cancellation { get; init; }
+        public int TransientProbeFailures { get; init; }
+        public int TransientProbeFailuresRemaining { get; private set; } = -1;
         public string StandardOutput => "stdout";
         public string StandardError => "stderr";
 
@@ -644,6 +905,13 @@ public sealed class RecordWorkflowTests
 
         public Task<GameStateSnapshot> GetGameStateAsync(CancellationToken token)
         {
+            if (TransientProbeFailuresRemaining < 0)
+                TransientProbeFailuresRemaining = TransientProbeFailures;
+            if (TransientProbeFailuresRemaining > 0)
+            {
+                TransientProbeFailuresRemaining--;
+                throw new InvalidOperationException("transient probe failure");
+            }
             var state = _states.Count > 0 ? _states.Dequeue() : new GameStateSnapshot();
             Events.Add($"state:{state.StageType}");
             LastSelectedSongTitle = state.SelectedSongTitle;
@@ -691,6 +959,12 @@ public sealed class RecordWorkflowTests
             return Task.CompletedTask;
         }
 
+        public Task<CaptureStartResult> StartCaptureAsync(CancellationToken token) =>
+            throw new NotImplementedException("FakeGame never starts capture directly; use FakeCapture.");
+
+        public Task<CaptureStopResult> StopCaptureAsync(CancellationToken token) =>
+            throw new NotImplementedException("FakeGame never stops capture directly; use FakeCapture.");
+
         public ValueTask DisposeAsync()
         {
             Events.Add("dispose");
@@ -704,53 +978,69 @@ public sealed class RecordWorkflowTests
         }
     }
 
-    private sealed class FakeObs : IObsRecorder
+    private sealed class FakeCapture : ICaptureSession
     {
-        public FakeObs(List<string>? events = null)
+        public FakeCapture(List<string>? events = null)
         {
             Events = events ?? new List<string>();
         }
 
         public List<string> Events { get; }
-        public bool IsRecording { get; init; }
-        public bool ThrowOnStart { get; init; }
+        public string BackendName { get; init; } = "fake";
+        public Exception? StartException { get; init; }
+        public CaptureHoldEvidence? HoldEvidence { get; init; } =
+            new CaptureHoldEvidence(0, 0, 0);
+        public Func<CancellationToken, Task<CaptureHoldEvidence?>>? HoldBehavior { get; set; }
+        public CaptureStopEvidence? StopEvidence { get; init; } =
+            new CaptureStopEvidence("capture-output.mp4", null);
         public Exception? StopException { get; init; }
+        public int HoldCallCount { get; private set; }
         public int StopCallCount { get; private set; }
         public int DisposeCallCount { get; private set; }
+        private bool _started;
 
-        public Task ConnectAsync(CancellationToken token)
+        public Task StartAsync(CancellationToken token)
         {
-            Events.Add("obs:connect");
+            Events.Add("capture:start");
+            if (StartException is not null)
+                throw StartException;
+            _started = true;
             return Task.CompletedTask;
         }
 
-        public Task<ObsRecordStatus> GetRecordStatusAsync(CancellationToken token)
+        public async Task<CaptureHoldEvidence?> HoldResultAsync(CancellationToken token)
         {
-            Events.Add("obs:status");
-            return Task.FromResult(new ObsRecordStatus(IsRecording));
+            Events.Add("capture:hold");
+            HoldCallCount++;
+            if (HoldBehavior is not null)
+                return await HoldBehavior(token).ConfigureAwait(false);
+            return HoldEvidence;
         }
 
-        public Task StartRecordAsync(CancellationToken token)
+        public Task<CaptureStopEvidence?> StopAsync(bool journeySucceeded)
         {
-            Events.Add("obs:start");
-            if (ThrowOnStart)
-                throw new InvalidOperationException("start failed");
-            return Task.CompletedTask;
-        }
+            if (!_started)
+                return Task.FromResult<CaptureStopEvidence?>(null);
 
-        public Task<string> StopRecordAsync(CancellationToken token)
-        {
+            _started = false;
             StopCallCount++;
-            Events.Add("obs:stop");
+            Events.Add($"capture:stop:{journeySucceeded}");
             if (StopException is not null)
                 throw StopException;
-            return Task.FromResult("raw-output.mp4");
+            return Task.FromResult(journeySucceeded ? StopEvidence : null);
+        }
+
+        public void ThrowIfFailed(GameStateSnapshot snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(snapshot);
+            if (string.Equals(snapshot.CaptureState, "Failed", StringComparison.Ordinal))
+                throw new InvalidOperationException("Fake capture entered the Failed state.");
         }
 
         public ValueTask DisposeAsync()
         {
             DisposeCallCount++;
-            Events.Add("obs:dispose");
+            Events.Add("capture:dispose");
             return ValueTask.CompletedTask;
         }
     }
