@@ -56,18 +56,21 @@ namespace DTXMania.Test.Song
         [Fact]
         public void Resolve_WhenCaseDrifts_ShouldReturnUniqueOnDiskSpelling()
         {
-            var files = new HashSet<string>(StringComparer.Ordinal)
-            {
-                Path.Combine("/songs/band", "SONG.DTX"),
-            };
+            // Resolve normalizes the base directory with GetFullPath before
+            // listing (on Windows "/songs/band" gains the current drive), so
+            // the fake must be keyed on the normalized spelling, as in
+            // Resolve_WhenExactLeafExistsBesideCaseSibling below.
+            var baseDirectory = Path.GetFullPath("/songs/band");
+            var expected = Path.Combine(baseDirectory, "SONG.DTX");
+            var files = new HashSet<string>(StringComparer.Ordinal) { expected };
             var result = SongFileLookup.Resolve(
-                "/songs/band",
+                baseDirectory,
                 "song.dtx",
                 path => files.Contains(path),
                 dir => files.Where(path =>
                     string.Equals(Path.GetDirectoryName(path), dir, StringComparison.Ordinal)));
 
-            Assert.Equal(Path.Combine("/songs/band", "SONG.DTX"), result);
+            Assert.Equal(expected, result);
         }
 
         [Fact]
