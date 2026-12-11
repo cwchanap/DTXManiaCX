@@ -693,7 +693,17 @@ public sealed class RecordingSandboxTests
 
             Assert.NotEqual(first.RunRoot, second.RunRoot);
             Assert.NotEqual(first.ApiKey, second.ApiKey);
-            Assert.NotEqual(first.ApiPort, second.ApiPort);
+            // Ports are claimed per sandbox then released, so the second
+            // allocation may legitimately reuse the first port: assert each
+            // port's validity and its persisted config value, not inequality.
+            Assert.InRange(first.ApiPort, 1, 65535);
+            Assert.InRange(second.ApiPort, 1, 65535);
+            Assert.Equal(
+                first.ApiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                LoadSandboxRows(first)["GameApiPort"]);
+            Assert.Equal(
+                second.ApiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                LoadSandboxRows(second)["GameApiPort"]);
             Assert.NotEqual(first.RawCaptureDirectory, second.RawCaptureDirectory);
         }
         finally

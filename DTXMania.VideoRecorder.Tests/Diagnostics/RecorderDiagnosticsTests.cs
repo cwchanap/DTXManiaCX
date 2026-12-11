@@ -123,6 +123,57 @@ public sealed class RecorderDiagnosticsTests
         }
     }
 
+    [Fact]
+    public async Task WriteAsync_WhenFailureFollowsCompletionAfterRollback_ShouldNotClaimPublishedFileOrCompletedStep()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            // Rolled-back publish: the published file no longer exists when
+            // the failure is recorded, so evidence must not keep claiming it
+            // (or "Completed" as the last completed step).
+            var rolledBack = new RecorderDiagnostics(output, "run-rolled-back", string.Empty, string.Empty);
+            rolledBack.RecordStep("ArtifactVerified");
+            rolledBack.RecordStep("Completed");
+            rolledBack.SetPublishedPath(Path.Combine(output, "capture.mp4"));
+            rolledBack.MarkCompleted();
+            rolledBack.MarkFailure(new IOException("sandbox locked"));
+
+            await rolledBack.WriteAsync("stdout", "stderr");
+
+            using var rolledBackDocument = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output, "diagnostics", "run-rolled-back", "run.json")));
+            var rolledBackRoot = rolledBackDocument.RootElement;
+            Assert.Equal("Failed", rolledBackRoot.GetProperty("status").GetString());
+            Assert.False(rolledBackRoot.TryGetProperty("publishedPath", out _));
+            Assert.Equal("ArtifactVerified", rolledBackRoot.GetProperty("lastCompletedStep").GetString());
+
+            // Refused rollback: the published file still exists, so its
+            // recorded path stays truthful while "Completed" is still
+            // demoted for the run that failed finalization.
+            var retainedPath = Path.Combine(output, "capture.mp4");
+            await File.WriteAllBytesAsync(retainedPath, new byte[] { 1, 2, 3, 4 });
+            var retained = new RecorderDiagnostics(output, "run-retained", string.Empty, string.Empty);
+            retained.RecordStep("ArtifactVerified");
+            retained.RecordStep("Completed");
+            retained.SetPublishedPath(retainedPath);
+            retained.MarkCompleted();
+            retained.MarkFailure(new IOException("sandbox locked"));
+
+            await retained.WriteAsync("stdout", "stderr");
+
+            using var retainedDocument = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output, "diagnostics", "run-retained", "run.json")));
+            var retainedRoot = retainedDocument.RootElement;
+            Assert.Equal(retainedPath, retainedRoot.GetProperty("publishedPath").GetString());
+            Assert.Equal("ArtifactVerified", retainedRoot.GetProperty("lastCompletedStep").GetString());
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
     private static GameStateSnapshot Snapshot(string stage, string selectedSongTitle)
     {
         using var document = JsonDocument.Parse(

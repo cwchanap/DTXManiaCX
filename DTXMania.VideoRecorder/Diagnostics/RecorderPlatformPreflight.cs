@@ -418,7 +418,7 @@ internal static class RecorderPlatformPreflight
         foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = Path.Combine(directory, "ffmpeg");
-            if (File.Exists(candidate))
+            if (RecordingArtifactVerifier.IsRunnableFile(candidate))
                 return candidate;
         }
 

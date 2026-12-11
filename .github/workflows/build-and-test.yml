@@ -749,8 +749,42 @@ jobs:
         xvfb-run -a -s "-screen 0 1280x720x24"
         dotnet test DTXMania.E2E/DTXMania.E2E.csproj --configuration Debug
         -p:EnableWindowsTargeting=true
-        --verbosity normal --logger trx --results-directory ./TestResults/e2e-linux
+        --verbosity normal --logger "trx;LogFileName=render-cli-smoke.trx"
+        --results-directory ./TestResults/e2e-linux
         --filter "FullyQualifiedName~RenderCliSmokeTests"
+
+    - name: Verify render CLI smoke tests executed
+      shell: bash
+      run: |
+        trx="./TestResults/e2e-linux/render-cli-smoke.trx"
+        if [ ! -s "$trx" ]; then
+          echo "::error::Render CLI smoke TRX report missing or empty: $trx" >&2
+          exit 1
+        fi
+        python3 - "$trx" <<'EOF'
+        import sys
+        import xml.etree.ElementTree as ET
+
+        required = {
+            "DTXMania.E2E.RenderCliSmokeTests.RenderCli_ShouldRenderSixNoteBgaChartToMp4",
+            "DTXMania.E2E.RenderCliSmokeTests.RenderCli_ShouldRenderMixedCaseSetDefChartToMp4",
+            "DTXMania.E2E.RenderCliSmokeTests.RenderCli_WithMissingPreview_ShouldFailWithoutPublishing",
+        }
+
+        tree = ET.parse(sys.argv[1])
+        outcomes = {
+            el.attrib.get("testName", ""): el.attrib.get("outcome", "")
+            for el in tree.getroot().iter()
+            if el.tag.endswith("UnitTestResult")
+        }
+        missing = sorted(required - outcomes.keys())
+        failed = sorted(name for name in required if outcomes.get(name) != "Passed")
+        print(f"Render CLI smoke outcomes: {sorted(outcomes.items())}")
+        if missing:
+            sys.exit(f"Render CLI smoke tests did not execute: {missing}")
+        if failed:
+            sys.exit(f"Render CLI smoke tests did not pass: {failed}")
+        EOF
 
     - name: Upload Linux render artifacts
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

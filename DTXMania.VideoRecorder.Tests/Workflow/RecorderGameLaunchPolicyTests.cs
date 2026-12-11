@@ -144,14 +144,56 @@ public sealed class RecorderGameLaunchPolicyTests
 
             // An exported DTXMANIA_RENDER_DIR would make the OBS-recorded game run
             // as a simulated unpaced render with no native audio; the launch must
-            // remove it and must not alter any other environment entry.
-            var overrides = Assert.Single(options.EnvironmentOverrides!);
-            Assert.Equal(environmentVariable, overrides.Key);
-            Assert.Null(overrides.Value);
+            // remove it and must not alter any other environment entry beyond
+            // re-anchoring relative PATH entries when the inherited PATH has
+            // any (covered by the dedicated PATH anchoring test).
+            var overrides = options.EnvironmentOverrides!;
+            Assert.True(overrides.TryGetValue(environmentVariable, out var renderDirectory));
+            Assert.Null(renderDirectory);
+            Assert.All(
+                overrides.Where(entry => entry.Key != environmentVariable),
+                entry => Assert.Equal("PATH", entry.Key));
         }
         finally
         {
             Environment.SetEnvironmentVariable(environmentVariable, previous);
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(sourceRoot);
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void CreateOptions_WhenPathHasRelativeEntries_ShouldAnchorThemAtInvocationDirectory()
+    {
+        var repo = CreateFakeRepo();
+        var sourceRoot = CreateSandboxSourceRoot();
+        RecordingSandbox? sandbox = null;
+        var previousPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            var rootedEntry = Path.Combine(Path.GetPathRoot(repo)!, "usr", "bin");
+            Environment.SetEnvironmentVariable(
+                "PATH",
+                "bin" + Path.PathSeparator + rootedEntry);
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            var resolved = RecorderGameLaunchPolicy.ResolveTarget(repo);
+
+            var options = RecorderGameLaunchPolicy.CreateOptions(sandbox, resolved);
+
+            // The child runs from the repository root, not the invocation
+            // directory, so a relative PATH entry must be re-anchored here
+            // or preflight and game discovery would search different
+            // directories. Rooted entries pass through unchanged.
+            Assert.Equal(repo, resolved.InvocationDirectory);
+            Assert.Equal(
+                Path.Combine(repo, "bin") + Path.PathSeparator + rootedEntry,
+                options.EnvironmentOverrides!["PATH"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", previousPath);
             if (sandbox is not null)
                 Delete(sandbox.RunRoot);
             Delete(sourceRoot);
@@ -190,11 +232,13 @@ public sealed class RecorderGameLaunchPolicyTests
             Assert.Equal(resolved.Target, options.Target);
             Assert.Equal(sandbox.AppDataRoot, options.AppDataRoot);
             Assert.Equal(new[] { "--no-build", "--configuration", "Debug" }, options.ProjectRunArguments);
-            var overrides = Assert.Single(options.EnvironmentOverrides!);
-            Assert.Equal("DTXMANIA_RENDER_DIR", overrides.Key);
+            var overrides = options.EnvironmentOverrides!;
             Assert.Equal(
                 Path.GetFullPath(sandbox.RawCaptureDirectory!),
-                overrides.Value);
+                overrides["DTXMANIA_RENDER_DIR"]);
+            Assert.All(
+                overrides.Where(entry => entry.Key != "DTXMANIA_RENDER_DIR"),
+                entry => Assert.Equal("PATH", entry.Key));
         }
         finally
         {

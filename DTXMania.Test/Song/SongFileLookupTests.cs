@@ -142,6 +142,24 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public void Resolve_WhenReferenceHasRepeatedSeparators_ShouldResolveExactLeaf()
+        {
+            // `Charts//song.dtx` is an existing chart the previous scanner
+            // normalized and imported; the lookup must collapse the empty
+            // segment (after the rooted check) rather than reject the
+            // reference and drop the chart on rescan.
+            var baseDirectory = Path.GetFullPath("/songs/band");
+            var expected = Path.Combine(baseDirectory, "Charts", "song.dtx");
+            var result = SongFileLookup.Resolve(
+                "/songs/band",
+                "Charts//song.dtx",
+                path => string.Equals(path, expected, StringComparison.Ordinal),
+                _ => Array.Empty<string>());
+
+            Assert.Equal(expected, result);
+        }
+
+        [Fact]
         public void Resolve_WhenExactLeafExistsBesideCaseSibling_ShouldPreferExactLeaf()
         {
             // Case-sensitive regression (runs on every host via seams): the exact

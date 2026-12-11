@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using DTXMania.Automation.Process;
 using DTXMania.VideoRecorder.Diagnostics;
+using DTXMania.VideoRecorder.Media;
 using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Tests.Diagnostics;
@@ -499,6 +500,60 @@ public sealed class RecorderPlatformPreflightTests
         => RecorderPlatformPreflight.Evaluate(
             Facts(isWindows: false, isMacOS: true, osVersion, architecture),
             CreateTarget(repo, GameProjectPaths.Mac));
+
+    [Fact]
+    public void PathResolvers_WhenCandidateIsNotExecutable_ShouldKeepSearching()
+    {
+        // Unix-only distinction: a PATH file without any execute bit exists
+        // but is not runnable (the game discovery rejects it too), so both
+        // resolvers must skip it instead of reporting it found. Windows has
+        // no execute bit; existence is the runnable check there.
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var plainDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-path-resolver-plain",
+            Guid.NewGuid().ToString("N"));
+        var executableDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-path-resolver-exec",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(plainDirectory);
+        Directory.CreateDirectory(executableDirectory);
+        var previousPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            var plainFfmpeg = Path.Combine(plainDirectory, "ffmpeg");
+            File.WriteAllText(plainFfmpeg, string.Empty);
+            File.SetUnixFileMode(plainFfmpeg, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var plainFfprobe = Path.Combine(plainDirectory, "ffprobe");
+            File.WriteAllText(plainFfprobe, string.Empty);
+            File.SetUnixFileMode(plainFfprobe, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var executableFfmpeg = Path.Combine(executableDirectory, "ffmpeg");
+            File.WriteAllText(executableFfmpeg, string.Empty);
+            File.SetUnixFileMode(
+                executableFfmpeg,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            Environment.SetEnvironmentVariable(
+                "PATH",
+                plainDirectory + Path.PathSeparator + executableDirectory);
+            Assert.Equal(executableFfmpeg, RecorderPlatformPreflight.FindFfmpegOnPath());
+
+            Environment.SetEnvironmentVariable("PATH", plainDirectory);
+            Assert.Null(RecorderPlatformPreflight.FindFfmpegOnPath());
+            Assert.Null(RecordingArtifactVerifier.FindFfprobeOnPath());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", previousPath);
+            if (Directory.Exists(plainDirectory))
+                Directory.Delete(plainDirectory, recursive: true);
+            if (Directory.Exists(executableDirectory))
+                Directory.Delete(executableDirectory, recursive: true);
+        }
+    }
 
     private static RecorderPlatformFacts Facts(
         bool isWindows,

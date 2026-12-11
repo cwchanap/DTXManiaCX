@@ -58,7 +58,9 @@ xvfb-run -a -s "-screen 0 1280x720x24" \
 Or invoke the built DLL directly (verified on macOS; same binaries):
 
 ```bash
-dotnet DTXMania.VideoRecorder/bin/Debug/net10.0/dtx-video.dll render \
+xvfb-run -a -s "-screen 0 1280x720x24" \
+  env ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1 \
+  dotnet DTXMania.VideoRecorder/bin/Debug/net10.0/dtx-video.dll render \
   "/absolute/song/actual-chart.dtx" --output "/absolute/output"
 ```
 

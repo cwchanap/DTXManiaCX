@@ -163,6 +163,29 @@ internal sealed class RecorderDiagnostics
     public void MarkFailure(Exception exception, string? retainedSandboxPath = null)
     {
         ArgumentNullException.ThrowIfNull(exception);
+        if (_status == RecorderRunStatus.Completed)
+        {
+            // Finalization had already marked this run complete (published
+            // path recorded, "Completed" the last completed step) when a
+            // post-commit step failed and the publish was rolled back. Do
+            // not leave failure evidence claiming a published file rollback
+            // removed, nor "Completed" as the last completed step of a run
+            // that failed finalization. A published file rollback could not
+            // remove still exists, so its path stays recorded and truthful.
+            if (string.Equals(_lastCompletedStep, "Completed", StringComparison.Ordinal))
+            {
+                _lastCompletedStep = _steps
+                    .Select(step => step.Name)
+                    .LastOrDefault(name =>
+                        !string.Equals(name, "Completed", StringComparison.Ordinal));
+            }
+
+            if (_publishedPath is not null && !File.Exists(_publishedPath))
+            {
+                _publishedPath = null;
+            }
+        }
+
         _status = RecorderRunStatus.Failed;
         _failure = Sanitize(exception.Message);
         _failureType = Sanitize(exception.GetType().FullName);
@@ -251,7 +274,9 @@ internal sealed class RecorderDiagnostics
             snapshot.AudioPreparationTotal,
             snapshot.AudioPreparationCacheHits,
             snapshot.PreparedAudioBytes,
-            Sanitize(snapshot.PreparedChartIdentity));
+            Sanitize(snapshot.PreparedChartIdentity),
+            snapshot.CapturedFrameCount,
+            snapshot.CurrentSongTimeMs);
 
     private string? Sanitize(string? value)
     {
@@ -305,7 +330,13 @@ internal sealed class RecorderDiagnostics
         int AudioPreparationTotal,
         int AudioPreparationCacheHits,
         long PreparedAudioBytes,
-        string? PreparedChartIdentity);
+        string? PreparedChartIdentity,
+        // Capture anchor: frames sealed by this snapshot alongside the song
+        // position at the same instant, so consumers can map a chart time
+        // to a sealed-frame offset per run instead of assuming a fixed
+        // preview prefix length.
+        long CapturedFrameCount,
+        double CurrentSongTimeMs);
 
     private sealed record RecorderRunEvidence(
         string RunId,
