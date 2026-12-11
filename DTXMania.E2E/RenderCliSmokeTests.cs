@@ -86,6 +86,7 @@ public sealed class RenderCliSmokeTests
                 try
                 {
                     E2EArtifactWriter.CopyFixtureFiles(fixture);
+                    CopyCliDiagnostics(fixture, outputDirectory);
                 }
                 catch (Exception)
                 {
@@ -122,6 +123,12 @@ public sealed class RenderCliSmokeTests
         var outputDirectory = Path.Combine(runRoot, "cli-output");
         Directory.CreateDirectory(outputDirectory);
         var smokeFailed = false;
+        // One shared deadline for both renders and every media check: the
+        // per-render CLI budget alone would let two 155-second renders fit
+        // their subprocess budgets while exceeding the 300-second test
+        // timeout, killing the test mid-render. 270 seconds leaves the
+        // outer timeout room for child kill and failure diagnostics.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(270));
 
         try
         {
@@ -131,14 +138,14 @@ public sealed class RenderCliSmokeTests
                 fixture.ChartPath,
                 outputDirectory,
                 CliTimeout,
-                CancellationToken.None,
+                deadline.Token,
                 songRoot: fixture.DtxRoot);
 
             Assert.True(
                 exitCode == 0,
                 $"dtx-video render exited with code {exitCode}.\nSTDOUT:\n{standardOutput}\nSTDERR:\n{standardError}");
 
-            var runFile = await VerifySuccessfulRender(outputDirectory, expectedTotalNotes: 6, CancellationToken.None);
+            var runFile = await VerifySuccessfulRender(outputDirectory, expectedTotalNotes: 6, deadline.Token);
 
             // Gameplay-frame evidence: decode two frames and prove non-blank
             // advancing content (not a frozen or black capture) while the #AVI01
@@ -149,7 +156,7 @@ public sealed class RenderCliSmokeTests
                 string.IsNullOrWhiteSpace(ffmpegPath),
                 "The mixed-case smoke inspects BGA frames with a PATH ffmpeg; install a full "
                 + "FFmpeg build and put ffmpeg on PATH.");
-            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, CancellationToken.None));
+            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, deadline.Token));
             var sealedCount = document.RootElement.GetProperty("sealedFrameCount").GetInt64();
             var published = Assert.Single(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
             await AssertGameplayBgaEvidenceAsync(
@@ -157,7 +164,7 @@ public sealed class RenderCliSmokeTests
                 published,
                 sealedCount,
                 fixture,
-                CancellationToken.None);
+                deadline.Token);
 
             AssertMixedCaseMediaResolved(fixture);
             await AssertBgaControlComparisonAsync(
@@ -166,8 +173,10 @@ public sealed class RenderCliSmokeTests
                 runRoot,
                 ffmpegPath!,
                 published,
+                runFile,
+                sealedCount,
                 fixture,
-                CancellationToken.None);
+                deadline.Token);
 
             var sandboxRoot = FindSandboxRoot(standardOutput);
             Assert.False(
@@ -197,6 +206,7 @@ public sealed class RenderCliSmokeTests
                 try
                 {
                     E2EArtifactWriter.CopyFixtureFiles(fixture);
+                    CopyCliDiagnostics(fixture, outputDirectory);
                 }
                 catch (Exception)
                 {
@@ -232,49 +242,99 @@ public sealed class RenderCliSmokeTests
             includePreviewAudio: false);
         var outputDirectory = Path.Combine(runRoot, "cli-output");
         Directory.CreateDirectory(outputDirectory);
+        var smokeFailed = false;
 
-        var (exitCode, standardOutput, standardError) = await RunRenderCliAsync(
-            repoRoot,
-            recorderDll,
-            fixture.ChartPath,
-            outputDirectory,
-            CliTimeout,
-            CancellationToken.None,
-            songRoot: fixture.DtxRoot);
+        try
+        {
+            var (exitCode, standardOutput, standardError) = await RunRenderCliAsync(
+                repoRoot,
+                recorderDll,
+                fixture.ChartPath,
+                outputDirectory,
+                CliTimeout,
+                CancellationToken.None,
+                songRoot: fixture.DtxRoot);
 
-        Assert.True(
-            exitCode != 0,
-            $"dtx-video render with a missing preview must fail, but exited {exitCode}.\nSTDOUT:\n{standardOutput}\nSTDERR:\n{standardError}");
-        Assert.Empty(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
+            Assert.True(
+                exitCode != 0,
+                $"dtx-video render with a missing preview must fail, but exited {exitCode}.\nSTDOUT:\n{standardOutput}\nSTDERR:\n{standardError}");
+            Assert.Empty(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
 
-        var diagnosticsRoot = Path.Combine(outputDirectory, "diagnostics");
-        var runFile = Assert.Single(Directory.EnumerateFiles(diagnosticsRoot, "run.json", SearchOption.AllDirectories));
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, CancellationToken.None));
-        Assert.Equal("Failed", document.RootElement.GetProperty("status").GetString());
-        Assert.Contains(
-            "preview",
-            document.RootElement.GetProperty("failure").GetString() ?? string.Empty,
-            StringComparison.OrdinalIgnoreCase);
+            var diagnosticsRoot = Path.Combine(outputDirectory, "diagnostics");
+            var runFile = Assert.Single(Directory.EnumerateFiles(diagnosticsRoot, "run.json", SearchOption.AllDirectories));
+            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, CancellationToken.None));
+            Assert.Equal("Failed", document.RootElement.GetProperty("status").GetString());
+            // The fixture's preview file is genuinely missing, so preparation must
+            // fail with the missing-file error ("...preview file was not
+            // found."), not the distinct load-failure error an existing but
+            // unreadable preview would produce — a bare "preview" substring
+            // would accept either.
+            Assert.Contains(
+                "preview file was not found",
+                document.RootElement.GetProperty("failure").GetString() ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase);
 
-        // The failed run keeps its sandbox for diagnosis.
-        var sandboxRoot = FindSandboxRoot(standardOutput);
-        Assert.False(
-            string.IsNullOrWhiteSpace(sandboxRoot),
-            $"CLI output did not report the sandbox path.\nSTDOUT:\n{standardOutput}");
-        Assert.True(
-            Directory.Exists(sandboxRoot),
-            $"Failed render must retain its sandbox, but '{sandboxRoot}' is gone.");
+            // The failed run keeps its sandbox for diagnosis.
+            var sandboxRoot = FindSandboxRoot(standardOutput);
+            Assert.False(
+                string.IsNullOrWhiteSpace(sandboxRoot),
+                $"CLI output did not report the sandbox path.\nSTDOUT:\n{standardOutput}");
+            Assert.True(
+                Directory.Exists(sandboxRoot),
+                $"Failed render must retain its sandbox, but '{sandboxRoot}' is gone.");
 
-        // The owned game must be gone with the CLI: the sandbox's own API
-        // port (recorded in non-secret diagnostics, chosen fresh per run) no
-        // longer answers. The fixture-seeded port is never used by render.
-        Assert.True(
-            document.RootElement.TryGetProperty("gameApiPort", out var portProperty),
-            "Failed-run diagnostics must record the owned game API port.");
-        Assert.True(
-            portProperty.TryGetInt32(out var childPort),
-            "Failed-run diagnostics must record the owned game API port as an integer.");
-        await AssertGamePortClosedAsync(childPort);
+            // The owned game must be gone with the CLI: the sandbox's own API
+            // port (recorded in non-secret diagnostics, chosen fresh per run) no
+            // longer answers. The fixture-seeded port is never used by render.
+            Assert.True(
+                document.RootElement.TryGetProperty("gameApiPort", out var portProperty),
+                "Failed-run diagnostics must record the owned game API port.");
+            Assert.True(
+                portProperty.TryGetInt32(out var childPort),
+                "Failed-run diagnostics must record the owned game API port as an integer.");
+            await AssertGamePortClosedAsync(childPort);
+        }
+        catch (Exception)
+        {
+            smokeFailed = true;
+            throw;
+        }
+        finally
+        {
+            if (smokeFailed)
+            {
+                CopyCliDiagnostics(fixture, outputDirectory);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Copies the CLI run's diagnostics (run.json, game logs, screenshots)
+    /// from the temp-owned output directory into the fixture artifact root
+    /// so the workflow failure upload contains the actual failure evidence
+    /// instead of only the test assertion. The raw capture and sandbox stay
+    /// out of the artifact. Best-effort: evidence copying must never mask
+    /// the failure it exists to explain.
+    /// </summary>
+    private static void CopyCliDiagnostics(E2EFixture fixture, string outputDirectory)
+    {
+        try
+        {
+            var source = Path.Combine(outputDirectory, "diagnostics");
+            if (!Directory.Exists(source))
+                return;
+
+            var destination = Path.Combine(fixture.ArtifactRoot, "cli-diagnostics");
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+            }
+        }
+        catch (Exception)
+        {
+        }
     }
 
     /// <summary>
@@ -625,9 +685,13 @@ public sealed class RenderCliSmokeTests
     /// <summary>
     /// HPA-1020 BGA presence gate: renders the same mixed-case scene without
     /// #AVI01/channel-54 triggers, then compares both MP4s at two known
-    /// in-clip chart times (3000/3500 ms, video 18.0/18.5 s on the calibrated
-    /// ~15 s preview-to-performance offset) inside the visible in-bounds
-    /// region. The probe clip alternates full-frame red/blue at 10 fps, so a
+    /// in-clip chart times (3000/3500 ms) inside the visible in-bounds
+    /// region. Sample timestamps are derived per run from that run's own
+    /// PerformanceReady anchor (sealed frames + song position recorded in
+    /// the same snapshot): preview poll overshoot and activation delay
+    /// change the sealed preview prefix per run, so no fixed video
+    /// timestamp names the same chart time in both renders. The probe clip
+    /// alternates full-frame red/blue at 10 fps, so a
     /// working pipeline churns the region by tens of levels between the BGA
     /// run and the control AND between the two BGA samples (opposite flash
     /// phases 500 ms apart), while the control stays static. All four
@@ -642,6 +706,8 @@ public sealed class RenderCliSmokeTests
         string runRoot,
         string ffmpegPath,
         string bgaPublishedPath,
+        string bgaRunFile,
+        long bgaSealedCount,
         E2EFixture fixture,
         CancellationToken cancellationToken)
     {
@@ -669,15 +735,23 @@ public sealed class RenderCliSmokeTests
         var controlSealed = controlDocument.RootElement.GetProperty("sealedFrameCount").GetInt64();
         var controlPublished = Assert.Single(Directory.EnumerateFiles(controlOutput, "*.mp4"));
 
-        // Same wall-clock journey points in both renders: the preview prefix
-        // is frame-identical across runs (poll-overshoot lands in the Result
-        // hold), so equal timestamps name equal scenes.
+        // Anchor each run to its own PerformanceReady step instead of
+        // sampling both renders at fixed timestamps: preview poll
+        // overshoot and activation delay extend the sealed preview prefix
+        // by a run-varying amount, so equal video timestamps need not name
+        // equal chart times (or land inside the three-second clip at all).
+        var bgaFirstSeconds = await ChartTimeSampleSecondsAsync(bgaRunFile, 3000, cancellationToken);
+        var bgaSecondSeconds = await ChartTimeSampleSecondsAsync(bgaRunFile, 3500, cancellationToken);
+        var controlFirstSeconds = await ChartTimeSampleSecondsAsync(controlRunFile, 3000, cancellationToken);
+        var controlSecondSeconds = await ChartTimeSampleSecondsAsync(controlRunFile, 3500, cancellationToken);
+        var bgaDuration = bgaSealedCount / 60.0;
         var controlDuration = controlSealed / 60.0;
-        const double firstSampleSeconds = 18.0;
-        const double secondSampleSeconds = 18.5;
         Assert.True(
-            secondSampleSeconds < controlDuration - 0.5,
-            $"Control render ({controlDuration:F1}s) is too short to sample {secondSampleSeconds:F2}s.");
+            bgaFirstSeconds >= 0 && bgaSecondSeconds < bgaDuration - 0.5,
+            $"BGA render ({bgaDuration:F1}s) cannot sample chart 3000/3500 ms at {bgaFirstSeconds:F2}s/{bgaSecondSeconds:F2}s.");
+        Assert.True(
+            controlFirstSeconds >= 0 && controlSecondSeconds < controlDuration - 0.5,
+            $"Control render ({controlDuration:F1}s) cannot sample chart 3000/3500 ms at {controlFirstSeconds:F2}s/{controlSecondSeconds:F2}s.");
 
         // Left of the lane field (lanes start at x=295) but inside the
         // aspect-fit video rect (64x48 into 1280x720 = 960x720 at x160-1120):
@@ -694,10 +768,10 @@ public sealed class RenderCliSmokeTests
             File.Delete(stale);
         }
 
-        var bgaFirst = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, firstSampleSeconds, fixture.ArtifactRoot, "bga-first", cancellationToken);
-        var bgaSecond = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, secondSampleSeconds, fixture.ArtifactRoot, "bga-second", cancellationToken);
-        var controlFirst = await DecodeRawFrameAsync(ffmpegPath, controlPublished, firstSampleSeconds, fixture.ArtifactRoot, "control-first", cancellationToken);
-        var controlSecond = await DecodeRawFrameAsync(ffmpegPath, controlPublished, secondSampleSeconds, fixture.ArtifactRoot, "control-second", cancellationToken);
+        var bgaFirst = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, bgaFirstSeconds, fixture.ArtifactRoot, "bga-first", cancellationToken);
+        var bgaSecond = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, bgaSecondSeconds, fixture.ArtifactRoot, "bga-second", cancellationToken);
+        var controlFirst = await DecodeRawFrameAsync(ffmpegPath, controlPublished, controlFirstSeconds, fixture.ArtifactRoot, "control-first", cancellationToken);
+        var controlSecond = await DecodeRawFrameAsync(ffmpegPath, controlPublished, controlSecondSeconds, fixture.ArtifactRoot, "control-second", cancellationToken);
         var presenceFirst = RectMeanAbsDelta(bgaFirst, controlFirst, left, top, right, bottom);
         var presenceSecond = RectMeanAbsDelta(bgaSecond, controlSecond, left, top, right, bottom);
         var bgaAdvances = RectMeanAbsDelta(bgaFirst, bgaSecond, left, top, right, bottom);
@@ -721,10 +795,10 @@ public sealed class RenderCliSmokeTests
 
         var lines = new System.Text.StringBuilder();
         lines.AppendLine($"controlSealedFrames={controlSealed}");
-        lines.AppendLine($"bgaVsControl@18.00s MAD={presenceFirst:F2}");
-        lines.AppendLine($"bgaVsControl@18.50s MAD={presenceSecond:F2}");
-        lines.AppendLine($"bgaAdvances18.00->18.50 MAD={bgaAdvances:F2}");
-        lines.AppendLine($"controlStill18.00->18.50 MAD={controlStill:F2}");
+        lines.AppendLine($"bgaVsControl@chart3000ms MAD={presenceFirst:F2} (bga {bgaFirstSeconds:F2}s, control {controlFirstSeconds:F2}s)");
+        lines.AppendLine($"bgaVsControl@chart3500ms MAD={presenceSecond:F2} (bga {bgaSecondSeconds:F2}s, control {controlSecondSeconds:F2}s)");
+        lines.AppendLine($"bgaAdvances chart3000->3500ms MAD={bgaAdvances:F2}");
+        lines.AppendLine($"controlStill chart3000->3500ms MAD={controlStill:F2}");
         lines.AppendLine(
             "BGA attribution verdict: PROVEN - the in-clip in-bounds region churns "
             + "tens of levels BGA-vs-control at both chart-anchored samples, advances "
@@ -739,6 +813,33 @@ public sealed class RenderCliSmokeTests
         var evidence = await File.ReadAllTextAsync(evidencePath, cancellationToken);
         Assert.Contains("controlSealedFrames=", evidence);
         Assert.Contains("BGA attribution verdict:", evidence);
+    }
+
+    /// <summary>
+    /// Maps a chart time to a video timestamp for one render from that
+    /// run's own PerformanceReady anchor: sealed capture frames and song
+    /// position recorded in the same step snapshot. The published clip is
+    /// one frame per sealed frame at 60 fps (proven by
+    /// <see cref="VerifySuccessfulRender"/>), so
+    /// sampleFrame = anchorFrames + (chartMs - anchorSongMs) * 60 / 1000.
+    /// </summary>
+    private static async Task<double> ChartTimeSampleSecondsAsync(
+        string runFile,
+        double chartMs,
+        CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, cancellationToken));
+        var steps = document.RootElement.GetProperty("steps").EnumerateArray().ToArray();
+        var anchor = Assert.Single(
+            steps,
+            step => string.Equals(step.GetProperty("name").GetString(), "PerformanceReady", StringComparison.Ordinal));
+        var telemetry = anchor.GetProperty("telemetry");
+        var anchorFrames = telemetry.GetProperty("capturedFrameCount").GetInt64();
+        var anchorSongMs = telemetry.GetProperty("currentSongTimeMs").GetDouble();
+        Assert.True(
+            anchorFrames > 0,
+            "PerformanceReady anchor must record the sealed capture frames at performance start.");
+        return (anchorFrames + (chartMs - anchorSongMs) * 60.0 / 1000.0) / 60.0;
     }
 
     private static async Task<byte[]> DecodeRawFrameAsync(

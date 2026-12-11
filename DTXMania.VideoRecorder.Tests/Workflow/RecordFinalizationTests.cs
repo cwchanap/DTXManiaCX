@@ -6,46 +6,65 @@ namespace DTXMania.VideoRecorder.Tests.Workflow;
 public sealed class RecordFinalizationTests
 {
     [Fact]
-    public async Task CompleteAsync_WhenCanceledAfterVerification_ShouldNotMarkCompleteOrDeleteSandbox()
+    public async Task CompleteAsync_WhenCanceledAfterVerification_ShouldNotMarkCompleteOrDeleteSandboxOrLeavePublishedFile()
     {
-        using var cancellation = new CancellationTokenSource();
-        var artifact = new RecordingArtifactVerification(
-            "raw.mp4",
-            "published.mp4",
-            Warning: null);
-        var recorded = false;
-        var completed = false;
-        var diagnosticsWritten = false;
-        var sandboxDeleted = false;
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-recorder-finalization-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var published = Path.Combine(root, "capture.mp4");
+            await File.WriteAllBytesAsync(published, new byte[] { 1, 2, 3, 4 });
+            using var cancellation = new CancellationTokenSource();
+            var artifact = new RecordingArtifactVerification(
+                "raw.mp4",
+                published,
+                Warning: null);
+            var recorded = false;
+            var completed = false;
+            var diagnosticsWritten = false;
+            var sandboxDeleted = false;
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            RecordFinalization.CompleteAsync(
-                new FinalizationCallbacks
-                {
-                    VerifyAndPublish = _ =>
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                RecordFinalization.CompleteAsync(
+                    new FinalizationCallbacks
                     {
-                        cancellation.Cancel();
-                        return Task.FromResult(artifact);
+                        VerifyAndPublish = _ =>
+                        {
+                            cancellation.Cancel();
+                            return Task.FromResult(artifact);
+                        },
+                        RecordArtifact = _ => recorded = true,
+                        MarkCompleted = () => completed = true,
+                        WriteDiagnostics = () =>
+                        {
+                            diagnosticsWritten = true;
+                            return Task.CompletedTask;
+                        },
+                        DeleteSandbox = () =>
+                        {
+                            sandboxDeleted = true;
+                            return Task.CompletedTask;
+                        }
                     },
-                    RecordArtifact = _ => recorded = true,
-                    MarkCompleted = () => completed = true,
-                    WriteDiagnostics = () =>
-                    {
-                        diagnosticsWritten = true;
-                        return Task.CompletedTask;
-                    },
-                    DeleteSandbox = () =>
-                    {
-                        sandboxDeleted = true;
-                        return Task.CompletedTask;
-                    }
-                },
-                cancellation.Token));
+                    cancellation.Token));
 
-        Assert.False(recorded);
-        Assert.False(completed);
-        Assert.False(diagnosticsWritten);
-        Assert.False(sandboxDeleted);
+            Assert.False(recorded);
+            Assert.False(completed);
+            Assert.False(diagnosticsWritten);
+            Assert.False(sandboxDeleted);
+            // Cancellation lands after publication returned: rollback
+            // protection (try/catch) must already be armed, so the real
+            // published file is gone even though no later callback ran.
+            Assert.False(File.Exists(published));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -177,6 +196,66 @@ public sealed class RecordFinalizationTests
             Assert.Same(sandboxFailure, exception);
             Assert.True(diagnosticsWritten);
             Assert.False(File.Exists(published));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteAsync_WhenRollbackCannotRemovePublished_ShouldPropagateOriginalAndKeepFile()
+    {
+        // Removal refused: on Unix a read-only parent directory makes
+        // File.Delete throw; on Windows the equivalent refused-delete is a
+        // sharing violation, which is not reproducible portably here, so
+        // this case is exercised on Unix runners only.
+        if (OperatingSystem.IsWindows())
+            return;
+
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-recorder-finalization-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var published = Path.Combine(root, "capture.mp4");
+        try
+        {
+            await File.WriteAllBytesAsync(published, new byte[] { 1, 2, 3, 4 });
+            var artifact = new RecordingArtifactVerification(
+                "raw.mp4",
+                published,
+                Warning: null);
+            var sandboxFailure = new IOException("sandbox locked");
+
+            File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            try
+            {
+                var exception = await Assert.ThrowsAsync<IOException>(() =>
+                    RecordFinalization.CompleteAsync(
+                        new FinalizationCallbacks
+                        {
+                            VerifyAndPublish = _ => Task.FromResult(artifact),
+                            RecordArtifact = _ => { },
+                            MarkCompleted = () => { },
+                            WriteDiagnostics = () => Task.CompletedTask,
+                            DeleteSandbox = () => Task.FromException(sandboxFailure)
+                        },
+                        CancellationToken.None));
+
+                // The original failure propagates unchanged; the published
+                // file remains (and is reported on stderr by the rollback
+                // path) instead of being silently claimed removed.
+                Assert.Same(sandboxFailure, exception);
+                Assert.True(File.Exists(published));
+            }
+            finally
+            {
+                File.SetUnixFileMode(
+                    root,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
         finally
         {

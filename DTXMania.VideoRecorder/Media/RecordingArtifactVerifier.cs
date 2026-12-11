@@ -357,12 +357,51 @@ internal sealed class RecordingArtifactVerifier
             foreach (var extension in extensions)
             {
                 var candidate = Path.Combine(directory, "ffprobe" + extension);
-                if (File.Exists(candidate))
+                if (IsRunnableFile(candidate))
                     return candidate;
             }
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is an executable file the game would
+    /// accept: on Unix a file that merely exists without any execute bit is
+    /// not runnable (mirrors the game's FfmpegRuntime.IsRunnableFile), so
+    /// PATH resolution must skip it and keep searching instead of letting
+    /// preflight pass and the game fail after sandbox creation.
+    /// </summary>
+    internal static bool IsRunnableFile(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            const UnixFileMode executable =
+                UnixFileMode.UserExecute |
+                UnixFileMode.GroupExecute |
+                UnixFileMode.OtherExecute;
+            return (mode & executable) != 0;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is UnauthorizedAccessException or IOException)
+        {
+            return false;
+        }
     }
 
     private static IReadOnlyList<string> GetExecutableExtensions()

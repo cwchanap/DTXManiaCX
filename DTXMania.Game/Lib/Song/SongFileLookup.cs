@@ -58,8 +58,14 @@ namespace DTXMania.Game.Lib.Song
                 return null;
             }
 
-            var segments = normalized.Split('/', StringSplitOptions.None);
-            if (segments.Any(string.IsNullOrEmpty))
+            // Collapse empty segments from repeated (or trailing) separators
+            // instead of rejecting the reference: `Charts//song.dtx` named an
+            // existing chart the previous scanner normalized and imported, so
+            // rejecting it here would drop the chart on rescan. Rooted
+            // references were already rejected above, and containment below
+            // still runs before any lookup.
+            var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0)
             {
                 return null;
             }

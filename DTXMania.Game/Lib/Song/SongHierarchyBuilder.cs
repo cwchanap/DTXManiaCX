@@ -132,19 +132,25 @@ namespace DTXMania.Game.Lib.Song
             // Match the cold scanner's path identity: ordinal on case-sensitive
             // filesystems so same-named directories differing only in case keep
             // their separate BOXes, insensitive on Windows/macOS.
-            var folderNodeCache = new Dictionary<string, SongListNode>(
-                SongPathIdentity.IsCaseSensitive
-                    ? StringComparer.Ordinal
-                    : StringComparer.OrdinalIgnoreCase);
+            var folderNodeComparer = SongPathIdentity.IsCaseSensitive
+                ? StringComparer.Ordinal
+                : StringComparer.OrdinalIgnoreCase;
+            var folderNodeCache = new Dictionary<string, SongListNode>(folderNodeComparer);
+            // Non-BOX folder results (including a null parent) cached per
+            // directory for the same rebuild: folders are memoized only when
+            // they become BOX nodes, so root/Pack/Song_i/song.dtx otherwise
+            // re-enumerates Pack for every song (N squared directory visits).
+            // Method-local like the other rebuild caches.
+            var nonBoxFolderCache = new Dictionary<string, SongListNode?>(folderNodeComparer);
             // SET.def presence (including misses) cached per directory for one
             // rebuild: warm roots with many folders and no SET.def would
             // otherwise re-enumerate the same ancestors once per song group.
             // The cache is method-local, so no stale results survive between
-            // rebuilds.
-            var setDefPresence = new Dictionary<string, string?>(
-                SongPathIdentity.IsCaseSensitive
-                    ? StringComparer.Ordinal
-                    : StringComparer.OrdinalIgnoreCase);
+            // rebuilds. Keys stay ordinal unconditionally: IsCaseSensitive is
+            // platform-derived and still false on case-sensitive APFS
+            // volumes, where an insensitive cache would merge distinct
+            // directories (A vs a) and skip the SET.def walk for one of them.
+            var setDefPresence = new Dictionary<string, string?>(StringComparer.Ordinal);
 
             // Persisted Song.Id is the grouping authority. Title/artist are display
             // metadata and can legitimately collide across different directories.
@@ -190,7 +196,7 @@ namespace DTXMania.Game.Lib.Song
                     ?? fullDirectoryPath;
 
                 // Create folder hierarchy for this song
-                var parentNode = await EnsureFolderHierarchy(searchPath, songDirectoryPath, folderNodeCache, rootNodes);
+                var parentNode = await EnsureFolderHierarchy(searchPath, songDirectoryPath, folderNodeCache, nonBoxFolderCache, rootNodes);
 
                 // Create the song node
                 var songNode = CreateSongNodeFromDatabaseEntities(firstSong, allCharts);
@@ -278,7 +284,7 @@ namespace DTXMania.Game.Lib.Song
         /// Ensures folder hierarchy exists for a given path
         /// Returns the deepest folder node for the path
         /// </summary>
-        private async Task<SongListNode?> EnsureFolderHierarchy(string searchPath, string fullPath, Dictionary<string, SongListNode> folderCache, List<SongListNode> rootNodes)
+        private async Task<SongListNode?> EnsureFolderHierarchy(string searchPath, string fullPath, Dictionary<string, SongListNode> folderCache, Dictionary<string, SongListNode?> nonBoxCache, List<SongListNode> rootNodes)
         {
             if (string.IsNullOrEmpty(fullPath) || fullPath.Equals(searchPath, StringComparison.OrdinalIgnoreCase))
                 return null;
@@ -286,6 +292,9 @@ namespace DTXMania.Game.Lib.Song
             // Check cache first
             if (folderCache.TryGetValue(fullPath, out var cachedNode))
                 return cachedNode;
+
+            if (nonBoxCache.TryGetValue(fullPath, out var cachedParentNode))
+                return cachedParentNode;
 
             var parentPath = Path.GetDirectoryName(fullPath);
             var folderName = Path.GetFileName(fullPath);
@@ -297,7 +306,7 @@ namespace DTXMania.Game.Lib.Song
             SongListNode? parentNode = null;
             if (!string.IsNullOrEmpty(parentPath))
             {
-                parentNode = await EnsureFolderHierarchy(searchPath, parentPath, folderCache, rootNodes);
+                parentNode = await EnsureFolderHierarchy(searchPath, parentPath, folderCache, nonBoxCache, rootNodes);
             }
 
             // Check if this is a DTXFiles.* prefixed folder or has box.def
@@ -346,7 +355,10 @@ namespace DTXMania.Game.Lib.Song
                 return folderNode;
             }
 
-            // If not a BOX folder, treat as part of the path but don't create a folder node
+            // If not a BOX folder, treat as part of the path but don't create a folder node.
+            // Memoize the miss (including a null parent) for this rebuild so
+            // sibling songs under the same folder do not re-probe box.def.
+            nonBoxCache[fullPath] = parentNode;
             return parentNode;
         }
 

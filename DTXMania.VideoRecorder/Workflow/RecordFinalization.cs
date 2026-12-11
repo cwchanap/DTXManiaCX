@@ -5,9 +5,11 @@ namespace DTXMania.VideoRecorder.Workflow;
 /// <summary>
 /// Owns the narrow post-verification success boundary. Cancellation is checked
 /// after verification returns and before any completion or sandbox deletion so
-/// a late Ctrl+C cannot turn a copy in progress into a successful run, and a
-/// post-commit failure (diagnostics, sandbox deletion) removes the published
-/// file so a nonzero exit never leaves a published MP4.
+/// a late Ctrl+C cannot turn a copy in progress into a successful run. The
+/// rollback-protected region starts immediately after publication returns —
+/// before either cancellation check — so a failure or cancellation at any
+/// later step (checks, diagnostics, sandbox deletion) removes the published
+/// file and a nonzero exit never leaves a published MP4.
 /// </summary>
 internal static class RecordFinalization
 {
@@ -23,42 +25,57 @@ internal static class RecordFinalization
         ArgumentNullException.ThrowIfNull(callbacks.DeleteSandbox);
 
         var artifact = await callbacks.VerifyAndPublish(cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        callbacks.RecordArtifact(artifact);
-        cancellationToken.ThrowIfCancellationRequested();
-        callbacks.MarkCompleted();
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            callbacks.RecordArtifact(artifact);
+            cancellationToken.ThrowIfCancellationRequested();
+            callbacks.MarkCompleted();
             await callbacks.WriteDiagnostics().ConfigureAwait(false);
             await callbacks.DeleteSandbox().ConfigureAwait(false);
         }
         catch
         {
             // A nonzero exit must never leave a published MP4: the artifact
-            // passed verification, but completion evidence (diagnostics) or
-            // sandbox deletion failed, so the run did not succeed. Remove the
-            // just-published file best-effort and propagate the original
-            // failure. Missing files are tolerated (a fake or concurrent
-            // callback may name one).
-            TryDeletePublished(artifact.PublishedPath);
+            // passed verification, but a later step (cancellation check,
+            // completion evidence, sandbox deletion) failed, so the run did
+            // not succeed. Remove the just-published file best-effort and
+            // propagate the original failure. Missing files are tolerated
+            // (a fake or concurrent callback may name one). When removal
+            // itself is refused (e.g. a Windows reader holds the file
+            // without delete sharing), say so with the remaining path
+            // instead of silently claiming a rollback that did not happen;
+            // the original failure stays the reported error.
+            if (!TryDeletePublished(artifact.PublishedPath, out var rollbackError)
+                && File.Exists(artifact.PublishedPath))
+            {
+                Console.Error.WriteLine(
+                    $"Warning: rollback could not remove published file '{artifact.PublishedPath}': {rollbackError}");
+            }
+
             throw;
         }
+
         return artifact;
     }
 
-    private static void TryDeletePublished(string publishedPath)
+    private static bool TryDeletePublished(string publishedPath, out string? error)
     {
+        error = null;
         try
         {
-            if (File.Exists(publishedPath))
-                File.Delete(publishedPath);
+            if (!File.Exists(publishedPath))
+                return true;
+
+            File.Delete(publishedPath);
+            return !File.Exists(publishedPath);
         }
-        catch (IOException)
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException)
         {
-        }
-        catch (UnauthorizedAccessException)
-        {
+            error = exception.Message;
+            return false;
         }
     }
 }

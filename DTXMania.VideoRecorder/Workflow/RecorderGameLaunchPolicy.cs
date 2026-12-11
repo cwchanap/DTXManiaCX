@@ -16,7 +16,12 @@ namespace DTXMania.VideoRecorder.Workflow;
 internal sealed record ResolvedRecorderTarget(
     string RepositoryRoot,
     string WorkingDirectory,
-    GameLaunchTarget Target);
+    GameLaunchTarget Target,
+    // Directory the CLI was invoked from. Relative PATH entries are
+    // resolved against it by preflight, but the game child runs with
+    // WorkingDirectory = repository root, so launch options re-anchor
+    // relative entries here to keep discovery on the same directories.
+    string? InvocationDirectory = null);
 
 internal static class RecorderGameLaunchPolicy
 {
@@ -40,7 +45,8 @@ internal static class RecorderGameLaunchPolicy
         return new ResolvedRecorderTarget(
             repoRoot,
             repoRoot,
-            GameLaunchTarget.Project(projectPath));
+            GameLaunchTarget.Project(projectPath),
+            Path.GetFullPath(startDirectory));
     }
 
     /// <summary>
@@ -60,10 +66,7 @@ internal static class RecorderGameLaunchPolicy
             Guid.NewGuid().ToString("N"),
             // Live E2E launches already clear this per launch; the recorder must
             // too, even when the parent environment exports it.
-            new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                [RenderDirectoryEnvironmentVariable] = null
-            },
+            CreateEnvironmentOverrides(target, renderDirectory: null),
             ProjectRunArguments: new[] { "--no-build", "--configuration", "Debug" });
     }
 
@@ -89,11 +92,72 @@ internal static class RecorderGameLaunchPolicy
             target.Target,
             sandbox.AppDataRoot,
             Guid.NewGuid().ToString("N"),
-            new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                [RenderDirectoryEnvironmentVariable] = Path.GetFullPath(sandbox.RawCaptureDirectory)
-            },
+            CreateEnvironmentOverrides(
+                target,
+                Path.GetFullPath(sandbox.RawCaptureDirectory)),
             ProjectRunArguments: new[] { "--no-build", "--configuration", "Debug" });
+    }
+
+    private static Dictionary<string, string?> CreateEnvironmentOverrides(
+        ResolvedRecorderTarget target,
+        string? renderDirectory)
+    {
+        var overrides = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [RenderDirectoryEnvironmentVariable] = renderDirectory
+        };
+        if (NormalizeRelativePathEntries(
+                Environment.GetEnvironmentVariable("PATH"),
+                target.InvocationDirectory) is { } path)
+        {
+            overrides["PATH"] = path;
+        }
+
+        return overrides;
+    }
+
+    /// <summary>
+    /// Re-anchors relative PATH entries (including empty cwd entries)
+    /// against the invocation directory, returning null when PATH needs no
+    /// override (unset, or every entry already rooted). Preflight resolves
+    /// PATH from the invocation directory, but the game child runs from the
+    /// repository root; without this, a relative entry would silently
+    /// search a different directory in the child than preflight checked.
+    /// </summary>
+    private static string? NormalizeRelativePathEntries(
+        string? pathValue,
+        string? invocationDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(pathValue) || invocationDirectory is null)
+        {
+            return null;
+        }
+
+        var entries = pathValue.Split(Path.PathSeparator);
+        var changed = false;
+        for (var index = 0; index < entries.Length; index++)
+        {
+            // %-references are environment expansions, not relative paths;
+            // leave them for the child's own environment handling.
+            if (Path.IsPathRooted(entries[index]) || entries[index].Contains('%'))
+            {
+                continue;
+            }
+
+            try
+            {
+                entries[index] = Path.GetFullPath(
+                    Path.Combine(invocationDirectory, entries[index]));
+                changed = true;
+            }
+            catch (Exception exception) when (
+                exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                // Keep an unusable entry as authored; discovery will skip it.
+            }
+        }
+
+        return changed ? string.Join(Path.PathSeparator, entries) : null;
     }
 
     internal static string ResolveRepoRoot(string startDirectory)
