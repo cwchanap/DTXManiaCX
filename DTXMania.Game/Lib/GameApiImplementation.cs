@@ -54,6 +54,11 @@ public class GameApiImplementation : IGameApi, IDisposable
     private readonly CancellationTokenSource _lifecycleCancellation = new();
     private readonly HashSet<PendingCommandBase> _pendingCommands = new();
     private readonly TimeSpan _captureFinalizeTimeout;
+    // Last playback-start anchor published by Performance telemetry,
+    // re-emitted on later stages (Result) whose own telemetry carries
+    // none. Updated whenever a snapshot publishes a fresh anchor.
+    private long? _playbackAnchorCapturedFrameCount;
+    private double? _playbackAnchorSongTimeMs;
     private bool _disposed;
 
     private const string PreparedCommandCanceledError = "The prepared chart command was canceled.";
@@ -208,6 +213,21 @@ public class GameApiImplementation : IGameApi, IDisposable
         // paths against their own working directory.
         var effectiveSkinPath = _game.ResourceManager?.GetCurrentEffectiveSkinPath();
         telemetry.SkinPath = string.IsNullOrEmpty(effectiveSkinPath) ? null : Path.GetFullPath(effectiveSkinPath);
+
+        // The playback-start anchor is recorded by PerformanceStage but
+        // must survive the transition to Result (whose telemetry has no
+        // song clock): cache the last published anchor and re-emit it on
+        // snapshots that carry none, like SkinPath above.
+        if (telemetry.PlaybackAnchorCapturedFrameCount.HasValue)
+        {
+            _playbackAnchorCapturedFrameCount = telemetry.PlaybackAnchorCapturedFrameCount;
+            _playbackAnchorSongTimeMs = telemetry.PlaybackAnchorSongTimeMs;
+        }
+        else if (_playbackAnchorCapturedFrameCount.HasValue)
+        {
+            telemetry.PlaybackAnchorCapturedFrameCount = _playbackAnchorCapturedFrameCount;
+            telemetry.PlaybackAnchorSongTimeMs = _playbackAnchorSongTimeMs;
+        }
 
         // HPA-1019: capture state and captured frame count are game-owned and
         // independent of the current stage. Disabled represents live play.

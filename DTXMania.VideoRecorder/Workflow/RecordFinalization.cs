@@ -33,6 +33,11 @@ internal static class RecordFinalization
             cancellationToken.ThrowIfCancellationRequested();
             callbacks.MarkCompleted();
             await callbacks.WriteDiagnostics().ConfigureAwait(false);
+            // WriteDiagnostics runs on CancellationToken.None (its
+            // File.WriteAllTextAsync must finish evidence even when
+            // cancelled), so a Ctrl+C landing during it is only observed
+            // here — still inside the rollback region.
+            cancellationToken.ThrowIfCancellationRequested();
             await callbacks.DeleteSandbox().ConfigureAwait(false);
         }
         catch

@@ -63,6 +63,16 @@ public sealed class GameTelemetrySnapshot
     /// <summary>Captured frames in offline render mode (stable after finalization).</summary>
     public long? CapturedFrameCount { get; set; }
 
+    /// <summary>
+    /// Sealed frames at the first readable playback frame (song-clock
+    /// start). Recorded once per Performance and cached by the API layer
+    /// so later stages (Result) keep publishing it.
+    /// </summary>
+    public long? PlaybackAnchorCapturedFrameCount { get; set; }
+
+    /// <summary>Song time at <see cref="PlaybackAnchorCapturedFrameCount"/> (near zero).</summary>
+    public double? PlaybackAnchorSongTimeMs { get; set; }
+
     public int TotalJudgements =>
         (PerfectCount ?? 0) +
         (GreatCount ?? 0) +

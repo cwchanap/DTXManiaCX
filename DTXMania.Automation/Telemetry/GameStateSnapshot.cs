@@ -123,6 +123,15 @@ public sealed class GameStateSnapshot
     public long CapturedFrameCount => GetTelemetryLong("capturedFrameCount") ?? 0L;
 
     /// <summary>
+    /// Sealed frames at playback start (persistent anchor, published on
+    /// every post-start snapshot including Result); null before start.
+    /// </summary>
+    public long? PlaybackAnchorCapturedFrameCount => GetTelemetryLong("playbackAnchorCapturedFrameCount");
+
+    /// <summary>Song time at <see cref="PlaybackAnchorCapturedFrameCount"/>.</summary>
+    public double? PlaybackAnchorSongTimeMs => GetTelemetryDouble("playbackAnchorSongTimeMs");
+
+    /// <summary>
     /// Compact one-line summary of the fields that explain a failed wait, so a
     /// timeout message ("Last value: ...") carries the facts in the job log.
     /// </summary>

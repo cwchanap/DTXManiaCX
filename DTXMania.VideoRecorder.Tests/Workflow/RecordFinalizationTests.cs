@@ -159,6 +159,58 @@ public sealed class RecordFinalizationTests
     }
 
     [Fact]
+    public async Task CompleteAsync_WhenCanceledDuringWriteDiagnostics_ShouldNotDeleteSandboxOrLeavePublishedFile()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-recorder-finalization-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var published = Path.Combine(root, "capture.mp4");
+            await File.WriteAllBytesAsync(published, new byte[] { 1, 2, 3, 4 });
+            using var cancellation = new CancellationTokenSource();
+            var artifact = new RecordingArtifactVerification(
+                "raw.mp4",
+                published,
+                Warning: null);
+            var sandboxDeleted = false;
+
+            // WriteDiagnostics runs on CancellationToken.None in
+            // production, so a Ctrl+C landing during it is only observed
+            // by the post-diagnostics check, still inside rollback.
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                RecordFinalization.CompleteAsync(
+                    new FinalizationCallbacks
+                    {
+                        VerifyAndPublish = _ => Task.FromResult(artifact),
+                        RecordArtifact = _ => { },
+                        MarkCompleted = () => { },
+                        WriteDiagnostics = () =>
+                        {
+                            cancellation.Cancel();
+                            return Task.CompletedTask;
+                        },
+                        DeleteSandbox = () =>
+                        {
+                            sandboxDeleted = true;
+                            return Task.CompletedTask;
+                        }
+                    },
+                    cancellation.Token));
+
+            Assert.False(File.Exists(published));
+            Assert.False(sandboxDeleted);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task CompleteAsync_WhenDeleteSandboxFails_ShouldRemovePublishedAndPropagate()
     {
         var root = Path.Combine(
@@ -229,9 +281,27 @@ public sealed class RecordFinalizationTests
                 Warning: null);
             var sandboxFailure = new IOException("sandbox locked");
 
+            // Probe file created before restricting the directory: if the
+            // restrictive mode still allows deletion (root / CAP_DAC_OVERRIDE
+            // bypasses mode bits), this case cannot inject the rollback
+            // failure and is skipped instead of false-failing.
+            var probe = Path.Combine(root, "probe.tmp");
+            await File.WriteAllBytesAsync(probe, new byte[] { 1 });
+
             File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserExecute);
             try
             {
+                try
+                {
+                    File.Delete(probe);
+                }
+                catch (Exception)
+                {
+                }
+
+                if (!File.Exists(probe))
+                    return;
+
                 var exception = await Assert.ThrowsAsync<IOException>(() =>
                     RecordFinalization.CompleteAsync(
                         new FinalizationCallbacks

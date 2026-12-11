@@ -2,6 +2,7 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Diagnostics.CrashReporting;
 using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Offline;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI.Components;
 using DTXMania.Game.Lib.Update;
@@ -37,6 +38,14 @@ namespace DTXMania.Game.Lib.Stage
         /// reporter also opts the chart video player into its bounded frame wait.
         /// </summary>
         Action<string>? OfflineCaptureFailureReporter => null;
+
+        /// <summary>
+        /// The game-owned offline capture session (same instance as
+        /// <c>IGameContext.OfflineCapture</c>). Null in live play and in
+        /// test stubs via this default; stages read its snapshot only to
+        /// record the playback-start anchor.
+        /// </summary>
+        IOfflineCaptureControl? OfflineCapture => null;
 
         bool CanPerformStageTransition();
         void MarkStageTransition();

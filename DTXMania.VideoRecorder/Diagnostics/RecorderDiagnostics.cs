@@ -87,7 +87,12 @@ internal sealed class RecorderDiagnostics
 
     public void SetRawOutputPath(string? path) => _rawOutputPath = Sanitize(path);
 
-    public void SetPublishedPath(string? path) => _publishedPath = Sanitize(path);
+    // The actual path is retained for the rollback filesystem check in
+    // MarkFailure; Sanitize runs only when run.json is written. Storing
+    // the sanitized form would make File.Exists probe a "<redacted>"
+    // path whenever a secret happens to be a path substring (e.g. an
+    // OBS password of "renders" and an output folder named renders).
+    public void SetPublishedPath(string? path) => _publishedPath = path;
 
     public void SetVerifierWarning(string? warning) => _verifierWarning = Sanitize(warning);
 
@@ -163,27 +168,25 @@ internal sealed class RecorderDiagnostics
     public void MarkFailure(Exception exception, string? retainedSandboxPath = null)
     {
         ArgumentNullException.ThrowIfNull(exception);
-        if (_status == RecorderRunStatus.Completed)
+        // Reconcile recorded publication/completion evidence regardless of
+        // the prior status: finalization records the artifact and the
+        // "Completed" step BEFORE MarkCompleted, so a cancellation landing
+        // between RecordArtifact and MarkCompleted leaves _status Running
+        // with "Completed" as the last completed step and a published
+        // path rollback is about to remove. Failure evidence must claim
+        // neither. A published file rollback could not remove still
+        // exists, so its path stays recorded and truthful.
+        if (string.Equals(_lastCompletedStep, "Completed", StringComparison.Ordinal))
         {
-            // Finalization had already marked this run complete (published
-            // path recorded, "Completed" the last completed step) when a
-            // post-commit step failed and the publish was rolled back. Do
-            // not leave failure evidence claiming a published file rollback
-            // removed, nor "Completed" as the last completed step of a run
-            // that failed finalization. A published file rollback could not
-            // remove still exists, so its path stays recorded and truthful.
-            if (string.Equals(_lastCompletedStep, "Completed", StringComparison.Ordinal))
-            {
-                _lastCompletedStep = _steps
-                    .Select(step => step.Name)
-                    .LastOrDefault(name =>
-                        !string.Equals(name, "Completed", StringComparison.Ordinal));
-            }
+            _lastCompletedStep = _steps
+                .Select(step => step.Name)
+                .LastOrDefault(name =>
+                    !string.Equals(name, "Completed", StringComparison.Ordinal));
+        }
 
-            if (_publishedPath is not null && !File.Exists(_publishedPath))
-            {
-                _publishedPath = null;
-            }
+        if (_publishedPath is not null && !File.Exists(_publishedPath))
+        {
+            _publishedPath = null;
         }
 
         _status = RecorderRunStatus.Failed;
@@ -208,7 +211,7 @@ internal sealed class RecorderDiagnostics
             _holdEvidence,
             _sealedFrameCount,
             _rawOutputPath,
-            _publishedPath,
+            Sanitize(_publishedPath),
             _verifierWarning,
             _failure,
             _failureType,
@@ -276,7 +279,9 @@ internal sealed class RecorderDiagnostics
             snapshot.PreparedAudioBytes,
             Sanitize(snapshot.PreparedChartIdentity),
             snapshot.CapturedFrameCount,
-            snapshot.CurrentSongTimeMs);
+            snapshot.CurrentSongTimeMs,
+            snapshot.PlaybackAnchorCapturedFrameCount,
+            snapshot.PlaybackAnchorSongTimeMs);
 
     private string? Sanitize(string? value)
     {
@@ -336,7 +341,15 @@ internal sealed class RecorderDiagnostics
         // to a sealed-frame offset per run instead of assuming a fixed
         // preview prefix length.
         long CapturedFrameCount,
-        double CurrentSongTimeMs);
+        double CurrentSongTimeMs,
+        // Persistent playback-start anchor (game-owned): sealed frames and
+        // song time at the first readable playback frame. Present on
+        // every post-start snapshot including Result, so consumers keep a
+        // valid anchor even when polling never observed Performance or
+        // the PerformanceReady snapshot fell in the ready countdown
+        // (where CurrentSongTimeMs is the unreadable-clock 0 placeholder).
+        long? PlaybackAnchorCapturedFrameCount,
+        double? PlaybackAnchorSongTimeMs);
 
     private sealed record RecorderRunEvidence(
         string RunId,
