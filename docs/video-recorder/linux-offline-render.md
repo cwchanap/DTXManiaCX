@@ -11,9 +11,10 @@ rendering: the DesktopGL game needs an X display, provided here by Xvfb.
 The `render-linux-ubuntu` CI job (`.github/workflows/build-and-test.yml`)
 runs this exact procedure on every PR: Xvfb + focused `Category=LinuxCase`
 suites + the real render CLI smoke. Anything below marked **CI-verified**
-ran on Ubuntu there; the rest was verified on macOS unless noted.
+is pending the first green CI run after this procedure lands (it has been
+verified on macOS unless noted); do not claim it until that run is green.
 
-## Prerequisites (exact, CI-verified)
+## Prerequisites (exact; **CI-verified** pending first green run)
 
 - Ubuntu 24.04 runner (CI image), .NET SDK **10.0.403** with the CI-only
   `global.json` pin (`{ "sdk": { "version": "10.0.403", "rollForward": "disable" } }`).
@@ -24,7 +25,7 @@ ran on Ubuntu there; the rest was verified on macOS unless noted.
   render preflight, artifact verification and BGA frame evidence; SDL2 +
   GL + OpenAL are the MonoGame DesktopGL runtime dependencies. Audio stays
   on the null driver via `ALSOFT_DRIVERS` (below).
-- Environment for every game/CLI invocation under Xvfb (CI-verified):
+- Environment for every game/CLI invocation under Xvfb (**CI-verified** pending first green run):
   `ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1`, display `1280x720x24`
   via `xvfb-run -a -s "-screen 0 1280x720x24"`.
 

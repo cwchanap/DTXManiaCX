@@ -27,6 +27,15 @@ public static class E2EFixtureBuilder
     // in performance screenshots.
     public const string BackgroundVideoFileName = "tiny-raw-bgr24.avi";
 
+    // Committed BGA-presence probe clip for the mixed-case render smoke: 64x48
+    // rawvideo, 10 fps, 3 s, alternating full-frame saturated red/blue frames.
+    // The near-static tiny-raw fixture (frame MAD 0-2) cannot distinguish working
+    // playback from a frozen frame; this clip's alternating primaries churn the
+    // in-bounds background region by tens of levels while playing and vanish at
+    // EOF, so BGA-vs-control margin comparison proves playback. Rawvideo keeps
+    // every frame exact (no codec smoothing); 3 s x 90 KiB/s stays small.
+    public const string BgaPresenceVideoFileName = "tiny-bga-flash.avi";
+
     // Minimal valid 8x32 white PNG shipped into the sandbox skin so it mirrors the
     // bundled System skin, which ships this same file at System/Graphics/hit_fx.png
     // (kept in sync by DTXMania.Test/Resources/DefaultSkinAssetsTests). Mirrors
@@ -327,7 +336,7 @@ public static class E2EFixtureBuilder
     public const string MixedCaseChipFileName = "Chip.WAV";
     public const string MixedCaseBgmFileName = "BGM.Wav";
     public const string MixedCasePreviewFileName = "Preview.WAV";
-    public const string MixedCaseAviFileName = "Tiny-Raw-Bgr24.AVI";
+    public const string MixedCaseAviFileName = "Tiny-Bga-Flash.AVI";
     public const string MixedCaseJacketFileName = "JACKET.PNG";
     public const string MixedCasePreviewReference = "preview.wav";
 
@@ -417,7 +426,7 @@ public static class E2EFixtureBuilder
         if (includeBackgroundVideo)
         {
             File.Copy(
-                Path.Combine(normalizedRepoRoot, "DTXMania.Test", "TestData", "Video", BackgroundVideoFileName),
+                Path.Combine(normalizedRepoRoot, "DTXMania.Test", "TestData", "Video", BgaPresenceVideoFileName),
                 Path.Combine(songDirectory, MixedCaseAviFileName),
                 overwrite: true);
         }
@@ -446,8 +455,12 @@ public static class E2EFixtureBuilder
     /// Mixed-case render chart: the six-note render marker shape with
     /// case-drifted media references (the on-disk files carry different
     /// casing) and, unless <paramref name="includeBackgroundVideo"/> is
-    /// false, #AVI01 plus channel-54 triggers so the offline render
-    /// exercises BGA playback.
+    /// false, a single #AVI01 plus one channel-54 trigger at bar 1 (chart
+    /// 2000 ms) so the offline render exercises BGA playback. The trigger
+    /// fires once and is never retriggered: every retrigger cancels the
+    /// decode generation before it can publish, and the clip (3 s) covers
+    /// chart 2000-5000 ms, so samples at chart 3000/3500 ms are in-clip
+    /// with 1 s margins on a calibrated ~15 s preview-to-performance offset.
     /// </summary>
     private static string BuildMixedCaseRenderChart(string previewReference, bool includeBackgroundVideo = true)
     {
@@ -464,7 +477,7 @@ public static class E2EFixtureBuilder
         };
         if (includeBackgroundVideo)
         {
-            lines.Add("#AVI01: tiny-raw-bgr24.avi");
+            lines.Add($"#AVI01: {BgaPresenceVideoFileName}");
         }
         lines.AddRange(new[]
         {
@@ -480,8 +493,7 @@ public static class E2EFixtureBuilder
         });
         if (includeBackgroundVideo)
         {
-            lines.Add("#00254: 01");
-            lines.Add("#00354: 0101");
+            lines.Add("#00154: 01");
         }
         lines.Add(string.Empty);
         return string.Join('\n', lines);

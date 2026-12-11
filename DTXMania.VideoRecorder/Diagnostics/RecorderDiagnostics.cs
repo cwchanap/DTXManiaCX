@@ -19,6 +19,7 @@ internal sealed class RecorderDiagnostics
     private string? _lastCompletedStep;
     private string? _failure;
     private string? _failureType;
+    private int? _gameApiPort;
     private string? _retainedSandboxPath;
     private string? _rawOutputPath;
     private string? _publishedPath;
@@ -94,6 +95,20 @@ internal sealed class RecorderDiagnostics
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(backend);
         _captureBackend = Sanitize(backend);
+    }
+
+    /// <summary>
+    /// Records the owned game API port (non-secret: chosen fresh per run).
+    /// Lets a failed run's diagnostics name the actual child port so the
+    /// harness can prove the owned game exited, instead of probing an
+    /// unrelated fixture port.
+    /// </summary>
+    public void SetGameApiPort(int port)
+    {
+        if (port is < 1 or > 65535)
+            throw new ArgumentOutOfRangeException(nameof(port));
+
+        _gameApiPort = port;
     }
 
     public void RecordHoldResult(long baselineFrameCount, long targetFrameCount, long observedFrameCount)
@@ -176,6 +191,7 @@ internal sealed class RecorderDiagnostics
             _failureType,
             _lastCompletedStep,
             _retainedSandboxPath,
+            _gameApiPort,
             DateTimeOffset.UtcNow);
 
         var json = JsonSerializer.Serialize(
@@ -306,6 +322,7 @@ internal sealed class RecorderDiagnostics
         string? FailureType,
         string? LastCompletedStep,
         string? RetainedSandboxPath,
+        int? GameApiPort,
         DateTimeOffset WrittenAtUtc);
 
     private sealed record CaptureHoldEvidence(

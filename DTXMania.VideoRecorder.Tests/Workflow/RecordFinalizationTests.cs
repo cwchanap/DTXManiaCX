@@ -92,4 +92,96 @@ public sealed class RecordFinalizationTests
             },
             order);
     }
+
+    [Fact]
+    public async Task CompleteAsync_WhenWriteDiagnosticsFails_ShouldRemovePublishedAndPropagate()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-recorder-finalization-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var published = Path.Combine(root, "capture.mp4");
+            await File.WriteAllBytesAsync(published, new byte[] { 1, 2, 3, 4 });
+            var artifact = new RecordingArtifactVerification(
+                "raw.mp4",
+                published,
+                Warning: null);
+            var diagnosticsFailure = new IOException("diagnostics disk full");
+            var sandboxDeleted = false;
+
+            var exception = await Assert.ThrowsAsync<IOException>(() =>
+                RecordFinalization.CompleteAsync(
+                    new FinalizationCallbacks
+                    {
+                        VerifyAndPublish = _ => Task.FromResult(artifact),
+                        RecordArtifact = _ => { },
+                        MarkCompleted = () => { },
+                        WriteDiagnostics = () => Task.FromException(diagnosticsFailure),
+                        DeleteSandbox = () =>
+                        {
+                            sandboxDeleted = true;
+                            return Task.CompletedTask;
+                        }
+                    },
+                    CancellationToken.None));
+
+            Assert.Same(diagnosticsFailure, exception);
+            Assert.False(File.Exists(published));
+            Assert.False(sandboxDeleted);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteAsync_WhenDeleteSandboxFails_ShouldRemovePublishedAndPropagate()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-video-recorder-finalization-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var published = Path.Combine(root, "capture.mp4");
+            await File.WriteAllBytesAsync(published, new byte[] { 1, 2, 3, 4 });
+            var artifact = new RecordingArtifactVerification(
+                "raw.mp4",
+                published,
+                Warning: null);
+            var sandboxFailure = new IOException("sandbox locked");
+            var diagnosticsWritten = false;
+
+            var exception = await Assert.ThrowsAsync<IOException>(() =>
+                RecordFinalization.CompleteAsync(
+                    new FinalizationCallbacks
+                    {
+                        VerifyAndPublish = _ => Task.FromResult(artifact),
+                        RecordArtifact = _ => { },
+                        MarkCompleted = () => { },
+                        WriteDiagnostics = () =>
+                        {
+                            diagnosticsWritten = true;
+                            return Task.CompletedTask;
+                        },
+                        DeleteSandbox = () => Task.FromException(sandboxFailure)
+                    },
+                    CancellationToken.None));
+
+            Assert.Same(sandboxFailure, exception);
+            Assert.True(diagnosticsWritten);
+            Assert.False(File.Exists(published));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
 }

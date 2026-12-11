@@ -85,6 +85,7 @@ internal static class Program
                 Path.GetFileName(sandbox.RunRoot),
                 sandbox.ApiKey,
                 obsPassword: string.Empty);
+            diagnostics.SetGameApiPort(sandbox.ApiPort);
             AutomationGameRecordingControl? game = null;
             OfflineCaptureSession? capture = null;
             try
@@ -206,6 +207,7 @@ internal static class Program
                 Path.GetFileName(sandbox.RunRoot),
                 sandbox.ApiKey,
                 environment.ObsPassword);
+            diagnostics.SetGameApiPort(sandbox.ApiPort);
             AutomationGameRecordingControl? game = null;
             ObsWebSocketRecorder? obs = null;
             try

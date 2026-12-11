@@ -524,7 +524,7 @@ public sealed class E2EFixtureBuilderTests
             var videoDirectory = Path.Combine(repoRoot, "DTXMania.Test", "TestData", "Video");
             Directory.CreateDirectory(videoDirectory);
             File.WriteAllBytes(
-                Path.Combine(videoDirectory, E2EFixtureBuilder.BackgroundVideoFileName),
+                Path.Combine(videoDirectory, E2EFixtureBuilder.BgaPresenceVideoFileName),
                 new byte[] { 0x01 });
 
             var fixture = E2EFixtureBuilder.BuildMixedCaseRenderFixture(
@@ -533,16 +533,17 @@ public sealed class E2EFixtureBuilderTests
                 apiPort: 18080);
 
             var chart = await File.ReadAllTextAsync(fixture.ChartPath);
-            Assert.Contains("#AVI01: tiny-raw-bgr24.avi", chart);
-            Assert.Contains("#00254: 01", chart);
-            Assert.Contains("#00354: 0101", chart);
+            Assert.Contains($"#AVI01: {E2EFixtureBuilder.BgaPresenceVideoFileName}", chart);
+            Assert.Contains("#00154: 01", chart);
+            Assert.DoesNotContain("#00254:", chart);
+            Assert.DoesNotContain("#00354:", chart);
             Assert.True(File.Exists(
                 Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.MixedCaseAviFileName)));
 
             var parsedChart = await DTXMania.Game.Lib.Song.DTXChartParser.ParseAsync(fixture.ChartPath);
             Assert.Equal(6, parsedChart.TotalNotes);
             Assert.Equal(
-                new[] { 4000.0, 6000.0, 7000.0 },
+                new[] { 2000.0 },
                 parsedChart.VideoEvents.Select(videoEvent => videoEvent.TimeMs).ToArray());
         }
         finally

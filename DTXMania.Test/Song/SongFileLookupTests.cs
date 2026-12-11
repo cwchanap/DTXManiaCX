@@ -139,6 +139,63 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public void Resolve_WhenExactLeafExistsBesideCaseSibling_ShouldPreferExactLeaf()
+        {
+            // Case-sensitive regression (runs on every host via seams): the exact
+            // leaf wins even when a differently-cased sibling would make the
+            // case-insensitive fallback ambiguous.
+            var baseDirectory = Path.GetFullPath("/songs");
+            var expected = Path.Combine(baseDirectory, "AUDIO", "song.dtx");
+            var result = SongFileLookup.Resolve(
+                "/songs",
+                "Audio/song.dtx",
+                // Only the drifted on-disk spelling exists; the authored
+                // exact path must miss so the walk takes the fallback branch.
+                path => string.Equals(path, expected, StringComparison.Ordinal),
+                dir =>
+                {
+                    if (string.Equals(dir, baseDirectory, StringComparison.Ordinal))
+                        return new[] { "AUDIO" };
+                    if (string.Equals(
+                            dir,
+                            Path.Combine(baseDirectory, "AUDIO"),
+                            StringComparison.Ordinal))
+                        return new[] { "song.dtx", "SONG.DTX" };
+                    throw new DirectoryNotFoundException(dir);
+                });
+
+            Assert.Equal(expected, result);
+        }
+
+        [Fact]
+        public void Resolve_WhenExactLeafExistsBesideCaseSiblingOnDisk_ShouldPreferExactLeaf()
+        {
+            var dir = NewRealDirectory();
+            var nested = Path.Combine(dir, "AUDIO");
+            Directory.CreateDirectory(nested);
+            if (!IsCaseSensitiveDirectory(nested))
+            {
+                // Only a case-sensitive volume can host the real collision; the
+                // seam test above proves the branch on every runner.
+                return;
+            }
+
+            File.WriteAllText(Path.Combine(nested, "song.dtx"), "exact");
+            File.WriteAllText(Path.Combine(nested, "SONG.DTX"), "sibling");
+
+            // The intermediate segment drifts (audio -> AUDIO) so the leaf
+            // takes the new exact-first branch; the old fallback-only leaf
+            // would see two case-insensitive matches and return null.
+            var result = SongFileLookup.Resolve(
+                dir,
+                "audio/song.dtx",
+                File.Exists,
+                Directory.EnumerateFileSystemEntries);
+
+            Assert.Equal(Path.Combine(nested, "song.dtx"), result);
+        }
+
+        [Fact]
         public void Resolve_WhenNestedCaseDrifts_ShouldResolveEachMissingSegment()
         {
             var dir = NewRealDirectory();

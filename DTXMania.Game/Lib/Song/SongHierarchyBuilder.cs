@@ -136,6 +136,15 @@ namespace DTXMania.Game.Lib.Song
                 SongPathIdentity.IsCaseSensitive
                     ? StringComparer.Ordinal
                     : StringComparer.OrdinalIgnoreCase);
+            // SET.def presence (including misses) cached per directory for one
+            // rebuild: warm roots with many folders and no SET.def would
+            // otherwise re-enumerate the same ancestors once per song group.
+            // The cache is method-local, so no stale results survive between
+            // rebuilds.
+            var setDefPresence = new Dictionary<string, string?>(
+                SongPathIdentity.IsCaseSensitive
+                    ? StringComparer.Ordinal
+                    : StringComparer.OrdinalIgnoreCase);
 
             // Persisted Song.Id is the grouping authority. Title/artist are display
             // metadata and can legitimately collide across different directories.
@@ -177,7 +186,7 @@ namespace DTXMania.Game.Lib.Song
 
                 // A set.def song lives where its set.def is, even when the charts sit in
                 // a child folder, matching where the scan published it.
-                var songDirectoryPath = FindOwningSetDefDirectory(searchPath, fullDirectoryPath)
+                var songDirectoryPath = FindOwningSetDefDirectory(searchPath, fullDirectoryPath, setDefPresence)
                     ?? fullDirectoryPath;
 
                 // Create folder hierarchy for this song
@@ -229,22 +238,35 @@ namespace DTXMania.Game.Lib.Song
         /// <paramref name="root"/> down) whose set.def claims its charts, or null.
         /// The cold scan stops descending at the first folder holding a set.def and
         /// publishes everything it references there.
+        /// <paramref name="presence"/> caches set.def presence (including misses)
+        /// per directory for one rebuild; <paramref name="resolveSetDef"/>
+        /// overrides the disk lookup for tests (null means the real lookup).
         /// </summary>
-        private static string? FindOwningSetDefDirectory(string root, string directory)
+        internal static string? FindOwningSetDefDirectory(
+            string root,
+            string directory,
+            Dictionary<string, string?> presence,
+            Func<string, string?>? resolveSetDef = null)
         {
             var relative = Path.GetRelativePath(root, directory);
             if (relative == ".")
                 return null;
 
+            resolveSetDef ??= static current => SongFileLookup.Resolve(
+                current,
+                "set.def",
+                File.Exists,
+                Directory.EnumerateFileSystemEntries);
             var current = root;
             foreach (var segment in relative.Split(
                 Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
             {
-                if (SongFileLookup.Resolve(
-                        current,
-                        "set.def",
-                        File.Exists,
-                        Directory.EnumerateFileSystemEntries) != null)
+                if (!presence.TryGetValue(current, out var setDefPath))
+                {
+                    setDefPath = resolveSetDef(current);
+                    presence[current] = setDefPath;
+                }
+                if (setDefPath != null)
                     return current;
                 current = Path.Combine(current, segment);
             }

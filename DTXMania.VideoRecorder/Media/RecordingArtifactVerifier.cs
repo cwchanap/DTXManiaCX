@@ -107,7 +107,36 @@ internal sealed class RecordingArtifactVerifier
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        File.Copy(containedRawPath, destination, overwrite: false);
+        // Stage under a temporary name and publish with ONE commit point
+        // (no-overwrite move): a late Ctrl+C or a post-copy failure must
+        // never leave a published MP4 behind. The raw capture is only ever
+        // read; the OBS contract (raw untouched, publication is a copy) holds.
+        var stagingPath = destination + ".staging-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            // Cancellable chunked copy (CopyToAsync observes the token per
+            // chunk): a late Ctrl+C aborts the staged copy instead of always
+            // running it to completion. CreateNew keeps the no-overwrite
+            // guarantee File.Copy would give the staging name.
+            await using (var source = File.OpenRead(containedRawPath))
+            await using (var staging = new FileStream(
+                stagingPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 65536,
+                useAsync: true))
+            {
+                await source.CopyToAsync(staging, cancellationToken).ConfigureAwait(false);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(stagingPath, destination, overwrite: false);
+        }
+        catch
+        {
+            TryDeleteFile(stagingPath);
+            throw;
+        }
         return new RecordingArtifactVerification(containedRawPath, destination, warning);
     }
 
@@ -392,6 +421,21 @@ internal sealed class RecordingArtifactVerifier
         {
         }
         catch (System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
         {
         }
     }

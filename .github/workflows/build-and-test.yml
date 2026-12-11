@@ -643,12 +643,16 @@ jobs:
       run: |
         dotnet restore DTXMania.Game/DTXMania.Game.Mac.csproj
         dotnet restore DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj
+        dotnet restore DTXMania.Test/DTXMania.Test.csproj
 
     - name: Build DesktopGL game
       run: dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj --configuration Debug --no-restore
 
     - name: Build render CLI
       run: dotnet build DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj --configuration Debug --no-restore
+
+    - name: Build LinuxCase unit tests
+      run: dotnet build DTXMania.Test/DTXMania.Test.csproj --configuration Debug --no-restore
 
     - name: Run LinuxCase unit tests
       env:

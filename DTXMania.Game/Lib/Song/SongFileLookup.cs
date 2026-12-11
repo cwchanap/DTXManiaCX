@@ -108,6 +108,17 @@ namespace DTXMania.Game.Lib.Song
                 var exact = Path.Combine(current, segments[index]);
                 if (last)
                 {
+                    // The exact leaf wins even when a differently-cased
+                    // sibling exists: Audio/song.dtx must not turn ambiguous
+                    // when Audio/SONG.DTX sits next to it on disk. Only a
+                    // missing exact leaf falls back to the unique
+                    // case-insensitive match. Containment holds: dotted
+                    // segments return above and the parent chain is checked.
+                    if (IsUsableFile(exact, fileExists))
+                    {
+                        return exact;
+                    }
+
                     var fallback = MatchUniqueEntry(current, segments[index], listEntries);
                     if (fallback is null || !IsUsableFile(fallback, fileExists))
                     {
