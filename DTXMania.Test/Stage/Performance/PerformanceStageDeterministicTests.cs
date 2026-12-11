@@ -204,6 +204,82 @@ public class PerformanceStageDeterministicTests
     }
 
     [Fact]
+    public void SongCompletionWithoutTelemetryPolling_ShouldCarryPlaybackAnchorInResultPayload()
+    {
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
+        var capture = new Mock<IOfflineCaptureControl>();
+        capture.Setup(c => c.GetSnapshot()).Returns(new OfflineCaptureSnapshot(OfflineCaptureState.Capturing, 123));
+        Mock.Get(game).SetupGet(g => g.OfflineCapture).Returns(capture.Object);
+        using var stage = new HeadlessPerformanceStage(game);
+        var manager = new Mock<IStageManager>();
+        PerformanceResult? result = null;
+        manager.Setup(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()))
+            .Callback<StageType, IStageTransition, StageTransitionPayload>((_, _, payload) => result = (PerformanceResult)payload);
+        stage.StageManager = manager.Object;
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Anchor" }, 0,
+            new ParsedChart("anchor.dtx") { DurationMs = 1000 }));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+
+        // No PopulateTelemetry/GameApi read happens while playback is active. The
+        // anchor must therefore travel through the result handoff, not an API cache.
+        stage.Update(1.1);
+        stage.Update(1);
+        stage.Update(3.001);
+
+        Assert.NotNull(result);
+        Assert.Equal(123, result!.PlaybackAnchorCapturedFrameCount);
+        Assert.NotNull(result.PlaybackAnchorSongTimeMs);
+        Assert.True(result.PlaybackAnchorSongTimeMs >= 0);
+
+        var resultStage = ReflectionHelpers.CreateUninitialized<ResultStage>();
+        ReflectionHelpers.SetPrivateField(resultStage, "_transitionPayload", result);
+        ReflectionHelpers.InvokePrivateMethod(resultStage, "ExtractSharedData");
+        var resultTelemetry = new GameTelemetrySnapshot();
+        resultStage.PopulateTelemetry(resultTelemetry);
+        Assert.Equal(result.PlaybackAnchorCapturedFrameCount, resultTelemetry.PlaybackAnchorCapturedFrameCount);
+        Assert.Equal(result.PlaybackAnchorSongTimeMs, resultTelemetry.PlaybackAnchorSongTimeMs);
+        stage.Deactivate();
+    }
+
+    [Fact]
+    public void ActivationAfterPriorPlayback_ShouldResetPlaybackAnchor()
+    {
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), input);
+        var capturedFrames = 123L;
+        var capture = new Mock<IOfflineCaptureControl>();
+        capture.Setup(c => c.GetSnapshot()).Returns(() => new OfflineCaptureSnapshot(OfflineCaptureState.Capturing, capturedFrames));
+        Mock.Get(game).SetupGet(g => g.OfflineCapture).Returns(capture.Object);
+        using var stage = new HeadlessPerformanceStage(game);
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "First" }, 0,
+            new ParsedChart("first-anchor.dtx") { DurationMs = 1000 }));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        stage.Update(1.1);
+        var firstTelemetry = new GameTelemetrySnapshot();
+        stage.PopulateTelemetry(firstTelemetry);
+        Assert.Equal(123, firstTelemetry.PlaybackAnchorCapturedFrameCount);
+        Assert.NotNull(firstTelemetry.PlaybackAnchorSongTimeMs);
+
+        stage.Deactivate();
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Second" }, 0,
+            new ParsedChart("second-anchor.dtx") { DurationMs = 1000 }));
+
+        var secondTelemetry = new GameTelemetrySnapshot();
+        stage.PopulateTelemetry(secondTelemetry);
+        Assert.Null(secondTelemetry.PlaybackAnchorCapturedFrameCount);
+        Assert.Null(secondTelemetry.PlaybackAnchorSongTimeMs);
+
+        capturedFrames = 456;
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        stage.Update(1.1);
+        stage.PopulateTelemetry(secondTelemetry);
+        Assert.Equal(456, secondTelemetry.PlaybackAnchorCapturedFrameCount);
+        Assert.NotNull(secondTelemetry.PlaybackAnchorSongTimeMs);
+        stage.Deactivate();
+    }
+
+    [Fact]
     public void PopulateTelemetryWhenAutoPlayIsPartial_ShouldReportAutoPlayDisabled()
     {
         var config = new ConfigData();

@@ -27,7 +27,9 @@ namespace DTXMania.Game.Lib.Stage
         PerformanceSummary Summary,
         SongListNode? Song,
         int Difficulty,
-        EInstrumentPart Instrument = EInstrumentPart.DRUMS) : StageTransitionPayload;
+        EInstrumentPart Instrument = EInstrumentPart.DRUMS,
+        long? PlaybackAnchorCapturedFrameCount = null,
+        double? PlaybackAnchorSongTimeMs = null) : StageTransitionPayload;
 
     /// <summary>
     /// Handoff marker for the accepted SongTransition→SongSelect route (HPA-804).
