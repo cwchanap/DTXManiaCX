@@ -514,6 +514,88 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
+    public async Task BuildMixedCase_WithBackgroundVideo_ShouldEmitVideoEventsAndStageDriftedAvi()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        var repoRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-repo-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var videoDirectory = Path.Combine(repoRoot, "DTXMania.Test", "TestData", "Video");
+            Directory.CreateDirectory(videoDirectory);
+            File.WriteAllBytes(
+                Path.Combine(videoDirectory, E2EFixtureBuilder.BackgroundVideoFileName),
+                new byte[] { 0x01 });
+
+            var fixture = E2EFixtureBuilder.BuildMixedCaseRenderFixture(
+                root,
+                repoRoot,
+                apiPort: 18080);
+
+            var chart = await File.ReadAllTextAsync(fixture.ChartPath);
+            Assert.Contains("#AVI01: tiny-raw-bgr24.avi", chart);
+            Assert.Contains("#00254: 01", chart);
+            Assert.Contains("#00354: 0101", chart);
+            Assert.True(File.Exists(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.MixedCaseAviFileName)));
+
+            var parsedChart = await DTXMania.Game.Lib.Song.DTXChartParser.ParseAsync(fixture.ChartPath);
+            Assert.Equal(6, parsedChart.TotalNotes);
+            Assert.Equal(
+                new[] { 4000.0, 6000.0, 7000.0 },
+                parsedChart.VideoEvents.Select(videoEvent => videoEvent.TimeMs).ToArray());
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (Directory.Exists(repoRoot))
+                Directory.Delete(repoRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task BuildMixedCase_WithoutBackgroundVideo_ShouldEmitNoVideoTriggersOrAvi()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+        var repoRoot = Path.Combine(Path.GetTempPath(), "dtx-e2e-repo-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var videoDirectory = Path.Combine(repoRoot, "DTXMania.Test", "TestData", "Video");
+            Directory.CreateDirectory(videoDirectory);
+            File.WriteAllBytes(
+                Path.Combine(videoDirectory, E2EFixtureBuilder.BackgroundVideoFileName),
+                new byte[] { 0x01 });
+
+            var fixture = E2EFixtureBuilder.BuildMixedCaseRenderFixture(
+                root,
+                repoRoot,
+                apiPort: 18080,
+                includeBackgroundVideo: false);
+
+            var chart = await File.ReadAllTextAsync(fixture.ChartPath);
+            Assert.DoesNotContain("54:", chart);
+            Assert.DoesNotContain("#AVI01:", chart);
+            Assert.False(File.Exists(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.MixedCaseAviFileName)));
+
+            var parsedChart = await DTXMania.Game.Lib.Song.DTXChartParser.ParseAsync(fixture.ChartPath);
+            Assert.Equal(6, parsedChart.TotalNotes);
+            Assert.Empty(parsedChart.VideoEvents);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (Directory.Exists(repoRoot))
+                Directory.Delete(repoRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Build_WhenArtifactRootEnvironmentOverrideIsSet_ShouldUseOverride()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));

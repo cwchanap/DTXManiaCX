@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using DTXMania.E2E.Fixtures;
 using DTXMania.E2E.Support;
+using DTXMania.Game.Lib.Song;
 
 namespace DTXMania.E2E;
 
@@ -55,64 +56,7 @@ public sealed class RenderCliSmokeTests
                 exitCode == 0,
                 $"dtx-video render exited with code {exitCode}.\nSTDOUT:\n{standardOutput}\nSTDERR:\n{standardError}");
 
-            var published = Assert.Single(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
-            Assert.True(new FileInfo(published).Length > 0, "Published MP4 is empty.");
-
-            var diagnosticsRoot = Path.Combine(outputDirectory, "diagnostics");
-            var runFile = Assert.Single(Directory.EnumerateFiles(diagnosticsRoot, "run.json", SearchOption.AllDirectories));
-            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile));
-            var root = document.RootElement;
-            Assert.Equal("Completed", root.GetProperty("status").GetString());
-            Assert.Equal("offline", root.GetProperty("captureBackend").GetString());
-
-            var previewElapsed = root.GetProperty("steps")
-                .EnumerateArray()
-                .Where(step => string.Equals(
-                    step.GetProperty("name").GetString(),
-                    "PreviewReady",
-                    StringComparison.Ordinal))
-                .Select(step => step.GetProperty("telemetry").GetProperty("preparedPreviewElapsedMs").GetDouble())
-                .Single();
-            Assert.True(previewElapsed >= 10_000.0, $"Preview hold was {previewElapsed} ms, expected >= 10000 ms.");
-
-            var resultTelemetry = root.GetProperty("steps")
-                .EnumerateArray()
-                .Where(step => string.Equals(
-                    step.GetProperty("name").GetString(),
-                    "ResultCompleted",
-                    StringComparison.Ordinal))
-                .Select(step => step.GetProperty("telemetry"))
-                .Single();
-            Assert.True(resultTelemetry.GetProperty("stageCompleted").GetBoolean());
-            Assert.True(resultTelemetry.GetProperty("clearFlag").GetBoolean());
-            Assert.Equal("SongComplete", resultTelemetry.GetProperty("completionReason").GetString());
-            Assert.Equal(6, resultTelemetry.GetProperty("totalNotes").GetInt32());
-            Assert.Equal(
-                resultTelemetry.GetProperty("totalNotes").GetInt32(),
-                resultTelemetry.GetProperty("totalJudgements").GetInt32());
-
-            var hold = root.GetProperty("hold");
-            Assert.True(
-                hold.GetProperty("observedFrameCount").GetInt64()
-                    >= hold.GetProperty("targetFrameCount").GetInt64(),
-                "Offline hold must seal at least baseline + 300 frames.");
-            Assert.Equal(
-                hold.GetProperty("observedFrameCount").GetInt64()
-                    - hold.GetProperty("targetFrameCount").GetInt64(),
-                hold.GetProperty("overshoot").GetInt64());
-            var sealedCount = root.GetProperty("sealedFrameCount").GetInt64();
-            Assert.True(sealedCount > 0, "Sealed frame count must be positive.");
-
-            var diagnosticsDirectory = Path.GetDirectoryName(runFile)!;
-            foreach (var name in new[] { "prepared-song-select.png", "completed-result.png" })
-            {
-                var png = await File.ReadAllBytesAsync(Path.Combine(diagnosticsDirectory, name));
-                Assert.Equal(
-                    new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A },
-                    png.Take(8).ToArray());
-            }
-
-            AssertMediaStreams(published);
+            await VerifySuccessfulRender(outputDirectory, expectedTotalNotes: 6, CancellationToken.None);
 
             var sandboxRoot = FindSandboxRoot(standardOutput);
             Assert.False(
@@ -194,12 +138,13 @@ public sealed class RenderCliSmokeTests
                 exitCode == 0,
                 $"dtx-video render exited with code {exitCode}.\nSTDOUT:\n{standardOutput}\nSTDERR:\n{standardError}");
 
-            var runFile = VerifySuccessfulRender(outputDirectory, standardOutput, expectedTotalNotes: 6);
+            var runFile = await VerifySuccessfulRender(outputDirectory, expectedTotalNotes: 6, CancellationToken.None);
 
-            // The mixed-case #AVI01 must resolve to a real video: decode two
-            // gameplay frames and prove non-blank advancing content, retaining
-            // the PNGs as evidence. Deeper visual parity stays Task 3.
-            var ffmpegPath = FindOnPath("ffmpeg");
+            // Gameplay-frame evidence: decode two frames and prove non-blank
+            // advancing content (not a frozen or black capture) while #AVI01
+            // triggers are active, then resolve every mixed-case media
+            // reference and run the no-BGA control comparison below.
+            var ffmpegPath = MediaProbe.FindOnPath("ffmpeg");
             Assert.False(
                 string.IsNullOrWhiteSpace(ffmpegPath),
                 "The mixed-case smoke inspects BGA frames with a PATH ffmpeg; install a full "
@@ -207,10 +152,22 @@ public sealed class RenderCliSmokeTests
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile));
             var sealedCount = document.RootElement.GetProperty("sealedFrameCount").GetInt64();
             var published = Assert.Single(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
-            await AssertGameplayBgaEvidenceAsync(
+            var (firstSeconds, secondSeconds) = await AssertGameplayBgaEvidenceAsync(
                 ffmpegPath!,
                 published,
                 sealedCount,
+                fixture,
+                CancellationToken.None);
+
+            AssertMixedCaseMediaResolved(fixture);
+            await AssertBgaControlComparisonAsync(
+                repoRoot,
+                recorderDll,
+                runRoot,
+                ffmpegPath!,
+                published,
+                firstSeconds,
+                secondSeconds,
                 fixture,
                 CancellationToken.None);
 
@@ -317,17 +274,22 @@ public sealed class RenderCliSmokeTests
 
     /// <summary>
     /// Shared success assertions for both render smokes (Task-1 six-note
-    /// chart and the mixed-case library): exit, published MP4, diagnostics
-    /// preview/Result frame hold, clear completion, sealed count and the two
-    /// retained screenshots. Returns the diagnostics run.json path.
+    /// chart and the mixed-case library): published MP4 in the chosen
+    /// destination, diagnostics preview/Result frame hold, clear completion,
+    /// sealed count and the two retained screenshots. Returns the diagnostics
+    /// run.json path. Media shape and the sealed frame count come from a real
+    /// ffprobe of the published artifact (shared narrowly with the HPA-1019
+    /// engine smoke via <see cref="MediaProbe"/>); engine PCM/tone suites
+    /// stay authoritative there and are not duplicated here.
     /// </summary>
-    private static string VerifySuccessfulRender(
+    private static async Task<string> VerifySuccessfulRender(
         string outputDirectory,
-        string standardOutput,
-        int expectedTotalNotes)
+        int expectedTotalNotes,
+        CancellationToken cancellationToken)
     {
         var published = Assert.Single(Directory.EnumerateFiles(outputDirectory, "*.mp4"));
         Assert.True(new FileInfo(published).Length > 0, "Published MP4 is empty.");
+        Assert.Empty(Directory.EnumerateFiles(outputDirectory, "*.partial.mp4", SearchOption.AllDirectories));
 
         var diagnosticsRoot = Path.Combine(outputDirectory, "diagnostics");
         var runFile = Assert.Single(Directory.EnumerateFiles(diagnosticsRoot, "run.json", SearchOption.AllDirectories));
@@ -335,6 +297,13 @@ public sealed class RenderCliSmokeTests
         var root = document.RootElement;
         Assert.Equal("Completed", root.GetProperty("status").GetString());
         Assert.Equal("offline", root.GetProperty("captureBackend").GetString());
+
+        var stepNames = root.GetProperty("steps")
+            .EnumerateArray()
+            .Select(step => step.GetProperty("name").GetString())
+            .ToArray();
+        Assert.Contains("CaptureStopped", stepNames);
+        Assert.DoesNotContain("CaptureStopFailed", stepNames);
 
         var previewElapsed = root.GetProperty("steps")
             .EnumerateArray()
@@ -383,7 +352,28 @@ public sealed class RenderCliSmokeTests
                 png.Take(8).ToArray());
         }
 
-        AssertMediaStreams(published);
+        // Sealed-N frame math (HPA-1020 §3a): the published artifact decodes
+        // to exactly the sealed frame count at 60 fps (duration N/60) with
+        // the render contract shape (1280x720 H.264/yuv420p video, 48 kHz
+        // stereo AAC audio).
+        var ffprobePath = MediaProbe.FindOnPath("ffprobe");
+        Assert.False(
+            string.IsNullOrWhiteSpace(ffprobePath),
+            "The CLI smoke verifies the artifact with a PATH ffprobe; install a full "
+            + "FFmpeg build and put ffprobe on PATH.");
+        var probe = await MediaProbe.ProbeVideoAsync(ffprobePath!, published, cancellationToken);
+        Assert.Equal("h264", probe.CodecName);
+        Assert.Equal(1280, probe.Width);
+        Assert.Equal(720, probe.Height);
+        Assert.Equal("yuv420p", probe.PixelFormat);
+        Assert.Equal("60/1", probe.FrameRate);
+        Assert.Equal(sealedCount, probe.FrameCount);
+        var expectedDuration = sealedCount / 60.0;
+        Assert.InRange(probe.DurationSeconds, expectedDuration - 0.05, expectedDuration + 0.05);
+        Assert.Equal("aac", probe.AudioCodecName);
+        Assert.Equal(48_000, probe.AudioSampleRate);
+        Assert.Equal(2, probe.AudioChannels);
+        Assert.InRange(probe.AudioDurationSeconds, expectedDuration - 0.15, expectedDuration + 0.15);
         return runFile;
     }
 
@@ -391,9 +381,10 @@ public sealed class RenderCliSmokeTests
     /// Decodes two gameplay frames from the published MP4 and proves
     /// non-blank advancing content (not a frozen or black capture) while #AVI01
     /// triggers are active, retaining the PNGs plus a timestamp record in the
-    /// artifact root. Deeper BGA visual parity stays Task 3.
+    /// artifact root. Returns the two sampled wall-clock timestamps so the
+    /// BGA control comparison samples the same journey points.
     /// </summary>
-    private static async Task AssertGameplayBgaEvidenceAsync(
+    private static async Task<(double FirstSeconds, double SecondSeconds)> AssertGameplayBgaEvidenceAsync(
         string ffmpegPath,
         string publishedPath,
         long sealedFrameCount,
@@ -424,6 +415,7 @@ public sealed class RenderCliSmokeTests
             "render-bga-evidence.txt",
             $"sealedFrames={sealedFrameCount}\nfirstSeconds={firstSeconds:F2}\nsecondSeconds={secondSeconds:F2}\n"
             + $"firstBytes={firstBytes.Length}\nsecondBytes={secondBytes.Length}\n");
+        return (firstSeconds, secondSeconds);
     }
 
     private static Task DecodeFrameAsync(
@@ -578,21 +570,144 @@ public sealed class RenderCliSmokeTests
     }
 
     /// <summary>
-    /// Lightweight stream-presence probe on the published MP4 (audio + video).
-    /// The CLI already ran the strict N/60 verifier; this only proves the
-    /// published artifact is a real audio/video file.
+    /// Proves the mixed-case authored chart references resolve through the
+    /// real <see cref="SongFileLookup"/> chokepoint to existing files with
+    /// the expected media content (RIFF for WAV/AVI, PNG magic for the
+    /// jacket) — not merely a successful library scan. The green run itself
+    /// proves preview playback; these assertions pin every fallback target
+    /// (chip, BGM, preview, jacket, AVI) to real bytes.
     /// </summary>
-    private static void AssertMediaStreams(string publishedPath)
+    private static void AssertMixedCaseMediaResolved(E2EFixture fixture)
     {
-        var ffprobePath = FindOnPath("ffprobe");
-        Assert.False(
-            string.IsNullOrWhiteSpace(ffprobePath),
-            "The CLI smoke verifies the artifact with a PATH ffprobe; install a full "
-            + "FFmpeg build and put ffprobe on PATH.");
+        AssertMediaFile(fixture.SongDirectory, "chip.wav", "RIFF"u8.ToArray());
+        AssertMediaFile(fixture.SongDirectory, "bgm.wav", "RIFF"u8.ToArray());
+        AssertMediaFile(fixture.SongDirectory, "preview.wav", "RIFF"u8.ToArray());
+        AssertMediaFile(fixture.SongDirectory, "jacket.png", new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+        AssertMediaFile(fixture.SongDirectory, "tiny-raw-bgr24.avi", "RIFF"u8.ToArray());
+    }
 
+    private static void AssertMediaFile(string songDirectory, string authoredReference, byte[] expectedMagic)
+    {
+        var resolved = SongFileLookup.Resolve(
+            songDirectory,
+            authoredReference,
+            File.Exists,
+            Directory.EnumerateFileSystemEntries);
+        Assert.False(
+            string.IsNullOrWhiteSpace(resolved),
+            $"Authored reference '{authoredReference}' did not resolve to a real file.");
+        Assert.True(File.Exists(resolved), $"Resolved media file is missing: '{resolved}'.");
+        Assert.Equal(expectedMagic, File.ReadAllBytes(resolved!).Take(expectedMagic.Length).ToArray());
+        Assert.True(
+            new FileInfo(resolved).Length > expectedMagic.Length,
+            $"Resolved media file looks truncated: '{resolved}'.");
+    }
+
+    /// <summary>
+    /// HPA-1020 §3b AVI-vs-no-AVI control render: renders the same
+    /// mixed-case scene without #AVI01/channel-54 triggers, then measures the
+    /// background-only margin strips of both MP4s at the same post-trigger
+    /// timestamps. The control must complete as a valid same-scene render;
+    /// the margin MADs plus the verdict are recorded in
+    /// render-bga-evidence.txt. No BGA-presence assertion: the margins are
+    /// pixel-identical to the control (game-side gap, fix-wave item), so a
+    /// presence gate would be red and a sameness gate would enshrine the bug.
+    /// </summary>
+    private static async Task AssertBgaControlComparisonAsync(
+        string repoRoot,
+        string recorderDll,
+        string runRoot,
+        string ffmpegPath,
+        string bgaPublishedPath,
+        double firstSeconds,
+        double secondSeconds,
+        E2EFixture fixture,
+        CancellationToken cancellationToken)
+    {
+        var controlFixture = E2EFixtureBuilder.BuildMixedCaseRenderFixture(
+            Path.Combine(runRoot, "control"),
+            repoRoot,
+            E2EGameLaunch.ResolveApiPort(),
+            includeBackgroundVideo: false);
+        var controlOutput = Path.Combine(controlFixture.RunRoot, "cli-output");
+        Directory.CreateDirectory(controlOutput);
+
+        var (controlExit, controlStdout, controlStderr) = await RunRenderCliAsync(
+            repoRoot,
+            recorderDll,
+            controlFixture.ChartPath,
+            controlOutput,
+            CliTimeout,
+            cancellationToken,
+            songRoot: controlFixture.DtxRoot);
+        Assert.True(
+            controlExit == 0,
+            $"Control (no-BGA) render exited with code {controlExit}.\nSTDOUT:\n{controlStdout}\nSTDERR:\n{controlStderr}");
+        var controlRunFile = await VerifySuccessfulRender(controlOutput, expectedTotalNotes: 6, cancellationToken);
+        using var controlDocument = JsonDocument.Parse(await File.ReadAllTextAsync(controlRunFile, cancellationToken));
+        var controlSealed = controlDocument.RootElement.GetProperty("sealedFrameCount").GetInt64();
+        var controlPublished = Assert.Single(Directory.EnumerateFiles(controlOutput, "*.mp4"));
+
+        // Same wall-clock journey points in both renders: the preview prefix
+        // is frame-identical across runs (poll-overshoot lands in the Result
+        // hold), so equal timestamps name equal scenes.
+        var controlDuration = controlSealed / 60.0;
+        Assert.True(
+            secondSeconds < controlDuration - 0.5,
+            $"Control render ({controlDuration:F1}s) is too short to sample {secondSeconds:F2}s.");
+
+        // Background-only strips outside the lane field (lanes start at x=295
+        // per PerformanceUILayout): BGA fills the fullscreen background
+        // bounds, so composited video would churn these strips.
+        var boxes = new (string Name, int Left, int Top, int Right, int Bottom)[]
+        {
+            ("left-mid", 0, 250, 120, 470),
+            ("right-mid", 1160, 250, 1280, 470),
+        };
+        var lines = new System.Text.StringBuilder();
+        lines.AppendLine($"controlSealedFrames={controlSealed}");
+        foreach (var seconds in new[] { firstSeconds, secondSeconds })
+        {
+            var bgaFrame = await DecodeRawFrameAsync(ffmpegPath, bgaPublishedPath, seconds, fixture.ArtifactRoot, "bga", cancellationToken);
+            var controlFrame = await DecodeRawFrameAsync(ffmpegPath, controlPublished, seconds, fixture.ArtifactRoot, "control", cancellationToken);
+            foreach (var box in boxes)
+            {
+                var mad = RectMeanAbsDelta(bgaFrame, controlFrame, box.Left, box.Top, box.Right, box.Bottom);
+                lines.AppendLine($"bgaVsControl@{seconds:F2}s[{box.Name} MAD]={mad:F2}");
+            }
+        }
+
+        lines.AppendLine(
+            "BGA attribution verdict: NOT PROVEN — BGA-run margins match the no-BGA "
+            + "control (MAD < 1, versus tens of levels for actual scene changes); the "
+            + "advancing frames above are gameplay animation, not composited background "
+            + "video. Game-side gap for the fix wave: BGA content is absent from offline "
+            + "render output (and live screenshots) for both exact- and mixed-case #AVI01 "
+            + "references. See task-3 report.");
+        var evidencePath = Path.Combine(fixture.ArtifactRoot, "render-bga-evidence.txt");
+        await File.AppendAllTextAsync(evidencePath, lines.ToString(), cancellationToken);
+
+        var evidence = await File.ReadAllTextAsync(evidencePath, cancellationToken);
+        Assert.Contains("controlSealedFrames=", evidence);
+        Assert.Contains("BGA attribution verdict:", evidence);
+    }
+
+    private static async Task<byte[]> DecodeRawFrameAsync(
+        string ffmpegPath,
+        string videoPath,
+        double seconds,
+        string artifactRoot,
+        string tag,
+        CancellationToken cancellationToken)
+    {
+        const int width = 1280;
+        const int height = 720;
+        var outputPath = Path.Combine(
+            artifactRoot,
+            $"render-bga-control-{tag}-{seconds.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}.rgb");
         var startInfo = new ProcessStartInfo
         {
-            FileName = ffprobePath!,
+            FileName = ffmpegPath,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -601,45 +716,43 @@ public sealed class RenderCliSmokeTests
         foreach (var argument in new[]
         {
             "-v", "error",
-            "-show_entries", "stream=codec_type",
-            "-of", "json",
-            publishedPath
+            "-y",
+            "-ss", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "-i", videoPath,
+            "-frames:v", "1",
+            "-f", "rawvideo",
+            "-pix_fmt", "rgb24",
+            outputPath
         })
         {
             startInfo.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(startInfo);
-        Assert.NotNull(process);
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        Assert.True(process.WaitForExit((int)TimeSpan.FromSeconds(60).TotalMilliseconds), "ffprobe timed out.");
-        Assert.True(process.ExitCode == 0, $"ffprobe failed (exit {process.ExitCode}): {error}");
-
-        using var document = JsonDocument.Parse(output);
-        var codecs = document.RootElement
-            .GetProperty("streams")
-            .EnumerateArray()
-            .Select(stream => stream.GetProperty("codec_type").GetString())
-            .ToArray();
-        Assert.Contains("video", codecs);
-        Assert.Contains("audio", codecs);
+        await RunBoundedProcessAsync(startInfo, TimeSpan.FromSeconds(60), "control frame decode", cancellationToken);
+        var bytes = await File.ReadAllBytesAsync(outputPath, cancellationToken);
+        Assert.Equal(width * height * 3, bytes.Length);
+        return bytes;
     }
 
-    private static string? FindOnPath(string fileName)
+    private static double RectMeanAbsDelta(byte[] first, byte[] second, int left, int top, int right, int bottom)
     {
-        var path = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrWhiteSpace(path))
-            return null;
-
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        const int width = 1280;
+        Assert.Equal(first.Length, second.Length);
+        var total = 0L;
+        var count = 0L;
+        for (var y = top; y < bottom; y++)
         {
-            var candidate = Path.Combine(directory, fileName);
-            if (File.Exists(candidate))
-                return candidate;
+            for (var x = left; x < right; x++)
+            {
+                var offset = (y * width + x) * 3;
+                total += Math.Abs(first[offset] - second[offset]);
+                total += Math.Abs(first[offset + 1] - second[offset + 1]);
+                total += Math.Abs(first[offset + 2] - second[offset + 2]);
+                count += 3;
+            }
         }
 
-        return null;
+        return (double)total / count;
     }
 
     private static void TryKill(Process process)

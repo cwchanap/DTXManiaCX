@@ -337,13 +337,17 @@ public static class E2EFixtureBuilder
     /// backslash-separated chart, plus case-drifted chip/BGM/preview/AVI and
     /// jacket media. With <paramref name="includePreviewAudio"/> false the
     /// chart references a missing preview, which prepared-chart validation
-    /// rejects after launch (the failure smoke).
+    /// rejects after launch (the failure smoke). With
+    /// <paramref name="includeBackgroundVideo"/> false the chart carries no
+    /// #AVI01 or channel-54 triggers and the AVI is not staged (the BGA
+    /// control render: same scene without any background video).
     /// </summary>
     public static E2EFixture BuildMixedCaseRenderFixture(
         string runRoot,
         string repoRoot,
         int apiPort,
-        bool includePreviewAudio = true)
+        bool includePreviewAudio = true,
+        bool includeBackgroundVideo = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
@@ -387,7 +391,7 @@ public static class E2EFixtureBuilder
             ? MixedCasePreviewReference
             : "absent-preview.wav";
         var chartPath = Path.Combine(songDirectory, MixedCaseChartFileName);
-        File.WriteAllText(chartPath, BuildMixedCaseRenderChart(previewReference), Encoding.UTF8);
+        File.WriteAllText(chartPath, BuildMixedCaseRenderChart(previewReference, includeBackgroundVideo), Encoding.UTF8);
         File.WriteAllText(
             Path.Combine(bandDirectory, MixedCaseSetFileName),
             "#TITLE Mixed Band Render\n#L1LABEL Basic\n#L1FILE Charts\\Song.DTX\n",
@@ -410,10 +414,13 @@ public static class E2EFixtureBuilder
                 durationSeconds: 2.0,
                 toneSeconds: 2.0);
         }
-        File.Copy(
-            Path.Combine(normalizedRepoRoot, "DTXMania.Test", "TestData", "Video", BackgroundVideoFileName),
-            Path.Combine(songDirectory, MixedCaseAviFileName),
-            overwrite: true);
+        if (includeBackgroundVideo)
+        {
+            File.Copy(
+                Path.Combine(normalizedRepoRoot, "DTXMania.Test", "TestData", "Video", BackgroundVideoFileName),
+                Path.Combine(songDirectory, MixedCaseAviFileName),
+                overwrite: true);
+        }
         File.WriteAllBytes(
             Path.Combine(songDirectory, MixedCaseJacketFileName),
             Convert.FromBase64String(HitEffectPngBase64));
@@ -438,10 +445,11 @@ public static class E2EFixtureBuilder
     /// <summary>
     /// Mixed-case render chart: the six-note render marker shape with
     /// case-drifted media references (the on-disk files carry different
-    /// casing) and #AVI01 plus channel-54 triggers so the offline render
+    /// casing) and, unless <paramref name="includeBackgroundVideo"/> is
+    /// false, #AVI01 plus channel-54 triggers so the offline render
     /// exercises BGA playback.
     /// </summary>
-    private static string BuildMixedCaseRenderChart(string previewReference)
+    private static string BuildMixedCaseRenderChart(string previewReference, bool includeBackgroundVideo = true)
     {
         var lines = new List<string>
         {
@@ -453,7 +461,13 @@ public static class E2EFixtureBuilder
             "#WAV02: bgm.wav",
             $"#PREVIEW: {previewReference}",
             "#PREIMAGE: jacket.png",
-            "#AVI01: tiny-raw-bgr24.avi",
+        };
+        if (includeBackgroundVideo)
+        {
+            lines.Add("#AVI01: tiny-raw-bgr24.avi");
+        }
+        lines.AddRange(new[]
+        {
             string.Empty,
             "; Render-audio markers: BGM 440 Hz at time zero, chip 1320 Hz from bar 2.",
             "#00211: 0100000000000000",
@@ -463,10 +477,13 @@ public static class E2EFixtureBuilder
             "#00312: 0001000000000000",
             "#00313: 0000010000000000",
             string.Empty,
-            "#00254: 01",
-            "#00354: 0101",
-            string.Empty,
-        };
+        });
+        if (includeBackgroundVideo)
+        {
+            lines.Add("#00254: 01");
+            lines.Add("#00354: 0101");
+        }
+        lines.Add(string.Empty);
         return string.Join('\n', lines);
     }
 
