@@ -119,6 +119,10 @@ namespace DTXMania.Game.Lib.Stage
         // Input and lifecycle changes are captured together in the published snapshot.
         internal sealed record LastLaneHit(int Lane, string? ButtonId, double SongTimeMs);
         private LastLaneHit? _lastLaneHit;
+        // Playback-start anchor, recorded once at the first readable
+        // playback frame in PublishTelemetry (update/lifecycle thread).
+        private long? _playbackAnchorCapturedFrameCount;
+        private double? _playbackAnchorSongTimeMs;
         private PublishedTelemetry _publishedTelemetry = new();
         private Texture2D? _fallbackWhiteTexture;
 
@@ -1997,6 +2001,8 @@ namespace DTXMania.Game.Lib.Stage
             internal bool AutoPlayEnabled { get; init; }
             internal bool StageCompleted { get; init; }
             internal bool ClockReadable { get; init; }
+            internal long? PlaybackAnchorCapturedFrameCount { get; init; }
+            internal double? PlaybackAnchorSongTimeMs { get; init; }
             internal PerformanceFrameState Frame { get; init; }
             internal string NoteDisplayStyle { get; init; } = nameof(DrumsNoteDisplayStyle.Lanes);
             internal LastLaneHit? LastHit { get; init; }
@@ -2017,6 +2023,18 @@ namespace DTXMania.Game.Lib.Stage
             // HPA-773: mode-neutral Tab HUD position from the bound chart; null before bind.
             if (chartManager != null)
                 frame = frame with { Position = ChartPosition.Resolve(_parsedChart, rawMs, _playbackModifiers.PlaySpeedPercent) };
+            // Record the playback-start anchor once, at the first readable
+            // frame: (sealed frames, frame elapsed) from this same publish,
+            // so consumers can map chart times to sealed-frame offsets even
+            // if no later poll observes Performance. During the ready
+            // countdown readable is false and no placeholder 0 is taken.
+            if (readable && _playbackAnchorCapturedFrameCount is null)
+            {
+                _playbackAnchorCapturedFrameCount =
+                    _game?.OfflineCapture?.GetSnapshot().CapturedFrameCount ?? 0L;
+                _playbackAnchorSongTimeMs = frame.ElapsedMs;
+            }
+
             var snapshot = new PublishedTelemetry
             {
                 SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title,
@@ -2033,6 +2051,8 @@ namespace DTXMania.Game.Lib.Stage
                 AutoPlayEnabled = FrozenAutoPlayLanes.Count == PerformanceUILayout.LaneCount,
                 StageCompleted = Rules?.IsCompleted == true,
                 ClockReadable = readable,
+                PlaybackAnchorCapturedFrameCount = _playbackAnchorCapturedFrameCount,
+                PlaybackAnchorSongTimeMs = _playbackAnchorSongTimeMs,
                 // Lanes and the pre-refactor Tab HUD retain the last gameplay progress after Stop.
                 Frame = frame,
                 NoteDisplayStyle = (_playfield?.Mode ?? DrumsNoteDisplayStyle.Lanes).ToString(),
@@ -2059,6 +2079,8 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.AutoPlayEnabled = snapshot.AutoPlayEnabled;
             telemetry.StageCompleted = snapshot.StageCompleted;
             telemetry.CurrentSongTimeMs = snapshot.ClockReadable ? snapshot.Frame.ElapsedMs : 0.0;
+            telemetry.PlaybackAnchorCapturedFrameCount = snapshot.PlaybackAnchorCapturedFrameCount;
+            telemetry.PlaybackAnchorSongTimeMs = snapshot.PlaybackAnchorSongTimeMs;
             telemetry.ChartBpm = snapshot.Frame.Position?.ChartBpm;
             telemetry.EffectiveBpm = snapshot.Frame.Position?.EffectiveBpm;
             telemetry.CurrentMeasure = snapshot.Frame.Position?.Measure;

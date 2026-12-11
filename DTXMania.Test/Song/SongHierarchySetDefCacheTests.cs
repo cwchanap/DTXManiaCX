@@ -118,5 +118,41 @@ namespace DTXMania.Test.Song
             var song = Assert.Single(second);
             Assert.Equal(NodeType.Score, song.Type);
         }
+
+        [Fact]
+        public async Task BuildHierarchyFromCharts_WhenDifferentlyCasedSiblingsExist_ShouldNotMergeNonBoxCache()
+        {
+            var root = Path.Combine(_testRoot, "roots-case");
+            var upperDirectory = Path.Combine(root, "Pack");
+            var lowerDirectory = Path.Combine(root, "pack");
+            Directory.CreateDirectory(upperDirectory);
+            Directory.CreateDirectory(lowerDirectory);
+            var probePath = Path.Combine(upperDirectory, "probe.txt");
+            await File.WriteAllTextAsync(probePath, "probe");
+            if (File.Exists(Path.Combine(lowerDirectory, "probe.txt")))
+                return;
+
+            var upperChartPath = Path.Combine(upperDirectory, "song1.dtx");
+            var lowerChartPath = Path.Combine(lowerDirectory, "song2.dtx");
+            await File.WriteAllTextAsync(upperChartPath, "#TITLE: First\n");
+            await File.WriteAllTextAsync(lowerChartPath, "#TITLE: Second\n");
+            await File.WriteAllTextAsync(
+                Path.Combine(lowerDirectory, "box.def"), "#TITLE: LowerPack\n");
+            var dbPath = Path.Combine(_testRoot, "songs-case.db");
+            using var library = new SongLibrary(new SongDatabase(dbPath));
+            List<(SongEntity song, SongChart chart)> Charts() =>
+                new()
+                {
+                    (new SongEntity { Id = 1, Title = "Cache Probe One", Artist = "Tester" },
+                        new SongChart { FilePath = upperChartPath, HasDrumChart = true, DrumLevel = 50 }),
+                    (new SongEntity { Id = 2, Title = "Cache Probe Two", Artist = "Tester" },
+                        new SongChart { FilePath = lowerChartPath, HasDrumChart = true, DrumLevel = 50 })
+                };
+
+            var result = await library.Hierarchy.BuildHierarchyFromCharts(root, Charts());
+
+            var box = Assert.Single(result, node => node.Type == NodeType.Box);
+            Assert.Contains(box.Children, node => node.Type == NodeType.Score);
+        }
     }
 }

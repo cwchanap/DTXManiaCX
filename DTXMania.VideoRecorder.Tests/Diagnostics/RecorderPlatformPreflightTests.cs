@@ -6,6 +6,11 @@ using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Tests.Diagnostics;
 
+// These tests and RecorderGameLaunchPolicyTests mutate process-wide PATH;
+// the two classes must never run concurrently or one test's PATH leaks
+// into the other's resolvers/assertions.
+[CollectionDefinition("Environment Mutation Tests", DisableParallelization = true)]
+[Collection("Environment Mutation Tests")]
 public sealed class RecorderPlatformPreflightTests
 {
     // Single source for the generated fixture TFMs: the fake game projects

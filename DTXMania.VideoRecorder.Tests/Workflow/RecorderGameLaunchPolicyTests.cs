@@ -4,6 +4,7 @@ using DTXMania.VideoRecorder.Workflow;
 
 namespace DTXMania.VideoRecorder.Tests.Workflow;
 
+[Collection("Environment Mutation Tests")]
 public sealed class RecorderGameLaunchPolicyTests
 {
     [Fact]

@@ -174,6 +174,107 @@ public sealed class RecorderDiagnosticsTests
         }
     }
 
+    [Fact]
+    public async Task WriteAsync_WhenFailureBeforeMarkCompletedAfterRollback_ShouldNotClaimPublishedFileOrCompletedStep()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            // Cancellation lands between RecordArtifact and MarkCompleted:
+            // the published path and "Completed" step are recorded but the
+            // status is still Running when rollback removes the file and
+            // the failure is marked. Evidence must reconcile identically
+            // to the post-completion case above.
+            var diagnostics = new RecorderDiagnostics(output, "run-cancelled", string.Empty, string.Empty);
+            diagnostics.RecordStep("ArtifactVerified");
+            diagnostics.RecordStep("Completed");
+            diagnostics.SetPublishedPath(Path.Combine(output, "capture.mp4"));
+            diagnostics.MarkFailure(new OperationCanceledException());
+
+            await diagnostics.WriteAsync("stdout", "stderr");
+
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output, "diagnostics", "run-cancelled", "run.json")));
+            var root = document.RootElement;
+            Assert.Equal("Failed", root.GetProperty("status").GetString());
+            Assert.False(root.TryGetProperty("publishedPath", out _));
+            Assert.Equal("ArtifactVerified", root.GetProperty("lastCompletedStep").GetString());
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
+    public async Task WriteAsync_WhenSecretIsPathSubstringAndRollbackRetainedFile_ShouldKeepPublishedPath()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            // The actual published path is retained for the filesystem
+            // check even when sanitization would rewrite it (secret
+            // "renders" appears in the output path): a retained file
+            // must keep its diagnostic path, sanitized only on write.
+            var rendersDirectory = Path.Combine(output, "renders");
+            Directory.CreateDirectory(rendersDirectory);
+            var published = Path.Combine(rendersDirectory, "capture.mp4");
+            await File.WriteAllBytesAsync(published, new byte[] { 1, 2, 3, 4 });
+
+            var diagnostics = new RecorderDiagnostics(output, "run-secret-path", string.Empty, "renders");
+            diagnostics.RecordStep("ArtifactVerified");
+            diagnostics.RecordStep("Completed");
+            diagnostics.SetPublishedPath(published);
+            diagnostics.MarkCompleted();
+            diagnostics.MarkFailure(new IOException("sandbox locked"));
+
+            await diagnostics.WriteAsync("stdout", "stderr");
+
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output, "diagnostics", "run-secret-path", "run.json")));
+            var publishedPath = document.RootElement.GetProperty("publishedPath").GetString();
+            Assert.NotNull(publishedPath);
+            Assert.Contains("<redacted>", publishedPath, StringComparison.Ordinal);
+            Assert.Equal("ArtifactVerified", document.RootElement.GetProperty("lastCompletedStep").GetString());
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
+    public async Task WriteAsync_WhenTelemetryHasPlaybackAnchor_ShouldPersistAnchorOnStep()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            using var anchorDocument = JsonDocument.Parse(
+                "{\"stageType\":\"Result\",\"playbackAnchorCapturedFrameCount\":900,\"playbackAnchorSongTimeMs\":12.5}");
+            var snapshot = new GameStateSnapshot
+            {
+                CustomData = new Dictionary<string, JsonElement>
+                {
+                    ["telemetry"] = anchorDocument.RootElement.Clone()
+                }
+            };
+            var diagnostics = new RecorderDiagnostics(output, "run-anchor", string.Empty, string.Empty);
+            diagnostics.RecordStep("ResultCompleted", snapshot);
+
+            await diagnostics.WriteAsync("stdout", "stderr");
+
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(output, "diagnostics", "run-anchor", "run.json")));
+            var telemetry = document.RootElement.GetProperty("steps")[0].GetProperty("telemetry");
+            Assert.Equal(900L, telemetry.GetProperty("playbackAnchorCapturedFrameCount").GetInt64());
+            Assert.Equal(12.5, telemetry.GetProperty("playbackAnchorSongTimeMs").GetDouble());
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
     private static GameStateSnapshot Snapshot(string stage, string selectedSongTitle)
     {
         using var document = JsonDocument.Parse(

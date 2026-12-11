@@ -83,14 +83,17 @@ public sealed class RenderCliSmokeTests
         {
             if (smokeFailed)
             {
+                // Independent best-effort copies: a fixture-copy failure
+                // must not skip the CLI diagnostics (and vice versa).
                 try
                 {
                     E2EArtifactWriter.CopyFixtureFiles(fixture);
-                    CopyCliDiagnostics(fixture, outputDirectory);
                 }
                 catch (Exception)
                 {
                 }
+
+                CopyCliDiagnostics(fixture, outputDirectory, "six-note");
             }
         }
     }
@@ -206,11 +209,19 @@ public sealed class RenderCliSmokeTests
                 try
                 {
                     E2EArtifactWriter.CopyFixtureFiles(fixture);
-                    CopyCliDiagnostics(fixture, outputDirectory);
                 }
                 catch (Exception)
                 {
                 }
+
+                CopyCliDiagnostics(fixture, outputDirectory, "mixed");
+                // The no-BGA control render runs under runRoot/control;
+                // its diagnostics are copied too (no-op when the control
+                // never ran).
+                CopyCliDiagnostics(
+                    fixture,
+                    Path.Combine(runRoot, "control", "cli-output"),
+                    "mixed-control");
             }
         }
     }
@@ -303,7 +314,7 @@ public sealed class RenderCliSmokeTests
         {
             if (smokeFailed)
             {
-                CopyCliDiagnostics(fixture, outputDirectory);
+                CopyCliDiagnostics(fixture, outputDirectory, "missing-preview");
             }
         }
     }
@@ -316,7 +327,7 @@ public sealed class RenderCliSmokeTests
     /// out of the artifact. Best-effort: evidence copying must never mask
     /// the failure it exists to explain.
     /// </summary>
-    private static void CopyCliDiagnostics(E2EFixture fixture, string outputDirectory)
+    private static void CopyCliDiagnostics(E2EFixture fixture, string outputDirectory, string destinationName)
     {
         try
         {
@@ -324,7 +335,9 @@ public sealed class RenderCliSmokeTests
             if (!Directory.Exists(source))
                 return;
 
-            var destination = Path.Combine(fixture.ArtifactRoot, "cli-diagnostics");
+            // Test/run-specific subfolder: the artifact root is shared, so
+            // a single "cli-diagnostics" folder would lump runs together.
+            var destination = Path.Combine(fixture.ArtifactRoot, "cli-diagnostics", destinationName);
             foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
             {
                 var target = Path.Combine(destination, Path.GetRelativePath(source, file));
@@ -687,8 +700,8 @@ public sealed class RenderCliSmokeTests
     /// #AVI01/channel-54 triggers, then compares both MP4s at two known
     /// in-clip chart times (3000/3500 ms) inside the visible in-bounds
     /// region. Sample timestamps are derived per run from that run's own
-    /// PerformanceReady anchor (sealed frames + song position recorded in
-    /// the same snapshot): preview poll overshoot and activation delay
+    /// playback-start anchor (sealed frames + song time at the first
+    /// readable playback frame): preview poll overshoot and activation delay
     /// change the sealed preview prefix per run, so no fixed video
     /// timestamp names the same chart time in both renders. The probe clip
     /// alternates full-frame red/blue at 10 fps, so a
@@ -735,7 +748,7 @@ public sealed class RenderCliSmokeTests
         var controlSealed = controlDocument.RootElement.GetProperty("sealedFrameCount").GetInt64();
         var controlPublished = Assert.Single(Directory.EnumerateFiles(controlOutput, "*.mp4"));
 
-        // Anchor each run to its own PerformanceReady step instead of
+        // Anchor each run to its own playback-start anchor instead of
         // sampling both renders at fixed timestamps: preview poll
         // overshoot and activation delay extend the sealed preview prefix
         // by a run-varying amount, so equal video timestamps need not name
@@ -817,11 +830,17 @@ public sealed class RenderCliSmokeTests
 
     /// <summary>
     /// Maps a chart time to a video timestamp for one render from that
-    /// run's own PerformanceReady anchor: sealed capture frames and song
-    /// position recorded in the same step snapshot. The published clip is
-    /// one frame per sealed frame at 60 fps (proven by
-    /// <see cref="VerifySuccessfulRender"/>), so
+    /// run's own playback-start anchor: the game-owned (sealed frames,
+    /// song time) pair recorded at the first readable playback frame and
+    /// re-published on every later step's telemetry (including Result).
+    /// The published clip is one frame per sealed frame at 60 fps
+    /// (proven by <see cref="VerifySuccessfulRender"/>), so
     /// sampleFrame = anchorFrames + (chartMs - anchorSongMs) * 60 / 1000.
+    /// The last anchor-bearing step wins: a PerformanceReady step taken
+    /// during the ready countdown carries no anchor (its song time is
+    /// the unreadable-clock 0 placeholder), and a run whose Performance
+    /// was never polled has no PerformanceReady step at all — both still
+    /// leave a valid anchor on the Result steps.
     /// </summary>
     private static async Task<double> ChartTimeSampleSecondsAsync(
         string runFile,
@@ -829,16 +848,26 @@ public sealed class RenderCliSmokeTests
         CancellationToken cancellationToken)
     {
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(runFile, cancellationToken));
-        var steps = document.RootElement.GetProperty("steps").EnumerateArray().ToArray();
-        var anchor = Assert.Single(
-            steps,
-            step => string.Equals(step.GetProperty("name").GetString(), "PerformanceReady", StringComparison.Ordinal));
-        var telemetry = anchor.GetProperty("telemetry");
-        var anchorFrames = telemetry.GetProperty("capturedFrameCount").GetInt64();
-        var anchorSongMs = telemetry.GetProperty("currentSongTimeMs").GetDouble();
+        JsonElement? anchorTelemetry = null;
+        foreach (var step in document.RootElement.GetProperty("steps").EnumerateArray())
+        {
+            if (step.TryGetProperty("telemetry", out var telemetry)
+                && telemetry.TryGetProperty("playbackAnchorCapturedFrameCount", out _)
+                && telemetry.TryGetProperty("playbackAnchorSongTimeMs", out _))
+            {
+                anchorTelemetry = telemetry;
+            }
+        }
+
+        Assert.True(
+            anchorTelemetry.HasValue,
+            "Run diagnostics must carry a playback-start anchor on some step telemetry.");
+        var telemetryValue = anchorTelemetry!.Value;
+        var anchorFrames = telemetryValue.GetProperty("playbackAnchorCapturedFrameCount").GetInt64();
+        var anchorSongMs = telemetryValue.GetProperty("playbackAnchorSongTimeMs").GetDouble();
         Assert.True(
             anchorFrames > 0,
-            "PerformanceReady anchor must record the sealed capture frames at performance start.");
+            "Playback-start anchor must record the sealed capture frames at playback start.");
         return (anchorFrames + (chartMs - anchorSongMs) * 60.0 / 1000.0) / 60.0;
     }
 

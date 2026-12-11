@@ -141,7 +141,11 @@ namespace DTXMania.Game.Lib.Song
             // they become BOX nodes, so root/Pack/Song_i/song.dtx otherwise
             // re-enumerates Pack for every song (N squared directory visits).
             // Method-local like the other rebuild caches.
-            var nonBoxFolderCache = new Dictionary<string, SongListNode?>(folderNodeComparer);
+            // Ordinal unconditionally, like setDefPresence below: a cached
+            // non-BOX miss must never merge distinct directories (Pack vs
+            // pack on case-sensitive APFS) and skip the second one's
+            // box.def probe.
+            var nonBoxFolderCache = new Dictionary<string, SongListNode?>(StringComparer.Ordinal);
             // SET.def presence (including misses) cached per directory for one
             // rebuild: warm roots with many folders and no SET.def would
             // otherwise re-enumerate the same ancestors once per song group.
