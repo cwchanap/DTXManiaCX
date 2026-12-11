@@ -535,7 +535,11 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Find a preview image file by searching for known preview filenames with supported extensions
+        /// Find a preview image file by searching for known preview filenames with supported extensions.
+        /// Each literal candidate resolves exact-first through <see cref="SongFileLookup"/>,
+        /// keeping the existing candidate priorities; a unique case-insensitive
+        /// fallback (e.g. JACKET.PNG) wins over the next candidate, exactly as
+        /// an exact hit would. Resource-load retry/failure behavior above is unchanged.
         /// </summary>
         private static string? FindPreviewImageFile(string songDirectory)
         {
@@ -547,10 +551,14 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 foreach (var ext in previewExtensions)
                 {
-                    var testPath = System.IO.Path.Combine(songDirectory, name + ext);
-                    if (System.IO.File.Exists(testPath))
+                    var resolved = SongFileLookup.Resolve(
+                        songDirectory,
+                        name + ext,
+                        System.IO.File.Exists,
+                        System.IO.Directory.EnumerateFileSystemEntries);
+                    if (resolved != null)
                     {
-                        return testPath;
+                        return resolved;
                     }
                 }
             }

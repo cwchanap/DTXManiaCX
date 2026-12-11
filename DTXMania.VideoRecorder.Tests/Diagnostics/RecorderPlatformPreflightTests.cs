@@ -504,8 +504,9 @@ public sealed class RecorderPlatformPreflightTests
         bool isWindows,
         bool isMacOS,
         Version osVersion,
-        Architecture architecture)
-        => new(isWindows, isMacOS, osVersion, architecture);
+        Architecture architecture,
+        bool isLinux = false)
+        => new(isWindows, isMacOS, isLinux, osVersion, architecture);
 
     private static ResolvedRecorderTarget CreateTarget(string repo, string relativeProjectPath)
         => new(repo, repo, GameLaunchTarget.Project(Resolve(repo, relativeProjectPath)));
@@ -797,4 +798,177 @@ public sealed class RecorderPlatformPreflightTests
             Delete(repo);
         }
     }
+
+    /// <summary>
+    /// HPA-1020 Linux render: the DesktopGL game project (the Mac csproj)
+    /// with its TFM-pinned executable Debug apphost, a DISPLAY, and full
+    /// PATH ffmpeg/ffprobe — and none of the OBS/bundled decoder gates.
+    /// </summary>
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRender_LinuxWithAllGates_ShouldPassWithoutBundledGates()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = EvaluateLinuxRender(repo);
+
+            Assert.True(result.Passed);
+            Assert.All(result.Gates, gate => Assert.True(gate.Passed));
+            Assert.Null(result.MacRuntimeDirectory);
+            Assert.DoesNotContain(result.Gates, gate => gate.Name.StartsWith("Bundled", StringComparison.Ordinal));
+            Assert.Contains(result.Gates, gate => gate.Name == "DISPLAY");
+            Assert.Contains(result.Gates, gate => gate.Name == "ffmpeg on PATH");
+            Assert.Contains(result.Gates, gate => gate.Name == "ffprobe on PATH");
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRender_LinuxWithoutDisplay_ShouldFailDisplayGateWithXvfbGuidance()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = EvaluateLinuxRender(repo, display: null);
+
+            Assert.False(result.Passed);
+            var gate = FailedGate(result, "DISPLAY");
+            Assert.Contains("xvfb", gate.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRender_LinuxWithoutApphost_ShouldFailDebugOutputGateBeforeLaunch()
+    {
+        // The managed DLL alone must not satisfy preflight: dotnet run
+        // --no-build executes the native apphost, so a missing apphost would
+        // fail at process launch after the sandbox is already created.
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteManagedAssembly(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = EvaluateLinuxRender(repo);
+
+            Assert.False(result.Passed);
+            var gate = FailedGate(result, "Debug output");
+            Assert.Contains("Debug output", gate.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRender_LinuxWithoutFfmpeg_ShouldFailToolGate()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = EvaluateLinuxRender(repo, ffmpeg: null);
+
+            Assert.False(result.Passed);
+            FailedGate(result, "ffmpeg on PATH");
+            Assert.True(Assert.Single(result.Gates, gate => gate.Name == "ffprobe on PATH").Passed);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRender_LinuxWithoutFfprobe_ShouldFailToolGate()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = EvaluateLinuxRender(repo, ffprobe: null);
+
+            Assert.False(result.Passed);
+            var gate = FailedGate(result, "ffprobe on PATH");
+            Assert.Contains("FFmpeg", gate.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRender_LinuxWithWindowsProject_ShouldFailProjectGate()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Windows);
+        WriteWindowsApphost(repo, GameProjectPaths.Windows);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: false, isMacOS: false, new Version(6, 8), Architecture.X64, isLinux: true),
+                CreateTarget(repo, GameProjectPaths.Windows),
+                ffmpegResolver: () => "/usr/bin/ffmpeg",
+                ffprobeResolver: () => "/usr/bin/ffprobe",
+                displayResolver: () => ":99");
+
+            Assert.False(result.Passed);
+            FailedGate(result, "Linux game project");
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    /// <summary>
+    /// HPA-1020: record/doctor stay explicitly Windows/macOS-only even though
+    /// render now launches on Linux.
+    /// </summary>
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void EvaluateForRecord_LinuxFacts_ShouldRejectPlatform()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRecord(
+                Facts(isWindows: false, isMacOS: false, new Version(6, 8), Architecture.X64, isLinux: true),
+                CreateTarget(repo, GameProjectPaths.Mac));
+
+            Assert.False(result.Passed);
+            var gate = FailedGate(result, "Platform");
+            Assert.Contains("Windows and macOS only", gate.Detail);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    private static RecorderPlatformPreflightResult EvaluateLinuxRender(
+        string repo,
+        string? display = ":99",
+        string? ffmpeg = "/usr/bin/ffmpeg",
+        string? ffprobe = "/usr/bin/ffprobe")
+        => RecorderPlatformPreflight.EvaluateForRender(
+            Facts(isWindows: false, isMacOS: false, new Version(6, 8), Architecture.X64, isLinux: true),
+            CreateTarget(repo, GameProjectPaths.Mac),
+            ffmpegResolver: () => ffmpeg,
+            ffprobeResolver: () => ffprobe,
+            displayResolver: () => display);
 }

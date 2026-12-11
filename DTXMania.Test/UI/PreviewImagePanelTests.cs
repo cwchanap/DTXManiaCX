@@ -832,6 +832,68 @@ public class PreviewImagePanelTests
         }
     }
 
+    /// <summary>
+    /// HPA-1020: a lone uppercase JACKET.PNG with no #PREIMAGE must resolve
+    /// through the conventional-image fallback (exact-first lookup with a
+    /// unique case-insensitive match), preserving the missing-asset null when
+    /// nothing matches.
+    /// </summary>
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void FindPreviewImageFile_WhenOnlyUppercaseJacketExists_ShouldResolveFallback()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-uppercase-jacket", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "JACKET.PNG"), "jacket");
+
+            var found = InvokeStatic<string?>("FindPreviewImageFile", dir);
+
+            Assert.NotNull(found);
+            Assert.True(File.Exists(found));
+            Assert.Equal("JACKET.PNG", Path.GetFileName(found!), StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// HPA-1020: the existing candidate priority survives resolution — an
+    /// exact preview.jpg beats an uppercase JACKET.PNG fallback.
+    /// </summary>
+    [Trait("Category", "LinuxCase")]
+    [Fact]
+    public void FindPreviewImageFile_WhenExactPreviewAndUppercaseJacketExist_ShouldPreferExactPreview()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-exact-priority", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "preview.jpg"), "preview");
+            File.WriteAllText(Path.Combine(dir, "JACKET.PNG"), "jacket");
+
+            var found = InvokeStatic<string?>("FindPreviewImageFile", dir);
+
+            Assert.NotNull(found);
+            Assert.EndsWith(Path.Combine(dir, "preview.jpg"), found!);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public void ClearDisposedTextureReference_WhenMatchesCurrentPreview_ShouldClearCurrentPreviewOnly()
     {

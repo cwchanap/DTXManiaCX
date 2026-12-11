@@ -19,6 +19,13 @@ public static class GameProjectPaths
                 return Mac;
             }
 
+            if (OperatingSystem.IsLinux())
+            {
+                // The Mac csproj is the already-proven net10.0 DesktopGL
+                // build, which runs on Linux (HPA-1020 render only).
+                return Mac;
+            }
+
             throw new PlatformNotSupportedException("DTXMania automation supports Windows and macOS only.");
         }
     }

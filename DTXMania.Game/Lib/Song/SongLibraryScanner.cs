@@ -210,8 +210,12 @@ namespace DTXMania.Game.Lib.Song
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var setDefPath = Path.Combine(directoryPath, "set.def");
-            if (File.Exists(setDefPath))
+            var setDefPath = SongFileLookup.Resolve(
+                directoryPath,
+                "set.def",
+                File.Exists,
+                ListDefinitionEntries);
+            if (setDefPath != null)
             {
                 await ParseSetDefinitionIntoBatchAsync(
                     setDefPath,
@@ -230,11 +234,15 @@ namespace DTXMania.Game.Lib.Song
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var directory = new DirectoryInfo(subdirectoryPath);
-                var boxDefPath = Path.Combine(subdirectoryPath, "box.def");
+                var boxDefPath = SongFileLookup.Resolve(
+                    subdirectoryPath,
+                    "box.def",
+                    File.Exists,
+                    ListDefinitionEntries);
                 var isBox = directory.Name.StartsWith(
                     "DTXFiles.",
                     StringComparison.OrdinalIgnoreCase) ||
-                    File.Exists(boxDefPath);
+                    boxDefPath != null;
                 if (!isBox)
                 {
                     await EnumerateDirectoryIntoBatchAsync(
@@ -247,7 +255,7 @@ namespace DTXMania.Game.Lib.Song
                 }
 
                 BoxDefinition? boxDefinition = null;
-                if (File.Exists(boxDefPath))
+                if (boxDefPath != null)
                 {
                     try
                     {
@@ -441,34 +449,18 @@ namespace DTXMania.Game.Lib.Song
                 // Reject absolute set.def chart references outright.
                 // Path.Combine silently overrides the set.def directory when
                 // the second argument is rooted, which would let an absolute
-                // path point anywhere on disk.
-                if (Path.IsPathRooted(fileName))
-                {
-                    continue;
-                }
-
-                var path = SongPathIdentity.Normalize(
-                    Path.Combine(directory, fileName));
-                if (!DTXChartParser.IsSupportedFile(path) ||
-                    !File.Exists(path))
-                {
-                    continue;
-                }
-
-                // Reject set.def chart references that escape the directory
-                // containing the set.def. A reference like
-                // ../Sibling/chart.dtx (still inside the active root) creates a
-                // duplicate placeholder: one under the set.def's directory, one
-                // under the chart's own directory. Both resolve to the single
-                // persisted chart in the freshly published hierarchy, but on a
-                // cached restart the chart is placed only by its physical
-                // path, so the duplicate/misplaced node disappears — an
-                // inconsistency between fresh publish and cached
-                // reconstruction. Valid child paths (e.g. charts/basic.dtx)
-                // are permitted.
-                if (!SongPathIdentity.IsUnderNormalizedRoot(
-                        path,
-                        normalizedSetDefDirectory))
+                // path point anywhere on disk. Authored separators are
+                // normalized first; rooted references (including Windows
+                // drive-letter/UNC forms on Unix) and paths escaping the
+                // directory containing the set.def are rejected before any
+                // enumeration, and the resolved path is rechecked after
+                // fallback. Preserve absolute/escape rejection, actual
+                // persisted path, dedup and cold/warm identity.
+                var path = ResolveSetDefChartReference(
+                    directory,
+                    normalizedSetDefDirectory,
+                    fileName);
+                if (path is null)
                 {
                     continue;
                 }
@@ -551,6 +543,54 @@ namespace DTXMania.Game.Lib.Song
                 placeholder,
                 orderedPaths));
         }
+
+        /// <summary>
+        /// One shared resolution path for both SET.def chart-reference joins
+        /// (<see cref="ParseSetDefinitionIntoBatchAsync"/> and
+        /// <see cref="EnumerateSetDefReferencedCharts"/>). Authored separators
+        /// are normalized first; rooted references (including Windows
+        /// drive-letter/UNC forms on Unix) and paths escaping the directory
+        /// containing the set.def are rejected before any enumeration, and the
+        /// resolved path is rechecked after fallback. Returns the normalized
+        /// on-disk path, or null when the reference is rejected, missing, or
+        /// ambiguous — preserving absolute/escape rejection, the actual
+        /// persisted path, dedup and cold/warm identity.
+        /// </summary>
+        private string? ResolveSetDefChartReference(
+            string setDefDirectory,
+            string normalizedSetDefDirectory,
+            string fileName)
+        {
+            var resolved = SongFileLookup.Resolve(
+                setDefDirectory,
+                fileName,
+                File.Exists,
+                ListDefinitionEntries);
+            if (resolved is null)
+            {
+                return null;
+            }
+
+            var normalized = SongPathIdentity.Normalize(resolved);
+            if (!SongPathIdentity.IsUnderNormalizedRoot(
+                    normalized,
+                    normalizedSetDefDirectory))
+            {
+                return null;
+            }
+
+            return DTXChartParser.IsSupportedFile(normalized) && File.Exists(normalized)
+                ? normalized
+                : null;
+        }
+
+        /// <summary>
+        /// Immediate children for definition discovery and reference fallback,
+        /// honoring the scanner's injected file/directory enumeration seams so
+        /// tests control the listing without touching disk.
+        /// </summary>
+        private IEnumerable<string> ListDefinitionEntries(string directory)
+            => _enumerateFiles(directory).Concat(_enumerateDirectories(directory));
 
         private void ProtectSupportedChartPathsInSubtree(
             string directoryPath,
@@ -2331,8 +2371,12 @@ namespace DTXMania.Game.Lib.Song
                     dirInfo.LastWriteTimeUtc,
                     dirInfo.CreationTimeUtc));
 
-                var setDefPath = Path.Combine(directoryPath, "set.def");
-                if (File.Exists(setDefPath))
+                var setDefPath = SongFileLookup.Resolve(
+                    directoryPath,
+                    "set.def",
+                    File.Exists,
+                    ListDefinitionEntries);
+                if (setDefPath != null)
                 {
                     // set.def directory: only referenced charts are imported; loose
                     // charts and subdirectories are NOT scanned (enumeration returns
@@ -2423,14 +2467,11 @@ namespace DTXMania.Game.Lib.Song
             {
                 if (string.IsNullOrWhiteSpace(fileName))
                     continue;
-                if (Path.IsPathRooted(fileName))
-                    continue;
-                var path = SongPathIdentity.Normalize(Path.Combine(directory, fileName));
-                if (DTXChartParser.IsSupportedFile(path) &&
-                    File.Exists(path) &&
-                    SongPathIdentity.IsUnderNormalizedRoot(
-                        path, normalizedSetDefDirectory) &&
-                    emitted.Add(path))
+                var path = ResolveSetDefChartReference(
+                    directory,
+                    normalizedSetDefDirectory,
+                    fileName);
+                if (path != null && emitted.Add(path))
                 {
                     yield return path;
                 }

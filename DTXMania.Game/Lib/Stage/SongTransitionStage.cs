@@ -443,7 +443,11 @@ namespace DTXMania.Game.Lib.Stage
                 if (_previewTexture == null && _selectedSong != null)
                 {
 
-                    // Look for common preview file names in song directory
+                    // Look for common preview file names in song directory.
+                    // Each literal candidate resolves exact-first (unique
+                    // case-insensitive fallback included), keeping the
+                    // existing candidate priorities and the resource-load
+                    // retry/failure behavior below.
                     var songDir = _selectedSong.DirectoryPath ??
                                  (_selectedSong.DatabaseChart?.FilePath != null ?
                                   System.IO.Path.GetDirectoryName(_selectedSong.DatabaseChart.FilePath) : null);
@@ -452,8 +456,12 @@ namespace DTXMania.Game.Lib.Stage
                         var fallbackFiles = new[] { "preview.jpg", "preview.png", "jacket.jpg", "jacket.png" };
                         foreach (var fallbackFile in fallbackFiles)
                         {
-                            var fallbackPath = System.IO.Path.Combine(songDir, fallbackFile);
-                            if (System.IO.File.Exists(fallbackPath))
+                            var fallbackPath = DTXMania.Game.Lib.Song.SongFileLookup.Resolve(
+                                songDir,
+                                fallbackFile,
+                                System.IO.File.Exists,
+                                System.IO.Directory.EnumerateFileSystemEntries);
+                            if (fallbackPath != null)
                             {
                                 _previewTexture = _resourceManager?.LoadOptionalTexture(fallbackPath);
                                 if (_previewTexture != null)

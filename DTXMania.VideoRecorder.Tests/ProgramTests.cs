@@ -74,6 +74,7 @@ public sealed class ProgramTests
             var facts = new RecorderPlatformFacts(
                 IsWindows: false,
                 IsMacOS: true,
+                IsLinux: false,
                 OsVersion: new Version(15, 0),
                 ProcessArchitecture: Architecture.Arm64);
             var preflight = RecorderPlatformPreflight.Evaluate(
@@ -115,6 +116,7 @@ public sealed class ProgramTests
             var facts = new RecorderPlatformFacts(
                 IsWindows: false,
                 IsMacOS: false,
+                IsLinux: false,
                 OsVersion: new Version(0, 0),
                 ProcessArchitecture: Architecture.X64);
             var preflight = RecorderPlatformPreflight.Evaluate(

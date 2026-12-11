@@ -251,21 +251,23 @@ internal static class RecorderCommandLine
             command,
             environment,
             OperatingSystem.IsWindows(),
-            OperatingSystem.IsMacOS());
+            OperatingSystem.IsMacOS(),
+            OperatingSystem.IsLinux());
 
     internal static void ValidateRender(
         RecorderCommand command,
         RecorderEnvironment environment,
         bool isWindows,
-        bool isMacOS)
+        bool isMacOS,
+        bool isLinux = false)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(environment);
 
-        if (!isWindows && !isMacOS)
+        if (!isWindows && !isMacOS && !isLinux)
         {
             throw new PlatformNotSupportedException(
-                "dtx-video render is supported on Windows and macOS only.");
+                "dtx-video render is supported on Windows, macOS and Linux only.");
         }
 
         // Render never reads or validates OBS settings, even when invalid.

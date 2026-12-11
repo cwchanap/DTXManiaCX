@@ -315,6 +315,161 @@ public static class E2EFixtureBuilder
         return string.Join('\n', lines);
     }
 
+    // Mixed-case render fixture (HPA-1020 §2d): the library half of the CLI
+    // smoke proves exact-first fallback end to end. The chart reference stays
+    // name-exact (backslash separators only) because prepared-chart lookup
+    // matches the persisted library path ordinally; the case drift lives in
+    // the discovered SET.def name and the chip/BGM/preview/AVI/jacket media
+    // the fallback must resolve to real files.
+    public const string MixedCaseSetFileName = "SET.DEF";
+    public const string MixedCaseChartsDirName = "Charts";
+    public const string MixedCaseChartFileName = "Song.DTX";
+    public const string MixedCaseChipFileName = "Chip.WAV";
+    public const string MixedCaseBgmFileName = "BGM.Wav";
+    public const string MixedCasePreviewFileName = "Preview.WAV";
+    public const string MixedCaseAviFileName = "Tiny-Raw-Bgr24.AVI";
+    public const string MixedCaseJacketFileName = "JACKET.PNG";
+    public const string MixedCasePreviewReference = "preview.wav";
+
+    /// <summary>
+    /// Builds the mixed-case render library: an enclosing song root holding
+    /// one band folder with an uppercase <c>SET.DEF</c> referencing a nested
+    /// backslash-separated chart, plus case-drifted chip/BGM/preview/AVI and
+    /// jacket media. With <paramref name="includePreviewAudio"/> false the
+    /// chart references a missing preview, which prepared-chart validation
+    /// rejects after launch (the failure smoke).
+    /// </summary>
+    public static E2EFixture BuildMixedCaseRenderFixture(
+        string runRoot,
+        string repoRoot,
+        int apiPort,
+        bool includePreviewAudio = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+
+        var normalizedRunRoot = Path.GetFullPath(runRoot);
+        var normalizedRepoRoot = Path.GetFullPath(repoRoot);
+        var appDataRoot = Path.Combine(normalizedRunRoot, "appdata");
+        var skinRoot = Path.Combine(normalizedRunRoot, "System");
+        var songRoot = Path.Combine(normalizedRunRoot, "MixedLibrary");
+        var bandDirectory = Path.Combine(songRoot, "MixedBand");
+        var songDirectory = Path.Combine(bandDirectory, MixedCaseChartsDirName);
+        var artifactRoot = Environment.GetEnvironmentVariable(ArtifactRootEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(artifactRoot))
+        {
+            artifactRoot = Path.Combine(normalizedRunRoot, "TestResults", "e2e");
+        }
+        else if (!Path.IsPathRooted(artifactRoot))
+        {
+            artifactRoot = Path.Combine(normalizedRepoRoot, artifactRoot);
+        }
+
+        Directory.CreateDirectory(appDataRoot);
+        Directory.CreateDirectory(Path.Combine(skinRoot, "Graphics"));
+        Directory.CreateDirectory(Path.Combine(skinRoot, "Sounds"));
+        Directory.CreateDirectory(Path.Combine(skinRoot, "Script"));
+        Directory.CreateDirectory(songDirectory);
+        Directory.CreateDirectory(Path.GetFullPath(artifactRoot));
+
+        SeedConfigDatabase(
+            Path.Combine(appDataRoot, "config.db"),
+            songRoot,
+            skinRoot,
+            skinRoot,
+            apiPort,
+            PlaySpeedRange.SnapAndClamp(PlaySpeedRange.Default),
+            PitchRange.SnapAndClamp(PitchRange.Default),
+            enableAutoPlayLanes: true,
+            DrumsNoteDisplayStyle.Lanes);
+
+        var previewReference = includePreviewAudio
+            ? MixedCasePreviewReference
+            : "absent-preview.wav";
+        var chartPath = Path.Combine(songDirectory, MixedCaseChartFileName);
+        File.WriteAllText(chartPath, BuildMixedCaseRenderChart(previewReference), Encoding.UTF8);
+        File.WriteAllText(
+            Path.Combine(bandDirectory, MixedCaseSetFileName),
+            "#TITLE Mixed Band Render\n#L1LABEL Basic\n#L1FILE Charts\\Song.DTX\n",
+            Encoding.UTF8);
+        WriteToneWave(
+            Path.Combine(songDirectory, MixedCaseChipFileName),
+            RenderChipFrequencyHz,
+            durationSeconds: 0.5,
+            toneSeconds: 0.1);
+        WriteToneWave(
+            Path.Combine(songDirectory, MixedCaseBgmFileName),
+            RenderBgmFrequencyHz,
+            durationSeconds: 12.0,
+            toneSeconds: 0.2);
+        if (includePreviewAudio)
+        {
+            WriteToneWave(
+                Path.Combine(songDirectory, MixedCasePreviewFileName),
+                RenderPreviewFrequencyHz,
+                durationSeconds: 2.0,
+                toneSeconds: 2.0);
+        }
+        File.Copy(
+            Path.Combine(normalizedRepoRoot, "DTXMania.Test", "TestData", "Video", BackgroundVideoFileName),
+            Path.Combine(songDirectory, MixedCaseAviFileName),
+            overwrite: true);
+        File.WriteAllBytes(
+            Path.Combine(songDirectory, MixedCaseJacketFileName),
+            Convert.FromBase64String(HitEffectPngBase64));
+        File.WriteAllBytes(
+            Path.Combine(skinRoot, "Graphics", "hit_fx.png"),
+            Convert.FromBase64String(HitEffectPngBase64));
+
+        return new E2EFixture(
+            normalizedRunRoot,
+            appDataRoot,
+            skinRoot,
+            songRoot,
+            songDirectory,
+            Path.Combine(appDataRoot, "config.db"),
+            chartPath,
+            Path.Combine(songDirectory, MixedCaseChipFileName),
+            Path.GetFullPath(artifactRoot),
+            apiPort,
+            ApiKey);
+    }
+
+    /// <summary>
+    /// Mixed-case render chart: the six-note render marker shape with
+    /// case-drifted media references (the on-disk files carry different
+    /// casing) and #AVI01 plus channel-54 triggers so the offline render
+    /// exercises BGA playback.
+    /// </summary>
+    private static string BuildMixedCaseRenderChart(string previewReference)
+    {
+        var lines = new List<string>
+        {
+            $"#TITLE: {SongTitle} Mixed Case",
+            "#ARTIST: CI",
+            "#BPM: 120",
+            "#DLEVEL: 10",
+            "#WAV01: chip.wav",
+            "#WAV02: bgm.wav",
+            $"#PREVIEW: {previewReference}",
+            "#PREIMAGE: jacket.png",
+            "#AVI01: tiny-raw-bgr24.avi",
+            string.Empty,
+            "; Render-audio markers: BGM 440 Hz at time zero, chip 1320 Hz from bar 2.",
+            "#00211: 0100000000000000",
+            "#00212: 0001000000000000",
+            "#00213: 0000010000000000",
+            "#00311: 0100000000000000",
+            "#00312: 0001000000000000",
+            "#00313: 0000010000000000",
+            string.Empty,
+            "#00254: 01",
+            "#00354: 0101",
+            string.Empty,
+        };
+        return string.Join('\n', lines);
+    }
+
     /// <summary>
     /// Render-audio marker chart: the BGM marker is the main background file at
     /// chart time zero, and the first chip lands on bar 2 (4000 ms at 120 BPM).

@@ -240,7 +240,11 @@ namespace DTXMania.Game.Lib.Song
             foreach (var segment in relative.Split(
                 Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
             {
-                if (File.Exists(Path.Combine(current, "set.def")))
+                if (SongFileLookup.Resolve(
+                        current,
+                        "set.def",
+                        File.Exists,
+                        Directory.EnumerateFileSystemEntries) != null)
                     return current;
                 current = Path.Combine(current, segment);
             }
@@ -276,14 +280,17 @@ namespace DTXMania.Game.Lib.Song
 
             // Check if this is a DTXFiles.* prefixed folder or has box.def
             var isDTXFilesFolder = folderName.StartsWith("DTXFiles.", StringComparison.OrdinalIgnoreCase);
-            var boxDefPath = Path.Combine(fullPath, "box.def");
-            var hasBoxDef = File.Exists(boxDefPath);
+            var boxDefPath = SongFileLookup.Resolve(
+                fullPath,
+                "box.def",
+                File.Exists,
+                Directory.EnumerateFileSystemEntries);
 
             // Create folder node if it's a BOX folder
-            if (isDTXFilesFolder || hasBoxDef)
+            if (isDTXFilesFolder || boxDefPath != null)
             {
                 BoxDefinition? boxDef = null;
-                if (hasBoxDef)
+                if (boxDefPath != null)
                 {
                     try
                     {
@@ -468,8 +475,12 @@ namespace DTXMania.Game.Lib.Song
             var titles = new string[activeRoots.Count];
             for (var index = 0; index < activeRoots.Count; index++)
             {
-                var boxDefPath = Path.Combine(activeRoots[index], "box.def");
-                definitions[index] = File.Exists(boxDefPath)
+                var boxDefPath = SongFileLookup.Resolve(
+                    activeRoots[index],
+                    "box.def",
+                    File.Exists,
+                    Directory.EnumerateFileSystemEntries);
+                definitions[index] = boxDefPath != null
                     ? await _definitions.ParseBoxDefinitionAsync(boxDefPath, cancellationToken).ConfigureAwait(false)
                     : null;
                 titles[index] = string.IsNullOrWhiteSpace(definitions[index]?.Title)
