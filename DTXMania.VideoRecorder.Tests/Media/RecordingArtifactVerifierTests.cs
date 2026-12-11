@@ -362,11 +362,14 @@ public sealed class RecordingArtifactVerifierTests
             var raw = Path.Combine(obsRoot, "capture.mp4");
             // Large enough that cancellation fires while the staged copy is
             // in flight (or, on instant-clone filesystems, at the post-copy
-            // commit check): both paths must leave nothing published.
+            // commit check): both paths must leave nothing published. 256 MiB
+            // cannot finish inside the 5 ms timer below (that would need
+            // >50 GB/s through the staging buffer); 64 MiB could, and did
+            // flake on a fast macOS CI runner.
             await using (var stream = File.Create(raw))
             {
                 var chunk = new byte[1024 * 1024];
-                for (var written = 0; written < 64; written++)
+                for (var written = 0; written < 256; written++)
                     await stream.WriteAsync(chunk);
             }
             var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(30), () => null);
