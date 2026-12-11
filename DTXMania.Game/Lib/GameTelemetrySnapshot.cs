@@ -65,8 +65,8 @@ public sealed class GameTelemetrySnapshot
 
     /// <summary>
     /// Sealed frames at the first readable playback frame (song-clock
-    /// start). Recorded once per Performance and cached by the API layer
-    /// so later stages (Result) keep publishing it.
+    /// start). Recorded once per Performance and carried in the Result
+    /// transition payload so Result keeps publishing it without an API poll.
     /// </summary>
     public long? PlaybackAnchorCapturedFrameCount { get; set; }
 

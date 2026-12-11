@@ -199,6 +199,44 @@ namespace DTXMania.Test.GameApi
         }
 
         [Fact]
+        public async Task GetGameStateAsync_WhenLaterStageOmitsPlaybackAnchor_ShouldNotReuseEarlierAnchor()
+        {
+            var includeAnchor = true;
+            var stage = new Mock<IStage>();
+            stage.SetupGet(s => s.Type).Returns(StageType.Performance);
+            stage.SetupGet(s => s.CurrentPhase).Returns(StagePhase.Normal);
+            stage.As<IStageTelemetryProvider>()
+                .Setup(s => s.PopulateTelemetry(It.IsAny<GameTelemetrySnapshot>()))
+                .Callback<GameTelemetrySnapshot>(telemetry =>
+                {
+                    if (!includeAnchor)
+                        return;
+
+                    telemetry.PlaybackAnchorCapturedFrameCount = 123;
+                    telemetry.PlaybackAnchorSongTimeMs = 45.6;
+                });
+
+            var stageManager = new Mock<IStageManager>();
+            stageManager.SetupGet(sm => sm.CurrentStage).Returns(stage.Object);
+
+            var gameContext = new Mock<IGameContext>();
+            gameContext.SetupGet(g => g.StageManager).Returns(stageManager.Object);
+
+            var api = new GameApiImplementation(gameContext.Object);
+
+            var firstState = await api.GetGameStateAsync();
+            var firstTelemetry = Assert.IsType<GameTelemetrySnapshot>(firstState.CustomData["telemetry"]);
+            Assert.Equal(123, firstTelemetry.PlaybackAnchorCapturedFrameCount);
+
+            includeAnchor = false;
+            var secondState = await api.GetGameStateAsync();
+
+            var secondTelemetry = Assert.IsType<GameTelemetrySnapshot>(secondState.CustomData["telemetry"]);
+            Assert.Null(secondTelemetry.PlaybackAnchorCapturedFrameCount);
+            Assert.Null(secondTelemetry.PlaybackAnchorSongTimeMs);
+        }
+
+        [Fact]
         public async Task GetGameStateAsync_WithMidiDeviceAttached_ShouldReportMidiAvailableTrue()
         {
             var stage = new Mock<IStage>();

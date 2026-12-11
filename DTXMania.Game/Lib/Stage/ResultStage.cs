@@ -43,6 +43,8 @@ namespace DTXMania.Game.Lib.Stage
         private DTXMania.Game.Lib.Song.SongListNode? _selectedSong;
         private int _selectedDifficulty;
         private EInstrumentPart _gameplayInstrument = EInstrumentPart.DRUMS;
+        private long? _playbackAnchorCapturedFrameCount;
+        private double? _playbackAnchorSongTimeMs;
 
         // UI components
         private IFont? _resultFont;
@@ -296,6 +298,8 @@ namespace DTXMania.Game.Lib.Stage
             _selectedSong = null;
             _selectedDifficulty = 0;
             _gameplayInstrument = EInstrumentPart.DRUMS;
+            _playbackAnchorCapturedFrameCount = null;
+            _playbackAnchorSongTimeMs = null;
 
             if (_transitionPayload is PerformanceResult result)
             {
@@ -303,6 +307,8 @@ namespace DTXMania.Game.Lib.Stage
                 _selectedSong = result.Song;
                 _selectedDifficulty = result.Difficulty;
                 _gameplayInstrument = result.Instrument;
+                _playbackAnchorCapturedFrameCount = result.PlaybackAnchorCapturedFrameCount;
+                _playbackAnchorSongTimeMs = result.PlaybackAnchorSongTimeMs;
             }
             else
             {
@@ -806,6 +812,8 @@ namespace DTXMania.Game.Lib.Stage
 
             telemetry.SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title;
             telemetry.SelectedDifficulty = _selectedDifficulty;
+            telemetry.PlaybackAnchorCapturedFrameCount = _playbackAnchorCapturedFrameCount;
+            telemetry.PlaybackAnchorSongTimeMs = _playbackAnchorSongTimeMs;
 
             if (_performanceSummary != null)
             {

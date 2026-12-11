@@ -290,6 +290,9 @@ namespace DTXMania.Game.Lib.Stage
                 PlaySpeedRange.SnapAndClamp(config.PlaySpeedPercent),
                 PitchRange.SnapAndClamp(config.PitchSemitones));
             _loadErrorMessage = null;
+            // Stage instances are reused across songs; each activation owns a fresh anchor.
+            _playbackAnchorCapturedFrameCount = null;
+            _playbackAnchorSongTimeMs = null;
             _audioPreparationProgress = null;
             _audioPreparationStartedUtc = DateTime.UtcNow;
             // Extract shared data from stage transition
@@ -1978,7 +1981,8 @@ namespace DTXMania.Game.Lib.Stage
             // No debounce needed here since this is an automatic transition based on game completion
             PublishTelemetry();
             StageManager?.ChangeStage(StageType.Result, new InstantTransition(),
-                new PerformanceResult(summary, _selectedSong, _selectedDifficulty, EInstrumentPart.DRUMS));
+                new PerformanceResult(summary, _selectedSong, _selectedDifficulty, EInstrumentPart.DRUMS,
+                    _playbackAnchorCapturedFrameCount, _playbackAnchorSongTimeMs));
         }
 
         #endregion
