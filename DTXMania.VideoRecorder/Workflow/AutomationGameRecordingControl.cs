@@ -91,6 +91,18 @@ internal sealed class AutomationGameRecordingControl : IGameRecordingControl
         return _client.ActivatePreparedChartAsync(token);
     }
 
+    public Task<CaptureStartResult> StartCaptureAsync(CancellationToken token)
+    {
+        ThrowIfDisposed();
+        return _client.StartCaptureAsync(token);
+    }
+
+    public Task<CaptureStopResult> StopCaptureAsync(CancellationToken token)
+    {
+        ThrowIfDisposed();
+        return _client.StopCaptureAsync(token);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed)

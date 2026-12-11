@@ -1,3 +1,4 @@
+using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Telemetry;
 
@@ -29,4 +30,16 @@ internal interface IGameRecordingControl : IAsyncDisposable
     Task StartPreparedPreviewAsync(CancellationToken token);
 
     Task ActivatePreparedChartAsync(CancellationToken token);
+
+    /// <summary>
+    /// Starts the one-shot offline capture (HPA-1019 typed RPC). Only valid
+    /// in a render-mode game; live games reject it.
+    /// </summary>
+    Task<CaptureStartResult> StartCaptureAsync(CancellationToken token);
+
+    /// <summary>
+    /// Seals the completed capture and waits for the finalized video. The
+    /// caller gives this call a deadline that budgets encoding and probing.
+    /// </summary>
+    Task<CaptureStopResult> StopCaptureAsync(CancellationToken token);
 }

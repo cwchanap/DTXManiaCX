@@ -3,22 +3,22 @@ using DTXMania.Automation.Process;
 using DTXMania.Automation.Support;
 using DTXMania.Automation.Telemetry;
 using DTXMania.VideoRecorder.Diagnostics;
-using DTXMania.VideoRecorder.Obs;
 
 namespace DTXMania.VideoRecorder.Workflow;
 
 /// <summary>
 /// Runs one exact chart through the normal CX journey while owning only the
-/// process and OBS recording started by this run.
+/// process and the capture started by this run. The capture adapter
+/// (OBS or offline) owns capture-specific timing, deadlines and ownership;
+/// this workflow keeps one journey with no render-mode branches.
 /// </summary>
 internal sealed class RecordWorkflow
 {
     private static readonly TimeSpan EnterHold = TimeSpan.FromMilliseconds(50);
-    private static readonly TimeSpan ResultHold = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan PreviewMinimum = TimeSpan.FromSeconds(10);
 
     private readonly IGameRecordingControl _game;
-    private readonly IObsRecorder _obs;
+    private readonly ICaptureSession _capture;
     private readonly string _chartPath;
     private readonly GameProcessStartOptions _startOptions;
     private readonly RecordWorkflowOptions _options;
@@ -26,14 +26,14 @@ internal sealed class RecordWorkflow
 
     public RecordWorkflow(
         IGameRecordingControl game,
-        IObsRecorder obs,
+        ICaptureSession capture,
         string chartPath,
         GameProcessStartOptions startOptions,
         RecordWorkflowOptions? options = null,
         RecorderDiagnostics? diagnostics = null)
     {
         _game = game ?? throw new ArgumentNullException(nameof(game));
-        _obs = obs ?? throw new ArgumentNullException(nameof(obs));
+        _capture = capture ?? throw new ArgumentNullException(nameof(capture));
         ArgumentException.ThrowIfNullOrWhiteSpace(chartPath);
         _chartPath = chartPath;
         _startOptions = startOptions ?? throw new ArgumentNullException(nameof(startOptions));
@@ -43,15 +43,16 @@ internal sealed class RecordWorkflow
     }
 
     /// <summary>
-    /// Runs the journey and returns the raw OBS output path when StopRecord
-    /// succeeds. The caller owns verifier publication and final diagnostics
-    /// writing after this method has completed its ownership cleanup.
+    /// Runs the journey and returns the finalized capture output path when the
+    /// capture stops on a successful journey. The caller owns verifier
+    /// publication and final diagnostics writing after this method has
+    /// completed its ownership cleanup.
     /// </summary>
     public async Task<string?> RunAsync(CancellationToken cancellationToken)
     {
-        var obsOwned = false;
-        var obsStopped = false;
-        string? rawOutputPath = null;
+        var captureStarted = false;
+        var captureStopped = false;
+        CaptureStopEvidence? stopEvidence = null;
         Exception? primaryFailure = null;
 
         try
@@ -80,88 +81,43 @@ internal sealed class RecordWorkflow
                     cancellationToken)
                 .ConfigureAwait(false);
             RecordStep("SongSelectReady", songSelect);
+            var preparedTitle = songSelect.SelectedSongTitle!;
 
             // Preparation is intentionally one-shot. Retrying a permanent
             // chart/library failure for the full setup timeout obscures the
             // actionable error returned by CX.
             using (var prepareTimeout = CreateTimeoutSource(
-                       _options.SetupTimeout,
-                       cancellationToken))
+                        _options.SetupTimeout,
+                        cancellationToken))
             {
                 await _game.PrepareVideoChartAsync(_chartPath, prepareTimeout.Token)
                     .ConfigureAwait(false);
             }
             RecordStep("ChartPrepared");
-            await EnsureScreenshotAsync(cancellationToken).ConfigureAwait(false);
+            var preparedScreenshot = await EnsureScreenshotAsync(cancellationToken).ConfigureAwait(false);
+            _diagnostics?.SetScreenshot(
+                RecorderDiagnostics.PreparedSongSelectScreenshotFileName,
+                preparedScreenshot);
             RecordStep("ScreenshotBeforeRecording");
 
-            try
-            {
-                await RunExternalAsync(
-                        token => _obs.ConnectAsync(token),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                _diagnostics?.RecordObsOutcome("Connect", succeeded: true);
-                RecordStep("ObsConnected");
-            }
-            catch (Exception exception)
-            {
-                _diagnostics?.RecordObsOutcome("Connect", succeeded: false, exception.Message);
-                throw;
-            }
-
-            ObsRecordStatus status;
-            try
-            {
-                status = await RunExternalAsync(
-                        token => _obs.GetRecordStatusAsync(token),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                _diagnostics?.RecordObsOutcome(
-                    "Status",
-                    succeeded: true,
-                    status.IsRecording ? "active" : "inactive");
-                RecordStep("ObsStatusChecked");
-            }
-            catch (Exception exception)
-            {
-                _diagnostics?.RecordObsOutcome("Status", succeeded: false, exception.Message);
-                throw;
-            }
-            if (status.IsRecording)
-            {
-                _diagnostics?.RecordObsOutcome(
-                    "Start",
-                    succeeded: false,
-                    "already recording");
-                throw new InvalidOperationException(
-                    "OBS is already recording; stop the existing recording before starting dtx-video.");
-            }
-
-            try
-            {
-                await RunExternalAsync(
-                        token => _obs.StartRecordAsync(token),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                _diagnostics?.RecordObsOutcome("Start", succeeded: true);
-                RecordStep("ObsStarted");
-            }
-            catch (Exception exception)
-            {
-                _diagnostics?.RecordObsOutcome("Start", succeeded: false, exception.Message);
-                throw;
-            }
-            obsOwned = true;
+            _diagnostics?.SetCaptureBackend(_capture.BackendName);
+            await _capture.StartAsync(cancellationToken).ConfigureAwait(false);
+            captureStarted = true;
+            RecordStep("CaptureStarted");
 
             await RunStageOperationAsync(
                     token => _game.StartPreparedPreviewAsync(token),
                     cancellationToken)
                 .ConfigureAwait(false);
             var preview = await WaitForStateAsync(
-                    state => string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
-                        && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
-                        && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds,
+                    state =>
+                    {
+                        _capture.ThrowIfFailed(state);
+                        ThrowIfPreviewFailed(state);
+                        return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                            && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
+                            && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds;
+                    },
                     _options.StageTimeout,
                     "prepared preview playing for ten seconds",
                     cancellationToken)
@@ -172,46 +128,96 @@ internal sealed class RecordWorkflow
                     token => _game.ActivatePreparedChartAsync(token),
                     cancellationToken)
                 .ConfigureAwait(false);
-            var transition = await WaitForStateAsync(
-                    state => string.Equals(state.StageType, "SongTransition", StringComparison.Ordinal),
+            // A transient poll can miss SongTransition entirely; accept a
+            // ready AutoPlay Performance or a terminal valid Result observed
+            // after activation instead of fabricating the missed stage.
+            var advanced = await WaitForStateAsync(
+                    state =>
+                    {
+                        _capture.ThrowIfFailed(state);
+                        ThrowIfWrongChartResult(state, preparedTitle);
+                        return IsTransition(state)
+                            || IsValidPerformance(state)
+                            || IsTerminalValidResult(state, preparedTitle);
+                    },
                     _options.StageTimeout,
-                    "SongTransition",
+                    "SongTransition, ready AutoPlay Performance or completed Result",
                     cancellationToken)
                 .ConfigureAwait(false);
-            RecordStep("SongTransition", transition);
-            var performance = await WaitForStateAsync(
-                    state => string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
-                        && state.PerformanceReady
-                        && state.AutoPlayEnabled
-                        && state.TotalNotes > 0,
-                    _options.StageTimeout,
-                    "ready AutoPlay Performance",
-                    cancellationToken)
-                .ConfigureAwait(false);
-            RecordStep("PerformanceReady", performance);
 
-            var result = await WaitForStateAsync(
-                    state => string.Equals(state.StageType, "Result", StringComparison.Ordinal)
-                        && state.StageCompleted
-                        && state.ClearFlag
-                        && string.Equals(
-                            state.CompletionReason,
-                            "SongComplete",
-                            StringComparison.Ordinal)
-                        && state.TotalNotes > 0
-                        && state.TotalJudgements == state.TotalNotes,
+            GameStateSnapshot? performance = null;
+            GameStateSnapshot? result = null;
+            if (IsTerminalValidResult(advanced, preparedTitle))
+            {
+                result = advanced;
+            }
+            else if (IsValidPerformance(advanced))
+            {
+                performance = advanced;
+                RecordStep("PerformanceReady", performance);
+            }
+            else
+            {
+                RecordStep("SongTransition", advanced);
+                var performanceOrResult = await WaitForStateAsync(
+                        state =>
+                        {
+                            _capture.ThrowIfFailed(state);
+                            ThrowIfWrongChartResult(state, preparedTitle);
+                            return IsValidPerformance(state)
+                                || IsTerminalValidResult(state, preparedTitle);
+                        },
+                        _options.StageTimeout,
+                        "ready AutoPlay Performance or completed Result",
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (IsTerminalValidResult(performanceOrResult, preparedTitle))
+                    result = performanceOrResult;
+                else
+                {
+                    performance = performanceOrResult;
+                    RecordStep("PerformanceReady", performance);
+                }
+            }
+
+            result ??= await WaitForStateAsync(
+                    state =>
+                    {
+                        _capture.ThrowIfFailed(state);
+                        ThrowIfWrongChartResult(state, preparedTitle);
+                        return IsTerminalValidResult(state, preparedTitle);
+                    },
                     _options.PerformanceTimeout,
                     "completed cleared Result",
                     cancellationToken)
                 .ConfigureAwait(false);
             RecordStep("ResultCompleted", result);
 
-            await EnsureScreenshotAsync(cancellationToken).ConfigureAwait(false);
+            var resultScreenshot = await EnsureScreenshotAsync(cancellationToken).ConfigureAwait(false);
+            _diagnostics?.SetScreenshot(
+                RecorderDiagnostics.CompletedResultScreenshotFileName,
+                resultScreenshot);
             RecordStep("ScreenshotAfterResult");
-            // This is a deliberate no-input hold. Do not send a key to advance
-            // Result; the captured frame must remain visible for five seconds.
-            await _options.DelayAsync(ResultHold, cancellationToken).ConfigureAwait(false);
-            RecordStep("ResultHold");
+
+            // The completed Result frame must stay visible through the hold;
+            // the adapter owns hold timing (frame-based offline, wall-clock
+            // live). Do not send a key to advance Result.
+            var hold = await _capture.HoldResultAsync(cancellationToken).ConfigureAwait(false);
+            if (hold is not null)
+                _diagnostics?.RecordHoldResult(hold.BaselineFrameCount, hold.TargetFrameCount, hold.ObservedFrameCount);
+            RecordStep("ResultHold", result);
+
+            stopEvidence = await _capture.StopAsync(journeySucceeded: true).ConfigureAwait(false);
+            captureStopped = true;
+            if (stopEvidence is null || string.IsNullOrWhiteSpace(stopEvidence.OutputPath))
+            {
+                throw new InvalidOperationException(
+                    $"{_capture.BackendName} capture did not return a raw output path after stopping.");
+            }
+            if (stopEvidence.SealedFrameCount.HasValue)
+                _diagnostics?.SetSealedFrameCount(stopEvidence.SealedFrameCount.Value);
+            _diagnostics?.SetRawOutputPath(stopEvidence.OutputPath);
+            RecordStep("CaptureStopped");
         }
         catch (Exception exception)
         {
@@ -222,19 +228,17 @@ internal sealed class RecordWorkflow
         finally
         {
             Exception? cleanupFailure = null;
-            if (obsOwned && !obsStopped)
+            if (captureStarted && !captureStopped)
             {
                 try
                 {
-                    rawOutputPath = await StopOwnedObsAsync().ConfigureAwait(false);
-                    obsStopped = true;
-                    _diagnostics?.SetRawOutputPath(rawOutputPath);
-                    _diagnostics?.RecordObsOutcome("Stop", succeeded: true);
-                    RecordStep("ObsStopped");
+                    await _capture.StopAsync(journeySucceeded: false).ConfigureAwait(false);
+                    captureStopped = true;
+                    RecordStep("CaptureStopped");
                 }
                 catch (Exception exception)
                 {
-                    _diagnostics?.RecordObsOutcome("Stop", succeeded: false, exception.Message);
+                    RecordStep("CaptureStopFailed");
                     cleanupFailure = exception;
                 }
             }
@@ -250,7 +254,7 @@ internal sealed class RecordWorkflow
 
             try
             {
-                await _obs.DisposeAsync().ConfigureAwait(false);
+                await _capture.DisposeAsync().ConfigureAwait(false);
             }
             catch (Exception exception)
             {
@@ -264,7 +268,61 @@ internal sealed class RecordWorkflow
                 ExceptionDispatchInfo.Capture(cleanupFailure).Throw();
         }
 
-        return rawOutputPath;
+        return stopEvidence?.OutputPath;
+    }
+
+    private static bool IsTransition(GameStateSnapshot state) =>
+        string.Equals(state.StageType, "SongTransition", StringComparison.Ordinal);
+
+    private static bool IsValidPerformance(GameStateSnapshot state) =>
+        string.Equals(state.StageType, "Performance", StringComparison.Ordinal)
+        && state.PerformanceReady
+        && state.AutoPlayEnabled
+        && state.TotalNotes > 0;
+
+    private static bool IsTerminalValidResult(GameStateSnapshot state, string preparedTitle) =>
+        string.Equals(state.StageType, "Result", StringComparison.Ordinal)
+        && state.StageCompleted
+        && state.ClearFlag
+        && string.Equals(
+            state.CompletionReason,
+            "SongComplete",
+            StringComparison.Ordinal)
+        && state.TotalNotes > 0
+        && state.TotalJudgements == state.TotalNotes
+        && (string.IsNullOrWhiteSpace(state.SelectedSongTitle)
+            || string.Equals(state.SelectedSongTitle, preparedTitle, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Rejects a completed Result for a different chart without accepting it:
+    /// the journey prepared one exact chart, so a cleared terminal Result for
+    /// another title proves the wrong run.
+    /// </summary>
+    private static void ThrowIfWrongChartResult(GameStateSnapshot state, string preparedTitle)
+    {
+        if (string.Equals(state.StageType, "Result", StringComparison.Ordinal)
+            && state.StageCompleted
+            && !string.IsNullOrWhiteSpace(state.SelectedSongTitle)
+            && !string.Equals(state.SelectedSongTitle, preparedTitle, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Completed Result is for '{state.SelectedSongTitle}', not the prepared chart '{preparedTitle}'.");
+        }
+    }
+
+    /// <summary>
+    /// Fails the prepared-preview wait promptly on an explicit preview
+    /// failure. Scoped to this phase so ordinary interactive states never
+    /// trip it; never throws from the probe itself.
+    /// </summary>
+    private static void ThrowIfPreviewFailed(GameStateSnapshot state)
+    {
+        if (string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+            && string.Equals(state.PreparedPreviewState, "Failed", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Prepared preview entered the Failed state; aborting the recording journey.");
+        }
     }
 
     private void RecordStep(string name, GameStateSnapshot? snapshot = null)
@@ -286,7 +344,7 @@ internal sealed class RecordWorkflow
             .ConfigureAwait(false);
     }
 
-    private async Task EnsureScreenshotAsync(CancellationToken cancellationToken)
+    private async Task<string> EnsureScreenshotAsync(CancellationToken cancellationToken)
     {
         var screenshot = await RunExternalAsync(
                 token => _game.TakeScreenshotBase64Async(token),
@@ -297,12 +355,8 @@ internal sealed class RecordWorkflow
             throw new InvalidOperationException(
                 "CX returned an empty screenshot at a recording barrier.");
         }
-    }
 
-    private async Task<string> StopOwnedObsAsync()
-    {
-        using var timeout = new CancellationTokenSource(_options.ExternalIoTimeout);
-        return await _obs.StopRecordAsync(timeout.Token).ConfigureAwait(false);
+        return screenshot;
     }
 
     private async Task RunStageOperationAsync(

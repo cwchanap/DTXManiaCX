@@ -83,7 +83,7 @@ public static class E2EFixtureBuilder
         File.WriteAllText(
             paths.ChartPath,
             renderAudioMarkers
-                ? BuildRenderChart()
+                ? BuildRenderChart(includeBackgroundVideo)
                 : BuildChart(includeBackgroundVideo, extraChartBars, drumNoteTailBars, includeTempoTail),
             Encoding.UTF8);
         var audioPath = Path.Combine(
@@ -318,9 +318,12 @@ public static class E2EFixtureBuilder
     /// <summary>
     /// Render-audio marker chart: the BGM marker is the main background file at
     /// chart time zero, and the first chip lands on bar 2 (4000 ms at 120 BPM).
-    /// Six notes keep the existing cleared-Result assertions.
+    /// Six notes keep the existing cleared-Result assertions. With background
+    /// video requested, emits #AVI01 and channel 54 triggers (reusing the
+    /// existing fixture pattern) so the offline render actually exercises BGA
+    /// playback instead of merely staging the AVI.
     /// </summary>
-    private static string BuildRenderChart()
+    private static string BuildRenderChart(bool includeBackgroundVideo = false)
     {
         var lines = new List<string>
         {
@@ -332,6 +335,10 @@ public static class E2EFixtureBuilder
             $"#WAV02: {RenderBgmFileName}",
             $"#PREVIEW: {RenderPreviewFileName}",
         };
+        if (includeBackgroundVideo)
+        {
+            lines.Add($"#AVI01: {BackgroundVideoFileName}");
+        }
 
         lines.AddRange(new[]
         {
@@ -345,6 +352,14 @@ public static class E2EFixtureBuilder
             "#00313: 0000010000000000",
             string.Empty,
         });
+        if (includeBackgroundVideo)
+        {
+            // Bars 2-3 last 2000 ms each at 120 BPM; retrigger the one-second
+            // clip at each bar start and mid-bar 3 so BGA stays active across
+            // the chart (same twice-per-bar pattern as the base chart).
+            lines.Add("#00254: 01");
+            lines.Add("#00354: 0101");
+        }
         return string.Join('\n', lines);
     }
 

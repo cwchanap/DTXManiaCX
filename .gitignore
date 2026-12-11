@@ -27,6 +27,9 @@ screenshots/
 .worktrees/
 .superpowers/
 
+# dtx-video render default output (also when invoked from nested checkouts).
+renders/
+
 # Python
 __pycache__/
 *.py[cod]

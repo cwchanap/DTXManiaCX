@@ -226,6 +226,104 @@ public sealed class RecordingArtifactVerifierTests
     }
 
     [Theory]
+    [InlineData("capture.mkv")]
+    [InlineData("capture")]
+    public async Task VerifyAndPublishAsync_WithNonMp4RawFile_ShouldRejectUnfinalized(string fileName)
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var raw = Path.Combine(obsRoot, fileName);
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                verifier.VerifyAndPublishAsync(raw, obsRoot, Path.Combine(root, "published")));
+
+            Assert.Contains("MP4", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAndPublishAsync_WithPartialRawFile_ShouldRejectPartial()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var raw = Path.Combine(obsRoot, "capture.partial.mp4");
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                verifier.VerifyAndPublishAsync(raw, obsRoot, Path.Combine(root, "published")));
+
+            Assert.Contains("partial", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAndPublishAsync_WithRequireFfprobeAndMissingTool_ShouldFailClosed()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var raw = Path.Combine(obsRoot, "capture.mp4");
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(
+                TimeSpan.FromSeconds(1),
+                () => null,
+                requireFfprobe: true);
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                verifier.VerifyAndPublishAsync(raw, obsRoot, Path.Combine(root, "published")));
+
+            Assert.Contains("ffprobe", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.False(Directory.Exists(Path.Combine(root, "published")));
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAndPublishAsync_WithoutRequireFfprobe_ShouldWarnAndPublish()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var raw = Path.Combine(obsRoot, "capture.mp4");
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(
+                TimeSpan.FromSeconds(1),
+                () => null,
+                requireFfprobe: false);
+
+            var result = await verifier.VerifyAndPublishAsync(
+                raw, obsRoot, Path.Combine(root, "published"));
+
+            Assert.Contains("ffprobe", result.Warning, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(result.PublishedPath));
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]

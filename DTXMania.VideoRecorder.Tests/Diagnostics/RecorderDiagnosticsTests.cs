@@ -114,6 +114,127 @@ public sealed class RecorderDiagnosticsTests
         };
     }
 
+    [Fact]
+    public async Task WriteAsync_WithScreenshotsAndCaptureEvidence_ShouldPersistPngsAndEvidenceWithoutBase64()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "run-shots", "api-secret", "obs-secret");
+            diagnostics.SetCaptureBackend("offline");
+            diagnostics.RecordHoldResult(
+                baselineFrameCount: 120,
+                targetFrameCount: 420,
+                observedFrameCount: 431);
+            diagnostics.SetSealedFrameCount(431);
+            const string shot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+            diagnostics.SetScreenshot(
+                RecorderDiagnostics.PreparedSongSelectScreenshotFileName,
+                shot);
+            diagnostics.SetScreenshot(
+                RecorderDiagnostics.CompletedResultScreenshotFileName,
+                shot);
+            diagnostics.MarkCompleted();
+
+            await diagnostics.WriteAsync("stdout", "stderr");
+
+            var runDirectory = Path.Combine(output, "diagnostics", "run-shots");
+            Assert.Equal(
+                new[] { "completed-result.png", "cx-stderr.log", "cx-stdout.log", "prepared-song-select.png", "run.json" },
+                Directory.EnumerateFiles(runDirectory)
+                    .Select(Path.GetFileName)
+                    .OrderBy(static name => name, StringComparer.Ordinal)
+                    .ToArray());
+
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(runDirectory, "run.json")));
+            var root = document.RootElement;
+            Assert.Equal("offline", root.GetProperty("captureBackend").GetString());
+            var hold = root.GetProperty("hold");
+            Assert.Equal(120, hold.GetProperty("baselineFrameCount").GetInt64());
+            Assert.Equal(420, hold.GetProperty("targetFrameCount").GetInt64());
+            Assert.Equal(431, hold.GetProperty("observedFrameCount").GetInt64());
+            Assert.Equal(11, hold.GetProperty("overshoot").GetInt64());
+            Assert.Equal(431, root.GetProperty("sealedFrameCount").GetInt64());
+            var allText = string.Join(
+                "\n",
+                Directory.EnumerateFiles(runDirectory).Select(File.ReadAllText));
+            Assert.DoesNotContain(shot, allText, StringComparison.Ordinal);
+
+            var expected = Convert.FromBase64String(shot);
+            Assert.Equal(
+                expected,
+                await File.ReadAllBytesAsync(
+                    Path.Combine(runDirectory, "prepared-song-select.png")));
+            Assert.Equal(
+                expected,
+                await File.ReadAllBytesAsync(
+                    Path.Combine(runDirectory, "completed-result.png")));
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
+    public async Task WriteAsync_OnFailure_ShouldRetainCapturedScreenshots()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "run-partial", "api-secret", string.Empty);
+            const string shot = "aGVsbG8=";
+            diagnostics.SetScreenshot(
+                RecorderDiagnostics.PreparedSongSelectScreenshotFileName,
+                shot);
+            diagnostics.MarkFailure(new InvalidOperationException("Result screenshot failed"));
+
+            await diagnostics.WriteAsync("stdout", "stderr");
+
+            var runDirectory = Path.Combine(output, "diagnostics", "run-partial");
+            using var document = JsonDocument.Parse(
+                await File.ReadAllTextAsync(Path.Combine(runDirectory, "run.json")));
+            Assert.Equal("Failed", document.RootElement.GetProperty("status").GetString());
+            Assert.Equal(
+                Convert.FromBase64String(shot),
+                await File.ReadAllBytesAsync(
+                    Path.Combine(runDirectory, "prepared-song-select.png")));
+            Assert.False(File.Exists(Path.Combine(runDirectory, "completed-result.png")));
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("not-base64!!")]
+    public void SetScreenshot_WithInvalidPayload_ShouldReject(string? payload)
+    {
+        // The constructor touches no filesystem state, so no cleanup is needed.
+        var diagnostics = new RecorderDiagnostics(
+            Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            "run-invalid");
+
+        Assert.ThrowsAny<Exception>(
+            () => diagnostics.SetScreenshot("shot.png", payload!));
+    }
+
+    [Fact]
+    public void SetScreenshot_WithPathTraversalName_ShouldReject()
+    {
+        var diagnostics = new RecorderDiagnostics(
+            Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            "run-traversal");
+
+        Assert.Throws<ArgumentException>(
+            () => diagnostics.SetScreenshot("../escape.png", "aGVsbG8="));
+    }
+
     private static string CreateTemporaryDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "dtx-video-diagnostics-tests", Guid.NewGuid().ToString("N"));

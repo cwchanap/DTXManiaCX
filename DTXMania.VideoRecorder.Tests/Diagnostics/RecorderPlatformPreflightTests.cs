@@ -653,4 +653,148 @@ public sealed class RecorderPlatformPreflightTests
         if (Directory.Exists(path))
             Directory.Delete(path, recursive: true);
     }
+
+    [Fact]
+    public void EvaluateForRender_MacOs15Arm64WithApphostAndPathTools_PassesWithoutBundledGates()
+    {
+        // Render must not inherit the OBS/bundled decoder certification
+        // gates: no bundled runtime is staged here at all.
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: false, isMacOS: true, new Version(15, 0), Architecture.Arm64),
+                CreateTarget(repo, GameProjectPaths.Mac),
+                ffmpegResolver: () => "/usr/local/bin/ffmpeg",
+                ffprobeResolver: () => "/usr/local/bin/ffprobe");
+
+            Assert.True(result.Passed);
+            Assert.All(result.Gates, gate => Assert.True(gate.Passed));
+            Assert.DoesNotContain(result.Gates, gate => gate.Name.StartsWith("Bundled", StringComparison.Ordinal));
+            Assert.Null(result.MacRuntimeDirectory);
+            Assert.Contains(result.Gates, gate => gate.Name == "ffmpeg on PATH");
+            Assert.Contains(result.Gates, gate => gate.Name == "ffprobe on PATH");
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void EvaluateForRender_MacOs15Arm64WithoutPathTools_FailsToolGatesOnly()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: false, isMacOS: true, new Version(15, 0), Architecture.Arm64),
+                CreateTarget(repo, GameProjectPaths.Mac),
+                ffmpegResolver: () => null,
+                ffprobeResolver: () => null);
+
+            Assert.False(result.Passed);
+            Assert.True(Assert.Single(result.Gates, gate => gate.Name == "Debug output").Passed);
+            FailedGate(result, "ffmpeg on PATH");
+            FailedGate(result, "ffprobe on PATH");
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void EvaluateForRender_MacOs15Arm64WithoutBundledRuntime_PassesWhileRecordFails()
+    {
+        // The distinguishing gate: record/doctor require the bundled runtime
+        // pair, render requires PATH tools instead.
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        WriteApphost(repo, GameProjectPaths.Mac);
+        try
+        {
+            var record = RecorderPlatformPreflight.EvaluateForRecord(
+                Facts(isWindows: false, isMacOS: true, new Version(15, 0), Architecture.Arm64),
+                CreateTarget(repo, GameProjectPaths.Mac));
+            Assert.False(record.Passed);
+
+            var render = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: false, isMacOS: true, new Version(15, 0), Architecture.Arm64),
+                CreateTarget(repo, GameProjectPaths.Mac),
+                ffmpegResolver: () => "/usr/local/bin/ffmpeg",
+                ffprobeResolver: () => "/usr/local/bin/ffprobe");
+            Assert.True(render.Passed);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void EvaluateForRender_WindowsWithApphostAndFfprobe_PassesWithoutEncoderGate()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Windows);
+        WriteWindowsApphost(repo, GameProjectPaths.Windows);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: true, isMacOS: false, new Version(10, 0), Architecture.X64),
+                CreateTarget(repo, GameProjectPaths.Windows),
+                ffprobeResolver: () => "C:\\ffmpeg\\bin\\ffprobe.exe");
+
+            Assert.True(result.Passed);
+            Assert.All(result.Gates, gate => Assert.True(gate.Passed));
+            Assert.Contains(result.Gates, gate => gate.Name == "ffprobe on PATH");
+            Assert.DoesNotContain(result.Gates, gate => gate.Name == "ffmpeg on PATH");
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void EvaluateForRender_WindowsWithoutFfprobe_FailsToolGate()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Windows);
+        WriteWindowsApphost(repo, GameProjectPaths.Windows);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: true, isMacOS: false, new Version(10, 0), Architecture.X64),
+                CreateTarget(repo, GameProjectPaths.Windows),
+                ffprobeResolver: () => null);
+
+            Assert.False(result.Passed);
+            var gate = FailedGate(result, "ffprobe on PATH");
+            Assert.Contains("FFmpeg", gate.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
+
+    [Fact]
+    public void EvaluateForRender_UnsupportedPlatform_FailsRenderPlatformGate()
+    {
+        var repo = CreateFakeRepo(GameProjectPaths.Mac);
+        try
+        {
+            var result = RecorderPlatformPreflight.EvaluateForRender(
+                Facts(isWindows: false, isMacOS: false, new Version(0, 0), Architecture.X64),
+                CreateTarget(repo, GameProjectPaths.Mac));
+
+            Assert.False(result.Passed);
+            var gate = FailedGate(result, "Platform");
+            Assert.Contains("render", gate.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Delete(repo);
+        }
+    }
 }
