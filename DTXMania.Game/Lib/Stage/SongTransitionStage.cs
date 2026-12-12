@@ -971,6 +971,25 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
+        /// Left edge of the integer run. NX starts it at x=187, which only fits one digit
+        /// before the dot; longer runs (10.05) grow leftwards so their last digit keeps
+        /// NX's place.
+        /// </summary>
+        internal static int ResolveIntegerRunX(string integer) =>
+            SongTransitionUILayout.NxLevelDigits.IntegerX
+            - Math.Max(0, (integer?.Length ?? 0) - 1) * SongTransitionUILayout.NxLevelDigits.Advance;
+
+        /// <summary>
+        /// "Transition.JacketAnchor=topleft" keeps CX's original jacket transform: the
+        /// fitted image drawn from <see cref="SongTransitionUILayout.PreviewImage.Position"/>
+        /// and rotated about that corner. The default ("center") rotates it about its own
+        /// centre at <see cref="ResolveJacketCenter"/>, as NX does.
+        /// </summary>
+        internal static bool UsesTopLeftJacketAnchor(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            string.Equals(theme.GetString("Transition.JacketAnchor", "center")?.Trim(), "topleft",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Source cell of a large digit in 6_LevelNumber.png ('0'..'9' at x = 100 * n).
         /// </summary>
         internal static Rectangle? GetLargeDigitSource(char ch)
@@ -1259,7 +1278,7 @@ namespace DTXMania.Game.Lib.Stage
 
             _levelDigitsTexture.Draw(spriteBatch, SongTransitionUILayout.NxLevelDigits.DotPosition,
                 SongTransitionUILayout.NxLevelDigits.DotSource);
-            DrawLargeDigitRun(spriteBatch, parts.Value.integer, SongTransitionUILayout.NxLevelDigits.IntegerX);
+            DrawLargeDigitRun(spriteBatch, parts.Value.integer, ResolveIntegerRunX(parts.Value.integer));
             DrawLargeDigitRun(spriteBatch, parts.Value.decimals, SongTransitionUILayout.NxLevelDigits.DecimalX);
         }
 
@@ -1290,12 +1309,17 @@ namespace DTXMania.Game.Lib.Stage
                 var uniformScale = Math.Min(size.X / _previewTexture.Width, size.Y / _previewTexture.Height);
                 var finalScale = new Vector2(uniformScale, uniformScale);
 
+                var theme = _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty;
+                if (UsesTopLeftJacketAnchor(theme))
+                {
+                    _previewTexture.Draw(spriteBatch, SongTransitionUILayout.PreviewImage.Position,
+                        finalScale, rotation, Vector2.Zero);
+                    return;
+                }
+
                 // NX rotates the jacket about its own centre.
                 var origin = new Vector2(_previewTexture.Width / 2f, _previewTexture.Height / 2f);
-                var center = ResolveJacketCenter(
-                    _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
-
-                _previewTexture.Draw(spriteBatch, center, finalScale, rotation, origin);
+                _previewTexture.Draw(spriteBatch, ResolveJacketCenter(theme), finalScale, rotation, origin);
             }
             catch (Exception)
             {

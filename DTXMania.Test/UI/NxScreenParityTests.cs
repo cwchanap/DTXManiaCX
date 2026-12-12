@@ -225,6 +225,13 @@ namespace DTXMania.Test.UI
             Assert.False(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, defaultRun));
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, slowRun));
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, failedSave));
+            // Input waits for the save, so its progress stays visible; a finished save hides it.
+            Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty,
+                ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null,
+                    new ResultSavePresentation(ResultSaveState.Saving))));
+            Assert.False(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty,
+                ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null,
+                    new ResultSavePresentation(ResultSaveState.Saved))));
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(
                 Theme("Result.ShowDefaultPlaybackProfile=true"), defaultRun));
         }
@@ -569,20 +576,67 @@ namespace DTXMania.Test.UI
             Assert.False(SongTransitionStage.UsesEdgeTitleStyle(theme));
             Assert.False(SongTransitionStage.UsesBitmapLevelDigits(theme));
             Assert.False(SongTransitionStage.ShouldShowPlaybackProfile(theme, 100, 0));
-            Assert.Equal(new Vector2(878, 251), SongTransitionStage.ResolveJacketCenter(theme));
+            // Neon keeps CX's top-left jacket transform, so nonsquare jackets land where they did.
+            Assert.True(SongTransitionStage.UsesTopLeftJacketAnchor(theme));
         }
 
         [Fact]
-        public void CxNeonTheme_JacketCenter_ShouldMatchItsFormerTopLeftAnchor()
+        public void Transition_JacketAnchor_ShouldDefaultToNxCentre()
         {
-            // Neon drew the 384px jacket from a (640, 120) top-left, rotated -0.28 about that corner.
-            double c = Math.Cos(-0.28), s = Math.Sin(-0.28);
-            double x = 640 + 192 * c - 192 * s;
-            double y = 120 + 192 * s + 192 * c;
+            Assert.False(SongTransitionStage.UsesTopLeftJacketAnchor(SkinTheme.Empty));
+            Assert.False(SongTransitionStage.UsesTopLeftJacketAnchor(Theme("Transition.JacketAnchor=center")));
+            Assert.True(SongTransitionStage.UsesTopLeftJacketAnchor(Theme("Transition.JacketAnchor= TopLeft ")));
+        }
 
-            var center = SongTransitionStage.ResolveJacketCenter(NeonTheme());
-            Assert.InRange(center.X - x, -0.5, 0.5);
-            Assert.InRange(center.Y - y, -0.5, 0.5);
+        [Theory]
+        [InlineData("9", 187)]
+        [InlineData("10", 97)]
+        [InlineData("", 187)]
+        public void Transition_IntegerLevelRun_ShouldEndWhereNxsSingleDigitDoes(string integer, int x)
+        {
+            Assert.Equal(x, SongTransitionStage.ResolveIntegerRunX(integer));
+        }
+
+        [Fact]
+        public void DifficultyLabel_OnlyPrintableAscii_ShouldUseConsoleFont()
+        {
+            Assert.True(SongStatusPanel.IsConsolePrintable("MASTER"));
+            Assert.False(SongStatusPanel.IsConsolePrintable("あ"));
+            Assert.False(SongStatusPanel.IsConsolePrintable("EXTRÊME"));
+            Assert.Equal(1f, SongStatusPanel.ComputeLabelFitScale(60));
+            Assert.Equal(0.5f, SongStatusPanel.ComputeLabelFitScale(204), 4);
+        }
+
+        [Fact]
+        public void ResultCounts_ShouldKeepValuesAbove9999AndFitFourCells()
+        {
+            Assert.Equal("   5", ResultScreenRenderer.FormatResultCount(5));
+            Assert.Equal("9999", ResultScreenRenderer.FormatResultCount(9999));
+            Assert.Equal("10000", ResultScreenRenderer.FormatResultCount(10000));
+            Assert.Equal("   0", ResultScreenRenderer.FormatResultCount(-3));
+            Assert.Equal(NxResultGlyphs.SmallAdvance, ResultScreenRenderer.ResolveCountAdvance(4));
+            Assert.Equal(NxResultGlyphs.SmallAdvance * 4f / 5f, ResultScreenRenderer.ResolveCountAdvance(5), 4);
+        }
+
+        [Theory]
+        [InlineData(40, 690, 337, 361, 694)] // NX footer: after "Bookmarks"
+        [InlineData(40, 690, 90, 130, 694)]  // a short strip leaves the caption in place
+        [InlineData(40, 8, 337, 130, 694)]   // CX Neon: tabs in the header band
+        public void PlaybackProfile_ShouldClearFooterTabs(int tabsX, int tabsY, float tabsEnd, float x, float y)
+        {
+            Assert.Equal(new Vector2(x, y),
+                SongSelectionStage.ResolvePlaybackProfilePosition(new Vector2(tabsX, tabsY), tabsEnd));
+        }
+
+        [Fact]
+        public void ProgressBar_TimeZeroChart_ShouldStillBind()
+        {
+            var bar = new ProgressSectionBar();
+            bar.Bind(new[] { new Note { Id = 0, TimeMs = 0 } }, 500);
+
+            Assert.True(bar.IsBound);
+            Assert.Contains(bar.GetBlocks(0, false), b => b.Bounds.Bottom == 15 + 540);
+            Assert.Equal(ProgressSectionBar.Height, ProgressSectionBar.GetFillHeight(500, 500));
         }
 
         [Fact]

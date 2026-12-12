@@ -111,6 +111,33 @@ public class LanesPlayfieldConcreteTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void LoadOptional_ShouldKeepLoadedArtAndRejectTheFallback(bool loaded)
+    {
+        var resources = new Mock<IResourceManager>();
+        var texture = new Mock<ITexture>();
+        var value = texture.Object;
+        resources.Setup(r => r.TryLoadTexture(TexturePath.PanelIcons, out value)).Returns(loaded);
+
+        var result = LanesPlayfield.LoadOptional(resources.Object, TexturePath.PanelIcons, out var cached);
+
+        Assert.Equal(loaded, cached);
+        if (loaded)
+        {
+            Assert.Same(texture.Object, result);
+            texture.Verify(t => t.Dispose(), Times.Never);
+        }
+        else
+        {
+            // The 1x1 fallback is caller-owned: dispose it instead of drawing a white badge.
+            Assert.Null(result);
+            texture.Verify(t => t.Dispose(), Times.Once);
+            texture.Verify(t => t.RemoveReference(), Times.Never);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void ConstructorFailureWhenSkillTextureValidationThrows_ShouldReleaseTextureAndPrefix(bool cached)
     {
         var resources = CreateResources(out var pixel);
