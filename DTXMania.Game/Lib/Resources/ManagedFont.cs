@@ -124,7 +124,7 @@ namespace DTXMania.Game.Lib.Resources
 
                 var (assetName, resolvedStyle, resolvedSize) = GetBestSpriteFontAssetName(fontPath, size, style);
                 if (TryLoadSpriteFontAsset(assetName, out var spriteFont))
-                    return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle);
+                    return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle) { LoadedAssetName = assetName };
 
                 // The closest asset failed to load (e.g. the 8192px NotoSerifJP-48
                 // atlas on a device limited to 4096px textures). Step down through
@@ -133,12 +133,22 @@ namespace DTXMania.Game.Lib.Resources
                 foreach (var (fallbackSize, fallbackAsset) in GetSmallerRegularAssets(fontPath, resolvedSize))
                 {
                     if (TryLoadSpriteFontAsset(fallbackAsset, out spriteFont))
-                        return new ManagedFont(spriteFont, fontPath, fallbackSize, FontStyle.Regular);
+                        return new ManagedFont(spriteFont, fontPath, fallbackSize, FontStyle.Regular) { LoadedAssetName = fallbackAsset };
                 }
 
-                return new ManagedFont(LoadDefaultSpriteFont(), fontPath, DefaultFontAssetSize, FontStyle.Regular);
+                return new ManagedFont(LoadDefaultSpriteFont(), fontPath, DefaultFontAssetSize, FontStyle.Regular)
+                {
+                    LoadedAssetName = DefaultFontAssetName
+                };
             }
         }
+
+        /// <summary>
+        /// The baked SpriteFont asset this font draws with (e.g. "BIZUDPGothic-24", or
+        /// "NotoSerifJP" when the requested family failed to load); null when it was
+        /// wrapped from an existing SpriteFont. <see cref="SourcePath"/> keeps the request.
+        /// </summary>
+        public string? LoadedAssetName { get; private init; }
 
         private const string DefaultFontAssetName = "NotoSerifJP";
         private const int DefaultFontAssetSize = 14;

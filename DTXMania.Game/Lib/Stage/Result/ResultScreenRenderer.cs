@@ -796,7 +796,8 @@ namespace DTXMania.Game.Lib.Stage.Result
                     artistPosition.X, ResolveArtistCenterX(theme), _smallFont.MeasureString(model.Artist).X);
             DrawText(spriteBatch, _smallFont, model.Artist, artistPosition, ResolveArtistColor(theme));
 
-            DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha);
+            // The text panel keeps its save status and hit-timing rows on every run.
+            DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha, ShowsPlaybackProfile(theme, model));
 
             DrawValue(spriteBatch, valueFont, model.ChartLevelText, ResolveLevelPosition(theme),
                 valueRightX, ResolveLevelColor(theme), valueScale);
@@ -850,24 +851,28 @@ namespace DTXMania.Game.Lib.Stage.Result
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawPlaybackGroup(SpriteBatch spriteBatch, ResultScreenModel model, ISkinTheme theme, float panelAlpha)
+        private void DrawPlaybackGroup(SpriteBatch spriteBatch, ResultScreenModel model, ISkinTheme theme, float panelAlpha,
+            bool showProfile)
         {
             // The whole playback group (plate + labels) shares the panel
             // reveal alpha so the light label text does not appear over the
             // bright NX background before the plate fades in.
             DrawPlaybackBackdrop(spriteBatch, model, panelAlpha);
-            DrawText(
-                spriteBatch,
-                _smallFont,
-                model.PlaybackProfileText,
-                ResolvePlaybackProfilePosition(theme),
-                ResultUILayout.PlaybackPresentation.ProfileColor * panelAlpha);
-            DrawText(
-                spriteBatch,
-                _smallFont,
-                model.ScoreBucketText,
-                ResolvePlaybackScoreBucketPosition(theme),
-                ResultUILayout.PlaybackPresentation.ScoreBucketColor * panelAlpha);
+            if (showProfile)
+            {
+                DrawText(
+                    spriteBatch,
+                    _smallFont,
+                    model.PlaybackProfileText,
+                    ResolvePlaybackProfilePosition(theme),
+                    ResultUILayout.PlaybackPresentation.ProfileColor * panelAlpha);
+                DrawText(
+                    spriteBatch,
+                    _smallFont,
+                    model.ScoreBucketText,
+                    ResolvePlaybackScoreBucketPosition(theme),
+                    ResultUILayout.PlaybackPresentation.ScoreBucketColor * panelAlpha);
+            }
             // The persisted failure detail rides inline after the FAILED
             // status text, truncated to the row's remaining pixel width —
             // the two-line guidance block below holds the retry instruction
@@ -933,9 +938,17 @@ namespace DTXMania.Game.Lib.Stage.Result
         /// "Result.ShowDefaultPlaybackProfile" keeps the group on screen always.
         /// </summary>
         internal static bool ShouldShowPlaybackGroup(ISkinTheme theme, ResultScreenModel model) =>
-            theme.GetBool("Result.ShowDefaultPlaybackProfile", false)
-            || !PlaybackProfileFormatter.IsDefault(model.Summary.PlaySpeedPercent, model.Summary.PitchSemitones)
+            ShowsPlaybackProfile(theme, model)
             || model.SavePresentation.State is ResultSaveState.Saving or ResultSaveState.Failed;
+
+        /// <summary>
+        /// The speed/pitch profile and score-bucket captions only appear for a changed
+        /// speed or pitch, on both panel styles; "Result.ShowDefaultPlaybackProfile"
+        /// keeps them for default runs.
+        /// </summary>
+        internal static bool ShowsPlaybackProfile(ISkinTheme theme, ResultScreenModel model) =>
+            theme.GetBool("Result.ShowDefaultPlaybackProfile", false)
+            || !PlaybackProfileFormatter.IsDefault(model.Summary.PlaySpeedPercent, model.Summary.PitchSemitones);
 
         /// <summary>NX's four-column judgement count, without the gameplay HUD's 9999 cap.</summary>
         internal static string FormatResultCount(int count) =>
@@ -1039,7 +1052,7 @@ namespace DTXMania.Game.Lib.Stage.Result
             DrawNxSongInfo(spriteBatch, model, panelAlpha);
 
             if (ShouldShowPlaybackGroup(theme, model))
-                DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha);
+                DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha, ShowsPlaybackProfile(theme, model));
         }
 
         /// <summary>

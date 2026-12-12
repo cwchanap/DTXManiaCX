@@ -45,12 +45,20 @@ namespace DTXMania.Game.Lib.UI
         /// Whole pixels to move a caption drawn at NX <paramref name="points"/> down so its
         /// baseline meets NX's; 0 for NotoSerifJP, whose offsets the layouts were tuned on.
         /// </summary>
-        public static float BaselineOffsetY(IFont font, float points)
-        {
-            var family = Path.GetFileNameWithoutExtension(font?.SourcePath ?? string.Empty);
-            return string.Equals(family, SkinThemeExtensions.DefaultSongTitleFontFamily, StringComparison.OrdinalIgnoreCase)
+        public static float BaselineOffsetY(IFont font, float points) =>
+            DrawsBizUdpGothic((font as ManagedFont)?.LoadedAssetName, font?.SourcePath)
                 ? MathF.Round(BizUdpGothicDropEm * points * 96f / 72f)
                 : 0f;
+
+        /// <summary>
+        /// Whether the glyphs are BIZ UDPGothic's: judged by the loaded asset when known
+        /// (a failed load falls back to NotoSerifJP but keeps the requested path), else
+        /// by the requested family.
+        /// </summary>
+        internal static bool DrawsBizUdpGothic(string? loadedAssetName, string? sourcePath)
+        {
+            var family = loadedAssetName ?? Path.GetFileNameWithoutExtension(sourcePath ?? string.Empty);
+            return family.StartsWith(SkinThemeExtensions.DefaultSongTitleFontFamily, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary><paramref name="position"/> moved down by <see cref="BaselineOffsetY"/>.</summary>
