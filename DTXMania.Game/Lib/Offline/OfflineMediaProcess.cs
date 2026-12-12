@@ -19,15 +19,17 @@ internal static class OfflineMediaProcess
     public static Process Start(ProcessStartInfo startInfo, string tool, string? noProcessMessage = null)
     {
         var message = $"Unable to start {tool} '{startInfo.FileName}'";
+        Process? process;
         try
         {
-            return Process.Start(startInfo)
-                ?? throw new InvalidOperationException(noProcessMessage ?? $"{message}.");
+            process = Process.Start(startInfo);
         }
         catch (Exception ex)
         {
             throw new InvalidOperationException($"{message}: {ex.Message}", ex);
         }
+
+        return process ?? throw new InvalidOperationException(noProcessMessage ?? $"{message}.");
     }
 
     public static void TryKill(Process? process)
