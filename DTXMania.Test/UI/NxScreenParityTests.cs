@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
@@ -279,6 +281,132 @@ namespace DTXMania.Test.UI
         public void SpeedBadge_ShouldPickNxRowForScrollSpeed(int percent, int y)
         {
             Assert.Equal(new Rectangle(0, y, 42, 48), LanesPlayfield.GetSpeedBadgeSource(percent, 768));
+        }
+
+        [Fact]
+        public void Combo_ShouldUseNxFullSizeUnlessNeonPinsMeterSlot()
+        {
+            Assert.True(ComboDisplay.UsesNxComboLayout(SkinTheme.Empty));
+            Assert.False(ComboDisplay.UsesNxComboLayout(NeonTheme()));
+        }
+
+        [Fact]
+        public void Combo_NxGlyphs_ShouldMatchNxPositionsBelowFourDigits()
+        {
+            var glyphs = ComboDisplay.CalculateNxDrumComboGlyphs(61);
+
+            Assert.Equal(3, glyphs.Count);
+            Assert.Equal(new Rectangle(0, 320, 250, 60), glyphs[0].SourceRectangle);
+            Assert.Equal(new Rectangle(985, 224, 250, 60), glyphs[0].DestinationRectangle);
+            Assert.Equal(new Rectangle(120, 0, 120, 160), glyphs[1].SourceRectangle);     // '1'
+            Assert.Equal(new Rectangle(1131, 62, 120, 160), glyphs[1].DestinationRectangle);
+            Assert.Equal(new Rectangle(120, 160, 120, 160), glyphs[2].SourceRectangle);   // '6'
+            Assert.Equal(new Rectangle(1017, 62, 120, 160), glyphs[2].DestinationRectangle);
+        }
+
+        [Fact]
+        public void Combo_NxGlyphs_ShouldUseAltSheetFromFourDigits()
+        {
+            var glyphs = ComboDisplay.CalculateNxDrumComboGlyphs(2036);
+
+            Assert.Equal(5, glyphs.Count);
+            Assert.Equal(TexturePath.ComboDisplay, glyphs[0].TexturePath);
+            Assert.All(glyphs.Skip(1), g => Assert.Equal(TexturePath.ComboDisplayAlt, g.TexturePath));
+            Assert.Equal(new Rectangle(96, 128, 96, 128), glyphs[1].SourceRectangle);     // '6'
+            Assert.Equal(new Rectangle(1155, 82, 96, 128), glyphs[1].DestinationRectangle);
+            Assert.Equal(new Rectangle(192, 0, 96, 128), glyphs[4].SourceRectangle);      // '2'
+            Assert.Equal(new Rectangle(885, 82, 96, 128), glyphs[4].DestinationRectangle);
+        }
+
+        [Fact]
+        public void Combo_NxGlyphs_ForZero_ShouldBeEmpty()
+        {
+            Assert.Empty(ComboDisplay.CalculateNxDrumComboGlyphs(0));
+        }
+
+        [Fact]
+        public void ProgressBar_ShouldUseNxSectionBarUnlessNeonPinsFill()
+        {
+            Assert.True(LanesPlayfield.UsesNxProgressBar(SkinTheme.Empty));
+            Assert.False(LanesPlayfield.UsesNxProgressBar(NeonTheme()));
+        }
+
+        [Theory]
+        [InlineData(0, 0, 532, 8, 2)]     // bottom section, no notes: one 2px block
+        [InlineData(1, 2, 523, 9, 2)]     // 2 notes < 2.5 per block
+        [InlineData(2, 5, 515, 8, 6)]     // 5 notes: 2 + 1 blocks
+        [InlineData(63, 40, 0, 8, 20)]    // top section, capped at 10 blocks
+        public void ProgressBar_SectionRect_ShouldMatchNxBlocks(int section, int chips, int y, int height, int width)
+        {
+            Assert.Equal(new Rectangle(0, y, width, height), ProgressSectionBar.GetSectionRect(section, chips));
+        }
+
+        [Fact]
+        public void ProgressBar_Sections_ShouldTileTheBarBottomUp()
+        {
+            int bottom = ProgressSectionBar.Height;
+            for (int i = 0; i < ProgressSectionBar.SectionCount; i++)
+            {
+                var rect = ProgressSectionBar.GetSectionRect(i, 0);
+                Assert.Equal(bottom, rect.Bottom);
+                bottom = rect.Top;
+            }
+            Assert.Equal(0, bottom);
+        }
+
+        [Fact]
+        public void ProgressBar_SectionColor_ShouldFollowNxRules()
+        {
+            const double span = 64_000; // 1000 ms a section
+            // Ahead of the song position: grey, even without notes.
+            Assert.Equal(ProgressSectionBar.UpcomingColor, ProgressSectionBar.GetSectionColor(5, 0, 0, 4000, span, false));
+            // Played: yellow when every note was hit Good or better, blue otherwise, nothing when empty.
+            Assert.Equal(ProgressSectionBar.ClearedColor, ProgressSectionBar.GetSectionColor(1, 4, 4, 4000, span, false));
+            Assert.Equal(ProgressSectionBar.MissedColor, ProgressSectionBar.GetSectionColor(1, 4, 3, 4000, span, false));
+            Assert.Null(ProgressSectionBar.GetSectionColor(1, 0, 0, 4000, span, false));
+            // Every lane on autoplay: grey wherever there are notes.
+            Assert.Equal(ProgressSectionBar.UpcomingColor, ProgressSectionBar.GetSectionColor(1, 4, 4, 4000, span, true));
+            Assert.Null(ProgressSectionBar.GetSectionColor(1, 0, 0, 4000, span, true));
+        }
+
+        [Fact]
+        public void ProgressBar_Record_ShouldCountGoodOrBetterOncePerNote()
+        {
+            var bar = new ProgressSectionBar();
+            var notes = new[]
+            {
+                new Note { Id = 0, TimeMs = 0 },
+                new Note { Id = 1, TimeMs = 10 },
+                new Note { Id = 2, TimeMs = 64_000 },
+            };
+            bar.Record(0, JudgementType.Good);
+            bar.Bind(notes, 64_500);
+            bar.Record(0, JudgementType.Perfect); // already counted
+            bar.Record(1, JudgementType.Poor);
+
+            var blocks = bar.GetBlocks(32_000, false).ToList();
+            Assert.Contains(blocks, b => b.Bounds.Bottom == 15 + 540 && b.Color == ProgressSectionBar.MissedColor);
+
+            bar.Record(1, JudgementType.Great);
+            blocks = bar.GetBlocks(32_000, false).ToList();
+            Assert.Contains(blocks, b => b.Bounds.Bottom == 15 + 540 && b.Color == ProgressSectionBar.ClearedColor);
+        }
+
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(32_000, 270)]
+        [InlineData(70_000, 540)]
+        public void ProgressBar_FillHeight_ShouldTrackSongPosition(double songMs, int height)
+        {
+            Assert.Equal(height, ProgressSectionBar.GetFillHeight(songMs, 64_000));
+        }
+
+        [Fact]
+        public void ProgressBar_AllLanesAutoPlay_ShouldNeedEveryLane()
+        {
+            Assert.True(LanesPlayfield.AllLanesAutoPlay(new HashSet<int>(Enumerable.Range(0, 10))));
+            Assert.False(LanesPlayfield.AllLanesAutoPlay(new HashSet<int>(Enumerable.Range(0, 9))));
+            Assert.False(LanesPlayfield.AllLanesAutoPlay(new HashSet<int>()));
         }
 
         [Fact]

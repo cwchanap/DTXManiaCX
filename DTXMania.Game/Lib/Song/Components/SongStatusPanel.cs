@@ -897,12 +897,39 @@ namespace DTXMania.Game.Lib.Song.Components
             }
         }
 
+        private const string UnplayedSkillText = "---";
+
         /// <summary>Formats a played score's best skill, or a placeholder when unplayed.</summary>
         internal static string ResolveHighSkillText(SongScore score)
         {
             return score?.HasBeenPlayed == true
                 ? SkillValueFormatter.Format(score.HighSkill)
-                : "---";
+                : UnplayedSkillText;
+        }
+
+        /// <summary>Width of NX's skill field: "{0,6:##0.00}" is five 20px columns and a 10px point.</summary>
+        private const int SkillFieldWidth = 5 * 20 + 10;
+
+        /// <summary>
+        /// Left x of the skill value in the panel's dark box. NX draws a played skill as
+        /// "{0,6:##0.00}" from the box's left edge, so values right-align in a 6-column
+        /// field. The unplayed placeholder is centred in the box.
+        /// </summary>
+        internal static float ResolveSkillValueX(string text)
+        {
+            float boxLeft = SongSelectionUILayout.SkillPointSection.X + SongSelectionUILayout.SkillPointSection.DarkBoxLeft;
+            int width = MeasureDifficultyNumberWidth(text);
+            return text == UnplayedSkillText
+                ? boxLeft + (SongSelectionUILayout.SkillPointSection.DarkBoxWidth - width) / 2f
+                : boxLeft + Math.Max(0, SkillFieldWidth - width);
+        }
+
+        internal static int MeasureDifficultyNumberWidth(string text)
+        {
+            int width = 0;
+            foreach (var c in text)
+                width += DifficultyNumberAdvance(c);
+            return width;
         }
 
         [ExcludeFromCodeCoverage]
@@ -937,10 +964,10 @@ namespace DTXMania.Game.Lib.Song.Components
             var skillValue = ResolveHighSkillText(score);
 
             // Preferred path: NX difficulty bitmap font (5_level number.png, 28px tall).
-            // NX: tDrawSkillPoints(32 + 60, 200, strSP) → x = X + DarkBoxLeft, centered in the dark box.
+            // NX: tDrawSkillPoints(32 + 60, 200, strSP), right-aligned in a 6-column field.
             if (_difficultyNumberTexture != null)
             {
-                float skillBitmapX = SongSelectionUILayout.SkillPointSection.X + SongSelectionUILayout.SkillPointSection.DarkBoxLeft;
+                float skillBitmapX = ResolveSkillValueX(skillValue);
                 float skillBitmapY = SongSelectionUILayout.SkillPointSection.Y + SongSelectionUILayout.SkillPointSection.DarkBoxTop
                                      + (SongSelectionUILayout.SkillPointSection.DarkBoxHeight - 28) / 2f;
                 DrawDifficultyNumberBitmap(spriteBatch, skillBitmapX, skillBitmapY, skillValue);
@@ -951,6 +978,9 @@ namespace DTXMania.Game.Lib.Song.Components
             var skillFont = _smallFont ?? _font;
             float skillLineH = skillFont?.LineSpacing ?? 16f;
             float skillTextX = SongSelectionUILayout.SkillPointSection.X + SongSelectionUILayout.SkillPointSection.DarkBoxLeft + 8f;
+            if (skillValue == UnplayedSkillText && skillFont != null)
+                skillTextX = SongSelectionUILayout.SkillPointSection.X + SongSelectionUILayout.SkillPointSection.DarkBoxLeft
+                             + (SongSelectionUILayout.SkillPointSection.DarkBoxWidth - skillFont.MeasureString(skillValue).X) / 2f;
             float skillTextY = SongSelectionUILayout.SkillPointSection.Y + SongSelectionUILayout.SkillPointSection.DarkBoxTop
                                + (SongSelectionUILayout.SkillPointSection.DarkBoxHeight - skillLineH) / 2f;
             DrawTextWithShadow(spriteBatch, skillFont, skillValue, new Vector2(skillTextX, skillTextY), Color.Yellow);
@@ -1693,6 +1723,8 @@ namespace DTXMania.Game.Lib.Song.Components
             var bars = new List<(int Lane, Rectangle Bounds, Color Color)>();
             if (chart == null)
                 return bars;
+            if (UsesNxNoteGraph(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+                return ProjectNxNoteGraphBars(chart.DrumLaneNoteCounts ?? Array.Empty<int>());
 
             var heights = ProjectNoteDistributionBarHeights(
                 chart.DrumLaneNoteCounts ?? Array.Empty<int>(),
@@ -1721,10 +1753,104 @@ namespace DTXMania.Game.Lib.Song.Components
             return bars;
         }
 
+        /// <summary>
+        /// "SongSelect.NoteGraphStyle": NX's 9-bar graph and last-play progress strip by
+        /// default; "cx" keeps CX Neon's 10 lane-coloured bars scaled to the busiest lane.
+        /// </summary>
+        internal static bool UsesNxNoteGraph(ISkinTheme theme) =>
+            !string.Equals(theme.GetString("SongSelect.NoteGraphStyle", "nx"), "cx",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>NX bar colours (CActSelectStatusPanel.clDrumChipsBarColors): LC, HH, LP, SD, HT, BD, LT, FT, CY.</summary>
+        internal static readonly Color[] NxDrumGraphColors =
+        {
+            Color.PaleVioletRed, Color.DeepSkyBlue, Color.HotPink, Color.Yellow, Color.Green,
+            Color.MediumPurple, Color.Red, Color.Orange, Color.DeepSkyBlue,
+        };
+
+        /// <summary>NX scales every bar against 300 notes (nCalculateChipsBarPxHeight), not the busiest lane.</summary>
+        private const int NxGraphFullScaleNotes = 300;
+
+        /// <summary>
+        /// NX's note graph: nine 4px bars, 8px apart, with RD counted in the CY bar (NX
+        /// chipCountInLane(CY) = CY + RD). Each bar is count * 252 / 300 px, capped at 252.
+        /// </summary>
+        internal static List<(int Lane, Rectangle Bounds, Color Color)> ProjectNxNoteGraphBars(IReadOnlyList<int> laneCounts)
+        {
+            var bars = new List<(int Lane, Rectangle Bounds, Color Color)>();
+            const int maxHeight = SongSelectionUILayout.NoteDistributionBars.Drums.MaxBarHeight;
+            for (var bar = 0; bar < NxDrumGraphColors.Length; bar++)
+            {
+                long count = bar < laneCounts.Count ? Math.Max(0, laneCounts[bar]) : 0;
+                if (bar == NxDrumGraphColors.Length - 1 && laneCounts.Count > bar + 1)
+                    count += Math.Max(0, laneCounts[bar + 1]);
+
+                var height = (int)Math.Min(maxHeight, count * maxHeight / NxGraphFullScaleNotes);
+                if (height <= 0)
+                    continue;
+
+                var position = SongSelectionUILayout.NoteDistributionBars.Drums.GetBarPosition(bar);
+                bars.Add((bar,
+                    new Rectangle((int)position.X, (int)position.Y + maxHeight - height,
+                        SongSelectionUILayout.NoteDistributionBars.Drums.BarWidth, height),
+                    NxDrumGraphColors[bar]));
+            }
+
+            return bars;
+        }
+
+        /// <summary>NX progress strip (txGenerateProgressBarHelper): 4x294 at (33, 389), 64 sections.</summary>
+        private const int NxProgressStripWidth = 4;
+        private const int NxProgressStripHeight = 294;
+        private const int NxProgressSections = 64;
+
+        /// <summary>
+        /// NX's last-play progress strip beside the graph: 64 sections stacked bottom-up,
+        /// '1' blue (played with misses), '2' and '3' yellow (cleared), anything else black.
+        /// A string that is not 64 long draws one black strip; an empty one draws nothing.
+        /// </summary>
+        internal static List<(Rectangle Bounds, Color Color)> ProjectNxProgressStrip(string? progress)
+        {
+            var strip = new List<(Rectangle Bounds, Color Color)>();
+            if (string.IsNullOrEmpty(progress))
+                return strip;
+
+            var x = SongSelectionUILayout.GraphPanel.ProgressBarX;
+            var y = SongSelectionUILayout.GraphPanel.ProgressBarY;
+            if (progress.Length != NxProgressSections)
+            {
+                strip.Add((new Rectangle(x, y, NxProgressStripWidth, NxProgressStripHeight), Color.Black));
+                return strip;
+            }
+
+            var bottom = NxProgressStripHeight;
+            for (var i = 0; i < NxProgressSections; i++)
+            {
+                var top = (int)Math.Round(NxProgressStripHeight - (i + 1.0) * NxProgressStripHeight / NxProgressSections);
+                var color = progress[i] switch
+                {
+                    '1' => Color.DeepSkyBlue,
+                    '2' or '3' => Color.Yellow,
+                    _ => Color.Black,
+                };
+                strip.Add((new Rectangle(x, y + top, NxProgressStripWidth, bottom - top), color));
+                bottom = top;
+            }
+
+            return strip;
+        }
+
         private void DrawProgressBar(SpriteBatch spriteBatch, int x, int y, SongScore? score)
         {
             if (_whitePixel == null || score == null)
                 return;
+
+            if (UsesNxNoteGraph(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+            {
+                foreach (var (bounds, color) in ProjectNxProgressStrip(score.ProgressBar))
+                    spriteBatch.Draw(_whitePixel, bounds, color);
+                return;
+            }
 
             // Use progress bar dimensions from SongSelectionUILayout
             var progressBarSize = SongSelectionUILayout.GraphPanel.ProgressBarSize;

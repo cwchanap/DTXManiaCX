@@ -17,6 +17,22 @@ public class SongStatusPanelSkillTextTests
     }
 
     [Fact]
+    public void ResolveSkillValueX_ForPlaceholder_ShouldCentreInDarkBox()
+    {
+        // Dark box spans x 92..208; "---" is three 20px glyphs.
+        Assert.Equal(120f, SongStatusPanel.ResolveSkillValueX("---"));
+    }
+
+    [Theory]
+    [InlineData("135.09", 92f)]   // NX "{0,6:##0.00}" fills the field
+    [InlineData("5.00", 132f)]    // two blank columns before it
+    [InlineData("42.50", 112f)]
+    public void ResolveSkillValueX_ForValue_ShouldRightAlignLikeNx(string text, float x)
+    {
+        Assert.Equal(x, SongStatusPanel.ResolveSkillValueX(text));
+    }
+
+    [Fact]
     public void ResolveHighSkillText_WhenScoreUnplayed_ShouldReturnPlaceholder()
     {
         var score = new SongScore { HighSkill = 88.5, PlayCount = 0 };

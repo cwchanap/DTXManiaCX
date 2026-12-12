@@ -179,6 +179,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int DarkBoxLeft = 60;   // texture x where dark box starts
             public const int DarkBoxTop = 11;    // texture y where dark box starts
             public const int DarkBoxHeight = 46; // height of dark box
+            public const int DarkBoxWidth = 116; // texture x 60..176
             public const int ValueX = 100;       // X + DarkBoxLeft + 8px padding
             public const int ValueY = 206;       // fallback for 16px font; use dynamic centering in draw code
 
