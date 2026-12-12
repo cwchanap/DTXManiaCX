@@ -166,6 +166,7 @@ public sealed class RenderCliSmokeTests
                 ffmpegPath!,
                 published,
                 sealedCount,
+                runFile,
                 fixture,
                 deadline.Token);
 
@@ -466,21 +467,27 @@ public sealed class RenderCliSmokeTests
     /// Decodes two gameplay frames from the published MP4 and proves
     /// non-blank advancing content (not a frozen or black capture) while the
     /// #AVI01 trigger is active, retaining the PNGs plus a timestamp record
-    /// in the artifact root.
+    /// in the artifact root. Samples are anchored to chart 3000/3500 ms via
+    /// the run's playback-start anchor (in-clip for the 2000-5000 ms probe,
+    /// opposite flash phases 500 ms apart), not fractions of the total
+    /// duration: a delayed stop lets the unpaced Result tail dominate the
+    /// sealed count, which would move percentage samples onto the static
+    /// Result screen and fail a correct render.
     /// </summary>
     private static async Task AssertGameplayBgaEvidenceAsync(
         string ffmpegPath,
         string publishedPath,
         long sealedFrameCount,
+        string runFile,
         E2EFixture fixture,
         CancellationToken cancellationToken)
     {
+        var firstSeconds = await ChartTimeSampleSecondsAsync(runFile, 3000, cancellationToken);
+        var secondSeconds = await ChartTimeSampleSecondsAsync(runFile, 3500, cancellationToken);
         var durationSeconds = sealedFrameCount / 60.0;
-        var firstSeconds = Math.Max(2.0, durationSeconds * 0.4);
-        var secondSeconds = durationSeconds * 0.6;
         Assert.True(
-            secondSeconds - firstSeconds >= 1.0,
-            $"Published video is too short for BGA advancement evidence ({durationSeconds:F1}s).");
+            firstSeconds >= 0 && secondSeconds < durationSeconds - 0.5,
+            $"Published video ({durationSeconds:F1}s) cannot sample chart 3000/3500 ms at {firstSeconds:F2}s/{secondSeconds:F2}s.");
 
         var firstPng = Path.Combine(fixture.ArtifactRoot, "render-bga-frame-1.png");
         var secondPng = Path.Combine(fixture.ArtifactRoot, "render-bga-frame-2.png");
