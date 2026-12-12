@@ -4,13 +4,13 @@
 **Ticket:** [HPA-736](https://linear.app/cwchanap/issue/HPA-736)  
 **Branch:** `plan/hpa-736-cx-neon-text-layout`; continue on this same draft PR. Estimated 2–3 engineer days; no additional PRs.
 
-## 0. Reproduce and pin baseline (0.25 day)
+## Task 0: Reproduce and pin baseline (0.25 day)
 
 - [ ] Build current main on one available desktop platform; start existing MCP server (`dotnet run --project MCP/MCP.csproj`; see MCP/README.md for config DB/API and launch options). Isolate app data and library; never touch the user's scores. Capture baseline views from §5 at 1280×720 and record SHA/differences from the four ticket defect screenshots.
 - [ ] Extend/reuse `DTXMania.E2E/Fixtures/E2EFixtureBuilder.cs`: short valid DTX chart with actual U+00A0 in title (CX export spike), supported Latin-1/punctuation including U+00B7 and literal '*', ASCII artist; one Japanese/mixed title/artist fixture and a chart without jacket. Verify decoded metadata has the intended codepoints. Start with empty recent/bookmarks. Use deterministic autoplay for playback. Keep temporary fixtures and screenshots outside git or follow existing fixture conventions.
 - [ ] Verify current content build references, title-target/direct fallback, font acquisition ownership, theme keys and exact popup/Config layout contracts; retain already-fixed behavior.
 
-## 1. Glyphs and coverage-aware selection (0.5 day)
+## Task 1: Glyphs and coverage-aware selection (0.5 day)
 
 Primary: `DTXMania.Game/Content/*.spritefont`, `Lib/UI/DisplayText.cs`, existing font selection callers.
 
@@ -18,7 +18,7 @@ Primary: `DTXMania.Game/Content/*.spritefont`, `Lib/UI/DisplayText.cs`, existing
 - [ ] Replace `DisplayText.IsAsciiDisplayable` with `CanRender(IFont? font, string text)` using existing `IFont.SupportsCharacter` (CR/LF handled by renderer); use actual loaded face for each string. Update StartupStage, SongTransitionStage (delete the forwarding method), TabHudDisplay, DrumConfigRenderer and affected role selection sites. Prefer existing fallback when coverage is insufficient or preferred optional face unavailable. Retain missing-glyph tell for genuinely unsupported text; preserve the exact input string, including NBSP, middle dot and literal '*', in metadata, measurement and rendering.
 - [ ] Add tests using mocked coverage (Orbitron-like face supports NBSP but not middle dot, mono supports both, CJK supports Japanese; null/unsupported preferred face, CR/LF). Migrate old ASCII tests. Keep original formatter/title metadata assertions and show that differing face coverage selects correctly without a hardcoded Latin repertoire. Verify real glyph rendering via §5, not mock-only coverage.
 
-## 2. Apply existing CX Neon font roles (0.5–0.75 day)
+## Task 2: Apply existing CX Neon font roles (0.5–0.75 day)
 
 Primary: `System/Theme.ini`, `ConfigStage.cs`, `SongSelectionStage.cs`, `SongTransitionStage.cs`, song list/bar/status components, `TabHudDisplay.cs`, `ResultStage.cs`, `Result/ResultScreenRenderer.cs`, `SkillMeterDisplay.cs`.
 
@@ -30,7 +30,7 @@ Primary: `System/Theme.ini`, `ConfigStage.cs`, `SongSelectionStage.cs`, `SongTra
 - [ ] Choose song-bar title face once per existing cache entry; carry the selected face through both pooled target rendering (`SongBarRenderer.RenderTitle`) and direct fallback (`SongListDisplay`, bar info). Use actual acquired font coverage (reuse ManagedFont/IFont where possible); no new glyph table, GPU readback, render target, or per-frame scans of stable titles. Keep `_font` / `_managedFont` as the CJK fallback for `DrawBookmarkGlyph` (U+2605 `★`); pass the optional display face separately rather than replacing the shared fallback. Verify bookmark rendering continues to use the Noto face with both raw SpriteFont and managed-font paths. Invalidate/rebuild with existing cache lifetime when the font changes. Keep original text, title compression and placement. Also apply coverage-aware title/artist roles in other affected views. Test both render paths and same-face measuring/truncating/drawing, including missing candidate. Verify sizes against actual baked assets rather than requested sizes.
 - [ ] Retain Japanese fallback, current gameplay math, #263/#265 preview-at-rest and scrolling performance; measure final ink to avoid introducing clipping. No new font assets/registry.
 
-## 3. Empty flat tabs and POOR wording (0.25–0.5 day)
+## Task 3: Empty flat tabs and POOR wording (0.25–0.5 day)
 
 Primary: `SongSelectionStage.cs`, `PreviewImagePanel.cs` (only if existing reset path needs repair), `JudgementTextPopup.cs`, `TabHudDisplay.cs`.
 
@@ -38,7 +38,7 @@ Primary: `SongSelectionStage.cs`, `PreviewImagePanel.cs` (only if existing reset
 - [ ] Extend `SongSelectionStageTabTests` and `PreviewImagePanelTests` for empty pending/error, populated, removal of last bookmark, rapid switch/late completion, and All Songs return. Verify same-update visibility after refresh, no stale preview upon showing again, and missing-jacket placeholder preserved on a real row. Use deterministic existing worker seams, not black-box race timing.
 - [ ] Change OK→Poor in shared `JudgementTexts`. Build five Tab stat captions from existing uppercase `JudgementWords` in explicit enum order; keep the other captions. Carry originating JudgementType in popup instances and select lane popup color by type rather than text; update both production popup constructors/callers as needed and existing popup/Tab tests. Assert wording, unchanged orange lane popup color, Tab palette color, other judgement labels/counts, animation and timing. Do not rename unrelated OK or storage/API/enum values or change art.
 
-## 4. Config geometry (0.5 day)
+## Task 4: Config geometry (0.5 day)
 
 Primary: `ConfigUILayout.cs`, `ConfigStage.cs`, `DTXMania.Test/UI/ConfigUILayoutTests.cs`, existing render/logic tests.
 
@@ -46,7 +46,7 @@ Primary: `ConfigUILayout.cs`, `ConfigStage.cs`, `DTXMania.Test/UI/ConfigUILayout
 - [ ] Update existing exact-coordinate tests; add pure nonoverlap/containment assertions for menu, divider, full item column envelope and help inside board. Assert menu cursor contained in menu; item cursor within item envelope and over focused row (intended intersections, not disjoint). Verify clipped visible partial rows, not raw offscreen row rectangles; existing render-spy scissor pairing must pass. Ensure selected and ordinary text fit cells, help title/body fit separately, including long content and fallback face. Reuse TextHelper.TruncateToWidth and current wrapping.
 - [ ] Rerun Config layout/render/logic tests including change/reopen auto-save, focus-dependent help visibility and scrolling. Use stable actual Drums/Note Display capture (§5); no new layout engine.
 
-## 5. End-to-end acceptance and CI (0.5 day)
+## Task 5: End-to-end acceptance and CI (0.5 day)
 
 - [ ] From clean branch checkout, build actual game + content on one shared desktop platform (e.g. `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` or Windows equivalent). Run focused filters then `dotnet test DTXMania.Test/DTXMania.Test.csproj`, plus relevant MCP/Automation tests if touched. CI must remain green; no new skipped tests or broad suppressions. Follow repo formatting checks for touched files; leave HPA-1365 analyzer debt separate.
 - [ ] **MCP visual E2E required**: launch/attach actual game via existing MCP, drive with `game_send_key`/supported UI actions, verify stable stage/selection/completion with `game_get_state`, and take `game_screenshot` at each affected observation. Use same fixture and 1280×720 baseline/head views; compare against four Linear screenshots. One compact pass across screens, two short autoplay journeys for Lanes and Tab; no race-window polling or timed hit requirement.
