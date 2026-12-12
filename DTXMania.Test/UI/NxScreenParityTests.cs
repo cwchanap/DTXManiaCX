@@ -1,0 +1,459 @@
+using System;
+using System.IO;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.Stage.Result;
+using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Layout;
+using Microsoft.Xna.Framework;
+using Xunit;
+
+namespace DTXMania.Test.UI
+{
+    /// <summary>
+    /// NX parity for the song select, loading and result screens: an unthemed skin
+    /// (any NX skin folder) gets the NX layout, and the bundled CX Neon Theme.ini
+    /// pins every value it overrides so its look is unchanged.
+    /// </summary>
+    [Trait("Category", "UI")]
+    public class NxScreenParityTests
+    {
+        private static ISkinTheme Theme(params string[] lines) => SkinTheme.Parse(lines);
+
+        private static ISkinTheme NeonTheme() =>
+            SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+        #region Song select
+
+        [Fact]
+        public void SongListBarX_WithoutTheme_ShouldUseNxColumns()
+        {
+            Assert.Equal(665, SongListDisplay.ResolveSelectedBarX(SkinTheme.Empty));
+            Assert.Equal(673, SongListDisplay.ResolveUnselectedBarX(SkinTheme.Empty));
+        }
+
+        [Fact]
+        public void SongListBackdrop_WithoutTheme_ShouldBeTransparent()
+        {
+            Assert.Equal(Color.Transparent, SongListDisplay.ResolveListBackdropColor(SkinTheme.Empty));
+        }
+
+        [Theory]
+        [InlineData('0', 0, 0)]
+        [InlineData('5', 80, 0)]
+        [InlineData('6', 0, 16)]
+        [InlineData('9', 48, 16)]
+        [InlineData('/', 96, 0)]
+        public void GetItemNumberSource_ShouldMatchNxCounterSheet(char ch, int x, int y)
+        {
+            Assert.Equal(new Rectangle(x, y, 16, 16), SongListDisplay.GetItemNumberSource(ch));
+        }
+
+        [Fact]
+        public void GetItemNumberSource_WithUnknownCharacter_ShouldBeNull()
+        {
+            Assert.Null(SongListDisplay.GetItemNumberSource('x'));
+        }
+
+        [Fact]
+        public void GetCommentBarText_ShouldUseNxNodeComments()
+        {
+            Assert.Equal("Enter into the BOX.",
+                SongListDisplay.GetCommentBarText(new SongListNode { Type = NodeType.Box }, 0));
+            Assert.Equal("Exit from the BOX.",
+                SongListDisplay.GetCommentBarText(new SongListNode { Type = NodeType.BackBox }, 0));
+            Assert.Equal(
+                "Random select from the songs which has the level about L3. Non-leveled songs may also selected.",
+                SongListDisplay.GetCommentBarText(new SongListNode { Type = NodeType.Random }, 2));
+        }
+
+        [Fact]
+        public void GetCommentBarText_ForScore_ShouldUseSongComment()
+        {
+            var node = new SongListNode
+            {
+                Type = NodeType.Score,
+                DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song { Title = "T", Comment = "Hello" }
+            };
+
+            Assert.Equal("Hello", SongListDisplay.GetCommentBarText(node, 0));
+        }
+
+        [Fact]
+        public void BpmPlate_WithoutTheme_ShouldUseNxPositions()
+        {
+            Assert.Equal(new Vector2(32, 258), SongStatusPanel.ResolveBpmPlatePosition(SkinTheme.Empty));
+            Assert.Equal(100, SongStatusPanel.ResolveBpmLengthTextX(SkinTheme.Empty));
+            Assert.Equal(103, SongStatusPanel.ResolveBpmValueTextX(SkinTheme.Empty));
+        }
+
+        [Fact]
+        public void DifficultyLabelStyle_ShouldDefaultToNxRow()
+        {
+            Assert.False(SongStatusPanel.UsesCellDifficultyLabels(SkinTheme.Empty));
+            Assert.True(SongStatusPanel.UsesCellDifficultyLabels(Theme("SongSelect.DifficultyLabelStyle=Cell")));
+        }
+
+        [Theory]
+        [InlineData(' ', false, 0, 0)]
+        [InlineData('A', false, 8, 32)]
+        [InlineData('A', true, 8, 160)]
+        [InlineData('~', false, 112, 80)]
+        public void GetConsoleGlyphSource_ShouldMatchNxConsoleFont(char ch, bool red, int x, int y)
+        {
+            Assert.Equal(new Rectangle(x, y, 8, 16), SongStatusPanel.GetConsoleGlyphSource(ch, red));
+        }
+
+        [Fact]
+        public void GetConsoleGlyphSource_OutsidePrintableAscii_ShouldBeNull()
+        {
+            Assert.Null(SongStatusPanel.GetConsoleGlyphSource('あ', false));
+        }
+
+        [Fact]
+        public void GetDifficultyRowLabels_ShouldTakeEachRowsLabel()
+        {
+            var grid = new SongStatusPanel.ChartLevelInfo?[5, 3];
+            grid[0, 0] = new SongStatusPanel.ChartLevelInfo { Chart = new SongChart { DifficultyLabel = "BASIC" } };
+            grid[3, 1] = new SongStatusPanel.ChartLevelInfo { Chart = new SongChart { DifficultyLabel = " MASTER " } };
+
+            Assert.Equal(new[] { "BASIC", "", "", "MASTER", "" }, SongStatusPanel.GetDifficultyRowLabels(grid));
+        }
+
+        [Fact]
+        public void SongSelectExtras_WithoutTheme_ShouldStayHiddenLikeNx()
+        {
+            Assert.False(SongSelectionStage.ResolveShowBreadcrumb(SkinTheme.Empty));
+            Assert.False(SongSelectionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 100, 0));
+            Assert.True(SongSelectionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 75, 0));
+            Assert.True(SongSelectionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 100, 2));
+            Assert.True(SongSelectionStage.DrawsHeaderPanelsInFront(SkinTheme.Empty));
+            Assert.Equal(new Vector2(40, 690), SongSelectionStage.ResolveTabStripPosition(SkinTheme.Empty));
+            Assert.True(SongListDisplay.ResolveShowNodeComments(SkinTheme.Empty));
+        }
+
+        #endregion
+
+        #region Loading (transition) screen
+
+        [Fact]
+        public void Transition_WithoutTheme_ShouldUseNxLayout()
+        {
+            Assert.Equal(102, SongTransitionStage.ResolveDifficultySpriteY(SkinTheme.Empty));
+            Assert.Equal(new Vector2(190, 360), SongTransitionStage.ResolveArtistPosition(SkinTheme.Empty));
+            Assert.True(SongTransitionStage.UsesEdgeTitleStyle(SkinTheme.Empty));
+            Assert.True(SongTransitionStage.UsesBitmapLevelDigits(SkinTheme.Empty));
+            Assert.False(SongTransitionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 100, 0));
+            Assert.True(SongTransitionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 120, 0));
+
+            var center = SongTransitionStage.ResolveJacketCenter(SkinTheme.Empty);
+            Assert.Equal(819.74f, center.X, 2);
+            Assert.Equal(239.64f, center.Y, 2);
+        }
+
+        [Fact]
+        public void Transition_NxJacketCenter_ShouldMatchNxMatrix()
+        {
+            // NX: Translation(206, 66) then RotationZ(0.28) about the screen centre, y up.
+            double c = Math.Cos(0.28), s = Math.Sin(0.28);
+            double x = 206 * c - 66 * s;
+            double y = 206 * s + 66 * c;
+
+            var center = SongTransitionUILayout.PreviewImage.NxCenter;
+            Assert.Equal(640 + x, center.X, 1);
+            Assert.Equal(360 - y, center.Y, 1);
+        }
+
+        [Theory]
+        [InlineData("9.60", "9", "60")]
+        [InlineData("10.05", "10", "05")]
+        public void SplitLevelText_ShouldSplitIntegerAndDecimals(string text, string integer, string decimals)
+        {
+            Assert.Equal((integer, decimals), SongTransitionStage.SplitLevelText(text));
+        }
+
+        [Fact]
+        public void SplitLevelText_ForUnratedChart_ShouldBeNull()
+        {
+            Assert.Null(SongTransitionStage.SplitLevelText("--"));
+        }
+
+        [Fact]
+        public void GetLargeDigitSource_ShouldMatchNxLevelSheet()
+        {
+            Assert.Equal(new Rectangle(0, 0, 100, 130), SongTransitionStage.GetLargeDigitSource('0'));
+            Assert.Equal(new Rectangle(700, 0, 100, 130), SongTransitionStage.GetLargeDigitSource('7'));
+            Assert.Null(SongTransitionStage.GetLargeDigitSource('.'));
+        }
+
+        #endregion
+
+        #region Result screen
+
+        [Fact]
+        public void Result_WithoutTheme_ShouldUseNxBitmapPanel()
+        {
+            Assert.True(ResultScreenRenderer.UsesBitmapPanel(SkinTheme.Empty));
+            Assert.False(ResultScreenRenderer.UsesBitmapPanel(Theme("Result.PanelStyle=text")));
+            Assert.Equal("GUEST", ResultScreenRenderer.ResolvePlayerName(SkinTheme.Empty));
+            Assert.Equal("Dana", ResultScreenRenderer.ResolvePlayerName(Theme("Result.PlayerName= Dana ")));
+        }
+
+        [Fact]
+        public void FormatNxScore_ShouldPadWithBlanks()
+        {
+            Assert.Equal("  30000", ResultScreenRenderer.FormatNxScore(30000));
+            Assert.Equal("      0", ResultScreenRenderer.FormatNxScore(0));
+            Assert.Equal("9999999", ResultScreenRenderer.FormatNxScore(12_345_678));
+        }
+
+        [Fact]
+        public void ShouldShowPlaybackGroup_ShouldFollowNxDisclaimerRules()
+        {
+            var defaultRun = ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null);
+            var slowRun = ResultScreenModel.Create(new PerformanceSummary { PlaySpeedPercent = 75 }, null, 0, null, null);
+            var failedSave = ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null,
+                new ResultSavePresentation(ResultSaveState.Failed));
+
+            Assert.False(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, defaultRun));
+            Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, slowRun));
+            Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, failedSave));
+            Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(
+                Theme("Result.ShowDefaultPlaybackProfile=true"), defaultRun));
+        }
+
+        [Fact]
+        public void NxResultGlyphs_ShouldMatchNxSheets()
+        {
+            Assert.Equal(new Rectangle(140, 0, 20, 26), NxResultGlyphs.SmallRateSource('7'));
+            Assert.Equal(new Rectangle(200, 0, 20, 26), NxResultGlyphs.SmallRateSource('%'));
+            Assert.Null(NxResultGlyphs.SmallRateSource(' '));
+
+            Assert.Equal(new Rectangle(252, 0, 28, 42), NxResultGlyphs.LargeRateSource('9'));
+            Assert.Equal(new Rectangle(280, 0, 10, 42), NxResultGlyphs.LargeRateSource('.'));
+            Assert.Equal(12, NxResultGlyphs.LargeRateAdvance('.'));
+            Assert.Equal(28, NxResultGlyphs.LargeRateAdvance('3'));
+
+            Assert.Equal(new Rectangle(144, 0, 16, 32), NxResultGlyphs.LevelSource('9'));
+            Assert.Equal(new Rectangle(160, 0, 5, 32), NxResultGlyphs.LevelSource('.'));
+
+            Assert.Equal(new Rectangle(108, 0, 36, 50), NxResultGlyphs.ScoreSource('3'));
+            Assert.Null(NxResultGlyphs.ScoreSource(' '));
+
+            Assert.Equal(new Rectangle(15, 19, 15, 19), NxResultGlyphs.LagSource('5', red: false));
+            Assert.Equal(new Rectangle(79, 102, 15, 19), NxResultGlyphs.LagSource('9', red: true));
+        }
+
+        [Fact]
+        public void EdgeText_ShouldSqueezeOnlyWideCaptions()
+        {
+            Assert.Equal(1f, EdgeText.ComputeSqueezedScaleX(300, 320));
+            Assert.Equal(0.5f, EdgeText.ComputeSqueezedScaleX(640, 320));
+            Assert.Equal(1f, EdgeText.ComputeSqueezedScaleX(640, 0));
+        }
+
+        [Fact]
+        public void PerformanceHud_ShouldFollowNxUnlessNeonPinsItsLook()
+        {
+            // NX: no LOADING/READY text, the player name and the SPEED badge.
+            Assert.False(PerformanceStage.ResolveShowStateText(SkinTheme.Empty));
+            Assert.Equal("GUEST", SkillPanelDisplay.ResolvePlayerName(SkinTheme.Empty));
+            Assert.True(LanesPlayfield.ShowsSpeedBadge(SkinTheme.Empty));
+
+            var neon = NeonTheme();
+            Assert.False(PerformanceStage.ResolveShowStateText(neon));
+            Assert.Null(SkillPanelDisplay.ResolvePlayerName(neon));
+            Assert.False(LanesPlayfield.ShowsSpeedBadge(neon));
+        }
+
+        [Theory]
+        [InlineData(50, 0)]
+        [InlineData(100, 48)]
+        [InlineData(400, 336)]
+        [InlineData(2000, 720)] // past the 16-row sheet: its last row
+        public void SpeedBadge_ShouldPickNxRowForScrollSpeed(int percent, int y)
+        {
+            Assert.Equal(new Rectangle(0, y, 42, 48), LanesPlayfield.GetSpeedBadgeSource(percent, 768));
+        }
+
+        [Fact]
+        public void ChipSheet_ShouldUseNxLayoutUnlessNeonPinsCxOrder()
+        {
+            Assert.True(NoteRenderer.UsesNxChipSheet(SkinTheme.Empty));
+            Assert.False(NoteRenderer.UsesNxChipSheet(NeonTheme()));
+        }
+
+        [Theory]
+        [InlineData(0x13, 0, 70)]   // BD
+        [InlineData(0x11, 70, 56)]  // HH
+        [InlineData(0x12, 126, 64)] // SD
+        [InlineData(0x14, 190, 56)] // HT
+        [InlineData(0x15, 246, 56)] // LT
+        [InlineData(0x17, 302, 56)] // FT
+        [InlineData(0x16, 358, 74)] // CY
+        [InlineData(0x19, 432, 48)] // RD
+        [InlineData(0x1C, 660, 58)] // LBD draws as LP (NX type A)
+        [InlineData(0x1A, 538, 74)] // LC
+        [InlineData(0x18, 612, 48)] // HHO
+        [InlineData(0x1B, 660, 58)] // LP
+        public void ChipSheet_NxCell_ShouldMatchNxChipDraws(int channel, int x, int width)
+        {
+            Assert.Equal(new Rectangle(x, 0, width, 64), NoteRenderer.GetNxChipCell(channel));
+        }
+
+        [Fact]
+        public void ChipSheet_NxCell_ForNonDrumChannel_ShouldBeNull()
+        {
+            Assert.Null(NoteRenderer.GetNxChipCell(0x01));
+        }
+
+        [Theory]
+        [InlineData(0, 0x1A, 293)] // LC
+        [InlineData(1, 0x11, 365)] // HH
+        [InlineData(1, 0x18, 366)] // open HH sits 1px right
+        [InlineData(2, 0x1B, 414)] // LP
+        [InlineData(3, 0x12, 465)] // SD
+        [InlineData(4, 0x14, 522)] // HT
+        [InlineData(5, 0x13, 577)] // BD
+        [InlineData(6, 0x15, 640)] // LT
+        [InlineData(7, 0x17, 689)] // FT
+        [InlineData(8, 0x16, 743)] // CY
+        [InlineData(9, 0x19, 810)] // RD
+        public void ChipSheet_NxChipLeftX_ShouldMatchNxChipX(int lane, int channel, int x)
+        {
+            Assert.Equal(x, NoteRenderer.GetNxChipLeftX(lane, channel));
+        }
+
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(69, 0)]
+        [InlineData(70, 1)]
+        [InlineData(7 * 70, 7)]
+        [InlineData(8 * 70, 0)]
+        public void ChipSheet_NxPatternFrame_ShouldStep8FramesAt70Ms(double ms, int frame)
+        {
+            Assert.Equal(frame, NoteRenderer.GetNxPatternFrame(ms));
+        }
+
+        [Fact]
+        public void SkillMeterValue_ShouldUseGraphSheetNumeralsUnlessSkinPinsFont()
+        {
+            Assert.True(SkillMeterDisplay.UsesBitmapValue(SkinTheme.Empty));
+            Assert.False(SkillMeterDisplay.UsesBitmapValue(NeonTheme()));
+        }
+
+        [Theory]
+        [InlineData('0', 260, 8)]
+        [InlineData('7', 316, 8)]
+        [InlineData('.', 340, 2)]
+        public void SkillMeterValue_GlyphSource_ShouldMatchNxGraphSheet(char ch, int x, int width)
+        {
+            Assert.Equal(new Rectangle(x, 162, width, 10), SkillMeterDisplay.GetValueGlyphSource(ch));
+        }
+
+        [Fact]
+        public void SkillMeterValue_ShouldFormatAndAdvanceLikeNx()
+        {
+            Assert.Equal(" 7.35", SkillMeterDisplay.FormatValue(7.354));
+            Assert.Equal("100.00", SkillMeterDisplay.FormatValue(120));
+            Assert.Null(SkillMeterDisplay.GetValueGlyphSource(' '));
+            Assert.Equal(7, SkillMeterDisplay.GetValueGlyphAdvance(' '));
+            Assert.Equal(2, SkillMeterDisplay.GetValueGlyphAdvance('.'));
+        }
+
+        [Fact]
+        public void EdgeText_ShouldScaleBakedPointSizeToNxPointSize()
+        {
+            // A 24pt SpriteFont drawn for NX's 20pt result title.
+            var font = new Moq.Mock<IFont>();
+            font.SetupGet(x => x.Size).Returns(24);
+
+            float scale = EdgeText.ScaleForPointSize(font.Object, 20);
+
+            Assert.Equal(20f / 24f * EdgeText.NxFaceScale, scale, 4);
+            // A 24pt font is a 32px em; at that scale the caption's em is 22.67px and
+            // GDI+'s 0.2 em left padding 4.53px.
+            Assert.Equal(4.53f, EdgeText.LeftPadding(font.Object, scale), 2);
+        }
+
+        #endregion
+
+        #region CX Neon keeps its look
+
+        [Fact]
+        public void CxNeonTheme_ShouldPinItsSongSelectLayout()
+        {
+            var theme = NeonTheme();
+
+            Assert.Equal(701, SongListDisplay.ResolveSelectedBarX(theme));
+            Assert.Equal(709, SongListDisplay.ResolveUnselectedBarX(theme));
+            Assert.Equal(new Color(0, 0, 0, 0xB2), SongListDisplay.ResolveListBackdropColor(theme));
+            Assert.Equal(new Vector2(32, 275), SongStatusPanel.ResolveBpmPlatePosition(theme));
+            Assert.Equal(71, SongStatusPanel.ResolveBpmLengthTextX(theme));
+            Assert.Equal(71, SongStatusPanel.ResolveBpmValueTextX(theme));
+            Assert.True(SongStatusPanel.UsesCellDifficultyLabels(theme));
+            // The folder caption and the 1.00x playback caption stay hidden on Neon too.
+            Assert.False(SongSelectionStage.ResolveShowBreadcrumb(theme));
+            Assert.False(SongSelectionStage.ShouldShowPlaybackProfile(theme, 100, 0));
+            Assert.False(SongSelectionStage.DrawsHeaderPanelsInFront(theme));
+            Assert.Equal(new Vector2(40, 8), SongSelectionStage.ResolveTabStripPosition(theme));
+            Assert.False(SongListDisplay.ResolveShowNodeComments(theme));
+        }
+
+        [Fact]
+        public void CxNeonTheme_ShouldPinItsTransitionLayout()
+        {
+            var theme = NeonTheme();
+
+            Assert.Equal(80, SongTransitionStage.ResolveDifficultySpriteY(theme));
+            Assert.Equal(new Vector2(190, 450), SongTransitionStage.ResolveArtistPosition(theme));
+            Assert.False(SongTransitionStage.UsesEdgeTitleStyle(theme));
+            Assert.False(SongTransitionStage.UsesBitmapLevelDigits(theme));
+            Assert.False(SongTransitionStage.ShouldShowPlaybackProfile(theme, 100, 0));
+            Assert.Equal(new Vector2(878, 251), SongTransitionStage.ResolveJacketCenter(theme));
+        }
+
+        [Fact]
+        public void CxNeonTheme_JacketCenter_ShouldMatchItsFormerTopLeftAnchor()
+        {
+            // Neon drew the 384px jacket from a (640, 120) top-left, rotated -0.28 about that corner.
+            double c = Math.Cos(-0.28), s = Math.Sin(-0.28);
+            double x = 640 + 192 * c - 192 * s;
+            double y = 120 + 192 * s + 192 * c;
+
+            var center = SongTransitionStage.ResolveJacketCenter(NeonTheme());
+            Assert.InRange(center.X - x, -0.5, 0.5);
+            Assert.InRange(center.Y - y, -0.5, 0.5);
+        }
+
+        [Fact]
+        public void CxNeonTheme_ShouldKeepTextResultPanel()
+        {
+            Assert.False(ResultScreenRenderer.UsesBitmapPanel(NeonTheme()));
+        }
+
+        #endregion
+
+        private static string FindRepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null)
+            {
+                if (Directory.Exists(Path.Combine(dir.FullName, "DTXMania.Game")) &&
+                    Directory.Exists(Path.Combine(dir.FullName, "System")))
+                {
+                    return dir.FullName;
+                }
+                dir = dir.Parent;
+            }
+
+            throw new InvalidOperationException(
+                "Could not locate repository root from " + AppContext.BaseDirectory + ".");
+        }
+    }
+}

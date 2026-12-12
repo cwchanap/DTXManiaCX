@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace DTXMania.Game.Lib.Song.Components
@@ -60,10 +61,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         // DTXManiaNX Current Implementation: Vertical List Layout - now centralized
         // Selected bar (index 5): X:665, Y:269 (special position, curves out from list)
-        // Unselected bars: Fixed X:673 (vertical list formation)
-        private const int SELECTED_BAR_X = SongSelectionUILayout.SongBars.SelectedBarX;
+        // Unselected bars: Fixed X:673 (vertical list formation). Both X values are
+        // theme-resolved (ResolveSelectedBarX / ResolveUnselectedBarX).
         private const int SELECTED_BAR_Y = SongSelectionUILayout.SongBars.SelectedBarY;
-        private const int UNSELECTED_BAR_X = SongSelectionUILayout.SongBars.UnselectedBarX;
         private const int BAR_WIDTH = SongSelectionUILayout.SongBars.BarWidth;
 
         // DTXManiaNX Current Implementation: Simplified Visual Effects
@@ -124,7 +124,6 @@ namespace DTXMania.Game.Lib.Song.Components
         private Texture2D? _whitePixel;
 
         // Visual properties
-        private Color _backgroundColor = Color.Black * 0.7f;
         private Color _selectedItemColor = Color.Blue * 0.8f;
         private Color _textColor = Color.White;
         private Color _selectedTextColor = Color.Yellow;
@@ -141,6 +140,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
         // NX-authentic scrollbar
         private ITexture? _scrollbarTexture;
+        private ITexture? _listHeaderTexture;
+        private ITexture? _listFooterTexture;
+        private ITexture? _itemNumbersTexture;
 
         // NX-authentic skin bar textures
         private ITexture? _barScoreTexture;
@@ -457,6 +459,9 @@ namespace DTXMania.Game.Lib.Song.Components
             // Release previous textures before loading new ones (reference counting)
             ReleaseManagedTexture(ref _commentBarTexture);
             ReleaseManagedTexture(ref _scrollbarTexture);
+            ReleaseManagedTexture(ref _listHeaderTexture);
+            ReleaseManagedTexture(ref _listFooterTexture);
+            ReleaseManagedTexture(ref _itemNumbersTexture);
             ReleaseManagedTexture(ref _barScoreTexture);
             ReleaseManagedTexture(ref _barScoreSelectedTexture);
             ReleaseManagedTexture(ref _barBoxTexture);
@@ -480,6 +485,11 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 _scrollbarTexture = null;
             }
+
+            // NX-only list art; skins without these files draw nothing in their place.
+            _listHeaderTexture = LoadOptionalListTexture(TexturePath.SongListHeaderPanel);
+            _listFooterTexture = LoadOptionalListTexture(TexturePath.SongListFooterPanel);
+            _itemNumbersTexture = LoadOptionalListTexture(TexturePath.SongListItemNumbers);
 
             if (sharedRenderTarget != null)
             {
@@ -518,6 +528,21 @@ namespace DTXMania.Game.Lib.Song.Components
         public void SetEnhancedRendering(bool enabled)
         {
             _useEnhancedRendering = enabled;
+        }
+
+        private ITexture? LoadOptionalListTexture(string path)
+        {
+            if (_resourceManager == null)
+                return null;
+
+            try
+            {
+                return _resourceManager.LoadOptionalTexture(path);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -618,10 +643,11 @@ namespace DTXMania.Game.Lib.Song.Components
 
             var bounds = Bounds;
 
-            // Draw background
-            if (_whitePixel != null)
+            // Backdrop behind the list: NX draws none; skins may dim the stage art.
+            var backdropColor = ResolveListBackdropColor(CurrentTheme);
+            if (_whitePixel != null && backdropColor.A > 0)
             {
-                spriteBatch.Draw(_whitePixel, bounds, _backgroundColor);
+                spriteBatch.Draw(_whitePixel, bounds, backdropColor);
             }
 
             // Draw comment bar (behind song bars)
@@ -629,6 +655,15 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Draw song items
             DrawSongItems(spriteBatch, bounds);
+
+            // NX CActSelectSongList ends its bar pass with the list header/footer art.
+            _listHeaderTexture?.Draw(spriteBatch, Vector2.Zero);
+            if (_listFooterTexture != null)
+            {
+                _listFooterTexture.Draw(
+                    spriteBatch,
+                    new Vector2(0, GameConstants.Display.VirtualHeight - _listFooterTexture.Height));
+            }
 
             // Draw item counter (NX-authentic: "currentIndex/totalCount")
             DrawItemCounter(spriteBatch);
@@ -648,12 +683,29 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         private void DrawItemCounter(SpriteBatch spriteBatch)
         {
-            if (_currentList == null || _currentList.Count == 0 || _font == null)
+            if (_currentList == null || _currentList.Count == 0)
                 return;
 
             // Calculate actual display index (1-based, wrapping)
             int actualIndex = ((_selectedIndex % _currentList.Count) + _currentList.Count) % _currentList.Count;
             var counterText = $"{actualIndex + 1}/{_currentList.Count}";
+
+            // NX tアイテム数の描画: 16x16 digits drawn right to left from x = 1260.
+            if (_itemNumbersTexture != null)
+            {
+                int x = SongSelectionUILayout.ItemCounter.BaseX;
+                for (int i = counterText.Length - 1; i >= 0; i--)
+                {
+                    var source = GetItemNumberSource(counterText[i]);
+                    if (source.HasValue)
+                        _itemNumbersTexture.Draw(spriteBatch, new Vector2(x, SongSelectionUILayout.ItemCounter.BaseY), source.Value);
+                    x -= SongSelectionUILayout.ItemCounter.DigitAdvance;
+                }
+                return;
+            }
+
+            if (_font == null)
+                return;
 
             // Right-align at NX-authentic position from layout constants
             var textSize = _font.MeasureString(counterText);
@@ -665,6 +717,22 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Draw text
             spriteBatch.DrawString(_font, counterText, position, Color.White);
+        }
+
+        /// <summary>
+        /// Source cell of a counter character in 5_skill number on gauge etc.png (NX
+        /// tアイテム数の描画_１桁描画): digit n at ((n % 6) * 16, (n / 6) * 16), '/' at (96, 0).
+        /// </summary>
+        internal static Rectangle? GetItemNumberSource(char ch)
+        {
+            const int cell = 16;
+            if (ch == '/')
+                return new Rectangle(96, 0, cell, cell);
+            if (ch < '0' || ch > '9')
+                return null;
+
+            int digit = ch - '0';
+            return new Rectangle((digit % 6) * cell, (digit / 6) * cell, cell, cell);
         }
 
         /// <summary>
@@ -889,6 +957,9 @@ namespace DTXMania.Game.Lib.Song.Components
             // bar, the one passing the centre included, is a plain bar between rows.
             bool atRest = IsScrollComplete;
             var barHeight = (int)_itemHeight;
+            var theme = CurrentTheme;
+            int selectedBarX = ResolveSelectedBarX(theme);
+            int unselectedBarX = ResolveUnselectedBarX(theme);
             for (int slot = FirstBarSlot; slot <= LastBarSlot; slot++)
             {
                 if (!TryResolveSlidingBar(
@@ -908,8 +979,8 @@ namespace DTXMania.Game.Lib.Song.Components
                 // Selected bar (centre at rest): X:665, Y:269, curving out from the
                 // list. Other bars: fixed X:673, Y blended between rows.
                 var itemBounds = isCenter
-                    ? new Rectangle(SELECTED_BAR_X, SELECTED_BAR_Y, BAR_WIDTH, barHeight)
-                    : new Rectangle(UNSELECTED_BAR_X, GetBarY(row), BAR_WIDTH, barHeight);
+                    ? new Rectangle(selectedBarX, SELECTED_BAR_Y, BAR_WIDTH, barHeight)
+                    : new Rectangle(unselectedBarX, GetBarY(row), BAR_WIDTH, barHeight);
                 var scaleFactor = BlendRows(BarScaleFactors, row);
                 var opacityFactor = BlendRows(BarOpacityFactors, row) * alpha;
 
@@ -1249,6 +1320,52 @@ namespace DTXMania.Game.Lib.Song.Components
         private ISkinTheme CurrentTheme => _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
 
         /// <summary>
+        /// Selected bar X: "SongSelect.SelectedBarX" → NX 665. Skins whose bar art has
+        /// no transparent left margin move the list right to clear the difficulty panel.
+        /// </summary>
+        internal static int ResolveSelectedBarX(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.SelectedBarX", SongSelectionUILayout.SongBars.SelectedBarX);
+
+        /// <summary>
+        /// Unselected bar X: "SongSelect.UnselectedBarX" → NX 673.
+        /// </summary>
+        internal static int ResolveUnselectedBarX(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.UnselectedBarX", SongSelectionUILayout.SongBars.UnselectedBarX);
+
+        /// <summary>
+        /// Colour laid over the whole list area before the bars: "SongSelect.ListBackdrop"
+        /// → transparent (NX draws the stage art undimmed).
+        /// </summary>
+        internal static Color ResolveListBackdropColor(ISkinTheme theme) =>
+            theme.GetColor("SongSelect.ListBackdrop", Color.Transparent);
+
+        /// <summary>
+        /// "SongSelect.ShowNodeComments" → true: NX opens the comment bar on BOX, BACK
+        /// and RANDOM rows too; false keeps it for songs only.
+        /// </summary>
+        internal static bool ResolveShowNodeComments(ISkinTheme theme) =>
+            theme.GetBool("SongSelect.ShowNodeComments", true);
+
+        /// <summary>
+        /// The text NX shows in the comment bar: the song comment for a score, and the
+        /// CSongManager default line for a BOX, BACK or RANDOM node.
+        /// </summary>
+        internal static string? GetCommentBarText(SongListNode song, int currentDifficulty)
+        {
+            return song.Type switch
+            {
+                NodeType.Score => song.DatabaseSong?.Comment,
+                NodeType.Box => "Enter into the BOX.",
+                NodeType.BackBox => "Exit from the BOX.",
+                NodeType.Random => string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Random select from the songs which has the level about L{0}. Non-leveled songs may also selected.",
+                    Math.Clamp(currentDifficulty, 0, 4) + 1),
+                _ => null
+            };
+        }
+
+        /// <summary>
         /// Draw artist name for the currently selected song using SpriteFont
         /// </summary>
         private void DrawArtistName(SpriteBatch spriteBatch, string artistName, Rectangle itemBounds, Vector2 textScale, float opacityFactor)
@@ -1299,7 +1416,14 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             // Like NX, the comment changes when the list stops, not as rows pass.
             var song = _restSong;
-            if (song == null || song.Type != NodeType.Score)
+            if (song == null)
+                return;
+
+            if (song.Type != NodeType.Score && !ResolveShowNodeComments(CurrentTheme))
+                return;
+
+            var commentText = GetCommentBarText(song, _currentDifficulty);
+            if (song.Type != NodeType.Score && string.IsNullOrEmpty(commentText))
                 return;
 
             // Try to load texture if we don't have it yet and resource manager is available
@@ -1332,9 +1456,9 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             // Draw comment text (using original DTXManiaNX coordinates)
-            if (!string.IsNullOrEmpty(song.DatabaseSong?.Comment))
+            if (!string.IsNullOrEmpty(commentText))
             {
-                DrawCommentBarCommentText(spriteBatch, song.DatabaseSong.Comment);
+                DrawCommentBarCommentText(spriteBatch, commentText);
             }
         }
 
@@ -1571,7 +1695,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     SongNode = node,
                     BarType = SongBarRenderer.GetBarType(node),
                     TitleString = SongBarRenderer.GetDisplayText(node),
-                    TextColor = SongBarRenderer.GetNodeTypeColor(node)
+                    TextColor = SongBarRenderer.GetNodeTypeColor(node, CurrentTheme)
                 };
                 _barCache[node] = barInfo;
             }
@@ -1697,6 +1821,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
                 // Release reference-counted textures
                 ReleaseManagedTexture(ref _scrollbarTexture);
+                ReleaseManagedTexture(ref _listHeaderTexture);
+                ReleaseManagedTexture(ref _listFooterTexture);
+                ReleaseManagedTexture(ref _itemNumbersTexture);
                 ReleaseManagedTexture(ref _barScoreTexture);
                 ReleaseManagedTexture(ref _barScoreSelectedTexture);
                 ReleaseManagedTexture(ref _barBoxTexture);

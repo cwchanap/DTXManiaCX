@@ -4059,7 +4059,7 @@ public class PerformanceStageDeterministicTests
         pixel.Setup(p => p.AddReference()).Callback(() => refs++);
         pixel.Setup(p => p.RemoveReference()).Callback(() => refs--);
         using var stage = new InspectablePerformanceStage(
-            CreateHeadlessGame(new StageTestLogger(), new ConfigData()), pixel.Object);
+            CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: StateTextResources()), pixel.Object);
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Loading" }, 0, new ParsedChart("loading.dtx")));
         stage.DrawUiPass(null);
         Assert.Same(pixel.Object, stage.DrawnPixel);
@@ -4072,7 +4072,8 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void DrawGameplayStateWhenLoading_ShouldUseFallbackRectangleDrawerForCenteredText()
     {
-        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData()));
+        using var stage = new HeadlessPerformanceStage(
+            CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: StateTextResources()));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Loading" }, 0, new ParsedChart("loading.dtx")));
         stage.DrawUiPass(null);
         Assert.Equal((new Rectangle(580, 350, 120, 20), Color.White, 0.1f),
@@ -4082,7 +4083,8 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void DrawGameplayStateWhenReadyCountdownActive_ShouldUseFallbackRectangleDrawerForPulsingReadyText()
     {
-        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData()));
+        using var stage = new HeadlessPerformanceStage(
+            CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: StateTextResources()));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "Ready" }, 0, new ParsedChart("ready.dtx")));
         UpdateUntil(stage, () => stage.AudioSession != null);
         stage.Update(0.125);
@@ -4348,7 +4350,7 @@ public class PerformanceStageDeterministicTests
     [Fact]
     public void InitializeReadyFontWhenSpriteBatchIsMissing_ShouldLeaveFontNull()
     {
-        var resources = new Mock<IResourceManager>();
+        var resources = StateTextResources();
         using var stage = new HeadlessPerformanceStage(
             CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: resources));
         stage.Activate(new SongPlayRequest(new SongListNode { Title = "No GPU" }, 0, new ParsedChart("headless.dtx")));
@@ -5888,6 +5890,24 @@ public class PerformanceStageDeterministicTests
     }
 
     [Fact]
+    public void DrawGameplayStateWithoutStateTextOptIn_ShouldDrawNothingWhileLoadingLikeNx()
+    {
+        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData()));
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Loading" }, 0, new ParsedChart("loading.dtx")));
+        stage.DrawUiPass(null);
+        Assert.Empty(stage.FallbackRectangles);
+    }
+
+    /// <summary>A resource manager whose skin opts in to the LOADING.../READY... text.</summary>
+    private static Mock<IResourceManager> StateTextResources()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.SetupGet(r => r.CurrentTheme)
+            .Returns(SkinTheme.Parse(new[] { "Performance.ShowStateText=true" }));
+        return resources;
+    }
+
+    [Fact]
     public void DrawGameplayStateWhenNotLoadingAndNotReady_ShouldNotDraw()
     {
         using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), new ConfigData()));
@@ -6818,7 +6838,7 @@ public class PerformanceStageDeterministicTests
     {
         var font = new Mock<IFont>();
         font.Setup(f => f.MeasureString("READY...")).Returns(new Vector2(100, 20));
-        var resources = new Mock<IResourceManager>();
+        var resources = StateTextResources();
         resources.Setup(r => r.LoadFont("NotoSerifJP", 24)).Returns(font.Object);
         resources.Setup(r => r.LoadFont("NotoSerifJP", 14)).Returns(new Mock<IFont>().Object);
         using var stage = new HeadlessPerformanceStage(

@@ -31,6 +31,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly ILanesSkillPanel _skillPanel;
         private readonly ILanesSkillMeter _skillMeter;
         private ITexture? _laneTexture, _lineTexture, _gaugeBase, _gaugeFill, _progressBase, _skillTexture;
+        private ITexture? _speedBadges;
+        private int _scrollSpeedPercent;
         // Release acquired textures in acquisition order, including on constructor failure.
         private readonly List<(ITexture Texture, bool Cached)> _ownedTextures = new();
         private bool _disposed;
@@ -53,6 +55,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hideJudgementLine = !config.ShowJudgementLine;
             _hideCombo = !config.ShowCombo;
             _laneFlush = config.EnableLaneFlush;
+            _scrollSpeedPercent = config.ScrollSpeed;
             try
             {
                 _lanes = visuals.CreateBackground();
@@ -72,6 +75,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _gaugeBase = Acquire(TexturePath.GaugeFrame);
                 _gaugeFill = Acquire(TexturePath.GaugeFill);
                 _progressBase = Acquire(TexturePath.ProgressFrame);
+                if (ShowsSpeedBadge(resources.CurrentTheme ?? SkinTheme.Empty))
+                    _speedBadges = Acquire(TexturePath.PanelIcons);
                 _skillTexture = Own(
                     LoadSkillPanelTexture(resources, resources.CurrentTheme ?? SkinTheme.Empty, out var skillCached),
                     skillCached);
@@ -107,11 +112,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _notes.SetBpm(bpm);
             _notes.SetScrollSpeed(scrollSpeedPercent);
+            _scrollSpeedPercent = scrollSpeedPercent;
         }
 
         public void OnLaneInput(int lane) => _pads.TriggerPadPress(lane, false);
         public void OnAutoHit(int lane) => _pads.TriggerPadPress(lane, true);
-        public void OnScrollSpeedChanged(int scrollSpeedPercent) => _notes.SetScrollSpeed(scrollSpeedPercent);
+        public void OnScrollSpeedChanged(int scrollSpeedPercent)
+        {
+            _notes.SetScrollSpeed(scrollSpeedPercent);
+            _scrollSpeedPercent = scrollSpeedPercent;
+        }
 
         public void OnJudgement(JudgementEvent judgement, PerformanceFrameState frame, bool showHitTiming)
         {
@@ -160,6 +170,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _skillPanel.Draw(batch, frame);
             _skillMeter.Draw(batch);
             DrawGauge(batch, _gaugeBase, _gaugeFill, frame.Life);
+            DrawSpeedBadge(batch, _speedBadges, _gaugeBase, _scrollSpeedPercent);
             _score.Draw(batch);
             if (!_hideCombo) _combo.Draw(batch);
             // Judgement feedback rides the HUD pass so it stays above the note overlays
@@ -249,6 +260,41 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     new Rectangle(0, 0, width, height), Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.18f);
             }
         }
+
+        /// <summary>
+        /// NX's SPEED badge in the box at the gauge's right end (CActPerfDrumsGauge):
+        /// one 7_panel_icons.jpg row per 0.5x step, drawn at 32x32.
+        /// </summary>
+        internal static void DrawSpeedBadge(SpriteBatch batch, ITexture? badges, ITexture? gaugeBase, int scrollSpeedPercent)
+        {
+            if (badges == null) return;
+            int frameWidth = gaugeBase?.Width ?? PerformanceUILayout.Gauge.HiSpeedBadge.DefaultFrameWidth;
+            var position = PerformanceUILayout.Gauge.HiSpeedBadge.GetPosition(frameWidth);
+            var size = PerformanceUILayout.Gauge.HiSpeedBadge.DrawSize;
+            badges.Draw(batch, new Rectangle((int)position.X, (int)position.Y, size.X, size.Y),
+                GetSpeedBadgeSource(scrollSpeedPercent, badges.Height),
+                Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.17f);
+        }
+
+        /// <summary>
+        /// Badge row for a scroll speed: NX's row n reads (n + 1) * 0.5x, so 100% is row 1
+        /// and 400% row 7; rows past the sheet's last one reuse it.
+        /// </summary>
+        internal static Rectangle GetSpeedBadgeSource(int scrollSpeedPercent, int sheetHeight)
+        {
+            int cell = PerformanceUILayout.Gauge.HiSpeedBadge.CellHeight;
+            int lastRow = Math.Max(0, sheetHeight / cell - 1);
+            int row = Math.Clamp((int)Math.Round(scrollSpeedPercent / 50.0) - 1, 0, Math.Min(20, lastRow));
+            var size = PerformanceUILayout.Gauge.HiSpeedBadge.Size;
+            return new Rectangle(0, row * cell, (int)size.X, (int)size.Y);
+        }
+
+        /// <summary>
+        /// "Performance.ShowSpeedBadge" → true (NX). CX Neon's icon strip carries no
+        /// speed labels, so it turns the badge off.
+        /// </summary>
+        internal static bool ShowsSpeedBadge(ISkinTheme theme) =>
+            theme.GetBool("Performance.ShowSpeedBadge", true);
 
         public void DrawAdditive(SpriteBatch batch) => _effects.Draw(batch);
 

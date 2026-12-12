@@ -1304,6 +1304,10 @@ namespace DTXMania.Game.Lib.Stage
             {
                 DrawCenteredText(spriteBatch, "AUDIO LOAD FAILED - PRESS BACK", Color.Red);
             }
+            else if (!ResolveShowStateText(_resourceManager.CurrentTheme ?? SkinTheme.Empty))
+            {
+                // NX writes nothing over the playfield while audio loads or during the lead-in.
+            }
             else if (_isLoading)
             {
                 var elapsed = DateTime.UtcNow - _audioPreparationStartedUtc;
@@ -1434,6 +1438,14 @@ namespace DTXMania.Game.Lib.Stage
             }
             _dangerOverlayTexture = danger;
         }
+
+        /// <summary>
+        /// Centered LOADING... / Preparing audio / READY... text over the playfield:
+        /// "Performance.ShowStateText" → false, as NX shows none. The audio load
+        /// failure message is shown either way.
+        /// </summary>
+        internal static bool ResolveShowStateText(ISkinTheme theme) =>
+            theme.GetBool("Performance.ShowStateText", false);
 
         /// <summary>
         /// Optional display font family for the centered LOADING.../READY...

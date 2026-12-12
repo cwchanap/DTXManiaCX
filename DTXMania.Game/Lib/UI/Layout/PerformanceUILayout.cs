@@ -101,6 +101,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         };
 
         /// <summary>
+        /// NX chip X per lane (CStagePerfDrumsScreen.nチャンネルtoX座標, lane type A with
+        /// RC then RD): LC, HH, LP, SN, HT, BD, LT, FT, CY, RD. NX draws a chip 5px left of it.
+        /// </summary>
+        public static readonly int[] NxChipX = { 298, 370, 419, 470, 527, 582, 645, 694, 748, 815 };
+
+        /// <summary>
         /// Lane widths based on 7_Paret.png sprite sheet
         /// Reordered for gameplay order: LC, HH, LP, SN, HT, DB, LT, FT, CY
         /// </summary>
@@ -346,6 +352,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                 public static readonly Vector2 Offset = new Vector2(-37, 0); // Offset from gauge right edge
                 public static readonly Vector2 Size = new Vector2(42, 48);
                 public const int CellHeight = 48;
+
+                /// <summary>NX scales the 42x48 cell by (0.762, 0.667) to a 32x32 badge.</summary>
+                public static readonly Point DrawSize = new Point(32, 32);
+
+                /// <summary>NX 7_Gauge.png width, used when the frame texture is missing.</summary>
+                public const int DefaultFrameWidth = 543;
 
                 /// <summary>
                 /// Calculates HiSpeed badge position based on actual gauge frame width
@@ -615,6 +627,19 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>Where the "current" label is drawn on screen.</summary>
             public static readonly Vector2 LabelPosition = new Vector2(945, 407);
+
+            /// <summary>
+            /// NX's small value numerals in 7_Graph_main.png: "0"-"9" then "." in 8px
+            /// cells on the y=162 row, 10px tall (CActPerfSkillMeter.t比較文字表示).
+            /// </summary>
+            public static readonly Point ValueDigitOrigin = new Point(260, 162);
+            public const int ValueDigitCell = 8;
+            public const int ValueDigitHeight = 10;
+            public const int ValueDotWidth = 2;
+
+            /// <summary>Pen advance after a digit (or a blank) and after the decimal point.</summary>
+            public const int ValueDigitAdvance = 7;
+            public const int ValueDotAdvance = 2;
         }
 
         #endregion

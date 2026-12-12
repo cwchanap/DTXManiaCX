@@ -162,7 +162,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     _spriteBatch.Begin();
                     try
                     {
-                        var textColor = GetNodeTypeColor(songNode);
+                        var textColor = GetNodeTypeColor(songNode, _resourceManager.CurrentTheme);
                         var textScale = new Vector2(horizontalScale, renderScale);
                         var scaledLineSpacing = _font.LineSpacing * renderScale;
                         var position = new Vector2(
@@ -244,26 +244,54 @@ namespace DTXMania.Game.Lib.Song.Components
             }
         }
 
+        /// <summary>NX CSongManager title of the BACK node.</summary>
+        internal const string BackBoxDisplayText = "<< BACK";
+
+        /// <summary>NX CSongManager title of the RANDOM SELECT node.</summary>
+        internal const string RandomDisplayText = "< RANDOM SELECT >";
+
+        private const string DtxFilesFolderPrefix = "DTXFiles.";
+
         internal static string GetDisplayText(SongListNode songNode)
         {
             return songNode.Type switch
             {
-                NodeType.BackBox => ".. (Back)",
-                NodeType.Box => $"[{songNode.DisplayTitle}]",
-                NodeType.Random => "*** RANDOM SELECT ***",
+                NodeType.BackBox => BackBoxDisplayText,
+                NodeType.Box => GetBoxDisplayTitle(songNode.DisplayTitle),
+                NodeType.Random => RandomDisplayText,
                 NodeType.Score => songNode.DisplayTitle ?? "Unknown Song",
                 _ => songNode.DisplayTitle ?? "Unknown"
             };
         }
 
-        internal static Color GetNodeTypeColor(SongListNode songNode)
+        /// <summary>
+        /// NX shows a "DTXFiles.xxx" folder as "xxx" (CSongManager drops the 9-character
+        /// prefix); every other BOX title is shown as is.
+        /// </summary>
+        internal static string GetBoxDisplayTitle(string? title)
         {
+            if (string.IsNullOrEmpty(title))
+                return "Unknown";
+
+            return title.Length > DtxFilesFolderPrefix.Length
+                && title.StartsWith(DtxFilesFolderPrefix, StringComparison.OrdinalIgnoreCase)
+                ? title.Substring(DtxFilesFolderPrefix.Length)
+                : title;
+        }
+
+        /// <summary>
+        /// Bar title colour. NX draws every title white except a BOX, which takes its
+        /// box.def colour; a skin can tint BOX/BACK/RANDOM titles with
+        /// "SongSelect.BoxTitleColor" / "SongSelect.BackTitleColor" / "SongSelect.RandomTitleColor".
+        /// </summary>
+        internal static Color GetNodeTypeColor(SongListNode songNode, ISkinTheme? theme = null)
+        {
+            theme ??= SkinTheme.Empty;
             return songNode.Type switch
             {
-                NodeType.Box => Color.Cyan,
-                NodeType.BackBox => Color.Orange,
-                NodeType.Random => Color.Magenta,
-                NodeType.Score => Color.White,
+                NodeType.Box => theme.GetColor("SongSelect.BoxTitleColor", songNode.TextColor),
+                NodeType.BackBox => theme.GetColor("SongSelect.BackTitleColor", Color.White),
+                NodeType.Random => theme.GetColor("SongSelect.RandomTitleColor", Color.White),
                 _ => Color.White
             };
         }

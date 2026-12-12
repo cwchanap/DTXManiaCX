@@ -718,6 +718,8 @@ public sealed class SongSelectionPreviewControllerTests
             var loader = new FakeBackgroundAssetLoader();
             var stage = CreateStage(null, createPreviewInstance: null, assetLoader: loader);
             var resourceManager = new Mock<IResourceManager>(MockBehavior.Strict);
+            // Skin settings (breadcrumb, playback label) are read from the theme.
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Empty);
             SetPrivateField(stage, "_resourceManager", resourceManager.Object);
             var statusPanel = new SongStatusPanel();
             AttachCoreUi(stage, statusPanel: statusPanel);
@@ -739,7 +741,8 @@ public sealed class SongSelectionPreviewControllerTests
             var sound = new Mock<ISound>();
             Assert.True(request.Complete(sound.Object));
             sound.Verify(x => x.CreateInstance(), Times.Once);
-            // The ordinary preview never touches the resource manager.
+            // The ordinary preview never loads through the resource manager.
+            resourceManager.VerifyGet(x => x.CurrentTheme, Times.AtLeastOnce());
             resourceManager.VerifyNoOtherCalls();
         }
         finally

@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Utilities;
 using Microsoft.Extensions.Logging;
@@ -34,6 +38,16 @@ namespace DTXMania.Game.Lib.Stage.Result
         private ITexture? _skillPanelTexture;
         private ITexture? _previewTexture;
         private ITexture? _newRecordTexture;
+        // NX bitmap panel art (Result.PanelStyle=bitmap); all optional.
+        private ITexture? _rateSmallTexture;
+        private ITexture? _rateLargeTexture;
+        private ITexture? _ratePercentTexture;
+        private ITexture? _skillMaxTexture;
+        private ITexture? _difficultyBadgeTexture;
+        private ITexture? _levelDigitsTexture;
+        private ITexture? _scoreDigitsTexture;
+        private ITexture? _progressPanelTexture;
+        private ITexture? _lagNumbersTexture;
         private bool _disposed;
         private List<(ITexture texture, int original)>? _panelOriginalTransparency;
 
@@ -92,6 +106,19 @@ namespace DTXMania.Game.Lib.Stage.Result
             _newRecordTexture = model.NewRecord
                 ? LoadTextureIfAvailable(TexturePath.ResultNewRecord)
                 : null;
+
+            if (UsesBitmapPanel(_resources.CurrentTheme ?? SkinTheme.Empty))
+            {
+                _rateSmallTexture = LoadTextureIfAvailable(TexturePath.RateNumbersSmall);
+                _rateLargeTexture = LoadTextureIfAvailable(TexturePath.RateNumbersLarge);
+                _ratePercentTexture = LoadTextureIfAvailable(TexturePath.RatePercent);
+                _skillMaxTexture = LoadTextureIfAvailable(TexturePath.SkillMax);
+                _difficultyBadgeTexture = LoadTextureIfAvailable(TexturePath.PerformanceDifficultyPanel);
+                _levelDigitsTexture = LoadTextureIfAvailable(TexturePath.LevelNumbers);
+                _scoreDigitsTexture = LoadTextureIfAvailable(TexturePath.ScoreNumbers);
+                _progressPanelTexture = LoadTextureIfAvailable(TexturePath.ResultProgressBarPanel);
+                _lagNumbersTexture = LoadTextureIfAvailable(TexturePath.LagNumbers);
+            }
         }
 
         [ExcludeFromCodeCoverage]
@@ -121,10 +148,17 @@ namespace DTXMania.Game.Lib.Stage.Result
                 if (model.PlateKind == ResultPlateKind.Failed)
                     DrawText(spriteBatch, _largeFont, "FAILED", ResolveFailedTextPosition(theme), Color.Red);
 
+                bool bitmapPanel = UsesBitmapPanel(theme);
                 DrawTexture(spriteBatch, _jacketPanelTexture, ResolveJacketPanelPosition(theme));
-                DrawPreview(spriteBatch, theme);
+                if (bitmapPanel)
+                    DrawRotatedPreview(spriteBatch);
+                else
+                    DrawPreview(spriteBatch, theme);
                 DrawTexture(spriteBatch, _skillPanelTexture, ResultUILayout.SkillPanel.PanelPosition);
-                DrawModelText(spriteBatch, model, panelAlpha);
+                if (bitmapPanel)
+                    DrawNxPanel(spriteBatch, model, panelAlpha);
+                else
+                    DrawModelText(spriteBatch, model, panelAlpha);
 
                 if (model.NewRecord)
                     DrawTexture(spriteBatch, _newRecordTexture, ResolveNewRecordPosition(theme));
@@ -197,6 +231,15 @@ namespace DTXMania.Game.Lib.Stage.Result
             _skillPanelTexture = null;
             _previewTexture = null;
             _newRecordTexture = null;
+            _rateSmallTexture = null;
+            _rateLargeTexture = null;
+            _ratePercentTexture = null;
+            _skillMaxTexture = null;
+            _difficultyBadgeTexture = null;
+            _levelDigitsTexture = null;
+            _scoreDigitsTexture = null;
+            _progressPanelTexture = null;
+            _lagNumbersTexture = null;
 
             foreach (var texture in textures)
             {
@@ -218,7 +261,13 @@ namespace DTXMania.Game.Lib.Stage.Result
         {
             _panelOriginalTransparency = new List<(ITexture texture, int original)>();
 
-            foreach (var texture in new[] { _plateTexture, _jacketPanelTexture, _previewTexture, _skillPanelTexture, _newRecordTexture })
+            foreach (var texture in new[]
+            {
+                _plateTexture, _jacketPanelTexture, _previewTexture, _skillPanelTexture, _newRecordTexture,
+                _rateSmallTexture, _rateLargeTexture, _ratePercentTexture, _skillMaxTexture,
+                _difficultyBadgeTexture, _levelDigitsTexture, _scoreDigitsTexture, _progressPanelTexture,
+                _lagNumbersTexture
+            })
             {
                 if (texture != null)
                 {
@@ -747,6 +796,62 @@ namespace DTXMania.Game.Lib.Stage.Result
                     artistPosition.X, ResolveArtistCenterX(theme), _smallFont.MeasureString(model.Artist).X);
             DrawText(spriteBatch, _smallFont, model.Artist, artistPosition, ResolveArtistColor(theme));
 
+            DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha);
+
+            DrawValue(spriteBatch, valueFont, model.ChartLevelText, ResolveLevelPosition(theme),
+                valueRightX, ResolveLevelColor(theme), valueScale);
+
+            // Difficulty-tier name ("BASIC"/"MASTER"/...) beside the level value,
+            // in the count font so it reads as an annotation of the number.
+            var levelLabelRightX = ResolveLevelLabelRightX(theme);
+            if (levelLabelRightX > 0 && model.DifficultyLabelText.Length > 0)
+            {
+                var labelPosition = ResolveLevelPosition(theme);
+                labelPosition.Y += countYOffset;
+                DrawValue(spriteBatch, countFont, model.DifficultyLabelText, labelPosition,
+                    levelLabelRightX, ResolveLevelLabelColor(theme), 1.0f);
+            }
+            DrawValue(spriteBatch, valueFont, model.PlayingSkillText, ResolvePlayingSkillPosition(theme),
+                valueRightX, ResolveValueColor(theme), valueScale);
+            DrawValue(spriteBatch, valueFont, model.GameSkillText, ResolveGameSkillPosition(theme),
+                valueRightX, ResolveValueColor(theme), valueScale);
+
+            var countRows = new[]
+            {
+                (count: model.PerfectCountText, countPos: ResultUILayout.SkillPanel.PerfectCountPosition,
+                 percent: model.PerfectPercentText, percentPos: ResultUILayout.SkillPanel.PerfectPercentPosition,
+                 judgement: "Perfect"),
+                (count: model.GreatCountText, countPos: ResultUILayout.SkillPanel.GreatCountPosition,
+                 percent: model.GreatPercentText, percentPos: ResultUILayout.SkillPanel.GreatPercentPosition,
+                 judgement: "Great"),
+                (count: model.GoodCountText, countPos: ResultUILayout.SkillPanel.GoodCountPosition,
+                 percent: model.GoodPercentText, percentPos: ResultUILayout.SkillPanel.GoodPercentPosition,
+                 judgement: "Good"),
+                (count: model.PoorCountText, countPos: ResultUILayout.SkillPanel.PoorCountPosition,
+                 percent: model.PoorPercentText, percentPos: ResultUILayout.SkillPanel.PoorPercentPosition,
+                 judgement: "Poor"),
+                (count: model.MissCountText, countPos: ResultUILayout.SkillPanel.MissCountPosition,
+                 percent: model.MissPercentText, percentPos: ResultUILayout.SkillPanel.MissPercentPosition,
+                 judgement: "Miss"),
+                (count: model.MaxComboText, countPos: ResultUILayout.SkillPanel.MaxComboCountPosition,
+                 percent: model.MaxComboPercentText, percentPos: ResultUILayout.SkillPanel.MaxComboPercentPosition,
+                 judgement: "Combo"),
+            };
+
+            foreach (var row in countRows)
+            {
+                DrawValue(spriteBatch, countFont, row.count,
+                    new Vector2(row.countPos.X, row.countPos.Y + countYOffset),
+                    countRightX, ResolveCountColor(theme, row.judgement), 1.0f);
+                DrawValue(spriteBatch, countFont, row.percent,
+                    new Vector2(row.percentPos.X, row.percentPos.Y + countYOffset),
+                    percentRightX, percentColor, 1.0f);
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawPlaybackGroup(SpriteBatch spriteBatch, ResultScreenModel model, ISkinTheme theme, float panelAlpha)
+        {
             // The whole playback group (plate + labels) shares the panel
             // reveal alpha so the light label text does not appear over the
             // bright NX background before the plate fades in.
@@ -808,56 +913,244 @@ namespace DTXMania.Game.Lib.Stage.Result
                     timingPosition,
                     ResultUILayout.PlaybackPresentation.HitTimingColor * panelAlpha);
             }
+        }
 
-            DrawValue(spriteBatch, valueFont, model.ChartLevelText, ResolveLevelPosition(theme),
-                valueRightX, ResolveLevelColor(theme), valueScale);
+        /// <summary>
+        /// "Result.PanelStyle" → "bitmap": NX draws every panel value with the skin's
+        /// bitmap numerals (7_Ratenumber_s/l, 7_LevelNumber, 7_score numbersGD), the
+        /// player name in the top band and a rotated jacket. "text" keeps the font-drawn
+        /// ledger for skins whose panel art is laid out for it (CX Neon).
+        /// </summary>
+        internal static bool UsesBitmapPanel(ISkinTheme theme) =>
+            !string.Equals(
+                theme.GetString("Result.PanelStyle", "bitmap")?.Trim(),
+                "text",
+                StringComparison.OrdinalIgnoreCase);
 
-            // Difficulty-tier name ("BASIC"/"MASTER"/...) beside the level value,
-            // in the count font so it reads as an annotation of the number.
-            var levelLabelRightX = ResolveLevelLabelRightX(theme);
-            if (levelLabelRightX > 0 && model.DifficultyLabelText.Length > 0)
+        /// <summary>
+        /// NX only mentions a changed play speed; CX also needs room for a failed
+        /// save. "Result.ShowDefaultPlaybackProfile" keeps the group on screen always.
+        /// </summary>
+        internal static bool ShouldShowPlaybackGroup(ISkinTheme theme, ResultScreenModel model) =>
+            theme.GetBool("Result.ShowDefaultPlaybackProfile", false)
+            || !PlaybackProfileFormatter.IsDefault(model.Summary.PlaySpeedPercent, model.Summary.PitchSemitones)
+            || model.SavePresentation.State == ResultSaveState.Failed;
+
+        /// <summary>
+        /// Rotated jacket centre: NX Translation(-28, -94.5) then RotationZ(0.3) in its
+        /// screen-centred, y-up space.
+        /// </summary>
+        internal static readonly Vector2 NxJacketCenter = new(641.18f, 458.55f);
+        internal const float NxJacketRotation = -0.3f;
+        internal const float NxJacketSize = 245f;
+
+        [ExcludeFromCodeCoverage]
+        private void DrawRotatedPreview(SpriteBatch spriteBatch)
+        {
+            if (_previewTexture == null || _previewTexture.Width <= 0 || _previewTexture.Height <= 0)
+                return;
+
+            float scale = Math.Min(NxJacketSize / _previewTexture.Width, NxJacketSize / _previewTexture.Height);
+            _previewTexture.Draw(spriteBatch, NxJacketCenter, new Vector2(scale, scale), NxJacketRotation,
+                new Vector2(_previewTexture.Width / 2f, _previewTexture.Height / 2f));
+        }
+
+        /// <summary>
+        /// NX CActResultParameterPanel: bitmap numerals at fixed offsets from the panel
+        /// origin, the score top-left, and edge-drawn title/artist under the jacket.
+        /// A missing numeral sheet falls back to the value font at the same spot.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void DrawNxPanel(SpriteBatch spriteBatch, ResultScreenModel model, float panelAlpha)
+        {
+            var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
+            var summary = model.Summary;
+            var origin = ResultUILayout.SkillPanel.PanelPosition.ToPoint();
+            var textColor = Color.White * panelAlpha;
+            var valueFont = _valueFont ?? _normalFont;
+            var countFont = _countFont ?? _smallFont;
+
+            DrawNxScore(spriteBatch, summary.Score, panelAlpha);
+
+            if (_normalFont != null)
             {
-                var labelPosition = ResolveLevelPosition(theme);
-                labelPosition.Y += countYOffset;
-                DrawValue(spriteBatch, countFont, model.DifficultyLabelText, labelPosition,
-                    levelLabelRightX, ResolveLevelLabelColor(theme), 1.0f);
+                var namePosition = (origin + NxResultGlyphs.Offsets.PlayerName).ToVector2();
+                float nameScale = EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.PlayerNamePointSize);
+                _normalFont.DrawString(spriteBatch, ResolvePlayerName(theme), namePosition, textColor,
+                    0f, Vector2.Zero, new Vector2(nameScale, nameScale), SpriteEffects.None, 0f);
             }
-            DrawValue(spriteBatch, valueFont, model.PlayingSkillText, ResolvePlayingSkillPosition(theme),
-                valueRightX, ResolveValueColor(theme), valueScale);
-            DrawValue(spriteBatch, valueFont, model.GameSkillText, ResolveGameSkillPosition(theme),
-                valueRightX, ResolveValueColor(theme), valueScale);
 
-            var countRows = new[]
+            var rows = new[]
             {
-                (count: model.PerfectCountText, countPos: ResultUILayout.SkillPanel.PerfectCountPosition,
-                 percent: model.PerfectPercentText, percentPos: ResultUILayout.SkillPanel.PerfectPercentPosition,
-                 judgement: "Perfect"),
-                (count: model.GreatCountText, countPos: ResultUILayout.SkillPanel.GreatCountPosition,
-                 percent: model.GreatPercentText, percentPos: ResultUILayout.SkillPanel.GreatPercentPosition,
-                 judgement: "Great"),
-                (count: model.GoodCountText, countPos: ResultUILayout.SkillPanel.GoodCountPosition,
-                 percent: model.GoodPercentText, percentPos: ResultUILayout.SkillPanel.GoodPercentPosition,
-                 judgement: "Good"),
-                (count: model.PoorCountText, countPos: ResultUILayout.SkillPanel.PoorCountPosition,
-                 percent: model.PoorPercentText, percentPos: ResultUILayout.SkillPanel.PoorPercentPosition,
-                 judgement: "Poor"),
-                (count: model.MissCountText, countPos: ResultUILayout.SkillPanel.MissCountPosition,
-                 percent: model.MissPercentText, percentPos: ResultUILayout.SkillPanel.MissPercentPosition,
-                 judgement: "Miss"),
-                (count: model.MaxComboText, countPos: ResultUILayout.SkillPanel.MaxComboCountPosition,
-                 percent: model.MaxComboPercentText, percentPos: ResultUILayout.SkillPanel.MaxComboPercentPosition,
-                 judgement: "Combo"),
+                summary.PerfectCount, summary.GreatCount, summary.GoodCount,
+                summary.PoorCount, summary.MissCount, summary.MaxCombo
             };
-
-            foreach (var row in countRows)
+            for (int i = 0; i < rows.Length; i++)
             {
-                DrawValue(spriteBatch, countFont, row.count,
-                    new Vector2(row.countPos.X, row.countPos.Y + countYOffset),
-                    countRightX, ResolveCountColor(theme, row.judgement), 1.0f);
-                DrawValue(spriteBatch, countFont, row.percent,
-                    new Vector2(row.percentPos.X, row.percentPos.Y + countYOffset),
-                    percentRightX, percentColor, 1.0f);
+                int y = origin.Y + NxResultGlyphs.Offsets.FirstRowY + i * NxResultGlyphs.Offsets.RowSpacing;
+                DrawSmallRun(spriteBatch, SkillPanelDisplay.FormatJudgementCount(rows[i]),
+                    new Vector2(origin.X + NxResultGlyphs.Offsets.CountX, y), countFont, textColor);
+                DrawSmallRun(spriteBatch, SkillPanelDisplay.FormatJudgementPercent(rows[i], summary.TotalNotes),
+                    new Vector2(origin.X + NxResultGlyphs.Offsets.PercentX, y), countFont, textColor);
             }
+
+            if (summary.PlayingSkill >= 100.0 && _skillMaxTexture != null)
+            {
+                _skillMaxTexture.Draw(spriteBatch, (origin + NxResultGlyphs.Offsets.SkillMax).ToVector2());
+            }
+            else
+            {
+                DrawLargeRun(spriteBatch, SkillPanelDisplay.FormatSkillText(summary.PlayingSkill),
+                    (origin + NxResultGlyphs.Offsets.Achievement).ToVector2(), valueFont, textColor);
+                _ratePercentTexture?.Draw(spriteBatch, (origin + NxResultGlyphs.Offsets.AchievementPercent).ToVector2());
+            }
+
+            DrawLargeRun(spriteBatch, SkillPanelDisplay.FormatSkillText(summary.GameSkill),
+                (origin + NxResultGlyphs.Offsets.GameSkill).ToVector2(), valueFont, textColor);
+
+            _difficultyBadgeTexture?.Draw(spriteBatch, (origin + NxResultGlyphs.Offsets.DifficultyBadge).ToVector2(),
+                SkillPanelDisplay.GetDifficultyPanelSourceRect(model.DifficultyLabelText));
+            if (model.ChartLevelText != "--")
+                DrawLevelRun(spriteBatch, model.ChartLevelText,
+                    (origin + NxResultGlyphs.Offsets.Level).ToVector2(), valueFont, textColor);
+
+            _progressPanelTexture?.Draw(spriteBatch, (origin + NxResultGlyphs.Offsets.ProgressPanel).ToVector2());
+
+            if (_lagNumbersTexture != null && summary.FastCount + summary.SlowCount > 0)
+            {
+                DrawLagRun(spriteBatch, SkillPanelDisplay.FormatJudgementCount(summary.FastCount),
+                    origin + NxResultGlyphs.Offsets.FastCountRight, red: false);
+                DrawLagRun(spriteBatch, SkillPanelDisplay.FormatJudgementCount(summary.SlowCount),
+                    origin + NxResultGlyphs.Offsets.SlowCountRight, red: true);
+            }
+
+            DrawNxSongInfo(spriteBatch, model, panelAlpha);
+
+            if (ShouldShowPlaybackGroup(theme, model))
+                DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha);
+        }
+
+        /// <summary>
+        /// Player name in the panel's top band: "Result.PlayerName" → NX "GUEST".
+        /// </summary>
+        internal static string ResolvePlayerName(ISkinTheme theme)
+        {
+            var name = theme.GetString("Result.PlayerName", string.Empty);
+            return string.IsNullOrWhiteSpace(name) ? "GUEST" : name.Trim();
+        }
+
+        /// <summary>NX "{0,7:######0}" score: leading blanks, not zeros.</summary>
+        internal static string FormatNxScore(int score) =>
+            string.Format(CultureInfo.InvariantCulture, "{0,7:######0}", Math.Clamp(score, 0, 9_999_999));
+
+        [ExcludeFromCodeCoverage]
+        private void DrawNxScore(SpriteBatch spriteBatch, int score, float panelAlpha)
+        {
+            var text = FormatNxScore(score);
+            if (_scoreDigitsTexture == null)
+            {
+                DrawText(spriteBatch, _valueFont ?? _largeFont, text.TrimStart(),
+                    NxResultGlyphs.Score.Origin.ToVector2(), Color.White * panelAlpha);
+                return;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                var source = NxResultGlyphs.ScoreSource(text[i]);
+                if (source.HasValue)
+                    _scoreDigitsTexture.Draw(spriteBatch,
+                        new Vector2(NxResultGlyphs.Score.Origin.X + i * NxResultGlyphs.Score.Advance,
+                            NxResultGlyphs.Score.Origin.Y),
+                        source.Value);
+            }
+
+            _scoreDigitsTexture.Draw(spriteBatch, NxResultGlyphs.Score.LabelPosition.ToVector2(),
+                NxResultGlyphs.Score.LabelSource);
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawSmallRun(SpriteBatch spriteBatch, string text, Vector2 position, IFont? fallbackFont, Color fallbackColor)
+        {
+            if (_rateSmallTexture == null)
+            {
+                DrawText(spriteBatch, fallbackFont, text.Trim(), position, fallbackColor);
+                return;
+            }
+
+            foreach (var ch in text)
+            {
+                var source = NxResultGlyphs.SmallRateSource(ch);
+                if (source.HasValue)
+                    _rateSmallTexture.Draw(spriteBatch, position, source.Value);
+                position.X += NxResultGlyphs.SmallAdvance;
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawLargeRun(SpriteBatch spriteBatch, string text, Vector2 position, IFont? fallbackFont, Color fallbackColor)
+        {
+            if (_rateLargeTexture == null)
+            {
+                DrawText(spriteBatch, fallbackFont, text.Trim(), position, fallbackColor);
+                return;
+            }
+
+            foreach (var ch in text)
+            {
+                var source = NxResultGlyphs.LargeRateSource(ch);
+                if (source.HasValue)
+                    _rateLargeTexture.Draw(spriteBatch, position, source.Value);
+                position.X += NxResultGlyphs.LargeRateAdvance(ch);
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawLevelRun(SpriteBatch spriteBatch, string text, Vector2 position, IFont? fallbackFont, Color fallbackColor)
+        {
+            if (_levelDigitsTexture == null)
+            {
+                DrawText(spriteBatch, fallbackFont, text, position, fallbackColor);
+                return;
+            }
+
+            foreach (var ch in text)
+            {
+                var source = NxResultGlyphs.LevelSource(ch);
+                if (source.HasValue)
+                    _levelDigitsTexture.Draw(spriteBatch, position, source.Value);
+                position.X += NxResultGlyphs.LevelAdvanceFor(ch);
+            }
+        }
+
+        /// <summary>NX tDrawLagCounterText: right-justified, 15px per digit.</summary>
+        [ExcludeFromCodeCoverage]
+        private void DrawLagRun(SpriteBatch spriteBatch, string text, Point rightTop, bool red)
+        {
+            int x = rightTop.X;
+            for (int i = text.Length - 1; i >= 0; i--)
+            {
+                var source = NxResultGlyphs.LagSource(text[i], red);
+                if (source.HasValue)
+                    _lagNumbersTexture!.Draw(spriteBatch, new Vector2(x - source.Value.Width, rightTop.Y), source.Value);
+                x -= NxResultGlyphs.LagAdvance;
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawNxSongInfo(SpriteBatch spriteBatch, ResultScreenModel model, float panelAlpha)
+        {
+            if (_normalFont == null)
+                return;
+
+            var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
+            var fill = Color.Black * panelAlpha;
+            var edge = Color.White * panelAlpha;
+            EdgeText.Draw(spriteBatch, _normalFont, model.Title, ResolveTitlePosition(theme),
+                EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.TitlePointSize),
+                ResultUILayout.SongInfo.MaxWidth, fill, edge, NxResultGlyphs.SongInfo.EdgeThickness);
+            EdgeText.Draw(spriteBatch, _normalFont, model.Artist, ResolveArtistPosition(theme),
+                EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.ArtistPointSize),
+                ResultUILayout.SongInfo.MaxWidth, fill, edge, NxResultGlyphs.SongInfo.EdgeThickness);
         }
 
         /// <summary>

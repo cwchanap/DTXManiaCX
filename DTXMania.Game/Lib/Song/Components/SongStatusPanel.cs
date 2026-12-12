@@ -90,6 +90,7 @@ namespace DTXMania.Game.Lib.Song.Components
         private ITexture? _achievementNumberTexture;  // 5_skill number.png  (138x20): achievement rate per cell
         private ITexture? _achievementMaxTexture;      // 5_skill max.png     (53x20):  100% badge
         private ITexture? _bpmNumberTexture;           // 5_bpm font.png      (132x20): BPM / length / total notes
+        private ITexture? _consoleFontTexture;         // Console font 8x16.png (256x256): difficulty label row
 
         // Skill/rank icon texture for 5_skill icon.png support (D8: performance history)
         private ITexture? _skillIconTexture;
@@ -409,11 +410,13 @@ namespace DTXMania.Game.Lib.Song.Components
             ReleaseManagedTexture(ref _achievementNumberTexture);
             ReleaseManagedTexture(ref _achievementMaxTexture);
             ReleaseManagedTexture(ref _bpmNumberTexture);
+            ReleaseManagedTexture(ref _consoleFontTexture);
 
             _difficultyNumberTexture = TryLoadNumberFont(TexturePath.SongSelectDifficultyNumber, "difficulty number font");
             _achievementNumberTexture = TryLoadNumberFont(TexturePath.SongSelectAchievementNumber, "achievement number font");
             _achievementMaxTexture = TryLoadNumberFont(TexturePath.SongSelectAchievementMax, "achievement MAX badge");
             _bpmNumberTexture = TryLoadNumberFont(TexturePath.SongSelectBpmNumber, "BPM number font");
+            _consoleFontTexture = TryLoadNumberFont(TexturePath.ConsoleFont, "console font");
         }
 
         private ITexture? TryLoadNumberFont(string path, string displayName)
@@ -496,6 +499,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 ReleaseManagedTexture(ref _achievementNumberTexture);
                 ReleaseManagedTexture(ref _achievementMaxTexture);
                 ReleaseManagedTexture(ref _bpmNumberTexture);
+                ReleaseManagedTexture(ref _consoleFontTexture);
             }
             base.Dispose(disposing);
         }
@@ -700,7 +704,9 @@ namespace DTXMania.Game.Lib.Song.Components
             DrawBPMBackground(spriteBatch);
 
             var bpmOrigin = GetBpmBackgroundOrigin();
-            float textX = bpmOrigin.X + SongSelectionUILayout.BPMSection.TextX;
+            var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+            float lengthTextX = bpmOrigin.X + ResolveBpmLengthTextX(theme);
+            float bpmTextX = bpmOrigin.X + ResolveBpmValueTextX(theme);
 
             var formattedDuration = FormatDuration(chart.Duration);
 
@@ -713,13 +719,13 @@ namespace DTXMania.Game.Lib.Song.Components
                 float bpmBitmapY = bpmOrigin.Y + SongSelectionUILayout.BPMSection.BPMBoxTop
                                    + (SongSelectionUILayout.BPMSection.DarkBoxHeight - numberHeight) / 2f;
 
-                DrawBpmNumberBitmap(spriteBatch, textX, lengthBitmapY, formattedDuration);
+                DrawBpmNumberBitmap(spriteBatch, lengthTextX, lengthBitmapY, formattedDuration);
 
                 if (chart.Bpm > 0)
                 {
                     // NX: string.Format("{0,3:###}", bpm) — right-aligned in a 3-char field.
                     var bpmText = string.Format(CultureInfo.InvariantCulture, "{0,3:###}", Math.Round(chart.Bpm));
-                    DrawBpmNumberBitmap(spriteBatch, textX, bpmBitmapY, bpmText);
+                    DrawBpmNumberBitmap(spriteBatch, bpmTextX, bpmBitmapY, bpmText);
                 }
                 return;
             }
@@ -736,12 +742,12 @@ namespace DTXMania.Game.Lib.Song.Components
             bool useAuthenticTexture = _bpmBackgroundTexture != null;
 
             var durationText = useAuthenticTexture ? formattedDuration : $"Length: {formattedDuration}";
-            DrawTextWithShadow(spriteBatch, font, durationText, new Vector2(textX, lengthY), DTXManiaVisualTheme.SongSelection.StatusValueText);
+            DrawTextWithShadow(spriteBatch, font, durationText, new Vector2(lengthTextX, lengthY), DTXManiaVisualTheme.SongSelection.StatusValueText);
 
             if (chart.Bpm > 0)
             {
                 var bpmText = useAuthenticTexture ? $"{chart.Bpm:F0}" : $"BPM: {chart.Bpm:F0}";
-                DrawTextWithShadow(spriteBatch, font, bpmText, new Vector2(textX, bpmY), DTXManiaVisualTheme.SongSelection.StatusValueText);
+                DrawTextWithShadow(spriteBatch, font, bpmText, new Vector2(bpmTextX, bpmY), DTXManiaVisualTheme.SongSelection.StatusValueText);
             }
         }
 
@@ -793,8 +799,29 @@ namespace DTXMania.Game.Lib.Song.Components
 
         private Vector2 GetBpmBackgroundOrigin()
         {
-            return UseStandaloneBPMBackground ? StandaloneBpmOrigin : SongSelectionUILayout.BPMSection.Position;
+            return UseStandaloneBPMBackground
+                ? StandaloneBpmOrigin
+                : ResolveBpmPlatePosition(_resourceManager?.CurrentTheme ?? SkinTheme.Empty);
         }
+
+        /// <summary>
+        /// Where 5_BPM.png is drawn: "SongSelect.BpmPlateY" → NX (32, 258).
+        /// </summary>
+        internal static Vector2 ResolveBpmPlatePosition(ISkinTheme theme) => new(
+            SongSelectionUILayout.BPMSection.X,
+            theme.GetInt("SongSelect.BpmPlateY", SongSelectionUILayout.BPMSection.Y));
+
+        /// <summary>
+        /// Duration text X relative to the plate: "SongSelect.BpmLengthTextX" → NX 100.
+        /// </summary>
+        internal static int ResolveBpmLengthTextX(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.BpmLengthTextX", SongSelectionUILayout.BPMSection.LengthTextX);
+
+        /// <summary>
+        /// BPM text X relative to the plate: "SongSelect.BpmValueTextX" → NX 103.
+        /// </summary>
+        internal static int ResolveBpmValueTextX(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.BpmValueTextX", SongSelectionUILayout.BPMSection.BPMTextX);
 
         /// <summary>
         /// Draw simple BPM background fallback
@@ -954,7 +981,7 @@ namespace DTXMania.Game.Lib.Song.Components
             var availableCharts = GetAvailableChartsWithLevels();
 
             // Create a 2D array to store which chart belongs at each grid position
-            ChartLevelInfo[,] gridCharts = new ChartLevelInfo[5, 3]; // [row, column]
+            ChartLevelInfo?[,] gridCharts = new ChartLevelInfo?[5, 3]; // [row, column]
 
             // The chart GetCurrentDifficultyChart resolves wins any cell collision
             // so the cell shows the chart that actually plays; among the rest the
@@ -1015,6 +1042,105 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Draw difficulty frame texture over the currently selected cell
             DrawDifficultyFrame(spriteBatch);
+
+            if (!UsesCellDifficultyLabels(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+                DrawDifficultyLabelRow(spriteBatch, gridCharts, resolvedChart);
+        }
+
+        /// <summary>
+        /// Where the difficulty names go: "SongSelect.DifficultyLabelStyle" → "row" (NX:
+        /// one console-font row above the grid); "cell" draws each name inside its cell.
+        /// </summary>
+        internal static bool UsesCellDifficultyLabels(ISkinTheme theme) =>
+            string.Equals(
+                theme.GetString("SongSelect.DifficultyLabelStyle", "row")?.Trim(),
+                "cell",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The NX label for each difficulty slot (row): the authored SET.def label of
+        /// the chart in that row, drums column first. Slots without a label are empty.
+        /// </summary>
+        internal static string[] GetDifficultyRowLabels(ChartLevelInfo?[,] gridCharts)
+        {
+            var labels = new string[5];
+            for (int row = 0; row < 5; row++)
+            {
+                labels[row] = string.Empty;
+                for (int column = 0; column < 3; column++)
+                {
+                    var label = gridCharts[row, column]?.Chart?.DifficultyLabel?.Trim();
+                    if (!string.IsNullOrEmpty(label))
+                    {
+                        labels[row] = label;
+                        break;
+                    }
+                }
+            }
+
+            return labels;
+        }
+
+        /// <summary>
+        /// Source cell of <paramref name="ch"/> in Console font 8x16.png (NX CCharacterConsole):
+        /// printable ASCII in 16-glyph rows, the white set at (0,0) and the red set at (0,128).
+        /// Null for characters the console font cannot print (they still advance one cell).
+        /// </summary>
+        internal static Rectangle? GetConsoleGlyphSource(char ch, bool red)
+        {
+            if (ch < ' ' || ch > '~')
+                return null;
+
+            const int regionSize = 128;
+            int index = ch - ' ';
+            int glyphWidth = SongSelectionUILayout.DifficultyGrid.ConsoleGlyphWidth;
+            int glyphHeight = SongSelectionUILayout.DifficultyGrid.ConsoleGlyphHeight;
+            return new Rectangle(
+                (index % 16) * glyphWidth,
+                (red ? regionSize : 0) + (index / 16) * glyphHeight,
+                glyphWidth,
+                glyphHeight);
+        }
+
+        /// <summary>
+        /// NX label row: slot i's label at (140 + i * 110, 352) in the console font, red
+        /// for the selected slot. Without the console font the small font stands in.
+        /// </summary>
+        private void DrawDifficultyLabelRow(SpriteBatch spriteBatch, ChartLevelInfo?[,] gridCharts, SongChart? resolvedChart)
+        {
+            var labels = GetDifficultyRowLabels(gridCharts);
+            int selectedRow = resolvedChart != null ? Math.Clamp(resolvedChart.DifficultyLevel - 1, 0, 4) : -1;
+            int maxChars = SongSelectionUILayout.DifficultyGrid.LabelRowMaxChars;
+
+            for (int row = 0; row < labels.Length; row++)
+            {
+                var label = labels[row];
+                if (label.Length == 0)
+                    continue;
+                if (label.Length > maxChars)
+                    label = label.Substring(0, maxChars);
+
+                bool selected = row == selectedRow;
+                var position = new Vector2(
+                    SongSelectionUILayout.DifficultyGrid.LabelRowX + row * SongSelectionUILayout.DifficultyGrid.LabelRowSpacing,
+                    SongSelectionUILayout.DifficultyGrid.LabelRowY);
+
+                if (_consoleFontTexture != null)
+                {
+                    float x = position.X;
+                    foreach (var ch in label)
+                    {
+                        var source = GetConsoleGlyphSource(ch, selected);
+                        if (source.HasValue)
+                            _consoleFontTexture.Draw(spriteBatch, new Vector2(x, position.Y), source.Value);
+                        x += SongSelectionUILayout.DifficultyGrid.ConsoleGlyphWidth;
+                    }
+                }
+                else
+                {
+                    DrawTextWithShadow(spriteBatch, _smallFont ?? _font, label, position, selected ? Color.Red : Color.White);
+                }
+            }
         }
 
         private void DrawDifficultyCell(
@@ -1132,8 +1258,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 instrument,
                 playSpeedPercent);
 
-            // Difficulty display name (HPA-732) in the fixed band right of the rank/FC icons.
-            DrawDifficultyLabel(spriteBatch, nBoxX, nBoxY, chartInfo);
+            // Difficulty display name (HPA-732) in the fixed band right of the rank/FC icons,
+            // for skins that opt out of the NX label row.
+            if (UsesCellDifficultyLabels(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+                DrawDifficultyLabel(spriteBatch, nBoxX, nBoxY, chartInfo);
         }
 
         /// <summary>

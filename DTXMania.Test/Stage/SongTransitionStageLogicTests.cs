@@ -1135,7 +1135,8 @@ namespace DTXMania.Test.Stage
 
         [Theory]
         [InlineData(75, 3, "PLAY 0.75x · PITCH +3 st")]
-        [InlineData(100, 0, "PLAY 1.00x · PITCH 0 st")]
+        [InlineData(100, 0, "")] // NX says nothing at normal speed and pitch
+        [InlineData(100, 2, "PLAY 1.00x · PITCH +2 st")]
         [InlineData(150, -12, "PLAY 1.50x · PITCH -12 st")]
         public void CreatePlaybackProfileText_WhenConfigured_ShouldUseCanonicalFormatting(
             int playSpeedPercent,

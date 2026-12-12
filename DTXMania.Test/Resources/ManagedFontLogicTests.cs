@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -162,13 +163,48 @@ public class ManagedFontLogicTests
     }
 
     [Fact]
-    public void CreateFont_WhenSpecificAssetLoadFails_ShouldFallBackToDefaultSpriteFont()
+    public void CreateFont_WhenClosestAssetLoadFails_ShouldStepDownToNextSmallerAsset()
+    {
+        // NotoSerifJP-48 bakes an 8192px atlas that a 4096px-limited device rejects;
+        // the 24px asset is the closest size that still loads.
+        var state = CaptureFontFactoryState();
+        var font24 = CreateUninitializedSpriteFont(lineSpacing: 24);
+        var contentManager = new FakeContentManager(assetName =>
+        {
+            if (assetName == "NotoSerifJP-48")
+            {
+                throw new InvalidOperationException("texture too large");
+            }
+
+            Assert.Equal("NotoSerifJP-24", assetName);
+            return font24;
+        });
+
+        try
+        {
+            RestoreFontFactoryState(contentManager, defaultFont: null, loadedFonts: new Dictionary<string, SpriteFont>());
+
+            var font = ManagedFont.CreateFont((GraphicsDevice)null!, "FallbackFont", 40);
+
+            Assert.Same(font24, font.SpriteFont);
+            Assert.Equal(24, font.Size);
+            Assert.Equal(FontStyle.Regular, font.Style);
+            Assert.Equal(["NotoSerifJP-48", "NotoSerifJP-24"], contentManager.RequestedAssets);
+        }
+        finally
+        {
+            RestoreFontFactoryState(state.ContentManager, state.DefaultFont, state.LoadedFonts);
+        }
+    }
+
+    [Fact]
+    public void CreateFont_WhenNoFamilyAssetLoads_ShouldFallBackToDefaultSpriteFontAndReportItsSize()
     {
         var state = CaptureFontFactoryState();
         var defaultFont = CreateUninitializedSpriteFont(lineSpacing: 14);
         var contentManager = new FakeContentManager(assetName =>
         {
-            if (assetName == "NotoSerifJP-48")
+            if (assetName.StartsWith("Orbitron", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("missing font");
             }
@@ -181,16 +217,28 @@ public class ManagedFontLogicTests
         {
             RestoreFontFactoryState(contentManager, defaultFont: null, loadedFonts: new Dictionary<string, SpriteFont>());
 
-            var font = ManagedFont.CreateFont((GraphicsDevice)null!, "FallbackFont", 40);
+            var font = ManagedFont.CreateFont((GraphicsDevice)null!, "Orbitron", 40);
 
             Assert.Same(defaultFont, font.SpriteFont);
-            Assert.Equal(["NotoSerifJP-48", "NotoSerifJP"], contentManager.RequestedAssets);
+            Assert.Equal(14, font.Size);
+            Assert.Equal(
+                ["Orbitron-40", "Orbitron-32", "Orbitron-24", "Orbitron-18", "Orbitron-14", "Orbitron-10", "NotoSerifJP"],
+                contentManager.RequestedAssets);
             Assert.Same(defaultFont, CaptureFontFactoryState().DefaultFont);
         }
         finally
         {
             RestoreFontFactoryState(state.ContentManager, state.DefaultFont, state.LoadedFonts);
         }
+    }
+
+    [Theory]
+    [InlineData("NotoSerifJP", 48, new[] { "NotoSerifJP-24", "NotoSerifJP" })]
+    [InlineData("NotoSerifJP", 14, new string[0])]
+    [InlineData("ShareTechMono", 18, new[] { "ShareTechMono-14", "ShareTechMono-11" })]
+    public void GetSmallerRegularAssets_ShouldListSmallerAssetsLargestFirst(string family, int failedSize, string[] expected)
+    {
+        Assert.Equal(expected, ManagedFont.GetSmallerRegularAssets(family, failedSize).Select(x => x.assetName));
     }
 
     [Fact]

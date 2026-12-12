@@ -84,6 +84,12 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         public const string ResultJacketPanel = "Graphics/7_JacketPanel.png";
         public const string ResultSkillPanel = "Graphics/7_SkillPanel.png";
+
+        /// <summary>
+        /// Optional START/END strip beside the result panel (NX txProgressBarPanel),
+        /// drawn at the panel origin + (255, 1) when the skin ships it.
+        /// </summary>
+        public const string ResultProgressBarPanel = "Graphics/8_progress_bar_panel.png";
         public const string ResultNewRecord = "Graphics/8_New Record.png";
         public const string ResultDefaultPreview = "Graphics/5_preimage default.png";
 
@@ -105,6 +111,23 @@ namespace DTXMania.Game.Lib.Resources
         /// Song selection footer panel texture
         /// </summary>
         public const string SongSelectionFooterPanel = "Graphics/5_footer panel.png";
+
+        /// <summary>
+        /// Optional song list header (NX CActSelectSongList txTopPanel), drawn at (0, 0) over
+        /// the bars. Not part of the required set: skins without it draw nothing.
+        /// </summary>
+        public const string SongListHeaderPanel = "Graphics/5_header song list.png";
+
+        /// <summary>
+        /// Optional song list footer (NX txBottomPanel), drawn at the bottom over the bars.
+        /// </summary>
+        public const string SongListFooterPanel = "Graphics/5_footer song list.png";
+
+        /// <summary>
+        /// Optional 16x16 digit sheet for the song list item counter (NX txItemNumbers):
+        /// digits 0-5 on the first row, 6-9 on the second, '/' at x=96.
+        /// </summary>
+        public const string SongListItemNumbers = "Graphics/5_skill number on gauge etc.png";
 
         /// <summary>
         /// Song status panel texture
@@ -255,6 +278,12 @@ namespace DTXMania.Game.Lib.Resources
         /// Contains difficulty labels: Master(6th), Basic(7th), Advanced(8th), Extreme(9th), Real(12th)
         /// </summary>
         public const string DifficultySprite = "Graphics/6_Difficulty.png";
+
+        /// <summary>
+        /// Optional instrument plate for the loading screen (NX txPartPanel), 262x50 rows
+        /// (drums first), drawn at (191, 52) when the skin ships it.
+        /// </summary>
+        public const string TransitionPartPanel = "Graphics/6_Part.png";
 
         /// <summary>
         /// Rank/skill icon texture (350x53) for song selection difficulty grid.

@@ -416,6 +416,7 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
             // Establish a really held preview sound: the first selection's ordinary
@@ -477,6 +478,7 @@ namespace DTXMania.Test.Stage
             var breadcrumbLabel = new UILabel();
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
+            ShowBreadcrumbs(stage);
             SetPrivateField(stage, "_currentBreadcrumb", "");
 
             InvokePrivateMethod(
@@ -577,6 +579,7 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
             // Establish a really held preview sound: the first selection's ordinary
@@ -973,12 +976,28 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void UpdateBreadcrumb_WithoutBreadcrumbTheme_ShouldLeaveCaptionEmptyLikeNx()
+        {
+            var stage = CreateStage();
+            var label = new UILabel("stale");
+
+            AttachCoreUi(stage, breadcrumb: label);
+
+            SetPrivateField(stage, "_currentBreadcrumb", "Genre > Folder");
+            InvokePrivateMethod(stage, "UpdateBreadcrumb");
+
+            Assert.Equal(string.Empty, label.Text);
+            Assert.Equal("Genre > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+        }
+
+        [Fact]
         public void UpdateBreadcrumb_ShouldUseRootFallbackAndCurrentBreadcrumb()
         {
             var stage = CreateStage();
             var label = new UILabel();
 
             AttachCoreUi(stage, breadcrumb: label);
+            ShowBreadcrumbs(stage);
 
             SetPrivateField(stage, "_currentBreadcrumb", "");
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -1527,6 +1546,7 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
             AttachResourceManager(stage, resourceManager.Object);
             SetPrivateField(stage, "_currentBreadcrumb", "Genre");
             // Hold a really loaded preview sound before the tested non-score scroll.
@@ -2583,6 +2603,17 @@ namespace DTXMania.Test.Stage
         private static void AttachResourceManager(SongSelectionStage stage, IResourceManager resourceManager)
         {
             SetPrivateField(stage, "_resourceManager", resourceManager);
+        }
+
+        // No bundled skin shows the folder caption; a skin may opt in with this key.
+        private static readonly ISkinTheme BreadcrumbTheme =
+            SkinTheme.Parse(new[] { "SongSelect.ShowBreadcrumb=true" });
+
+        private static void ShowBreadcrumbs(SongSelectionStage stage)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
+            AttachResourceManager(stage, resourceManager.Object);
         }
 
         private static SongListNode CreateScoreNode(
@@ -3993,6 +4024,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, breadcrumb: breadcrumb);
+            ShowBreadcrumbs(stage);
             SetPrivateField(stage, "_currentBreadcrumb", "");
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
@@ -4007,6 +4039,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, breadcrumb: breadcrumb);
+            ShowBreadcrumbs(stage);
             SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder > Sub");
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
@@ -4022,6 +4055,7 @@ namespace DTXMania.Test.Stage
             var font = CreateHeadlessSpriteFont();
             var breadcrumb = new UILabel("") { Font = font };
             AttachCoreUi(stage, breadcrumb: breadcrumb);
+            ShowBreadcrumbs(stage);
             // 200 chars measure ~400px in the 2px-per-char headless font, far past the
             // preview panel's left edge (x=250) which draws over the breadcrumb row.
             SetPrivateField(stage, "_currentBreadcrumb", new string('A', 200));
@@ -4070,6 +4104,7 @@ namespace DTXMania.Test.Stage
             var font = CreateHeadlessSpriteFont();
             var breadcrumb = new UILabel("") { Font = font };
             AttachCoreUi(stage, breadcrumb: breadcrumb);
+            ShowBreadcrumbs(stage);
             SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder > Sub");
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
@@ -4086,6 +4121,7 @@ namespace DTXMania.Test.Stage
             var font = CreateHeadlessSpriteFont();
             var breadcrumb = new UILabel("") { Font = font };
             AttachCoreUi(stage, breadcrumb: breadcrumb);
+            ShowBreadcrumbs(stage);
             // Non-ASCII caption with combining marks: "a"+U+0301 and "X"+U+0301 are single
             // grapheme elements. The 91-B tail exactly fills the band after "...", so a
             // per-UTF-16 cut can still add the bare combining mark while the whole X+mark
@@ -4146,6 +4182,7 @@ namespace DTXMania.Test.Stage
             var display = new SongListDisplay();
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, display: display, breadcrumb: breadcrumb);
+            ShowBreadcrumbs(stage);
             SetPrivateField(stage, "_currentSongList", new List<SongListNode>
             {
                 new SongListNode { Type = NodeType.Score, Title = "A1" }

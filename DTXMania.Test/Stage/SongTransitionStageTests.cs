@@ -178,9 +178,10 @@ namespace DTXMania.Test.Stage
         #region Theme Layout Tests
 
         [Fact]
-        public void ResolveDifficultyPanelColor_WithEmptyTheme_ShouldKeepNxGray()
+        public void ResolveDifficultyPanelColor_WithEmptyTheme_ShouldBeTransparentLikeNx()
         {
-            Assert.Equal(Microsoft.Xna.Framework.Color.Gray,
+            // NX draws no plate behind 6_Difficulty.png; the backdrop is skipped when transparent.
+            Assert.Equal(Microsoft.Xna.Framework.Color.Transparent,
                 SongTransitionStage.ResolveDifficultyPanelColor(DTXMania.Game.Lib.Resources.SkinTheme.Empty));
         }
 

@@ -6,6 +6,8 @@ using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Result;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 
 namespace DTXMania.Game.Lib.Stage.Performance
@@ -22,6 +24,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly SongChart? _chart;
         private readonly string? _difficultyLabel;
         private IFont? _font;
+        private IFont? _nameFont;
+        private readonly string? _playerName;
         private ITexture? _maxBadgeTexture;
         private ITexture? _smallRateNumbersTexture;
         private ITexture? _largeRateNumbersTexture;
@@ -54,6 +58,19 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _font = null;
             }
 
+            _playerName = ResolvePlayerName(resourceManager.CurrentTheme ?? SkinTheme.Empty);
+            if (_playerName != null)
+            {
+                try
+                {
+                    _nameFont = ManagedFont.CreateFont(_graphicsDevice, "NotoSerifJP", 24, FontStyle.Regular);
+                }
+                catch (Exception)
+                {
+                    _nameFont = null;
+                }
+            }
+
             _maxBadgeTexture = TryLoadTexture(resourceManager, TexturePath.SkillMax, "skill max badge");
 
             _smallRateNumbersTexture = TryLoadTexture(resourceManager, TexturePath.RateNumbersSmall, "small rate numbers");
@@ -84,6 +101,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             int level = _chart?.DrumLevel ?? 0;
             int levelDec = _chart?.DrumLevelDec ?? 0;
+
+            // NX (CActPerfDrumsStatusPanel) writes the player name into the panel's top
+            // band at the same spot and size as the result screen.
+            if (_playerName != null && _nameFont != null)
+            {
+                var namePosition = PerformanceUILayout.SkillPanel.PanelPosition
+                    + NxResultGlyphs.Offsets.PlayerName.ToVector2();
+                float nameScale = EdgeText.ScaleForPointSize(_nameFont, NxResultGlyphs.SongInfo.PlayerNamePointSize);
+                _nameFont.DrawString(spriteBatch, _playerName, namePosition, Color.White,
+                    0f, Vector2.Zero, new Vector2(nameScale, nameScale), SpriteEffects.None, 0f);
+            }
 
             // Difficulty badge (7_Difficulty.png). NX draws the 60x60 cell for the chart's difficulty
             // label at (14 + n本体X, 266 + n本体Y), which equals DifficultyIcon.Bounds. The level number
@@ -460,6 +488,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         #endregion
 
+        /// <summary>
+        /// Player name for the panel's top band: "Performance.ShowPlayerName" → true (NX),
+        /// with the result screen's name ("Result.PlayerName", NX "GUEST"); null hides it.
+        /// </summary>
+        internal static string? ResolvePlayerName(ISkinTheme theme) =>
+            theme.GetBool("Performance.ShowPlayerName", true)
+                ? ResultScreenRenderer.ResolvePlayerName(theme)
+                : null;
+
         #region IDisposable Implementation
 
         public void Dispose()
@@ -475,6 +512,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 _font?.Dispose();
                 _font = null;
+                _nameFont?.Dispose();
+                _nameFont = null;
                 _maxBadgeTexture?.RemoveReference();
                 _maxBadgeTexture = null;
                 _smallRateNumbersTexture?.RemoveReference();
