@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading;
@@ -69,32 +68,8 @@ internal static class OfflineMediaProbe
             throw new ArgumentOutOfRangeException(nameof(timeout));
         }
 
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = ffprobePath,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (var argument in BuildArguments(mediaPath))
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
-        try
-        {
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("Unable to start ffprobe for the muxed capture.");
-            }
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException(
-                $"Unable to start ffprobe '{ffprobePath}': {ex.Message}", ex);
-        }
+        var startInfo = OfflineMediaProcess.ReaderStartInfo(ffprobePath, BuildArguments(mediaPath));
+        using var process = OfflineMediaProcess.Start(startInfo, "ffprobe", "Unable to start ffprobe for the muxed capture.");
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
@@ -110,13 +85,13 @@ internal static class OfflineMediaProbe
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            TryKill(process);
+            OfflineMediaProcess.TryKill(process);
             throw new TimeoutException(
                 $"ffprobe did not verify the muxed capture within {timeout.TotalSeconds:0.#} seconds.");
         }
         catch
         {
-            TryKill(process);
+            OfflineMediaProcess.TryKill(process);
             throw;
         }
 
@@ -221,11 +196,9 @@ internal static class OfflineMediaProbe
     }
 
     private static string? GetString(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : element.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number
-                ? value.GetRawText()
-                : null;
+        element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String or JsonValueKind.Number
+            ? value.ToString()
+            : null;
 
     private static long GetLong(JsonElement element, string name) =>
         long.TryParse(GetString(element, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
@@ -239,31 +212,15 @@ internal static class OfflineMediaProbe
 
     private static int GetInt(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value)
-            ? int.TryParse(value.GetRawText(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            && int.TryParse(value.GetRawText(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
                 ? number
-                : -1
-            : -1;
+                : -1;
 
     private static void Require(bool condition, string message)
     {
         if (!condition)
         {
             throw new InvalidOperationException(message);
-        }
-    }
-
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (Exception ex) when (
-            ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-        {
         }
     }
 }
