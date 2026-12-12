@@ -207,25 +207,8 @@ public static class OfflineEncoderDiscovery
         }
         catch (OperationCanceledException)
         {
-            TryKill(process);
+            OfflineMediaProcess.TryKill(process);
             throw new TimeoutException($"'{executable}' did not finish within 20 seconds.");
-        }
-    }
-
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
         }
     }
 }
