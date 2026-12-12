@@ -651,4 +651,119 @@ public sealed class E2EFixtureBuilderTests
                 Directory.Delete(repoRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task BuildTypographyFixture_ShouldWriteThreeSongsWithExactMetadataCodepoints()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // HPA-736 baseline library: bundled CX Neon skin (the defect
+            // reproductions require it), autoplay lanes, fresh app-data.
+            var fixture = E2EFixtureBuilder.BuildTypographyFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080);
+
+            Assert.Equal(
+                Path.Combine(fixture.DtxRoot, E2EFixtureBuilder.TypographySongDirectoryName),
+                fixture.SongDirectory);
+            Assert.Equal(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.TypographyChartFileName),
+                fixture.ChartPath);
+            Assert.Equal(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.AudioFileName),
+                fixture.AudioPath);
+            Assert.False(Directory.Exists(fixture.SkinRoot));
+            Assert.False(File.Exists(Path.Combine(fixture.AppDataRoot, "songs.db")));
+
+            var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal(ConfigManager.DefaultSkinPathToken, seededRows["SkinPath"]);
+            Assert.Equal(
+                Path.Combine(fixture.AppDataRoot, "System"),
+                seededRows["SystemSkinRoot"]);
+            Assert.Equal("Lanes", seededRows["NoteDisplayStyle"]);
+            Assert.Equal("1280", seededRows["ScreenWidth"]);
+            Assert.Equal("720", seededRows["ScreenHeight"]);
+            for (var lane = 0; lane < 10; lane++)
+            {
+                Assert.Equal("true", seededRows[$"AutoPlay.{lane}"]);
+            }
+
+            var songSpecs = new[]
+            {
+                (E2EFixtureBuilder.TypographySongDirectoryName, E2EFixtureBuilder.TypographyChartFileName, E2EFixtureBuilder.TypographySongTitle, E2EFixtureBuilder.TypographySongArtist),
+                (E2EFixtureBuilder.JapaneseSongDirectoryName, E2EFixtureBuilder.JapaneseChartFileName, E2EFixtureBuilder.JapaneseSongTitle, E2EFixtureBuilder.JapaneseSongArtist),
+                (E2EFixtureBuilder.LiteralStarSongDirectoryName, E2EFixtureBuilder.LiteralStarChartFileName, E2EFixtureBuilder.LiteralStarSongTitle, E2EFixtureBuilder.LiteralStarSongArtist),
+            };
+            foreach (var (directoryName, chartFileName, expectedTitle, expectedArtist) in songSpecs)
+            {
+                var chartPath = Path.Combine(fixture.DtxRoot, directoryName, chartFileName);
+                Assert.True(File.Exists(chartPath));
+                Assert.True(File.Exists(
+                    Path.Combine(fixture.DtxRoot, directoryName, E2EFixtureBuilder.AudioFileName)));
+
+                var (song, songChart) = await DTXChartParser.ParseSongEntitiesAsync(chartPath);
+                Assert.Equal(expectedTitle, song.Title);
+                Assert.Equal(expectedArtist, song.Artist);
+                // No chart ships a jacket: the missing-jacket fallback must
+                // stay visible in every baseline view.
+                Assert.True(string.IsNullOrEmpty(songChart.PreviewImage));
+
+                var parsedChart = await DTXChartParser.ParseAsync(chartPath);
+                Assert.Equal(6, parsedChart.TotalNotes);
+            }
+
+            // The typography title must decode to every required codepoint:
+            // real U+00A0 separators, U+00B7, literal '*', supported Latin-1
+            // and the punctuation block the CX Neon faces must cover.
+            var (typographySong, _) = await DTXChartParser.ParseSongEntitiesAsync(fixture.ChartPath);
+            var typographyTitle = typographySong.Title ?? string.Empty;
+            foreach (var requiredCodepoint in new[]
+            {
+                '\u00A0', '\u00B7', '*', '\u00E9', '\u00FC', '\u00DF', '\u2014', '\u2019', '\u201C', '\u201D', '\u2022', '\u2026',
+            })
+            {
+                Assert.True(
+                    typographyTitle.Contains(requiredCodepoint),
+                    $"Decoded title is missing U+{(int)requiredCodepoint:X4}: {typographyTitle}");
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildTypographyFixture_WithSandboxSkin_ShouldSeedSkinPathAndHitEffect()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var fixture = E2EFixtureBuilder.BuildTypographyFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                useBundledDefaultSkin: false);
+
+            Assert.True(Directory.Exists(fixture.SkinRoot));
+            Assert.True(File.Exists(
+                Path.Combine(fixture.SkinRoot, "Graphics", "hit_fx.png")));
+
+            var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal(fixture.SkinRoot, seededRows["SkinPath"]);
+            Assert.Equal(fixture.SkinRoot, seededRows["SystemSkinRoot"]);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
 }
