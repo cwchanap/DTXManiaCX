@@ -372,6 +372,45 @@ public sealed class RecordingSandboxTests
     }
 
     [Fact]
+    public async Task DeleteOnSuccessAsync_WhenRunRootCannotBeDeleted_ShouldNotThrow()
+    {
+        // Best-effort cleanup: a locked temp file (e.g. still held briefly
+        // after the game exits on Windows) must not fail the run. On Unix a
+        // read-only appdata directory refuses the recursive delete; on
+        // Windows the delete simply succeeds — both paths must not throw.
+        var sourceRoot = CreateSourceRoot(BuildRows());
+        RecordingSandbox? sandbox = null;
+        try
+        {
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            if (!OperatingSystem.IsWindows() && Directory.Exists(sandbox.AppDataRoot))
+            {
+                File.SetUnixFileMode(
+                    sandbox.AppDataRoot,
+                    UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+
+            await sandbox.DeleteOnSuccessAsync();
+        }
+        finally
+        {
+            if (sandbox is not null && Directory.Exists(sandbox.AppDataRoot))
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(
+                        sandbox.AppDataRoot,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+
+                Delete(sandbox.RunRoot);
+            }
+
+            Delete(sourceRoot);
+        }
+    }
+
+    [Fact]
     public void Create_WhenFailureOccursAfterRunRootCreation_ShouldLeaveRunRootForDiagnostics()
     {
         var sourceRoot = CreateSourceRoot(BuildRows());

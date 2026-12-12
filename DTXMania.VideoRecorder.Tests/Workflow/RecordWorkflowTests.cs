@@ -793,6 +793,15 @@ public sealed class RecordWorkflowTests
                 await File.ReadAllTextAsync(
                     Path.Combine(diagnostics.DiagnosticsDirectory, "run.json")));
             Assert.Equal("Failed", document.RootElement.GetProperty("status").GetString());
+            // A throwing StopAsync(true) is a stop failure, not an abort:
+            // the finally must not retry the (no-op) abort stop and record
+            // CaptureStopAborted over it.
+            var stepNames = document.RootElement.GetProperty("steps")
+                .EnumerateArray()
+                .Select(step => step.GetProperty("name").GetString())
+                .ToArray();
+            Assert.Contains("CaptureStopFailed", stepNames);
+            Assert.DoesNotContain("CaptureStopAborted", stepNames);
         }
         finally
         {

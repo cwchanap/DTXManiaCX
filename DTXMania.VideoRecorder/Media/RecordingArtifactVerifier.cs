@@ -23,6 +23,7 @@ internal sealed class RecordingArtifactVerifier
     private readonly TimeSpan _externalIoTimeout;
     private readonly Func<string?> _ffprobePathResolver;
     private readonly bool _requireFfprobe;
+    private readonly bool _requireFinalizedMp4;
 
     public RecordingArtifactVerifier()
         : this(DefaultExternalIoTimeout, FindFfprobeOnPath, requireFfprobe: false)
@@ -32,7 +33,8 @@ internal sealed class RecordingArtifactVerifier
     public RecordingArtifactVerifier(
         TimeSpan externalIoTimeout,
         Func<string?>? ffprobePathResolver = null,
-        bool requireFfprobe = false)
+        bool requireFfprobe = false,
+        bool requireFinalizedMp4 = false)
     {
         if (externalIoTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(externalIoTimeout));
@@ -40,13 +42,15 @@ internal sealed class RecordingArtifactVerifier
         _externalIoTimeout = externalIoTimeout;
         _ffprobePathResolver = ffprobePathResolver ?? FindFfprobeOnPath;
         _requireFfprobe = requireFfprobe;
+        _requireFinalizedMp4 = requireFinalizedMp4;
     }
 
     internal RecordingArtifactVerifier(
         Func<string?> ffprobePathResolver,
         TimeSpan? externalIoTimeout = null,
-        bool requireFfprobe = false)
-        : this(externalIoTimeout ?? DefaultExternalIoTimeout, ffprobePathResolver, requireFfprobe)
+        bool requireFfprobe = false,
+        bool requireFinalizedMp4 = false)
+        : this(externalIoTimeout ?? DefaultExternalIoTimeout, ffprobePathResolver, requireFfprobe, requireFinalizedMp4)
     {
         ArgumentNullException.ThrowIfNull(ffprobePathResolver);
     }
@@ -75,13 +79,18 @@ internal sealed class RecordingArtifactVerifier
                 $"Raw capture output file is empty: '{containedRawPath}'.");
         }
 
-        if (!string.Equals(rawInfo.Extension, ".mp4", StringComparison.OrdinalIgnoreCase))
+        // Finalized-MP4 policy is render-only: record keeps accepting
+        // whatever container OBS is configured with (MKV/MOV/FLV/...), as it
+        // did before the offline render path shared this verifier.
+        if (_requireFinalizedMp4 &&
+            !string.Equals(rawInfo.Extension, ".mp4", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
                 $"Raw capture output file is not a finalized MP4: '{containedRawPath}'.");
         }
 
-        if (rawInfo.Name.Contains(".partial.", StringComparison.OrdinalIgnoreCase))
+        if (_requireFinalizedMp4 &&
+            rawInfo.Name.Contains(".partial.", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
                 $"Raw capture output file is a partial capture, not a finalized MP4: '{containedRawPath}'.");

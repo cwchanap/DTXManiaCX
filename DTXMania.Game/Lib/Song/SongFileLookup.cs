@@ -15,9 +15,11 @@ namespace DTXMania.Game.Lib.Song
     /// with <see cref="StringComparer.OrdinalIgnoreCase"/>. Only missing path
     /// segments are resolved, the correct file kind is required, and an
     /// ambiguous (non-unique) match keeps the existing missing-asset handling
-    /// by returning null. There is no recursive basename search, no glob, and
-    /// no OS flag: exact-first preserves case-insensitive-volume behavior and
-    /// fixes case-sensitive (Linux/APFS) lookups.
+    /// by returning null. There is no recursive basename search and no glob.
+    /// The fallback listing runs only on Linux: on Windows/macOS the exact
+    /// check above already matches case-insensitively on typical volumes, so
+    /// listing there would be paid on every miss yet could only ever help a
+    /// case-sensitive volume (see the shortcut note at the gate).
     /// </summary>
     /// <remarks>
     /// Existence and directory-listing arrive as injectable seams so the
@@ -63,8 +65,14 @@ namespace DTXMania.Game.Lib.Song
             // existing chart the previous scanner normalized and imported, so
             // rejecting it here would drop the chart on rescan. Rooted
             // references were already rejected above, and containment below
-            // still runs before any lookup.
-            var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            // still runs before any lookup. `.` segments are dropped the
+            // same way (`./preview.wav` is a valid authored reference that
+            // must still reach the case-insensitive fallback); `..` segments
+            // are kept so containment and the fallback gate below see them.
+            var segments = normalized
+                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Where(segment => !string.Equals(segment, ".", StringComparison.Ordinal))
+                .ToArray();
             if (segments.Length == 0)
             {
                 return null;
@@ -97,11 +105,21 @@ namespace DTXMania.Game.Lib.Song
                 return combined;
             }
 
-            // Dotted segments (.. or .) never enumerate: only the exact path
-            // above may resolve them, so fallback traversal cannot leave the
-            // base directory and then land back inside it.
+            // shortcut: Windows/macOS exact checks already match
+            // case-insensitively on typical volumes, so skip the fallback
+            // listing there (it ran on every miss during scans); case-drifted
+            // names on case-sensitive Windows/macOS volumes stay unresolved.
+            // Upgrade to a per-volume case-sensitivity probe if that matters.
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            {
+                return null;
+            }
+
+            // `..` segments never enumerate: only the exact path above may
+            // resolve them, so fallback traversal cannot leave the base
+            // directory and then land back inside it. (`.` segments were
+            // already filtered out above, so they reach this walk.)
             if (segments.Any(segment =>
-                    string.Equals(segment, ".", StringComparison.Ordinal) ||
                     string.Equals(segment, "..", StringComparison.Ordinal)))
             {
                 return null;
@@ -118,7 +136,7 @@ namespace DTXMania.Game.Lib.Song
                     // sibling exists: Audio/song.dtx must not turn ambiguous
                     // when Audio/SONG.DTX sits next to it on disk. Only a
                     // missing exact leaf falls back to the unique
-                    // case-insensitive match. Containment holds: dotted
+                    // case-insensitive match. Containment holds: `..`
                     // segments return above and the parent chain is checked.
                     if (IsUsableFile(exact, fileExists))
                     {

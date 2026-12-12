@@ -9,8 +9,9 @@ namespace DTXMania.Test.Song
     /// <summary>
     /// HPA-1020 authored file resolution: exact-first lookup with a unique
     /// case-insensitive fallback. Existence and directory listing arrive as
-    /// injected fakes so the exact/fallback/ambiguous branches run on every
-    /// host; real-disk tests prove nested and on-disk behavior, and actual
+    /// injected fakes so the exact/ambiguous branches run on every host and
+    /// the fallback branch runs on Linux (production enumerates only there);
+    /// real-disk tests prove nested and on-disk behavior, and actual
     /// collisions are covered where the filesystem is case-sensitive (Linux).
     /// </summary>
     [Trait("Category", "LinuxCase")]
@@ -56,6 +57,15 @@ namespace DTXMania.Test.Song
         [Fact]
         public void Resolve_WhenCaseDrifts_ShouldReturnUniqueOnDiskSpelling()
         {
+            // Fallback enumeration is Linux-only in production (Windows/macOS
+            // exact checks already match case-insensitively); on those hosts
+            // the fake ordinal existence seam cannot exercise this branch, so
+            // it proves out on the Linux runner instead.
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            {
+                return;
+            }
+
             // Resolve normalizes the base directory with GetFullPath before
             // listing (on Windows "/songs/band" gains the current drive), so
             // the fake must be keyed on the normalized spelling, as in
@@ -66,6 +76,31 @@ namespace DTXMania.Test.Song
             var result = SongFileLookup.Resolve(
                 baseDirectory,
                 "song.dtx",
+                path => files.Contains(path),
+                dir => files.Where(path =>
+                    string.Equals(Path.GetDirectoryName(path), dir, StringComparison.Ordinal)));
+
+            Assert.Equal(expected, result);
+        }
+
+        [Fact]
+        public void Resolve_WhenDotSegmentPrecedesCaseDriftedLeaf_ShouldReturnUniqueOnDiskSpelling()
+        {
+            // Linux-only fallback branch (see
+            // Resolve_WhenCaseDrifts_ShouldReturnUniqueOnDiskSpelling). A
+            // leading `./` is a valid authored reference and must not be
+            // rejected before the case-insensitive fallback runs.
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            {
+                return;
+            }
+
+            var baseDirectory = Path.GetFullPath("/songs/band");
+            var expected = Path.Combine(baseDirectory, "SONG.DTX");
+            var files = new HashSet<string>(StringComparer.Ordinal) { expected };
+            var result = SongFileLookup.Resolve(
+                baseDirectory,
+                "./song.dtx",
                 path => files.Contains(path),
                 dir => files.Where(path =>
                     string.Equals(Path.GetDirectoryName(path), dir, StringComparison.Ordinal)));
@@ -162,6 +197,13 @@ namespace DTXMania.Test.Song
         [Fact]
         public void Resolve_WhenExactLeafExistsBesideCaseSibling_ShouldPreferExactLeaf()
         {
+            // Fallback enumeration is Linux-only in production (see
+            // Resolve_WhenCaseDrifts_ShouldReturnUniqueOnDiskSpelling).
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            {
+                return;
+            }
+
             // Case-sensitive regression (runs on every host via seams): the exact
             // leaf wins even when a differently-cased sibling would make the
             // case-insensitive fallback ambiguous.

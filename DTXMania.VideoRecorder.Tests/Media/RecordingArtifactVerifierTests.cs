@@ -236,7 +236,8 @@ public sealed class RecordingArtifactVerifierTests
             var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
             var raw = Path.Combine(obsRoot, fileName);
             await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
-            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+            var verifier = new RecordingArtifactVerifier(
+                TimeSpan.FromSeconds(1), () => null, requireFinalizedMp4: true);
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 verifier.VerifyAndPublishAsync(raw, obsRoot, Path.Combine(root, "published")));
@@ -258,12 +259,38 @@ public sealed class RecordingArtifactVerifierTests
             var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
             var raw = Path.Combine(obsRoot, "capture.partial.mp4");
             await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
-            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+            var verifier = new RecordingArtifactVerifier(
+                TimeSpan.FromSeconds(1), () => null, requireFinalizedMp4: true);
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 verifier.VerifyAndPublishAsync(raw, obsRoot, Path.Combine(root, "published")));
 
             Assert.Contains("partial", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAndPublishAsync_WithMkvRawFileWithoutFinalizedMp4Requirement_ShouldPublish()
+    {
+        // Record mode: OBS may be configured for MKV/MOV/FLV; the verifier
+        // must publish those exactly as it did before render shared it.
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var obsRoot = Directory.CreateDirectory(Path.Combine(root, "obs")).FullName;
+            var raw = Path.Combine(obsRoot, "capture.mkv");
+            await File.WriteAllBytesAsync(raw, new byte[] { 1, 2, 3, 4 });
+            var verifier = new RecordingArtifactVerifier(TimeSpan.FromSeconds(1), () => null);
+
+            var result = await verifier.VerifyAndPublishAsync(
+                raw, obsRoot, Path.Combine(root, "published"));
+
+            Assert.True(File.Exists(result.PublishedPath));
+            Assert.EndsWith(".mkv", result.PublishedPath, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

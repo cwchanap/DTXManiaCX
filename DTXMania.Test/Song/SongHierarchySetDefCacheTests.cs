@@ -119,7 +119,12 @@ namespace DTXMania.Test.Song
             Assert.Equal(NodeType.Score, song.Type);
         }
 
+        // Assertions only execute on a case-sensitive filesystem (the probe
+        // below early-returns otherwise); tagging LinuxCase is what makes
+        // the render-linux-ubuntu runner — the only case-sensitive CI
+        // runner — execute them instead of skipping on every job.
         [Fact]
+        [Trait("Category", "LinuxCase")]
         public async Task BuildHierarchyFromCharts_WhenDifferentlyCasedSiblingsExist_ShouldNotMergeNonBoxCache()
         {
             var root = Path.Combine(_testRoot, "roots-case");

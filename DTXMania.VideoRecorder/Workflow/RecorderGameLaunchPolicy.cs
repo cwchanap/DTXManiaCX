@@ -117,12 +117,16 @@ internal static class RecorderGameLaunchPolicy
     }
 
     /// <summary>
-    /// Re-anchors relative PATH entries (including empty cwd entries)
-    /// against the invocation directory, returning null when PATH needs no
-    /// override (unset, or every entry already rooted). Preflight resolves
-    /// PATH from the invocation directory, but the game child runs from the
-    /// repository root; without this, a relative entry would silently
-    /// search a different directory in the child than preflight checked.
+    /// Re-anchors relative PATH entries against the invocation directory,
+    /// returning null when PATH needs no override (unset, or every entry
+    /// already rooted). Preflight resolves PATH from the invocation
+    /// directory, but the game child runs from the repository root; without
+    /// this, a relative entry would silently search a different directory
+    /// in the child than preflight checked. Empty/whitespace entries pass
+    /// through unchanged: a trailing or repeated separator is not a cwd
+    /// entry on Windows, and preflight discovery skips empty entries
+    /// (<c>RemoveEmptyEntries</c>), so re-anchoring them would silently
+    /// inject the invocation directory into the child's PATH.
     /// </summary>
     private static string? NormalizeRelativePathEntries(
         string? pathValue,
@@ -138,8 +142,12 @@ internal static class RecorderGameLaunchPolicy
         for (var index = 0; index < entries.Length; index++)
         {
             // %-references are environment expansions, not relative paths;
-            // leave them for the child's own environment handling.
-            if (Path.IsPathRooted(entries[index]) || entries[index].Contains('%'))
+            // leave them for the child's own environment handling. Empty or
+            // whitespace entries (trailing/repeated separators) are not
+            // relative paths either: pass them through instead of rewriting
+            // "" into the invocation directory.
+            if (string.IsNullOrWhiteSpace(entries[index]) ||
+                Path.IsPathRooted(entries[index]) || entries[index].Contains('%'))
             {
                 continue;
             }

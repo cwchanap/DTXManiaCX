@@ -6,10 +6,12 @@ namespace DTXMania.VideoRecorder.Workflow;
 /// Owns the narrow post-verification success boundary. Cancellation is checked
 /// after verification returns and before any completion or sandbox deletion so
 /// a late Ctrl+C cannot turn a copy in progress into a successful run. The
-/// rollback-protected region starts immediately after publication returns —
-/// before either cancellation check — so a failure or cancellation at any
-/// later step (checks, diagnostics, sandbox deletion) removes the published
-/// file and a nonzero exit never leaves a published MP4.
+/// rollback-protected region covers the cancellation checks around
+/// publication/completion evidence: cancellation there removes the published
+/// file so an aborted run never looks successful. Diagnostics and sandbox
+/// cleanup are different: both are secondary to an already verified,
+/// published artifact, so their failures warn (diagnostics also propagates)
+/// without deleting the recording.
 /// </summary>
 internal static class RecordFinalization
 {
@@ -32,37 +34,74 @@ internal static class RecordFinalization
             callbacks.RecordArtifact(artifact);
             cancellationToken.ThrowIfCancellationRequested();
             callbacks.MarkCompleted();
-            await callbacks.WriteDiagnostics().ConfigureAwait(false);
-            // WriteDiagnostics runs on CancellationToken.None (its
-            // File.WriteAllTextAsync must finish evidence even when
-            // cancelled), so a Ctrl+C landing during it is only observed
-            // here — still inside the rollback region.
-            cancellationToken.ThrowIfCancellationRequested();
-            await callbacks.DeleteSandbox().ConfigureAwait(false);
         }
         catch
         {
-            // A nonzero exit must never leave a published MP4: the artifact
-            // passed verification, but a later step (cancellation check,
-            // completion evidence, sandbox deletion) failed, so the run did
-            // not succeed. Remove the just-published file best-effort and
-            // propagate the original failure. Missing files are tolerated
-            // (a fake or concurrent callback may name one). When removal
-            // itself is refused (e.g. a Windows reader holds the file
-            // without delete sharing), say so with the remaining path
-            // instead of silently claiming a rollback that did not happen;
-            // the original failure stays the reported error.
-            if (!TryDeletePublished(artifact.PublishedPath, out var rollbackError)
-                && File.Exists(artifact.PublishedPath))
-            {
-                Console.Error.WriteLine(
-                    $"Warning: rollback could not remove published file '{artifact.PublishedPath}': {rollbackError}");
-            }
-
+            RollbackPublished(artifact);
             throw;
         }
 
+        // Diagnostics are evidence about the artifact, not the artifact: a
+        // failed write propagates (the caller marks the run failed and
+        // retries the write best-effort) but must not delete the verified
+        // recording that was just published.
+        try
+        {
+            await callbacks.WriteDiagnostics().ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Console.Error.WriteLine(
+                $"Warning: recorder diagnostics could not be written: {exception.Message} " +
+                $"Published file kept at '{artifact.PublishedPath}'.");
+            throw;
+        }
+
+        // WriteDiagnostics runs on CancellationToken.None (its
+        // File.WriteAllTextAsync must finish evidence even when cancelled),
+        // so a Ctrl+C landing during it is only observed here — an explicit
+        // abort still rolls back the publication.
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            RollbackPublished(artifact);
+            throw;
+        }
+
+        // Sandbox cleanup is best-effort: a temp file still locked briefly
+        // after the game exits must not fail the run or destroy the
+        // verified recording (the sandbox itself also deletes best-effort).
+        try
+        {
+            await callbacks.DeleteSandbox().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(
+                $"Warning: recorder sandbox cleanup failed: {exception.Message} " +
+                $"Published file kept at '{artifact.PublishedPath}'.");
+        }
+
         return artifact;
+    }
+
+    // Rollback for an aborted run: remove the just-published file
+    // best-effort and let the original failure propagate. Missing files
+    // are tolerated (a fake or concurrent callback may name one). When
+    // removal itself is refused (e.g. a Windows reader holds the file
+    // without delete sharing), say so with the remaining path instead of
+    // silently claiming a rollback that did not happen.
+    private static void RollbackPublished(RecordingArtifactVerification artifact)
+    {
+        if (!TryDeletePublished(artifact.PublishedPath, out var rollbackError)
+            && File.Exists(artifact.PublishedPath))
+        {
+            Console.Error.WriteLine(
+                $"Warning: rollback could not remove published file '{artifact.PublishedPath}': {rollbackError}");
+        }
     }
 
     private static bool TryDeletePublished(string publishedPath, out string? error)

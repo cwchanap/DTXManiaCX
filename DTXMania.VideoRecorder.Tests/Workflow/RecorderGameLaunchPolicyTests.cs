@@ -202,6 +202,42 @@ public sealed class RecorderGameLaunchPolicyTests
         }
     }
 
+    [Fact]
+    public void CreateOptions_WhenPathHasTrailingSeparator_ShouldNotRewriteEmptyEntryToInvocationDirectory()
+    {
+        var repo = CreateFakeRepo();
+        var sourceRoot = CreateSandboxSourceRoot();
+        RecordingSandbox? sandbox = null;
+        var previousPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            var rootedEntry = Path.Combine(Path.GetPathRoot(repo)!, "usr", "bin");
+            // A trailing separator yields an empty final entry. It must pass
+            // through unchanged (preflight skips empty entries), not be
+            // rewritten into the invocation directory where the child would
+            // search it for tools.
+            Environment.SetEnvironmentVariable(
+                "PATH",
+                "bin" + Path.PathSeparator + rootedEntry + Path.PathSeparator);
+            sandbox = RecordingSandbox.Create(sourceRoot);
+            var resolved = RecorderGameLaunchPolicy.ResolveTarget(repo);
+
+            var options = RecorderGameLaunchPolicy.CreateOptions(sandbox, resolved);
+
+            Assert.Equal(
+                Path.Combine(repo, "bin") + Path.PathSeparator + rootedEntry + Path.PathSeparator,
+                options.EnvironmentOverrides!["PATH"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", previousPath);
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(sourceRoot);
+            Delete(repo);
+        }
+    }
+
     private static string CreateFakeRepo()
     {
         var root = Path.Combine(
