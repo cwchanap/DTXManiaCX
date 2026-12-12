@@ -1,4 +1,6 @@
+using System;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using DTXMania.Game.Lib.Resources;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -31,6 +33,29 @@ namespace DTXMania.Game.Lib.UI
         /// right of the draw position.
         /// </summary>
         public const float LeftPaddingEm = 0.2f;
+
+        /// <summary>
+        /// At the same scale BIZ UDPGothic's capitals match NX's height, but they sit
+        /// higher in the baked cell than NotoSerifJP's: its baseline lands ~0.18 em
+        /// (of the NX point size) above NX's.
+        /// </summary>
+        public const float BizUdpGothicDropEm = 0.18f;
+
+        /// <summary>
+        /// Whole pixels to move a caption drawn at NX <paramref name="points"/> down so its
+        /// baseline meets NX's; 0 for NotoSerifJP, whose offsets the layouts were tuned on.
+        /// </summary>
+        public static float BaselineOffsetY(IFont font, float points)
+        {
+            var family = Path.GetFileNameWithoutExtension(font?.SourcePath ?? string.Empty);
+            return string.Equals(family, SkinThemeExtensions.DefaultSongTitleFontFamily, StringComparison.OrdinalIgnoreCase)
+                ? MathF.Round(BizUdpGothicDropEm * points * 96f / 72f)
+                : 0f;
+        }
+
+        /// <summary><paramref name="position"/> moved down by <see cref="BaselineOffsetY"/>.</summary>
+        public static Vector2 NxPosition(IFont font, Vector2 position, float points) =>
+            new(position.X, position.Y + BaselineOffsetY(font, points));
 
         /// <summary>
         /// Scale that brings a baked SpriteFont to an NX point size. NX sizes its GDI+

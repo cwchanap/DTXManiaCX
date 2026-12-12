@@ -284,6 +284,15 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void SongTitleFont_ShouldBeBizUdpGothicUnlessNeonPinsSerif()
+        {
+            Assert.Equal("BIZUDPGothic", SkinTheme.Empty.GetSongTitleFontFamily());
+            Assert.Equal("NotoSerifJP", NeonTheme().GetSongTitleFontFamily());
+            Assert.Equal("BIZUDPGothic",
+                SkinTheme.Parse(new[] { "UI.SongTitleFontFamily=  " }).GetSongTitleFontFamily());
+        }
+
+        [Fact]
         public void Combo_ShouldUseNxFullSizeUnlessNeonPinsMeterSlot()
         {
             Assert.True(ComboDisplay.UsesNxComboLayout(SkinTheme.Empty));
@@ -507,6 +516,23 @@ namespace DTXMania.Test.UI
             // A 24pt font is a 32px em; at that scale the caption's em is 22.67px and
             // GDI+'s 0.2 em left padding 4.53px.
             Assert.Equal(4.53f, EdgeText.LeftPadding(font.Object, scale), 2);
+        }
+
+        [Theory]
+        [InlineData("bizudpgothic", 40, 10f)]   // loading title (53px em)
+        [InlineData("BIZUDPGothic", 30, 7f)]    // loading artist
+        [InlineData("BIZUDPGothic.ttf", 20, 5f)] // result title / GUEST
+        [InlineData("BIZUDPGothic", 15, 4f)]    // result artist
+        [InlineData("NotoSerifJP", 40, 0f)]
+        [InlineData("Orbitron", 30, 0f)]
+        public void EdgeText_BizUdpGothic_ShouldDropOntoNxBaseline(string sourcePath, int points, float expected)
+        {
+            var font = new Moq.Mock<IFont>();
+            font.SetupGet(x => x.SourcePath).Returns(sourcePath);
+
+            Assert.Equal(expected, EdgeText.BaselineOffsetY(font.Object, points));
+            Assert.Equal(new Vector2(500, 630 + expected),
+                EdgeText.NxPosition(font.Object, new Vector2(500, 630), points));
         }
 
         #endregion

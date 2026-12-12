@@ -18,6 +18,7 @@ namespace DTXMania.Test.Resources
         [InlineData("Orbitron-OFL.txt")]
         [InlineData("ShareTechMono-OFL.txt")]
         [InlineData("Bravura-OFL.txt")]
+        [InlineData("BIZUDPGothic-OFL.txt")]
         public void OfLLicenseFile_ShouldExistInContentDirectory(string fileName)
         {
             var path = Path.Combine(ContentDir, fileName);
@@ -42,6 +43,7 @@ namespace DTXMania.Test.Resources
             Assert.Contains("Licenses\\Orbitron-OFL.txt", content);
             Assert.Contains("Licenses\\ShareTechMono-OFL.txt", content);
             Assert.Contains("Licenses\\Bravura-OFL.txt", content);
+            Assert.Contains("Licenses\\BIZUDPGothic-OFL.txt", content);
             Assert.Contains("CopyToOutputDirectory", content);
         }
     }

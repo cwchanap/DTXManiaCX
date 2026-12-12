@@ -19,5 +19,19 @@ namespace DTXMania.Game.Lib.Resources
             var raw = theme.GetString(key, string.Empty);
             return bool.TryParse(raw?.Trim(), out var value) ? value : fallback;
         }
+
+        /// <summary>Default font family for song titles and artists.</summary>
+        public const string DefaultSongTitleFontFamily = "BIZUDPGothic";
+
+        /// <summary>
+        /// Font family for song titles and artists on song select, loading and result
+        /// ("UI.SongTitleFontFamily"). NX draws them in MS PGothic, which only Windows
+        /// ships, so the default is the open BIZ UDPGothic; CX Neon pins NotoSerifJP.
+        /// </summary>
+        public static string GetSongTitleFontFamily(this ISkinTheme theme)
+        {
+            var family = theme?.GetString("UI.SongTitleFontFamily", DefaultSongTitleFontFamily)?.Trim();
+            return string.IsNullOrEmpty(family) ? DefaultSongTitleFontFamily : family;
+        }
     }
 }

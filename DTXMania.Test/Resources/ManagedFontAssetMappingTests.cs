@@ -13,6 +13,46 @@ namespace DTXMania.Test.Resources
     public class ManagedFontAssetMappingTests
     {
         [Theory]
+        [InlineData("BIZUDPGothic", 14, "BIZUDPGothic")]
+        [InlineData("BIZUDPGothic", 16, "BIZUDPGothic")]
+        [InlineData("BIZUDPGothic.ttf", 20, "BIZUDPGothic-24")]
+        [InlineData("BIZUDPGothic", 30, "BIZUDPGothic-24")]
+        [InlineData("BIZUDPGothic", 40, "BIZUDPGothic-48")]
+        public void GetBestSpriteFontAssetName_BizUdpGothic_ShouldSnapLikeNotoSerif(
+            string fontPath, int size, string expectedAsset)
+        {
+            var (asset, _, resolvedSize) = ManagedFont.GetBestSpriteFontAssetName(fontPath, size, FontStyle.Regular);
+
+            Assert.Equal(expectedAsset, asset);
+            Assert.Equal(ManagedFont.GetBestSpriteFontAssetName("NotoSerifJP", size, FontStyle.Regular).resolvedSize, resolvedSize);
+        }
+
+        [Fact]
+        public void GetBestSpriteFontAssetName_BizUdpGothicBold_ShouldFallBackToRegular()
+        {
+            var (asset, style, _) = ManagedFont.GetBestSpriteFontAssetName("BIZUDPGothic", 14, FontStyle.Bold);
+
+            Assert.Equal("BIZUDPGothic", asset);
+            Assert.Equal(FontStyle.Regular, style);
+        }
+
+        [Theory]
+        [InlineData("BIZUDPGothic.spritefont", "BIZUDPGothic.ttf", 14)]
+        [InlineData("BIZUDPGothic-24.spritefont", "BIZUDPGothic.ttf", 24)]
+        [InlineData("BIZUDPGothic-48.spritefont", "BIZUDPGothic.ttf", 48)]
+        public void BizUdpGothicSpriteFont_ShouldBakeTheBundledFontAtItsSize(string spriteFont, string fontFile, int size)
+        {
+            var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
+            var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, spriteFont));
+
+            Assert.Contains($"<FontName>{fontFile}</FontName>", xml);
+            Assert.Contains($"<Size>{size}</Size>", xml);
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dir, fontFile)));
+            Assert.Contains($"/build:{spriteFont}",
+                System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Content.mgcb")));
+        }
+
+        [Theory]
         [InlineData("NotoSerifJP", 14, "NotoSerifJP")]
         [InlineData("NotoSerifJP", 16, "NotoSerifJP")]
         [InlineData("NotoSerifJP", 20, "NotoSerifJP-24")]
