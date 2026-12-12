@@ -339,6 +339,9 @@ namespace DTXMania.Game.Lib.Stage
             _mainPanel.Activate();
         }
 
+        private string SongTitleFontFamily =>
+            (_resourceManager?.CurrentTheme ?? SkinTheme.Empty).GetSongTitleFontFamily();
+
         private void LoadFonts()
         {
 
@@ -352,7 +355,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Load title font using layout configuration
-                _titleFont = _resourceManager?.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize);
+                _titleFont = _resourceManager?.LoadFont(SongTitleFontFamily, SongTransitionUILayout.SongTitle.FontSize);
             }
             catch (Exception)
             {
@@ -369,7 +372,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 // Load artist font using layout configuration
-                _artistFont = _resourceManager?.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize);
+                _artistFont = _resourceManager?.LoadFont(SongTitleFontFamily, SongTransitionUILayout.Artist.FontSize);
             }
             catch (Exception)
             {
@@ -382,7 +385,7 @@ namespace DTXMania.Game.Lib.Stage
                 _nxArtistFont = null;
                 // NX's 30pt artist is ~40px; the 30px request would snap to the 24px asset.
                 if (UsesEdgeTitleStyle(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
-                    _nxArtistFont = _resourceManager?.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.NxPointSize);
+                    _nxArtistFont = _resourceManager?.LoadFont(SongTitleFontFamily, SongTransitionUILayout.Artist.NxPointSize);
             }
             catch (Exception)
             {
@@ -790,7 +793,8 @@ namespace DTXMania.Game.Lib.Stage
                 float scale = EdgeText.ScaleForPointSize(titleFont, SongTransitionUILayout.SongTitle.NxPointSize);
                 int maxWidth = ResolveTitleMaxWidth(theme);
                 EdgeText.Draw(spriteBatch, titleFont, _songTitle,
-                    SongTransitionUILayout.SongTitle.Position,
+                    EdgeText.NxPosition(titleFont, SongTransitionUILayout.SongTitle.Position,
+                        SongTransitionUILayout.SongTitle.NxPointSize),
                     scale, maxWidth > 0 ? maxWidth : SongTransitionUILayout.SongTitle.NxMaxWidth,
                     Color.Black, Color.White, SongTransitionUILayout.SongTitle.NxOutlineThickness);
             }
@@ -802,7 +806,8 @@ namespace DTXMania.Game.Lib.Stage
             {
                 float scale = EdgeText.ScaleForPointSize(artistFont, SongTransitionUILayout.Artist.NxPointSize);
                 EdgeText.Draw(spriteBatch, artistFont, _artistName,
-                    ResolveArtistPosition(theme),
+                    EdgeText.NxPosition(artistFont, ResolveArtistPosition(theme),
+                        SongTransitionUILayout.Artist.NxPointSize),
                     scale, SongTransitionUILayout.SongTitle.NxMaxWidth,
                     Color.Black, Color.White, SongTransitionUILayout.SongTitle.NxOutlineThickness);
             }

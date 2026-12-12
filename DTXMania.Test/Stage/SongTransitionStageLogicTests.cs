@@ -431,10 +431,10 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_artistFont", artistFont.Object);
 
             resourceManager
-                .Setup(x => x.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize))
+                .Setup(x => x.LoadFont("BIZUDPGothic", SongTransitionUILayout.SongTitle.FontSize))
                 .Throws(new InvalidOperationException("missing title font"));
             resourceManager
-                .Setup(x => x.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize))
+                .Setup(x => x.LoadFont("BIZUDPGothic", SongTransitionUILayout.Artist.FontSize))
                 .Throws(new InvalidOperationException("missing artist font"));
 
             InvokePrivateMethod(stage, "LoadFonts");
@@ -459,11 +459,12 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_titleFont", oldTitleFont.Object);
             ReflectionHelpers.SetPrivateField(stage, "_artistFont", oldArtistFont.Object);
 
+            // With no skin theme, titles and artists use the BIZ UDPGothic default.
             resourceManager
-                .Setup(x => x.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize))
+                .Setup(x => x.LoadFont("BIZUDPGothic", SongTransitionUILayout.SongTitle.FontSize))
                 .Returns(newTitleFont.Object);
             resourceManager
-                .Setup(x => x.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize))
+                .Setup(x => x.LoadFont("BIZUDPGothic", SongTransitionUILayout.Artist.FontSize))
                 .Returns(newArtistFont.Object);
 
             InvokePrivateMethod(stage, "LoadFonts");
@@ -490,10 +491,10 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_selectedSong", selectedSong);
             ReflectionHelpers.SetPrivateField(stage, "_selectedDifficulty", 2);
             resourceManager
-                .Setup(x => x.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize))
+                .Setup(x => x.LoadFont("BIZUDPGothic", SongTransitionUILayout.SongTitle.FontSize))
                 .Returns(titleFont.Object);
             resourceManager
-                .Setup(x => x.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize))
+                .Setup(x => x.LoadFont("BIZUDPGothic", SongTransitionUILayout.Artist.FontSize))
                 .Returns(artistFont.Object);
             resourceManager
                 .Setup(x => x.LoadTexture("Graphics/5_preimage default.png"))

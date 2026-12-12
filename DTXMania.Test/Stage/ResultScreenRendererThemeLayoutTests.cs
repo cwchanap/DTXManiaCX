@@ -833,7 +833,7 @@ namespace DTXMania.Test.Stage
             // NX has no dedicated value font: DrawModelText uses the normal font/scale.
             var theme = SkinTheme.Empty;
             var (assetName, _, _) = ManagedFont.GetBestSpriteFontAssetName(
-                "NotoSerifJP", ResultScreenRenderer.ResolveNormalFontSize(theme), FontStyle.Regular);
+                theme.GetSongTitleFontFamily(), ResultScreenRenderer.ResolveNormalFontSize(theme), FontStyle.Regular);
             var lineHeight = SpriteFontXnb.ReadLineSpacing(Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb"))
                 * ResultScreenRenderer.ResolveNormalFontScale(theme);
             var levelToSkill = ResultUILayout.SkillPanel.PlayingSkillPosition.Y

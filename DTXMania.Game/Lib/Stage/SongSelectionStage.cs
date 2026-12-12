@@ -41,6 +41,8 @@ namespace DTXMania.Game.Lib.Stage
         // Themed display font for the tab bar; null = draw tabs with _font (NX).
         private IFont? _tabFont;
         private IFont? _historyFont;
+        // Song titles and artists in the list (UI.SongTitleFontFamily); null = _font.
+        private IFont? _songTitleFont;
         private Texture2D? _whitePixel;
 
         // HPA-796: the stage owns one cached white pixel for this activation (RemoveReference
@@ -350,6 +352,16 @@ namespace DTXMania.Game.Lib.Stage
                 _tabFont = null;
             }
 
+            try
+            {
+                _songTitleFont = _resourceManager.LoadFont(CurrentTheme.GetSongTitleFontFamily(),
+                    SongSelectionUILayout.Background.DefaultFontSize, FontStyle.Regular);
+            }
+            catch (Exception)
+            {
+                _songTitleFont = null;
+            }
+
             // Initialize UI
             InitializeUI(uiFont);
 
@@ -427,6 +439,8 @@ namespace DTXMania.Game.Lib.Stage
             _tabFont = null;
             _historyFont?.RemoveReference();
             _historyFont = null;
+            _songTitleFont?.RemoveReference();
+            _songTitleFont = null;
 
             // Clean up DTXManiaNX background graphics (Phase 3) - using reference counting
             _headerPanelTexture?.RemoveReference();
@@ -584,8 +598,8 @@ namespace DTXMania.Game.Lib.Stage
             {
                 Position = SongSelectionUILayout.SongListDisplay.Position,
                 Size = SongSelectionUILayout.SongListDisplay.Size,
-                Font = uiFont?.SpriteFont,
-                ManagedFont = uiFont,
+                Font = (_songTitleFont ?? uiFont)?.SpriteFont,
+                ManagedFont = _songTitleFont ?? uiFont,
                 WhitePixel = _whitePixel,
                 AssetLoader = _assetLoader
             };            // Initialize Phase 2 enhanced rendering

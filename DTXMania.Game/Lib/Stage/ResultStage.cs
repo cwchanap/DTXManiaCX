@@ -380,13 +380,14 @@ namespace DTXMania.Game.Lib.Stage
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
             return _resourceManager.LoadFont(
-                "NotoSerifJP", ResultScreenRenderer.ResolveNormalFontSize(theme));
+                theme.GetSongTitleFontFamily(), ResultScreenRenderer.ResolveNormalFontSize(theme));
         }
 
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreateSmallResultFont()
         {
-            return _resourceManager.LoadFont("NotoSerifJP", ResultUILayout.Fonts.Small);
+            var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
+            return _resourceManager.LoadFont(theme.GetSongTitleFontFamily(), ResultUILayout.Fonts.Small);
         }
 
         [ExcludeFromCodeCoverage]

@@ -41,6 +41,27 @@
 /processorParam:TextureFormat=Compressed
 /build:NotoSerifJP-Bold.spritefont
 
+#begin BIZUDPGothic.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:BIZUDPGothic.spritefont
+
+#begin BIZUDPGothic-24.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:BIZUDPGothic-24.spritefont
+
+#begin BIZUDPGothic-48.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:BIZUDPGothic-48.spritefont
+
 #begin Orbitron-10.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor

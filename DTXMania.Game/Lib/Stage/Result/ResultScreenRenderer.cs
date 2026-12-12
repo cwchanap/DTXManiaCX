@@ -974,7 +974,8 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             if (_normalFont != null)
             {
-                var namePosition = (origin + NxResultGlyphs.Offsets.PlayerName).ToVector2();
+                var namePosition = EdgeText.NxPosition(_normalFont,
+                    (origin + NxResultGlyphs.Offsets.PlayerName).ToVector2(), NxResultGlyphs.SongInfo.PlayerNamePointSize);
                 float nameScale = EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.PlayerNamePointSize);
                 _normalFont.DrawString(spriteBatch, ResolvePlayerName(theme), namePosition, textColor,
                     0f, Vector2.Zero, new Vector2(nameScale, nameScale), SpriteEffects.None, 0f);
@@ -1145,10 +1146,12 @@ namespace DTXMania.Game.Lib.Stage.Result
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
             var fill = Color.Black * panelAlpha;
             var edge = Color.White * panelAlpha;
-            EdgeText.Draw(spriteBatch, _normalFont, model.Title, ResolveTitlePosition(theme),
+            EdgeText.Draw(spriteBatch, _normalFont, model.Title,
+                EdgeText.NxPosition(_normalFont, ResolveTitlePosition(theme), NxResultGlyphs.SongInfo.TitlePointSize),
                 EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.TitlePointSize),
                 ResultUILayout.SongInfo.MaxWidth, fill, edge, NxResultGlyphs.SongInfo.EdgeThickness);
-            EdgeText.Draw(spriteBatch, _normalFont, model.Artist, ResolveArtistPosition(theme),
+            EdgeText.Draw(spriteBatch, _normalFont, model.Artist,
+                EdgeText.NxPosition(_normalFont, ResolveArtistPosition(theme), NxResultGlyphs.SongInfo.ArtistPointSize),
                 EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.ArtistPointSize),
                 ResultUILayout.SongInfo.MaxWidth, fill, edge, NxResultGlyphs.SongInfo.EdgeThickness);
         }

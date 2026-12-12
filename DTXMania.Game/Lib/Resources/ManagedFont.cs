@@ -219,7 +219,8 @@ namespace DTXMania.Game.Lib.Resources
         /// Pick the closest available SpriteFont asset for the requested
         /// (family, size, style). "ShareTechMono" selects the Latin monospace
         /// telemetry family (14/18px, no Bold) and "Orbitron" the Latin display
-        /// family (14/18/24/32/40px, no Bold); "Bravura-Notation" selects the
+        /// family (14/18/24/32/40px, no Bold); "BIZUDPGothic" the CJK gothic for
+        /// song titles (14/24/48px, no Bold); "Bravura-Notation" selects the
         /// SMuFL music-glyph family (single 60pt asset, no Bold); every other
         /// path uses the CJK-capable NotoSerifJP family (14/24/48px, Bold only
         /// at 14), so pre-existing callers keep their behavior. When no Bold
@@ -288,6 +289,19 @@ namespace DTXMania.Game.Lib.Resources
                     (size: 24, assetName: "Orbitron-24"),
                     (size: 32, assetName: "Orbitron-32"),
                     (size: 40, assetName: "Orbitron-40")
+                };
+                boldVariants = Array.Empty<(int, string)>();
+            }
+            else if (string.Equals(familyKey, "BIZUDPGothic", StringComparison.OrdinalIgnoreCase))
+            {
+                // CJK-capable gothic for song titles and artists (the open stand-in for
+                // NX's MS PGothic), baked at the same sizes as NotoSerifJP so a caller
+                // switching family keeps its size snapping. No Bold asset.
+                availableRegular = new[]
+                {
+                    (size: 14, assetName: "BIZUDPGothic"),
+                    (size: 24, assetName: "BIZUDPGothic-24"),
+                    (size: 48, assetName: "BIZUDPGothic-48")
                 };
                 boldVariants = Array.Empty<(int, string)>();
             }
