@@ -800,6 +800,38 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
+    public void BuildTypographyFixture_WithOnlySongsDatabase_ShouldThrowWithoutDeleting()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // A root holding ONLY songs.db (no config.db) isolates the songs.db
+            // guard: with config.db absent the throw can only come from songs.db,
+            // so the test fails if that specific check is ever removed.
+            var appDataRoot = Path.Combine(root, "appdata");
+            Directory.CreateDirectory(appDataRoot);
+            var songsDbPath = Path.Combine(appDataRoot, "songs.db");
+            File.WriteAllText(songsDbPath, "pre-existing game data");
+
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+                E2EFixtureBuilder.BuildTypographyFixture(
+                    root,
+                    Directory.GetCurrentDirectory(),
+                    apiPort: 18080));
+            Assert.Contains("songs.db", exception.Message);
+            Assert.Equal("pre-existing game data", File.ReadAllText(songsDbPath));
+            Assert.False(File.Exists(Path.Combine(appDataRoot, "config.db")));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void BuildTypographyFixture_WithReusedRunRoot_ShouldThrow()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
