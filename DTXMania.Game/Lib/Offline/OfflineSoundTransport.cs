@@ -42,7 +42,7 @@ internal interface IOfflineAudioTrack
 internal sealed class OfflineSoundTransport : IOfflineAudioTrack
 {
     private readonly object _sync = new();
-    private readonly PruneSchedule _pruneSchedule;
+    private readonly Timer? _pruneTimer;
     private readonly FixedFrameClock _clock;
     private readonly Action<string> _reportFatalFailure;
     private readonly ILogger _logger;
@@ -76,10 +76,30 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             throw new ArgumentOutOfRangeException(nameof(pruneInterval));
         }
 
-        // Finished fire-and-forget voices must be released even when no further
-        // voice is created and capture never starts: a weak periodic pruner does
-        // it independently of gameplay events without keeping the transport alive.
-        _pruneSchedule = new PruneSchedule(this, pruneInterval, pruneScheduler);
+        // Fire-and-forget sounds can finish even if no more voices are created.
+        // Keep the timer alive with the transport, but only capture a weak reference.
+        var target = new WeakReference<OfflineSoundTransport>(this);
+        void Prune(object? state)
+        {
+            if (target.TryGetTarget(out var transport))
+            {
+                transport.PruneFinishedVoicesNow();
+            }
+            else if (state is Timer timer)
+            {
+                timer.Dispose();
+            }
+        }
+
+        if (pruneScheduler != null)
+        {
+            pruneScheduler(() => Prune(null));
+            return;
+        }
+
+        // This overload passes the timer itself to the callback.
+        _pruneTimer = new Timer(Prune);
+        _pruneTimer.Change(pruneInterval, pruneInterval);
     }
 
     public long SamplesPerFrame => GameConstants.OfflineCapture.SamplesPerFrame;
@@ -137,16 +157,13 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         }
     }
 
-    private void PruneFinishedVoices()
+    internal void PruneFinishedVoicesNow()
     {
         lock (_sync)
         {
             PruneFinishedVoicesLocked();
         }
     }
-
-    /// <summary>Test-only: runs one periodic prune pass synchronously.</summary>
-    internal void PruneFinishedVoicesNow() => PruneFinishedVoices();
 
     /// <summary>
     /// Test-only: true when another thread currently owns
@@ -165,28 +182,13 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
 
     private void PruneFinishedVoicesLocked()
     {
-        if (_voices.Count == 0)
+        // Dictionary.Remove preserves active enumerators on .NET Core 3+.
+        foreach (var (id, voice) in _voices)
         {
-            return;
-        }
-
-        List<int>? finished = null;
-        foreach (var pair in _voices)
-        {
-            if (pair.Value.IsFinished)
+            if (voice.IsFinished)
             {
-                (finished ??= new List<int>()).Add(pair.Key);
+                _voices.Remove(id);
             }
-        }
-
-        if (finished == null)
-        {
-            return;
-        }
-
-        foreach (var voiceId in finished)
-        {
-            _voices.Remove(voiceId);
         }
     }
 
@@ -207,30 +209,10 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             _events.Clear();
             PruneFinishedVoicesLocked();
 
-            // Voices that were already playing when capture started (menu/transition
-            // skins, background, or a caller that started mid-playback) are seeded as
-            // frame-zero decisions carrying their current position and settings; a
-            // later stop/volume event alone could not create them in the mixer.
+            // Seed the mixer in creation order before recording live decisions.
             foreach (var voice in _voices.Values.OrderBy(voice => voice.VoiceId))
             {
-                if (!voice.TryCaptureStartState(out var startEvent, out var paused))
-                {
-                    continue;
-                }
-
-                _events.Add(startEvent);
-                if (paused)
-                {
-                    _events.Add(new OfflineVoiceEvent(
-                        0,
-                        voice.VoiceId,
-                        OfflineVoiceEventKind.Pause,
-                        startEvent.Source,
-                        startEvent.Volume,
-                        startEvent.Pan,
-                        startEvent.Loop,
-                        startEvent.SampleOffset));
-                }
+                voice.AppendCaptureStartEvents(_events);
             }
         }
     }
@@ -276,28 +258,16 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
                 return;
             }
 
-            var frame = _clock.CompletedFrameCount - _captureStartFrame;
+            var frame = CurrentFrame - _captureStartFrame;
             if (frame < 0 || (_sealedFrame >= 0 && frame >= _sealedFrame))
             {
                 return;
             }
 
-            _events.Add(new OfflineVoiceEvent(
-                frame,
-                voiceId,
-                kind,
-                source,
-                volume,
-                pan,
-                loop,
-                sampleOffset));
+            _events.Add(new OfflineVoiceEvent(frame, voiceId, kind, source, volume, pan, loop, sampleOffset));
         }
     }
 
-    /// <summary>
-    /// Renders exactly <paramref name="frameCount"/> frames of the recorded log.
-    /// Called off the game thread after the capture sealed.
-    /// </summary>
     internal IReadOnlyList<OfflineVoiceEvent> SnapshotEvents()
     {
         lock (_sync)
@@ -306,60 +276,14 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
         }
     }
 
-    public float[] RenderMix(long frameCount, CancellationToken cancellationToken = default)
-    {
-        OfflineVoiceEvent[] snapshot;
-        lock (_sync)
-        {
-            snapshot = _events.ToArray();
-        }
-
-        return OfflineAudioMixer.Mix(snapshot, frameCount, cancellationToken);
-    }
+    // Copy under the lock, then mix the sealed log off the game thread.
+    public float[] RenderMix(long frameCount, CancellationToken cancellationToken = default) =>
+        OfflineAudioMixer.Mix(SnapshotEvents(), frameCount, cancellationToken);
 
     public void WritePcm(Stream destination, long frameCount, CancellationToken cancellationToken)
     {
         var mix = RenderMix(frameCount, cancellationToken);
         OfflineAudioMixer.WriteS16le(destination, mix, cancellationToken);
-    }
-
-    /// <summary>
-    /// Weak periodic pruner: it never roots the transport, and disposes itself
-    /// once the transport has been collected.
-    /// </summary>
-    private sealed class PruneSchedule
-    {
-        private readonly WeakReference<OfflineSoundTransport> _target;
-        private Timer? _timer;
-
-        public PruneSchedule(
-            OfflineSoundTransport target,
-            TimeSpan interval,
-            Action<Action>? scheduler = null)
-        {
-            _target = new WeakReference<OfflineSoundTransport>(target);
-            if (scheduler != null)
-            {
-                // Test seam: the periodic pass is driven explicitly instead of by
-                // a wall-clock timer, so release tests need no interval assumption.
-                scheduler(Tick);
-                return;
-            }
-
-            _timer = new Timer(_ => Tick(), null, interval, interval);
-        }
-
-        private void Tick()
-        {
-            if (_target.TryGetTarget(out var target))
-            {
-                target.PruneFinishedVoices();
-                return;
-            }
-
-            _timer?.Dispose();
-            _timer = null;
-        }
     }
 
     /// <summary>

@@ -90,14 +90,9 @@ public static class OfflineEncoderDiscovery
         // A pair is only a duplicate when BOTH executables match: PATH may
         // resolve the same ffmpeg with a working ffprobe the bundle lacks.
         if (pathPair is { } onPath
-            && !candidates.Any(candidate => string.Equals(
-                    candidate.FfmpegPath,
-                    onPath.FfmpegPath,
-                    StringComparison.OrdinalIgnoreCase)
-                && string.Equals(
-                    candidate.FfprobePath,
-                    onPath.FfprobePath,
-                    StringComparison.OrdinalIgnoreCase)))
+            && !candidates.Any(candidate =>
+                string.Equals(candidate.FfmpegPath, onPath.FfmpegPath, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(candidate.FfprobePath, onPath.FfprobePath, StringComparison.OrdinalIgnoreCase)))
         {
             candidates.Add(onPath);
         }
@@ -178,29 +173,11 @@ public static class OfflineEncoderDiscovery
 
     internal static bool ContainsToken(string output, string token)
     {
-        // ffmpeg capability listings put the capability flags first and the name in
-        // the next whitespace-delimited column; descriptions may repeat a shorter
-        // token (e.g. "aac_at  aac (AudioToolbox)"), so only the name column counts.
-        foreach (var rawLine in output.Split('\n'))
+        // Only the name column counts. A description can mention "aac" for aac_at.
+        foreach (var line in output.Split('\n'))
         {
-            var line = rawLine.AsSpan().TrimEnd('\r');
-            var index = 0;
-            SkipWhitespace(line, ref index);
-            if (index == line.Length)
-            {
-                continue;
-            }
-
-            SkipToken(line, ref index);
-            SkipWhitespace(line, ref index);
-            if (index == line.Length)
-            {
-                continue;
-            }
-
-            var nameStart = index;
-            SkipToken(line, ref index);
-            if (line[nameStart..index].SequenceEqual(token.AsSpan()))
+            var columns = line.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+            if (columns.Length >= 2 && columns[1] == token)
             {
                 return true;
             }
@@ -209,42 +186,10 @@ public static class OfflineEncoderDiscovery
         return false;
     }
 
-    private static void SkipWhitespace(ReadOnlySpan<char> line, ref int index)
-    {
-        while (index < line.Length && char.IsWhiteSpace(line[index]))
-        {
-            index++;
-        }
-    }
-
-    private static void SkipToken(ReadOnlySpan<char> line, ref int index)
-    {
-        while (index < line.Length && !char.IsWhiteSpace(line[index]))
-        {
-            index++;
-        }
-    }
-
     private static CommandResult RunCommand(string executable, IReadOnlyList<string> arguments)
     {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = executable,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
-        if (!process.Start())
-        {
-            throw new InvalidOperationException($"Unable to start '{executable}'.");
-        }
+        using var process = Process.Start(OfflineMediaProcess.ReaderStartInfo(executable, arguments))
+            ?? throw new InvalidOperationException($"Unable to start '{executable}'.");
 
         // One deadline bounds process exit and both stream reads: the process
         // can exit while a helper still holds a pipe open, and an unbounded

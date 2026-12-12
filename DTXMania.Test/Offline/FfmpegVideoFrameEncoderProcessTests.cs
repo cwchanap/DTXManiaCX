@@ -199,6 +199,34 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
     }
 
     [UnixFact]
+    public async Task FinalizeAsync_WhenMuxFails_ShouldKeepTheErrorAndDeleteBothPartialFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("mux-failure-");
+        try
+        {
+            var output = Path.Combine(root.FullName, "capture.mp4");
+            var ffmpeg = WriteExecutableScript(root.FullName, "ffmpeg.sh", """
+                #!/bin/sh
+                for a in "$@"; do last=$a; done
+                cat > /dev/null
+                printf x > "$last"
+                case "$last" in *.mux.partial.mp4) echo "mux failed" >&2; exit 7;; esac
+                """);
+            using var encoder = FfmpegVideoFrameEncoder.Start(ffmpeg, output);
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                encoder.FinalizeAsync(TimeSpan.FromSeconds(10), CancellationToken.None, new MinimalAudioTrack(), 60));
+
+            Assert.Contains("audio mux exited with code 7: mux failed", error.Message, StringComparison.Ordinal);
+            Assert.Empty(root.GetFiles("*.mp4"));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [UnixFact]
     public async Task FinalizeAsync_WhenMuxFileVanishesAfterProbe_ShouldFailInsteadOfPublishingVideoOnly()
     {
         var root = Path.Combine(

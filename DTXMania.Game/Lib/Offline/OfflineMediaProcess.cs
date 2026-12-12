@@ -1,0 +1,54 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+
+namespace DTXMania.Game.Lib.Offline;
+
+internal static class OfflineMediaProcess
+{
+    public static ProcessStartInfo ReaderStartInfo(string executable, IEnumerable<string> arguments) =>
+        new(executable, arguments)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+
+    public static Process Start(ProcessStartInfo startInfo, string tool, string? noProcessMessage = null)
+    {
+        var message = $"Unable to start {tool} '{startInfo.FileName}'";
+        try
+        {
+            return Process.Start(startInfo)
+                ?? throw new InvalidOperationException(noProcessMessage ?? $"{message}.");
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"{message}: {ex.Message}", ex);
+        }
+    }
+
+    public static void TryKill(Process? process)
+    {
+        try
+        {
+            if (process is { HasExited: false })
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            // Best effort during teardown. Preserve the original failure.
+        }
+    }
+
+    public static string ErrorTail(string stderr)
+    {
+        const int maximumLength = 2_000;
+        var trimmed = stderr.Trim();
+        return trimmed.Length <= maximumLength ? trimmed : trimmed[^maximumLength..];
+    }
+}

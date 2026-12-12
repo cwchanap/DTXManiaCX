@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -144,8 +145,7 @@ internal static class OfflineAudioMixer
             {
                 var clamped = Math.Clamp(interleavedStereo[position + i], -1.0f, 1.0f);
                 var value = (short)Math.Round(clamped * short.MaxValue);
-                bytes[i * 2] = (byte)(value & 0xFF);
-                bytes[i * 2 + 1] = (byte)((value >> 8) & 0xFF);
+                BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * sizeof(short)), value);
             }
 
             destination.Write(bytes, 0, count * 2);
@@ -188,81 +188,55 @@ internal static class OfflineAudioMixer
         OfflineVoiceEvent voiceEvent,
         Dictionary<int, VoiceState> voices)
     {
+        if (voiceEvent.Kind == OfflineVoiceEventKind.Start)
+        {
+            voices[voiceEvent.VoiceId] = new VoiceState(voiceEvent);
+            return;
+        }
+
+        if (voiceEvent.Kind is OfflineVoiceEventKind.Stop or OfflineVoiceEventKind.Dispose)
+        {
+            voices.Remove(voiceEvent.VoiceId);
+            return;
+        }
+
+        if (!voices.TryGetValue(voiceEvent.VoiceId, out var voice))
+        {
+            return;
+        }
+
         switch (voiceEvent.Kind)
         {
-            case OfflineVoiceEventKind.Start:
-                voices[voiceEvent.VoiceId] = new VoiceState
-                {
-                    Source = voiceEvent.Source
-                        ?? throw new InvalidOperationException("A voice start event has no source."),
-                    Volume = voiceEvent.Volume,
-                    Pan = voiceEvent.Pan,
-                    Loop = voiceEvent.Loop,
-                    Playing = true,
-                    // A frame-zero seeded start carries the playback position an
-                    // already-playing voice had when capture began.
-                    SampleOffset = voiceEvent.SampleOffset,
-                    SegmentStartFrame = voiceEvent.Frame
-                };
-                break;
-
             case OfflineVoiceEventKind.Resume:
-                if (voices.TryGetValue(voiceEvent.VoiceId, out var resumed))
-                {
-                    resumed.SampleOffset = voiceEvent.SampleOffset;
-                    resumed.SegmentStartFrame = voiceEvent.Frame;
-                    resumed.Playing = true;
-                }
-
+                voice.SampleOffset = voiceEvent.SampleOffset;
+                voice.SegmentStartFrame = voiceEvent.Frame;
+                voice.Playing = true;
                 break;
-
             case OfflineVoiceEventKind.Pause:
-                if (voices.TryGetValue(voiceEvent.VoiceId, out var paused))
-                {
-                    paused.Playing = false;
-                }
-
+                voice.Playing = false;
                 break;
-
-            case OfflineVoiceEventKind.Stop:
-            case OfflineVoiceEventKind.Dispose:
-                voices.Remove(voiceEvent.VoiceId);
-                break;
-
             case OfflineVoiceEventKind.Volume:
-                if (voices.TryGetValue(voiceEvent.VoiceId, out var volume))
-                {
-                    volume.Volume = voiceEvent.Volume;
-                }
-
+                voice.Volume = voiceEvent.Volume;
                 break;
-
             case OfflineVoiceEventKind.Pan:
-                if (voices.TryGetValue(voiceEvent.VoiceId, out var pan))
-                {
-                    pan.Pan = voiceEvent.Pan;
-                }
-
+                voice.Pan = voiceEvent.Pan;
                 break;
-
             case OfflineVoiceEventKind.Loop:
-                if (voices.TryGetValue(voiceEvent.VoiceId, out var loop))
-                {
-                    loop.Loop = voiceEvent.Loop;
-                }
-
+                voice.Loop = voiceEvent.Loop;
                 break;
         }
     }
 
-    private sealed class VoiceState
+    private sealed class VoiceState(OfflineVoiceEvent start)
     {
-        public OfflineAudioSource Source = null!;
-        public float Volume;
-        public float Pan;
-        public bool Loop;
-        public bool Playing;
-        public long SampleOffset;
-        public long SegmentStartFrame;
+        public readonly OfflineAudioSource Source = start.Source
+            ?? throw new InvalidOperationException("A voice start event has no source.");
+        public float Volume = start.Volume;
+        public float Pan = start.Pan;
+        public bool Loop = start.Loop;
+        public bool Playing = true;
+        // Voices already playing at capture start keep their playback position.
+        public long SampleOffset = start.SampleOffset;
+        public long SegmentStartFrame = start.Frame;
     }
 }

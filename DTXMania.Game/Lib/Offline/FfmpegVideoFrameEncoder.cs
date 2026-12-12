@@ -30,7 +30,6 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private static readonly TimeSpan DeleteRetryWindow = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DeleteRetryInterval = TimeSpan.FromMilliseconds(50);
 
-    private readonly object _sync = new();
     private readonly object _abortSync = new();
     private readonly Process _process;
     private readonly Stream _standardInput;
@@ -41,10 +40,9 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private readonly string _muxTemporaryPath;
     private readonly string _outputPath;
     private readonly TimeSpan _frameWriteTimeout;
-    private bool _standardInputClosed;
-    private bool _aborted;
+    private int _standardInputClosed;
+    private volatile bool _aborted;
     private Process? _muxProcess;
-    private bool _abortCleanupDone;
 
     private FfmpegVideoFrameEncoder(
         Process process,
@@ -58,9 +56,7 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         _standardError = process.StandardError.ReadToEndAsync();
         // Observe a failed stderr drain after Abort kills the process; finalization
         // still awaits the same task to report a real encoder failure.
-        _ = _standardError.ContinueWith(
-            static task => task.Exception,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+        ObserveFailure(_standardError);
         _temporaryPath = temporaryPath;
         _muxTemporaryPath = outputPath + ".mux.partial.mp4";
         _ffprobePath = ffprobePath;
@@ -103,33 +99,10 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
 
         var temporaryPath = outputPath + ".partial.mp4";
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = ffmpegPath,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-
+        var startInfo = CreateStartInfo(ffmpegPath);
         AddArguments(startInfo, temporaryPath);
 
-        var process = new Process { StartInfo = startInfo };
-        try
-        {
-            if (!process.Start())
-            {
-                throw new InvalidOperationException($"Unable to start the FFmpeg encoder '{ffmpegPath}'.");
-            }
-        }
-        catch (Exception ex)
-        {
-            process.Dispose();
-            throw new InvalidOperationException(
-                $"Unable to start the FFmpeg encoder '{ffmpegPath}': {ex.Message}",
-                ex);
-        }
-
+        var process = OfflineMediaProcess.Start(startInfo, "the FFmpeg encoder");
         return new FfmpegVideoFrameEncoder(
             process,
             temporaryPath,
@@ -137,6 +110,15 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             outputPath,
             DefaultFrameWriteTimeout);
     }
+
+    private static ProcessStartInfo CreateStartInfo(string ffmpegPath, params string[] arguments) =>
+        new(ffmpegPath, arguments)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
 
     internal static void AddArguments(ProcessStartInfo startInfo, string outputPath)
     {
@@ -177,36 +159,19 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
                 + $"target, but the bound target is {renderTarget.Width}x{renderTarget.Height}.");
         }
 
-        lock (_sync)
+        if (_aborted)
         {
-            if (_aborted)
-            {
-                throw new InvalidOperationException("The FFmpeg encoder was aborted.");
-            }
+            throw new InvalidOperationException("The FFmpeg encoder was aborted.");
         }
 
         renderTarget.GetData(_frameBuffer);
 
-        WriteWithTimeout(_standardInput, _frameBuffer, _frameWriteTimeout, Abort);
+        WriteWithTimeout(_standardInput, _frameBuffer, _frameWriteTimeout, Abort, out _);
     }
 
     /// <summary>
-    /// Writes one raw frame with the intended backpressure, but bounded: if the
-    /// child stays alive without draining stdin, the abort callback kills it so the
-    /// blocked pipe write unblocks and the game thread regains control to fail the
-    /// capture instead of freezing the render loop.
-    /// </summary>
-    internal static void WriteWithTimeout(
-        Stream destination,
-        byte[] buffer,
-        TimeSpan timeout,
-        Action abort) =>
-        WriteWithTimeout(destination, buffer, timeout, abort, out _);
-
-    /// <summary>
-    /// Same bounded write, exposing the underlying write task so a test can prove
-    /// the aborted pipe write really unblocks (not merely that the caller returned
-    /// after its own wait). Production uses the overload that discards the task.
+    /// Bound the pipe write by aborting a stalled encoder. Expose the task so
+    /// tests can verify that abort also unblocks the underlying write.
     /// </summary>
     internal static void WriteWithTimeout(
         Stream destination,
@@ -278,131 +243,104 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
 
-        try
-        {
-            await _process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            Abort();
-            throw new TimeoutException(
-                $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
-        }
-        catch (OperationCanceledException)
-        {
-            Abort();
-            throw;
-        }
-
         string standardError;
         try
         {
-            // The process can exit while a helper still holds its stderr pipe
-            // open, so the drain gets the same deadline as the process wait:
-            // without it this await can outlive the caller's timeout.
-            standardError = await _standardError.WaitAsync(deadline.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            Abort();
-            throw new TimeoutException(
-                $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
+            await _process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            try
+            {
+                // A helper can hold the pipe open after FFmpeg exits.
+                standardError = await _standardError.WaitAsync(deadline.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                standardError = $"<stderr drain failed: {ex.Message}>";
+            }
         }
         catch (OperationCanceledException)
         {
+            var cancelled = cancellationToken.IsCancellationRequested;
             Abort();
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // A failed stderr drain (aborted stream) must not leak the temporary file.
-            standardError = $"<stderr drain failed: {ex.Message}>";
+            if (cancelled)
+            {
+                throw;
+            }
+
+            throw new TimeoutException(
+                $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
         }
 
-        bool aborted;
-        lock (_sync)
-        {
-            aborted = _aborted;
-        }
-
-        if (aborted)
+        if (_aborted)
         {
             throw new OperationCanceledException(
                 "The FFmpeg encoder was aborted before finalization completed.");
         }
 
-        if (_process.ExitCode != 0)
-        {
-            DeleteTemporaryFiles();
-            throw new InvalidOperationException(
-                $"The FFmpeg encoder exited with code {_process.ExitCode}: {Tail(standardError)}");
-        }
-
-        if (!File.Exists(_temporaryPath) || new FileInfo(_temporaryPath).Length == 0)
-        {
-            DeleteTemporaryFiles();
-            throw new InvalidOperationException(
-                "The FFmpeg encoder produced no output file; the capture is invalid.");
-        }
-
-        // Publish the artifact the finalization branch selected, never one
-        // chosen by later file existence: if the verified mux file vanished,
-        // the move must fail instead of silently publishing video-only output.
-        var publishedTemporaryPath = _temporaryPath;
-        if (audioTrack != null && frameCount > 0)
-        {
-            await MuxAudioAsync(audioTrack, frameCount, deadline, cancellationToken).ConfigureAwait(false);
-            publishedTemporaryPath = _muxTemporaryPath;
-        }
-
         try
         {
-            // Serialize with Abort: either publication wins under this lock
-            // (Abort then only deletes temp files, the artifact is retained)
-            // or abort/the deadline wins and nothing is published.
-            lock (_abortSync)
+            ValidateOutput(_process, _temporaryPath, "encoder", standardError);
+            var artifact = _temporaryPath;
+            if (audioTrack != null && frameCount > 0)
             {
-                bool abortedAtPublication;
-                lock (_sync)
-                {
-                    abortedAtPublication = _aborted;
-                }
+                await MuxAudioAsync(audioTrack, frameCount, deadline.Token, cancellationToken).ConfigureAwait(false);
+                // Never fall back to video-only output if the verified mux disappears.
+                artifact = _muxTemporaryPath;
+            }
 
-                if (abortedAtPublication)
-                {
-                    throw new OperationCanceledException(
-                        "The FFmpeg encoder was aborted before publication.");
-                }
+            Publish(artifact, timeout, deadline.Token, cancellationToken);
+        }
+        finally
+        {
+            DeleteTemporaryFiles();
+        }
+    }
 
-                cancellationToken.ThrowIfCancellationRequested();
-                if (deadline.Token.IsCancellationRequested)
-                {
-                    throw new TimeoutException(
-                        $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
-                }
+    private void Publish(
+        string artifact,
+        TimeSpan timeout,
+        CancellationToken deadline,
+        CancellationToken cancellationToken)
+    {
+        // Publish atomically with respect to abort and temporary file cleanup.
+        lock (_abortSync)
+        {
+            if (_aborted)
+            {
+                throw new OperationCanceledException("The FFmpeg encoder was aborted before publication.");
+            }
 
-                File.Move(publishedTemporaryPath, _outputPath, overwrite: false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (deadline.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"The FFmpeg encoder did not finish within {timeout.TotalSeconds:0.#} seconds.");
+            }
+
+            try
+            {
+                File.Move(artifact, _outputPath, overwrite: false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException(
+                    $"Unable to publish the captured video to '{_outputPath}': {ex.Message}", ex);
             }
         }
-        catch (OperationCanceledException)
+    }
+
+    private static void ValidateOutput(Process process, string path, string stage, string standardError)
+    {
+        if (process.ExitCode != 0)
         {
-            DeleteTemporaryFiles();
-            throw;
-        }
-        catch (TimeoutException)
-        {
-            DeleteTemporaryFiles();
-            throw;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            DeleteTemporaryFiles();
             throw new InvalidOperationException(
-                $"Unable to publish the captured video to '{_outputPath}': {ex.Message}",
-                ex);
+                $"The FFmpeg {stage} exited with code {process.ExitCode}: {OfflineMediaProcess.ErrorTail(standardError)}");
         }
 
-        DeleteTemporaryFiles();
+        if (!File.Exists(path) || new FileInfo(path).Length == 0)
+        {
+            throw new InvalidOperationException(
+                $"The FFmpeg {stage} produced no output file; the capture is invalid.");
+        }
     }
 
     /// <summary>
@@ -414,22 +352,12 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
     private async Task MuxAudioAsync(
         IOfflineAudioTrack audioTrack,
         long frameCount,
-        CancellationTokenSource deadline,
+        CancellationToken deadline,
         CancellationToken cancellationToken)
     {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = _process.StartInfo.FileName,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        foreach (var argument in new[]
-        {
-            "-hide_banner",
-            "-loglevel", "error",
-            "-y",
+        var startInfo = CreateStartInfo(
+            _process.StartInfo.FileName,
+            "-hide_banner", "-loglevel", "error", "-y",
             "-f", "s16le",
             "-ar", GameConstants.OfflineCapture.SampleRate.ToString(),
             "-ac", GameConstants.OfflineCapture.Channels.ToString(),
@@ -439,174 +367,38 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
             "-c:a", "aac",
             "-movflags", "+faststart",
             "-f", "mp4",
-            _muxTemporaryPath
-        })
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
+            _muxTemporaryPath);
 
         using var mux = new Process { StartInfo = startInfo };
-        bool muxStarted;
+        StartMux(mux);
         try
         {
-            // Serialize with Abort: check the abort flag, start, and register
-            // the mux under the same lock Abort cleanup takes, so an abort
-            // either prevents the launch or can kill the registered mux.
-            lock (_abortSync)
+            await WriteAudioAsync(mux, audioTrack, frameCount, deadline, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(_ffprobePath))
             {
-                bool aborted;
-                lock (_sync)
-                {
-                    aborted = _aborted;
-                }
-
-                if (aborted)
-                {
-                    throw new OperationCanceledException(
-                        "The FFmpeg encoder was aborted before the audio mux started.");
-                }
-
-                muxStarted = mux.Start();
-                if (muxStarted)
-                {
-                    _muxProcess = mux;
-                }
+                return;
             }
-        }
-        catch (OperationCanceledException)
-        {
-            DeleteTemporaryFiles();
-            throw;
-        }
-        catch (Exception ex)
-        {
-            DeleteTemporaryFiles();
-            throw new InvalidOperationException(
-                $"Unable to start the FFmpeg mux process: {ex.Message}", ex);
-        }
 
-        if (!muxStarted)
-        {
-            DeleteTemporaryFiles();
-            throw new InvalidOperationException("Unable to start the FFmpeg mux process.");
-        }
-
-        // Capture the input stream/writer before the background write: on a
-        // deadline exit the mux is disposed here without waiting for the
-        // writer, so the writer's finally must not go through the disposed
-        // Process again.
-        var muxInput = mux.StandardInput;
-        var muxStream = muxInput.BaseStream;
-        var standardError = mux.StandardError.ReadToEndAsync(deadline.Token);
-        var audioWrite = Task.Run(
-            () =>
-            {
-                try
-                {
-                    audioTrack.WritePcm(muxStream, frameCount, deadline.Token);
-                }
-                finally
-                {
-                    try
-                    {
-                        muxInput.Close();
-                    }
-                    catch (Exception ex) when (
-                        ex is IOException or ObjectDisposedException
-                            or InvalidOperationException)
-                    {
-                    }
-                }
-            },
-            deadline.Token);
-
-        try
-        {
-            // The synchronous audio writer does not observe cancellation while it is
-            // blocked on a full pipe, so the combined work is raced against the
-            // deadline directly: cancellation of WaitForExitAsync alone would never
-            // complete Task.WhenAll and the kill below would be unreachable.
-            var muxWork = Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline.Token));
+            // Counting frames decodes the whole video. Scale the probe budget
+            // with the recording length, bounded by the shared deadline.
             try
             {
-                await muxWork.WaitAsync(deadline.Token).ConfigureAwait(false);
+                await OfflineMediaProbe.VerifyAsync(
+                    _ffprobePath,
+                    _muxTemporaryPath,
+                    frameCount,
+                    OfflineMediaProbe.ComputeVerifyTimeout(frameCount),
+                    deadline).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                KillAfterDeadline(mux, audioWrite, muxWork, standardError);
-                DeleteTemporaryFiles();
-                throw new TimeoutException("The offline audio mux did not finish within the deadline.");
-            }
-            catch (OperationCanceledException)
-            {
-                KillAfterDeadline(mux, audioWrite, muxWork, standardError);
-                DeleteTemporaryFiles();
-                throw;
-            }
-            catch
-            {
-                KillAfterDeadline(mux, audioWrite, muxWork, standardError);
-                DeleteTemporaryFiles();
-                throw;
-            }
-
-            string stderr;
-            try
-            {
-                stderr = await standardError.ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                stderr = $"<stderr drain failed: {ex.Message}>";
-            }
-
-            if (mux.ExitCode != 0)
-            {
-                DeleteTemporaryFiles();
-                throw new InvalidOperationException(
-                    $"The FFmpeg audio mux exited with code {mux.ExitCode}: {Tail(stderr)}");
-            }
-
-            if (!File.Exists(_muxTemporaryPath) || new FileInfo(_muxTemporaryPath).Length == 0)
-            {
-                DeleteTemporaryFiles();
-                throw new InvalidOperationException(
-                    "The FFmpeg audio mux produced no output file; the capture is invalid.");
-            }
-
-            if (!string.IsNullOrWhiteSpace(_ffprobePath))
-            {
-                try
-                {
-                    // The probe decodes the whole video for -count_frames: scale its
-                    // budget with the recording length and keep it bounded by the
-                    // caller's finalization deadline (shared token).
-                    await OfflineMediaProbe.VerifyAsync(
-                        _ffprobePath!,
-                        _muxTemporaryPath,
-                        frameCount,
-                        OfflineMediaProbe.ComputeVerifyTimeout(frameCount),
-                        deadline.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    // VerifyAsync receives the shared finalization token, so it
-                    // cannot distinguish its expiry from caller cancellation.
-                    DeleteTemporaryFiles();
-                    throw new TimeoutException(
-                        "The offline capture probe did not finish within the finalization deadline.");
-                }
-                catch
-                {
-                    DeleteTemporaryFiles();
-                    throw;
-                }
+                throw new TimeoutException(
+                    "The offline capture probe did not finish within the finalization deadline.");
             }
         }
         finally
         {
-            // Unregister before `using var mux` disposes the process, so a
-            // later Abort never touches a disposed Process through _muxProcess.
+            // Unregister before disposal so Abort never sees a disposed process.
             lock (_abortSync)
             {
                 if (ReferenceEquals(_muxProcess, mux))
@@ -617,65 +409,117 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         }
     }
 
-    /// <summary>
-    /// Kills the stuck mux so a blocked pipe writer cannot outlive finalization,
-    /// then observes the now-abandoned work so its failure is not unobserved.
-    /// </summary>
-    private static void KillAfterDeadline(
-        Process mux,
-        Task audioWrite,
-        Task muxWork,
-        Task standardError)
+    private void StartMux(Process mux)
     {
-        TryKill(mux);
-        ObserveFailure(audioWrite);
-        ObserveFailure(muxWork);
-        ObserveFailure(standardError);
+        try
+        {
+            // Abort either prevents launch or sees the registered process.
+            lock (_abortSync)
+            {
+                if (_aborted)
+                {
+                    throw new OperationCanceledException(
+                        "The FFmpeg encoder was aborted before the audio mux started.");
+                }
+
+                if (mux.Start())
+                {
+                    _muxProcess = mux;
+                    return;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new InvalidOperationException(
+                $"Unable to start the FFmpeg mux process: {ex.Message}", ex);
+        }
+
+        throw new InvalidOperationException("Unable to start the FFmpeg mux process.");
+    }
+
+    private async Task WriteAudioAsync(
+        Process mux,
+        IOfflineAudioTrack audioTrack,
+        long frameCount,
+        CancellationToken deadline,
+        CancellationToken cancellationToken)
+    {
+        // Capture both handles before scheduling. The writer can outlive the process.
+        var input = mux.StandardInput;
+        var stream = input.BaseStream;
+        var standardError = mux.StandardError.ReadToEndAsync(deadline);
+        var audioWrite = Task.Run(WritePcm, deadline);
+
+        // A synchronous writer blocked on a full pipe cannot observe cancellation.
+        // Bound the combined wait so we can kill the mux and unblock the writer.
+        var muxWork = Task.WhenAll(audioWrite, mux.WaitForExitAsync(deadline));
+        try
+        {
+            await muxWork.WaitAsync(deadline).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            var timedOut = ex is OperationCanceledException && !cancellationToken.IsCancellationRequested;
+            OfflineMediaProcess.TryKill(mux);
+            ObserveFailure(audioWrite);
+            ObserveFailure(muxWork);
+            ObserveFailure(standardError);
+            if (timedOut)
+            {
+                throw new TimeoutException("The offline audio mux did not finish within the deadline.");
+            }
+
+            throw;
+        }
+
+        string stderr;
+        try
+        {
+            stderr = await standardError.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            stderr = $"<stderr drain failed: {ex.Message}>";
+        }
+
+        ValidateOutput(mux, _muxTemporaryPath, "audio mux", stderr);
+
+        void WritePcm()
+        {
+            try
+            {
+                audioTrack.WritePcm(stream, frameCount, deadline);
+            }
+            finally
+            {
+                try
+                {
+                    input.Close();
+                }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException)
+                {
+                    // The mux may already have closed the pipe.
+                }
+            }
+        }
     }
 
     public void Abort()
     {
-        lock (_sync)
-        {
-            _aborted = true;
-        }
-
-        // Cleanup is idempotent and retried: a killed child can still hold its
-        // temporary file open, so deletion waits (bounded) for the process to exit
-        // instead of failing silently and leaving the partial file behind. Once
-        // a full cleanup has actually completed (processes exited, temp files
-        // gone), a repeat Abort (e.g. Dispose after a deadline Abort) only
-        // re-attempts termination and does not repeat the wait/delete retry
-        // budget, so the caller's stop deadline covers cleanup once. While a
-        // temp file remains (its handle was held through the first abort), the
-        // next abort still retries the delete.
+        // Advertise cancellation before waiting on mux startup or publication.
+        _aborted = true;
         lock (_abortSync)
         {
             CloseStandardInput();
-            TryKill(_process);
-            if (_muxProcess != null)
-            {
-                TryKill(_muxProcess);
-            }
+            OfflineMediaProcess.TryKill(_process);
+            OfflineMediaProcess.TryKill(_muxProcess);
 
-            if (_abortCleanupDone
-                && !File.Exists(_temporaryPath)
-                && !File.Exists(_muxTemporaryPath)
-                && HasExited(_process)
-                && (_muxProcess == null || HasExited(_muxProcess)))
-            {
-                return;
-            }
-
+            // Both waits return immediately for exited children. Retry any files
+            // still held open on Windows, including on a later Dispose.
             WaitForExitBounded(_process);
-            if (_muxProcess != null)
-            {
-                WaitForExitBounded(_muxProcess);
-            }
-
+            WaitForExitBounded(_muxProcess);
             DeleteTemporaryFiles();
-            _abortCleanupDone =
-                !File.Exists(_temporaryPath) && !File.Exists(_muxTemporaryPath);
         }
     }
 
@@ -685,63 +529,23 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
         _process.Dispose();
     }
 
-    private static bool HasExited(Process process)
+    private static void WaitForExitBounded(Process? process)
     {
         try
         {
-            return process.HasExited;
+            process?.WaitForExit(AbortExitWaitTimeout);
         }
-        catch (Exception ex) when (
-            ex is InvalidOperationException or ObjectDisposedException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            // A disposed process has exited by definition here.
-            return true;
-        }
-    }
-
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (Exception ex) when (
-            ex is InvalidOperationException or System.ComponentModel.Win32Exception
-                or NotSupportedException or ObjectDisposedException)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Waits, bounded, for the terminated child to fully exit so its file handles
-    /// are released before the temporary outputs are deleted.
-    /// </summary>
-    private static void WaitForExitBounded(Process process)
-    {
-        try
-        {
-            process.WaitForExit(AbortExitWaitTimeout);
-        }
-        catch (Exception ex) when (
-            ex is InvalidOperationException or System.ComponentModel.Win32Exception
-                or ObjectDisposedException)
-        {
+            // The process may already have been disposed.
         }
     }
 
     private void CloseStandardInput()
     {
-        lock (_sync)
+        if (Interlocked.Exchange(ref _standardInputClosed, 1) != 0)
         {
-            if (_standardInputClosed)
-            {
-                return;
-            }
-
-            _standardInputClosed = true;
+            return;
         }
 
         try
@@ -790,14 +594,5 @@ internal sealed class FfmpegVideoFrameEncoder : IVideoFrameEncoder
                 Thread.Sleep(DeleteRetryInterval);
             }
         }
-    }
-
-    private static string Tail(string value)
-    {
-        const int maximumLength = 2_000;
-        var trimmed = value.Trim();
-        return trimmed.Length <= maximumLength
-            ? trimmed
-            : trimmed[^maximumLength..];
     }
 }

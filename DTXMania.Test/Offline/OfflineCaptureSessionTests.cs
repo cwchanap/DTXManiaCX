@@ -49,6 +49,25 @@ public sealed class OfflineCaptureSessionTests : IDisposable
     }
 
     [Fact]
+    public void StartCapture_WhenMultipleFailuresArePending_ShouldKeepTheFirstCause()
+    {
+        var encoder = new FakeEncoder();
+        using var session = CreateSession(new FixedFrameClock(), encoder);
+        Assert.True(session.StartCapture().Success);
+        session.ReportFatalFailure("first failure");
+        session.ReportFatalFailure("later failure");
+
+        var retry = session.StartCapture();
+
+        Assert.False(retry.Success);
+        Assert.Equal(OfflineCaptureState.Failed, retry.Snapshot.State);
+        Assert.Contains("first failure", retry.Error, StringComparison.Ordinal);
+        Assert.Equal("first failure", session.StopCapture().Error);
+        Assert.True(encoder.Aborted);
+        Assert.True(encoder.Disposed);
+    }
+
+    [Fact]
     public void CaptureFrame_WhenStartupFramesPrecededStart_ShouldUseCaptureRelativeIndex()
     {
         var clock = new FixedFrameClock();

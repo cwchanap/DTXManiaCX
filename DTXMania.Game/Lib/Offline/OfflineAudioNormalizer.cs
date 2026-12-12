@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -68,13 +67,14 @@ internal sealed class OfflineAudioNormalizer
         var extension = Path.GetExtension(resolvedPath).ToLowerInvariant();
         try
         {
-            var pcm = extension switch
+            XaDecodedSound? xa = extension switch
             {
-                ".wav" or ".ogg" or ".mp3" => NormalizeFileInput(resolvedPath, cancellationToken),
-                ".xa" => NormalizeXaInput(resolvedPath, cancellationToken),
+                ".wav" or ".ogg" or ".mp3" => null,
+                ".xa" => XaDecoder.Decode(File.ReadAllBytes(resolvedPath)),
                 _ => throw new NotSupportedException(
                     $"Audio format not supported in offline render mode: {extension}")
             };
+            var pcm = RunFfmpeg(resolvedPath, xa, cancellationToken);
 
             const int bytesPerStereoFrame = 2 * GameConstants.OfflineCapture.Channels;
             if (pcm.Length == 0 || pcm.Length % bytesPerStereoFrame != 0)
@@ -86,17 +86,8 @@ internal sealed class OfflineAudioNormalizer
 
             return pcm;
         }
-        catch (SoundLoadException)
-        {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            // A retired/canceled load is not a capture failure; the caller's scope
-            // recognizes the cancellation. Never wrap it in SoundLoadException.
-            throw;
-        }
-        catch (Exception ex)
+        // A retired load must propagate cancellation to its owning scope.
+        catch (Exception ex) when (ex is not (SoundLoadException or OperationCanceledException))
         {
             throw new SoundLoadException(
                 sourcePath,
@@ -105,74 +96,24 @@ internal sealed class OfflineAudioNormalizer
         }
     }
 
-    private byte[] NormalizeFileInput(string resolvedPath, CancellationToken cancellationToken)
+    private byte[] RunFfmpeg(string resolvedPath, XaDecodedSound? xa, CancellationToken cancellationToken)
     {
-        var arguments = new List<string>
-        {
+        string[] input = xa is { } decoded
+            ? ["-f", "s16le", "-ar", decoded.SampleRate.ToString(), "-ac", decoded.Channels.ToString(), "-i", "pipe:0"]
+            : ["-i", resolvedPath];
+
+        var startInfo = OfflineMediaProcess.ReaderStartInfo(_ffmpegPath,
+        [
             "-hide_banner", "-loglevel", "error", "-nostdin",
-            "-i", resolvedPath,
-            "-vn",
-            "-acodec", "pcm_s16le",
+            .. input,
+            "-vn", "-acodec", "pcm_s16le",
             "-ar", GameConstants.OfflineCapture.SampleRate.ToString(),
             "-ac", GameConstants.OfflineCapture.Channels.ToString(),
-            "-f", "s16le",
-            "pipe:1"
-        };
-        return RunFfmpeg(arguments, stdinPcm: null, cancellationToken);
-    }
-
-    private byte[] NormalizeXaInput(string resolvedPath, CancellationToken cancellationToken)
-    {
-        var decoded = XaDecoder.Decode(File.ReadAllBytes(resolvedPath));
-        var arguments = new List<string>
-        {
-            "-hide_banner", "-loglevel", "error", "-nostdin",
-            "-f", "s16le",
-            "-ar", decoded.SampleRate.ToString(),
-            "-ac", decoded.Channels.ToString(),
-            "-i", "pipe:0",
-            "-vn",
-            "-acodec", "pcm_s16le",
-            "-ar", GameConstants.OfflineCapture.SampleRate.ToString(),
-            "-ac", GameConstants.OfflineCapture.Channels.ToString(),
-            "-f", "s16le",
-            "pipe:1"
-        };
-        return RunFfmpeg(arguments, decoded.PcmData, cancellationToken);
-    }
-
-    private byte[] RunFfmpeg(
-        IReadOnlyList<string> arguments,
-        byte[]? stdinPcm,
-        CancellationToken cancellationToken)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = _ffmpegPath,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = stdinPcm != null,
-            CreateNoWindow = true
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
-        try
-        {
-            if (!process.Start())
-            {
-                throw new InvalidOperationException($"Unable to start FFmpeg '{_ffmpegPath}'.");
-            }
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException(
-                $"Unable to start FFmpeg '{_ffmpegPath}': {ex.Message}", ex);
-        }
+            "-f", "s16le", "pipe:1"
+        ]);
+        var stdinPcm = xa?.PcmData;
+        startInfo.RedirectStandardInput = stdinPcm != null;
+        using var process = OfflineMediaProcess.Start(startInfo, "FFmpeg");
 
         // The deadline and the caller's scope token are linked: a retired load
         // cancels the child immediately, while a hung decoder still hits the bound.
@@ -198,7 +139,7 @@ internal sealed class OfflineAudioNormalizer
         {
             throw new InvalidOperationException(
                 $"FFmpeg normalization exited with code {process.ExitCode}: "
-                + Tail(standardError.GetAwaiter().GetResult()));
+                + OfflineMediaProcess.ErrorTail(standardError.GetAwaiter().GetResult()));
         }
 
         return standardOutput.GetAwaiter().GetResult();
@@ -219,25 +160,16 @@ internal sealed class OfflineAudioNormalizer
         {
             completion.GetAwaiter().GetResult();
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
-            // Kill and reap before surfacing: the decoder child must not outlive the
-            // retired load, and its reaped handle keeps no pipe/file open.
+            // A failed pipe or retired load must not leave a decoder running.
             TryKillAndReap(process);
-            if (cancellationToken.IsCancellationRequested)
+            if (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
             {
-                throw;
+                throw new TimeoutException(
+                    $"FFmpeg normalization did not finish within {timeout.TotalSeconds:0.#} seconds.");
             }
 
-            throw new TimeoutException(
-                $"FFmpeg normalization did not finish within {timeout.TotalSeconds:0.#} seconds.");
-        }
-        catch (Exception)
-        {
-            // GetAwaiter().GetResult() rethrows the first inner failure directly,
-            // not an AggregateException; every non-cancellation failure still owns
-            // the decoder child and must reap it before surfacing.
-            TryKillAndReap(process);
             throw;
         }
     }
@@ -279,28 +211,13 @@ internal sealed class OfflineAudioNormalizer
         return buffer.ToArray();
     }
 
-    private static void TryKill(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-            }
-        }
-        catch (Exception ex) when (
-            ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-        {
-        }
-    }
-
     /// <summary>
     /// Kills the decoder and waits, bounded, for the exit so a retired load never
     /// leaves a running or unreaped child process behind.
     /// </summary>
     private static void TryKillAndReap(Process process)
     {
-        TryKill(process);
+        OfflineMediaProcess.TryKill(process);
         try
         {
             process.WaitForExit(TimeSpan.FromSeconds(5));
@@ -310,12 +227,5 @@ internal sealed class OfflineAudioNormalizer
                 or NotSupportedException)
         {
         }
-    }
-
-    private static string Tail(string value)
-    {
-        const int maximumLength = 2_000;
-        var trimmed = value.Trim();
-        return trimmed.Length <= maximumLength ? trimmed : trimmed[^maximumLength..];
     }
 }
