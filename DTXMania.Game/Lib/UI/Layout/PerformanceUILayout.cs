@@ -327,6 +327,19 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>COMBO plate fitted to the label slot.</summary>
             public static readonly Rectangle LabelDestination =
                 LayoutGeometry.ComputeAspectFit(LabelSlot, LabelWidth, LabelHeight);
+
+            /// <summary>
+            /// NX full-size combo (CActPerfCommonCombo.tDrawCombo_Drums at (1245, 60)): digits
+            /// run leftward from x=1245 at native size, 114px apart (120x160 cells) or 90px
+            /// apart from the alt sheet (96x128, 20px lower) for 4+ digits. The COMBO plate
+            /// sits at (1245 - 68 - 250/1.3, 60 + 162). NX's steady bob lowers both by 2px.
+            /// </summary>
+            public const int NxRightX = 1245;
+            public const int NxTop = 60;
+            public const int NxAltTopOffset = 20;
+            public const int NxLabelX = NxRightX - 68 - 192;
+            public const int NxLabelY = NxTop + 162;
+            public const int NxBob = 2;
         }
 
         #endregion

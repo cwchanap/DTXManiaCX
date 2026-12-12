@@ -33,6 +33,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private ITexture? _laneTexture, _lineTexture, _gaugeBase, _gaugeFill, _progressBase, _skillTexture;
         private ITexture? _speedBadges;
         private int _scrollSpeedPercent;
+        // NX section progress bar; null when the skin keeps the plain fill.
+        private readonly ProgressSectionBar? _sectionBar;
+        private readonly bool _allAutoPlay;
         // Release acquired textures in acquisition order, including on constructor failure.
         private readonly List<(ITexture Texture, bool Cached)> _ownedTextures = new();
         private bool _disposed;
@@ -56,6 +59,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hideCombo = !config.ShowCombo;
             _laneFlush = config.EnableLaneFlush;
             _scrollSpeedPercent = config.ScrollSpeed;
+            _allAutoPlay = AllLanesAutoPlay(config.AutoPlayLanes);
             try
             {
                 _lanes = visuals.CreateBackground();
@@ -75,6 +79,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _gaugeBase = Acquire(TexturePath.GaugeFrame);
                 _gaugeFill = Acquire(TexturePath.GaugeFill);
                 _progressBase = Acquire(TexturePath.ProgressFrame);
+                if (UsesNxProgressBar(resources.CurrentTheme ?? SkinTheme.Empty))
+                    _sectionBar = new ProgressSectionBar();
                 if (ShowsSpeedBadge(resources.CurrentTheme ?? SkinTheme.Empty))
                     _speedBadges = Acquire(TexturePath.PanelIcons);
                 _skillTexture = Own(
@@ -128,6 +134,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _score.Score = frame.Score;
             _combo.Combo = frame.Combo;
             _skillMeter.Skill = frame.Achievement;
+            _sectionBar?.Record(judgement.NoteRef, judgement.Type);
             if (judgement.IsHit())
             {
                 _effects.Spawn(judgement.Lane, judgement.Type);
@@ -140,6 +147,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public void DrawBase(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs)
         {
+            if (chart != null) _sectionBar?.Bind(chart);
             DrawLaneBackgrounds(batch, _laneTexture, _lanes, _hideLaneBackground);
             if (transportActive && chart != null && !_hideMeasureLines)
             {
@@ -165,7 +173,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             DrawSkillPanel(batch, _skillTexture);
             DrawProgressFrame(batch, _progressBase);
-            if (ProgressFill(frame.Progress) is { } fill)
+            if (_sectionBar != null)
+                DrawSectionBar(batch, _sectionBar, frame, _allAutoPlay, _drawWhite);
+            else if (ProgressFill(frame.Progress) is { } fill)
                 _drawWhite?.Invoke(batch, fill.Bounds, fill.Color, fill.Depth);
             _skillPanel.Draw(batch, frame);
             _skillMeter.Draw(batch);
@@ -226,6 +236,43 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 texture.Draw(batch, new Rectangle(bounds.X, bounds.Y, texture.Width, texture.Height),
                     null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.2f);
             }
+        }
+
+        /// <summary>
+        /// "Performance.ProgressBarStyle": NX's section bar by default; "fill" keeps the
+        /// plain light-blue fill CX Neon uses.
+        /// </summary>
+        internal static bool UsesNxProgressBar(ISkinTheme theme) =>
+            !string.Equals(theme.GetString("Performance.ProgressBarStyle", "nx"), "fill",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>NX greys the whole bar only when every drum lane is on autoplay.</summary>
+        internal static bool AllLanesAutoPlay(IReadOnlySet<int> autoPlayLanes)
+        {
+            for (int lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            {
+                if (!autoPlayLanes.Contains(lane)) return false;
+            }
+            return true;
+        }
+
+        // Stripes under the edge line and fill, and the section blocks on top, all in
+        // front of the 7_Drum_Progress_bg frame (0.2).
+        internal const float SectionBarStripeDepth = 0.1995f;
+        internal const float SectionBarFillDepth = 0.199f;
+        internal const float SectionBarBlockDepth = 0.1985f;
+
+        internal static void DrawSectionBar(SpriteBatch batch, ProgressSectionBar bar, PerformanceFrameState frame,
+            bool allAutoPlay, Action<SpriteBatch, Rectangle, Color, float>? drawWhite)
+        {
+            if (drawWhite == null) return;
+            double songMs = frame.Progress * frame.TotalMs;
+            foreach (var (bounds, color) in ProgressSectionBar.GetStripes())
+                drawWhite(batch, bounds, color, SectionBarStripeDepth);
+            foreach (var (bounds, color) in bar.GetFill(songMs))
+                drawWhite(batch, bounds, color, SectionBarFillDepth);
+            foreach (var (bounds, color) in bar.GetBlocks(songMs, allAutoPlay))
+                drawWhite(batch, bounds, color, SectionBarBlockDepth);
         }
 
         internal static (Rectangle Bounds, Color Color, float Depth)? ProgressFill(float progress)

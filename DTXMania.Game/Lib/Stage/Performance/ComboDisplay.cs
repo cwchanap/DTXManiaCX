@@ -30,6 +30,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private Vector2 _shadowOffset = new Vector2(2, 2); // From PerformanceUILayout.ComboDisplay.ShadowOffset
         private bool _disposed = false;
         private bool _visible = false;
+        // NX draws the combo at full size right of the playfield; CX Neon squeezes it
+        // into the slot inside its meter frame.
+        private readonly bool _nxLayout;
 
         // Animation properties
         private float _scale = 1.0f;
@@ -119,6 +122,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
+            _nxLayout = UsesNxComboLayout(resourceManager.CurrentTheme ?? SkinTheme.Empty);
 
             // Initialize with default combo (hidden)
             Combo = 0;
@@ -169,7 +173,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             if (_comboTexture != null)
             {
-                var glyphs = CalculateDrumComboGlyphs(_currentCombo);
+                var glyphs = _nxLayout
+                    ? CalculateNxDrumComboGlyphs(_currentCombo)
+                    : CalculateDrumComboGlyphs(_currentCombo);
 
                 // Pre-pass: validate all glyph textures are available before drawing any
                 var allTexturesAvailable = true;
@@ -255,6 +261,56 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #endregion
 
         #region Private Methods
+
+        /// <summary>
+        /// "Performance.ComboStyle": NX's full-size combo by default; "meter" keeps the
+        /// combo inside the skill meter frame as CX Neon draws it.
+        /// </summary>
+        internal static bool UsesNxComboLayout(ISkinTheme theme) =>
+            !string.Equals(theme.GetString("Performance.ComboStyle", "nx"), "meter",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>NX's full-size combo glyphs (see <see cref="PerformanceUILayout.Combo.NxRightX"/>).</summary>
+        public static IReadOnlyList<ComboGlyphDraw> CalculateNxDrumComboGlyphs(int combo)
+        {
+            if (combo <= 0)
+                return Array.Empty<ComboGlyphDraw>();
+
+            var digits = new List<int>();
+            var value = combo;
+            while (value > 0 && digits.Count < PerformanceUILayout.Combo.MaxDigits)
+            {
+                digits.Add(value % 10);
+                value /= 10;
+            }
+
+            const int bob = PerformanceUILayout.Combo.NxBob;
+            var glyphs = new List<ComboGlyphDraw>(digits.Count + 1)
+            {
+                new ComboGlyphDraw(
+                    TexturePath.ComboDisplay,
+                    new Rectangle(0, PerformanceUILayout.Combo.LabelSourceY, PerformanceUILayout.Combo.LabelWidth, PerformanceUILayout.Combo.LabelHeight),
+                    new Rectangle(PerformanceUILayout.Combo.NxLabelX, PerformanceUILayout.Combo.NxLabelY + bob,
+                        PerformanceUILayout.Combo.LabelWidth, PerformanceUILayout.Combo.LabelHeight))
+            };
+
+            var useSmallDigits = digits.Count >= 4;
+            var cellWidth = useSmallDigits ? PerformanceUILayout.Combo.AltDigitWidth : PerformanceUILayout.Combo.DigitWidth;
+            var cellHeight = useSmallDigits ? PerformanceUILayout.Combo.AltDigitHeight : PerformanceUILayout.Combo.DigitHeight;
+            var top = PerformanceUILayout.Combo.NxTop + (useSmallDigits ? PerformanceUILayout.Combo.NxAltTopOffset : 0) + bob;
+            var texturePath = useSmallDigits ? TexturePath.ComboDisplayAlt : TexturePath.ComboDisplay;
+            var x = PerformanceUILayout.Combo.NxRightX;
+            foreach (var digit in digits)
+            {
+                x -= cellWidth - PerformanceUILayout.Combo.DigitOverlap;
+                glyphs.Add(new ComboGlyphDraw(
+                    texturePath,
+                    new Rectangle((digit % 5) * cellWidth, (digit / 5) * cellHeight, cellWidth, cellHeight),
+                    new Rectangle(x, top, cellWidth, cellHeight)));
+            }
+
+            return glyphs;
+        }
 
         public static IReadOnlyList<ComboGlyphDraw> CalculateDrumComboGlyphs(int combo)
         {

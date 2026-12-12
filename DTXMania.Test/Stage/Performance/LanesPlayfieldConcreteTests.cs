@@ -275,6 +275,8 @@ public class LanesPlayfieldConcreteTests
     public void Hud_ShouldDrawFrameAndRespectComboGateWhileKeepingComboUpdates(bool showCombo, int comboDraws)
     {
         var resources = CreateResources(out _);
+        // The plain fill is the CX Neon style; NX skins get the section bar (tested below).
+        resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "Performance.ProgressBarStyle=fill" }));
         var visuals = new RecordingVisuals(resources.Object);
         var fills = new List<(Rectangle Bounds, Color Color, float Depth)>();
         using var field = new LanesPlayfield(resources.Object, new ConfigData { ShowCombo = showCombo }, visuals,
@@ -527,6 +529,40 @@ public class LanesPlayfieldConcreteTests
         Assert.Same(NullJudgementLine.Instance, line);
         line.Update(0.016);
         line.Draw(null!);
+    }
+
+    [Fact]
+    public void Hud_WithNxSkin_ShouldDrawSectionBarStripesFillAndPlayedSections()
+    {
+        var resources = CreateResources(out _);
+        var visuals = new RecordingVisuals(resources.Object);
+        var fills = new List<(Rectangle Bounds, Color Color, float Depth)>();
+        using var field = new LanesPlayfield(resources.Object, new ConfigData(), visuals,
+            (_, bounds, color, depth) => fills.Add((bounds, color, depth)));
+        var chart = new ChartManager(new ParsedChart("test.dtx")
+        {
+            Notes =
+            {
+                new Note { LaneIndex = 3, TimeMs = 0 },
+                new Note { LaneIndex = 3, TimeMs = 9000 },
+            },
+            DurationMs = 10_000
+        });
+
+        field.DrawBase(null!, chart, false, 0);
+        field.OnJudgement(new JudgementEvent(chart.AllNotes[0].Id, 3, 0, JudgementType.Perfect),
+            new PerformanceFrameState(), false);
+        field.DrawHud(null!, new PerformanceFrameState { Progress = 0.5f, TotalMs = 10_000 });
+
+        Assert.Equal(108, fills.Count(f => f.Depth == LanesPlayfield.SectionBarStripeDepth));
+        var fillLayer = fills.Where(f => f.Depth == LanesPlayfield.SectionBarFillDepth).ToList();
+        Assert.Contains(fillLayer, f => f.Color == ProgressSectionBar.FillEdgeColor && f.Bounds.Y == 15 + 540 - 284);
+        var blocks = fills.Where(f => f.Depth == LanesPlayfield.SectionBarBlockDepth).ToList();
+        // The span is 9500 ms (duration less the 500 ms tail). At 5000 ms section 0 (the
+        // hit note) is cleared, sections 33-63 lie ahead and 1-32 hold no notes.
+        Assert.Contains(blocks, b => b.Color == ProgressSectionBar.ClearedColor && b.Bounds.Bottom == 15 + 540);
+        Assert.Equal(31, blocks.Count(b => b.Color == ProgressSectionBar.UpcomingColor));
+        Assert.Equal(32, blocks.Count);
     }
 
     private static Mock<IResourceManager> CreateResources(out Mock<ITexture> pixel)

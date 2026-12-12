@@ -1191,7 +1191,7 @@ public class SongStatusPanelLogicTests
             DrumLaneNoteCounts = new[] { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }
         };
 
-        var bars = new SongStatusPanel().ProjectNoteDistributionBars(chart);
+        var bars = WithCxNoteGraph(new SongStatusPanel()).ProjectNoteDistributionBars(chart);
 
         // Heights: round(count/100 × 252) for all ten lanes.
         var expected = new (int Lane, int Height)[]
@@ -1242,8 +1242,8 @@ public class SongStatusPanelLogicTests
             Scores = new SongScore?[5] // never played
         };
 
-        var playedPanel = new RecordingDistributionPanel();
-        var unplayedPanel = new RecordingDistributionPanel();
+        var playedPanel = WithCxNoteGraph(new RecordingDistributionPanel());
+        var unplayedPanel = WithCxNoteGraph(new RecordingDistributionPanel());
         InvokeDrawGraphPanel(playedPanel, playedNode);
         InvokeDrawGraphPanel(unplayedPanel, unplayedNode);
 
@@ -1261,6 +1261,76 @@ public class SongStatusPanelLogicTests
                 playedPanel.Bars[lane].Bounds);
             Assert.Equal(PerformanceUILayout.GetLaneColor(lane), playedPanel.Bars[lane].Color);
         }
+    }
+
+    [Fact]
+    public void ProjectNoteDistributionBars_WithNxSkin_ShouldDrawNxNineBarGraph()
+    {
+        // NX (CActSelectStatusPanel): nine bars with fixed colours, RD folded into
+        // CY, each count * 252 / 300 px capped at 252.
+        var chart = new SongChart
+        {
+            FilePath = "song.dtx",
+            HasDrumChart = true,
+            DrumLaneNoteCounts = new[] { 10, 600, 30, 400, 50, 300, 70, 80, 90, 100 }
+        };
+
+        var bars = new SongStatusPanel().ProjectNoteDistributionBars(chart);
+
+        var expectedHeights = new[] { 8, 252, 25, 252, 42, 252, 58, 67, 159 };
+        Assert.Equal(9, bars.Count);
+        for (var bar = 0; bar < expectedHeights.Length; bar++)
+        {
+            var height = expectedHeights[bar];
+            Assert.Equal(new Rectangle(46 + bar * 8, 389 + 252 - height, 4, height), bars[bar].Bounds);
+            Assert.Equal(SongStatusPanel.NxDrumGraphColors[bar], bars[bar].Color);
+        }
+        Assert.Equal(new[]
+        {
+            Color.PaleVioletRed, Color.DeepSkyBlue, Color.HotPink, Color.Yellow, Color.Green,
+            Color.MediumPurple, Color.Red, Color.Orange, Color.DeepSkyBlue,
+        }, SongStatusPanel.NxDrumGraphColors);
+    }
+
+    [Fact]
+    public void UsesNxNoteGraph_ShouldDefaultToNxUnlessThemePinsCx()
+    {
+        Assert.True(SongStatusPanel.UsesNxNoteGraph(SkinTheme.Empty));
+        Assert.False(SongStatusPanel.UsesNxNoteGraph(SkinTheme.Parse(new[] { "SongSelect.NoteGraphStyle=cx" })));
+    }
+
+    [Fact]
+    public void ProjectNxProgressStrip_ShouldStackSixtyFourSectionsBottomUp()
+    {
+        var progress = "1" + new string('0', 61) + "23";
+
+        var strip = SongStatusPanel.ProjectNxProgressStrip(progress);
+
+        Assert.Equal(64, strip.Count);
+        Assert.Equal(new Rectangle(33, 389 + 289, 4, 5), strip[0].Bounds);   // round(294 - 294/64) = 289
+        Assert.Equal(Color.DeepSkyBlue, strip[0].Color);
+        Assert.Equal(Color.Black, strip[1].Color);
+        Assert.Equal(Color.Yellow, strip[62].Color);
+        Assert.Equal(Color.Yellow, strip[63].Color);
+        Assert.Equal(389, strip[63].Bounds.Top);
+        Assert.Equal(294, strip.Sum(s => s.Bounds.Height));
+    }
+
+    [Fact]
+    public void ProjectNxProgressStrip_ShouldDrawBlackForBadLengthAndNothingWhenEmpty()
+    {
+        Assert.Equal(new[] { (new Rectangle(33, 389, 4, 294), Color.Black) },
+            SongStatusPanel.ProjectNxProgressStrip("0123"));
+        Assert.Empty(SongStatusPanel.ProjectNxProgressStrip(""));
+        Assert.Empty(SongStatusPanel.ProjectNxProgressStrip(null));
+    }
+
+    private static T WithCxNoteGraph<T>(T panel) where T : SongStatusPanel
+    {
+        var rm = new Mock<IResourceManager>();
+        rm.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "SongSelect.NoteGraphStyle=cx" }));
+        panel.InitializeAuthenticGraphics(rm.Object);
+        return panel;
     }
 
     [Fact]

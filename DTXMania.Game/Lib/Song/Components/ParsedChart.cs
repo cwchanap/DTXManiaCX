@@ -15,7 +15,7 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Buffer time added to chart duration to allow final notes to ring out
         /// </summary>
-        private const double DurationEndBufferMs = 500.0;
+        internal const double DurationEndBufferMs = 500.0;
 
         /// <summary>
         /// Upper bound for materialized beat markers in a single measure.
