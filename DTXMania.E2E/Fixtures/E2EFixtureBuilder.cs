@@ -36,6 +36,28 @@ public static class E2EFixtureBuilder
     // every frame exact (no codec smoothing); 3 s x 90 KiB/s stays small.
     public const string BgaPresenceVideoFileName = "tiny-bga-flash.avi";
 
+    // HPA-736 typography baseline library: three songs under one song root.
+    // The primary chart reproduces the CX-export metadata shape — real U+00A0
+    // title separators, U+00B7, a literal '*', supported Latin-1 and
+    // punctuation — with an ASCII artist so artist-face selection cannot mask
+    // the profile/title coverage defect. The second carries Japanese/mixed
+    // title and artist metadata for the CJK fallback view; the third isolates
+    // literal-star text. None ships a jacket, so the missing-jacket fallback
+    // stays visible, and fresh app-data keeps Recent and Bookmarks empty.
+    public const string TypographySongDirectoryName = "NeonTypography";
+    public const string TypographyChartFileName = "neon-typography.dtx";
+    public const string TypographySongTitle =
+        "CX\u00A0export\u00A0spike \u00B7 *mix* \u00E9\u00FC\u00DF\u2014\u2019\u201C\u201D\u2022\u2026";
+    public const string TypographySongArtist = "Neon ASCII Artist";
+    public const string JapaneseSongDirectoryName = "JapaneseMix";
+    public const string JapaneseChartFileName = "japanese-mix.dtx";
+    public const string JapaneseSongTitle = "夜勤病棟のテーマ Night Shift";
+    public const string JapaneseSongArtist = "深夜のオーケストラ";
+    public const string LiteralStarSongDirectoryName = "LiteralStar";
+    public const string LiteralStarChartFileName = "literal-star.dtx";
+    public const string LiteralStarSongTitle = "* literal * star *";
+    public const string LiteralStarSongArtist = "Punctuation Artist";
+
     // Minimal valid 8x32 white PNG shipped into the sandbox skin so it mirrors the
     // bundled System skin, which ships this same file at System/Graphics/hit_fx.png
     // (kept in sync by DTXMania.Test/Resources/DefaultSkinAssetsTests). Mirrors
@@ -151,14 +173,116 @@ public static class E2EFixtureBuilder
             ApiKey);
     }
 
-    private static E2ERunPaths CreateRunPaths(string runRoot, string repoRoot)
+    /// <summary>
+    /// Builds the HPA-736 typography baseline library: three short autoplay
+    /// songs under one song root — the CX-export-style typography chart (real
+    /// U+00A0 title separators, U+00B7, literal '*', supported Latin-1 and
+    /// punctuation, ASCII artist), a Japanese/mixed title+artist chart, and a
+    /// literal-star title — none with a jacket so the missing-jacket fallback
+    /// stays visible. Fresh app-data keeps Recent and Bookmarks empty. The
+    /// returned fixture points at the typography song; the other song paths
+    /// derive from <see cref="E2EFixture.DtxRoot"/> plus the directory/file
+    /// name constants. Defaults to the bundled CX Neon skin because the
+    /// defect reproductions require it; pass useBundledDefaultSkin: false for
+    /// the minimal sandbox skin.
+    /// </summary>
+    public static E2EFixture BuildTypographyFixture(
+        string runRoot,
+        string repoRoot,
+        int apiPort,
+        DrumsNoteDisplayStyle noteDisplayStyle = DrumsNoteDisplayStyle.Lanes,
+        bool useBundledDefaultSkin = true,
+        int extraChartBars = 0,
+        int drumNoteTailBars = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+
+        var paths = CreateRunPaths(
+            runRoot,
+            repoRoot,
+            TypographySongDirectoryName,
+            TypographyChartFileName);
+
+        Directory.CreateDirectory(paths.AppDataRoot);
+        if (!useBundledDefaultSkin)
+        {
+            Directory.CreateDirectory(paths.SkinRoot);
+            Directory.CreateDirectory(Path.Combine(paths.SkinRoot, "Graphics"));
+            Directory.CreateDirectory(Path.Combine(paths.SkinRoot, "Sounds"));
+            Directory.CreateDirectory(Path.Combine(paths.SkinRoot, "Script"));
+        }
+        Directory.CreateDirectory(paths.DtxRoot);
+        Directory.CreateDirectory(paths.ArtifactRoot);
+
+        SeedConfigDatabase(
+            paths.ConfigDatabasePath,
+            paths.DtxRoot,
+            useBundledDefaultSkin ? ConfigManager.DefaultSkinPathToken : paths.SkinRoot,
+            useBundledDefaultSkin ? Path.Combine(paths.AppDataRoot, "System") : paths.SkinRoot,
+            apiPort,
+            PlaySpeedRange.SnapAndClamp(PlaySpeedRange.Default),
+            PitchRange.SnapAndClamp(PitchRange.Default),
+            enableAutoPlayLanes: true,
+            noteDisplayStyle);
+
+        // Chart tails apply only to the primary song so its mid-song capture
+        // window stays long; the metadata-only songs keep the minimal chart.
+        var songs = new[]
+        {
+            (TypographySongDirectoryName, TypographyChartFileName, TypographySongTitle, TypographySongArtist, extraChartBars, drumNoteTailBars),
+            (JapaneseSongDirectoryName, JapaneseChartFileName, JapaneseSongTitle, JapaneseSongArtist, 0, 0),
+            (LiteralStarSongDirectoryName, LiteralStarChartFileName, LiteralStarSongTitle, LiteralStarSongArtist, 0, 0),
+        };
+        foreach (var (directoryName, chartFileName, title, artist, chartBars, tailBars) in songs)
+        {
+            var songDirectory = Path.Combine(paths.DtxRoot, directoryName);
+            Directory.CreateDirectory(songDirectory);
+            File.WriteAllText(
+                Path.Combine(songDirectory, chartFileName),
+                BuildChart(
+                    extraChartBars: chartBars,
+                    drumNoteTailBars: tailBars,
+                    title: title,
+                    artist: artist),
+                Encoding.UTF8);
+            WriteDeterministicWave(Path.Combine(songDirectory, AudioFileName));
+        }
+
+        // Ship hit_fx.png so the sandbox skin matches the bundled System skin.
+        if (!useBundledDefaultSkin)
+        {
+            File.WriteAllBytes(
+                Path.Combine(paths.SkinRoot, "Graphics", "hit_fx.png"),
+                Convert.FromBase64String(HitEffectPngBase64));
+        }
+
+        return new E2EFixture(
+            paths.RunRoot,
+            paths.AppDataRoot,
+            paths.SkinRoot,
+            paths.DtxRoot,
+            paths.SongDirectory,
+            paths.ConfigDatabasePath,
+            paths.ChartPath,
+            Path.Combine(paths.SongDirectory, AudioFileName),
+            paths.ArtifactRoot,
+            apiPort,
+            ApiKey);
+    }
+
+    private static E2ERunPaths CreateRunPaths(
+        string runRoot,
+        string repoRoot,
+        string songDirectoryName = "AutoPlaySmoke",
+        string chartFileName = "autoplay-smoke.dtx")
     {
         var normalizedRunRoot = Path.GetFullPath(runRoot);
         var normalizedRepoRoot = Path.GetFullPath(repoRoot);
         var appDataRoot = Path.Combine(normalizedRunRoot, "appdata");
         var skinRoot = Path.Combine(normalizedRunRoot, "System");
         var dtxRoot = Path.Combine(normalizedRunRoot, "DTXFiles");
-        var songDirectory = Path.Combine(dtxRoot, "AutoPlaySmoke");
+        var songDirectory = Path.Combine(dtxRoot, songDirectoryName);
         var artifactRoot = Environment.GetEnvironmentVariable(ArtifactRootEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(artifactRoot))
         {
@@ -176,7 +300,7 @@ public static class E2EFixtureBuilder
             dtxRoot,
             songDirectory,
             Path.Combine(appDataRoot, "config.db"),
-            Path.Combine(songDirectory, "autoplay-smoke.dtx"),
+            Path.Combine(songDirectory, chartFileName),
             Path.GetFullPath(artifactRoot));
     }
 
@@ -233,12 +357,14 @@ public static class E2EFixtureBuilder
         bool includeBackgroundVideo = false,
         int extraChartBars = 0,
         int drumNoteTailBars = 0,
-        bool includeTempoTail = false)
+        bool includeTempoTail = false,
+        string? title = null,
+        string? artist = null)
     {
         var lines = new List<string>
         {
-            $"#TITLE: {SongTitle}",
-            "#ARTIST: CI",
+            $"#TITLE: {title ?? SongTitle}",
+            $"#ARTIST: {artist ?? "CI"}",
             "#BPM: 120",
             "#DLEVEL: 10",
             $"#WAV01: {AudioFileName}",
