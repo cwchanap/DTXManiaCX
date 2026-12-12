@@ -10,11 +10,13 @@ rendering: the DesktopGL game needs an X display, provided here by Xvfb.
 
 The `render-linux-ubuntu` CI job (`.github/workflows/build-and-test.yml`)
 runs this exact procedure on every PR: Xvfb + focused `Category=LinuxCase`
-suites + the real render CLI smoke. Anything below marked **CI-verified**
-is pending the first green CI run after this procedure lands (it has been
-verified on macOS unless noted); do not claim it until that run is green.
+suites + the real render CLI smoke. This procedure is **CI-verified**:
+first green run [48936777880](https://github.com/cwchanap/DTXManiaCX/actions/runs/48936777880/job/150511876077)
+at `6e57a43`, where the `render-linux-ubuntu` job succeeded. Items below
+marked **CI-verified** are covered by that job (verified on macOS unless
+noted).
 
-## Prerequisites (exact; **CI-verified** pending first green run)
+## Prerequisites (exact; **CI-verified**)
 
 - Ubuntu 24.04 runner (CI image), .NET SDK **10.0.403** with the CI-only
   `global.json` pin (`{ "sdk": { "version": "10.0.403", "rollForward": "disable" } }`).
@@ -25,7 +27,7 @@ verified on macOS unless noted); do not claim it until that run is green.
   render preflight, artifact verification and BGA frame evidence; SDL2 +
   GL + OpenAL are the MonoGame DesktopGL runtime dependencies. Audio stays
   on the null driver via `ALSOFT_DRIVERS` (below).
-- Environment for every game/CLI invocation under Xvfb (**CI-verified** pending first green run):
+- Environment for every game/CLI invocation under Xvfb (**CI-verified**):
   `ALSOFT_DRIVERS=null LIBGL_ALWAYS_SOFTWARE=1`, display `1280x720x24`
   via `xvfb-run -a -s "-screen 0 1280x720x24"`.
 
@@ -66,8 +68,9 @@ xvfb-run -a -s "-screen 0 1280x720x24" \
 
 The command normalizes the chart/output paths once, requires an existing
 chart file and a writable destination, prints the published MP4 path on
-success, and deletes its sandbox. Only the positional chart form is
-supported (no `--chart` alias).
+success, and deletes its sandbox best-effort (see Diagnostics and
+cleanup). Only the positional chart form is supported (no `--chart`
+alias).
 
 ### Enclosing `--song-root` for nested SET.def libraries
 
@@ -118,10 +121,28 @@ contract — this canonical seeding is render-only.
   checkpoints, baseline/target/observed/sealed frame counts, published
   path), the two barrier screenshots (`prepared-song-select.png`,
   `completed-result.png`), `cx-stdout.log`/`cx-stderr.log`. The sandbox is
-  deleted; no partial file is published (`*.partial.mp4` fails verification).
-- Failure/cancel: nonzero exit, no published MP4, retained
-  `diagnostics/<runId>/run.json` with the failure, retained sandbox for
-  diagnosis, and the owned game/process is terminated (its API port closes).
+  deleted best-effort: if deletion fails (e.g. a file is briefly locked),
+  a warning names the sandbox path, the run still exits 0, and the
+  verified MP4 is kept. No partial file is published
+  (`*.partial.mp4` fails verification).
+- Failure/cancel before publication: nonzero exit, no published MP4,
+  retained `diagnostics/<runId>/run.json` with the failure, retained
+  sandbox for diagnosis, and the owned game is disposed
+  (kill-entire-tree-and-wait, best-effort).
+- Failure/cancel after publication: cancellation around completion rolls
+  the published file back, but two exceptions can leave a verified MP4 in
+  place despite a nonzero exit — (a) writing diagnostics fails after
+  verification (warning: `Published file kept at '<path>'`; the sandbox
+  is then also retained, since cleanup was not reached), and (b) the
+  rollback itself is refused, e.g. a reader holds the file without delete
+  sharing (warning: `rollback could not remove published file '<path>'`).
+
+To locate a retained sandbox or published file: the stderr warnings
+above print the exact paths; stdout starts with
+`Recorder sandbox ready at '<path>'` (under
+`<temp>/DTXManiaCX-video/<runId>/`, with the raw capture in its `raw/`
+subdirectory), and a failure's `run.json` records `publishedPath` (while
+the file still exists) and `retainedSandboxPath`.
 
 ## 480p preview (optional)
 
