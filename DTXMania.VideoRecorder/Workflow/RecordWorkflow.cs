@@ -219,8 +219,21 @@ internal sealed class RecordWorkflow
                 _diagnostics?.RecordHoldResult(hold.BaselineFrameCount, hold.TargetFrameCount, hold.ObservedFrameCount);
             RecordStep("ResultHold", result);
 
-            stopEvidence = await _capture.StopAsync(journeySucceeded: true).ConfigureAwait(false);
+            // Mark stopped before awaiting: both adapters clear ownership
+            // before their stop RPC, so a throw here leaves nothing for the
+            // finally's StopAsync(false) retry to do — without this the
+            // retry would be a no-op returning null and run.json would
+            // mislabel the failure as a CaptureStopAborted step.
             captureStopped = true;
+            try
+            {
+                stopEvidence = await _capture.StopAsync(journeySucceeded: true).ConfigureAwait(false);
+            }
+            catch
+            {
+                RecordStep("CaptureStopFailed");
+                throw;
+            }
             if (stopEvidence is null || string.IsNullOrWhiteSpace(stopEvidence.OutputPath))
             {
                 throw new InvalidOperationException(

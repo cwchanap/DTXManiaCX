@@ -113,7 +113,7 @@ public sealed class RecordFinalizationTests
     }
 
     [Fact]
-    public async Task CompleteAsync_WhenWriteDiagnosticsFails_ShouldRemovePublishedAndPropagate()
+    public async Task CompleteAsync_WhenWriteDiagnosticsFails_ShouldKeepPublishedAndPropagate()
     {
         var root = Path.Combine(
             Path.GetTempPath(),
@@ -148,7 +148,9 @@ public sealed class RecordFinalizationTests
                     CancellationToken.None));
 
             Assert.Same(diagnosticsFailure, exception);
-            Assert.False(File.Exists(published));
+            // Diagnostics are evidence, not the artifact: the verified,
+            // published recording survives a diagnostics failure.
+            Assert.True(File.Exists(published));
             Assert.False(sandboxDeleted);
         }
         finally
@@ -211,7 +213,7 @@ public sealed class RecordFinalizationTests
     }
 
     [Fact]
-    public async Task CompleteAsync_WhenDeleteSandboxFails_ShouldRemovePublishedAndPropagate()
+    public async Task CompleteAsync_WhenDeleteSandboxFails_ShouldKeepPublishedAndSucceed()
     {
         var root = Path.Combine(
             Path.GetTempPath(),
@@ -229,25 +231,26 @@ public sealed class RecordFinalizationTests
             var sandboxFailure = new IOException("sandbox locked");
             var diagnosticsWritten = false;
 
-            var exception = await Assert.ThrowsAsync<IOException>(() =>
-                RecordFinalization.CompleteAsync(
-                    new FinalizationCallbacks
+            // Cleanup is best-effort: a locked sandbox warns but neither
+            // fails the run nor destroys the verified published file.
+            var result = await RecordFinalization.CompleteAsync(
+                new FinalizationCallbacks
+                {
+                    VerifyAndPublish = _ => Task.FromResult(artifact),
+                    RecordArtifact = _ => { },
+                    MarkCompleted = () => { },
+                    WriteDiagnostics = () =>
                     {
-                        VerifyAndPublish = _ => Task.FromResult(artifact),
-                        RecordArtifact = _ => { },
-                        MarkCompleted = () => { },
-                        WriteDiagnostics = () =>
-                        {
-                            diagnosticsWritten = true;
-                            return Task.CompletedTask;
-                        },
-                        DeleteSandbox = () => Task.FromException(sandboxFailure)
+                        diagnosticsWritten = true;
+                        return Task.CompletedTask;
                     },
-                    CancellationToken.None));
+                    DeleteSandbox = () => Task.FromException(sandboxFailure)
+                },
+                CancellationToken.None);
 
-            Assert.Same(sandboxFailure, exception);
+            Assert.Same(artifact, result);
             Assert.True(diagnosticsWritten);
-            Assert.False(File.Exists(published));
+            Assert.True(File.Exists(published));
         }
         finally
         {
@@ -279,7 +282,7 @@ public sealed class RecordFinalizationTests
                 "raw.mp4",
                 published,
                 Warning: null);
-            var sandboxFailure = new IOException("sandbox locked");
+            using var cancellation = new CancellationTokenSource();
 
             // Probe file created before restricting the directory: if the
             // restrictive mode still allows deletion (root / CAP_DAC_OVERRIDE
@@ -302,22 +305,27 @@ public sealed class RecordFinalizationTests
                 if (!File.Exists(probe))
                     return;
 
-                var exception = await Assert.ThrowsAsync<IOException>(() =>
+                // Cancellation after publication arms rollback; removal is
+                // refused by the read-only directory.
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                     RecordFinalization.CompleteAsync(
                         new FinalizationCallbacks
                         {
-                            VerifyAndPublish = _ => Task.FromResult(artifact),
+                            VerifyAndPublish = _ =>
+                            {
+                                cancellation.Cancel();
+                                return Task.FromResult(artifact);
+                            },
                             RecordArtifact = _ => { },
                             MarkCompleted = () => { },
                             WriteDiagnostics = () => Task.CompletedTask,
-                            DeleteSandbox = () => Task.FromException(sandboxFailure)
+                            DeleteSandbox = () => Task.CompletedTask
                         },
-                        CancellationToken.None));
+                        cancellation.Token));
 
-                // The original failure propagates unchanged; the published
-                // file remains (and is reported on stderr by the rollback
-                // path) instead of being silently claimed removed.
-                Assert.Same(sandboxFailure, exception);
+                // The original failure propagates; the published file
+                // remains (and is reported on stderr by the rollback path)
+                // instead of being silently claimed removed.
                 Assert.True(File.Exists(published));
             }
             finally

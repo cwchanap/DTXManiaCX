@@ -115,7 +115,8 @@ internal static class Program
                 var verifier = new RecordingArtifactVerifier(
                     TimeSpan.FromSeconds(15),
                     ffprobePathResolver: null,
-                    requireFfprobe: true);
+                    requireFfprobe: true,
+                    requireFinalizedMp4: true);
                 var recordingGame = game ?? throw new InvalidOperationException(
                     "Render game control was not initialized.");
                 var artifact = await RecordFinalization.CompleteAsync(

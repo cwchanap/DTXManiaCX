@@ -312,5 +312,15 @@ internal sealed class RecordingSandbox
         {
             // Cleanup is intentionally idempotent.
         }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort: a file still locked briefly after the game exits
+            // (log, DB WAL, Defender scanning the raw capture) must not fail
+            // the run or destroy the already-published artifact. The temp
+            // run root is simply left behind.
+            Console.Error.WriteLine(
+                $"Warning: recorder sandbox cleanup could not delete '{runRoot}': {exception.Message}");
+        }
     }
 }
