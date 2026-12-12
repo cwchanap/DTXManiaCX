@@ -288,20 +288,6 @@ namespace DTXMania.Test.Stage
 
         #endregion
 
-        #region Display Font Eligibility Tests
-
-        [Theory]
-        [InlineData("My Hope Is Gone", true)]
-        [InlineData("AC/DC - T.N.T. (Live '77)", true)]
-        [InlineData("蒼穹への翔歌", false)]
-        [InlineData("NPC feat.ねんね", false)]
-        public void IsAsciiDisplayable_ShouldDetectLatinOnlyText(string text, bool expected)
-        {
-            Assert.Equal(expected, SongTransitionStage.IsAsciiDisplayable(text));
-        }
-
-        #endregion
-
         #region Title Layout Tests
 
         // measure: 10px per character — keeps the expected widths easy to derive.

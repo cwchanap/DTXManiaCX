@@ -281,6 +281,334 @@ public class SongListDisplayLogicTests
         Assert.Single(GetBarCache(display));
     }
 
+    // HPA-736: the bar-title role face is resolved once per cache entry so the
+    // pooled render target and every direct fallback draw the same face.
+
+    private static Mock<IFont> CreateCoveringFont()
+    {
+        var font = new Mock<IFont>();
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+        return font;
+    }
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenBarTitleFontCoversTitle_ShouldStoreTitleFace()
+    {
+        var display = new SongListDisplay();
+        var titleFont = CreateCoveringFont();
+        display.BarTitleFont = titleFont.Object;
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        var barInfo = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        Assert.NotNull(barInfo);
+        Assert.Same(titleFont.Object, barInfo!.TitleFace);
+    }
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenBarTitleFontCannotCover_ShouldStoreNullTitleFace()
+    {
+        var display = new SongListDisplay();
+        var titleFont = new Mock<IFont>();
+        titleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        display.BarTitleFont = titleFont.Object;
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        var barInfo = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        Assert.NotNull(barInfo);
+        Assert.Null(barInfo!.TitleFace);
+    }
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenNoBarTitleFont_ShouldStoreNullTitleFace()
+    {
+        var display = new SongListDisplay();
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        var barInfo = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        Assert.NotNull(barInfo);
+        Assert.Null(barInfo!.TitleFace);
+    }
+
+    [Fact]
+    public void BarTitleFont_WhenReassigned_ShouldReleaseBarCache()
+    {
+        var display = new SongListDisplay();
+        var node = new SongListNode { Type = NodeType.Box, Title = "Folder" };
+        InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+        Assert.Single(GetBarCache(display));
+
+        display.BarTitleFont = CreateCoveringFont().Object;
+
+        // A new role face must re-render every pooled title; stale entries
+        // would keep the previous face's render target.
+        Assert.Empty(GetBarCache(display));
+    }
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenEntryReused_ShouldNotRescanTitleCoverage()
+    {
+        // The display face is resolved once per cache entry: a stable title is
+        // not rescanned on every update pass.
+        var display = new SongListDisplay();
+        var titleFont = CreateCoveringFont();
+        display.BarTitleFont = titleFont.Object;
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+        InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        titleFont.Verify(f => f.SupportsCharacter('S'), Times.Once);
+    }
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenPooledRenderFailsOnThemedFace_ShouldReturnTargetToPool()
+    {
+        // The pooled title path with a selected role face: the render attempt
+        // still happens once, a failed render keeps the entry on the direct
+        // fallback, and the rented target goes back to the pool.
+        var display = new SongListDisplay();
+        var titleFont = CreateCoveringFont();
+        display.BarTitleFont = titleFont.Object;
+        SetField(display, "_font", RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont)));
+        SetField(display, "_barRenderer", RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer)));
+        var target = new Mock<ITexture>();
+        target.Setup(x => x.Texture).Returns((RenderTarget2D)RuntimeHelpers.GetUninitializedObject(typeof(RenderTarget2D)));
+        var pool = GetField<Stack<ITexture>>(display, "_titleTargetPool");
+        pool.Push(target.Object);
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        var barInfo = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, true);
+
+        Assert.NotNull(barInfo);
+        Assert.True(barInfo!.TitleRenderAttempted);
+        Assert.Null(barInfo.TitleTexture);
+        Assert.Same(titleFont.Object, barInfo.TitleFace);
+        Assert.Contains(target.Object, pool);
+    }
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenManagedFontOnly_ShouldDrawBookmarkGlyphThroughManagedFace()
+    {
+        // Managed-font mode (_font == null, only _managedFont set) with a live
+        // themed title face covering the title: the U+2605 bookmark glyph
+        // must still draw through the managed fallback exactly once and never
+        // through the themed face — the star exists only in the CJK fallback's
+        // baked coverage, so routing it through a role face would substitute
+        // the default glyph there.
+        var managedFont = CreateManagedFont();
+        var titleFont = CreateCoveringFont();
+        var display = new SongListDisplay
+        {
+            ManagedFont = managedFont.Object,
+            BarTitleFont = titleFont.Object
+        };
+        Assert.Null(GetField<SpriteFont?>(display, "_font"));
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX", IsBookmarked = true },
+            Scores = new SongScore?[5]
+        };
+        // Populate the bar cache so the themed TitleFace is genuinely live for
+        // this bar's title — the competing face really is on the draw path.
+        InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        // The themed face drew the title, proving it was live for this bar.
+        titleFont.Verify(x => x.DrawString(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(),
+            "Song", It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+        // The bookmark glyph went through the managed fallback exactly once...
+        managedFont.Verify(x => x.DrawString(
+            It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(),
+            SongBookmarkIndicator.Glyph,
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(
+            It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(),
+            SongBookmarkIndicator.Glyph,
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+        // ...and never through the themed face (either DrawString overload).
+        titleFont.Verify(x => x.DrawString(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(),
+            SongBookmarkIndicator.Glyph,
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        titleFont.Verify(x => x.DrawString(It.IsAny<Microsoft.Xna.Framework.Graphics.SpriteBatch>(),
+            SongBookmarkIndicator.Glyph,
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    // HPA-736 fix: the cached per-entry face drives every direct render path
+    // (basic mode reads the same TitleFace the pooled renderer would use),
+    // and the artist caption's per-frame coverage check is memoized per
+    // (font, text) so a stable name is not rescanned every frame.
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenTitleFaceCached_ShouldDrawTitleOnRoleFace()
+    {
+        var managedFont = CreateManagedFont();
+        var titleFont = CreateCoveringFont();
+        var display = new SongListDisplay { ManagedFont = managedFont.Object };
+        display.BarTitleFont = titleFont.Object;
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        // Populate the bar cache the way Update does; the basic path reads
+        // the same TitleFace the pooled renderer would have used.
+        InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        titleFont.Verify(x => x.DrawString(null!, "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(null!, "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenArtistFontCannotCover_ShouldKeepManagedFace()
+    {
+        var managedFont = CreateManagedFont();
+        var artistFont = new Mock<IFont>();
+        artistFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        var display = new SongListDisplay
+        {
+            ManagedFont = managedFont.Object,
+            ArtistFont = artistFont.Object
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        // The uncovered name stays on the managed serif face; the themed
+        // artist face never drew it.
+        managedFont.Verify(x => x.DrawString(null!, "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenArtistFontCovers_ShouldDrawOnRoleFace()
+    {
+        var managedFont = CreateManagedFont();
+        var artistFont = CreateCoveringFont();
+        var display = new SongListDisplay
+        {
+            ManagedFont = managedFont.Object,
+            ArtistFont = artistFont.Object
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(null!, "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawArtistNameWithManagedFont_WhenDrawnTwice_ShouldNotRescanCoverage()
+    {
+        // The per-frame coverage scan is memoized: two draws of the same
+        // (font, text) pair probe SupportsCharacter once.
+        var managedFont = CreateManagedFont();
+        var artistFont = CreateCoveringFont();
+        var display = new SongListDisplay
+        {
+            ManagedFont = managedFont.Object,
+            ArtistFont = artistFont.Object
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        artistFont.Verify(f => f.SupportsCharacter('A'), Times.Once);
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Exactly(2));
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public void DrawBasicSongItemWithPerspective_BookmarkGlyph_ShouldDrawOnManagedSerifFace(bool bookmarked, int expectedDraws)
+    {
+        // The star glyph (U+2605) exists only in the Noto faces, so the
+        // bookmark overlay always draws on the managed serif — never on a
+        // themed role face.
+        var managedFont = CreateManagedFont();
+        var display = new SongListDisplay { ManagedFont = managedFont.Object };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX", IsBookmarked = bookmarked }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        managedFont.Verify(x => x.DrawString(null!, SongBookmarkIndicator.Glyph,
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Exactly(expectedDraws));
+    }
+
     [Fact]
     public void GetSkinBarTexture_ShouldUseFallbackTexturesPerBarType()
     {
@@ -2417,6 +2745,59 @@ public class SongListDisplayLogicTests
         // Incoming Vector2.One * 0.75 themed scale = 0.75 on both axes.
         Assert.Equal(0.75f, drawnScale.X);
         Assert.Equal(0.75f, drawnScale.Y);
+    }
+
+    // HPA-736: the artist caption's themed face wins only when the acquired
+    // font covers the whole name; otherwise the shared managed font keeps
+    // drawing so measure/truncate/ink stay on one face.
+
+    [Fact]
+    public void DrawArtistNameWithManagedFont_WhenArtistFontCovers_ShouldDrawOnThemedFace()
+    {
+        var display = new SongListDisplay();
+        var managedFont = CreateManagedFont();
+        var artistFont = CreateCoveringFont();
+        display.ManagedFont = managedFont.Object;
+        display.ArtistFont = artistFont.Object;
+
+        InvokePrivate<object?>(
+            display,
+            "DrawArtistNameWithManagedFont",
+            (SpriteBatch)null!,
+            "AC/DC",
+            new Rectangle(665, 269, 510, 48),
+            Vector2.One,
+            1f);
+
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "AC/DC", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "AC/DC", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawArtistNameWithManagedFont_WhenArtistFontCannotCover_ShouldKeepManagedFont()
+    {
+        var display = new SongListDisplay();
+        var managedFont = CreateManagedFont();
+        var artistFont = new Mock<IFont>();
+        artistFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        display.ManagedFont = managedFont.Object;
+        display.ArtistFont = artistFont.Object;
+
+        InvokePrivate<object?>(
+            display,
+            "DrawArtistNameWithManagedFont",
+            (SpriteBatch)null!,
+            "AC/DC",
+            new Rectangle(665, 269, 510, 48),
+            Vector2.One,
+            1f);
+
+        managedFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "AC/DC", It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
     }
 
     [Fact]

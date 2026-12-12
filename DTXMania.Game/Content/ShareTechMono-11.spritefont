@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 Share Tech Mono (OFL, see ShareTechMono-OFL.txt), small size for the Drum Key
-Mapping page body text and binding chips. ASCII only - CJK text stays on NotoSerifJP.
+Mapping page body text and binding chips. Latin-1 + punctuation only - CJK text stays on NotoSerifJP.
 -->
 <XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
   <Asset Type="Graphics:FontDescription">
@@ -15,6 +15,31 @@ Mapping page body text and binding chips. ASCII only - CJK text stays on NotoSer
       <CharacterRegion>
         <Start>&#32;</Start>
         <End>&#126;</End>
+      </CharacterRegion>
+      <!-- Ranges verified against the shipped ShareTechMono.ttf cmap (HPA-736). -->
+      <CharacterRegion>
+        <Start>&#xA0;</Start>
+        <End>&#xFF;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2013;</Start>
+        <End>&#x2014;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2018;</Start>
+        <End>&#x201A;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x201C;</Start>
+        <End>&#x201E;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2020;</Start>
+        <End>&#x2022;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2026;</Start>
+        <End>&#x2026;</End>
       </CharacterRegion>
     </CharacterRegions>
   </Asset>

@@ -175,6 +175,63 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
+    public void UpdateSelectedSong_NullThenSameSong_ShouldRequireFreshRestWait()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var image = new Mock<ITexture>();
+        var song = CreateScoreNodeInDirectory(Path.GetTempPath());
+        panel.UpdateSelectedSong(song);
+        panel.Update(PreviewImageWait);
+        Assert.True(Assert.Single(loader.TextureRequests).Complete(image.Object));
+        Assert.True(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+
+        // The empty flat tab cleared the selection: content state resets with it.
+        panel.UpdateSelectedSong(null);
+        Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+        Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
+
+        // Re-selecting the same song (e.g. returning to the populated tab) waits
+        // the full rest delay again — the completed load is never reused stale.
+        panel.UpdateSelectedSong(song);
+        panel.Update(0.01);
+        Assert.Single(loader.TextureRequests);
+
+        panel.Update(PreviewImageWait);
+        Assert.Equal(2, loader.TextureRequests.Count);
+    }
+
+    [Fact]
+    public void Update_WhenSongDirectoryHasNoJacket_ShouldKeepPlaceholderFallback()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dtx-preview-no-jacket", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var loader = new FakeBackgroundAssetLoader();
+            var panel = new PreviewImagePanel { AssetLoader = loader };
+            panel.UpdateSelectedSong(CreateScoreNodeInDirectory(dir));
+            panel.Update(PreviewImageWait);
+
+            var request = Assert.Single(loader.TextureRequests);
+            // The real directory lookup finds no preview/jacket/banner candidate.
+            Assert.Null(request.ResolvePath());
+            Assert.True(request.Complete(null));
+
+            // No default texture → the panel keeps its placeholder branch instead of
+            // a stale image; the row itself still owns visibility upstream.
+            Assert.True(GetField<bool>(panel, "_loadComplete"));
+            Assert.Null(GetFieldValue(panel, "_currentPreviewTexture"));
+            Assert.False(InvokePrivate<bool>(panel, "ShouldDisplayPreview"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void GetPanelBounds_WhenFrameTextureLoaded_ShouldUseTextureMetrics()
     {
         var panel = new PreviewImagePanel();

@@ -1208,6 +1208,145 @@ namespace DTXMania.Test.Stage
                 Times.Once);
         }
 
+        // HPA-736 regression: the artist display face may be Orbitron, whose
+        // baked cmap has no U+00B7 — while "PLAY 0.75x · PITCH +3 st" always
+        // contains one. The profile caption must take the theme's mono face
+        // (or the serif fallback), never the artist display face.
+
+        private static Mock<IFont> FontCovering(Func<char, bool> supports)
+        {
+            var font = new Mock<IFont>();
+            font.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+                .Returns((char c) => supports(c));
+            return font;
+        }
+
+        // Orbitron-like: printable ASCII only — no U+00B7, no CJK.
+        private static Mock<IFont> OrbitronLikeFont() => FontCovering(
+            c => c >= ' ' && c <= '~');
+
+        // ShareTechMono-like: ASCII + the middle dot the profile text needs.
+        private static Mock<IFont> MonoLikeFont() => FontCovering(
+            c => c == '·' || (c >= ' ' && c <= '~'));
+
+        // NotoSerifJP-like: covers everything.
+        private static Mock<IFont> SerifFont() => FontCovering(_ => true);
+
+        [Fact]
+        public void DrawText_WhenPlaybackProfileFontCovers_ShouldDrawProfileOnMonoFace()
+        {
+            var stage = CreateStage();
+            // Pin the shadow title style: the artist verify below expects the
+            // DrawStringWithShadow call that style makes (the NX edge style
+            // draws through EdgeText instead).
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager
+                .SetupGet(x => x.CurrentTheme)
+                .Returns(SkinTheme.Parse(new[] { "Transition.TitleStyle=shadow" }));
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            var orbitronArtist = OrbitronLikeFont();
+            var serifArtist = SerifFont();
+            var monoProfile = MonoLikeFont();
+            ReflectionHelpers.SetPrivateField(stage, "_titleFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistFont", serifArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_titleDisplayFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistDisplayFont", orbitronArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", monoProfile.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_songTitle", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistName", "AC/DC");
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileText", "PLAY 0.75x · PITCH +3 st");
+
+            InvokePrivateMethod(stage, "DrawText", ReflectionHelpers.CreateUninitializedSpriteBatch());
+
+            // The ASCII artist still takes the Orbitron display face...
+            orbitronArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(), "AC/DC",
+                SongTransitionUILayout.Artist.Position,
+                SongTransitionUILayout.Artist.TextColor,
+                Color.Black * 0.8f,
+                new Vector2(1, 1)),
+                Times.Once);
+            // ...but the middle-dot profile takes the mono caption face, never
+            // the artist display face that cannot render '·'.
+            monoProfile.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                "PLAY 0.75x · PITCH +3 st",
+                SongTransitionUILayout.PlaybackProfile.Position,
+                SongTransitionUILayout.PlaybackProfile.TextColor,
+                Color.Black * 0.8f,
+                new Vector2(1, 1)),
+                Times.Once);
+            orbitronArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                It.Is<string>(text => text.Contains("PLAY", StringComparison.Ordinal)),
+                It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
+                Times.Never);
+            serifArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                It.Is<string>(text => text.Contains("PLAY", StringComparison.Ordinal)),
+                It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void DrawText_WhenPlaybackProfileFontCannotCover_ShouldFallBackToSerifArtistFont()
+        {
+            var stage = CreateStage();
+            var orbitronArtist = OrbitronLikeFont();
+            var serifArtist = SerifFont();
+            // A themed profile face that still lacks U+00B7 must not win.
+            var orbitronProfile = OrbitronLikeFont();
+            ReflectionHelpers.SetPrivateField(stage, "_titleFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistFont", serifArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_titleDisplayFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistDisplayFont", orbitronArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", orbitronProfile.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_songTitle", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistName", null);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileText", "PLAY 0.75x · PITCH +3 st");
+
+            InvokePrivateMethod(stage, "DrawText", ReflectionHelpers.CreateUninitializedSpriteBatch());
+
+            serifArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                "PLAY 0.75x · PITCH +3 st",
+                SongTransitionUILayout.PlaybackProfile.Position,
+                SongTransitionUILayout.PlaybackProfile.TextColor,
+                Color.Black * 0.8f,
+                new Vector2(1, 1)),
+                Times.Once);
+            orbitronProfile.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void DrawText_WhenNoPlaybackProfileFont_ShouldKeepLegacySerifArtistFont()
+        {
+            var stage = CreateStage();
+            var serifArtist = SerifFont();
+            ReflectionHelpers.SetPrivateField(stage, "_titleFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistFont", serifArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_titleDisplayFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistDisplayFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_songTitle", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistName", null);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileText", "PLAY 1.00x · PITCH 0 st");
+
+            InvokePrivateMethod(stage, "DrawText", ReflectionHelpers.CreateUninitializedSpriteBatch());
+
+            serifArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                "PLAY 1.00x · PITCH 0 st",
+                SongTransitionUILayout.PlaybackProfile.Position,
+                SongTransitionUILayout.PlaybackProfile.TextColor,
+                Color.Black * 0.8f,
+                new Vector2(1, 1)),
+                Times.Once);
+        }
+
         [Fact]
         public void DrawDifficultyBackground_WhenWhitePixelMissing_ShouldReturnWithoutThrowing()
         {

@@ -8,6 +8,7 @@ using Xunit;
 using DTXMania.Test.TestData;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using System.Runtime.CompilerServices;
 
 namespace DTXMania.Test.Stage
 {
@@ -130,6 +131,137 @@ namespace DTXMania.Test.Stage
             ReflectionHelpers.SetPrivateField(stage, "_game", game.Object);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
             return stage;
+        }
+
+        private static ManagedFont CreateManagedFontWithFamily(string? resolvedFamily)
+        {
+            var spriteFont = (SpriteFont)RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont));
+            return new ManagedFont(spriteFont, "TestFont", 18, FontStyle.Regular,
+                isDefaultFontFallback: false, resolvedFamily: resolvedFamily);
+        }
+
+        // HPA-736: the song-bar title, artist caption and PLAY/PITCH profile
+        // each resolve an optional themed role face in Activate; every role is
+        // independently nullable so one failure never costs the others, and
+        // Deactivate releases each acquired reference.
+
+        [Fact]
+        public void TryLoadThemedFont_WhenFamilyIsEmpty_ShouldReturnNullWithoutLoading()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var stage = CreateStage(resourceManager);
+
+            var font = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "TryLoadThemedFont", string.Empty, 14);
+
+            Assert.Null(font);
+            resourceManager.Verify(
+                value => value.LoadFont(It.IsAny<string>(), It.IsAny<int>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void TryLoadThemedFont_WhenLoadSucceeds_ShouldReturnAcquiredFont()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var themedFont = new Mock<IFont>();
+            resourceManager.Setup(value => value.LoadFont("Orbitron", 18))
+                .Returns(themedFont.Object);
+            var stage = CreateStage(resourceManager);
+
+            var font = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "TryLoadThemedFont", "Orbitron", 18);
+
+            Assert.Same(themedFont.Object, font);
+            resourceManager.Verify(value => value.LoadFont("Orbitron", 18), Times.Once);
+        }
+
+        [Fact]
+        public void TryLoadThemedFont_WhenLoadThrows_ShouldReturnNull()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.Setup(value => value.LoadFont("BrokenFace", 18))
+                .Throws(new InvalidOperationException("font unavailable"));
+            var stage = CreateStage(resourceManager);
+
+            var font = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "TryLoadThemedFont", "BrokenFace", 18);
+
+            Assert.Null(font);
+        }
+
+        [Fact]
+        public void TryLoadThemedFont_WhenFontIsFlaggedDefaultFallback_ShouldReleaseAndReturnNull()
+        {
+            // A family that failed to load wraps the shared default asset;
+            // the requested face must not silently win the role.
+            var resourceManager = new Mock<IResourceManager>();
+            var fallbackFont = new Mock<IFont>();
+            fallbackFont.SetupGet(font => font.IsDefaultFontFallback).Returns(true);
+            resourceManager.Setup(value => value.LoadFont("Orbitron", 18))
+                .Returns(fallbackFont.Object);
+            var stage = CreateStage(resourceManager);
+
+            var font = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "TryLoadThemedFont", "Orbitron", 18);
+
+            Assert.Null(font);
+            fallbackFont.Verify(value => value.RemoveReference(), Times.Once);
+        }
+
+        [Fact]
+        public void TryLoadThemedFont_WhenFamilySubstitutes_ShouldReleaseAndReturnNull()
+        {
+            // ManagedFont silently substitutes NotoSerifJP for unrecognized
+            // families and records the real family in ResolvedFamily; the
+            // requested "MissingFamily" face must be rejected, not adopted.
+            var resourceManager = new Mock<IResourceManager>();
+            var substituted = CreateManagedFontWithFamily("NotoSerifJP");
+            resourceManager.Setup(value => value.LoadFont("MissingFamily", 18))
+                .Returns(substituted);
+            var stage = CreateStage(resourceManager);
+
+            var font = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "TryLoadThemedFont", "MissingFamily", 18);
+
+            Assert.Null(font);
+            Assert.True(substituted.IsDisposed);
+        }
+
+        [Fact]
+        public void TryLoadThemedFont_WhenResolvedFamilyMatches_ShouldReturnAcquiredFont()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var themedFont = CreateManagedFontWithFamily("Orbitron");
+            resourceManager.Setup(value => value.LoadFont("Orbitron", 18))
+                .Returns(themedFont);
+            var stage = CreateStage(resourceManager);
+
+            var font = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "TryLoadThemedFont", "Orbitron", 18);
+
+            Assert.Same(themedFont, font);
+        }
+
+        [Fact]
+        public void Deactivate_WhenRoleFontsLoaded_ShouldReleaseEveryReference()
+        {
+            var stage = SongSelectionStageTestFactory.CreateStage();
+            var barTitleFont = new Mock<IFont>();
+            var artistFont = new Mock<IFont>();
+            var profileFont = new Mock<IFont>();
+            ReflectionHelpers.SetPrivateField(stage, "_barTitleFont", barTitleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_artistFont", artistFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", profileFont.Object);
+
+            stage.Deactivate();
+
+            barTitleFont.Verify(x => x.RemoveReference(), Times.Once);
+            artistFont.Verify(x => x.RemoveReference(), Times.Once);
+            profileFont.Verify(x => x.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_barTitleFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackProfileFont"));
         }
     }
 }

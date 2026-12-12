@@ -123,8 +123,10 @@ namespace DTXMania.Game.Lib.Resources
                     throw new InvalidOperationException("Font factory not initialized. Call InitializeFontFactory first.");
 
                 var (assetName, resolvedStyle, resolvedSize) = GetBestSpriteFontAssetName(fontPath, size, style);
+                var resolvedFamily = ResolveBakedFontFamily(fontPath);
                 if (TryLoadSpriteFontAsset(assetName, out var spriteFont))
-                    return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle) { LoadedAssetName = assetName };
+                    return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle, false, resolvedFamily)
+                        { LoadedAssetName = assetName };
 
                 // The closest asset failed to load (e.g. the 8192px NotoSerifJP-48
                 // atlas on a device limited to 4096px textures). Step down through
@@ -133,10 +135,11 @@ namespace DTXMania.Game.Lib.Resources
                 foreach (var (fallbackSize, fallbackAsset) in GetSmallerRegularAssets(fontPath, resolvedSize))
                 {
                     if (TryLoadSpriteFontAsset(fallbackAsset, out spriteFont))
-                        return new ManagedFont(spriteFont, fontPath, fallbackSize, FontStyle.Regular) { LoadedAssetName = fallbackAsset };
+                        return new ManagedFont(spriteFont, fontPath, fallbackSize, FontStyle.Regular, false, resolvedFamily)
+                            { LoadedAssetName = fallbackAsset };
                 }
 
-                return new ManagedFont(LoadDefaultSpriteFont(), fontPath, DefaultFontAssetSize, FontStyle.Regular)
+                return new ManagedFont(LoadDefaultSpriteFont(), fontPath, DefaultFontAssetSize, FontStyle.Regular, true, resolvedFamily)
                 {
                     LoadedAssetName = DefaultFontAssetName
                 };
@@ -184,6 +187,34 @@ namespace DTXMania.Game.Lib.Resources
                 spriteFont = null;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Canonical baked family a font request resolves to: the requested
+        /// family when it names one of the shipped SpriteFont sets, otherwise
+        /// "NotoSerifJP" — the silent substitution every unrecognized path
+        /// takes. Bare names and path-form requests ("Orbitron.ttf",
+        /// "fonts/ShareTechMono.ttf") normalize identically.
+        /// </summary>
+        internal static string ResolveBakedFontFamily(string fontPath)
+        {
+            // Fold '\' into '/' before extracting the family name:
+            // Path.GetFileNameWithoutExtension only honors the host OS's
+            // separator, so a Windows-style request would miss every
+            // shipped family on macOS/Linux and silently substitute.
+            var familyKey = string.IsNullOrEmpty(fontPath)
+                ? string.Empty
+                : Path.GetFileNameWithoutExtension(fontPath.Replace('\\', '/'));
+
+            if (string.Equals(familyKey, "ShareTechMono", StringComparison.OrdinalIgnoreCase))
+                return "ShareTechMono";
+            if (string.Equals(familyKey, "Orbitron", StringComparison.OrdinalIgnoreCase))
+                return "Orbitron";
+            if (string.Equals(familyKey, "BIZUDPGothic", StringComparison.OrdinalIgnoreCase))
+                return "BIZUDPGothic";
+            if (string.Equals(familyKey, "Bravura-Notation", StringComparison.OrdinalIgnoreCase))
+                return "Bravura-Notation";
+            return "NotoSerifJP";
         }
 
         /// <summary>
@@ -273,72 +304,74 @@ namespace DTXMania.Game.Lib.Resources
             (int size, string assetName)[] availableRegular;
             (int size, string assetName)[] boldVariants;
 
-            // Normalize bare names and path-form requests (e.g. "Orbitron.ttf",
-            // "fonts/ShareTechMono.ttf") so family matching is identical.
-            var familyKey = string.IsNullOrEmpty(fontPath)
-                ? string.Empty
-                : Path.GetFileNameWithoutExtension(fontPath);
-
-            if (string.Equals(familyKey, "ShareTechMono", StringComparison.OrdinalIgnoreCase))
+            switch (ResolveBakedFontFamily(fontPath))
             {
-                availableRegular = new[]
+                case "ShareTechMono":
                 {
-                    (size: 11, assetName: "ShareTechMono-11"),
-                    (size: 14, assetName: "ShareTechMono-14"),
-                    (size: 18, assetName: "ShareTechMono-18")
-                };
-                boldVariants = Array.Empty<(int, string)>();
-            }
-            else if (string.Equals(familyKey, "Orbitron", StringComparison.OrdinalIgnoreCase))
-            {
-                availableRegular = new[]
+                    availableRegular = new[]
+                    {
+                        (size: 11, assetName: "ShareTechMono-11"),
+                        (size: 14, assetName: "ShareTechMono-14"),
+                        (size: 18, assetName: "ShareTechMono-18")
+                    };
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                }
+                case "Orbitron":
                 {
-                    (size: 10, assetName: "Orbitron-10"),
-                    (size: 14, assetName: "Orbitron-14"),
-                    (size: 18, assetName: "Orbitron-18"),
-                    (size: 24, assetName: "Orbitron-24"),
-                    (size: 32, assetName: "Orbitron-32"),
-                    (size: 40, assetName: "Orbitron-40")
-                };
-                boldVariants = Array.Empty<(int, string)>();
-            }
-            else if (string.Equals(familyKey, "BIZUDPGothic", StringComparison.OrdinalIgnoreCase))
-            {
-                // CJK-capable gothic for song titles and artists (the open stand-in for
-                // NX's MS PGothic), baked at the same sizes as NotoSerifJP so a caller
-                // switching family keeps its size snapping. No Bold asset.
-                availableRegular = new[]
+                    availableRegular = new[]
+                    {
+                        (size: 10, assetName: "Orbitron-10"),
+                        (size: 14, assetName: "Orbitron-14"),
+                        (size: 18, assetName: "Orbitron-18"),
+                        (size: 24, assetName: "Orbitron-24"),
+                        (size: 32, assetName: "Orbitron-32"),
+                        (size: 40, assetName: "Orbitron-40")
+                    };
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                }
+                case "BIZUDPGothic":
                 {
-                    (size: 14, assetName: "BIZUDPGothic"),
-                    (size: 24, assetName: "BIZUDPGothic-24"),
-                    (size: 48, assetName: "BIZUDPGothic-48")
-                };
-                boldVariants = Array.Empty<(int, string)>();
-            }
-            else if (string.Equals(familyKey, "Bravura-Notation", StringComparison.OrdinalIgnoreCase))
-            {
-                // Single pinned asset: the notation font is only generated at
-                // 60pt (Bravura-Notation.spritefont), so every requested size
-                // resolves to it. 60pt measures ~20px/staff-space (HPA-410 Task 0
-                // specimen), matching the layout's 20px staff-space constant.
-                availableRegular = new[]
+                    // CJK-capable gothic for song titles and artists (the open stand-in for
+                    // NX's MS PGothic), baked at the same sizes as NotoSerifJP so a caller
+                    // switching family keeps its size snapping. No Bold asset.
+                    availableRegular = new[]
+                    {
+                        (size: 14, assetName: "BIZUDPGothic"),
+                        (size: 24, assetName: "BIZUDPGothic-24"),
+                        (size: 48, assetName: "BIZUDPGothic-48")
+                    };
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                }
+                case "Bravura-Notation":
                 {
-                    (size: 60, assetName: "Bravura-Notation")
-                };
-                boldVariants = Array.Empty<(int, string)>();
-            }
-            else
-            {
-                availableRegular = new[]
+                    // Single pinned asset: the notation font is only generated at
+                    // 60pt (Bravura-Notation.spritefont), so every requested size
+                    // resolves to it. 60pt measures ~20px/staff-space (HPA-410 Task 0
+                    // specimen), matching the layout's 20px staff-space constant.
+                    availableRegular = new[]
+                    {
+                        (size: 60, assetName: "Bravura-Notation")
+                    };
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                }
+                default:
                 {
-                    (size: 14, assetName: "NotoSerifJP"),
-                    (size: 24, assetName: "NotoSerifJP-24"),
-                    (size: 48, assetName: "NotoSerifJP-48")
-                };
-                boldVariants = new[]
-                {
-                    (size: 14, assetName: "NotoSerifJP-Bold")
-                };
+                    availableRegular = new[]
+                    {
+                        (size: 14, assetName: "NotoSerifJP"),
+                        (size: 24, assetName: "NotoSerifJP-24"),
+                        (size: 48, assetName: "NotoSerifJP-48")
+                    };
+                    boldVariants = new[]
+                    {
+                        (size: 14, assetName: "NotoSerifJP-Bold")
+                    };
+                    break;
+                }
             }
 
             return (availableRegular, boldVariants);
@@ -446,12 +479,15 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create font from existing SpriteFont
         /// </summary>
-        public ManagedFont(SpriteFont spriteFont, string sourcePath, int size, FontStyle style = FontStyle.Regular)
+        public ManagedFont(SpriteFont spriteFont, string sourcePath, int size, FontStyle style = FontStyle.Regular,
+            bool isDefaultFontFallback = false, string? resolvedFamily = null)
         {
             _spriteFont = spriteFont ?? throw new ArgumentNullException(nameof(spriteFont));
             _sourcePath = sourcePath ?? "Unknown";
             _size = size;
             _style = style;
+            IsDefaultFontFallback = isDefaultFontFallback;
+            ResolvedFamily = resolvedFamily;
 
             BuildCharacterCache();
         }
@@ -467,6 +503,16 @@ namespace DTXMania.Game.Lib.Resources
         public bool IsDisposed => _disposed;
         public int ReferenceCount => _referenceCount;
         public float LineSpacing => _spriteFont?.LineSpacing ?? 0f;
+        public bool IsDefaultFontFallback { get; }
+
+        /// <summary>
+        /// Canonical baked family whose assets this font actually wraps, set
+        /// only by <see cref="CreateFont(GraphicsDevice, string, int, FontStyle)"/>.
+        /// Lets callers detect that an unrecognized family request silently
+        /// resolved to NotoSerifJP instead of the requested face. Null when the
+        /// font was built from an already-loaded SpriteFont (provenance unknown).
+        /// </summary>
+        internal string? ResolvedFamily { get; }
 
         public char DefaultCharacter
         {

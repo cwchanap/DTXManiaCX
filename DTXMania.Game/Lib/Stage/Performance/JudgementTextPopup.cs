@@ -19,6 +19,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly string _text;
         private readonly Vector2 _initialPosition;
         private readonly float _riseDistance;
+        private readonly JudgementType? _judgementType;
         private float _alpha;
         private float _yOffset;
         private float _elapsedTime;
@@ -38,15 +39,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public bool IsActive => _isActive;
         public Vector2 CurrentPosition => new Vector2(_initialPosition.X, _initialPosition.Y - _yOffset);
 
+        /// <summary>
+        /// The judgement this popup was spawned for, when the caller supplied it.
+        /// Popup color keys off this semantic type, never the display text.
+        /// </summary>
+        public JudgementType? JudgementType => _judgementType;
+
         #endregion
 
         #region Constructor
 
-        public JudgementTextPopup(string text, Vector2 position, float riseDistance = RiseDistance)
+        public JudgementTextPopup(string text, Vector2 position, float riseDistance = RiseDistance, JudgementType? judgementType = null)
         {
             _text = text ?? string.Empty;
             _initialPosition = position;
             _riseDistance = riseDistance;
+            _judgementType = judgementType;
             _alpha = 1.0f;
             _yOffset = 0f;
             _elapsedTime = 0f;
@@ -108,13 +116,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private bool _disposed = false;
 
         // Text display strings for judgement types. internal (HPA-509) so the Tab HUD
-        // reuses the exact wording — including Poor→OK — without copying; never mutated.
+        // reuses the exact wording — including Poor — without copying; never mutated.
         internal static readonly Dictionary<JudgementType, string> JudgementTexts = new Dictionary<JudgementType, string>
         {
             { JudgementType.Perfect, "Perfect" },
             { JudgementType.Great, "Great" },
             { JudgementType.Good, "Good" },
-            { JudgementType.Poor, "OK" },
+            { JudgementType.Poor, "Poor" },
             { JudgementType.Miss, "Miss" }
         };
 
@@ -181,7 +189,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Get the text for this judgement type
             if (JudgementTexts.TryGetValue(judgementEvent.Type, out var text))
             {
-                var popup = new JudgementTextPopup(text, lanePosition);
+                var popup = new JudgementTextPopup(text, lanePosition, judgementType: judgementEvent.Type);
                 _activePopups.Add(popup);
             }
             else
@@ -221,8 +229,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 if (popup.IsActive && popup.Alpha > 0f)
                 {
-                    // Get color for the text (determine judgement type from text)
-                    var color = GetJudgementColor(popup.Text);
+                    // Color keys off the originating judgement type, not the text.
+                    var color = GetJudgementColor(popup.JudgementType);
 
                     // Apply alpha fade
                     color = color * popup.Alpha;
@@ -274,19 +282,20 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Get the color for a judgement type based on text
+        /// Get the color for a judgement type. Popups spawned without a type
+        /// (legacy text-only construction) fall back to white.
         /// </summary>
-        /// <param name="text">The judgement text</param>
+        /// <param name="judgementType">The judgement type the popup was spawned for</param>
         /// <returns>Color for the judgement</returns>
-        private Color GetJudgementColor(string text)
+        private Color GetJudgementColor(JudgementType? judgementType)
         {
-            return text switch
+            return judgementType switch
             {
-                "Perfect" => Color.Yellow,
-                "Great" => Color.LightGreen,
-                "Good" => Color.LightBlue,
-                "OK" => Color.Orange,
-                "Miss" => Color.Red,
+                JudgementType.Perfect => Color.Yellow,
+                JudgementType.Great => Color.LightGreen,
+                JudgementType.Good => Color.LightBlue,
+                JudgementType.Poor => Color.Orange,
+                JudgementType.Miss => Color.Red,
                 _ => Color.White
             };
         }

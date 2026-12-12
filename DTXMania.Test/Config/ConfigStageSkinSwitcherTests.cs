@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
@@ -11,6 +14,7 @@ using DTXMania.Game.Lib.Stage.Config;
 using DTXMania.Game.Lib.Utilities;
 using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
+using Moq;
 using Xunit;
 
 namespace DTXMania.Test.Config
@@ -45,12 +49,13 @@ namespace DTXMania.Test.Config
             File.WriteAllBytes(Path.Combine(graphics, "1_background.jpg"), new byte[] { 0xFF });
         }
 
-        private (ConfigStage Stage, ConfigManager ConfigManager, MockResourceManager ResourceManager, InputManager InputManager) CreateStage()
+        private (ConfigStage Stage, ConfigManager ConfigManager, MockResourceManager ResourceManager, InputManager InputManager) CreateStage(
+            MockResourceManager? resourceManager = null)
         {
             var configManager = new ConfigManager();
             configManager.Config.SystemSkinRoot = _skinRoot;
             var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
-            var resourceManager = new MockResourceManager();
+            resourceManager ??= new MockResourceManager();
             // Simulate the real ResourceManager's initialized state: the
             // effective skin path is the absolute default root, not the
             // relative "System/" placeholder the mock defaults to. That root is
@@ -502,6 +507,348 @@ namespace DTXMania.Test.Config
                 // because the current path is invalid and the effective skin
                 // is the discovered default.
                 Assert.Equal("Skin: Default", GetSkinItem(stage).GetDisplayText());
+            }
+        }
+
+        // HPA-736: SwitchSkin's live-reload branch must reselect the themed
+        // body faces from the NEW skin's theme — the baked-font cache is
+        // global (not skin-evicted), so each role is a fresh LoadFont
+        // reference balanced by ReleaseThemedFonts. These tests drive the
+        // real private SwitchSkin path (SetupConfigItems + _resourceManager
+        // set), not just the LoadThemedFonts helper.
+
+        private static Mock<IFont> ThemedBodyFont()
+        {
+            var font = new Mock<IFont>();
+            font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            return font;
+        }
+
+        private static void SeedFontCache(
+            MockResourceManager resourceManager, string cacheKey, IFont font)
+        {
+            // MockResourceManager.LoadFont serves pre-seeded entries from its
+            // private _fontCache using "{path}|{size}|{style}" keys; production
+            // code never populates it, so tests inject faces directly.
+            var fontCache = ReflectionHelpers.GetPrivateField<CacheManager<string, IFont>>(
+                resourceManager, "_fontCache");
+            fontCache.Add(cacheKey, font);
+        }
+
+        [Fact]
+        public void SwitchSkin_WhenNewThemeHasNoFontRoles_ShouldReleaseThemedFaces()
+        {
+            var (stage, _, resourceManager, inputManager) = CreateStage();
+            using (inputManager)
+            {
+                ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+                ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager);
+
+                // Faces acquired under the previous skin's theme.
+                var oldBody = ThemedBodyFont();
+                var oldBold = ThemedBodyFont();
+                ReflectionHelpers.SetPrivateField(stage, "_bodyFont", oldBody.Object);
+                ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", oldBold.Object);
+
+                // The fixture CXNeon skin ships no Theme.ini, so SetSkinPath
+                // resets CurrentTheme to Empty before LoadThemedFonts runs.
+                ReflectionHelpers.InvokePrivateMethod(stage, "SwitchSkin", "CXNeon");
+
+                oldBody.Verify(f => f.RemoveReference(), Times.Once);
+                oldBold.Verify(f => f.RemoveReference(), Times.Once);
+                Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+                Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyBoldFont"));
+            }
+        }
+
+        [Fact]
+        public void SwitchSkin_WhenNewThemeConfiguresFontRoles_ShouldAcquireFaces()
+        {
+            var (stage, _, resourceManager, inputManager) = CreateStage();
+            using (inputManager)
+            {
+                ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+                ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager);
+
+                var oldBody = ThemedBodyFont();
+                ReflectionHelpers.SetPrivateField(stage, "_bodyFont", oldBody.Object);
+                ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", null);
+
+                // SetSkinPath resets CurrentTheme to Empty synchronously; the
+                // real ResourceManager lazily reloads Theme.ini for the new
+                // skin afterwards. Mirror that by swapping in the new skin's
+                // theme from the SkinChanged handler, before SwitchSkin's
+                // LoadThemedFonts call.
+                resourceManager.SkinChanged += (_, _) =>
+                    resourceManager.CurrentTheme = SkinTheme.Parse(new[]
+                    {
+                        "Config.FontFamily=ShareTechMono",
+                        "Config.FontSize=14",
+                        "Config.BoldFontFamily=ShareTechMono",
+                        "Config.BoldFontSize=15"
+                    });
+
+                var bodyFont = ThemedBodyFont();
+                var boldFont = ThemedBodyFont();
+                SeedFontCache(resourceManager, "ShareTechMono|14|Regular", bodyFont.Object);
+                SeedFontCache(resourceManager, "ShareTechMono|15|Bold", boldFont.Object);
+
+                ReflectionHelpers.InvokePrivateMethod(stage, "SwitchSkin", "CXNeon");
+
+                oldBody.Verify(f => f.RemoveReference(), Times.Once);
+                Assert.Same(bodyFont.Object,
+                    ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+                Assert.Same(boldFont.Object,
+                    ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyBoldFont"));
+            }
+        }
+
+        // HPA-736 fix round 3: the lifecycle test needs a fixture that models
+        // production ResourceManager.LoadFont reference semantics — every
+        // acquisition owns exactly one reference (AddReference on cache hits
+        // AND first loads), the cache key is requested path + resolved baked
+        // asset + resolved style, and roles whose requests resolve to the same
+        // baked asset share one counted font object. MockResourceManager's
+        // "{path}|{size}|{style}" cache does none of that, so this fixture
+        // re-implements LoadFont on top of it.
+
+        private sealed class FontReferenceLedger
+        {
+            public int Acquisitions;
+            public int Releases;
+            public readonly List<ReferenceCountingFont> Fonts = new();
+        }
+
+        private sealed class ReferenceCountingFont : IFont
+        {
+            private readonly FontReferenceLedger _ledger;
+            private int _referenceCount;
+
+            public ReferenceCountingFont(FontReferenceLedger ledger, string sourcePath, int size, FontStyle style)
+            {
+                _ledger = ledger;
+                SourcePath = sourcePath;
+                Size = size;
+                Style = style;
+            }
+
+            public SpriteFont? SpriteFont => null;
+            public string SourcePath { get; }
+            public int Size { get; }
+            public FontStyle Style { get; }
+            public bool IsDisposed { get; private set; }
+            public int ReferenceCount => _referenceCount;
+            public float LineSpacing => 0f;
+            public char DefaultCharacter { get; set; } = '?';
+            public bool IsDefaultFontFallback => false;
+
+            public bool SupportsCharacter(char character) => !IsDisposed;
+
+            public void AddReference()
+            {
+                if (IsDisposed)
+                    throw new ObjectDisposedException(nameof(ReferenceCountingFont));
+                Interlocked.Increment(ref _referenceCount);
+                _ledger.Acquisitions++;
+            }
+
+            public void RemoveReference()
+            {
+                var count = Interlocked.Decrement(ref _referenceCount);
+                _ledger.Releases++;
+                if (count <= 0)
+                    Dispose();
+            }
+
+            public Vector2 MeasureString(string text) => Vector2.Zero;
+            public Vector2 MeasureStringWrapped(string text, float maxWidth) => Vector2.Zero;
+            public Rectangle[] GetCharacterBounds(string text) => Array.Empty<Rectangle>();
+
+            public void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, Color color) { }
+            public void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, Color color,
+                float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth) { }
+            public void DrawStringWithOutline(SpriteBatch spriteBatch, string text, Vector2 position,
+                Color textColor, Color outlineColor, int outlineThickness = 1) { }
+            public void DrawStringWithGradient(SpriteBatch spriteBatch, string text, Vector2 position,
+                Color topColor, Color bottomColor) { }
+            public void DrawStringWithShadow(SpriteBatch spriteBatch, string text, Vector2 position,
+                Color textColor, Color shadowColor, Vector2 shadowOffset) { }
+            public void DrawStringWrapped(SpriteBatch spriteBatch, string text, Rectangle bounds,
+                Color color, TextAlignment alignment = TextAlignment.Left) { }
+
+            public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, Color color) => null;
+            public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options) => null;
+            public Vector2 GetKerning(char first, char second) => Vector2.Zero;
+
+            public void Dispose() => IsDisposed = true;
+        }
+
+        private sealed class ReferenceCountingResourceManager : MockResourceManager, IResourceManager
+        {
+            private readonly Dictionary<string, ReferenceCountingFont> _fontsByKey = new(StringComparer.Ordinal);
+            private readonly FontReferenceLedger _ledger = new();
+
+            public FontReferenceLedger Ledger => _ledger;
+
+            public new IFont? LoadFont(string path, int size) => LoadFont(path, size, FontStyle.Regular);
+
+            // Re-declared IResourceManager so interface dispatch (which is what
+            // ConfigStage calls through) reaches these counting implementations
+            // instead of the base mock's cache.
+            public new IFont? LoadFont(string path, int size, FontStyle style)
+            {
+                var cacheKey = CacheKeyFor(path, size, style, out var normalizedPath);
+                if (cacheKey == null)
+                    return null;
+
+                if (_fontsByKey.TryGetValue(cacheKey, out var cached))
+                {
+                    if (!cached.IsDisposed)
+                    {
+                        // Production calls AddReference on every cache hit.
+                        cached.AddReference();
+                        return cached;
+                    }
+                    // A zero-ref font is disposed; production evicts it and
+                    // reloads rather than handing out a dead object.
+                    _fontsByKey.Remove(cacheKey);
+                }
+
+                var font = new ReferenceCountingFont(_ledger, normalizedPath!, size, style);
+                font.AddReference(); // a successful first load owns one reference
+                _fontsByKey[cacheKey] = font;
+                _ledger.Fonts.Add(font);
+                return font;
+            }
+
+            /// <summary>Live reference count for the font a request resolves to (0 when absent/disposed).</summary>
+            public int LiveReferences(string path, int size, FontStyle style) =>
+                _fontsByKey.TryGetValue(CacheKeyFor(path, size, style, out _)!, out var font)
+                    ? font.ReferenceCount
+                    : 0;
+
+            /// <summary>The cached font WITHOUT acquiring a reference — inspection only.</summary>
+            public IFont? PeekFont(string path, int size, FontStyle style) =>
+                _fontsByKey.TryGetValue(CacheKeyFor(path, size, style, out _)!, out var font) && !font.IsDisposed
+                    ? font
+                    : null;
+
+            // Mirrors ResourceManager.LoadFont's key: normalized requested path +
+            // resolved baked asset + resolved style (ManagedFont.GetBestSpriteFontAssetName
+            // is the same resolver production uses, so ShareTechMono Bold requests
+            // that downgrade to the Regular asset land on the shared entry).
+            private static string? CacheKeyFor(string path, int size, FontStyle style, out string? normalizedPath)
+            {
+                normalizedPath = null;
+                if (string.IsNullOrEmpty(path))
+                    return null;
+                normalizedPath = path.Replace('\\', '/');
+                if (OperatingSystem.IsWindows())
+                    normalizedPath = normalizedPath.ToLowerInvariant();
+                var (resolvedAsset, resolvedStyle, _) =
+                    ManagedFont.GetBestSpriteFontAssetName(normalizedPath, size, style);
+                return $"{normalizedPath}|{resolvedAsset}|{resolvedStyle}";
+            }
+        }
+
+        [Fact]
+        public void SwitchSkin_ThemedToThemeLessToThemed_ShouldBalanceAllFourFontRolesThroughDeactivation()
+        {
+            var resourceManager = new ReferenceCountingResourceManager();
+            var (stage, _, _, inputManager) = CreateStage(resourceManager);
+            using (inputManager)
+            {
+                ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+                ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager);
+
+                // Phase themes mirror real skin Theme.ini values:
+                //  - CX Neon phase 1: ShareTechMono body pair at 14 — the Bold
+                //    request has no Bold baked variant, so GetBestSpriteFontAssetName
+                //    downgrades it to the SAME "ShareTechMono-14" Regular asset:
+                //    the two body roles share one counted font (refs=2).
+                //  - Default phase: theme-less — only the serif pair stays.
+                //  - CX Neon phase 2: NotoSerifJP body pair at 14 — body regular
+                //    and bold resolve to the same baked assets as the serif
+                //    roles, so each serif font is shared by two slots (refs=2).
+                var shareTechTheme = SkinTheme.Parse(new[]
+                {
+                    "Config.FontFamily=ShareTechMono",
+                    "Config.FontSize=14",
+                    "Config.BoldFontFamily=ShareTechMono",
+                    "Config.BoldFontSize=14"
+                });
+                var notoBodyTheme = SkinTheme.Parse(new[]
+                {
+                    "Config.FontFamily=NotoSerifJP",
+                    "Config.FontSize=14",
+                    "Config.BoldFontFamily=NotoSerifJP",
+                    "Config.BoldFontSize=14"
+                });
+                var themedPhase = 0;
+                var cxNeonPath = Path.Combine(_skinRoot, "CXNeon");
+                resourceManager.SkinChanged += (_, e) =>
+                    resourceManager.CurrentTheme =
+                        e.NewSkinPath.StartsWith(cxNeonPath, StringComparison.OrdinalIgnoreCase)
+                            ? (themedPhase++ == 0 ? shareTechTheme : notoBodyTheme)
+                            : SkinTheme.Empty;
+
+                IFont? Field(string name) => ReflectionHelpers.GetPrivateField<IFont>(stage, name);
+
+                // Phase 1 — themed (CX Neon): four acquisitions; the body pair
+                // shares one ShareTechMono-14 font, the serif pair is two fonts.
+                ReflectionHelpers.InvokePrivateMethod(stage, "SwitchSkin", "CXNeon");
+                Assert.Equal(4, resourceManager.Ledger.Acquisitions);
+                Assert.Equal(0, resourceManager.Ledger.Releases);
+                Assert.Equal(1, resourceManager.LiveReferences("NotoSerifJP", 14, FontStyle.Regular));
+                Assert.Equal(1, resourceManager.LiveReferences("NotoSerifJP", 14, FontStyle.Bold));
+                Assert.Equal(2, resourceManager.LiveReferences("ShareTechMono", 14, FontStyle.Regular));
+                // The Bold body request resolved to the Regular asset — same key.
+                Assert.Equal(2, resourceManager.LiveReferences("ShareTechMono", 14, FontStyle.Bold));
+                Assert.NotNull(Field("_font"));
+                Assert.NotNull(Field("_boldFont"));
+                Assert.Same(Field("_bodyFont"), Field("_bodyBoldFont"));
+
+                // Phase 2 — theme-less (Default): all four slots release, then
+                // the serif pair re-acquires its own slots (the CJK floor never
+                // goes away) while the body roles stay empty. The ShareTechMono
+                // font hits zero refs and is disposed.
+                ReflectionHelpers.InvokePrivateMethod(stage, "SwitchSkin", "Default");
+                Assert.Equal(6, resourceManager.Ledger.Acquisitions);
+                Assert.Equal(4, resourceManager.Ledger.Releases);
+                Assert.Equal(0, resourceManager.LiveReferences("ShareTechMono", 14, FontStyle.Regular));
+                Assert.Equal(1, resourceManager.LiveReferences("NotoSerifJP", 14, FontStyle.Regular));
+                Assert.Equal(1, resourceManager.LiveReferences("NotoSerifJP", 14, FontStyle.Bold));
+                Assert.NotNull(Field("_font"));
+                Assert.NotNull(Field("_boldFont"));
+                Assert.Null(Field("_bodyFont"));
+                Assert.Null(Field("_bodyBoldFont"));
+
+                // Phase 3 — themed again (CX Neon, NotoSerifJP body): the serif
+                // slots release before all four re-acquire; body regular/bold
+                // now resolve to the SAME baked assets as the serif roles, so
+                // _font/_bodyFont and _boldFont/_bodyBoldFont are the same
+                // counted objects (refs=2 each).
+                ReflectionHelpers.InvokePrivateMethod(stage, "SwitchSkin", "CXNeon");
+                Assert.Equal(10, resourceManager.Ledger.Acquisitions);
+                Assert.Equal(6, resourceManager.Ledger.Releases);
+                Assert.Equal(2, resourceManager.LiveReferences("NotoSerifJP", 14, FontStyle.Regular));
+                Assert.Equal(2, resourceManager.LiveReferences("NotoSerifJP", 14, FontStyle.Bold));
+                Assert.Same(Field("_font"), Field("_bodyFont"));
+                Assert.Same(Field("_boldFont"), Field("_bodyBoldFont"));
+
+                // Phase 4 — deactivation: ReleaseThemedFonts must balance every
+                // acquisition exactly once. Every font the fixture ever created
+                // ends disposed at zero references, and total releases equal
+                // total acquisitions.
+                ReflectionHelpers.InvokePrivateMethod(stage, "OnDeactivate");
+                Assert.Equal(resourceManager.Ledger.Acquisitions, resourceManager.Ledger.Releases);
+                Assert.All(resourceManager.Ledger.Fonts, f =>
+                {
+                    Assert.True(f.IsDisposed, $"Font {f.SourcePath}/{f.Style} was not disposed");
+                    Assert.Equal(0, f.ReferenceCount);
+                });
+                Assert.All(new[] { "_font", "_boldFont", "_bodyFont", "_bodyBoldFont" },
+                    name => Assert.Null(Field(name)));
             }
         }
     }

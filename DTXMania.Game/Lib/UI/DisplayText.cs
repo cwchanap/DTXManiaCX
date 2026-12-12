@@ -1,26 +1,125 @@
+using DTXMania.Game.Lib.Resources;
+using System;
+using System.Collections.Generic;
+using System.IO;
+
 namespace DTXMania.Game.Lib.UI
 {
     /// <summary>
     /// Helpers for text drawn in a skin's display face.
     ///
-    /// Display faces (Orbitron and friends) ship as Latin-only SpriteFonts with a
-    /// '*' default character, so every draw site that offers one must fall back to
-    /// the CJK-capable serif when the string steps outside ASCII.
+    /// Display faces (Orbitron and friends) bake a subset of the source font's
+    /// cmap with a '*' default character, so every draw site that offers one
+    /// must fall back to the CJK-capable serif when the string steps outside
+    /// that face's baked coverage.
     /// </summary>
     internal static class DisplayText
     {
         /// <summary>
-        /// True when every character is printable ASCII, i.e. the text can be
-        /// rendered by a Latin-only display SpriteFont without glyph fallback.
+        /// True when the actual acquired <paramref name="font"/> is the
+        /// requested face — not a silent default-asset substitution — and
+        /// covers every character of <paramref name="text"/>, i.e. it can
+        /// render the string without substituting the default glyph. CR/LF
+        /// are ignored: line breaking is the renderer's job, not glyph
+        /// coverage.
         /// </summary>
-        internal static bool IsAsciiDisplayable(string text)
+        internal static bool CanRender(IFont? font, string text)
         {
+            // A font whose requested asset failed to load wraps the shared
+            // default SpriteFont at the wrong size; its coverage says nothing
+            // about the preferred face, so the role must fall back instead.
+            if (font == null || font.IsDefaultFontFallback)
+                return false;
+
             foreach (var ch in text)
             {
-                if (ch < 0x20 || ch > 0x7E)
+                if (ch is '\r' or '\n')
+                    continue;
+                if (!font.SupportsCharacter(ch))
                     return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Picks the whole-string face for one draw site: the
+        /// <paramref name="preferred"/> role face when the actual acquired font
+        /// covers <paramref name="text"/>, otherwise <paramref name="fallback"/>
+        /// (the CJK-capable serif, used unchecked so its explicit missing-glyph
+        /// behavior is preserved). Callers must measure, truncate and draw with
+        /// the returned face so metrics stay on one face. When no fallback was
+        /// acquired the preferred face is returned as-is — it is the only
+        /// option and keeps headless/legacy paths working unchanged.
+        /// </summary>
+        internal static IFont? SelectFont(string? text, IFont? preferred, IFont? fallback)
+        {
+            if (fallback == null)
+                return preferred;
+            return CanRender(preferred, text ?? string.Empty) ? preferred : fallback;
+        }
+
+        /// <summary>
+        /// <see cref="SelectFont"/> with a per-instance <see cref="CanRenderCache"//>
+        /// so draw loops do not rescan stable strings every frame. Use for
+        /// renderers whose preferred/fallback pair is fixed for the frame;
+        /// the cache keys on the font reference, so a font swap naturally
+        /// misses and recomputes.
+        /// </summary>
+        internal static IFont? SelectFont(string? text, IFont? preferred, IFont? fallback, CanRenderCache cache)
+        {
+            if (fallback == null)
+                return preferred;
+            return cache.CanRender(preferred, text ?? string.Empty) ? preferred : fallback;
+        }
+
+        /// <summary>
+        /// True when <paramref name="font"/> provably wraps a different baked
+        /// family than <paramref name="requestedFamily"/> names — ManagedFont's
+        /// silent NotoSerifJP substitution for unrecognized families. Fonts
+        /// without family provenance (mocks, SpriteFont-built faces) return
+        /// false and are treated as the requested face.
+        /// </summary>
+        internal static bool IsSubstitutedFontFamily(IFont? font, string requestedFamily)
+        {
+            if (font is not ManagedFont managed
+                || managed.ResolvedFamily == null
+                || requestedFamily.Length == 0)
+                return false;
+
+            // ResourceManager normalizes both separator styles for every
+            // platform; Path.GetFileNameWithoutExtension only honors the
+            // host OS's separator, so fold '\' into '/' first or a
+            // Windows-style request ("fonts\ShareTechMono.ttf") on
+            // macOS/Linux would compare the whole path and falsely report
+            // substitution.
+            var requestedKey = Path.GetFileNameWithoutExtension(
+                requestedFamily.Replace('\\', '/'));
+            return requestedKey.Length > 0
+                && !string.Equals(requestedKey, managed.ResolvedFamily, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Memoizes <see cref="CanRender"/> results per (font, text) pair so
+        /// per-frame draw loops stop rescanning stable strings. Not
+        /// thread-safe; one instance per renderer/stage. Entries are bounded
+        /// by the distinct strings a surface draws.
+        /// </summary>
+        internal sealed class CanRenderCache
+        {
+            private readonly Dictionary<(IFont? Font, string Text), bool> _results = new();
+
+            internal bool CanRender(IFont? font, string text)
+            {
+                var key = (font, text);
+                if (!_results.TryGetValue(key, out var result))
+                {
+                    result = DisplayText.CanRender(font, text);
+                    _results[key] = result;
+                }
+                return result;
+            }
+
+            internal void Clear() => _results.Clear();
         }
     }
 }

@@ -25,6 +25,9 @@ public class TabPlayfieldTests
         font ??= new Mock<IFont>();
         font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns<string>(s => new Vector2(s.Length * 5, 10));
         font.SetupGet(f => f.LineSpacing).Returns(10);
+        // Full baked coverage: the title/artist display candidates are kept, so
+        // the HUD acquires exactly the seven role fonts it always has.
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
         return new TabHudDisplay(null, "Title", "Artist", null, null, art, null,
             (_, _) => font.Object, (_, _, _, _) => { }, (_, _, _, _, _) => { });
     }

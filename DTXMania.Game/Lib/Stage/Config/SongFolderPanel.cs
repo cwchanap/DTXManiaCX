@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -193,7 +194,9 @@ namespace DTXMania.Game.Lib.Stage.Config
             IFont? boldFont,
             Texture2D? whitePixel,
             int virtualWidth,
-            int virtualHeight)
+            int virtualHeight,
+            IFont? fallbackFont = null,
+            IFont? fallbackBoldFont = null)
         {
             if (!IsActive || spriteBatch == null)
                 return;
@@ -213,7 +216,9 @@ namespace DTXMania.Game.Lib.Stage.Config
             }
 
             const string title = "SONG FOLDERS";
-            DrawCenteredText(spriteBatch, boldFont ?? font, title, virtualWidth, boardY + 20, PrimaryTextColor);
+            DrawCenteredText(spriteBatch,
+                SelectPanelFont(title, font, boldFont, fallbackFont, fallbackBoldFont, bold: true),
+                title, virtualWidth, boardY + 20, PrimaryTextColor);
 
             var firstVisibleRow = Math.Clamp(_firstVisibleRowIndex, 0,
                 Math.Max(0, RowCount - ViewportRowCapacity));
@@ -225,24 +230,32 @@ namespace DTXMania.Game.Lib.Stage.Config
             // viewport cannot overlap the status or instruction areas below it.
             for (var rowIndex = firstVisibleRow; rowIndex < lastVisibleRowExclusive; rowIndex++)
             {
-                DrawRow(spriteBatch, font, boldFont, whitePixel, boardX, y, BoardWidth, RowHeight,
+                DrawRow(spriteBatch, font, boldFont, fallbackFont, fallbackBoldFont,
+                    whitePixel, boardX, y, BoardWidth, RowHeight,
                     rowIndex, GetRowLabel(rowIndex));
                 y += RowHeight;
             }
 
             if (firstVisibleRow > 0)
-                font?.DrawString(spriteBatch, "More above ↑",
-                    new Vector2(boardX + RowPadding, boardY + 52), WarningTextColor);
+                SelectPanelFont("More above ↑", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
+                    ?.DrawString(spriteBatch, "More above ↑",
+                        new Vector2(boardX + RowPadding, boardY + 52), WarningTextColor);
             if (lastVisibleRowExclusive < RowCount)
-                font?.DrawString(spriteBatch, "More below ↓",
-                    new Vector2(boardX + RowPadding, boardY + RowViewportTopOffset +
-                        (ViewportRowCapacity * RowHeight) + 4), WarningTextColor);
+                SelectPanelFont("More below ↓", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
+                    ?.DrawString(spriteBatch, "More below ↓",
+                        new Vector2(boardX + RowPadding, boardY + RowViewportTopOffset +
+                            (ViewportRowCapacity * RowHeight) + 4), WarningTextColor);
 
             if (!string.IsNullOrWhiteSpace(StatusMessage))
             {
-                var color = _statusIsWarning ? WarningTextColor : ErrorTextColor;
-                if (font != null)
+                // The status face is chosen from the whole message before the
+                // word-wrap measures it, so wrap width, line height and ink
+                // all stay on one face.
+                var statusFont = SelectPanelFont(
+                    StatusMessage, font, boldFont, fallbackFont, fallbackBoldFont, bold: false);
+                if (statusFont != null)
                 {
+                    var color = _statusIsWarning ? WarningTextColor : ErrorTextColor;
                     var statusWidth = BoardWidth - (RowPadding * 2);
                     var words = StatusMessage.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     var firstLine = string.Empty;
@@ -252,12 +265,12 @@ namespace DTXMania.Game.Lib.Stage.Config
                         var candidate = firstLine.Length == 0
                             ? words[wordIndex]
                             : $"{firstLine} {words[wordIndex]}";
-                        if (font.MeasureString(candidate).X > statusWidth)
+                        if (statusFont.MeasureString(candidate).X > statusWidth)
                         {
                             if (firstLine.Length == 0)
                             {
                                 firstLine = TextHelper.TruncateToWidth(
-                                    words[wordIndex], statusWidth, font);
+                                    words[wordIndex], statusWidth, statusFont);
                                 wordIndex++;
                             }
                             break;
@@ -270,20 +283,20 @@ namespace DTXMania.Game.Lib.Stage.Config
                     var hasSecondLine = wordIndex < words.Length;
                     var statusPosition = new Vector2(
                         boardX + RowPadding,
-                        boardY + BoardHeight - 64 - (hasSecondLine ? font.LineSpacing : 0));
+                        boardY + BoardHeight - 64 - (hasSecondLine ? statusFont.LineSpacing : 0));
                     if (firstLine.Length > 0)
-                        font.DrawString(spriteBatch, firstLine, statusPosition, color);
+                        statusFont.DrawString(spriteBatch, firstLine, statusPosition, color);
 
                     if (hasSecondLine)
                     {
                         var secondLine = TextHelper.TruncateToWidth(
                             string.Join(' ', words, wordIndex, words.Length - wordIndex),
                             statusWidth,
-                            font);
+                            statusFont);
                         if (secondLine.Length > 0)
                         {
-                            font.DrawString(spriteBatch, secondLine,
-                                statusPosition + new Vector2(0, font.LineSpacing), color);
+                            statusFont.DrawString(spriteBatch, secondLine,
+                                statusPosition + new Vector2(0, statusFont.LineSpacing), color);
                         }
                     }
                 }
@@ -292,8 +305,25 @@ namespace DTXMania.Game.Lib.Stage.Config
             var instruction = _pickerCancellation == null
                 ? "UP/DOWN: Navigate | ENTER: Select | ESC: Cancel"
                 : "Waiting for folder picker... ESC: Cancel";
-            DrawCenteredText(spriteBatch, font, instruction, virtualWidth,
+            DrawCenteredText(spriteBatch,
+                SelectPanelFont(instruction, font, boldFont, fallbackFont, fallbackBoldFont, bold: false),
+                instruction, virtualWidth,
                 boardY + BoardHeight - 34, PrimaryTextColor);
+        }
+
+        /// <summary>
+        /// Whole-string face for one panel text run: the preferred role face
+        /// (bold slot = boldFont ?? font) when the actual acquired font covers
+        /// <paramref name="text"/>, else the matching fallback face. Null
+        /// fallbacks keep the legacy unchecked behavior for direct/test callers.
+        /// </summary>
+        private static IFont? SelectPanelFont(
+            string? text, IFont? font, IFont? boldFont,
+            IFont? fallbackFont, IFont? fallbackBoldFont, bool bold)
+        {
+            var preferred = bold ? boldFont ?? font : font;
+            var fallback = bold ? fallbackBoldFont ?? fallbackFont : fallbackFont;
+            return DisplayText.SelectFont(text, preferred, fallback);
         }
 
         private int RowCount => _draftRoots.Count + Actions.Length;
@@ -633,6 +663,8 @@ namespace DTXMania.Game.Lib.Stage.Config
             SpriteBatch spriteBatch,
             IFont? font,
             IFont? boldFont,
+            IFont? fallbackFont,
+            IFont? fallbackBoldFont,
             Texture2D? whitePixel,
             int boardX,
             int y,
@@ -656,7 +688,9 @@ namespace DTXMania.Game.Lib.Stage.Config
                 }
             }
 
-            var rowFont = selected ? boldFont ?? font : font;
+            // The face is chosen from the row's own label — root paths are
+            // arbitrary strings a display face may not cover.
+            var rowFont = SelectPanelFont(label, font, boldFont, fallbackFont, fallbackBoldFont, selected);
             var displayLabel = rowIndex < _draftRoots.Count
                 ? FormatRootLabel(rowFont, rowIndex, label)
                 : label;

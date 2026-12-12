@@ -1892,7 +1892,9 @@ namespace DTXMania.Test.Stage
                 PitchSemitones = 3
             };
             var configManager = new Mock<IConfigManager>();
-            var profileLabel = new UILabel();
+            // The field is typed to the caption subclass (it owns CaptionScale);
+            // a plain UILabel would not satisfy the field's runtime type.
+            var profileLabel = new SongSelectionStage.PlaybackProfileLabel();
             configManager.SetupGet(x => x.Config).Returns(config);
             SetPrivateField(stage, "_configManager", configManager.Object);
             SetPrivateField(stage, "_playbackProfileLabel", profileLabel);
@@ -1911,6 +1913,198 @@ namespace DTXMania.Test.Stage
             Assert.Equal(
                 SongSelectionUILayout.UILabels.PlaybackProfile.Size,
                 profileLabel.Size);
+        }
+
+        // HPA-736: the playback caption prefers the theme's mono role face at
+        // native scale; without one (or when it cannot cover the middle dot the
+        // fixed text always contains) it keeps the shared UI font at 0.9.
+
+        private static SongSelectionStage CreateStageForInitializeUI(
+            Mock<IResourceManager> resourceManager,
+            Mock<IConfigManager> configManager,
+            Mock<IFont> uiFont,
+            out SpriteFont uiFontSprite)
+        {
+            var game = CreateGame();
+            SetPrivateField(game, "_graphicsDeviceService", new StubGraphicsDeviceService());
+
+            var stage = CreateStage(game);
+            uiFontSprite = CreateHeadlessSpriteFont();
+            uiFont.SetupGet(f => f.SpriteFont).Returns(uiFontSprite);
+
+            var configData = new ConfigData
+            {
+                PlaySpeedPercent = 75,
+                PitchSemitones = 3
+            };
+            configData.SongRoots[0] = "SongsRoot";
+            configManager.SetupGet(x => x.Config).Returns(configData);
+            resourceManager.Setup(x => x.ResourceExists(It.IsAny<string>())).Returns(false);
+
+            SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            SetPrivateField(stage, "_configManager", configManager.Object);
+            SetPrivateField(stage, "_stageRenderTarget", null);
+            // Activate assigns _font before calling InitializeUI; the profile
+            // label's serif fallback reads the field, not the parameter.
+            SetPrivateField(stage, "_font", uiFont.Object);
+            return stage;
+        }
+
+        [Fact]
+        public void InitializeUI_WhenPlaybackProfileFontCovers_ShouldUseMonoFaceAtNativeScale()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out var uiFontSprite);
+            var monoSprite = CreateHeadlessSpriteFont();
+            var profileFont = new Mock<IFont>();
+            profileFont.SetupGet(f => f.SpriteFont).Returns(monoSprite);
+            profileFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            SetPrivateField(stage, "_playbackProfileFont", profileFont.Object);
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+
+            var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
+                stage, "_playbackProfileLabel");
+            Assert.NotNull(label);
+            Assert.Same(monoSprite, label!.Font);
+            Assert.Equal(1f, label.CaptionScale);
+            Assert.Equal(
+                SongSelectionUILayout.UILabels.PlaybackProfile.Size,
+                label.Size);
+        }
+
+        [Fact]
+        public void InitializeUI_WhenPlaybackProfileFontMissing_ShouldKeepSharedFontAtLegacyScale()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out var uiFontSprite);
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+
+            var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
+                stage, "_playbackProfileLabel");
+            Assert.NotNull(label);
+            Assert.Same(uiFontSprite, label!.Font);
+            Assert.Equal(
+                SongSelectionUILayout.UILabels.PlaybackProfile.TextScale,
+                label.CaptionScale);
+        }
+
+        [Fact]
+        public void InitializeUI_WhenPlaybackProfileFontCannotCover_ShouldKeepSharedFont()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out var uiFontSprite);
+            var profileFont = new Mock<IFont>();
+            profileFont.SetupGet(f => f.SpriteFont).Returns(CreateHeadlessSpriteFont());
+            profileFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+            SetPrivateField(stage, "_playbackProfileFont", profileFont.Object);
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+
+            var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
+                stage, "_playbackProfileLabel");
+            Assert.NotNull(label);
+            Assert.Same(uiFontSprite, label!.Font);
+            Assert.Equal(
+                SongSelectionUILayout.UILabels.PlaybackProfile.TextScale,
+                label.CaptionScale);
+        }
+
+        // HPA-736 fix: the caption's layout measurement must match the scaled
+        // ink DrawText emits — auto-size, alignment and the shadow offset all
+        // derive from MeasureText, which PlaybackProfileLabel scales by
+        // CaptionScale.
+
+        private sealed class RecordingPlaybackProfileLabel : SongSelectionStage.PlaybackProfileLabel
+        {
+            public List<(string Text, Vector2 Position, Color Color)> DrawCalls { get; } = new();
+
+            protected override void DrawText(
+                SpriteBatch spriteBatch, SpriteFont font, string text, Vector2 position, Color color)
+                => DrawCalls.Add((text, position, color));
+        }
+
+        [Fact]
+        public void PlaybackProfileLabel_WhenCaptionScaled_AutoSizeShouldUseScaledMeasure()
+        {
+            var font = CreateHeadlessSpriteFont();
+            var label = new SongSelectionStage.PlaybackProfileLabel
+            {
+                Font = font,
+                CaptionScale = 0.9f
+            };
+            label.Text = "PLAY 1.50x · PITCH +12 st";
+
+            var expected = font.MeasureString(label.Text) * 0.9f;
+            Assert.Equal(expected.X, label.Size.X, 3);
+            Assert.Equal(expected.Y, label.Size.Y, 3);
+        }
+
+        [Fact]
+        public void PlaybackProfileLabel_WhenCaptionScaled_ShouldPositionShadowAndTextFromScaledMeasure()
+        {
+            var font = CreateHeadlessSpriteFont();
+            var label = new RecordingPlaybackProfileLabel
+            {
+                Font = font,
+                Text = "PLAY 1.50x · PITCH +12 st",
+                Position = new Vector2(130, 694),
+                Size = SongSelectionUILayout.UILabels.PlaybackProfile.Size,
+                HorizontalAlignment = DTXMania.Game.Lib.UI.Components.TextAlignment.Center,
+                VerticalAlignment = DTXMania.Game.Lib.UI.Components.TextAlignment.Center,
+                CaptionScale = 0.9f,
+                HasShadow = true,
+                ShadowOffset = new Vector2(2, 2),
+                ShadowColor = Color.Black,
+                TextColor = Color.White
+            };
+            label.Activate();
+
+            label.Draw(CreateUninitializedSpriteBatch(), 0);
+
+            // Centered on the band using the SCALED measure, not the raw one.
+            var scaledSize = font.MeasureString(label.Text) * 0.9f;
+            var bounds = new Rectangle(130, 694, 224, 24);
+            var expected = new Vector2(
+                bounds.X + (bounds.Width - scaledSize.X) / 2f,
+                bounds.Y + (bounds.Height - scaledSize.Y) / 2f);
+
+            Assert.Equal(2, label.DrawCalls.Count);
+            Assert.Equal(label.Text, label.DrawCalls[0].Text);
+            Assert.Equal(Color.Black, label.DrawCalls[0].Color);
+            Assert.Equal(expected.X + 2f, label.DrawCalls[0].Position.X, 3);
+            Assert.Equal(expected.Y + 2f, label.DrawCalls[0].Position.Y, 3);
+            Assert.Equal(label.Text, label.DrawCalls[1].Text);
+            Assert.Equal(Color.White, label.DrawCalls[1].Color);
+            Assert.Equal(expected.X, label.DrawCalls[1].Position.X, 3);
+            Assert.Equal(expected.Y, label.DrawCalls[1].Position.Y, 3);
+        }
+
+        [Fact]
+        public void InitializeUI_ShouldForwardRoleFontsToSongListDisplay()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _);
+            var barTitleFont = new Mock<IFont>();
+            var artistFont = new Mock<IFont>();
+            SetPrivateField(stage, "_barTitleFont", barTitleFont.Object);
+            SetPrivateField(stage, "_artistFont", artistFont.Object);
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+
+            var display = GetPrivateField<SongListDisplay>(stage, "_songListDisplay");
+            Assert.NotNull(display);
+            Assert.Same(barTitleFont.Object, display!.BarTitleFont);
+            Assert.Same(artistFont.Object, display.ArtistFont);
         }
 
         [Fact]

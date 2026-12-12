@@ -51,17 +51,21 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ResolveItemBarX_WithEmptyTheme_ShouldKeepNxPosition()
+        public void ResolveItemBarX_WithEmptyTheme_ShouldUseDerivedDividerColumn()
         {
+            // No theme override: the divider strip sits in its derived column between the
+            // menu and item columns inside the board band.
             Assert.Equal(DTXMania.Game.Lib.UI.Layout.ConfigUILayout.ItemBarRect.X,
                 ConfigStage.ResolveItemBarX(SkinTheme.Empty));
+            Assert.Equal(309, ConfigStage.ResolveItemBarX(SkinTheme.Empty));
         }
 
         [Fact]
         public void ResolveItemBarX_WithThemedX_ShouldUseThemedValue()
         {
-            // CX Neon parks the NX separator strip off-screen: at NX x=400 it
-            // crosses the CX menu panel's right border.
+            // Custom skins may still park the separator strip off-screen (negative X makes
+            // DrawItemBar's Right<=0 guard skip it) or nudge it; the override wins over the
+            // derived column.
             var theme = SkinTheme.Parse(new[] { "Config.ItemBarX=-100" });
 
             Assert.Equal(-100, ConfigStage.ResolveItemBarX(theme));

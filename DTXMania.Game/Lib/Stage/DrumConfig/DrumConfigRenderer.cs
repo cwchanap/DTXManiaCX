@@ -132,9 +132,9 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             Text(sb, _monoFont, L.Subtitle, L.SubtitlePosition, _palette.TextTertiary);
 
             // MIDI caption, status dot and device name, right-aligned to MidiGroupRight. The mono
-            // face is Latin-only, so a non-ASCII name (a Japanese device) uses the serif.
+            // face bakes only a cmap subset, so a name it cannot cover (e.g. Japanese) uses the serif.
             var (deviceText, connected) = view.Midi;
-            var nameFont = DisplayText.IsAsciiDisplayable(deviceText) ? _monoFont : _serifFont ?? _monoFont;
+            var nameFont = DisplayText.CanRender(_monoFont, deviceText) ? _monoFont : _serifFont ?? _monoFont;
             var name = nameFont != null ? TextHelper.TruncateToWidth(deviceText, L.MidiDeviceMaxWidth, nameFont) : deviceText;
             float nameWidth = nameFont?.MeasureString(name).X ?? name.Length * 8f;
             int captionWidth = CaptionWidth("MIDI");

@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game;
 using System;
@@ -92,7 +93,19 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture? _whitePixelResource;
         private IFont? _font;
         private IFont? _boldFont;
+        // Optional themed body faces ("Config.Font*"/"Config.BoldFont*"); null
+        // keeps _font/_boldFont — the NotoSerifJP CJK fallback — for every
+        // string, and per-string coverage falls back to it as well. All four
+        // roles share the LoadThemedFonts/ReleaseThemedFonts lifecycle pair so
+        // a live skin switch reselects the serif fallback too.
+        private IFont? _bodyFont;
+        private IFont? _bodyBoldFont;
         private IResourceManager? _resourceManager;
+
+        // Serif fallback pair spec, shared by the fatal activation load and
+        // the lifecycle pair's reload.
+        private const string FallbackFontFamily = "NotoSerifJP";
+        private const int FallbackFontSize = 14;
 
         private ITexture? _backgroundTexture;
         private ITexture? _itemBarTexture;
@@ -104,13 +117,16 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture? _itemBoxCursorTexture;
         private ITexture? _descriptionPanelTexture;
 
-        // Scissor state for clipping the scrolling item list to the inner board. A row stays
-        // visible while its box merely intersects the header→footer band, so rows near the top or
-        // bottom of the scroll extend past the board edges; without clipping that overflow draws on
-        // the bare background above the header / below the footer. Reopening the item-list batch with
-        // this rasterizer (ScissorTestEnable) confines the rows to the board so they slide under its
-        // frame instead of spilling. Created in InitializeGraphics; null in headless tests where the
-        // clip hooks are overridden to no-ops.
+        // Scissor state for clipping the scrolling item list to the item column envelope
+        // (item box plus the selection cursor's left overhang) within the board's vertical
+        // band. A row stays visible while its box merely intersects the header→footer band,
+        // so rows near the top or bottom of the scroll extend past the board edges; without
+        // clipping that overflow draws on the bare background above the header / below the
+        // footer, and an unbounded horizontal clip would let item ink bleed into the menu,
+        // divider and help columns. Reopening the item-list batch with this rasterizer
+        // (ScissorTestEnable) confines the rows to the envelope so they slide under the
+        // board frame instead of spilling. Created in InitializeGraphics; null in headless
+        // tests where the clip hooks are overridden to no-ops.
         private RasterizerState? _itemClipRasterizer;
         private Rectangle _savedScissorRectangle;
         // True between ApplyScissorRectangle and RestoreScissorRectangle. Guards against an
@@ -143,9 +159,10 @@ namespace DTXMania.Game.Lib.Stage
             : ResolveThemedColor(theme, "Config.ValueText", "UI.TextPrimary", ValueDarkText);
 
         /// <summary>
-        /// X of the NX vertical separator strip (4_item bar.png): "Config.ItemBarX"
-        /// → NX 400. At NX x=400 the strip crosses the CX Neon menu panel's right
-        /// border, so that skin parks it off-screen.
+        /// X of the vertical separator strip (4_item bar.png) between the menu and item
+        /// columns: "Config.ItemBarX" → the derived in-board divider column. Custom skins
+        /// may still park it off-screen (negative X) or nudge it; the board band always
+        /// comes from <see cref="ConfigUILayout.ItemBarRect"/>.
         /// </summary>
         internal static int ResolveItemBarX(ISkinTheme theme) =>
             theme.GetInt("Config.ItemBarX", ConfigUILayout.ItemBarRect.X);
@@ -160,6 +177,29 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>Resolves description title text from the skin, palette, or NX fallback.</summary>
         internal static Color ResolveDescriptionTitleTextColor(ISkinTheme theme) =>
             ResolveThemedColor(theme, "Config.DescriptionTitleText", "UI.TextPrimary", DescriptionTitleText);
+
+        /// <summary>
+        /// Optional body-text family: "Config.FontFamily", empty = the NotoSerifJP
+        /// pair for every string (NX behavior). Strings the face cannot cover —
+        /// arbitrary folder/skin names — fall back per string to that pair.
+        /// </summary>
+        internal static string ResolveBodyFontFamily(ISkinTheme theme) =>
+            theme.GetString("Config.FontFamily", string.Empty);
+
+        /// <summary>Point size for the body face: "Config.FontSize" → NX 14.</summary>
+        internal static int ResolveBodyFontSize(ISkinTheme theme) =>
+            theme.GetInt("Config.FontSize", 14);
+
+        /// <summary>
+        /// Optional bold body family: "Config.BoldFontFamily", empty = the
+        /// regular body face when set, else the NotoSerifJP bold.
+        /// </summary>
+        internal static string ResolveBodyBoldFontFamily(ISkinTheme theme) =>
+            theme.GetString("Config.BoldFontFamily", string.Empty);
+
+        /// <summary>Point size for the bold body face: "Config.BoldFontSize" → NX 14.</summary>
+        internal static int ResolveBodyBoldFontSize(ISkinTheme theme) =>
+            theme.GetInt("Config.BoldFontSize", 14);
         private static readonly Color MenuCursorFallback = new(64, 96, 160, 180);
         private static readonly Color ItemCursorFallback = new(96, 96, 160, 180);
         private static readonly Color ImportStatusColor = new(180, 220, 255);
@@ -397,8 +437,13 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Panel draws in the same scaled 1280x720 space as the rest of the stage, so it
                 // receives the virtual dimensions (not the raw viewport) and centers within them.
-                _activePanel.Draw(spriteBatch, _font, _boldFont, _whitePixel,
-                    ConfigUILayout.ScreenWidth, ConfigUILayout.ScreenHeight);
+                // Preferred role faces first (null keeps the panel on its
+                // fallback params); the NotoSerifJP pair rides along so
+                // arbitrary strings the body face cannot cover — folder and
+                // skin names — still render readable glyphs.
+                _activePanel.Draw(spriteBatch, _bodyFont, _bodyBoldFont, _whitePixel,
+                    ConfigUILayout.ScreenWidth, ConfigUILayout.ScreenHeight,
+                    _font, _boldFont);
             }
 
             EndDrawFrame(spriteBatch);
@@ -417,10 +462,7 @@ namespace DTXMania.Game.Lib.Stage
             _skinManager?.Dispose();
             _skinManager = null;
 
-            _font?.RemoveReference();
-            _font = null;
-            _boldFont?.RemoveReference();
-            _boldFont = null;
+            ReleaseThemedFonts();
             ReleaseTextures();
 
             // OnActivate allocates a fresh SpriteBatch/white-pixel each entry. Dispose them here
@@ -457,15 +499,12 @@ namespace DTXMania.Game.Lib.Stage
                 _spriteBatch?.Dispose();
                 _itemClipRasterizer?.Dispose();
 
-                _font?.RemoveReference();
-                _boldFont?.RemoveReference();
+                ReleaseThemedFonts();
                 ReleaseTextures();
 
                 _whitePixel = null;
                 _spriteBatch = null;
                 _itemClipRasterizer = null;
-                _font = null;
-                _boldFont = null;
                 _resourceManager = null; // shared game-wide instance; do NOT dispose
             }
 
@@ -493,17 +532,17 @@ namespace DTXMania.Game.Lib.Stage
             _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
             _whitePixel = _whitePixelResource?.Texture;
 
+            // The serif pair stays fatal on activation (no further fallback
+            // exists); LoadThemedFonts below then re-acquires all four roles
+            // through the shared lifecycle pair.
             try
             {
-                _font = _resourceManager.LoadFont("NotoSerifJP", 14);
-                _boldFont = _resourceManager.LoadFont("NotoSerifJP", 14, FontStyle.Bold);
+                _font = _resourceManager.LoadFont(FallbackFontFamily, FallbackFontSize);
+                _boldFont = _resourceManager.LoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Bold);
             }
             catch
             {
-                _font?.RemoveReference();
-                _font = null;
-                _boldFont?.RemoveReference();
-                _boldFont = null;
+                ReleaseThemedFonts();
                 _whitePixelResource?.RemoveReference();
                 _whitePixelResource = null;
                 _whitePixel = null;
@@ -514,8 +553,93 @@ namespace DTXMania.Game.Lib.Stage
                 throw;
             }
 
+            // All four roles are (re)selected from the current theme; each
+            // failure degrades to the serif pair, never to a missing font.
+            LoadThemedFonts();
+
             LoadSkinTextures();
         }
+
+        /// <summary>
+        /// (Re)selects every Config font role from the CURRENT theme — the
+        /// serif fallback pair plus the themed body faces. Called on
+        /// activation and again after a successful live skin switch — the
+        /// font cache is global (assets are not skin-evicted), so each role
+        /// is a fresh LoadFont reference balanced by
+        /// <see cref="ReleaseThemedFonts"/>. An empty family or a failed load
+        /// leaves the role null; the body roles then keep the serif pair for
+        /// every string.
+        /// </summary>
+        private void LoadThemedFonts()
+        {
+            ReleaseThemedFonts();
+            var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+            _font = TryLoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Regular);
+            _boldFont = TryLoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Bold);
+            _bodyFont = TryLoadFont(
+                ResolveBodyFontFamily(theme), ResolveBodyFontSize(theme), FontStyle.Regular);
+            _bodyBoldFont = TryLoadFont(
+                ResolveBodyBoldFontFamily(theme), ResolveBodyBoldFontSize(theme), FontStyle.Bold);
+        }
+
+        private void ReleaseThemedFonts()
+        {
+            _font?.RemoveReference();
+            _font = null;
+            _boldFont?.RemoveReference();
+            _boldFont = null;
+            _bodyFont?.RemoveReference();
+            _bodyFont = null;
+            _bodyBoldFont?.RemoveReference();
+            _bodyBoldFont = null;
+        }
+
+        /// <summary>
+        /// Acquire one Config font role; an empty family, a failed load, or a
+        /// font that is not the requested face (flagged default fallback or
+        /// silent family substitution) yields null. Rejected owned references
+        /// are released immediately rather than retained until deactivation.
+        /// </summary>
+        private IFont? TryLoadFont(string family, int size, FontStyle style)
+        {
+            if (family.Length == 0 || _resourceManager == null)
+                return null;
+            try
+            {
+                var font = _resourceManager.LoadFont(family, size, style);
+                if (font != null
+                    && (font.IsDefaultFontFallback || DisplayText.IsSubstitutedFontFamily(font, family)))
+                {
+                    font.RemoveReference();
+                    return null;
+                }
+                return font;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Config font '{Family}' failed to load; keeping the serif face", family);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Whole-string face for one Config text run: the themed body face when
+        /// the actual acquired font covers <paramref name="text"/>, else the
+        /// NotoSerifJP role face. The bold slot prefers the bold body face, then
+        /// the regular body face (one deliberate body face; emphasis stays on
+        /// cursor/color), then the serif bold. Measure, truncate and ink all
+        /// use the returned face.
+        /// </summary>
+        private IFont? SelectTextFont(string? text, bool bold) =>
+            DisplayText.SelectFont(
+                text,
+                bold ? _bodyBoldFont ?? _bodyFont : _bodyFont,
+                // The serif pair is a fallback CHAIN, not two isolated roles:
+                // when one member was rejected (flagged default fallback or
+                // silent substitution), the surviving serif member still
+                // serves so Config labels never lose their floor to a single
+                // missing Noto asset.
+                bold ? _boldFont ?? _font : _font ?? _boldFont);
 
         /// <summary>
         /// Loads the stage's skin textures. Called from InitializeGraphics on activation and
@@ -1082,6 +1206,12 @@ namespace DTXMania.Game.Lib.Stage
                 // harmless — it just balances the ref count for bookkeeping.
                 ReleaseTextures();
                 LoadSkinTextures();
+
+                // Fonts are NOT skin-evicted (the baked-font cache is global),
+                // but the theme CHOICES are skin-specific: reselect the body
+                // roles from the new CurrentTheme so the new skin's typeface
+                // applies immediately, next to the texture reload above.
+                LoadThemedFonts();
             }
         }
 
@@ -1784,17 +1914,16 @@ namespace DTXMania.Game.Lib.Stage
                 DrawFilledRectangle(spriteBatch, cursorRect, MenuCursorFallback);
             }
 
-            if (_font == null || _boldFont == null)
-                return;
-
             for (int i = 0; i < _categories.Count; i++)
             {
                 bool selected = i == _currentCategoryIndex;
-                var font = selected ? _boldFont : _font;
+                var label = _categories[i].Name;
+                var font = SelectTextFont(label, selected);
+                if (font == null)
+                    continue;
                 var color = selected
                     ? ResolveSelectedMenuTextColor(_resourceManager?.CurrentTheme ?? SkinTheme.Empty)
                     : LightText;
-                var label = _categories[i].Name;
                 var size = font.MeasureString(label);
                 var cursor = ConfigUILayout.MenuCursorRect(i);
                 // Center the label horizontally on the panel and vertically within the cursor band.
@@ -1813,10 +1942,11 @@ namespace DTXMania.Game.Lib.Stage
             var category = _categories[_currentCategoryIndex];
             var items = category.Items;
 
-            // Clip the scrolling list to the inner board so rows near the top/bottom of the scroll
-            // slide under the board frame instead of spilling onto the bare background above the
-            // header / below the footer. try/finally keeps the SpriteBatch balanced even on the
-            // early return in the text pass (so the description/header panels keep drawing).
+            // Clip the scrolling list to the item column envelope (box plus cursor overhang)
+            // within the board's vertical band, so rows near the top/bottom of the scroll slide
+            // under the board frame and item ink never crosses into the menu, divider or help
+            // columns. try/finally keeps the SpriteBatch balanced even on the early return in
+            // the text pass (so the description/header panels keep drawing).
             BeginItemClip(spriteBatch);
             try
             {
@@ -1844,10 +1974,10 @@ namespace DTXMania.Game.Lib.Stage
                         DrawFilledRectangle(spriteBatch, ConfigUILayout.ItemCursorRect, ItemCursorFallback);
                 }
 
-                if (_font == null || _boldFont == null)
-                    return;
-
-                // Text pass.
+                // Text pass. Name and value each pick their own whole-string
+                // face — values are arbitrary (paths, key names, folder
+                // pickers) so a display face that cannot cover them falls
+                // back to the serif role face.
                 for (int i = 0; i < items.Count; i++)
                 {
                     int rowTopY = ConfigUILayout.RowTopY(i, _itemScroll);
@@ -1855,21 +1985,28 @@ namespace DTXMania.Game.Lib.Stage
                         continue;
                     var item = items[i];
                     bool selected = !_focusOnMenu && i == category.SelectedIndex;
-                    var font = selected ? _boldFont : _font;
 
-                    var displayName = TextHelper.TruncateToWidth(item.Name, ConfigUILayout.ItemNameMaxWidth, font);
-                    font.DrawString(spriteBatch, displayName, ConfigUILayout.ItemNamePos(rowTopY),
-                        selected ? SelectedNameText : LightText);
+                    var nameFont = SelectTextFont(item.Name, selected);
+                    if (nameFont != null)
+                    {
+                        var displayName = TextHelper.TruncateToWidth(item.Name, ConfigUILayout.ItemNameMaxWidth, nameFont);
+                        nameFont.DrawString(spriteBatch, displayName, ConfigUILayout.ItemNamePos(rowTopY),
+                            selected ? SelectedNameText : LightText);
+                    }
 
                     var value = GetItemValueText(item);
                     if (!string.IsNullOrEmpty(value))
                     {
-                        var displayValue = TextHelper.TruncateToWidth(value, ConfigUILayout.ItemValueMaxWidth, font);
-                        var valuePos = ConfigUILayout.ItemValuePos(rowTopY);
-                        // Every value (including the nav ">" marker) sits on the itembox value cell;
-                        // the color is theme-resolved (NX: dark on the white cell, CX Neon: light on dark).
-                        Color valueColor = ResolveValueColor(selected, _resourceManager?.CurrentTheme ?? SkinTheme.Empty);
-                        font.DrawString(spriteBatch, displayValue, valuePos, valueColor);
+                        var valueFont = SelectTextFont(value, selected);
+                        if (valueFont != null)
+                        {
+                            var displayValue = TextHelper.TruncateToWidth(value, ConfigUILayout.ItemValueMaxWidth, valueFont);
+                            var valuePos = ConfigUILayout.ItemValuePos(rowTopY);
+                            // Every value (including the nav ">" marker) sits on the itembox value cell;
+                            // the color is theme-resolved (NX: dark on the white cell, CX Neon: light on dark).
+                            Color valueColor = ResolveValueColor(selected, _resourceManager?.CurrentTheme ?? SkinTheme.Empty);
+                            valueFont.DrawString(spriteBatch, displayValue, valuePos, valueColor);
+                        }
                     }
                 }
             }
@@ -1882,10 +2019,11 @@ namespace DTXMania.Game.Lib.Stage
         // ---- Item-list scissor clip seam contract ----
         //
         // The following ten protected virtual methods form the scissor-clip lifecycle used to
-        // confine the scrolling item list to the inner board. They are extracted as seams so a
-        // headless test spy (ConfigStageRenderSpy) can override the SpriteBatch/GraphicsDevice
-        // touches as no-ops while still exercising the scissor-rectangle wiring — the invariant
-        // that actually confines the rows.
+        // confine the scrolling item list to the item column envelope within the board's
+        // vertical band. They are extracted as seams so a headless test spy
+        // (ConfigStageRenderSpy) can override the SpriteBatch/GraphicsDevice touches as
+        // no-ops while still exercising the scissor-rectangle wiring — the invariant that
+        // actually confines the rows.
         //
         // Entry points: BeginItemClip / EndItemClip (called in matched pairs around the item-list
         // draw). These are the only methods production code calls directly.
@@ -1912,16 +2050,16 @@ namespace DTXMania.Game.Lib.Stage
         // ApplyScissorRectangle restores the default {0,0,0,0} rectangle — only reachable by
         // subclass misuse; the entry points enforce the pairing.
 
-        // Flush the current batch, narrow the scissor rectangle to the inner board, and reopen the
-        // batch with scissor-test enabled so the item list is clipped to the board. The scissor
-        // rectangle is in render-target pixels; the fixed 1280x720 render target is the draw
-        // surface, so no viewport transform is needed (coords are already 1:1 in virtual space).
-        // Paired with EndItemClip.
+        // Flush the current batch, narrow the scissor rectangle to the item column envelope,
+        // and reopen the batch with scissor-test enabled so the item list is clipped to it.
+        // The scissor rectangle is in render-target pixels; the fixed 1280x720 render target
+        // is the draw surface, so no viewport transform is needed (coords are already 1:1 in
+        // virtual space). Paired with EndItemClip.
         //
         // The SpriteBatch.End/Begin calls are delegated to FlushCurrentBatch/BeginClippedBatch so
         // a headless test spy can no-op those (they need a real GraphicsDevice) while still
         // exercising this method's ApplyScissorRectangle(GetItemClipRectangle()) wiring — the
-        // invariant that actually confines the rows to the board.
+        // invariant that actually confines the rows to the item column.
         [ExcludeFromCodeCoverage]
         protected virtual void BeginItemClip(SpriteBatch spriteBatch)
         {
@@ -1957,11 +2095,12 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         protected virtual void BeginDefaultBatch(SpriteBatch spriteBatch) => spriteBatch.Begin();
 
-        // The rectangle the item list is clipped to. Defaults to the inner board so the scrolling
-        // rows slide under the board frame; extracted as a seam so a headless test can assert the
-        // clip rect matches the drawn board without a GraphicsDevice.
+        // The rectangle the item list is clipped to: the item column envelope (box plus cursor
+        // overhang) within the board's vertical band, so scrolling rows slide under the board
+        // frame and item ink stays out of the neighboring columns. Extracted as a seam so a
+        // headless test can assert the clip rect without a GraphicsDevice.
         protected virtual Rectangle GetItemClipRectangle()
-            => ConfigUILayout.InnerBoardRect;
+            => ConfigUILayout.ItemListClipRect;
 
         // The rasterizer used for the clipped item-list batch. Extracted as a seam so a headless
         // test can assert ScissorTestEnable is set (the invariant that actually confines the rows).
@@ -2053,26 +2192,142 @@ namespace DTXMania.Game.Lib.Stage
                 DrawFilledRectangle(spriteBatch, ConfigUILayout.DescriptionPanelRect, PanelFallbackColor);
 
             // Title: the selected item's name; legacy NX used a white upper cell, themed skins resolve via ResolveDescriptionTitleTextColor.
+            // Long names ellipsize to the panel's text column so the title stays inside the help panel.
             string title = category.SelectedItem?.Name ?? category.Name;
-            if (!string.IsNullOrEmpty(title) && _boldFont != null)
-                _boldFont.DrawString(spriteBatch, title, ConfigUILayout.DescriptionTitlePos,
+            var titleFont = SelectTextFont(title, bold: true);
+            if (!string.IsNullOrEmpty(title) && titleFont != null)
+            {
+                var displayTitle = TextHelper.TruncateToWidth(title, ConfigUILayout.DescriptionWrapWidth, titleFont);
+                titleFont.DrawString(spriteBatch, displayTitle, ConfigUILayout.DescriptionTitlePos,
                     ResolveDescriptionTitleTextColor(_resourceManager?.CurrentTheme ?? SkinTheme.Empty));
+            }
 
             // Body: the selected item's description, wrapped, on the black lower cell.
+            // The face is chosen from the whole text before wrapping so every
+            // measured line and its ink stay on one face.
             string text = category.SelectedItem?.Description ?? string.Empty;
 
-            if (string.IsNullOrEmpty(text) || _font == null)
+            if (string.IsNullOrEmpty(text))
                 return;
 
-            var pos = ConfigUILayout.DescriptionBodyPos;
-            foreach (var line in WrapText(_font, text, ConfigUILayout.DescriptionWrapWidth))
+            var bodyFont = SelectTextFont(text, bold: false);
+            if (bodyFont == null)
+                return;
+
+            // Body lines are built so layout always sees the exact strings that get
+            // drawn, in three passes:
+            //  1. Explicit newlines split first — WrapText only breaks on spaces, so a
+            //     '\n' left inside a wrapped line would draw extra rows at the
+            //     renderer's fixed LineSpacing with no ink-gap adjustment (〱\n〱
+            //     would still overlap). Blank segments keep their row.
+            //  2. Each segment word-wraps on the selected face, then every line is
+            //     clipped to the text column — clipping can drop a tall glyph (〱)
+            //     whose ink would otherwise poison the vertical fit for ink that is
+            //     never drawn.
+            //  3. Vertical fitting runs in two phases so the overflow marker is
+            //     only drawn when the unmarked form cannot fit:
+            //     a. ALL candidates unmarked — the only no-truncation case.
+            //     b. Otherwise the first rejected line u failed unmarked after
+            //        the same preceding lines, and any prefix longer than u + 1
+            //        keeps it unmarked and non-final — impossible. Prefixes
+            //        k = u+1 downward are tried with candidates[0..k-2] unmarked
+            //        plus the markerized last line; origins come from
+            //        ConfigUILayout.DescriptionBodyLineOrigins on those FINAL
+            //        drawable strings (marker dots have ink too, and markerizing
+            //        can shrink ink — a trailing descender like 'y' is dropped
+            //        for "..."). Prefix length strictly decreases, so this
+            //        terminates.
+            var bodyX = ConfigUILayout.DescriptionBodyPos.X;
+            var wrapWidth = ConfigUILayout.DescriptionWrapWidth;
+            var candidates = WrapDescriptionBodyLines(bodyFont, text, wrapWidth);
+
+            // Phase 1 — every candidate unmarked: the only case that draws no
+            // overflow marker at all.
+            var unmarkedOrigins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont, candidates);
+            if (unmarkedOrigins.Count == candidates.Count)
             {
-                _font.DrawString(spriteBatch, line, pos, LightText);
-                pos.Y += ConfigUILayout.DescriptionLineHeight;
+                for (var i = 0; i < candidates.Count; i++)
+                    bodyFont.DrawString(spriteBatch, candidates[i],
+                        new Vector2(bodyX, unmarkedOrigins[i]), LightText);
+                return;
+            }
+
+            // Phase 2 — u + 1 is the maximum possible visible prefix (it also
+            // covers u + 1 == candidates.Count, where the rejected line was the
+            // final candidate itself and only its MARKED form can fit — the
+            // unmarked last line was never markerized, so it must be retried).
+            // The first k whose final strings all fit wins; nothing fitting
+            // draws nothing.
+            for (var prefix = unmarkedOrigins.Count + 1; prefix > 0; prefix--)
+            {
+                var drawables = MarkerizedBodyPrefix(candidates, prefix, wrapWidth, bodyFont);
+                var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont, drawables);
+                if (origins.Count != prefix)
+                    continue;
+                for (var i = 0; i < prefix; i++)
+                    bodyFont.DrawString(spriteBatch, drawables[i],
+                        new Vector2(bodyX, origins[i]), LightText);
+                return;
             }
         }
 
-        private static IEnumerable<string> WrapText(IFont font, string text, int maxWidth)
+        // Candidate body lines in draw order: explicit newlines split first (blank
+        // segments keep a row), each segment word-wraps, and every line is clipped
+        // to the text column — the same TruncateToWidth every non-final line always got.
+        private static List<string> WrapDescriptionBodyLines(IFont font, string text, int wrapWidth)
+        {
+            var lines = new List<string>();
+            foreach (var segment in text.Split('\n'))
+            {
+                var wrapped = WrapText(font, segment, wrapWidth).ToList();
+                if (wrapped.Count == 0)
+                    wrapped.Add(string.Empty);
+                foreach (var line in wrapped)
+                    lines.Add(TextHelper.TruncateToWidth(line, wrapWidth, font) ?? line);
+            }
+            return lines;
+        }
+
+        // The drawable form of a visible prefix once unmarked fitting has
+        // failed: candidates[0..prefix-2] stay unmarked and the last line ALWAYS
+        // carries the overflow marker — even when the prefix covers every
+        // candidate, because reaching this path means the unmarked last line
+        // already failed to fit and markerization is what shrinks its ink (a
+        // trailing descender dropped for "...").
+        private static List<string> MarkerizedBodyPrefix(
+            IReadOnlyList<string> candidates, int prefix, float wrapWidth, IFont font)
+        {
+            var drawables = new List<string>(prefix);
+            for (var i = 0; i < prefix - 1; i++)
+                drawables.Add(candidates[i]);
+            drawables.Add(TruncateBodyLineWithMarker(candidates[prefix - 1], wrapWidth, font));
+            return drawables;
+        }
+
+        // Final visible body line when the wrap overflows: always ends in exactly
+        // one "...". TruncateToWidthCore runs the same longest-prefix search as
+        // TruncateToWidth but without the fits-whole early return, so the marker
+        // is budgeted inside the FULL text-column width — never subtracted twice —
+        // and a line that fits whole still gives up characters until its marker
+        // fits (29 chars @8px cannot take "..." in 248px, but 28 can). The
+        // trailing dot run then collapses to a single marker — a retained prefix
+        // (or the source line) already ending in "..." would otherwise stack into
+        // "......".
+        private static string TruncateBodyLineWithMarker(string line, float maxWidth, IFont font)
+        {
+            const string marker = "...";
+            var clipped = TextHelper.TruncateToWidthCore(
+                line, maxWidth, font.MeasureString, truncateStart: false);
+            if (clipped.Length == 0)
+                return clipped;
+
+            var end = clipped.Length;
+            while (end > 0 && clipped[end - 1] == '.')
+                end--;
+            return clipped.Substring(0, end) + marker;
+        }
+
+        internal static IEnumerable<string> WrapText(IFont font, string text, int maxWidth)
         {
             var line = new StringBuilder();
             foreach (var word in text.Split(' '))
@@ -2102,12 +2357,13 @@ namespace DTXMania.Game.Lib.Stage
             else
                 DrawFilledRectangle(spriteBatch, ConfigUILayout.HeaderRect, PanelFallbackColor);
 
-            if (_font != null)
+            const string title = "CONFIGURATION";
+            var titleFont = SelectTextFont(title, bold: false);
+            if (titleFont != null)
             {
-                const string title = "CONFIGURATION";
-                var size = _font.MeasureString(title);
+                var size = titleFont.MeasureString(title);
                 var pos = new Vector2((ConfigUILayout.ScreenWidth - size.X) / 2f, ConfigUILayout.TitleY);
-                _font.DrawString(spriteBatch, title, pos, LightText);
+                titleFont.DrawString(spriteBatch, title, pos, LightText);
             }
 
             if (_footerPanelTexture?.Texture != null)
@@ -2115,8 +2371,8 @@ namespace DTXMania.Game.Lib.Stage
             else
                 DrawFilledRectangle(spriteBatch, ConfigUILayout.FooterRect, PanelFallbackColor);
 
-            if (_font != null)
-                _font.DrawString(spriteBatch, ConfigUILayout.InstructionsText, ConfigUILayout.InstructionsPos, LightText);
+            SelectTextFont(ConfigUILayout.InstructionsText, bold: false)
+                ?.DrawString(spriteBatch, ConfigUILayout.InstructionsText, ConfigUILayout.InstructionsPos, LightText);
         }
 
         private void DrawImportStatus(SpriteBatch spriteBatch)
@@ -2124,10 +2380,13 @@ namespace DTXMania.Game.Lib.Stage
             var status = string.IsNullOrEmpty(_songFolderStatus)
                 ? _importStatus
                 : _songFolderStatus;
-            if (string.IsNullOrEmpty(status) || _font == null)
+            if (string.IsNullOrEmpty(status))
                 return;
 
-            _font.DrawString(spriteBatch, status, ConfigUILayout.ImportStatusPos, ImportStatusColor);
+            // Status text can carry arbitrary folder paths — pick the face
+            // from the whole status string.
+            SelectTextFont(status, bold: false)
+                ?.DrawString(spriteBatch, status, ConfigUILayout.ImportStatusPos, ImportStatusColor);
         }
 
         // The stage draws into the fixed 1280x720 render target (letterboxed to the window once

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
@@ -10,6 +11,7 @@ using DTXMania.Game.Lib.Song.Filtering;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Components;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework.Input;
 using Moq;
 using Xunit;
@@ -31,6 +33,20 @@ namespace DTXMania.Test.Stage
         {
             Type = NodeType.Score,
             Title = title
+        };
+
+        private static SongListNode BookmarkedScoreNode(string title, int songId, string directoryPath) => new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = title,
+            DirectoryPath = directoryPath,
+            DatabaseSongId = songId,
+            DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song
+            {
+                Id = songId,
+                Title = title,
+                IsBookmarked = true
+            }
         };
 
         // Tests that need the tabs owner build the stage through the constructor factory
@@ -436,6 +452,337 @@ namespace DTXMania.Test.Stage
 
             // On All Songs tab, Back should clear the filter as before.
             Assert.Null(GetPrivateField<IReadOnlyList<FilteredSongResult>>(stage, "_filteredView"));
+        }
+
+        // --- Preview panel visibility on flat tabs (HPA-736) ---
+        //
+        // The stage derives _previewImagePanel.Visible once per OnUpdate from the
+        // projected selection: All Songs always shows it; a flat tab shows it only
+        // while its list has a selected row. The assignment sits after the pending
+        // tab-list refresh is applied, so the same update that projects an empty
+        // list already hides the panel before the next draw — no visibility state
+        // or extra event handlers are involved.
+
+        private const double PreviewImageWait =
+            DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Timing.PreviewImageWaitSeconds;
+
+        private static (SongSelectionStage Stage, SongSelectionTabs Tabs, SongListDisplay Display, PreviewImagePanel Panel)
+            CreateStageWithPreview(
+                Func<Task<List<SongListNode>>>? loadRecentPlaysAsync = null,
+                Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
+                Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null)
+        {
+            var (stage, tabs) = CreateStageWithTabs(
+                loadRecentPlaysAsync: loadRecentPlaysAsync,
+                loadBookmarkedNodesAsync: loadBookmarkedNodesAsync,
+                setBookmarkAsync: setBookmarkAsync);
+            var display = new SongListDisplay();
+            var panel = new PreviewImagePanel { Visible = true };
+            AttachCoreUi(stage, display, previewPanel: panel);
+            // Production wires SelectionChanged in InitializeUI; stage-level tests
+            // attach the same handler so preview content tracks the projected rows.
+            display.SelectionChanged += (sender, e) =>
+                InvokePrivateMethod(stage, "OnSongSelectionChanged", sender, e);
+            SetPrivateField(stage, "_uiManager", null); // no headless UI work needed here
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            stage.InstallTestBackgroundScope();
+            return (stage, tabs, display, panel);
+        }
+
+        private static bool UpdateUntil(SongSelectionStage stage, Func<bool> condition)
+        {
+            return SpinWait.SpinUntil(
+                () =>
+                {
+                    stage.Update(0.016);
+                    return condition();
+                },
+                TimeSpan.FromSeconds(5));
+        }
+
+        [Fact]
+        public void OnUpdate_OnAllSongsTab_KeepsPreviewVisible()
+        {
+            var (stage, tabs, display, panel) = CreateStageWithPreview();
+            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { ScoreNode("A1") });
+            SetPrivateField(stage, "_filteredView", null);
+            tabs.RequestAsyncTabListRefresh();
+
+            stage.Update(0.016);
+
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            Assert.Equal(2, display.CurrentList.Count); // song + Random row
+            Assert.NotNull(display.SelectedSong);
+            Assert.True(panel.Visible);
+        }
+
+        [Fact]
+        public void OnUpdate_OnPendingEmptyFlatTab_HidesPreviewInTheSameUpdate()
+        {
+            var gate = new TaskCompletionSource<List<SongListNode>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var (stage, tabs, display, panel) = CreateStageWithPreview(
+                loadRecentPlaysAsync: () => gate.Task);
+
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+            stage.Update(0.016);
+
+            // The pending load has applied nothing yet: the projection is empty, so
+            // the panel hides in this same update — before any draw could show it.
+            // The refresh flag is consumed and the distinct pending state (no
+            // empty/error message) is preserved.
+            Assert.False(tabs.TabListNeedsRefresh);
+            Assert.Empty(display.CurrentList);
+            Assert.Null(display.SelectedSong);
+            Assert.False(panel.Visible);
+            Assert.False(display.ShowEmptyListMessage);
+            Assert.False(tabs.ShowEmptyRecentMessage);
+            Assert.False(tabs.RecentPlaysLoadFailed);
+
+            // The gated load still lands later: releasing it populates the row and
+            // the same update shows the panel again — visibility is derived in the
+            // update that applies the refresh, so it cannot lag a frame behind the
+            // populated list.
+            gate.SetResult(new List<SongListNode> { ScoreNode("Recent1") });
+            Assert.True(UpdateUntil(stage, () => display.CurrentList.Count == 1),
+                "the completed recent-plays load was not applied on the update thread");
+            Assert.True(panel.Visible);
+        }
+
+        [Fact]
+        public void OnUpdate_OnPopulatedFlatTab_ShowsPreviewAndKeepsMissingJacketPlaceholder()
+        {
+            var dir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(), "dtx-preview-stage", Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                var node = new SongListNode
+                {
+                    Type = NodeType.Score,
+                    Title = "Recent1",
+                    DirectoryPath = dir // real directory with no jacket/preview files
+                };
+                var (stage, tabs, display, panel) = CreateStageWithPreview(
+                    loadRecentPlaysAsync: () => Task.FromResult(new List<SongListNode> { node }));
+                var loader = new FakeBackgroundAssetLoader();
+                panel.AssetLoader = loader;
+
+                InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+                Assert.True(UpdateUntil(stage, () => display.CurrentList.Count == 1),
+                    "the recent-plays load was not applied on the update thread");
+
+                Assert.Same(node, display.SelectedSong);
+                Assert.True(panel.Visible);
+                Assert.False(tabs.ShowEmptyRecentMessage);
+
+                // The selected row's missing jacket keeps the placeholder fallback:
+                // the directory lookup finds no candidate and the completed empty
+                // load draws the placeholder — the panel stays visible for the row.
+                panel.Update(PreviewImageWait);
+                var request = Assert.Single(loader.TextureRequests);
+                Assert.Null(request.ResolvePath());
+                Assert.True(request.Complete(null));
+                Assert.False(InvokePrivateMethod<bool>(panel, "ShouldDisplayPreview"));
+                Assert.True(panel.Visible);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir))
+                    System.IO.Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void OnUpdate_OnFailedFlatTabLoad_KeepsPreviewHiddenWithErrorState()
+        {
+            var (stage, tabs, display, panel) = CreateStageWithPreview(
+                loadRecentPlaysAsync: () => Task.FromException<List<SongListNode>>(
+                    new InvalidOperationException("db unavailable")));
+
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+            Assert.True(UpdateUntil(stage, () => tabs.RecentPlaysLoadFailed),
+                "the failed recent-plays load was not applied on the update thread");
+
+            // Error stays distinct from pending and from a successful empty load:
+            // no rows, no selection, panel hidden, and the empty flag stays clear.
+            Assert.False(panel.Visible);
+            Assert.True(tabs.RecentPlaysLoadFailed);
+            Assert.False(tabs.ShowEmptyRecentMessage);
+            Assert.Empty(display.CurrentList);
+            Assert.False(display.ShowEmptyListMessage);
+        }
+
+        [Fact]
+        public void OnUpdate_OnBookmarksTab_RemovingLastBookmarkHidesThenRepopulatesPreview()
+        {
+            var dir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(), "dtx-preview-bookmarks", Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "preview.jpg"), "x");
+            try
+            {
+                // Each bookmarks reload projects a different row, so every preview
+                // load is a distinct selection carrying its own request generation.
+                var first = BookmarkedScoreNode("First", 42, dir);
+                var second = BookmarkedScoreNode("Second", 43, dir);
+                var third = BookmarkedScoreNode("Third", 44, dir);
+                var loads = new Queue<List<SongListNode>>(new[]
+                {
+                    new List<SongListNode> { first },
+                    new List<SongListNode> { second },
+                    new List<SongListNode> { third },
+                });
+                var (stage, tabs, display, panel) = CreateStageWithPreview(
+                    loadBookmarkedNodesAsync: () => Task.FromResult(
+                        loads.Count > 0 ? loads.Dequeue() : new List<SongListNode>()),
+                    setBookmarkAsync: (_, _, _) => Task.CompletedTask);
+                var loader = new FakeBackgroundAssetLoader();
+                panel.AssetLoader = loader;
+                var oldImage = new Mock<ITexture>();
+                var lateImage = new Mock<ITexture>();
+                var currentImage = new Mock<ITexture>();
+
+                // Populated tab: the rested cursor loads a REAL image — the panel
+                // holds the delivered texture, not the missing-jacket placeholder.
+                InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
+                Assert.True(UpdateUntil(stage, () => display.CurrentList.Count == 1),
+                    "the bookmarks load was not applied on the update thread");
+                Assert.Same(first, display.SelectedSong);
+                Assert.True(panel.Visible);
+                panel.Update(PreviewImageWait);
+                var firstRequest = Assert.Single(loader.TextureRequests);
+                Assert.True(firstRequest.Complete(oldImage.Object));
+                Assert.Same(oldImage.Object, GetPrivateField<ITexture>(panel, "_currentPreviewTexture"));
+                Assert.True(InvokePrivateMethod<bool>(panel, "ShouldDisplayPreview"));
+
+                // Un-bookmarking the only row removes it and flags a refresh; the
+                // same update that projects the empty list hides the panel AND
+                // releases the loaded image. The cleared state is a genuine
+                // texture release — distinct from a completed missing-jacket load,
+                // which would leave _loadComplete set with a null texture.
+                InvokePrivateMethod(stage, "ToggleBookmarkForSelectedSong");
+                stage.Update(0.016);
+
+                Assert.False(panel.Visible);
+                Assert.Empty(display.CurrentList);
+                Assert.Null(display.SelectedSong);
+                Assert.True(tabs.ShowEmptyBookmarksMessage);
+                Assert.False(tabs.BookmarksLoadFailed);
+                Assert.False(display.ShowEmptyListMessage);
+                oldImage.Verify(texture => texture.RemoveReference(), Times.Once);
+                Assert.Null(GetPrivateField<ITexture>(panel, "_currentPreviewTexture"));
+                Assert.False(GetPrivateField<bool>(panel, "_loadComplete"));
+
+                // The row is still bookmarked store-side, so a refresh repopulates
+                // with a NEW selection: the panel reappears in the same update and
+                // the fresh rest wait issues a second request — left in flight.
+                tabs.RequestBookmarksRefresh();
+                Assert.True(UpdateUntil(stage, () => display.CurrentList.Count == 1),
+                    "the bookmarks reload was not applied on the update thread");
+                Assert.Same(second, display.SelectedSong);
+                Assert.True(panel.Visible);
+                Assert.True(GetPrivateField<bool>(panel, "_loadPending"));
+                Assert.False(GetPrivateField<bool>(panel, "_loadComplete"));
+                Assert.False(GetPrivateField<bool>(panel, "_loadInFlight"));
+                panel.Update(PreviewImageWait);
+                Assert.Equal(2, loader.TextureRequests.Count);
+                var staleRequest = loader.TextureRequests[1];
+
+                // Removing that last bookmark hides the panel again and retires
+                // the in-flight request's generation before it can deliver.
+                InvokePrivateMethod(stage, "ToggleBookmarkForSelectedSong");
+                stage.Update(0.016);
+
+                Assert.False(panel.Visible);
+                Assert.Empty(display.CurrentList);
+                Assert.Null(display.SelectedSong);
+
+                // Final repopulation is the visible end state: its own request
+                // loads the current image while the retired request's late
+                // completion is rejected by the version guard — stale content
+                // cannot reappear over the fresh selection's preview.
+                tabs.RequestBookmarksRefresh();
+                Assert.True(UpdateUntil(stage, () => display.CurrentList.Count == 1),
+                    "the second bookmarks reload was not applied on the update thread");
+                Assert.Same(third, display.SelectedSong);
+                Assert.True(panel.Visible);
+                Assert.True(GetPrivateField<bool>(panel, "_loadPending"));
+                Assert.False(GetPrivateField<bool>(panel, "_loadComplete"));
+                Assert.False(GetPrivateField<bool>(panel, "_loadInFlight"));
+                panel.Update(PreviewImageWait);
+                Assert.Equal(3, loader.TextureRequests.Count);
+                var currentRequest = loader.TextureRequests[2];
+
+                Assert.True(currentRequest.Complete(currentImage.Object));
+                Assert.Same(currentImage.Object, GetPrivateField<ITexture>(panel, "_currentPreviewTexture"));
+                Assert.True(InvokePrivateMethod<bool>(panel, "ShouldDisplayPreview"));
+
+                Assert.False(staleRequest.Complete(lateImage.Object));
+                Assert.Same(currentImage.Object, GetPrivateField<ITexture>(panel, "_currentPreviewTexture"));
+                Assert.True(InvokePrivateMethod<bool>(panel, "ShouldDisplayPreview"));
+                lateImage.Verify(texture => texture.RemoveReference(), Times.Never);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir))
+                    System.IO.Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void OnUpdate_RapidTabSwitchWithLateCompletion_KeepsVisibilityOnFinalState()
+        {
+            var recentGate = new TaskCompletionSource<List<SongListNode>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var bookmarkGate = new TaskCompletionSource<List<SongListNode>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var recentNode = new SongListNode { Type = NodeType.Score, Title = "Recent" };
+            var bookmarkNode = new SongListNode
+            {
+                Type = NodeType.Score,
+                Title = "Marked",
+                DatabaseSongId = 7,
+                DatabaseSong = new DTXMania.Game.Lib.Song.Entities.Song
+                {
+                    Id = 7,
+                    Title = "Marked",
+                    IsBookmarked = true
+                }
+            };
+            var (stage, tabs, display, panel) = CreateStageWithPreview(
+                loadRecentPlaysAsync: () => recentGate.Task,
+                loadBookmarkedNodesAsync: () => bookmarkGate.Task);
+
+            // Pending flat tabs hide the panel while their loads are in flight.
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+            stage.Update(0.016);
+            Assert.False(panel.Visible);
+
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
+            stage.Update(0.016);
+            Assert.False(panel.Visible);
+
+            // Returning to All Songs restores the panel immediately — pending
+            // flat-tab loads cannot hide it.
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.AllSongs);
+            stage.Update(0.016);
+            Assert.True(panel.Visible);
+
+            // Both loads complete late while All Songs is active: their terminals
+            // apply caches only — no refresh is requested for a non-active tab, so
+            // the All Songs projection (and the panel) stay untouched.
+            recentGate.SetResult(new List<SongListNode> { recentNode });
+            bookmarkGate.SetResult(new List<SongListNode> { bookmarkNode });
+            Assert.True(UpdateUntil(stage, () => tabs.RecentPlayNodes != null && tabs.BookmarkNodes != null),
+                "the late tab loads were not applied on the update thread");
+            Assert.True(panel.Visible);
+            Assert.False(tabs.TabListNeedsRefresh);
+
+            // Re-entering the populated flat tab projects its rows and the panel
+            // returns in the same update that applies the refresh.
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
+            Assert.True(UpdateUntil(stage, () => display.CurrentList.Count == 1),
+                "the bookmarks reload was not applied on the update thread");
+            Assert.True(panel.Visible);
+            Assert.Same(bookmarkNode, display.SelectedSong);
         }
 
         // Fake InputManager that reports Tab key pressed on the first poll.

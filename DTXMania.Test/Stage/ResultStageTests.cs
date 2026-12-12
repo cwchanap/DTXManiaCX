@@ -808,6 +808,30 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void InitializeComponents_WhenOptionalRoleFontThrows_ShouldKeepResultRenderer()
+        {
+            // HPA-736 fix: an optional role failing must not reach the outer
+            // initialization catch — the core renderer still comes up on
+            // serif fallbacks and the other roles still load.
+#pragma warning disable SYSLIB0050
+            var stage = (OptionalTitleFontThrowingResultStage)
+                FormatterServices.GetUninitializedObject(typeof(OptionalTitleFontThrowingResultStage));
+#pragma warning restore SYSLIB0050
+            var artistFont = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            stage.ArtistFontToReturn = artistFont.Object;
+            SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            SetPrivateField(stage, "_resultModel", ResultScreenModel.Create(
+                new PerformanceSummary(), null, 0, null, null));
+
+            InvokePrivateMethod(stage, "InitializeComponents");
+
+            Assert.NotNull(GetPrivateField<ResultScreenRenderer>(stage, "_resultRenderer"));
+            Assert.Null(GetPrivateField<IFont>(stage, "_titleResultFont"));
+            Assert.Same(artistFont.Object, GetPrivateField<IFont>(stage, "_artistResultFont"));
+        }
+
+        [Fact]
         public void DrawBackground_WhenBackgroundIsNotReady_ShouldFillNXViewportUsingWhitePixel()
         {
 #pragma warning disable SYSLIB0050
@@ -1447,6 +1471,26 @@ namespace DTXMania.Test.Stage
             {
                 WasDisposed = true;
             }
+        }
+
+        /// <summary>
+        /// Stage whose title-role creator throws before it can load; every
+        /// other role behaves normally so per-role isolation is observable.
+        /// </summary>
+        private sealed class OptionalTitleFontThrowingResultStage : ResultStage
+        {
+            public OptionalTitleFontThrowingResultStage(IStageGame game)
+                : base(game)
+            {
+            }
+
+            public IFont? ArtistFontToReturn { get; set; }
+
+            internal override IFont? CreateTitleFont()
+                => throw new InvalidOperationException("title font unavailable");
+
+            internal override IFont? CreateArtistFont()
+                => ArtistFontToReturn;
         }
 
         private sealed class InspectableResultStage : ResultStage

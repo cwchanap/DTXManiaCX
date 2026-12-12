@@ -215,5 +215,38 @@ namespace DTXMania.Test.Resources
             Assert.Equal("NotoSerifJP-24", asset);
             Assert.Equal(FontStyle.Regular, style);
         }
+
+        // HPA-736 fix: the canonical baked family a request resolves to —
+        // shipped families keep their name, every unrecognized path silently
+        // substitutes NotoSerifJP. Role loaders compare this against the
+        // requested family to reject substituted faces.
+
+        [Theory]
+        [InlineData("ShareTechMono", "ShareTechMono")]
+        [InlineData("sharetechmono", "ShareTechMono")]
+        [InlineData("Orbitron", "Orbitron")]
+        [InlineData("orbitron", "Orbitron")]
+        [InlineData("BIZUDPGothic", "BIZUDPGothic")]
+        [InlineData("bizudpgothic", "BIZUDPGothic")]
+        [InlineData("Bravura-Notation", "Bravura-Notation")]
+        [InlineData("NotoSerifJP", "NotoSerifJP")]
+        [InlineData("fonts/ShareTechMono.ttf", "ShareTechMono")]
+        [InlineData("fonts\\ShareTechMono.ttf", "ShareTechMono")]
+        [InlineData("fonts\\ShareTechMono", "ShareTechMono")]
+        [InlineData("path/to/Orbitron.otf", "Orbitron")]
+        [InlineData("path\\to\\Orbitron.otf", "Orbitron")]
+        [InlineData("fonts/BIZUDPGothic.ttf", "BIZUDPGothic")]
+        [InlineData("fonts\\BIZUDPGothic.ttf", "BIZUDPGothic")]
+        // Unknown families — including path-form and empty requests — take
+        // the silent NotoSerifJP substitution.
+        [InlineData("Arial", "NotoSerifJP")]
+        [InlineData("MissingFamily", "NotoSerifJP")]
+        [InlineData("fonts/MissingFamily.ttf", "NotoSerifJP")]
+        [InlineData("", "NotoSerifJP")]
+        public void ResolveBakedFontFamily_ShouldReturnCanonicalFamily(
+            string fontPath, string expectedFamily)
+        {
+            Assert.Equal(expectedFamily, ManagedFont.ResolveBakedFontFamily(fontPath));
+        }
     }
 }

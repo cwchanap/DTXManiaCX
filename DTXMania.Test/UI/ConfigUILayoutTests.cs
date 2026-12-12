@@ -1,5 +1,14 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Moq;
 using Xunit;
 
 namespace DTXMania.Test.UI;
@@ -7,17 +16,24 @@ namespace DTXMania.Test.UI;
 [Trait("Category", "Unit")]
 public class ConfigUILayoutTests
 {
+    private static Mock<IFont> FontWithLineSpacing(float lineSpacing)
+    {
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.LineSpacing).Returns(lineSpacing);
+        return font;
+    }
+
     [Fact]
-    public void Panels_ShouldMatchNxCoordinates()
+    public void Panels_ShouldMatchDerivedColumnGeometry()
     {
         Assert.Equal(new Rectangle(0, 0, 1280, 720), ConfigUILayout.BackgroundRect);
-        Assert.Equal(new Rectangle(400, 0, 18, 720), ConfigUILayout.ItemBarRect);
+        Assert.Equal(new Rectangle(100, 105, 1080, 585), ConfigUILayout.InnerBoardBorderRect);
+        Assert.Equal(new Rectangle(104, 109, 1072, 577), ConfigUILayout.InnerBoardRect);
         Assert.Equal(new Rectangle(0, 0, 1280, 105), ConfigUILayout.HeaderRect);
         Assert.Equal(new Rectangle(0, 690, 1280, 30), ConfigUILayout.FooterRect);
-        Assert.Equal(new Rectangle(245, 140, 180, 172), ConfigUILayout.MenuPanelRect);
-        Assert.Equal(new Rectangle(800, 270, 280, 360), ConfigUILayout.DescriptionPanelRect);
-        Assert.Equal(new Rectangle(220, 105, 880, 585), ConfigUILayout.InnerBoardBorderRect);
-        Assert.Equal(new Rectangle(224, 109, 872, 577), ConfigUILayout.InnerBoardRect);
+        Assert.Equal(new Rectangle(125, 140, 180, 172), ConfigUILayout.MenuPanelRect);
+        Assert.Equal(new Rectangle(309, 109, 18, 577), ConfigUILayout.ItemBarRect);
+        Assert.Equal(new Rectangle(885, 270, 280, 360), ConfigUILayout.DescriptionPanelRect);
     }
 
     [Fact]
@@ -31,19 +47,105 @@ public class ConfigUILayoutTests
         Assert.True(ConfigUILayout.InnerBoardBorderRect.Bottom <= ConfigUILayout.FooterRect.Top);
     }
 
-    [Theory]
-    [InlineData(0, 148)]
-    [InlineData(1, 180)]
-    [InlineData(2, 212)]
-    public void MenuCursorRect_ShouldStepBy32(int index, int expectedY)
+    [Fact]
+    public void Columns_ShouldBeDerivedFromBoardInsetWidthsAndGaps()
     {
-        Assert.Equal(new Rectangle(250, expectedY, 170, 32), ConfigUILayout.MenuCursorRect(index));
+        // The column origins chain off the board inset + column widths + gaps, so the four
+        // columns tile the board's inner width with a 15px right remainder.
+        Assert.Equal(100 + 25, ConfigUILayout.MenuColumnX);
+        Assert.Equal(ConfigUILayout.MenuColumnX + ConfigUILayout.MenuColumnWidth + ConfigUILayout.MenuDividerGap,
+            ConfigUILayout.DividerColumnX);
+        Assert.Equal(ConfigUILayout.DividerColumnX + ConfigUILayout.DividerWidth + ConfigUILayout.DividerItemGap,
+            ConfigUILayout.ItemListX);
+        Assert.Equal(ConfigUILayout.ItemListX + ConfigUILayout.ItemColumnWidth + ConfigUILayout.ItemHelpGap,
+            ConfigUILayout.HelpColumnX);
+        Assert.Equal(125, ConfigUILayout.MenuColumnX);
+        Assert.Equal(309, ConfigUILayout.DividerColumnX);
+        Assert.Equal(335, ConfigUILayout.ItemListX);
+        Assert.Equal(885, ConfigUILayout.HelpColumnX);
+    }
+
+    [Fact]
+    public void Columns_ShouldBeDisjointAndContainedInTheBoard()
+    {
+        // Menu, divider, the full item column envelope (item box plus the cursor's left
+        // overhang) and help must not overlap each other and must all sit inside the board.
+        var board = ConfigUILayout.InnerBoardRect;
+        var menu = ConfigUILayout.MenuPanelRect;
+        var divider = ConfigUILayout.ItemBarRect;
+        var itemEnvelope = ConfigUILayout.ItemListClipRect;
+        var help = ConfigUILayout.DescriptionPanelRect;
+
+        Assert.True(board.Contains(menu), "menu panel escapes the board");
+        Assert.True(board.Contains(divider), "divider escapes the board");
+        Assert.True(board.Contains(itemEnvelope), "item column envelope escapes the board");
+        Assert.True(board.Contains(help), "help panel escapes the board");
+
+        // Pairwise horizontal separation (all four share the board's vertical band).
+        Assert.True(menu.Right <= divider.Left, "menu overlaps the divider");
+        Assert.True(divider.Right <= itemEnvelope.Left, "divider overlaps the item envelope");
+        Assert.True(itemEnvelope.Right <= help.Left, "item envelope overlaps help");
+        Assert.True(menu.Right <= itemEnvelope.Left, "menu overlaps the item envelope");
+        Assert.True(menu.Right <= help.Left, "menu overlaps help");
+        Assert.True(divider.Right <= help.Left, "divider overlaps help");
+        Assert.False(menu.Intersects(divider));
+        Assert.False(menu.Intersects(itemEnvelope));
+        Assert.False(menu.Intersects(help));
+        Assert.False(divider.Intersects(itemEnvelope));
+        Assert.False(divider.Intersects(help));
+        Assert.False(itemEnvelope.Intersects(help));
+    }
+
+    [Fact]
+    public void ItemBar_ShouldBeConfinedToTheBoardVerticalBand()
+    {
+        // The divider is 18px wide and spans only the board's vertical band — not the
+        // full 720px screen it was authored for.
+        var bar = ConfigUILayout.ItemBarRect;
+        Assert.Equal(18, bar.Width);
+        Assert.True(bar.Top >= ConfigUILayout.InnerBoardRect.Top);
+        Assert.True(bar.Bottom <= ConfigUILayout.InnerBoardRect.Bottom);
+        Assert.True(bar.Bottom - bar.Top < ConfigUILayout.ScreenHeight);
+    }
+
+    [Fact]
+    public void MenuCursorRect_ShouldStepBy32AndStayInsideMenuPanel()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            var cursor = ConfigUILayout.MenuCursorRect(i);
+            Assert.True(ConfigUILayout.MenuPanelRect.Contains(cursor),
+                $"menu cursor {i} escapes the menu panel");
+        }
+        Assert.Equal(new Rectangle(130, 148, 170, 32), ConfigUILayout.MenuCursorRect(0));
+        Assert.Equal(new Rectangle(130, 180, 170, 32), ConfigUILayout.MenuCursorRect(1));
+        Assert.Equal(new Rectangle(130, 212, 170, 32), ConfigUILayout.MenuCursorRect(2));
     }
 
     [Fact]
     public void MenuLabelCenterX_ShouldBePanelCenter()
     {
-        Assert.Equal(335, ConfigUILayout.MenuLabelCenterX);
+        Assert.Equal(215, ConfigUILayout.MenuLabelCenterX);
+        Assert.Equal(ConfigUILayout.MenuPanelRect.X + ConfigUILayout.MenuPanelRect.Width / 2,
+            ConfigUILayout.MenuLabelCenterX);
+    }
+
+    [Fact]
+    public void ItemCursorRect_ShouldOverhangItemBoxAndStayInsideItemEnvelope()
+    {
+        // Intended intersection, not disjointness: the cursor is 7px narrower-offset — it
+        // starts left of the item box and overlays the focused row.
+        var cursor = ConfigUILayout.ItemCursorRect;
+        var envelope = ConfigUILayout.ItemListClipRect;
+        var focusedBox = ConfigUILayout.ItemBoxRect(ConfigUILayout.ItemFocusRowTopY,
+            ConfigUILayout.ItemBoxNormalWidth);
+
+        Assert.Equal(7, ConfigUILayout.ItemListX - cursor.X);   // left overhang
+        Assert.True(cursor.Intersects(focusedBox), "cursor must overlay the focused row");
+        Assert.True(cursor.Left < focusedBox.Left, "cursor should extend left of the item box");
+        Assert.True(envelope.Contains(cursor), "item cursor escapes the item envelope");
+        Assert.True(cursor.Top >= envelope.Top && cursor.Bottom <= envelope.Bottom,
+            "item cursor escapes the board band");
     }
 
     [Fact]
@@ -72,24 +174,351 @@ public class ConfigUILayoutTests
     }
 
     [Fact]
-    public void ItemBoxAndTextPositions_ShouldMatchNx()
+    public void ItemListClipRect_ShouldContainVisiblePartialRows()
     {
-        Assert.Equal(new Rectangle(420, 189, 538, 80), ConfigUILayout.ItemBoxRect(189, ConfigUILayout.ItemBoxNormalWidth));
-        Assert.Equal(new Vector2(440, 213), ConfigUILayout.ItemNamePos(189));
-        Assert.Equal(new Vector2(690, 213), ConfigUILayout.ItemValuePos(189));
-        Assert.Equal(242, ConfigUILayout.ItemNameMaxWidth);
-        Assert.Equal(106, ConfigUILayout.ItemValueMaxWidth);
-        Assert.Equal(new Rectangle(413, 193, 497, 68), ConfigUILayout.ItemCursorRect);
+        // Rows near the scroll extremes pass IsRowVisible with boxes that cross the board
+        // band; the scissor must contain their *visible* (clipped) portion — assert the
+        // intersection of each borderline row box with the clip rect, not the raw
+        // offscreen rectangle.
+        var clip = ConfigUILayout.ItemListClipRect;
+        var board = ConfigUILayout.InnerBoardRect;
+
+        // Top edge: a row whose box starts above the board band but still shows a sliver
+        // inside the clip (box bottom 110 vs clip top 109 -> 1px of visible ink).
+        int topRow = 30;
+        Assert.True(ConfigUILayout.IsRowVisible(topRow));
+        var topBox = ConfigUILayout.ItemBoxRect(topRow, ConfigUILayout.ItemBoxNormalWidth);
+        Assert.True(topBox.Top < clip.Top, "top row box should cross the clip's top edge");
+        var topVisible = Rectangle.Intersect(topBox, clip);
+        Assert.False(topVisible.IsEmpty);
+        Assert.True(clip.Contains(topVisible));
+        Assert.True(board.Contains(topVisible));
+
+        // Bottom edge: a row whose box ends below the board band (box top 685 vs clip
+        // bottom 686 -> 1px of visible ink).
+        int bottomRow = 685;
+        Assert.True(ConfigUILayout.IsRowVisible(bottomRow));
+        var bottomBox = ConfigUILayout.ItemBoxRect(bottomRow, ConfigUILayout.ItemBoxNormalWidth);
+        Assert.True(bottomBox.Bottom > clip.Bottom, "bottom row box should cross the clip's bottom edge");
+        var bottomVisible = Rectangle.Intersect(bottomBox, clip);
+        Assert.False(bottomVisible.IsEmpty);
+        Assert.True(clip.Contains(bottomVisible));
+        Assert.True(board.Contains(bottomVisible));
+
+        // A row passing IsRowVisible but poking only into the 4px frame ring above the
+        // inner board clips to nothing — the scissor, not the row gate, owns that edge.
+        int ringOnlyRow = ConfigUILayout.ItemVisibleTopY - ConfigUILayout.ItemBoxHeight + 1; // 26
+        Assert.True(ConfigUILayout.IsRowVisible(ringOnlyRow));
+        Assert.True(Rectangle.Intersect(
+            ConfigUILayout.ItemBoxRect(ringOnlyRow, ConfigUILayout.ItemBoxNormalWidth), clip).IsEmpty);
+
+        // Fully off-band rows contribute nothing.
+        int hiddenRow = ConfigUILayout.ItemVisibleBottomY; // 690
+        Assert.False(ConfigUILayout.IsRowVisible(hiddenRow));
+    }
+
+    [Fact]
+    public void ItemBoxAndTextPositions_ShouldMatchItemColumnGeometry()
+    {
+        Assert.Equal(new Rectangle(335, 189, 538, 80), ConfigUILayout.ItemBoxRect(189, ConfigUILayout.ItemBoxNormalWidth));
+        Assert.Equal(new Vector2(355, 213), ConfigUILayout.ItemNamePos(189));
+        Assert.Equal(new Vector2(605, 213), ConfigUILayout.ItemValuePos(189));
+        Assert.Equal(new Rectangle(328, 193, 497, 68), ConfigUILayout.ItemCursorRect);
+        Assert.Equal(new Rectangle(328, 109, 545, 577), ConfigUILayout.ItemListClipRect);
+    }
+
+    [Fact]
+    public void ItemTextBudgets_ShouldFitInsideNormalAndSelectedCells()
+    {
+        // Name text: starts at the name offset and must end before the value column
+        // (the budget already carries the 8px name→value gap).
+        var nameLeft = ConfigUILayout.ItemListX + ConfigUILayout.ItemNameOffsetX;
+        var nameRight = nameLeft + ConfigUILayout.ItemNameMaxWidth;
+        var valueLeft = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX;
+        Assert.True(nameRight <= valueLeft - 8,
+            "name budget should stay clear of the value column");
+
+        // Value text: starts at the value offset and must end inside the value cell on
+        // BOTH the normal box (right edge ItemListX+538) and the selected cursor
+        // (right edge ItemListX+490) — the cursor is the tighter bound.
+        var valueRight = valueLeft + ConfigUILayout.ItemValueMaxWidth;
+        var cursorRight = ConfigUILayout.ItemCursorRect.Right;
+        var boxRight = ConfigUILayout.ItemListX + ConfigUILayout.ItemBoxNormalWidth;
+        Assert.True(valueRight <= cursorRight, "value budget escapes the selected cursor cell");
+        Assert.True(valueRight <= boxRight, "value budget escapes the normal box cell");
+        Assert.True(valueRight < ConfigUILayout.HelpColumnX,
+            "value text must stay clear of the help column");
     }
 
     [Fact]
     public void DescriptionTitleAndBody_ShouldSitOnCorrectArtCells()
     {
         // Title on the white upper region; body on the black lower region.
-        Assert.Equal(new Vector2(818, 300), ConfigUILayout.DescriptionTitlePos);
-        Assert.Equal(new Vector2(818, 448), ConfigUILayout.DescriptionBodyPos);
+        Assert.Equal(new Vector2(903, 300), ConfigUILayout.DescriptionTitlePos);
+        Assert.Equal(new Vector2(903, 448), ConfigUILayout.DescriptionBodyPos);
         Assert.Equal(248, ConfigUILayout.DescriptionWrapWidth);
+        // A face at the 22px floor keeps the legacy 8-line cap.
+        var floorFont = FontWithLineSpacing(ConfigUILayout.DescriptionMinLineHeight);
+        var floorOrigins = DescriptionOrigins(floorFont.Object, 16);
+        Assert.Equal(8, floorOrigins.Count);
+        // The last body line's ink must still end inside the panel.
+        var panel = ConfigUILayout.DescriptionPanelRect;
+        Assert.True(floorOrigins[^1] + ConfigUILayout.DescriptionBodyLineStride(floorFont.Object)
+            <= panel.Bottom);
         Assert.True(ConfigUILayout.DescriptionBodyPos.Y > ConfigUILayout.DescriptionTitlePos.Y);
+        // Both text runs share the panel's text column and stay inside the panel's right edge.
+        Assert.True(ConfigUILayout.DescriptionTitlePos.X >= panel.X);
+        Assert.True(ConfigUILayout.DescriptionTitlePos.X + ConfigUILayout.DescriptionWrapWidth <= panel.Right);
+        Assert.True(ConfigUILayout.DescriptionBodyPos.X + ConfigUILayout.DescriptionWrapWidth <= panel.Right);
+    }
+
+    [Fact]
+    public void DescriptionBodyMetrics_ShouldDeriveStrideAndLineCapFromTheFace()
+    {
+        // The selected face's real LineSpacing drives the minimum origin stride and
+        // the fitted-line count: a taller themed font gets a wider stride and fewer
+        // origins so its lines can never overlap or extend below the panel, while a
+        // face at or below the 22px floor keeps the legacy rhythm. Mock faces carry
+        // no glyph metrics, so each line occupies a full stride-tall cell.
+        var shortFont = FontWithLineSpacing(14f);
+        Assert.Equal((float)ConfigUILayout.DescriptionMinLineHeight,
+            ConfigUILayout.DescriptionBodyLineStride(shortFont.Object));
+        var shortOrigins = DescriptionOrigins(shortFont.Object, 16);
+        Assert.Equal(8, shortOrigins.Count);
+
+        var tallFont = FontWithLineSpacing(44f);
+        Assert.Equal(44f, ConfigUILayout.DescriptionBodyLineStride(tallFont.Object));
+        var tallOrigins = DescriptionOrigins(tallFont.Object, 16);
+        Assert.Equal(4, tallOrigins.Count);
+        Assert.True(tallOrigins.Count < shortOrigins.Count,
+            "tall face must fit fewer lines than the floor stride");
+        // Every fitted origin — including the last — must end its cell inside the panel bottom.
+        Assert.True(tallOrigins[^1] + ConfigUILayout.DescriptionBodyLineStride(tallFont.Object)
+            <= ConfigUILayout.DescriptionPanelRect.Bottom);
+    }
+
+    [Fact]
+    public void DescriptionBodyLineOrigins_WithRealNotoSerifJPAndTallGlyph_ShouldWidenGapsByInkBounds()
+    {
+        // The baked 14px NotoSerifJP face gives 〱 a 36px ink span (-3..+33) on a 27px
+        // LineSpacing — consecutive tall-glyph lines would overlap at the plain stride,
+        // so origins must widen to the ink gap while ordinary pairs keep the stride.
+        var spriteFont = LoadRealSpriteFont("NotoSerifJP");
+        var font = new ManagedFont(spriteFont, "NotoSerifJP", 14);
+        var tall = spriteFont.GetGlyphs()['〱'];
+        var tallTop = tall.Cropping.Y;
+        var tallBottom = tall.Cropping.Y + tall.BoundsInTexture.Height;
+        Assert.True(tallBottom - tallTop > spriteFont.LineSpacing,
+            "test premise: 〱 ink must exceed the face's LineSpacing");
+
+        var lines = new[] { "〱", "〱", "abc" };
+        var origins = ConfigUILayout.DescriptionBodyLineOrigins(font, lines);
+
+        Assert.Equal(3, origins.Count);
+        Assert.Equal(ConfigUILayout.DescriptionBodyPos.Y, origins[0], 3);
+        // 〱 over 〱: the gap must cover bottom(〱) - top(〱) = the glyph's full ink
+        // height, which exceeds LineSpacing.
+        Assert.Equal(tallBottom - tallTop, origins[1] - origins[0], 3);
+        Assert.True(origins[1] - origins[0] > spriteFont.LineSpacing);
+        // 〱 over ordinary text: the ink gap is smaller than the stride, so the
+        // minimum rhythm wins and the origins return to LineSpacing spacing.
+        var abc = InkBounds(spriteFont, "abc");
+        Assert.Equal(System.Math.Max((float)spriteFont.LineSpacing, tallBottom - abc.Top),
+            origins[2] - origins[1], 3);
+        // No pair of consecutive lines may overlap: previous ink bottom must not
+        // cross the next line's ink top.
+        var extents = lines.Select(l => InkBounds(spriteFont, l)).ToList();
+        for (var i = 0; i + 1 < origins.Count; i++)
+        {
+            Assert.True(origins[i] + extents[i].Bottom <= origins[i + 1] + extents[i + 1].Top + 0.01f,
+                $"body lines {i}/{i + 1} ink overlaps");
+        }
+        // Every fitted line's ink bottom stays inside the panel.
+        var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+        for (var i = 0; i < origins.Count; i++)
+            Assert.True(origins[i] + extents[i].Bottom <= panelBottom + 0.01f,
+                $"body line {i} ink escapes the panel bottom");
+    }
+
+    [Fact]
+    public void DescriptionBodyLineOrigins_WithRealNotoSerifJP48_ShouldFitSecondLineByInkBottom()
+    {
+        // The supported 48px Noto face has LineSpacing=92, so the old full-stride
+        // slot rule allowed exactly one body line even though a second line's ink
+        // ends well inside the panel. Fitting by actual ink bottom must admit it.
+        var spriteFont = LoadRealSpriteFont("NotoSerifJP-48");
+        var font = new ManagedFont(spriteFont, "NotoSerifJP-48", 48);
+        var lines = ConfigStage.WrapText(font,
+                "Selects how notes are presented during gameplay.",
+                ConfigUILayout.DescriptionWrapWidth)
+            .ToList();
+        Assert.True(lines.Count >= 3, "test premise: description must wrap past two lines");
+
+        var origins = ConfigUILayout.DescriptionBodyLineOrigins(font, lines);
+
+        Assert.True(origins.Count >= 2,
+            "the second line's ink fits inside the panel and must be drawn");
+        var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+        for (var i = 0; i < origins.Count; i++)
+        {
+            var extent = InkBounds(spriteFont, lines[i]);
+            Assert.True(origins[i] + extent.Bottom <= panelBottom + 0.01f,
+                $"body line {i} ink escapes the panel bottom");
+            if (i > 0)
+            {
+                var previous = InkBounds(spriteFont, lines[i - 1]);
+                Assert.True(origins[i] - origins[i - 1]
+                    >= ConfigUILayout.DescriptionBodyLineStride(font) - 0.01f,
+                    $"body lines {i - 1}/{i} closer than the face stride");
+                Assert.True(origins[i - 1] + previous.Bottom
+                    <= origins[i] + extent.Top + 0.01f,
+                    $"body lines {i - 1}/{i} ink overlaps");
+            }
+        }
+    }
+
+    [Fact]
+    public void DescriptionBodyLineOrigins_WithRealNotoSerifJP_ShouldResolveOppositeCaseBeforeDefault()
+    {
+        // NotoSerifJP maps 'ÿ' (U+00FF) but not 'Ÿ' (U+0178): SpriteFont resolves the
+        // missing capital through its opposite case and draws ÿ — ink 7..28, bottom
+        // 28 — not the default '*' (ink 6..15, bottom 15). Six 'a' lines land the
+        // probe at y=610 where ÿ's ink bottom (638) escapes the panel but *'s
+        // (625) would not, so the fitted count proves which glyph bounded the line.
+        var spriteFont = LoadRealSpriteFont("NotoSerifJP");
+        var font = new ManagedFont(spriteFont, "NotoSerifJP", 14);
+        Assert.False(spriteFont.GetGlyphs().ContainsKey('Ÿ'), "test premise: Ÿ must be unmapped");
+        Assert.True(spriteFont.GetGlyphs().ContainsKey('ÿ'), "test premise: ÿ must be mapped");
+
+        var lines = Enumerable.Repeat("a", 6).Append("Ÿ").Append("z").ToList();
+        var origins = ConfigUILayout.DescriptionBodyLineOrigins(font, lines);
+
+        Assert.Equal(6, origins.Count);
+        // Control: the directly mapped ÿ resolves identically.
+        var control = ConfigUILayout.DescriptionBodyLineOrigins(font,
+            Enumerable.Repeat("a", 6).Append("ÿ").Append("z").ToList());
+        Assert.Equal(origins.Count, control.Count);
+    }
+
+    [Fact]
+    public void DescriptionBodyLineOrigins_WithRealNotoSerifJP_ShouldCountUnsupportedWhitespaceAsDefaultGlyph()
+    {
+        // '\t' is not in the face's character map, so the renderer resolves it to
+        // the default '*' (ink 6..15) and draws an asterisk — its ink must bound the
+        // line. Skipping it wholesale would give the line zero height and widen the
+        // gap after 〱 to 33 instead of the 27 stride.
+        var spriteFont = LoadRealSpriteFont("NotoSerifJP");
+        var font = new ManagedFont(spriteFont, "NotoSerifJP", 14);
+        Assert.False(spriteFont.GetGlyphs().ContainsKey('\t'), "test premise: tab must be unmapped");
+
+        var lines = new[] { "〱", "\t", "x" };
+        var origins = ConfigUILayout.DescriptionBodyLineOrigins(font, lines);
+
+        Assert.Equal(3, origins.Count);
+        var stride = ConfigUILayout.DescriptionBodyLineStride(font);
+        Assert.Equal(stride, origins[1] - origins[0], 3);
+        Assert.Equal(stride, origins[2] - origins[1], 3);
+        // And every line's renderer-resolved ink stays inside the panel.
+        var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+        for (var i = 0; i < origins.Count; i++)
+        {
+            var extent = InkBounds(spriteFont, lines[i]);
+            Assert.True(origins[i] + extent.Bottom <= panelBottom + 0.01f,
+                $"body line {i} ink escapes the panel bottom");
+        }
+    }
+
+    [Fact]
+    public void DescriptionBodyLineOrigins_WithRealNotoSerifJP_ShouldKeepSupportedSpaceNonInk()
+    {
+        // The face maps ' ' itself (with a stray atlas texel at inkY 48..49 far below
+        // the baseline): it draws a blank cell, so it must not bound the line. If it
+        // counted, "a b" would bottom out at 49 and push the next origin out to a
+        // 37px gap instead of the 27px stride.
+        var spriteFont = LoadRealSpriteFont("NotoSerifJP");
+        var font = new ManagedFont(spriteFont, "NotoSerifJP", 14);
+        Assert.True(spriteFont.GetGlyphs().ContainsKey(' '), "test premise: space must be mapped");
+
+        var lines = new[] { "〱", "a b", "x" };
+        var origins = ConfigUILayout.DescriptionBodyLineOrigins(font, lines);
+
+        Assert.Equal(3, origins.Count);
+        var stride = ConfigUILayout.DescriptionBodyLineStride(font);
+        Assert.Equal(stride, origins[1] - origins[0], 3);
+        Assert.Equal(stride, origins[2] - origins[1], 3);
+        var spaceLine = InkBounds(spriteFont, "a b");
+        Assert.True(spaceLine.Bottom < 30, "test premise: supported space must not bound the line");
+    }
+
+    private static SpriteFont LoadRealSpriteFont(string assetName) =>
+        SpriteFontXnb.ReadSpriteFont(
+            Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb"));
+
+    private static List<float> DescriptionOrigins(IFont font, int lineCount) =>
+        ConfigUILayout.DescriptionBodyLineOrigins(font,
+            Enumerable.Repeat("line", lineCount).ToList()).ToList();
+
+    // Test-side oracle for a line's vertical ink extent, computed straight from the
+    // SpriteFont's public glyph metrics the same way SpriteBatch.DrawString places
+    // quads (position + Cropping.Y, sized BoundsInTexture.Height; '\n' advances
+    // LineSpacing, '\r' is ignored). Glyph resolution mirrors
+    // SpriteFont.GetGlyphIndexOrDefault — exact char, opposite case, then the
+    // default glyph — and whitespace the face maps itself stays non-ink while
+    // unsupported whitespace resolves to the default glyph and counts. Kept
+    // independent of ConfigUILayout's cached table so the assertions verify the
+    // layout against the renderer's own semantics.
+    private static (float Top, float Bottom) InkBounds(SpriteFont font, string text)
+    {
+        var glyphs = font.GetGlyphs();
+        float top = float.MaxValue, bottom = float.MinValue, rowOffset = 0f;
+        foreach (var c in text)
+        {
+            if (c == '\n')
+            {
+                rowOffset += font.LineSpacing;
+                continue;
+            }
+            if (c == '\r')
+                continue;
+            if (char.IsWhiteSpace(c) && glyphs.ContainsKey(c))
+                continue;
+            if (!TryResolveGlyph(glyphs, font, c, out var glyph))
+                continue;
+            if (glyph.BoundsInTexture.Width <= 0 || glyph.BoundsInTexture.Height <= 0)
+                continue;
+            top = Math.Min(top, rowOffset + glyph.Cropping.Y);
+            bottom = Math.Max(bottom, rowOffset + glyph.Cropping.Y + glyph.BoundsInTexture.Height);
+        }
+        return top <= bottom ? (top, bottom) : (0f, 0f);
+    }
+
+    private static bool TryResolveGlyph(
+        IReadOnlyDictionary<char, SpriteFont.Glyph> glyphs, SpriteFont font, char c,
+        out SpriteFont.Glyph glyph)
+    {
+        if (TryExactOrCase(glyphs, c, out glyph))
+            return true;
+        var fallback = font.DefaultCharacter;
+        return fallback.HasValue && TryExactOrCase(glyphs, fallback.Value, out glyph);
+    }
+
+    private static bool TryExactOrCase(
+        IReadOnlyDictionary<char, SpriteFont.Glyph> glyphs, char c, out SpriteFont.Glyph glyph)
+    {
+        if (glyphs.TryGetValue(c, out glyph))
+            return true;
+        var alternate = char.IsUpper(c) ? char.ToLower(c) : char.ToUpper(c);
+        return glyphs.TryGetValue(alternate, out glyph);
+    }
+
+    [Fact]
+    public void ImportStatusPos_ShouldSitInsideItemColumnOnBoardBand()
+    {
+        var pos = ConfigUILayout.ImportStatusPos;
+        Assert.True(pos.X >= ConfigUILayout.ItemListClipRect.Left);
+        Assert.True(pos.X < ConfigUILayout.HelpColumnX);
+        Assert.True(pos.Y > ConfigUILayout.InnerBoardRect.Top && pos.Y < ConfigUILayout.InnerBoardRect.Bottom);
+        Assert.Equal(ConfigUILayout.ItemListX + ConfigUILayout.ItemNameOffsetX, pos.X);
     }
 
     [Fact]

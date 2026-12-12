@@ -30,6 +30,76 @@ namespace DTXMania.Test.Resources
             Assert.Equal(Color.White, ConfigStage.ResolveSelectedMenuTextColor(theme));
         }
 
+        /// <summary>
+        /// HPA-736 contract: the shipped CX Neon theme must not carry a
+        /// Config.ItemBarX override — the divider strip resolves to the derived
+        /// in-board column so it actually draws between the menu and item
+        /// columns. A leftover -100 would silently park it off-screen.
+        /// </summary>
+        [Fact]
+        public void CxNeonTheme_ConfigItemBarX_ShouldResolveToDerivedDividerColumn()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.Equal(DTXMania.Game.Lib.UI.Layout.ConfigUILayout.ItemBarRect.X,
+                ConfigStage.ResolveItemBarX(theme));
+            Assert.Equal(309, ConfigStage.ResolveItemBarX(theme));
+        }
+
+        /// <summary>
+        /// HPA-736 contract: every themed typography role the runtime resolves
+        /// must be pinned in the shipped CX Neon Theme.ini. A missing key
+        /// silently falls back to the shared serif (or, for Config, the old
+        /// hardcoded path), so the pack test pins family AND size for each
+        /// role. Families are limited to faces the pack already ships for
+        /// other roles (Orbitron display, ShareTechMono telemetry).
+        /// </summary>
+        [Fact]
+        public void CxNeonTheme_FontRoleKeys_ShouldResolveExpectedFamilyAndSize()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            var expected = new (string Key, string Family, int Size)[]
+            {
+                // Song-select bar title / artist caption / PLAY-PITCH profile.
+                ("SongSelect.TitleFontFamily", "Orbitron", 0),
+                ("SongSelect.TitleFontSize", string.Empty, 18),
+                ("SongSelect.ArtistFontFamily", "ShareTechMono", 0),
+                ("SongSelect.ArtistFontSize", string.Empty, 14),
+                ("SongSelect.PlaybackProfileFontFamily", "ShareTechMono", 0),
+                // 11px is the smallest baked ShareTechMono cut; the 25-char
+                // longest profile only fits the 224px band at that size.
+                ("SongSelect.PlaybackProfileFontSize", string.Empty, 11),
+                // Config body + bold roles.
+                ("Config.FontFamily", "ShareTechMono", 0),
+                ("Config.FontSize", string.Empty, 14),
+                ("Config.BoldFontFamily", "ShareTechMono", 0),
+                ("Config.BoldFontSize", string.Empty, 14),
+                // Transition title/artist keep their pre-existing roles; the
+                // playback profile caption is the new mono role.
+                ("Transition.PlaybackProfileFontFamily", "ShareTechMono", 0),
+                ("Transition.PlaybackProfileFontSize", string.Empty, 18),
+                // Skill meter numeric overlay — fixed telemetry, mono face.
+                ("Performance.SkillValueFontFamily", "ShareTechMono", 0),
+                ("Performance.SkillValueFontSize", string.Empty, 14),
+                // Result screen roles.
+                ("Result.TitleFontFamily", "Orbitron", 0),
+                ("Result.TitleFontSize", string.Empty, 18),
+                ("Result.ArtistFontFamily", "ShareTechMono", 0),
+                ("Result.ArtistFontSize", string.Empty, 14),
+                ("Result.PlaybackFontFamily", "ShareTechMono", 0),
+                ("Result.PlaybackFontSize", string.Empty, 14),
+            };
+
+            foreach (var (key, family, size) in expected)
+            {
+                if (family.Length > 0)
+                    Assert.Equal(family, theme.GetString(key, string.Empty));
+                else
+                    Assert.Equal(size, theme.GetInt(key, -1));
+            }
+        }
+
         [Fact]
         public void CxNeonPack_ShouldExpectEveryRequiredTexture()
         {

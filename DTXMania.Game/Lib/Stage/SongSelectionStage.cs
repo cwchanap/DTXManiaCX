@@ -41,6 +41,11 @@ namespace DTXMania.Game.Lib.Stage
         // Themed display font for the tab bar; null = draw tabs with _font (NX).
         private IFont? _tabFont;
         private IFont? _historyFont;
+        // Optional themed role faces; null keeps the shared UI font (NX) and
+        // per-string coverage falls back to it as well.
+        private IFont? _barTitleFont;
+        private IFont? _artistFont;
+        private IFont? _playbackProfileFont;
         // Song titles and artists in the list (UI.SongTitleFontFamily); null = _font.
         private IFont? _songTitleFont;
         private Texture2D? _whitePixel;
@@ -82,7 +87,7 @@ namespace DTXMania.Game.Lib.Stage
         private PreviewImagePanel _previewImagePanel = null!;
         private UILabel _titleLabel = null!;
         private UILabel _breadcrumbLabel = null!;
-        private UILabel _playbackProfileLabel = null!;
+        private PlaybackProfileLabel _playbackProfileLabel = null!;
         private UIPanel _mainPanel = null!;
 
         // Input tracking using the shared game InputManager (updated by BaseGame)
@@ -362,6 +367,18 @@ namespace DTXMania.Game.Lib.Stage
                 _songTitleFont = null;
             }
 
+            // Optional themed role faces for the song bars and the playback
+            // caption; each is independently nullable so one failed role never
+            // costs the others. Strings a face cannot cover keep the shared UI
+            // font at their call sites.
+            var roleTheme = CurrentTheme;
+            _barTitleFont = TryLoadThemedFont(
+                ResolveBarTitleFontFamily(roleTheme), ResolveBarTitleFontSize(roleTheme));
+            _artistFont = TryLoadThemedFont(
+                ResolveArtistFontFamily(roleTheme), ResolveArtistFontSize(roleTheme));
+            _playbackProfileFont = TryLoadThemedFont(
+                ResolvePlaybackProfileFontFamily(roleTheme), ResolvePlaybackProfileFontSize(roleTheme));
+
             // Initialize UI
             InitializeUI(uiFont);
 
@@ -439,6 +456,12 @@ namespace DTXMania.Game.Lib.Stage
             _tabFont = null;
             _historyFont?.RemoveReference();
             _historyFont = null;
+            _barTitleFont?.RemoveReference();
+            _barTitleFont = null;
+            _artistFont?.RemoveReference();
+            _artistFont = null;
+            _playbackProfileFont?.RemoveReference();
+            _playbackProfileFont = null;
             _songTitleFont?.RemoveReference();
             _songTitleFont = null;
 
@@ -500,6 +523,34 @@ namespace DTXMania.Game.Lib.Stage
                 // Try to create a simple fallback using the resource manager's fallback mechanism
                 return _resourceManager.LoadFont(SongSelectionUILayout.Background.DefaultFontName,
                     SongSelectionUILayout.Background.DefaultFontSize, FontStyle.Regular);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Acquire one optional themed role face; an empty family, a failed
+        /// load, or a font that is not the requested face (flagged default
+        /// fallback or silent family substitution) yields null so the shared
+        /// UI font keeps drawing that role. Rejected owned references are
+        /// released immediately rather than retained until deactivation.
+        /// </summary>
+        private IFont? TryLoadThemedFont(string family, int size)
+        {
+            if (family.Length == 0)
+                return null;
+            try
+            {
+                var font = _resourceManager.LoadFont(family, size);
+                if (font != null
+                    && (font.IsDefaultFontFallback || DisplayText.IsSubstitutedFontFamily(font, family)))
+                {
+                    font.RemoveReference();
+                    return null;
+                }
+                return font;
             }
             catch (Exception)
             {
@@ -600,6 +651,8 @@ namespace DTXMania.Game.Lib.Stage
                 Size = SongSelectionUILayout.SongListDisplay.Size,
                 Font = (_songTitleFont ?? uiFont)?.SpriteFont,
                 ManagedFont = _songTitleFont ?? uiFont,
+                BarTitleFont = _barTitleFont,
+                ArtistFont = _artistFont,
                 WhitePixel = _whitePixel,
                 AssetLoader = _assetLoader
             };            // Initialize Phase 2 enhanced rendering
@@ -2207,6 +2260,19 @@ namespace DTXMania.Game.Lib.Stage
                 _tabs.CompleteTabListRefreshConsumption(tabListRefreshVersion);
             }
 
+            // HPA-736: derive the preview panel's visibility once per update from
+            // the projected selection — All Songs always shows it, a flat tab only
+            // while its list has a selected row. The refresh above already applied
+            // the pending projection, so this sees the final list and the same
+            // update that empties a flat tab hides the panel before the next draw.
+            // No visibility state or event handlers: the list's own SelectedSong
+            // and the active tab are the whole contract.
+            if (_previewImagePanel != null)
+            {
+                _previewImagePanel.Visible = _tabs.ActiveTab == SongSelectionTab.AllSongs
+                    || _songListDisplay?.SelectedSong != null;
+            }
+
             // Update UI (PreviewImagePanel will handle its own timing)
             _uiManager?.Update(deltaTime);
 
@@ -2721,12 +2787,32 @@ namespace DTXMania.Game.Lib.Stage
             : theme.GetColor("SongSelect.TabInactive", SongSelectionUILayout.Tabs.InactiveColor);
 
         // The shared baked 16px UI font cannot be resized by LoadFont; scale only this label's ink.
-        private sealed class PlaybackProfileLabel : UILabel
+        // Internal (not private) so tests can inject the concrete label type the
+        // _playbackProfileLabel field requires; unsealed so tests can subclass
+        // it to record draw calls without a GraphicsDevice.
+        internal class PlaybackProfileLabel : UILabel
         {
+            /// <summary>
+            /// Ink scale for the caption. 1.0 for a face acquired at the role's
+            /// own size (the themed mono); the legacy shared UI font keeps the
+            /// authored 0.9 shrink. Shadow, layout measurement and ink share
+            /// this one scale.
+            /// </summary>
+            public float CaptionScale { get; set; } =
+                SongSelectionUILayout.UILabels.PlaybackProfile.TextScale;
+
+            /// <summary>
+            /// Layout measurement must match the scaled ink DrawText emits, so
+            /// centered/right alignment and auto-size see the same box the
+            /// glyphs occupy.
+            /// </summary>
+            protected override Vector2 MeasureText(string text) =>
+                base.MeasureText(text) * CaptionScale;
+
             protected override void DrawText(SpriteBatch spriteBatch, SpriteFont font, string text, Vector2 position, Color color)
             {
                 spriteBatch.DrawString(font, text, position, color, 0f, Vector2.Zero,
-                    SongSelectionUILayout.UILabels.PlaybackProfile.TextScale, SpriteEffects.None, 0f);
+                    CaptionScale, SpriteEffects.None, 0f);
             }
         }
 
@@ -2784,9 +2870,31 @@ namespace DTXMania.Game.Lib.Stage
                 _playHistoryPanel.PlaySpeedPercent = playSpeedPercent;
             if (_playbackProfileLabel != null)
             {
-                _playbackProfileLabel.Text = ShouldShowPlaybackProfile(CurrentTheme, playSpeedPercent, pitchSemitones)
+                var profileText = ShouldShowPlaybackProfile(CurrentTheme, playSpeedPercent, pitchSemitones)
                     ? CreatePlaybackProfileText(playSpeedPercent, pitchSemitones)
                     : string.Empty;
+                _playbackProfileLabel.Text = profileText;
+
+                // The caption is fixed telemetry text (always contains a middle
+                // dot), so it takes the theme's mono face at native 1.0 scale
+                // when that acquired face covers the string. The shared UI
+                // serif — used when no mono role exists, the face failed to
+                // load, or it cannot cover the text — keeps the authored 0.9
+                // ink shrink. Font and scale are decided from the same face so
+                // layout, shadow and ink agree.
+                var monoFace = _playbackProfileFont?.SpriteFont;
+                if (monoFace != null && DisplayText.CanRender(_playbackProfileFont, profileText))
+                {
+                    _playbackProfileLabel.Font = monoFace;
+                    _playbackProfileLabel.CaptionScale = 1f;
+                }
+                else
+                {
+                    _playbackProfileLabel.Font = _font?.SpriteFont;
+                    _playbackProfileLabel.CaptionScale =
+                        SongSelectionUILayout.UILabels.PlaybackProfile.TextScale;
+                }
+
                 // UILabel auto-sizes when text changes and a SpriteFont is present.
                 // Reassert the authored bounds so runtime refreshes retain the
                 // centralized SongSelectionUILayout contract.
@@ -2830,6 +2938,37 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         internal static float ResolveHistoryTextScale(ISkinTheme theme) =>
             theme.GetFloat("SongSelect.HistoryTextScale", SongSelectionUILayout.PlayHistoryPanel.FontScale);
+
+        /// <summary>
+        /// Optional display face for song-bar titles: "SongSelect.TitleFontFamily",
+        /// empty = the shared CJK-capable font for every bar (NX behavior).
+        /// </summary>
+        internal static string ResolveBarTitleFontFamily(ISkinTheme theme) =>
+            theme.GetString("SongSelect.TitleFontFamily", string.Empty);
+
+        internal static int ResolveBarTitleFontSize(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.TitleFontSize", SongSelectionUILayout.Background.DefaultFontSize);
+
+        /// <summary>
+        /// Optional face for the selected bar's artist caption:
+        /// "SongSelect.ArtistFontFamily", empty = the shared font.
+        /// </summary>
+        internal static string ResolveArtistFontFamily(ISkinTheme theme) =>
+            theme.GetString("SongSelect.ArtistFontFamily", string.Empty);
+
+        internal static int ResolveArtistFontSize(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.ArtistFontSize", SongSelectionUILayout.Background.DefaultFontSize);
+
+        /// <summary>
+        /// Mono caption face for the fixed PLAY/PITCH profile:
+        /// "SongSelect.PlaybackProfileFontFamily", empty = the shared UI font
+        /// at the legacy 0.9 scale.
+        /// </summary>
+        internal static string ResolvePlaybackProfileFontFamily(ISkinTheme theme) =>
+            theme.GetString("SongSelect.PlaybackProfileFontFamily", string.Empty);
+
+        internal static int ResolvePlaybackProfileFontSize(ISkinTheme theme) =>
+            theme.GetInt("SongSelect.PlaybackProfileFontSize", SongSelectionUILayout.Background.DefaultFontSize);
 
         /// <summary>
         /// Color for transient status/empty-state messages ("No bookmarks yet",

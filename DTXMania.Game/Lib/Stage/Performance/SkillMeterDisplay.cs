@@ -4,6 +4,7 @@ using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 
 namespace DTXMania.Game.Lib.Stage.Performance
@@ -21,6 +22,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private ITexture? _backgroundTexture;
         private ITexture? _gaugeTexture;
         private ManagedFont? _font;
+        // Optional themed face for the numeric overlay ("Performance.SkillValue*");
+        // refcounted via IResourceManager.LoadFont, null keeps the serif _font.
+        private IFont? _skillValueFont;
         private readonly bool _bitmapValue;
         private bool _disposed;
 
@@ -61,6 +65,37 @@ namespace DTXMania.Game.Lib.Stage.Performance
             catch (Exception)
             {
                 _font = null;
+            }
+
+            // Optional themed display face for the numeric overlay. The value
+            // is fixed ASCII telemetry, so a display family applies whenever
+            // the acquired face covers the formatted string; the serif
+            // ManagedFont stays the fallback (and the only face when the role
+            // is unset or the load fails). A flagged default fallback or a
+            // silent family substitution is not the requested face, so it is
+            // released immediately rather than retained for the stage's life.
+            try
+            {
+                var theme = resourceManager.CurrentTheme ?? SkinTheme.Empty;
+                var family = ResolveSkillValueFontFamily(theme);
+                if (family.Length > 0)
+                {
+                    var font = resourceManager.LoadFont(
+                        family, ResolveSkillValueFontSize(theme));
+                    if (font != null
+                        && (font.IsDefaultFontFallback || DisplayText.IsSubstitutedFontFamily(font, family)))
+                    {
+                        font.RemoveReference();
+                    }
+                    else
+                    {
+                        _skillValueFont = font;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                _skillValueFont = null;
             }
         }
 
@@ -144,10 +179,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     x += GetValueGlyphAdvance(ch);
                 }
             }
-            else if (_font != null)
+            else
             {
-                _font.DrawStringWithShadow(spriteBatch, valueText, valuePos,
-                    Color.White, PerformanceUILayout.Visual.StandardShadowColor, MeterShadowOffset);
+                // The themed skill-value face when it covers the formatted
+                // number, else the serif ManagedFont.
+                var valueFont = DisplayText.SelectFont(valueText, _skillValueFont, _font);
+                if (valueFont != null)
+                {
+                    valueFont.DrawStringWithShadow(spriteBatch, valueText, valuePos,
+                        Color.White, PerformanceUILayout.Visual.StandardShadowColor, MeterShadowOffset);
+                }
             }
         }
 
@@ -210,6 +251,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
             ? PerformanceUILayout.SkillMeter.ValueDotAdvance
             : PerformanceUILayout.SkillMeter.ValueDigitAdvance;
 
+        /// <summary>
+        /// Optional display family for the numeric overlay:
+        /// "Performance.SkillValueFontFamily", empty = the serif ManagedFont
+        /// for every value (NX behavior).
+        /// </summary>
+        internal static string ResolveSkillValueFontFamily(ISkinTheme theme) =>
+            theme.GetString("Performance.SkillValueFontFamily", string.Empty);
+
+        /// <summary>
+        /// Point size for the skill-value face: "Performance.SkillValueFontSize"
+        /// → 12, matching the legacy 12pt serif overlay it replaces.
+        /// </summary>
+        internal static int ResolveSkillValueFontSize(ISkinTheme theme) =>
+            theme.GetInt("Performance.SkillValueFontSize", 12);
+
         #endregion
 
         #region IDisposable Implementation
@@ -225,6 +281,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_disposed) return;
             if (disposing)
             {
+                // _skillValueFont is a LoadFont reference (RemoveReference);
+                // _font is an owned ManagedFont (Dispose).
+                _skillValueFont?.RemoveReference();
+                _skillValueFont = null;
                 _font?.Dispose();
                 _font = null;
                 _backgroundTexture?.RemoveReference();

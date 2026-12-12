@@ -52,6 +52,11 @@ namespace DTXMania.Game.Lib.Stage
         private IFont? _largeResultFont;
         private IFont? _valueResultFont;
         private IFont? _countResultFont;
+        // Optional themed role faces (title/artist/playback captions); null
+        // keeps the NotoSerifJP faces above for those texts (NX behavior).
+        private IFont? _titleResultFont;
+        private IFont? _artistResultFont;
+        private IFont? _playbackResultFont;
         private ResultScreenModel? _resultModel;
         private ResultRevealState? _revealState;
         private ResultScreenRenderer? _resultRenderer;
@@ -338,8 +343,14 @@ namespace DTXMania.Game.Lib.Stage
                 _resultFont = CreateResultFont();
                 _smallResultFont = CreateSmallResultFont();
                 _largeResultFont = CreateLargeResultFont();
-                _valueResultFont = CreateValueFont();
-                _countResultFont = CreateCountFont();
+                // Optional roles are acquired independently: one failure keeps
+                // the serif face for that role instead of disabling the whole
+                // result renderer.
+                _valueResultFont = AcquireOptionalRoleFont(CreateValueFont, "value");
+                _countResultFont = AcquireOptionalRoleFont(CreateCountFont, "count");
+                _titleResultFont = AcquireOptionalRoleFont(CreateTitleFont, "title");
+                _artistResultFont = AcquireOptionalRoleFont(CreateArtistFont, "artist");
+                _playbackResultFont = AcquireOptionalRoleFont(CreatePlaybackFont, "playback");
                 _resultRenderer = CreateResultRenderer();
                 // A null model throws inside Load as before; the catch disables visuals.
                 _resultRenderer?.Load(_resultModel!);
@@ -352,12 +363,18 @@ namespace DTXMania.Game.Lib.Stage
                 _largeResultFont?.RemoveReference();
                 _valueResultFont?.RemoveReference();
                 _countResultFont?.RemoveReference();
+                _titleResultFont?.RemoveReference();
+                _artistResultFont?.RemoveReference();
+                _playbackResultFont?.RemoveReference();
                 _resultRenderer?.Dispose();
                 _resultFont = null;
                 _smallResultFont = null;
                 _largeResultFont = null;
                 _valueResultFont = null;
                 _countResultFont = null;
+                _titleResultFont = null;
+                _artistResultFont = null;
+                _playbackResultFont = null;
                 _resultRenderer = null;
             }
 
@@ -399,6 +416,51 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
+        /// Run one optional-role creator without letting its failure reach the
+        /// outer initialization catch; a null result keeps the serif face.
+        /// </summary>
+        private IFont? AcquireOptionalRoleFont(Func<IFont?> acquire, string role)
+        {
+            try
+            {
+                return acquire();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Result {Role} font failed to load; keeping the serif face", role);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Acquire one optional role face; an empty family, a failed load, or
+        /// a font that is not the requested face (flagged default fallback or
+        /// silent family substitution) yields null so the serif font keeps the
+        /// role. Rejected owned references are released immediately.
+        /// </summary>
+        private IFont? TryLoadRoleFont(string family, int size)
+        {
+            if (family.Length == 0 || _resourceManager == null)
+                return null;
+            try
+            {
+                var font = _resourceManager.LoadFont(family, size);
+                if (font != null
+                    && (font.IsDefaultFontFallback || DisplayText.IsSubstitutedFontFamily(font, family)))
+                {
+                    font.RemoveReference();
+                    return null;
+                }
+                return font;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Result role font '{Family}' failed to load; keeping the serif face", family);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Optional Latin display font for numeric values; null (NX) keeps the
         /// serif fonts for every text.
         /// </summary>
@@ -406,10 +468,9 @@ namespace DTXMania.Game.Lib.Stage
         internal virtual IFont? CreateValueFont()
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
-            var family = ResultScreenRenderer.ResolveValueFontFamily(theme);
-            return family.Length == 0
-                ? null
-                : _resourceManager.LoadFont(family, ResultScreenRenderer.ResolveValueFontSize(theme));
+            return TryLoadRoleFont(
+                ResultScreenRenderer.ResolveValueFontFamily(theme),
+                ResultScreenRenderer.ResolveValueFontSize(theme));
         }
 
         /// <summary>
@@ -420,10 +481,47 @@ namespace DTXMania.Game.Lib.Stage
         internal virtual IFont? CreateCountFont()
         {
             var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
-            var family = ResultScreenRenderer.ResolveValueFontFamily(theme);
-            return family.Length == 0
-                ? null
-                : _resourceManager.LoadFont(family, ResultScreenRenderer.ResolveCountFontSize(theme));
+            return TryLoadRoleFont(
+                ResultScreenRenderer.ResolveValueFontFamily(theme),
+                ResultScreenRenderer.ResolveCountFontSize(theme));
+        }
+
+        /// <summary>
+        /// Optional display face for the song title; null keeps the serif
+        /// normal font (NX). Per-string coverage is checked at draw time.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        internal virtual IFont? CreateTitleFont()
+        {
+            var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
+            return TryLoadRoleFont(
+                ResultScreenRenderer.ResolveTitleFontFamily(theme),
+                ResultScreenRenderer.ResolveTitleFontSize(theme));
+        }
+
+        /// <summary>
+        /// Optional face for the artist caption; null keeps the serif small font.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        internal virtual IFont? CreateArtistFont()
+        {
+            var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
+            return TryLoadRoleFont(
+                ResultScreenRenderer.ResolveArtistFontFamily(theme),
+                ResultScreenRenderer.ResolveArtistFontSize(theme));
+        }
+
+        /// <summary>
+        /// Optional mono caption face for the playback/save/hit-timing group;
+        /// null keeps the serif small font for every playback row.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        internal virtual IFont? CreatePlaybackFont()
+        {
+            var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
+            return TryLoadRoleFont(
+                ResultScreenRenderer.ResolvePlaybackFontFamily(theme),
+                ResultScreenRenderer.ResolvePlaybackFontSize(theme));
         }
 
         internal virtual ResultScreenRenderer CreateResultRenderer()
@@ -431,7 +529,8 @@ namespace DTXMania.Game.Lib.Stage
             // _whitePixel is borrowed (stage-owned): the renderer draws the
             // playback backdrop with it but never disposes it.
             return new ResultScreenRenderer(_resourceManager, _smallResultFont, _resultFont, _largeResultFont,
-                _valueResultFont, _countResultFont, _whitePixel, Logger);
+                _valueResultFont, _countResultFont, _whitePixel, Logger,
+                _titleResultFont, _artistResultFont, _playbackResultFont);
         }
 
         private void CleanupComponents()
@@ -453,6 +552,12 @@ namespace DTXMania.Game.Lib.Stage
             _countResultFont = null;
             _largeResultFont?.RemoveReference();
             _largeResultFont = null;
+            _titleResultFont?.RemoveReference();
+            _titleResultFont = null;
+            _artistResultFont?.RemoveReference();
+            _artistResultFont = null;
+            _playbackResultFont?.RemoveReference();
+            _playbackResultFont = null;
             _resultSound?.RemoveReference();
             _resultSound = null;
             _newRecordSound?.RemoveReference();

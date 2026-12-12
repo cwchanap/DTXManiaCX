@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1285,6 +1286,115 @@ public class ConfigStageLogicTests
         return reloaded.Config.Metronome;
     }
 
+    [Fact]
+    public void UiEdit_ExitAndReopenConfig_ShouldPersistValueToStoreAndReopenedItem()
+    {
+        // Full UI-flow persistence: the edit goes through the stage's own input
+        // handling (SelectItemForEditing + Enter -> ToggleConfigItem -> manager.Set),
+        // the exit goes through the Exit category's ExitToTitle flush, and Config is
+        // then deactivated/reactivated against the same store — the reopened item
+        // list must show the persisted value, not just the live Config object.
+        var tempDir = Path.Combine(
+            AppContext.BaseDirectory, "TestResults", "config-ui-reopen",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        var configDbPath = Path.Combine(tempDir, "config.db");
+        var legacyIniPath = Path.Combine(tempDir, "Config.ini");
+        var previousAppDataRoot = Environment.GetEnvironmentVariable("DTXMANIA_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", tempDir);
+        try
+        {
+            var configManager = new ConfigManager(configDbPath);
+            configManager.LoadConfig(); // creates the default database
+            Assert.False(ReadMetronomeFromStore(configDbPath, legacyIniPath));
+
+            var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
+            var game = ReflectionHelpers.CreateGame();
+            ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
+            ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+            var stage = new LifecycleConfigStage(game);
+            using (inputManager)
+            using (var stageManager = new StageManager(game))
+            {
+                // Prepopulate the manager's lazy stage table with the Config stage
+                // under test plus a no-op Title destination, then drive the whole
+                // flow through real StageManager navigation — no protected hooks.
+                var titleStage = new NoOpStage(StageType.Title);
+                var stages = ReflectionHelpers.GetPrivateField<Dictionary<StageType, IStage>>(
+                    stageManager, "_stages");
+                Assert.NotNull(stages);
+                stages![StageType.Config] = stage;
+                stages[StageType.Title] = titleStage;
+                stage.StageManager = stageManager;
+                titleStage.StageManager = stageManager;
+
+                // Real entry: ChangeStage activates Config (OnActivate -> item build).
+                stageManager.ChangeStage(StageType.Config, new InstantTransition());
+                Assert.Same(stage, stageManager.CurrentStage);
+                Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+
+                SetupRuntimeSystemBindings(inputManager, new Dictionary<Keys, InputCommandType>
+                {
+                    [Keys.Down] = InputCommandType.MoveDown,
+                    [Keys.Enter] = InputCommandType.Activate,
+                    [Keys.Escape] = InputCommandType.Back
+                });
+
+                // UI edit: focus the Drums > Metronome row and press Enter.
+                SelectItemForEditing(stage, "Metronome");
+                Assert.False(configManager.Config.Metronome);
+                SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+                ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+                Assert.True(configManager.Config.Metronome);
+                // Deferred save: live Config changed but the store has not been written yet.
+                Assert.False(ReadMetronomeFromStore(configDbPath, legacyIniPath));
+
+                // UI exit: Back returns to the menu, Down selects Exit, Enter flushes + leaves.
+                SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+                ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+                Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+                SetKeyboardStates(stage, new KeyboardState(Keys.Down), new KeyboardState());
+                ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+                Assert.Equal(2, ReflectionHelpers.GetPrivateField<int>(stage, "_currentCategoryIndex"));
+                SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+                ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+                // ExitToTitle flushed synchronously, then requested a real crossfade —
+                // the manager stays mid-transition until Update drives it home.
+                Assert.True(ReadMetronomeFromStore(configDbPath, legacyIniPath));
+                Assert.True(stageManager.IsTransitioning);
+                Assert.Equal(StagePhase.FadeOut, stage.CurrentPhase);
+
+                stageManager.Update(0.5); // CrossfadeTransition(0.3) completes here.
+                Assert.False(stageManager.IsTransitioning);
+                Assert.Same(titleStage, stageManager.CurrentStage);
+                Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
+                Assert.Equal(StagePhase.Normal, titleStage.CurrentPhase);
+                Assert.Equal(1, titleStage.ActivateCount);
+
+                // Reopen through the same real navigation: StageManager deactivates
+                // Title and reactivates the SAME Config instance against the store.
+                stageManager.ChangeStage(StageType.Config, new InstantTransition());
+                Assert.Same(stage, stageManager.CurrentStage);
+                Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+
+                // The reopened item list is rebuilt from the persisted Config.
+                var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories");
+                var metronome = categories!
+                    .SelectMany(c => c.Items)
+                    .Single(i => i.Name == "Metronome");
+                Assert.Equal("Metronome: ON", metronome.GetDisplayText());
+                Assert.True(configManager.Config.Metronome);
+            }
+        }
+        finally
+        {
+            SqliteTestPools.ClearForFile(configDbPath);
+            Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", previousAppDataRoot);
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     // ---- New NX master-detail behavior tests (Task 5) ----
 
     [Fact]
@@ -1804,12 +1914,14 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
-    public void DrawItemList_ShouldClipToTheInnerBoardRectangle()
+    public void DrawItemList_ShouldClipToTheItemColumnEnvelope()
     {
-        // Regression guard for the "zero spill past the board" invariant: the scissor rect
-        // applied during the item-list clip must equal the inner board the rows slide under.
-        // A future change to the clip rect (or to the board rect it must match) would otherwise
-        // pass silently with green tests.
+        // Regression guard for the "no spill past the item column" invariant: the scissor rect
+        // applied during the item-list clip must be the item column envelope (item box plus the
+        // selection cursor's left overhang) within the board's vertical band — wide enough for
+        // every intended row/cursor pixel, narrow enough that item ink can never reach the
+        // menu, divider or help columns. A future change to the clip rect (or to the envelope
+        // it derives from) would otherwise pass silently with green tests.
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
@@ -1821,7 +1933,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
             Assert.NotNull(stage.LastAppliedScissorRectangle);
-            Assert.Equal(ConfigUILayout.InnerBoardRect, stage.LastAppliedScissorRectangle!.Value);
+            Assert.Equal(ConfigUILayout.ItemListClipRect, stage.LastAppliedScissorRectangle!.Value);
         }
     }
 
@@ -2099,8 +2211,8 @@ public class ConfigStageLogicTests
     [Fact]
     public void DrawItemList_ShouldDrawValuesAtTheValueColumn()
     {
-        // Values left-align at the fixed value column (ItemListX + ItemValueOffsetX = 680), which
-        // sits on the itembox's white value cell. A fixed-width mock font keeps the value short so
+        // Values left-align at the fixed value column (ItemListX + ItemValueOffsetX), which
+        // sits on the itembox's value cell. A fixed-width mock font keeps the value short so
         // no truncation occurs and we can assert the exact left-aligned x.
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
@@ -2117,11 +2229,11 @@ public class ConfigStageLogicTests
 
             ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
 
-            var expectedValueX = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX; // 680
+            var expectedValueX = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX;
             font.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
                 It.Is<Vector2>(p => Math.Abs(p.X - expectedValueX) < 0.01f), It.IsAny<Color>()),
                 Times.AtLeastOnce,
-                "value text should be left-aligned at the value column on the white cell");
+                "value text should be left-aligned at the value column on the value cell");
         }
     }
 
@@ -2129,8 +2241,8 @@ public class ConfigStageLogicTests
     public void DrawItemList_WhenValueExceedsAvailableWidth_ShouldEllipsizeToFitTheValueColumn()
     {
         // A value wider than the value column's budget (ItemValueMaxWidth) must be ellipsized so it
-        // stays on the white value cell and clear of the description panel (x=800). The
-        // per-character mock font makes the overflow deterministic: 8px/char.
+        // stays inside the value cell on both the normal box and the narrower selected cursor.
+        // The per-character mock font makes the overflow deterministic: 8px/char.
         var longPath = "/Users/testuser/Library/Application Support/DTXManiaCX/DTXFiles";
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
@@ -2169,7 +2281,7 @@ public class ConfigStageLogicTests
             Assert.True(font.Object.MeasureString(pathDraw.Text).X <= ConfigUILayout.ItemValueMaxWidth + 0.01f,
                 $"ellipsized value width must fit ItemValueMaxWidth ({ConfigUILayout.ItemValueMaxWidth})");
 
-            // The value is left-aligned at the value column (680), well clear of the name column (440).
+            // The value is left-aligned at the value column, well clear of the name column.
             var expectedValueX = ConfigUILayout.ItemListX + ConfigUILayout.ItemValueOffsetX;
             Assert.True(Math.Abs(pathDraw.Position.X - expectedValueX) < 0.01f,
                 $"value drawn at x={pathDraw.Position.X}; expected the value column at x={expectedValueX}");
@@ -2180,7 +2292,7 @@ public class ConfigStageLogicTests
     public void DrawItemList_WhenNameExceedsAvailableWidth_ShouldEllipsizeToFitTheNameColumn()
     {
         // A name wider than the name column's budget (ItemNameMaxWidth) must be ellipsized so it
-        // stays left of the value column (x=690) instead of colliding with the value text. The
+        // stays left of the value column instead of colliding with the value text. The
         // per-character mock font makes the overflow deterministic: 8px/char.
         const string longName = "Random Select Sub-BOXes With An Extremely Long Label That Overflows";
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
@@ -2220,7 +2332,7 @@ public class ConfigStageLogicTests
             Assert.True(font.Object.MeasureString(nameDraw.Text).X <= ConfigUILayout.ItemNameMaxWidth + 0.01f,
                 $"ellipsized name width must fit ItemNameMaxWidth ({ConfigUILayout.ItemNameMaxWidth})");
 
-            // The name is left-aligned at the name column (440), clear of the value column (690).
+            // The name is left-aligned at the name column, clear of the value column.
             var expectedNameX = ConfigUILayout.ItemListX + ConfigUILayout.ItemNameOffsetX;
             Assert.True(Math.Abs(nameDraw.Position.X - expectedNameX) < 0.01f,
                 $"name drawn at x={nameDraw.Position.X}; expected the name column at x={expectedNameX}");
@@ -2765,6 +2877,959 @@ public class ConfigStageLogicTests
         }
     }
 
+    [Fact]
+    public void DrawDescriptionPanel_WhenTitleExceedsWrapWidth_ShouldEllipsizeToFitPanel()
+    {
+        // A selected-item name wider than the help panel's text column must be ellipsized on
+        // the title face so the title stays inside the panel instead of bleeding into the
+        // item column. Per-character mock metrics (8px/char) make the overflow deterministic.
+        const string longName =
+            "Random Select Sub-BOXes With An Extremely Long Label That Overflows The Help Panel";
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem(longName, () => "v") { Description = "" };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 16f));
+            var titleDraws = new List<(string Text, Vector2 Position)>();
+            titleFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => titleDraws.Add((text, pos)));
+            // Body fonts stay null so the serif bold face serves the title; empty
+            // Description keeps the body path from drawing anything.
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            var bodyFont = new Mock<IFont>();
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var titleDraw = Assert.Single(titleDraws);
+            Assert.EndsWith("...", titleDraw.Text);
+            Assert.True(titleFont.Object.MeasureString(titleDraw.Text).X
+                <= ConfigUILayout.DescriptionWrapWidth + 0.01f,
+                $"ellipsized title width must fit DescriptionWrapWidth ({ConfigUILayout.DescriptionWrapWidth})");
+            Assert.Equal(ConfigUILayout.DescriptionTitlePos, titleDraw.Position);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenBodyWrapsPastPanel_ShouldCapLinesInsidePanel()
+    {
+        // A description that wraps past the panel's lower region must stop at
+        // DescriptionMaxBodyLines; the final visible line carries an ellipsis and every drawn
+        // line stays within the wrap width and the panel's vertical bounds.
+        // Enough words to wrap well past any plausible line cap on the floor stride.
+        var longDescription = string.Join(" ", Enumerable.Repeat("abcdefghij", 64));
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = new Mock<IFont>();
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            // Serif pair only (body faces null): title lands on _boldFont, body on _font.
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var stride = ConfigUILayout.DescriptionBodyLineStride(bodyFont.Object);
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, lines);
+            Assert.Equal(origins.Count, bodyDraws.Count);
+            for (int i = 0; i < bodyDraws.Count; i++)
+            {
+                var draw = bodyDraws[i];
+                Assert.Equal(origins[i], draw.Position.Y, 3);
+                Assert.True(draw.Position.Y + stride
+                    <= ConfigUILayout.DescriptionPanelRect.Bottom,
+                    $"body line {i} slot escapes the panel bottom");
+                Assert.True(bodyFont.Object.MeasureString(draw.Text).X
+                    <= ConfigUILayout.DescriptionWrapWidth + 0.01f,
+                    $"body line {i} width escapes DescriptionWrapWidth");
+            }
+            Assert.EndsWith("...", bodyDraws[^1].Text);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenBodyFaceCannotCover_ShouldWrapAndDrawOnSerifFallback()
+    {
+        // A description holding characters the body face lacks must be measured, wrapped and
+        // drawn entirely on the serif fallback — the same face for all three, per the
+        // whole-string coverage contract.
+        const string cjkDescription = "Adjust 設定 value here for the panel.";
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = cjkDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            // Body face covers ASCII only; the serif pair covers everything.
+            var bodyFont = new Mock<IFont>();
+            bodyFont.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+                .Returns<char>(c => c < 0x80);
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+            var serifFont = new Mock<IFont>();
+            serifFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            serifFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            var serifDraws = new List<Vector2>();
+            serifFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, _, pos, _) => serifDraws.Add(pos));
+            ReflectionHelpers.SetPrivateField(stage, "_font", serifFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", serifFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            // The CJK-bearing description must never reach the body face below the title row.
+            bodyFont.Verify(
+                f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.Is<Vector2>(p => p.Y >= ConfigUILayout.DescriptionBodyPos.Y),
+                    It.IsAny<Color>()),
+                Times.Never,
+                "body face must not draw text it cannot cover");
+            // The serif fallback draws the wrapped body starting at the body position.
+            Assert.Contains(serifDraws,
+                p => Math.Abs(p.Y - ConfigUILayout.DescriptionBodyPos.Y) < 0.01f
+                    && Math.Abs(p.X - ConfigUILayout.DescriptionBodyPos.X) < 0.01f);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenBodyHasUnbrokenWord_ShouldClipLineToPanelWidth()
+    {
+        // A single token longer than the wrap width cannot be word-wrapped; the drawn
+        // line must still be ellipsized to the panel's text column instead of bleeding
+        // into the item column. Per-character mock metrics (8px/char) make the
+        // overflow deterministic.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v")
+            {
+                Description = new string('x', 120) // 960px >> 248px wrap width
+            };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = new Mock<IFont>();
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var bodyDraw = Assert.Single(bodyDraws);
+            Assert.Equal(ConfigUILayout.DescriptionBodyPos, bodyDraw.Position);
+            Assert.EndsWith("...", bodyDraw.Text);
+            Assert.True(bodyFont.Object.MeasureString(bodyDraw.Text).X
+                <= ConfigUILayout.DescriptionWrapWidth + 0.01f,
+                "unbroken word must be clipped to the help panel's text column");
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenBodyHasUnbrokenCjkRun_ShouldClipOnSerifFallback()
+    {
+        // A no-space CJK run bypasses the ASCII-only body face entirely: the serif
+        // fallback measures, wraps and draws it, and the unbroken run is still
+        // clipped to the panel's text column.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v")
+            {
+                Description = new string('界', 80) // no spaces, CJK-only
+            };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            // Body face covers ASCII only; the serif pair covers everything.
+            var bodyFont = new Mock<IFont>();
+            bodyFont.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+                .Returns<char>(c => c < 0x80);
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+            var serifFont = new Mock<IFont>();
+            serifFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            serifFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            var serifDraws = new List<(string Text, Vector2 Position)>();
+            serifFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => serifDraws.Add((text, pos)));
+            ReflectionHelpers.SetPrivateField(stage, "_font", serifFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", serifFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var bodyDraw = Assert.Single(serifDraws,
+                d => d.Position.Y >= ConfigUILayout.DescriptionBodyPos.Y);
+            Assert.Equal(ConfigUILayout.DescriptionBodyPos, bodyDraw.Position);
+            Assert.EndsWith("...", bodyDraw.Text);
+            Assert.True(serifFont.Object.MeasureString(bodyDraw.Text).X
+                <= ConfigUILayout.DescriptionWrapWidth + 0.01f,
+                "unbroken CJK run must be clipped to the help panel's text column");
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenLastVisibleLineOverflowsWidth_ShouldDrawSingleEllipsis()
+    {
+        // When the final visible line itself needs width truncation, the marker must
+        // appear exactly once — TruncateToWidth's own "..." plus a caller-appended
+        // marker would draw "......".
+        // Layout under 8px/char metrics and the 248px wrap: 14 ten-char words fill
+        // exactly 7 two-word lines; the 200-char token becomes visible line 8 alone,
+        // and two trailing words force a 9th wrapped line (overflow).
+        var words = Enumerable.Repeat("aaaaaaaaaa", 14)
+            .Concat(new[] { new string('y', 200), "bbbbbbbbbb", "cccccccccc" });
+        var longDescription = string.Join(" ", words);
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = new Mock<IFont>();
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, lines);
+            Assert.Equal(origins.Count, bodyDraws.Count);
+            var last = bodyDraws[^1].Text;
+            Assert.EndsWith("...", last);
+            Assert.DoesNotContain("....", last);
+            Assert.True(bodyFont.Object.MeasureString(last).X
+                <= ConfigUILayout.DescriptionWrapWidth + 0.01f);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenBodyFontIsTall_ShouldStrideByFaceMetricsAndCapLines()
+    {
+        // A themed body face with a large LineSpacing must space lines by its own
+        // metrics and cap visible lines to the slots that fit the panel's lower
+        // region — never overlapping lines or extending below the panel.
+        var longDescription = string.Join(" ", Enumerable.Repeat("abcdefghij", 64));
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = new Mock<IFont>();
+            bodyFont.SetupGet(f => f.LineSpacing).Returns(44f);
+            bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var stride = ConfigUILayout.DescriptionBodyLineStride(bodyFont.Object);
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, lines);
+            Assert.Equal(44f, stride);
+            var probeLines = Enumerable.Repeat("x", 16).ToList();
+            var floorCount = ConfigUILayout.DescriptionBodyLineOrigins(
+                FontWithLineSpacing(ConfigUILayout.DescriptionMinLineHeight).Object, probeLines).Count;
+            Assert.True(origins.Count < floorCount,
+                "tall face must fit fewer lines than the floor stride");
+            Assert.Equal(origins.Count, bodyDraws.Count);
+            for (int i = 0; i < bodyDraws.Count; i++)
+            {
+                var draw = bodyDraws[i];
+                Assert.Equal(origins[i], draw.Position.Y, 3);
+                Assert.True(draw.Position.Y + stride
+                    <= ConfigUILayout.DescriptionPanelRect.Bottom,
+                    $"body line {i} slot escapes the panel bottom");
+                Assert.True(bodyFont.Object.MeasureString(draw.Text).X
+                    <= ConfigUILayout.DescriptionWrapWidth + 0.01f);
+            }
+            Assert.EndsWith("...", bodyDraws[^1].Text);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenRetainedPrefixEndsInEllipsis_ShouldDrawSingleMarker()
+    {
+        // The final visible line's truncation boundary can land right after a "..."
+        // already present in the source text: TruncateToWidth's own marker would
+        // then stack into "......". The boundary must be normalized to exactly one.
+        // Under 8px/char metrics the 38-char token is one unbreakable word; its
+        // first 28 chars end in the embedded "...", so the helper's marker appends
+        // a second run — the drawn line must collapse back to a single "...".
+        var token = new string('x', 25) + "..." + new string('y', 10);
+        var words = Enumerable.Repeat("aaaaaaaaaa", 14)
+            .Concat(new[] { token, "bbbbbbbbbb", "cccccccccc" });
+        var longDescription = string.Join(" ", words);
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = DescriptionBodyFontMock();
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, lines);
+            Assert.Equal(origins.Count, bodyDraws.Count);
+            Assert.True(lines.Count > origins.Count, "test premise: description must overflow");
+            Assert.Equal(token, lines[origins.Count - 1]);
+
+            var last = bodyDraws[^1].Text;
+            Assert.Equal(new string('x', 25) + "...", last);
+            Assert.EndsWith("...", last);
+            Assert.DoesNotContain("....", last);
+            Assert.True(bodyFont.Object.MeasureString(last).X
+                <= ConfigUILayout.DescriptionWrapWidth + 0.01f);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenLastLineNeedsTruncation_ShouldNotDoubleCountMarkerWidth()
+    {
+        // TruncateToWidth already budgets its own "..." inside maxWidth, so the
+        // caller must hand it the full text-column width. Subtracting the marker's
+        // width first would discard an extra marker's worth of text: under 8px/char
+        // metrics the 40-char unbreakable token keeps 28 chars + "..." (248px), not
+        // the 25 chars + "..." (224px) the double-counted budget allowed.
+        var longDescription = string.Join(" ",
+            Enumerable.Repeat("aaaaaaaaaa", 14)
+                .Concat(new[] { new string('x', 40), "bbbbbbbbbb", "cccccccccc" }));
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = DescriptionBodyFontMock();
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, lines);
+            Assert.Equal(origins.Count, bodyDraws.Count);
+            Assert.True(lines.Count > origins.Count, "test premise: description must overflow");
+            Assert.Equal(new string('x', 40), lines[origins.Count - 1]);
+
+            var last = bodyDraws[^1].Text;
+            Assert.Equal(new string('x', 28) + "...", last);
+            Assert.True(bodyFont.Object.MeasureString(last).X
+                <= ConfigUILayout.DescriptionWrapWidth + 0.01f);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenLinePlusMarkerExactlyFits_ShouldAppendMarker()
+    {
+        // Boundary case: the last visible line fits whole and line+"..." lands
+        // exactly on the wrap width — the marker must still be appended (exactly
+        // one), using the full budget rather than giving up early.
+        var longDescription = string.Join(" ",
+            Enumerable.Repeat("aaaaaaaaaa", 14)
+                .Concat(new[] { new string('x', 28), "bbbbbbbbbb" }));
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = DescriptionBodyFontMock();
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            var origins = ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, lines);
+            Assert.Equal(origins.Count, bodyDraws.Count);
+            Assert.True(lines.Count > origins.Count, "test premise: description must overflow");
+            Assert.Equal(new string('x', 28), lines[origins.Count - 1]);
+
+            var last = bodyDraws[^1].Text;
+            Assert.Equal(new string('x', 28) + "...", last);
+            Assert.Equal(ConfigUILayout.DescriptionWrapWidth,
+                bodyFont.Object.MeasureString(last).X, 3);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenWholeLineFitsButMarkerDoesNot_ShouldShortenToReserveMarker()
+    {
+        // Boundary: the last visible line fits whole (29 chars = 232px) but
+        // line+"..." (256px) exceeds the 248px column — the line must give up
+        // characters until the marker fits: 28 chars + "..." = exactly 248px.
+        // Returning the line unmarked would silently drop the overflow signal.
+        var longDescription = string.Join(" ",
+            Enumerable.Repeat("aaaaaaaaaa", 14)
+                .Concat(new[] { new string('x', 29), "bbbbbbbbbb" }));
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = longDescription };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyFont = DescriptionBodyFontMock();
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            var lines = ConfigStage.WrapText(bodyFont.Object, longDescription,
+                ConfigUILayout.DescriptionWrapWidth).ToList();
+            Assert.Equal(new string('x', 29), lines[7]);
+            Assert.True(lines.Count > 8, "test premise: description must overflow");
+
+            var last = bodyDraws[^1].Text;
+            Assert.Equal(new string('x', 28) + "...", last);
+            Assert.Equal(ConfigUILayout.DescriptionWrapWidth,
+                bodyFont.Object.MeasureString(last).X, 3);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenExplicitNewlineSeparatesTallGlyphs_ShouldSpaceRowsByInk()
+    {
+        // WrapText only breaks on spaces, so "〱\n〱" used to reach the panel as ONE
+        // string whose embedded newline the renderer advances by LineSpacing (27)
+        // while the glyph's ink spans 36px — the two rows overlapped. Explicit
+        // newlines must split into independently positioned lines so the ink-aware
+        // origins widen the gap between them.
+        var (bodyFont, spriteFont) = RealMetricsBodyFont("NotoSerifJP");
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = "〱\n〱" };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            Assert.Equal(2, bodyDraws.Count);
+            Assert.All(bodyDraws, d => Assert.Equal("〱", d.Text));
+            var tall = spriteFont.GetGlyphs()['〱'];
+            var inkHeight = tall.BoundsInTexture.Height;   // 36 > LineSpacing 27
+            Assert.True(inkHeight > spriteFont.LineSpacing, "test premise: 〱 ink must exceed stride");
+            var gap = bodyDraws[1].Position.Y - bodyDraws[0].Position.Y;
+            Assert.Equal(inkHeight, gap, 3);
+            // The two rows' ink just touches — no overlap, none wasted.
+            var firstBottom = bodyDraws[0].Position.Y + tall.Cropping.Y + tall.BoundsInTexture.Height;
+            var secondTop = bodyDraws[1].Position.Y + tall.Cropping.Y;
+            Assert.True(firstBottom <= secondTop + 0.01f, "tall glyph rows overlap");
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenDescriptionHasBlankLine_ShouldKeepItsRow()
+    {
+        // An empty segment between explicit newlines is a real row: it draws nothing
+        // but still advances the origin by the face stride, so "bbb" lands one
+        // stride below "aaa" — not immediately under it.
+        var (bodyFont, _) = RealMetricsBodyFont("NotoSerifJP");
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = "aaa\n\nbbb" };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            Assert.Equal(3, bodyDraws.Count);
+            Assert.Equal(new[] { "aaa", "", "bbb" }, bodyDraws.Select(d => d.Text).ToArray());
+            var stride = ConfigUILayout.DescriptionBodyLineStride(bodyFont.Object);
+            var firstY = ConfigUILayout.DescriptionBodyPos.Y;
+            Assert.Equal(firstY, bodyDraws[0].Position.Y, 3);
+            Assert.Equal(firstY + stride, bodyDraws[1].Position.Y, 3);
+            Assert.Equal(firstY + 2 * stride, bodyDraws[2].Position.Y, 3);
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenMarkerInkOverflowsPanel_ShouldDropLastCandidate()
+    {
+        // Layout must see the FINAL drawable strings: the "…" candidate's plain ink
+        // (bottom 16) fits at y=610, but once it is the last visible line the "..."
+        // marker joins the ink (bottom 23) and 633 escapes the panel bottom (630).
+        // Fitting the marked string rejects it, so the marker moves up to the
+        // previous line — six draws, never seven, and nothing escapes the panel.
+        var description = string.Join("\n",
+            Enumerable.Repeat("aaaaaaaaaa", 6)
+                .Append("…")
+                .Append("bbbbbbbbbb")
+                .Append("cccccccccc"));
+        var (bodyFont, spriteFont) = RealMetricsBodyFont("NotoSerifJP");
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = description };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            Assert.Equal(6, bodyDraws.Count);
+            Assert.Equal("aaaaaaaaaa", bodyDraws[4].Text);
+            Assert.Equal("aaaaaaaaaa...", bodyDraws[5].Text);
+            Assert.DoesNotContain(bodyDraws, d => d.Text.Contains('…'));
+            var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+            var glyphs = spriteFont.GetGlyphs();
+            foreach (var draw in bodyDraws)
+            {
+                // Every drawn line's resolved ink bottom must stay inside the panel.
+                var bottom = draw.Text
+                    .Where(c => !char.IsWhiteSpace(c))
+                    .Select(c => glyphs.TryGetValue(c, out var g) ? g : glyphs['*'])
+                    .Max(g => g.Cropping.Y + g.BoundsInTexture.Height);
+                Assert.True(draw.Position.Y + bottom <= panelBottom + 0.01f,
+                    $"drawn line '{draw.Text}' ink escapes the panel bottom");
+            }
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenClippedGlyphWouldOverflowFit_ShouldFitOnDrawableInk()
+    {
+        // Layout must also see horizontally FINAL strings: this 48px line ends in
+        // 〱 (ink bottom 109) but is too wide, so TruncateToWidth drops the glyph —
+        // the drawable ink bottoms at 75 and the second line fits at y=540. Laying
+        // out the unclipped string would reject it (649 > 630) and draw one line.
+        var seg1 = new string('a', 12) + "〱";
+        var description = string.Join("\n",
+            new[] { "aaaaaa", seg1, "cccccc" });
+        var (bodyFont, spriteFont) = RealMetricsBodyFont("NotoSerifJP-48");
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = description };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            // Premise: the segment is one unbreakable token wider than the column,
+            // so the 〱 at its end is clipped away before layout.
+            Assert.True(bodyFont.Object.MeasureString(seg1).X
+                > ConfigUILayout.DescriptionWrapWidth,
+                "test premise: segment must exceed the wrap width");
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            Assert.Equal(2, bodyDraws.Count);
+            Assert.Equal("aaaaaa", bodyDraws[0].Text);
+            Assert.DoesNotContain("〱", bodyDraws[1].Text);
+            Assert.EndsWith("...", bodyDraws[1].Text);
+            var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+            var glyphs = spriteFont.GetGlyphs();
+            foreach (var draw in bodyDraws)
+            {
+                var bottom = draw.Text
+                    .Where(c => !char.IsWhiteSpace(c))
+                    .Select(c => glyphs.TryGetValue(c, out var g) ? g : glyphs['*'])
+                    .Max(g => g.Cropping.Y + g.BoundsInTexture.Height);
+                Assert.True(draw.Position.Y + bottom <= panelBottom + 0.01f,
+                    $"drawn line '{draw.Text}' ink escapes the panel bottom");
+            }
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenRejectedLineFitsOnlyMarked_ShouldRetryItAsFinal()
+    {
+        // A line can fail vertical fitting UNMARKED yet fit once it becomes the
+        // final visible line: "aaaaay" wraps to its own candidate and rejects at
+        // y=540 because the 'y' descender bottoms at ink 92 (540+92=632 > 630),
+        // but markerization drops the 'y' and appends "..." — "aaaaa..." bottoms
+        // at 75 (615) and fits. Shrinking straight to the fitted count would
+        // discard the line without ever trying its marked form, collapsing the
+        // panel to a single draw.
+        var description = "aaaaaa aaaaay cccccc";
+        var (bodyFont, spriteFont) = RealMetricsBodyFont("NotoSerifJP-48");
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = description };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            // Premise: the words wrap to three candidates, the unmarked middle
+            // line's 'y' descender overflows (only "aaaaaa" fits), and the
+            // markerized "aaaaa..." second line fits at the 92px-stride origin.
+            var candidates = ConfigStage.WrapText(bodyFont.Object, description,
+                    ConfigUILayout.DescriptionWrapWidth)
+                .Select(line => TextHelper.TruncateToWidth(
+                    line, ConfigUILayout.DescriptionWrapWidth, bodyFont.Object) ?? line)
+                .ToList();
+            Assert.Equal(new[] { "aaaaaa", "aaaaay", "cccccc" }, candidates);
+            Assert.Single(ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, candidates));
+            var markedOrigins = ConfigUILayout.DescriptionBodyLineOrigins(
+                bodyFont.Object, new[] { "aaaaaa", "aaaaa..." });
+            Assert.Equal(2, markedOrigins.Count);
+            Assert.Equal(540f, markedOrigins[1], 3);   // 448 + 92px NotoSerifJP-48 stride
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            Assert.Equal(2, bodyDraws.Count);
+            Assert.Equal("aaaaaa", bodyDraws[0].Text);
+            Assert.Equal("aaaaa...", bodyDraws[1].Text);
+            Assert.Equal(markedOrigins[0], bodyDraws[0].Position.Y, 3);
+            Assert.Equal(markedOrigins[1], bodyDraws[1].Position.Y, 3);
+
+            var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+            var glyphs = spriteFont.GetGlyphs();
+            foreach (var draw in bodyDraws)
+            {
+                var bottom = draw.Text
+                    .Where(c => !char.IsWhiteSpace(c))
+                    .Select(c => glyphs.TryGetValue(c, out var g) ? g : glyphs['*'])
+                    .Max(g => g.Cropping.Y + g.BoundsInTexture.Height);
+                Assert.True(draw.Position.Y + bottom <= panelBottom + 0.01f,
+                    $"drawn line '{draw.Text}' ink escapes the panel bottom");
+            }
+        }
+    }
+
+    [Fact]
+    public void DrawDescriptionPanel_WhenLastCandidateRejectsUnmarked_ShouldRetryItMarked()
+    {
+        // Two-word edge of the same rule: with only two candidates the initial
+        // all-unmarked layout IS prefix == count, so the last line was never
+        // markerized — yet it still rejects at y=540 ('y' descender ink bottom
+        // 92 -> 632 > 630). Treating that rejection as a markerized failure
+        // drops straight to one draw; the final line must be retried in marked
+        // form, where "aaaaa..." bottoms at 75 (615) and fits.
+        var description = "aaaaaa aaaaay";
+        var (bodyFont, spriteFont) = RealMetricsBodyFont("NotoSerifJP-48");
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var item = new ReadOnlyConfigItem("Item", () => "v") { Description = description };
+            var category = new ConfigCategory("Cat", "category desc",
+                new List<IConfigItem> { item });
+            category.SelectedIndex = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_categories",
+                new List<ConfigCategory> { category });
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+
+            var bodyDraws = new List<(string Text, Vector2 Position)>();
+            bodyFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => bodyDraws.Add((text, pos)));
+            var titleFont = new Mock<IFont>();
+            titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(1f, 1f));
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", titleFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", bodyFont.Object);
+
+            // Premise: two candidates; unmarked only "aaaaaa" fits, and the
+            // markerized pair fits at the 92px-stride origins.
+            var candidates = ConfigStage.WrapText(bodyFont.Object, description,
+                    ConfigUILayout.DescriptionWrapWidth)
+                .Select(line => TextHelper.TruncateToWidth(
+                    line, ConfigUILayout.DescriptionWrapWidth, bodyFont.Object) ?? line)
+                .ToList();
+            Assert.Equal(new[] { "aaaaaa", "aaaaay" }, candidates);
+            Assert.Single(ConfigUILayout.DescriptionBodyLineOrigins(bodyFont.Object, candidates));
+            var markedOrigins = ConfigUILayout.DescriptionBodyLineOrigins(
+                bodyFont.Object, new[] { "aaaaaa", "aaaaa..." });
+            Assert.Equal(2, markedOrigins.Count);
+            Assert.Equal(540f, markedOrigins[1], 3);   // 448 + 92px NotoSerifJP-48 stride
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawDescriptionPanel", spriteBatch);
+
+            Assert.Equal(2, bodyDraws.Count);
+            Assert.Equal("aaaaaa", bodyDraws[0].Text);
+            Assert.Equal("aaaaa...", bodyDraws[1].Text);
+            Assert.Equal(markedOrigins[0], bodyDraws[0].Position.Y, 3);
+            Assert.Equal(markedOrigins[1], bodyDraws[1].Position.Y, 3);
+
+            var panelBottom = ConfigUILayout.DescriptionPanelRect.Bottom;
+            var glyphs = spriteFont.GetGlyphs();
+            foreach (var draw in bodyDraws)
+            {
+                var bottom = draw.Text
+                    .Where(c => !char.IsWhiteSpace(c))
+                    .Select(c => glyphs.TryGetValue(c, out var g) ? g : glyphs['*'])
+                    .Max(g => g.Cropping.Y + g.BoundsInTexture.Height);
+                Assert.True(draw.Position.Y + bottom <= panelBottom + 0.01f,
+                    $"drawn line '{draw.Text}' ink escapes the panel bottom");
+            }
+        }
+    }
+
+    private static (Mock<IFont> Font, SpriteFont SpriteFont) RealMetricsBodyFont(string assetName)
+    {
+        var spriteFont = SpriteFontXnb.ReadSpriteFont(
+            Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb"));
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(spriteFont);
+        font.SetupGet(f => f.LineSpacing).Returns(spriteFont.LineSpacing);
+        font.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns<string>(s => spriteFont.MeasureString(s));
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+        return (font, spriteFont);
+    }
+
+    private static Mock<IFont> DescriptionBodyFontMock()
+    {
+        var font = new Mock<IFont>();
+        font.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+        return font;
+    }
+
+    private static Mock<IFont> FontWithLineSpacing(float lineSpacing)
+    {
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.LineSpacing).Returns(lineSpacing);
+        return font;
+    }
+
     private static Texture2D CreateFakeTexture2D()
     {
 #pragma warning disable SYSLIB0050
@@ -2890,6 +3955,470 @@ public class ConfigStageLogicTests
         ReflectionHelpers.SetPrivateField(stage, "_previousKeyboardState", previous);
     }
 
+    // HPA-736: Config body text prefers the theme's body face per string;
+    // the NotoSerifJP pair stays the fallback so arbitrary values (paths,
+    // folder/skin names) never render missing glyphs.
+
+    private static Mock<IFont> ConfigFontCovering(bool covers)
+    {
+        var font = new Mock<IFont>();
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(covers);
+        font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(40f, 14f));
+        return font;
+    }
+
+    private static ConfigStage CreateFontRoleStage(
+        out Mock<IFont> bodyFont, out Mock<IFont> bodyBoldFont,
+        out Mock<IFont> font, out Mock<IFont> boldFont)
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        inputManager.Dispose();
+        bodyFont = ConfigFontCovering(covers: true);
+        bodyBoldFont = ConfigFontCovering(covers: true);
+        font = ConfigFontCovering(covers: true);
+        boldFont = ConfigFontCovering(covers: true);
+        ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+        ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", bodyBoldFont.Object);
+        ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
+        ReflectionHelpers.SetPrivateField(stage, "_boldFont", boldFont.Object);
+        return stage;
+    }
+
+    [Fact]
+    public void SelectTextFont_WhenBodyFontCovers_ShouldReturnBodyFont()
+    {
+        var stage = CreateFontRoleStage(out var bodyFont, out _, out var font, out _);
+
+        var result = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+            stage, "SelectTextFont", "Display", false);
+
+        Assert.Same(bodyFont.Object, result);
+        font.Verify(x => x.SupportsCharacter(It.IsAny<char>()), Times.Never);
+    }
+
+    [Fact]
+    public void SelectTextFont_WhenBodyFontCannotCover_ShouldReturnSerifFont()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var bodyFont = ConfigFontCovering(covers: false);
+            var serif = ConfigFontCovering(covers: true);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", serif.Object);
+
+            var result = ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "SelectTextFont", "CJK 值", false);
+
+            Assert.Same(serif.Object, result);
+        }
+    }
+
+    [Fact]
+    public void SelectTextFont_WhenBold_ShouldPreferBoldBodyThenBodyThenSerifBold()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var bodyFont = ConfigFontCovering(covers: true);
+            var bodyBoldFont = ConfigFontCovering(covers: true);
+            var serif = ConfigFontCovering(covers: true);
+            var serifBold = ConfigFontCovering(covers: true);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", bodyBoldFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", serif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", serifBold.Object);
+
+            // Bold prefers the dedicated bold body face.
+            Assert.Same(bodyBoldFont.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", true));
+
+            // Without a bold body face the regular body face carries bold runs.
+            ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", null);
+            Assert.Same(bodyFont.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", true));
+
+            // With no body faces at all the serif bold keeps drawing.
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", null);
+            Assert.Same(serifBold.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", true));
+        }
+    }
+
+    [Fact]
+    public void SelectTextFont_WhenNoFontsAcquired_ShouldReturnNull()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            Assert.Null(ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "SelectTextFont", "anything", false));
+            Assert.Null(ReflectionHelpers.InvokePrivateMethod<IFont?>(
+                stage, "SelectTextFont", "anything", true));
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenThemeConfiguresRoles_ShouldAcquireAllFourFaces()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var serif = new Mock<IFont>();
+            var serifBold = new Mock<IFont>();
+            var bodyFont = new Mock<IFont>();
+            var boldFont = new Mock<IFont>();
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Config.FontFamily=ShareTechMono",
+                "Config.FontSize=14",
+                "Config.BoldFontFamily=ShareTechMono",
+                "Config.BoldFontSize=15"
+            }));
+            resourceManager.Setup(r => r.LoadFont("NotoSerifJP", 14, FontStyle.Regular))
+                .Returns(serif.Object);
+            resourceManager.Setup(r => r.LoadFont("NotoSerifJP", 14, FontStyle.Bold))
+                .Returns(serifBold.Object);
+            resourceManager.Setup(r => r.LoadFont("ShareTechMono", 14, FontStyle.Regular))
+                .Returns(bodyFont.Object);
+            resourceManager.Setup(r => r.LoadFont("ShareTechMono", 15, FontStyle.Bold))
+                .Returns(boldFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            Assert.Same(serif.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
+            Assert.Same(serifBold.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_boldFont"));
+            Assert.Same(bodyFont.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+            Assert.Same(boldFont.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyBoldFont"));
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenFamilyEmptyOrLoadFails_ShouldLeaveRoleNull()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                // Body regular role unset; bold role configured but the load throws.
+                "Config.BoldFontFamily=BrokenFace",
+                "Config.BoldFontSize=15"
+            }));
+            resourceManager.Setup(r => r.LoadFont("BrokenFace", 15, FontStyle.Bold))
+                .Throws(new InvalidOperationException("font unavailable"));
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            // The serif pair still loads through the same lifecycle; the
+            // failed/empty body roles stay null.
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_boldFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyBoldFont"));
+            resourceManager.Verify(
+                r => r.LoadFont("NotoSerifJP", 14, FontStyle.Regular), Times.Once);
+            resourceManager.Verify(
+                r => r.LoadFont("NotoSerifJP", 14, FontStyle.Bold), Times.Once);
+            // The empty body regular family never reaches LoadFont.
+            resourceManager.Verify(
+                r => r.LoadFont(It.Is<string>(family => family != "NotoSerifJP" && family != "BrokenFace"),
+                    It.IsAny<int>(), It.IsAny<FontStyle>()),
+                Times.Never);
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenBodyFaceIsFlaggedDefaultFallback_ShouldReleaseAndLeaveNull()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var fallbackFont = new Mock<IFont>();
+            fallbackFont.SetupGet(font => font.IsDefaultFontFallback).Returns(true);
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Config.FontFamily=Orbitron",
+                "Config.FontSize=14"
+            }));
+            resourceManager.Setup(r => r.LoadFont("Orbitron", 14, FontStyle.Regular))
+                .Returns(fallbackFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            fallbackFont.Verify(font => font.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenBodyFamilySubstitutes_ShouldReleaseAndLeaveNull()
+    {
+        // ManagedFont substitutes NotoSerifJP for unrecognized families and
+        // records the real family in ResolvedFamily; the requested
+        // "MissingFamily" face must be rejected, not adopted.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var substituted = CreateManagedFontWithFamily("NotoSerifJP");
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Config.FontFamily=MissingFamily",
+                "Config.FontSize=14"
+            }));
+            resourceManager.Setup(r => r.LoadFont("MissingFamily", 14, FontStyle.Regular))
+                .Returns(substituted);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+            Assert.True(substituted.IsDisposed);
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenResolvedFamilyMatches_ShouldKeepBodyFace()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var bodyFont = CreateManagedFontWithFamily("ShareTechMono");
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Config.FontFamily=ShareTechMono",
+                "Config.FontSize=14"
+            }));
+            resourceManager.Setup(r => r.LoadFont("ShareTechMono", 14, FontStyle.Regular))
+                .Returns(bodyFont);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            Assert.Same(bodyFont,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+        }
+    }
+
+    private static ManagedFont CreateManagedFontWithFamily(string? resolvedFamily)
+    {
+        var spriteFont = (SpriteFont)RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont));
+        return new ManagedFont(spriteFont, "TestFont", 14, FontStyle.Regular,
+            isDefaultFontFallback: false, resolvedFamily: resolvedFamily);
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenReloading_ShouldReleaseAllFourFaces()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var oldSerif = new Mock<IFont>();
+            var oldSerifBold = new Mock<IFont>();
+            var oldBody = new Mock<IFont>();
+            var oldBold = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Empty);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", oldSerif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", oldSerifBold.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", oldBody.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", oldBold.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            oldSerif.Verify(f => f.RemoveReference(), Times.Once);
+            oldSerifBold.Verify(f => f.RemoveReference(), Times.Once);
+            oldBody.Verify(f => f.RemoveReference(), Times.Once);
+            oldBold.Verify(f => f.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_boldFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyBoldFont"));
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenBoldSerifFaceIsFlagged_ShouldServeSurvivingRegularSerif()
+    {
+        // The serif pair is a fallback chain, not two isolated roles: when the
+        // bold Noto asset is missing (flagged default fallback → rejected),
+        // the regular serif still floors every Config label, bold runs
+        // included, instead of disappearing with the rejected slot.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var serif = ConfigFontCovering(covers: true);
+            var flaggedSerifBold = new Mock<IFont>();
+            flaggedSerifBold.SetupGet(font => font.IsDefaultFontFallback).Returns(true);
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Empty);
+            resourceManager.Setup(r => r.LoadFont("NotoSerifJP", 14, FontStyle.Regular))
+                .Returns(serif.Object);
+            resourceManager.Setup(r => r.LoadFont("NotoSerifJP", 14, FontStyle.Bold))
+                .Returns(flaggedSerifBold.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            flaggedSerifBold.Verify(font => font.RemoveReference(), Times.Once);
+            Assert.Same(serif.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_boldFont"));
+
+            Assert.Same(serif.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", false));
+            Assert.Same(serif.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", true));
+        }
+    }
+
+    [Fact]
+    public void LoadThemedFonts_WhenRegularSerifFaceIsFlagged_ShouldServeSurvivingSerifBold()
+    {
+        // Mirror of the bold case: the regular Noto asset flagged → the bold
+        // serif serves both slots through the same chain.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var flaggedSerif = new Mock<IFont>();
+            flaggedSerif.SetupGet(font => font.IsDefaultFontFallback).Returns(true);
+            var serifBold = ConfigFontCovering(covers: true);
+            resourceManager.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Empty);
+            resourceManager.Setup(r => r.LoadFont("NotoSerifJP", 14, FontStyle.Regular))
+                .Returns(flaggedSerif.Object);
+            resourceManager.Setup(r => r.LoadFont("NotoSerifJP", 14, FontStyle.Bold))
+                .Returns(serifBold.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
+
+            flaggedSerif.Verify(font => font.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
+            Assert.Same(serifBold.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_boldFont"));
+
+            Assert.Same(serifBold.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", false));
+            Assert.Same(serifBold.Object,
+                ReflectionHelpers.InvokePrivateMethod<IFont?>(stage, "SelectTextFont", "Title", true));
+        }
+    }
+
+    [Fact]
+    public void DrawCategoryMenu_WhenBodyFontsCover_ShouldDrawLabelsOnRoleFaces()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+
+            var bodyFont = ConfigFontCovering(covers: true);
+            var bodyBoldFont = ConfigFontCovering(covers: true);
+            var serif = ConfigFontCovering(covers: true);
+            var serifBold = ConfigFontCovering(covers: true);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", bodyBoldFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", serif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", serifBold.Object);
+
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories");
+            Assert.NotNull(categories);
+            Assert.True(categories!.Count >= 2);
+            var selectedName = categories[0].Name;
+            var otherName = categories[1].Name;
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu", spriteBatch);
+
+            // Selected row takes the bold body face; the rest take the body face.
+            bodyBoldFont.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), selectedName,
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+            bodyFont.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), otherName,
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+            serif.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+            serifBold.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        }
+    }
+
+    [Fact]
+    public void DrawCategoryMenu_WhenBodyFontCannotCover_ShouldKeepSerifFaces()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+
+            var bodyFont = ConfigFontCovering(covers: false);
+            var serif = ConfigFontCovering(covers: true);
+            var serifBold = ConfigFontCovering(covers: true);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", bodyFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", serif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", serifBold.Object);
+
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories");
+            Assert.NotNull(categories);
+            var selectedName = categories![0].Name;
+            var otherName = categories[1].Name;
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawCategoryMenu", spriteBatch);
+
+            serifBold.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), selectedName,
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+            serif.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), otherName,
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+            bodyFont.Verify(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        }
+    }
+
+    [Fact]
+    public void BodyFontResolvers_WithTheme_ShouldReturnConfiguredValues()
+    {
+        var theme = SkinTheme.Parse(new[]
+        {
+            "Config.FontFamily=ShareTechMono",
+            "Config.FontSize=14",
+            "Config.BoldFontFamily=ShareTechMono",
+            "Config.BoldFontSize=15"
+        });
+
+        Assert.Equal("ShareTechMono", ConfigStage.ResolveBodyFontFamily(theme));
+        Assert.Equal(14, ConfigStage.ResolveBodyFontSize(theme));
+        Assert.Equal("ShareTechMono", ConfigStage.ResolveBodyBoldFontFamily(theme));
+        Assert.Equal(15, ConfigStage.ResolveBodyBoldFontSize(theme));
+    }
+
+    [Fact]
+    public void BodyFontResolvers_WithEmptyTheme_ShouldDisableRolesAndKeepNxDefaults()
+    {
+        Assert.Equal(string.Empty, ConfigStage.ResolveBodyFontFamily(SkinTheme.Empty));
+        Assert.Equal(14, ConfigStage.ResolveBodyFontSize(SkinTheme.Empty));
+        Assert.Equal(string.Empty, ConfigStage.ResolveBodyBoldFontFamily(SkinTheme.Empty));
+        Assert.Equal(14, ConfigStage.ResolveBodyBoldFontSize(SkinTheme.Empty));
+    }
+
     private static SongFolderPanel OpenSongFoldersPanel(ConfigStage stage, ConfigManager configManager)
     {
         configManager.Config.SongRoots.Clear();
@@ -2956,7 +4485,8 @@ public class ConfigStageLogicTests
             LastDeltaTime = deltaTime;
         }
 
-        public void Draw(SpriteBatch spriteBatch, IFont? font, IFont? boldFont, Texture2D? whitePixel, int virtualWidth, int virtualHeight)
+        public void Draw(SpriteBatch spriteBatch, IFont? font, IFont? boldFont, Texture2D? whitePixel, int virtualWidth, int virtualHeight,
+            IFont? fallbackFont = null, IFont? fallbackBoldFont = null)
         {
             DrawCallCount++;
         }
@@ -2983,6 +4513,60 @@ public class ConfigStageLogicTests
         }
     }
 
+    /// <summary>
+    /// Minimal <see cref="IStage"/> destination for real <see cref="StageManager"/>
+    /// navigation tests: tracks activation so a test can assert the manager actually
+    /// switched stages without standing up a second real stage.
+    /// </summary>
+    private sealed class NoOpStage : IStage
+    {
+        public NoOpStage(StageType type)
+        {
+            Type = type;
+        }
+
+        public StageType Type { get; }
+        public StagePhase CurrentPhase { get; private set; } = StagePhase.Inactive;
+        public IStageManager? StageManager { get; set; }
+        public int ActivateCount { get; private set; }
+        public int DeactivateCount { get; private set; }
+
+        public void Activate() => Activate(null);
+
+        public void Activate(StageTransitionPayload? payload)
+        {
+            ActivateCount++;
+            CurrentPhase = StagePhase.Normal;
+        }
+
+        public void Deactivate()
+        {
+            DeactivateCount++;
+            CurrentPhase = StagePhase.Inactive;
+        }
+
+        public void Update(double deltaTime)
+        {
+        }
+
+        public void Draw(double deltaTime)
+        {
+        }
+
+        public void OnTransitionIn(IStageTransition transition) =>
+            CurrentPhase = StagePhase.FadeIn;
+
+        public void OnTransitionOut(IStageTransition transition) =>
+            CurrentPhase = StagePhase.FadeOut;
+
+        public void OnTransitionComplete() =>
+            CurrentPhase = StagePhase.Normal;
+
+        public void Dispose()
+        {
+        }
+    }
+
     private sealed class RenderSpyConfigStage : ConfigStage
     {
         public RenderSpyConfigStage(BaseGame game)
@@ -2996,8 +4580,8 @@ public class ConfigStageLogicTests
         public int EndItemClipCount { get; private set; }
 
         // The scissor rect applied by BeginItemClip, recorded via the ApplyScissorRectangle seam
-        // so a test can assert it matches the inner board (the "zero spill past the board"
-        // invariant) without a real GraphicsDevice.
+        // so a test can assert it matches the item column envelope (the "no spill past the item
+        // column" invariant) without a real GraphicsDevice.
         public Rectangle? LastAppliedScissorRectangle { get; private set; }
 
         // Exposes the pure rasterizer seam so a test can assert ScissorTestEnable is set.

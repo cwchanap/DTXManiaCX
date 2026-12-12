@@ -153,6 +153,7 @@ public class ManagedFontLogicTests
             var font = ManagedFont.CreateFont((GraphicsDevice)null!, "LoadedFont", 40);
 
             Assert.Same(spriteFont, font.SpriteFont);
+            Assert.False(font.IsDefaultFontFallback);
             Assert.Equal(["NotoSerifJP-48"], contentManager.RequestedAssets);
             Assert.Same(spriteFont, CaptureFontFactoryState().LoadedFonts["NotoSerifJP-48"]);
         }
@@ -221,6 +222,7 @@ public class ManagedFontLogicTests
 
             Assert.Same(defaultFont, font.SpriteFont);
             Assert.Equal(14, font.Size);
+            Assert.True(font.IsDefaultFontFallback);
             Assert.Equal(
                 ["Orbitron-40", "Orbitron-32", "Orbitron-24", "Orbitron-18", "Orbitron-14", "Orbitron-10", "NotoSerifJP"],
                 contentManager.RequestedAssets);
@@ -239,6 +241,41 @@ public class ManagedFontLogicTests
     public void GetSmallerRegularAssets_ShouldListSmallerAssetsLargestFirst(string family, int failedSize, string[] expected)
     {
         Assert.Equal(expected, ManagedFont.GetSmallerRegularAssets(family, failedSize).Select(x => x.assetName));
+    }
+
+    [Fact]
+    public void CreateFont_WhenRequestingDefaultFamilyDirectly_ShouldNotFlagFallback()
+    {
+        var state = CaptureFontFactoryState();
+        var defaultFont = CreateUninitializedSpriteFont(lineSpacing: 14);
+        var contentManager = new FakeContentManager(assetName =>
+        {
+            if (assetName.StartsWith("Orbitron", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("missing font");
+            }
+
+            Assert.Equal("NotoSerifJP", assetName);
+            return defaultFont;
+        });
+
+        try
+        {
+            RestoreFontFactoryState(contentManager, defaultFont: null, loadedFonts: new Dictionary<string, SpriteFont>());
+
+            var preferred = ManagedFont.CreateFont((GraphicsDevice)null!, "Orbitron", 24);
+            Assert.True(preferred.IsDefaultFontFallback);
+
+            // The explicitly requested serif resolves to the same shared
+            // SpriteFont but is the requested asset, not a substitution.
+            var serif = ManagedFont.CreateFont((GraphicsDevice)null!, "NotoSerifJP", 14);
+            Assert.False(serif.IsDefaultFontFallback);
+            Assert.Same(defaultFont, serif.SpriteFont);
+        }
+        finally
+        {
+            RestoreFontFactoryState(state.ContentManager, state.DefaultFont, state.LoadedFonts);
+        }
     }
 
     [Fact]

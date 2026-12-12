@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Moq;
 using Xunit;
 using TabHud = DTXMania.Game.Lib.UI.Layout.PerformanceUILayout.TabHud;
 
@@ -172,6 +173,19 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void NotifyJudgement_Poor_ShouldShowPoorWordWithPaletteColor()
+        {
+            using var display = CreateDisplay();
+
+            display.NotifyJudgement(JudgementType.Poor, showTiming: false, deltaMs: 0);
+
+            // HPA-736: the shared wording is Poor now (was OK); the Tab popup keeps
+            // its palette judgement color, not a text-derived one.
+            Assert.Equal("POOR", display.PopupForTesting!.Text);
+            Assert.Equal(display.Palette.Poor, display.PopupColorForTesting);
+        }
+
+        [Fact]
         public void NotifyJudgement_WhenTimingShown_ShouldClassifyByRoundedDelta()
         {
             using var display = CreateDisplay();
@@ -242,6 +256,91 @@ namespace DTXMania.Test.Stage.Performance
             // Lanes 30px — so the word and the fast/slow line riding above it can
             // never reach the combo digits (HPA-509 review).
             Assert.Equal(TabHud.PopupWordTop - TabHud.PopupRiseDistance, popup.CurrentPosition.Y);
+        }
+
+        #endregion
+
+        #region Stat row judgement captions (HPA-736)
+
+        [Fact]
+        public void DrawStatsRow_JudgementCaptions_ShouldUseSharedWordsInExplicitOrder()
+        {
+            var font = new Mock<IFont>();
+            font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns<string>(s => new Vector2(s.Length * 5, 10));
+            font.SetupGet(f => f.LineSpacing).Returns(10);
+            font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            using var hud = TabPlayfieldTests.CreateHud(font);
+
+            // Distinct nonzero counts: a label/value row swap or a mis-keyed
+            // caption colour fails — zero counts could hide both defects.
+            hud.Draw(null, new PerformanceFrameState
+            {
+                PerfectCount = 101,
+                GreatCount = 202,
+                GoodCount = 303,
+                PoorCount = 404,
+                MissCount = 505,
+                MaxCombo = 606,
+                FastCount = 7,
+                SlowCount = 8,
+                Achievement = 88.5,
+            }, hideCombo: true);
+
+            var drawn = font.Invocations
+                .Where(i => i.Method.Name == nameof(IFont.DrawString))
+                .Select(i => (
+                    Text: (string)i.Arguments[1]!,
+                    Position: (Vector2)i.Arguments[2]!,
+                    Color: (Color)i.Arguments[3]!))
+                .ToList();
+
+            // The stats row is the last draw: its label/value pairs sit on the
+            // caption and value rows inside the stats panel's vertical band.
+            float tileWidth = (TabHud.StatsRight - TabHud.StatsLeft) / 9f;
+            float labelY = TabHud.StatsTop + TabHud.StatsLabelInsetY;
+            float valueY = labelY + font.Object.LineSpacing + TabHud.StatsValueGap;
+            var palette = hud.Palette;
+
+            // (caption, count text, caption colour, value colour) per tile, in
+            // the explicit judgement-then-support order BuildStatLabels emits.
+            var expected = new (string Caption, string Value, Color CaptionColor, Color ValueColor)[]
+            {
+                ("PERFECT", "101", palette.Perfect, palette.TextPrimary),
+                ("GREAT", "202", palette.Great, palette.TextPrimary),
+                ("GOOD", "303", palette.Good, palette.TextPrimary),
+                ("POOR", "404", palette.Poor, palette.TextPrimary),
+                ("MISS", "505", palette.Miss, palette.TextPrimary),
+                ("MAX COMBO", "606", palette.TextSecondary, palette.TextPrimary),
+                ("FAST/SLOW", "7/8", palette.TextSecondary, palette.TextPrimary),
+                ("ACHIEVE", "88.50%", palette.TextSecondary, palette.TextPrimary),
+                ("SKILL", "0.00", palette.TextSecondary, palette.Accent),
+            };
+
+            var statDraws = drawn
+                .Where(d => d.Position.Y == labelY || d.Position.Y == valueY)
+                .ToList();
+
+            // Caption then value per tile, in tile order — the five judgement
+            // captions come from the shared uppercase JudgementWords (Poor reads
+            // POOR, not the retired OK label) and each count sits under its own
+            // caption at the tile's text x.
+            var expectedSequence = expected
+                .SelectMany(tile => new[] { tile.Caption, tile.Value })
+                .ToList();
+            Assert.Equal(expectedSequence, statDraws.Select(d => d.Text).ToList());
+            Assert.DoesNotContain(drawn, d => d.Text == "OK");
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                float textX = TabHud.StatsLeft + i * tileWidth + TabHud.StatsTilePadX;
+                var caption = Assert.Single(statDraws, d => d.Text == expected[i].Caption);
+                var value = Assert.Single(statDraws, d => d.Text == expected[i].Value);
+                Assert.Equal(new Vector2(textX, labelY), caption.Position);
+                Assert.Equal(expected[i].CaptionColor, caption.Color);
+                Assert.Equal(new Vector2(textX, valueY), value.Position);
+                Assert.Equal(expected[i].ValueColor, value.Color);
+            }
         }
 
         #endregion
