@@ -39,9 +39,10 @@ internal static class OfflineMediaProcess
                 process.Kill(entireProcessTree: true);
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        catch (Exception ex) when (
+            ex is InvalidOperationException or Win32Exception or NotSupportedException or AggregateException)
         {
-            // Best effort during teardown. Preserve the original failure.
+            // A failed tree kill can aggregate errors from descendants. Keep the original failure.
         }
     }
 
