@@ -196,6 +196,26 @@ public sealed class OfflineCaptureSessionTests : IDisposable
     }
 
     [Fact]
+    public void CaptureFrame_WhenPreviousFrameIsUncommitted_ShouldFailBeforeWritingAgain()
+    {
+        var clock = new FixedFrameClock();
+        var encoder = new FakeEncoder();
+        using var session = CreateSession(clock, encoder);
+        Assert.True(session.StartCapture().Success);
+        Assert.True(clock.BeginUpdate());
+
+        session.CaptureFrame(null!);
+        session.CaptureFrame(null!);
+
+        Assert.Equal(1, encoder.FramesWritten);
+        Assert.Equal(OfflineCaptureState.Failed, session.GetSnapshot().State);
+        Assert.True(encoder.Aborted);
+        session.CommitCapturedFrame();
+        Assert.Equal(0, session.GetSnapshot().CapturedFrameCount);
+        Assert.False(session.StopCapture().Success);
+    }
+
+    [Fact]
     public void CaptureFrame_WhenFrameIndexIsSkipped_ShouldFailCapture()
     {
         var clock = new FixedFrameClock();
