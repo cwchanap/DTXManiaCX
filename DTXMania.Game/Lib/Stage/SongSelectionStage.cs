@@ -2242,6 +2242,12 @@ namespace DTXMania.Game.Lib.Stage
             if (showLibraryRecoveryMessage && _songListDisplay != null)
                 _songListDisplay.Visible = false;
 
+            // The playback caption shares the footer band, which NX layers over the UI
+            // tree; hold it back and draw it over the panels below.
+            bool liftPlaybackCaption = HeaderPanelsDrawnInFront && _playbackProfileLabel is { Visible: true };
+            if (liftPlaybackCaption)
+                _playbackProfileLabel.Visible = false;
+
             try
             {
                 // Draw UI (PreviewImagePanel will handle its own drawing including delay)
@@ -2251,13 +2257,19 @@ namespace DTXMania.Game.Lib.Stage
             {
                 if (showLibraryRecoveryMessage && _songListDisplay != null)
                     _songListDisplay.Visible = songListWasVisible;
+                if (liftPlaybackCaption)
+                    _playbackProfileLabel.Visible = true;
             }
 
             // NX layers the header/footer panels over the list and status panel. Overlays
             // (Search & Filter, Quick Settings) live in the UI tree, so while one is open
             // the panels were already drawn behind it by DrawBackground.
             if (HeaderPanelsDrawnInFront)
+            {
                 DrawHeaderFooterPanels(spriteBatch, _game.GraphicsDevice.Viewport);
+                if (liftPlaybackCaption)
+                    _playbackProfileLabel.Draw(spriteBatch, deltaTime);
+            }
 
             // Draw empty-state message when the active filter returns no results.
             // Only on the All Songs tab (filter is All-Songs-only) and skipped while the

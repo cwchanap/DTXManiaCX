@@ -104,7 +104,10 @@ public class ResultScreenRendererTests
         var resources = new Mock<IResourceManager>();
         resources
             .Setup(r => r.CurrentTheme)
-            .Returns(SkinTheme.Parse(new[] { "Result.PlaybackInfoX=830", "Result.PlaybackInfoY=310" }));
+            .Returns(SkinTheme.Parse(new[]
+            {
+                "Result.PlaybackInfoX=830", "Result.PlaybackInfoY=310", "Result.ShowDefaultPlaybackProfile=true"
+            }));
         var smallFont = new Mock<IFont>();
         var renderer = new ResultScreenRenderer(resources.Object, smallFont.Object, null, null);
         var model = ResultScreenModel.Create(
@@ -137,6 +140,33 @@ public class ResultScreenRendererTests
             new Vector2(830f, 370f),
             ResultUILayout.PlaybackPresentation.NotStartedColor),
             Times.Once);
+    }
+
+    [Fact]
+    public void DrawModelText_DefaultSpeedRun_ShouldHideProfileCaptionsButKeepSaveStatus()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources
+            .Setup(r => r.CurrentTheme)
+            .Returns(SkinTheme.Parse(new[] { "Result.PlaybackInfoX=830", "Result.PlaybackInfoY=310" }));
+        var smallFont = new Mock<IFont>();
+        var renderer = new ResultScreenRenderer(resources.Object, smallFont.Object, null, null);
+        var model = ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null);
+        var drawModelText = typeof(ResultScreenRenderer).GetMethod(
+            "DrawModelText",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+        drawModelText!.Invoke(renderer, new object?[] { null, model, 1.0f });
+
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(), new Vector2(830f, 310f),
+            It.IsAny<Color>()), Times.Never);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(), new Vector2(830f, 336f),
+            It.IsAny<Color>()), Times.Never);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(), new Vector2(830f, 370f),
+            ResultUILayout.PlaybackPresentation.NotStartedColor), Times.Once);
     }
 
     [Fact]

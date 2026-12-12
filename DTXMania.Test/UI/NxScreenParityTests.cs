@@ -225,6 +225,10 @@ namespace DTXMania.Test.UI
             Assert.False(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, defaultRun));
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, slowRun));
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, failedSave));
+            // The profile captions follow the speed on every panel style, a failed save or not.
+            Assert.False(ResultScreenRenderer.ShowsPlaybackProfile(SkinTheme.Empty, failedSave));
+            Assert.False(ResultScreenRenderer.ShowsPlaybackProfile(NeonTheme(), defaultRun));
+            Assert.True(ResultScreenRenderer.ShowsPlaybackProfile(NeonTheme(), slowRun));
             // Input waits for the save, so its progress stays visible; a finished save hides it.
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty,
                 ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null,
@@ -578,6 +582,16 @@ namespace DTXMania.Test.UI
             Assert.False(SongTransitionStage.ShouldShowPlaybackProfile(theme, 100, 0));
             // Neon keeps CX's top-left jacket transform, so nonsquare jackets land where they did.
             Assert.True(SongTransitionStage.UsesTopLeftJacketAnchor(theme));
+        }
+
+        [Theory]
+        [InlineData("BIZUDPGothic-24", "BIZUDPGothic", true)]
+        [InlineData("NotoSerifJP", "BIZUDPGothic", false)] // failed load fell back to the serif
+        [InlineData(null, "bizudpgothic", true)]           // no load record: trust the request
+        [InlineData(null, "NotoSerifJP", false)]
+        public void EdgeText_BaselineCorrection_ShouldFollowTheLoadedFace(string? asset, string source, bool expected)
+        {
+            Assert.Equal(expected, EdgeText.DrawsBizUdpGothic(asset, source));
         }
 
         [Fact]
