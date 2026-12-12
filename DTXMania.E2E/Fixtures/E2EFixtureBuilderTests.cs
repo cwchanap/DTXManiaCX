@@ -819,7 +819,9 @@ public sealed class E2EFixtureBuilderTests
                     root,
                     Directory.GetCurrentDirectory(),
                     apiPort: 18080));
-            Assert.Contains("songs.db", exception.Message);
+            // The guard must name the rejected songs.db by its full path, not
+            // just the basename - and must not be satisfiable by config.db.
+            Assert.Contains(songsDbPath, exception.Message);
             Assert.Equal("pre-existing game data", File.ReadAllText(songsDbPath));
             Assert.False(File.Exists(Path.Combine(appDataRoot, "config.db")));
         }
