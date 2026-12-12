@@ -37,11 +37,11 @@ public class SongBarRendererLogicTests
     }
 
     [Theory]
-    [InlineData(NodeType.BackBox, ".. (Back)")]
-    [InlineData(NodeType.Box, "[Folder]")]
-    [InlineData(NodeType.Random, "*** RANDOM SELECT ***")]
+    [InlineData(NodeType.BackBox, "<< BACK")]
+    [InlineData(NodeType.Box, "Folder")]
+    [InlineData(NodeType.Random, "< RANDOM SELECT >")]
     [InlineData(NodeType.Score, "Song")]
-    public void GetDisplayText_ShouldReturnExpectedLabel(NodeType nodeType, string expected)
+    public void GetDisplayText_ShouldReturnNxLabel(NodeType nodeType, string expected)
     {
         var songNode = new SongListNode { Type = nodeType, Title = nodeType == NodeType.Box ? "Folder" : "Song" };
 
@@ -49,13 +49,48 @@ public class SongBarRendererLogicTests
     }
 
     [Theory]
-    [InlineData(NodeType.Box, 0, 255, 255, 255)]
-    [InlineData(NodeType.BackBox, 255, 165, 0, 255)]
-    [InlineData(NodeType.Random, 255, 0, 255, 255)]
+    [InlineData("DTXFiles.In progress", "In progress")]
+    [InlineData("dtxfiles.Rock", "Rock")]
+    [InlineData("DTXFiles.", "DTXFiles.")]
+    [InlineData("Anime", "Anime")]
+    [InlineData(null, "Unknown")]
+    public void GetBoxDisplayTitle_ShouldDropNxDtxFilesPrefix(string? title, string expected)
+    {
+        Assert.Equal(expected, SongBarRenderer.GetBoxDisplayTitle(title));
+    }
+
+    [Theory]
+    [InlineData(NodeType.BackBox, 255, 255, 255, 255)]
+    [InlineData(NodeType.Random, 255, 255, 255, 255)]
     [InlineData(NodeType.Score, 255, 255, 255, 255)]
-    public void GetNodeTypeColor_ShouldReturnExpectedColor(NodeType nodeType, byte r, byte g, byte b, byte a)
+    public void GetNodeTypeColor_WithoutTheme_ShouldBeNxWhite(NodeType nodeType, byte r, byte g, byte b, byte a)
     {
         Assert.Equal(new Color(r, g, b, a), SongBarRenderer.GetNodeTypeColor(new SongListNode { Type = nodeType }));
+    }
+
+    [Fact]
+    public void GetNodeTypeColor_Box_ShouldUseBoxDefColorUnlessThemed()
+    {
+        var box = new SongListNode { Type = NodeType.Box, TextColor = Color.LightGreen };
+        var theme = SkinTheme.Parse(new[] { "SongSelect.BoxTitleColor=#00FFFF" });
+
+        Assert.Equal(Color.LightGreen, SongBarRenderer.GetNodeTypeColor(box));
+        Assert.Equal(new Color(0, 255, 255, 255), SongBarRenderer.GetNodeTypeColor(box, theme));
+    }
+
+    [Fact]
+    public void GetNodeTypeColor_WithCxNeonKeys_ShouldKeepNeonColorCoding()
+    {
+        var theme = SkinTheme.Parse(new[]
+        {
+            "SongSelect.BackTitleColor=#FFA500",
+            "SongSelect.RandomTitleColor=#FF00FF"
+        });
+
+        Assert.Equal(new Color(255, 165, 0, 255),
+            SongBarRenderer.GetNodeTypeColor(new SongListNode { Type = NodeType.BackBox }, theme));
+        Assert.Equal(new Color(255, 0, 255, 255),
+            SongBarRenderer.GetNodeTypeColor(new SongListNode { Type = NodeType.Random }, theme));
     }
 
     [Fact]

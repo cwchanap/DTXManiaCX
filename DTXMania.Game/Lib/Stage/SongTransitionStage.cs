@@ -59,6 +59,9 @@ namespace DTXMania.Game.Lib.Stage
         private ManagedSpriteTexture? _difficultySprite;
 
         private IFont? _levelNumberFont;
+        private ITexture? _levelDigitsTexture;
+        private ITexture? _partTexture;
+        private IFont? _nxArtistFont;
 
         // Background and styling
         private Texture2D? _whitePixel;
@@ -188,6 +191,12 @@ namespace DTXMania.Game.Lib.Stage
             // Clean up level number font
             _levelNumberFont?.RemoveReference();
             _levelNumberFont = null;
+            _levelDigitsTexture?.RemoveReference();
+            _levelDigitsTexture = null;
+            _partTexture?.RemoveReference();
+            _partTexture = null;
+            _nxArtistFont?.RemoveReference();
+            _nxArtistFont = null;
 
             // Clean up fonts
             if (_titleFont != null)
@@ -320,6 +329,9 @@ namespace DTXMania.Game.Lib.Stage
             // Load level number font
             LoadLevelNumberFont();
 
+            // NX bitmap level digits and instrument plate (both optional skin art)
+            LoadNxTransitionTextures();
+
             // Add panel to UI manager
             _uiManager.AddRootContainer(_mainPanel);
 
@@ -362,6 +374,18 @@ namespace DTXMania.Game.Lib.Stage
             catch (Exception)
             {
                 // Artist font load failed, continue without it
+            }
+
+            try
+            {
+                _nxArtistFont?.RemoveReference();
+                _nxArtistFont = null;
+                // NX's 30pt artist is ~40px; the 30px request would snap to the 24px asset.
+                if (UsesEdgeTitleStyle(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+                    _nxArtistFont = _resourceManager?.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.NxPointSize);
+            }
+            catch (Exception)
+            {
             }
 
             LoadDisplayFonts();
@@ -524,6 +548,34 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        private void LoadNxTransitionTextures()
+        {
+            _levelDigitsTexture?.RemoveReference();
+            _levelDigitsTexture = null;
+            _partTexture?.RemoveReference();
+            _partTexture = null;
+
+            var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+            try
+            {
+                if (UsesBitmapLevelDigits(theme))
+                    _levelDigitsTexture = _resourceManager?.LoadOptionalTexture(TexturePath.LevelNumberFont);
+            }
+            catch (Exception)
+            {
+                _levelDigitsTexture = null;
+            }
+
+            try
+            {
+                _partTexture = _resourceManager?.LoadOptionalTexture(TexturePath.TransitionPartPanel);
+            }
+            catch (Exception)
+            {
+                _partTexture = null;
+            }
+        }
+
         private void LoadLevelNumberFont()
         {
             var oldFont = _levelNumberFont;
@@ -632,11 +684,20 @@ namespace DTXMania.Game.Lib.Stage
             // Draw UI without fade effects (simpler approach)
             _uiManager?.Draw(spriteBatch, deltaTime);
 
+            // NX (CStageSongLoading) draws the jacket first, so a long title runs over
+            // it; the shadow-style layout keeps the jacket on top of its capped title.
+            bool jacketUnderText = UsesEdgeTitleStyle(_resourceManager?.CurrentTheme ?? SkinTheme.Empty);
+            if (jacketUnderText)
+                DrawPreviewImage(spriteBatch);
+
             // Draw text with ManagedFont
             DrawText(spriteBatch);
 
             // Draw difficulty background rectangle
             DrawDifficultyBackground(spriteBatch);
+
+            // NX instrument plate (6_Part.png, drums row) above the difficulty plate
+            DrawPartPanel(spriteBatch);
 
             // Draw difficulty sprite
             DrawDifficultySprite(spriteBatch);
@@ -645,7 +706,8 @@ namespace DTXMania.Game.Lib.Stage
             DrawDifficultyLevelNumber(spriteBatch);
 
             // Draw preview image with rotation separately
-            DrawPreviewImage(spriteBatch);
+            if (!jacketUnderText)
+                DrawPreviewImage(spriteBatch);
 
             spriteBatch.End();
         }
@@ -685,49 +747,15 @@ namespace DTXMania.Game.Lib.Stage
         {
             try
             {
-                // Draw song title using layout configuration. The theme's display
-                // face is Latin-only, so CJK titles keep the serif font.
-                var titleFont = _titleDisplayFont != null && IsAsciiDisplayable(_songTitle ?? string.Empty)
-                    ? _titleDisplayFont
-                    : _titleFont;
-                if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
-                {
-                    var titleColor = SongTransitionUILayout.SongTitle.TextColor;
-                    // The preview jacket draws after (over) the title; the themed
-                    // cap keeps long titles from running underneath it. Instead of
-                    // truncating, the full title shrinks and/or wraps to fit.
-                    var maxWidth = ResolveTitleMaxWidth(
-                        _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
-                    var (lines, scale) = ComputeTitleLayout(
-                        text => titleFont.MeasureString(text).X, _songTitle, maxWidth);
+                var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+                if (UsesEdgeTitleStyle(theme))
+                    DrawEdgeTitleAndArtist(spriteBatch, theme);
+                else
+                    DrawShadowTitleAndArtist(spriteBatch, theme);
 
-                    var lineHeight = titleFont.LineSpacing * scale;
-                    var position = SongTransitionUILayout.SongTitle.Position;
-                    // Anchor multi-row titles around the single-row position so the
-                    // block stays visually centered between the header and artist.
-                    position.Y -= (lines.Length - 1) * lineHeight / 2f;
-                    foreach (var line in lines)
-                    {
-                        DrawScaledTextWithShadow(spriteBatch, titleFont, line, position, titleColor,
-                            scale, new Vector2(2, 2));
-                        position.Y += lineHeight;
-                    }
-                }
-
-                // Draw artist name using layout configuration
                 var artistFont = _artistDisplayFont != null && IsAsciiDisplayable(_artistName ?? string.Empty)
                     ? _artistDisplayFont
                     : _artistFont;
-                if (artistFont != null && !string.IsNullOrEmpty(_artistName))
-                {
-                    var artistPosition = SongTransitionUILayout.Artist.Position;
-                    var artistColor = SongTransitionUILayout.Artist.TextColor;
-
-                    // Draw with shadow for better visibility
-                    artistFont.DrawStringWithShadow(spriteBatch, _artistName, artistPosition,
-                        artistColor, Color.Black * 0.8f, new Vector2(1, 1));
-                }
-
                 if (artistFont != null && !string.IsNullOrEmpty(_playbackProfileText))
                 {
                     artistFont.DrawStringWithShadow(
@@ -747,6 +775,84 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        /// <summary>
+        /// NX CStageSongLoading: one line each, black letters inside a light edge,
+        /// squeezed horizontally once wider than 625px.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void DrawEdgeTitleAndArtist(SpriteBatch spriteBatch, ISkinTheme theme)
+        {
+            var titleFont = _titleDisplayFont != null && IsAsciiDisplayable(_songTitle ?? string.Empty)
+                ? _titleDisplayFont
+                : _titleFont;
+            if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
+            {
+                float scale = EdgeText.ScaleForPointSize(titleFont, SongTransitionUILayout.SongTitle.NxPointSize);
+                int maxWidth = ResolveTitleMaxWidth(theme);
+                EdgeText.Draw(spriteBatch, titleFont, _songTitle,
+                    SongTransitionUILayout.SongTitle.Position,
+                    scale, maxWidth > 0 ? maxWidth : SongTransitionUILayout.SongTitle.NxMaxWidth,
+                    Color.Black, Color.White, SongTransitionUILayout.SongTitle.NxOutlineThickness);
+            }
+
+            var artistFont = _artistDisplayFont != null && IsAsciiDisplayable(_artistName ?? string.Empty)
+                ? _artistDisplayFont
+                : _nxArtistFont ?? _artistFont;
+            if (artistFont != null && !string.IsNullOrEmpty(_artistName))
+            {
+                float scale = EdgeText.ScaleForPointSize(artistFont, SongTransitionUILayout.Artist.NxPointSize);
+                EdgeText.Draw(spriteBatch, artistFont, _artistName,
+                    ResolveArtistPosition(theme),
+                    scale, SongTransitionUILayout.SongTitle.NxMaxWidth,
+                    Color.Black, Color.White, SongTransitionUILayout.SongTitle.NxOutlineThickness);
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawShadowTitleAndArtist(SpriteBatch spriteBatch, ISkinTheme theme)
+        {
+            // Draw song title using layout configuration. The theme's display
+            // face is Latin-only, so CJK titles keep the serif font.
+            var titleFont = _titleDisplayFont != null && IsAsciiDisplayable(_songTitle ?? string.Empty)
+                ? _titleDisplayFont
+                : _titleFont;
+            if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
+            {
+                var titleColor = SongTransitionUILayout.SongTitle.TextColor;
+                // The preview jacket draws after (over) the title; the themed
+                // cap keeps long titles from running underneath it. Instead of
+                // truncating, the full title shrinks and/or wraps to fit.
+                var maxWidth = ResolveTitleMaxWidth(theme);
+                var (lines, scale) = ComputeTitleLayout(
+                    text => titleFont.MeasureString(text).X, _songTitle, maxWidth);
+
+                var lineHeight = titleFont.LineSpacing * scale;
+                var position = SongTransitionUILayout.SongTitle.Position;
+                // Anchor multi-row titles around the single-row position so the
+                // block stays visually centered between the header and artist.
+                position.Y -= (lines.Length - 1) * lineHeight / 2f;
+                foreach (var line in lines)
+                {
+                    DrawScaledTextWithShadow(spriteBatch, titleFont, line, position, titleColor,
+                        scale, new Vector2(2, 2));
+                    position.Y += lineHeight;
+                }
+            }
+
+            // Draw artist name using layout configuration
+            var artistFont = _artistDisplayFont != null && IsAsciiDisplayable(_artistName ?? string.Empty)
+                ? _artistDisplayFont
+                : _artistFont;
+            if (artistFont != null && !string.IsNullOrEmpty(_artistName))
+            {
+                var artistColor = SongTransitionUILayout.Artist.TextColor;
+
+                // Draw with shadow for better visibility
+                artistFont.DrawStringWithShadow(spriteBatch, _artistName, ResolveArtistPosition(theme),
+                    artistColor, Color.Black * 0.8f, new Vector2(1, 1));
+            }
+        }
+
         private string CreatePlaybackProfileText()
         {
             var config = _game.ConfigManager?.Config;
@@ -755,8 +861,20 @@ namespace DTXMania.Game.Lib.Stage
             var pitchSemitones = PitchRange.SnapAndClamp(
                 config?.PitchSemitones ?? PitchRange.Default);
 
-            return PlaybackProfileFormatter.Format(playSpeedPercent, pitchSemitones);
+            var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+            return ShouldShowPlaybackProfile(theme, playSpeedPercent, pitchSemitones)
+                ? PlaybackProfileFormatter.Format(playSpeedPercent, pitchSemitones)
+                : string.Empty;
         }
+
+        /// <summary>
+        /// NX shows no play-speed line on the loading screen; CX names a changed
+        /// speed or pitch, and "Transition.ShowDefaultPlaybackProfile" keeps the
+        /// 1.00x / 0 st line too.
+        /// </summary>
+        internal static bool ShouldShowPlaybackProfile(ISkinTheme theme, int playSpeedPercent, int pitchSemitones) =>
+            !PlaybackProfileFormatter.IsDefault(playSpeedPercent, pitchSemitones)
+            || theme.GetBool("Transition.ShowDefaultPlaybackProfile", false);
 
         [ExcludeFromCodeCoverage]
         private void DrawScaledTextWithShadow(SpriteBatch spriteBatch, IFont font, string text, Vector2 position,
@@ -785,7 +903,79 @@ namespace DTXMania.Game.Lib.Stage
         /// translucent panel tone so the plate matches their other panels.
         /// </summary>
         internal static Color ResolveDifficultyPanelColor(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
-            theme.GetColor("Transition.DifficultyPanel", Color.Gray);
+            theme.GetColor("Transition.DifficultyPanel", Color.Transparent);
+
+        /// <summary>
+        /// Top of the difficulty plate: "Transition.DifficultySpriteY" → NX 102. The
+        /// backdrop and the font-drawn level hang off the same row.
+        /// </summary>
+        internal static int ResolveDifficultySpriteY(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            theme.GetInt("Transition.DifficultySpriteY", SongTransitionUILayout.DifficultySprite.Y);
+
+        internal static Vector2 ResolveDifficultySpritePosition(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            new Vector2(SongTransitionUILayout.DifficultySprite.X, ResolveDifficultySpriteY(theme));
+
+        /// <summary>
+        /// Artist line: "Transition.ArtistY" → NX 360.
+        /// </summary>
+        internal static Vector2 ResolveArtistPosition(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            new Vector2(SongTransitionUILayout.Artist.X,
+                theme.GetInt("Transition.ArtistY", SongTransitionUILayout.Artist.Y));
+
+        /// <summary>
+        /// "Transition.TitleStyle" → "edge": NX black letters in a light edge on one
+        /// squeezed line. "shadow" keeps the white, wrapping title with a drop shadow.
+        /// </summary>
+        internal static bool UsesEdgeTitleStyle(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            !string.Equals(
+                theme.GetString("Transition.TitleStyle", "edge")?.Trim(),
+                "shadow",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The level draws with NX's 6_LevelNumber.png digits unless the skin names a
+        /// font for it ("Transition.LevelFontFamily").
+        /// </summary>
+        internal static bool UsesBitmapLevelDigits(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            string.IsNullOrWhiteSpace(theme.GetString("Transition.LevelFontFamily", string.Empty));
+
+        /// <summary>
+        /// Centre of the rotated jacket: "Transition.JacketCenterX/Y" → NX (819.74, 239.64).
+        /// </summary>
+        internal static Vector2 ResolveJacketCenter(DTXMania.Game.Lib.Resources.ISkinTheme theme)
+        {
+            var nx = SongTransitionUILayout.PreviewImage.NxCenter;
+            int x = theme.GetInt("Transition.JacketCenterX", int.MinValue);
+            int y = theme.GetInt("Transition.JacketCenterY", int.MinValue);
+            return new Vector2(x == int.MinValue ? nx.X : x, y == int.MinValue ? nx.Y : y);
+        }
+
+        /// <summary>
+        /// Splits a formatted level ("9.60") into NX's integer and two-digit decimal
+        /// parts; null for an unrated chart.
+        /// </summary>
+        internal static (string integer, string decimals)? SplitLevelText(string levelText)
+        {
+            if (string.IsNullOrEmpty(levelText) || levelText == "--")
+                return null;
+
+            int dot = levelText.IndexOf('.');
+            return dot < 0
+                ? (levelText, "00")
+                : (levelText.Substring(0, dot), levelText.Substring(dot + 1));
+        }
+
+        /// <summary>
+        /// Source cell of a large digit in 6_LevelNumber.png ('0'..'9' at x = 100 * n).
+        /// </summary>
+        internal static Rectangle? GetLargeDigitSource(char ch)
+        {
+            if (ch < '0' || ch > '9')
+                return null;
+            return new Rectangle((ch - '0') * SongTransitionUILayout.NxLevelDigits.CellWidth, 0,
+                SongTransitionUILayout.NxLevelDigits.CellWidth,
+                SongTransitionUILayout.NxLevelDigits.CellHeight);
+        }
 
         /// <summary>
         /// Max pixel width for the song title (0 = unlimited, NX). The rotated
@@ -962,18 +1152,39 @@ namespace DTXMania.Game.Lib.Stage
 
             try
             {
+                var theme = _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty;
+                var panelColor = ResolveDifficultyPanelColor(theme);
+                if (panelColor.A == 0)
+                    return;
+
                 // Backdrop rectangle behind the tier plate + level number.
-                var position = SongTransitionUILayout.DifficultySprite.Position;
+                var position = ResolveDifficultySpritePosition(theme);
                 var size = SongTransitionUILayout.DifficultySprite.BackgroundSize;
                 var rectangle = new Rectangle((int)position.X, (int)position.Y, (int)size.X, (int)size.Y);
-                var panelColor = ResolveDifficultyPanelColor(
-                    _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
 
                 spriteBatch.Draw(_whitePixel, rectangle, panelColor);
             }
             catch (Exception)
             {
                 // Continue without difficulty background
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawPartPanel(SpriteBatch spriteBatch)
+        {
+            if (_partTexture == null)
+                return;
+
+            try
+            {
+                // NX draws the drums row (j = 0) of 6_Part.png at (191, 52).
+                _partTexture.Draw(spriteBatch, new Vector2(SongTransitionUILayout.DifficultySprite.X, 52),
+                    new Rectangle(0, 0, SongTransitionUILayout.DifficultySprite.SpriteWidth,
+                        SongTransitionUILayout.DifficultySprite.SpriteHeight));
+            }
+            catch (Exception)
+            {
             }
         }
 
@@ -987,7 +1198,8 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Get the sprite index for the current difficulty
                 var spriteIndex = SongTransitionUILayout.DifficultySprite.GetSpriteIndex(_selectedDifficulty);
-                var position = SongTransitionUILayout.DifficultySprite.Position;
+                var position = ResolveDifficultySpritePosition(
+                    _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
 
                 // Draw the difficulty sprite at the specified position
                 _difficultySprite.DrawSprite(spriteBatch, spriteIndex, position);
@@ -1000,9 +1212,6 @@ namespace DTXMania.Game.Lib.Stage
 
         private void DrawDifficultyLevelNumber(SpriteBatch spriteBatch)
         {
-            if (_levelNumberFont == null)
-                return;
-
             try
             {
                 // Get the difficulty level from the current song chart
@@ -1013,8 +1222,19 @@ namespace DTXMania.Game.Lib.Stage
                 // Use the same DTX level encoding rules as Song Select and Results.
                 var levelText = ChartLevelFormatter.Format((int)difficultyLevel, GetCurrentDifficultyLevelDec());
 
-                // Use layout configuration for position and color
-                var position = SongTransitionUILayout.DifficultyLevelNumber.Position;
+                if (_levelDigitsTexture != null)
+                {
+                    DrawLargeLevelDigits(spriteBatch, levelText);
+                    return;
+                }
+
+                if (_levelNumberFont == null)
+                    return;
+
+                // The font-drawn level sits right under the difficulty plate.
+                var position = ResolveDifficultySpritePosition(
+                        _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty)
+                    + new Vector2(0, SongTransitionUILayout.DifficultySprite.SpriteHeight);
                 var textColor = SongTransitionUILayout.DifficultyLevelNumber.TextColor;
 
                 _levelNumberFont.DrawString(spriteBatch, levelText, position, textColor);
@@ -1025,6 +1245,32 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        [ExcludeFromCodeCoverage]
+        private void DrawLargeLevelDigits(SpriteBatch spriteBatch, string levelText)
+        {
+            var parts = SplitLevelText(levelText);
+            if (parts == null || _levelDigitsTexture == null)
+                return;
+
+            _levelDigitsTexture.Draw(spriteBatch, SongTransitionUILayout.NxLevelDigits.DotPosition,
+                SongTransitionUILayout.NxLevelDigits.DotSource);
+            DrawLargeDigitRun(spriteBatch, parts.Value.integer, SongTransitionUILayout.NxLevelDigits.IntegerX);
+            DrawLargeDigitRun(spriteBatch, parts.Value.decimals, SongTransitionUILayout.NxLevelDigits.DecimalX);
+        }
+
+        [ExcludeFromCodeCoverage]
+        private void DrawLargeDigitRun(SpriteBatch spriteBatch, string digits, int x)
+        {
+            foreach (var ch in digits)
+            {
+                var source = GetLargeDigitSource(ch);
+                if (source.HasValue)
+                    _levelDigitsTexture!.Draw(spriteBatch,
+                        new Vector2(x, SongTransitionUILayout.NxLevelDigits.Y), source.Value);
+                x += ch == '.' ? SongTransitionUILayout.NxLevelDigits.DotAdvance : SongTransitionUILayout.NxLevelDigits.Advance;
+            }
+        }
+
         private void DrawPreviewImage(SpriteBatch spriteBatch)
         {
             if (_previewTexture == null)
@@ -1032,31 +1278,19 @@ namespace DTXMania.Game.Lib.Stage
 
             try
             {
-
-                // Use SongTransitionUILayout constants for positioning and rotation
-                var position = SongTransitionUILayout.PreviewImage.Position;
                 var size = SongTransitionUILayout.PreviewImage.Size;
                 var rotation = SongTransitionUILayout.PreviewImage.RotationRadians;
-                var origin = SongTransitionUILayout.PreviewImage.Origin;
-                var tintColor = SongTransitionUILayout.PreviewImage.TintColor;
 
-                // Calculate scale to fit the image within the specified size
-                var textureSize = new Vector2(_previewTexture.Width, _previewTexture.Height);
-                var targetSize = size;
-                var scale = new Vector2(
-                    targetSize.X / textureSize.X,
-                    targetSize.Y / textureSize.Y
-                );
-
-                // Use smaller scale to maintain aspect ratio (letterbox/pillarbox)
-                var uniformScale = Math.Min(scale.X, scale.Y);
+                // Fit inside 384x384 keeping the aspect ratio (NX: smaller factor wins).
+                var uniformScale = Math.Min(size.X / _previewTexture.Width, size.Y / _previewTexture.Height);
                 var finalScale = new Vector2(uniformScale, uniformScale);
 
-                // Draw the preview image with absolute positioning
-                // Use the layout position directly for consistent placement regardless of image size
-                var drawPosition = position;
+                // NX rotates the jacket about its own centre.
+                var origin = new Vector2(_previewTexture.Width / 2f, _previewTexture.Height / 2f);
+                var center = ResolveJacketCenter(
+                    _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
 
-                _previewTexture.Draw(spriteBatch, drawPosition, finalScale, rotation, Vector2.Zero);
+                _previewTexture.Draw(spriteBatch, center, finalScale, rotation, origin);
             }
             catch (Exception)
             {

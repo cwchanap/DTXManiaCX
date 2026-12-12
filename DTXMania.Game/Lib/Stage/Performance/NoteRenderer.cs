@@ -74,6 +74,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // Lane flash effects
         private readonly float[] _laneFlashAlpha;
 
+        // NX sheet geometry and two-pass chip drawing (pattern, then bar); CX Neon's
+        // generated sheet keeps the CX column order and overlay cycle.
+        private readonly bool _nxChipSheet;
+
         #endregion
 
         #region Properties
@@ -130,6 +134,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
+            _nxChipSheet = UsesNxChipSheet(resourceManager.CurrentTheme ?? SkinTheme.Empty);
 
             // Initialize white texture for drawing rectangles
             CreateWhiteTexture();
@@ -294,7 +299,21 @@ namespace DTXMania.Game.Lib.Stage.Performance
             );
 
             // Draw the note using drum chip sprite if available, otherwise use colored rectangle
-            if (_drumChipsTexture != null && _drumChipsTexture.Texture != null && !_drumChipsTexture.Texture.IsDisposed)
+            if (_nxChipSheet
+                && _drumChipsTexture != null && _drumChipsTexture.Texture != null && !_drumChipsTexture.Texture.IsDisposed
+                && GetNxChipCell(note.Channel) is { } nxCell)
+            {
+                // NX tUpdateAndDraw_Chip_PatternOnly_Drums: every chip's animated pattern
+                // (pedal foot, cymbal, tom ring...) from rows 2-9; its bar follows in the
+                // overlay pass.
+                int patternRow = BaseAnimationStartRow + GetNxPatternFrame(_animationTimeMs);
+                var position = new Vector2(GetNxChipLeftX(note.LaneIndex, note.Channel),
+                    GetCenteredTopY(noteY, DrumChipsSpriteHeight));
+                spriteBatch.Draw(_drumChipsTexture.Texture, position,
+                    new Rectangle(nxCell.X, patternRow * DrumChipsSpriteHeight, nxCell.Width, nxCell.Height),
+                    Color.White, 0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+            }
+            else if (_drumChipsTexture != null && _drumChipsTexture.Texture != null && !_drumChipsTexture.Texture.IsDisposed)
             {
                 // Map note channel to sprite column (use channel-based mapping for shared lanes)
                 var spriteColumn = GetSpriteColumnForChannel(note.Channel);
@@ -381,8 +400,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (!IsReady || spriteBatch == null || note == null)
                 return;
 
-            // Only draw overlay for non-snare/tom notes (snare/tom use overlay as their main animation)
-            if (IsSnareOrTomChannel(note.Channel) || IsSnareOrTomLane(note.LaneIndex))
+            // Only draw overlay for non-snare/tom notes (snare/tom use overlay as their main
+            // animation). NX draws every chip's bar here.
+            if (!_nxChipSheet && (IsSnareOrTomChannel(note.Channel) || IsSnareOrTomLane(note.LaneIndex)))
                 return;
 
             // Validate lane index
@@ -401,6 +421,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Only draw overlay if we have drum chips texture with valid, non-disposed texture
             if (_drumChipsTexture == null || _drumChipsTexture.Texture == null || _drumChipsTexture.Texture.IsDisposed)
                 return;
+
+            if (_nxChipSheet)
+            {
+                // NX tUpdateAndDraw_Chip_Drums: the chip's bar from row 0.
+                if (GetNxChipCell(note.Channel) is not { } cell)
+                    return;
+                var barPosition = new Vector2(GetNxChipLeftX(note.LaneIndex, note.Channel),
+                    GetCenteredTopY(noteY, DrumChipsSpriteHeight));
+                spriteBatch.Draw(_drumChipsTexture.Texture, barPosition, cell, Color.White,
+                    0f, Vector2.Zero, Vector2.One, SpriteEffects.None, 0.05f);
+                return;
+            }
 
             // Map note channel to sprite column
             var spriteColumn = GetSpriteColumnForChannel(note.Channel);
@@ -716,6 +748,51 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _ => 64   // Default width
             };
         }
+
+        /// <summary>
+        /// "Performance.ChipSheetLayout": NX's 7_chips_drums.png column order by default;
+        /// "cx" keeps the CX column order CX Neon's generated sheet is laid out in.
+        /// </summary>
+        internal static bool UsesNxChipSheet(ISkinTheme theme) =>
+            !string.Equals(theme.GetString("Performance.ChipSheetLayout", "nx"), "cx",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// A channel's cell in NX's 7_chips_drums.png (CStagePerfDrumsScreen): BD, HH, SD,
+        /// HT, LT, FT, CY, RD, LBD, LC, HHO, LP from x=0; y and height cover one 64px row.
+        /// The left bass drum uses the LP cell, as NX's default LBD graphics (type A) do.
+        /// </summary>
+        internal static Rectangle? GetNxChipCell(int channel)
+        {
+            (int x, int width)? cell = channel switch
+            {
+                0x13 => (0, 70),   // BD
+                0x11 => (70, 56),  // HH
+                0x12 => (126, 64), // SD
+                0x14 => (190, 56), // HT
+                0x15 => (246, 56), // LT
+                0x17 => (302, 56), // FT
+                0x16 => (358, 74), // CY
+                0x19 => (432, 48), // RD
+                0x1C => (660, 58), // LBD (type A: the LP cell)
+                0x1A => (538, 74), // LC
+                0x18 => (612, 48), // HHO
+                0x1B => (660, 58), // LP
+                _ => null
+            };
+            return cell is { } c ? new Rectangle(c.x, 0, c.width, DrumChipsSpriteHeight) : null;
+        }
+
+        /// <summary>
+        /// NX draws a chip 5px left of its lane's chip X (open hi-hat: 4px).
+        /// </summary>
+        internal static int GetNxChipLeftX(int laneIndex, int channel) =>
+            PerformanceUILayout.NxChipX[Math.Clamp(laneIndex, 0, PerformanceUILayout.NxChipX.Length - 1)]
+            - 5 + (channel == 0x18 ? 1 : 0);
+
+        /// <summary>NX animates chip patterns through 8 rows at 70ms a frame.</summary>
+        internal static int GetNxPatternFrame(double animationTimeMs) =>
+            (int)(animationTimeMs / 70.0) % BaseAnimationFrameCount;
 
         /// <summary>
         /// Determines if a channel represents snare or tom drums that use overlay frames

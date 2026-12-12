@@ -10,5 +10,11 @@ namespace DTXMania.Game.Lib.Config
     {
         public static string Format(int playSpeedPercent, int pitchSemitones)
             => $"PLAY {PlaySpeedRange.Format(playSpeedPercent)} · PITCH {PitchRange.Format(pitchSemitones)}";
+
+        /// <summary>
+        /// True for the untouched 1.00x / 0 st profile, which NX never labels.
+        /// </summary>
+        public static bool IsDefault(int playSpeedPercent, int pitchSemitones)
+            => playSpeedPercent == PlaySpeedRange.Default && pitchSemitones == PitchRange.Default;
     }
 }

@@ -2116,6 +2116,13 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             string filterSummary = SummarizeFilter(_filterCriteria);
+            // NX shows no folder path; an active filter still names itself.
+            if (string.IsNullOrEmpty(filterSummary) && !ResolveShowBreadcrumb(CurrentTheme))
+            {
+                _breadcrumbLabel.Text = "";
+                return;
+            }
+
             string caption = !string.IsNullOrEmpty(filterSummary)
                 ? filterSummary
                 : string.IsNullOrEmpty(_currentBreadcrumb) ? "Root" : _currentBreadcrumb;
@@ -2232,6 +2239,12 @@ namespace DTXMania.Game.Lib.Stage
                     _songListDisplay.Visible = songListWasVisible;
             }
 
+            // NX layers the header/footer panels over the list and status panel. Overlays
+            // (Search & Filter, Quick Settings) live in the UI tree, so while one is open
+            // the panels were already drawn behind it by DrawBackground.
+            if (HeaderPanelsDrawnInFront)
+                DrawHeaderFooterPanels(spriteBatch, _game.GraphicsDevice.Viewport);
+
             // Draw empty-state message when the active filter returns no results.
             // Only on the All Songs tab (filter is All-Songs-only) and skipped while the
             // search modal is open to avoid overlaying the modal / the Recent empty state.
@@ -2240,7 +2253,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 string msg = "No songs match this filter";
                 _font.DrawString(spriteBatch, msg,
-                    new Vector2(SongSelectionUILayout.SongBars.UnselectedBarX + 100, SongSelectionUILayout.SongBars.SelectedBarY),
+                    new Vector2(SongListDisplay.ResolveUnselectedBarX(CurrentTheme) + 100, SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
             }
 
@@ -2252,7 +2265,7 @@ namespace DTXMania.Game.Lib.Stage
                     _font);
                 _font.DrawString(spriteBatch, msg,
                     new Vector2(
-                        SongSelectionUILayout.SongBars.UnselectedBarX
+                        SongListDisplay.ResolveUnselectedBarX(CurrentTheme)
                             + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
                         SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
@@ -2277,7 +2290,7 @@ namespace DTXMania.Game.Lib.Stage
                     ? "Could not load recent plays"
                     : "No recent plays yet";
                 _font.DrawString(spriteBatch, msg,
-                    new Vector2(SongSelectionUILayout.SongBars.UnselectedBarX + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
+                    new Vector2(SongListDisplay.ResolveUnselectedBarX(CurrentTheme) + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
             }
 
@@ -2291,7 +2304,7 @@ namespace DTXMania.Game.Lib.Stage
                     ? "Could not load bookmarks"
                     : "No bookmarks yet";
                 _font.DrawString(spriteBatch, msg,
-                    new Vector2(SongSelectionUILayout.SongBars.UnselectedBarX + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
+                    new Vector2(SongListDisplay.ResolveUnselectedBarX(CurrentTheme) + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
                     ResolveStatusTextColor(CurrentTheme));
             }
 
@@ -2700,6 +2713,32 @@ namespace DTXMania.Game.Lib.Stage
             => PlaybackProfileFormatter.Format(playSpeedPercent, pitchSemitones);
 
         /// <summary>
+        /// NX names the play speed only once it is changed; a skin can keep the
+        /// 1.00x / 0 st caption on screen with "SongSelect.ShowDefaultPlaybackProfile".
+        /// </summary>
+        internal static bool ShouldShowPlaybackProfile(ISkinTheme theme, int playSpeedPercent, int pitchSemitones) =>
+            !PlaybackProfileFormatter.IsDefault(playSpeedPercent, pitchSemitones)
+            || theme.GetBool("SongSelect.ShowDefaultPlaybackProfile", false);
+
+        /// <summary>
+        /// Folder path caption under the header: "SongSelect.ShowBreadcrumb" → false (NX
+        /// shows none). An active Search &amp; Filter summary is shown either way.
+        /// </summary>
+        internal static bool ResolveShowBreadcrumb(ISkinTheme theme) =>
+            theme.GetBool("SongSelect.ShowBreadcrumb", false);
+
+        /// <summary>
+        /// "SongSelect.HeaderPanelLayer" → "front": NX draws 5_header panel.png and
+        /// 5_footer panel.png over the song list and status panel; "back" keeps them
+        /// behind everything (skins whose header art is an opaque band).
+        /// </summary>
+        internal static bool DrawsHeaderPanelsInFront(ISkinTheme theme) =>
+            !string.Equals(
+                theme.GetString("SongSelect.HeaderPanelLayer", "front")?.Trim(),
+                "back",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Copies the current config profile to every score-aware song-selection component
         /// and the profile label, then returns the canonical speed for explicit score lookups.
         /// </summary>
@@ -2719,9 +2758,9 @@ namespace DTXMania.Game.Lib.Stage
                 _playHistoryPanel.PlaySpeedPercent = playSpeedPercent;
             if (_playbackProfileLabel != null)
             {
-                _playbackProfileLabel.Text = CreatePlaybackProfileText(
-                    playSpeedPercent,
-                    pitchSemitones);
+                _playbackProfileLabel.Text = ShouldShowPlaybackProfile(CurrentTheme, playSpeedPercent, pitchSemitones)
+                    ? CreatePlaybackProfileText(playSpeedPercent, pitchSemitones)
+                    : string.Empty;
                 // UILabel auto-sizes when text changes and a SpriteFont is present.
                 // Reassert the authored bounds so runtime refreshes retain the
                 // centralized SongSelectionUILayout contract.
@@ -2773,11 +2812,20 @@ namespace DTXMania.Game.Lib.Stage
 
         private ISkinTheme CurrentTheme => _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
 
+        /// <summary>
+        /// Tab strip origin: "SongSelect.TabsX" / "SongSelect.TabsY" → (40, 690), the
+        /// footer band under NX's song select.
+        /// </summary>
+        internal static Vector2 ResolveTabStripPosition(ISkinTheme theme) => new(
+            theme.GetInt("SongSelect.TabsX", SongSelectionUILayout.Tabs.X),
+            theme.GetInt("SongSelect.TabsY", SongSelectionUILayout.Tabs.Y));
+
         private void DrawTabBar(SpriteBatch spriteBatch)
         {
-            float x = SongSelectionUILayout.Tabs.X;
-            float y = SongSelectionUILayout.Tabs.Y;
             var theme = CurrentTheme;
+            var origin = ResolveTabStripPosition(theme);
+            float x = origin.X;
+            float y = origin.Y;
             var font = _tabFont ?? _font;
             if (font == null)
                 return;
@@ -2812,6 +2860,15 @@ namespace DTXMania.Game.Lib.Stage
                 DrawGradientBackground(spriteBatch, viewport);
             }
 
+            if (!HeaderPanelsDrawnInFront)
+                DrawHeaderFooterPanels(spriteBatch, viewport);
+        }
+
+        private bool HeaderPanelsDrawnInFront =>
+            DrawsHeaderPanelsInFront(CurrentTheme) && !IsOverlayOpen;
+
+        private void DrawHeaderFooterPanels(SpriteBatch spriteBatch, Viewport viewport)
+        {
             // Draw header panel (5_header panel.png) at top
             if (_headerPanelTexture != null)
             {

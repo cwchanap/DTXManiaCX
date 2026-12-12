@@ -123,66 +123,97 @@ namespace DTXMania.Game.Lib.Resources
                     throw new InvalidOperationException("Font factory not initialized. Call InitializeFontFactory first.");
 
                 var (assetName, resolvedStyle, resolvedSize) = GetBestSpriteFontAssetName(fontPath, size, style);
-                var spriteFont = LoadSpriteFontAsset(assetName, size, style);
-                return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle);
+                if (TryLoadSpriteFontAsset(assetName, out var spriteFont))
+                    return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle);
+
+                // The closest asset failed to load (e.g. the 8192px NotoSerifJP-48
+                // atlas on a device limited to 4096px textures). Step down through
+                // the family's smaller Regular assets so the text keeps as much of
+                // its size as the device allows; the font reports the size it got.
+                foreach (var (fallbackSize, fallbackAsset) in GetSmallerRegularAssets(fontPath, resolvedSize))
+                {
+                    if (TryLoadSpriteFontAsset(fallbackAsset, out spriteFont))
+                        return new ManagedFont(spriteFont, fontPath, fallbackSize, FontStyle.Regular);
+                }
+
+                return new ManagedFont(LoadDefaultSpriteFont(), fontPath, DefaultFontAssetSize, FontStyle.Regular);
+            }
+        }
+
+        private const string DefaultFontAssetName = "NotoSerifJP";
+        private const int DefaultFontAssetSize = 14;
+
+        /// <summary>
+        /// Load (or reuse the cached) SpriteFont for a resolved asset name. A failure
+        /// is logged once per asset and returns false.
+        /// </summary>
+        private static bool TryLoadSpriteFontAsset(string assetName, [NotNullWhen(true)] out SpriteFont? spriteFont)
+        {
+            if (_loadedFonts.TryGetValue(assetName, out spriteFont))
+                return true;
+
+            // CreateFont throws before calling when the factory is uninitialized,
+            // so _contentManager is non-null here by construction.
+            try
+            {
+                spriteFont = _contentManager!.Load<SpriteFont>(assetName);
+                _loadedFonts[assetName] = spriteFont;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // Direct font creation bypasses ResourceManager failure
+                // reporting, so log the silent fallback once per asset —
+                // callers only see a successfully created font.
+                if (_reportedFontFailures.Add(assetName))
+                {
+                    _logger.LogWarning(ex,
+                        "SpriteFont '{AssetName}' failed to load; falling back to a smaller or the default font",
+                        assetName);
+                }
+                spriteFont = null;
+                return false;
             }
         }
 
         /// <summary>
-        /// Load (or reuse the cached) SpriteFont for a resolved asset name.
-        /// Falls back to the default NotoSerifJP asset on load failure.
+        /// The default NotoSerifJP asset, the last resort when no asset of the
+        /// requested family loads. Throws when even it cannot be loaded.
         /// </summary>
-        private static SpriteFont LoadSpriteFontAsset(string assetName, int requestedSize, FontStyle style)
+        private static SpriteFont LoadDefaultSpriteFont()
         {
-            // CreateFont throws before calling when the factory is uninitialized,
-            // so _contentManager is non-null here by construction.
-            var contentManager = _contentManager!;
-            if (!_loadedFonts.TryGetValue(assetName, out var spriteFont))
+            if (_defaultFont != null)
+                return _defaultFont;
+
+            try
             {
-                try
-                {
-                    spriteFont = contentManager.Load<SpriteFont>(assetName);
-                    _loadedFonts[assetName] = spriteFont;
-                }
-                catch (Exception ex)
-                {
-                    if (_defaultFont == null)
-                    {
-                        try
-                        {
-                            _defaultFont = contentManager.Load<SpriteFont>("NotoSerifJP");
-                            _loadedFonts["NotoSerifJP"] = _defaultFont;
-                        }
-                        catch (Exception defaultEx)
-                        {
-                            // Requested asset and default font both failed:
-                            // font creation is unavailable — report once.
-                            if (_reportedFontFailures.Add("NotoSerifJP"))
-                            {
-                                _logger.LogError(defaultEx,
-                                    "Failed to load default SpriteFont 'NotoSerifJP'; font creation is unavailable");
-                            }
-                            throw new NotSupportedException(
-                                "Cannot create font - failed to load any SpriteFont. " +
-                                "Please ensure NotoSerifJP.spritefont is built in your Content project. Error: " + defaultEx.Message);
-                        }
-                    }
-
-                    // Direct font creation bypasses ResourceManager failure
-                    // reporting, so log the silent fallback once per asset —
-                    // callers only see a successfully created font.
-                    if (_reportedFontFailures.Add(assetName))
-                    {
-                        _logger.LogWarning(ex,
-                            "SpriteFont '{AssetName}' failed to load; falling back to the default font",
-                            assetName);
-                    }
-                    spriteFont = _defaultFont;
-                }
+                _defaultFont = _contentManager!.Load<SpriteFont>(DefaultFontAssetName);
+                _loadedFonts[DefaultFontAssetName] = _defaultFont;
+                return _defaultFont;
             }
-
-            return spriteFont;
+            catch (Exception defaultEx)
+            {
+                // Requested asset and default font both failed:
+                // font creation is unavailable — report once.
+                if (_reportedFontFailures.Add(DefaultFontAssetName))
+                {
+                    _logger.LogError(defaultEx,
+                        "Failed to load default SpriteFont 'NotoSerifJP'; font creation is unavailable");
+                }
+                throw new NotSupportedException(
+                    "Cannot create font - failed to load any SpriteFont. " +
+                    "Please ensure NotoSerifJP.spritefont is built in your Content project. Error: " + defaultEx.Message);
+            }
         }
+
+        /// <summary>
+        /// The family's Regular assets smaller than <paramref name="failedSize"/>,
+        /// largest first: the fallback order when the closest asset fails to load.
+        /// </summary>
+        internal static IEnumerable<(int size, string assetName)> GetSmallerRegularAssets(string fontPath, int failedSize) =>
+            GetFamilyAssets(fontPath).regular
+                .Where(x => x.size < failedSize)
+                .OrderByDescending(x => x.size);
 
         /// <summary>
         /// Pick the closest available SpriteFont asset for the requested
@@ -199,6 +230,34 @@ namespace DTXMania.Game.Lib.Resources
         /// size, not the requested one, is what the resulting IFont reports.
         /// </returns>
         internal static (string assetName, FontStyle resolvedStyle, int resolvedSize) GetBestSpriteFontAssetName(string fontPath, int requestedSize, FontStyle style)
+        {
+            var (availableRegular, boldVariants) = GetFamilyAssets(fontPath);
+
+            var closestRegular = availableRegular
+                .OrderBy(x => Math.Abs(x.size - requestedSize))
+                .First();
+
+            if (style == FontStyle.Bold && boldVariants.Length > 0)
+            {
+                var closestBold = boldVariants
+                    .OrderBy(x => Math.Abs(x.size - requestedSize))
+                    .First();
+
+                // Use Bold only if its size is closer than the closest Regular asset.
+                // Otherwise prefer the right-sized Regular over the wrong-sized Bold.
+                if (Math.Abs(closestBold.size - requestedSize) <= Math.Abs(closestRegular.size - requestedSize))
+                {
+                    return (closestBold.assetName, FontStyle.Bold, closestBold.size);
+                }
+            }
+
+            return (closestRegular.assetName, FontStyle.Regular, closestRegular.size);
+        }
+
+        /// <summary>
+        /// The baked SpriteFont assets of the family <paramref name="fontPath"/> names.
+        /// </summary>
+        private static ((int size, string assetName)[] regular, (int size, string assetName)[] bold) GetFamilyAssets(string fontPath)
         {
             (int size, string assetName)[] availableRegular;
             (int size, string assetName)[] boldVariants;
@@ -258,25 +317,7 @@ namespace DTXMania.Game.Lib.Resources
                 };
             }
 
-            var closestRegular = availableRegular
-                .OrderBy(x => Math.Abs(x.size - requestedSize))
-                .First();
-
-            if (style == FontStyle.Bold && boldVariants.Length > 0)
-            {
-                var closestBold = boldVariants
-                    .OrderBy(x => Math.Abs(x.size - requestedSize))
-                    .First();
-
-                // Use Bold only if its size is closer than the closest Regular asset.
-                // Otherwise prefer the right-sized Regular over the wrong-sized Bold.
-                if (Math.Abs(closestBold.size - requestedSize) <= Math.Abs(closestRegular.size - requestedSize))
-                {
-                    return (closestBold.assetName, FontStyle.Bold, closestBold.size);
-                }
-            }
-
-            return (closestRegular.assetName, FontStyle.Regular, closestRegular.size);
+            return (availableRegular, boldVariants);
         }
 
         /// <summary>

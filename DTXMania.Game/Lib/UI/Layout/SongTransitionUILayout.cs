@@ -34,6 +34,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int Width = 600;
             public const int Height = 80;
             public const int FontSize = 50;
+            // NX CStageSongLoading: 40pt edge-mode title (≈53px em), squeezed horizontally
+            // once it is wider than 625px.
+            public const int NxPointSize = 40;
+            public const int NxMaxWidth = 625;
+            public const int NxOutlineThickness = 2;
 
             public static Vector2 Position => new Vector2(X, Y);
             public static Vector2 Size => new Vector2(Width, Height);
@@ -46,10 +51,13 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class Artist
         {
             public const int X = 190;
-            public const int Y = 450;
+            // NX draws the artist at (190, 360); "Transition.ArtistY" moves it (CX Neon: 450).
+            public const int Y = 360;
             public const int Width = 600;
             public const int Height = 50;
             public const int FontSize = 30;
+            // NX: 30pt edge-mode artist (≈40px em), squeezed like the title past 625px.
+            public const int NxPointSize = 30;
 
             public static Vector2 Position => new Vector2(X, Y);
             public static Vector2 Size => new Vector2(Width, Height);
@@ -90,7 +98,9 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class DifficultySprite
         {
             public const int X = 191;
-            public const int Y = 80;
+            // NX draws 6_Difficulty.png at (191, 102); "Transition.DifficultySpriteY"
+            // moves it (CX Neon: 80).
+            public const int Y = 102;
             public const int SpriteWidth = 262;
             public const int SpriteHeight = 50;
             public const int TotalHeight = 600;
@@ -140,6 +150,26 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Color TextColor => Color.Yellow;
         }
 
+        /// <summary>
+        /// NX CStageSongLoading level digits from 6_LevelNumber.png: 100x130 cells ('0' at
+        /// x=0, '1'..'9' at x=100*n), the integer part at (187, 152), the decimals at
+        /// (307, 152) and the dot cell (1000, 92, 30, 38) at (282, 243). Each glyph
+        /// advances 90px ('.' 30px).
+        /// </summary>
+        public static class NxLevelDigits
+        {
+            public const int IntegerX = 187;
+            public const int DecimalX = 307;
+            public const int Y = 152;
+            public const int CellWidth = 100;
+            public const int CellHeight = 130;
+            public const int Advance = 90;
+            public const int DotAdvance = 30;
+
+            public static Rectangle DotSource => new Rectangle(1000, 92, 30, 38);
+            public static Vector2 DotPosition => new Vector2(282, 243);
+        }
+
         #endregion
 
         #region Preview Image Layout
@@ -159,6 +189,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Vector2 Size => new Vector2(Width, Height);
             public static Vector2 Origin => new Vector2(Width / 2f, Height / 2f); // Center origin for rotation
             public static Color TintColor => Color.White;
+
+            // NX draws the jacket centred: Translation(206, 66) then RotationZ(0.28) in its
+            // screen-centred, y-up space puts the centre at (640 + 179.74, 360 - 120.36).
+            public static Vector2 NxCenter => new Vector2(819.74f, 239.64f);
         }
 
         #endregion

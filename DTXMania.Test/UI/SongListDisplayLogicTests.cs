@@ -264,7 +264,7 @@ public class SongListDisplayLogicTests
     public void GetOrCreateBarInfo_ShouldCreateOneEntryPerNodeAndReuseIt()
     {
         var display = new SongListDisplay();
-        var node = new SongListNode { Type = NodeType.Box, Title = "Folder" };
+        var node = new SongListNode { Type = NodeType.Box, Title = "Folder", TextColor = Color.Cyan };
 
         var created = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
         var reused = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
@@ -273,7 +273,8 @@ public class SongListDisplayLogicTests
         Assert.Same(created, reused);
         Assert.Same(node, created!.SongNode);
         Assert.Equal(BarType.Box, created.BarType);
-        Assert.Equal("[Folder]", created.TitleString);
+        // NX shows BOX titles bare, in the box.def colour.
+        Assert.Equal("Folder", created.TitleString);
         Assert.Equal(Color.Cyan, created.TextColor);
         // No renderer: no title texture, the bar draws its text directly.
         Assert.Null(created.TitleTexture);
@@ -1046,6 +1047,8 @@ public class SongListDisplayLogicTests
         var fallback = CreateTexture(400, 400);
         var skin = CreateTexture();
         var rm = new Mock<IResourceManager>(MockBehavior.Strict);
+        // Bar title colours read the skin theme; no asset goes through the resource manager.
+        rm.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Empty);
         SetField(display, "_resourceManager", rm.Object);
         SetField(display, "_defaultBarPreview", fallback.Object);
         SetField(display, "_skinBarTexturesLoaded", true);
@@ -1065,6 +1068,7 @@ public class SongListDisplayLogicTests
             0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
         fallback.Verify(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), null,
             It.IsAny<Color>(), 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Never);
+        rm.VerifyGet(x => x.CurrentTheme, Times.AtLeastOnce());
         rm.VerifyNoOtherCalls();
     }
 

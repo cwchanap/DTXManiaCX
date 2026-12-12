@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using DTXMania.Game.Lib.Resources;
@@ -20,6 +21,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private ITexture? _backgroundTexture;
         private ITexture? _gaugeTexture;
         private ManagedFont? _font;
+        private readonly bool _bitmapValue;
         private bool _disposed;
 
         /// <summary>
@@ -45,6 +47,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             if (resourceManager == null) throw new ArgumentNullException(nameof(resourceManager));
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
+            _bitmapValue = UsesBitmapValue(resourceManager.CurrentTheme ?? SkinTheme.Empty);
 
             try
             {
@@ -140,14 +143,25 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             // 6. Numeric overlay
-            if (_font != null)
+            string valueText = FormatValue(clampedSkill);
+            var valuePos = new Vector2(
+                bgPos.X + PerformanceUILayout.SkillMeter.GaugeOffset.X - 1,
+                barTopY + PerformanceUILayout.SkillMeter.NumberOffsetFromTopOfBar);
+            if (_bitmapValue && _backgroundTexture != null)
             {
-                string text = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                    "{0,5:##0.00}", clampedSkill);
-                var textPos = new Vector2(
-                    bgPos.X + PerformanceUILayout.SkillMeter.GaugeOffset.X - 1,
-                    barTopY + PerformanceUILayout.SkillMeter.NumberOffsetFromTopOfBar);
-                _font.DrawStringWithShadow(spriteBatch, text, textPos,
+                // NX writes the value with the skin's own small numerals.
+                float x = valuePos.X;
+                foreach (char ch in valueText)
+                {
+                    var source = GetValueGlyphSource(ch);
+                    if (source.HasValue)
+                        _backgroundTexture.Draw(spriteBatch, new Vector2(x, valuePos.Y), source.Value);
+                    x += GetValueGlyphAdvance(ch);
+                }
+            }
+            else if (_font != null)
+            {
+                _font.DrawStringWithShadow(spriteBatch, valueText, valuePos,
                     Color.White, PerformanceUILayout.Visual.StandardShadowColor, MeterShadowOffset);
             }
         }
@@ -174,6 +188,38 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// Whether the filling bar should be drawn at all for the given skill value.
         /// </summary>
         public static bool ShouldDrawBar(double skill) => skill > 0.0;
+
+        /// <summary>The meter value as NX writes it: "{0,5:##0.00}", e.g. " 7.35" or "37.35".</summary>
+        public static string FormatValue(double skill) =>
+            string.Format(CultureInfo.InvariantCulture, "{0,5:##0.00}", Math.Clamp(skill, 0.0, 100.0));
+
+        /// <summary>
+        /// "Performance.SkillMeterValueStyle": the skin's 7_Graph_main.png numerals by
+        /// default (NX); "font" draws the value with the UI font for skins whose graph
+        /// sheet carries no numerals (CX Neon).
+        /// </summary>
+        internal static bool UsesBitmapValue(ISkinTheme theme) =>
+            !string.Equals(theme.GetString("Performance.SkillMeterValueStyle", "bitmap"), "font",
+                StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Source cell of a value character in 7_Graph_main.png; null for a blank.</summary>
+        internal static Rectangle? GetValueGlyphSource(char ch)
+        {
+            int index = ch == '.' ? 10 : ch - '0';
+            if (index < 0 || index > 10)
+                return null;
+            var origin = PerformanceUILayout.SkillMeter.ValueDigitOrigin;
+            return new Rectangle(
+                origin.X + index * PerformanceUILayout.SkillMeter.ValueDigitCell,
+                origin.Y,
+                ch == '.' ? PerformanceUILayout.SkillMeter.ValueDotWidth : PerformanceUILayout.SkillMeter.ValueDigitCell,
+                PerformanceUILayout.SkillMeter.ValueDigitHeight);
+        }
+
+        /// <summary>Pen advance after a value character (blanks advance like digits, as in NX).</summary>
+        internal static int GetValueGlyphAdvance(char ch) => ch == '.'
+            ? PerformanceUILayout.SkillMeter.ValueDotAdvance
+            : PerformanceUILayout.SkillMeter.ValueDigitAdvance;
 
         #endregion
 

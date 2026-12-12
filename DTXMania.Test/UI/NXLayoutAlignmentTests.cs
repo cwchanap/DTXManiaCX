@@ -26,13 +26,15 @@ namespace DTXMania.Test.UI
         [Fact]
         public void SelectedBarX_ShouldMatchNXValue()
         {
-            Assert.Equal(701, SongSelectionUILayout.SongBars.SelectedBarX);
+            // NX CActSelectSongList: selected bar at x=665 (CX Neon overrides to 701 in Theme.ini)
+            Assert.Equal(665, SongSelectionUILayout.SongBars.SelectedBarX);
         }
 
         [Fact]
         public void UnselectedBarX_ShouldMatchNXValue()
         {
-            Assert.Equal(709, SongSelectionUILayout.SongBars.UnselectedBarX);
+            // NX: unselected bars at x=673 (CX Neon overrides to 709 in Theme.ini)
+            Assert.Equal(673, SongSelectionUILayout.SongBars.UnselectedBarX);
         }
 
         [Fact]
@@ -45,7 +47,7 @@ namespace DTXMania.Test.UI
         public void SelectedBarPosition_ShouldCombineXY()
         {
             var pos = SongSelectionUILayout.SongBars.SelectedBarPosition;
-            Assert.Equal(701, (int)pos.X);
+            Assert.Equal(665, (int)pos.X);
             Assert.Equal(269, (int)pos.Y);
         }
 
@@ -53,7 +55,7 @@ namespace DTXMania.Test.UI
         public void GetBarPosition_CenterIndex_ShouldReturnSelectedPosition()
         {
             var pos = SongSelectionUILayout.SongBars.GetBarPosition(SongSelectionUILayout.SongBars.CenterIndex);
-            Assert.Equal(701, (int)pos.X);
+            Assert.Equal(665, (int)pos.X);
             Assert.Equal(269, (int)pos.Y);
         }
 
@@ -61,7 +63,7 @@ namespace DTXMania.Test.UI
         public void GetBarPosition_NonCenterIndex_ShouldUseUnselectedX()
         {
             var pos = SongSelectionUILayout.SongBars.GetBarPosition(0);
-            Assert.Equal(709, (int)pos.X);
+            Assert.Equal(673, (int)pos.X);
         }
 
         [Fact]
@@ -835,31 +837,30 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
-        public void BPMSection_Y_ShouldBe275()
+        public void BPMSection_Y_ShouldBe258()
         {
-            Assert.Equal(275, SongSelectionUILayout.BPMSection.Y);
+            // NX draws 5_BPM.png at (32, 258); CX Neon keeps 275 via SongSelect.BpmPlateY.
+            Assert.Equal(258, SongSelectionUILayout.BPMSection.Y);
         }
 
         [Fact]
         public void BPMSection_LengthTextPosition_ShouldMatchNX()
         {
-            // Text inside row-1 dark box of 5_BPM.png (texture y=8..31, 23px tall)
-            // 8px left padding from dark box left edge (x≈63 → X+71=103)
-            // Vertically centered: top=283+4=287 (4px top/3px bottom in 23px box with 16px font)
+            // NX duration text at nBPM位置X + 42 → X + 100 = 132
+            // Vertically centered in the row-1 dark box: 258 + 8 + 4 = 270 (16px font)
             var pos = SongSelectionUILayout.BPMSection.LengthTextPosition;
-            Assert.Equal(103, (int)pos.X);
-            Assert.Equal(287, (int)pos.Y);
+            Assert.Equal(132, (int)pos.X);
+            Assert.Equal(270, (int)pos.Y);
         }
 
         [Fact]
         public void BPMSection_BPMTextPosition_ShouldMatchNX()
         {
-            // Text inside row-2 dark box of 5_BPM.png (texture y=38..61, 23px tall)
-            // 8px left padding from dark box left edge (x≈63 → X+71=103)
-            // Vertically centered: top=313+4=317 (4px top/3px bottom in 23px box with 16px font)
+            // NX BPM text at nBPM位置X + 45 → X + 103 = 135
+            // Vertically centered in the row-2 dark box: 258 + 38 + 4 = 300 (16px font)
             var pos = SongSelectionUILayout.BPMSection.BPMTextPosition;
-            Assert.Equal(103, (int)pos.X);
-            Assert.Equal(317, (int)pos.Y);
+            Assert.Equal(135, (int)pos.X);
+            Assert.Equal(300, (int)pos.Y);
         }
 
         [Fact]

@@ -49,7 +49,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class BPMSection
         {
             public const int X = 32;  // Left-aligned with SkillPointSection (NX: 90, CX: 32)
-            public const int Y = 275; // NX authentic: nBPM位置Y = 275
+            // NX draws 5_BPM.png at (32, 258); its text anchor nBPM位置 = (90, 275) puts the
+            // duration at (132, 268) and the BPM at (135, 298). Skins override the plate Y
+            // with "SongSelect.BpmPlateY" (CX Neon keeps 275).
+            public const int Y = 258;
             public const int Width = 200;
             public const int Height = 50;
             // 5_BPM.png is drawn at natural size, independent of the logical section bounds.
@@ -63,14 +66,18 @@ namespace DTXMania.Game.Lib.UI.Layout
             // Dark box X: texture x=63..175 (113px wide); use 8px left padding → textX = X+71
             // Dark box 1 (length): texture y=8..31 (24px tall)
             // Dark box 2 (BPM):    texture y=38..61 (24px tall)
-            public const int TextX = 71;            // X+63 (dark box left) + 8px padding
+            // NX text X: duration at nBPM位置X + 42 = X + 100, BPM at nBPM位置X + 45 = X + 103.
+            // Skins override them with "SongSelect.BpmLengthTextX" / "SongSelect.BpmValueTextX"
+            // (CX Neon keeps 71 = dark box left + 8px padding for both).
+            public const int LengthTextX = 100;
+            public const int BPMTextX = 103;
             public const int LengthBoxTop = 8;      // texture y where length box starts
             public const int BPMBoxTop = 38;        // texture y where BPM box starts
             public const int DarkBoxHeight = 24;    // height of each dark box
 
             // Static fallback positions (centered for 16px font — use DrawBPMSection for dynamic centering)
-            public static Vector2 LengthTextPosition => new Vector2(X + TextX, Y + LengthBoxTop + (DarkBoxHeight - 16) / 2);
-            public static Vector2 BPMTextPosition => new Vector2(X + TextX, Y + BPMBoxTop + (DarkBoxHeight - 16) / 2);
+            public static Vector2 LengthTextPosition => new Vector2(X + LengthTextX, Y + LengthBoxTop + (DarkBoxHeight - 16) / 2);
+            public static Vector2 BPMTextPosition => new Vector2(X + BPMTextX, Y + BPMBoxTop + (DarkBoxHeight - 16) / 2);
         }
 
         #endregion
@@ -119,8 +126,17 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Vector2 GridPosition => new Vector2(GridX, GridY);
             public static Vector2 CellSize => new Vector2(CellWidth, CellHeight);
 
-            // Difficulty label position
-            public static Vector2 DifficultyLabelPosition => new Vector2(160, 352);
+            // NX difficulty label row: each slot's label is printed with the 8x16 console
+            // font at (nBaseX + 10 + i * 110, nBaseY + 2), red for the selected slot.
+            public const int LabelRowX = 140;
+            public const int LabelRowY = 352;
+            public const int LabelRowSpacing = 110;
+            public const int ConsoleGlyphWidth = 8;
+            public const int ConsoleGlyphHeight = 16;
+            // Labels are cut to the 110px slot so a long name cannot run into the next one.
+            public const int LabelRowMaxChars = LabelRowSpacing / ConsoleGlyphWidth - 1;
+
+            public static Vector2 DifficultyLabelPosition => new Vector2(LabelRowX, LabelRowY);
 
             /// <summary>
             /// Calculate difficulty cell position using DTXManiaNX formula (for panel background)
@@ -291,9 +307,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             // DTXManiaNX Current Implementation: Vertical List Layout
             // Selected bar (index 5): X:665, Y:269 (special position, curves out from list)
             // Unselected bars: Fixed X:673 (vertical list formation)
-            public const int SelectedBarX = 701;       // X position for selected song bar; gap from difficulty panel (BASS right edge ~691)
+            // NX positions. Skins whose bar art has no transparent left margin (CX Neon)
+            // move the list right with "SongSelect.SelectedBarX" / "SongSelect.UnselectedBarX"
+            // so it clears the difficulty panel (BASS right edge ~691).
+            public const int SelectedBarX = 665;       // X position for selected song bar
             public const int SelectedBarY = 269;       // Y position for selected song bar (center position)
-            public const int UnselectedBarX = 709;     // Fixed X position for all unselected bars; 18px gap from difficulty panel
+            public const int UnselectedBarX = 673;     // Fixed X position for all unselected bars
             public const int BarWidth = 510;           // Maximum width for song bars
 
             // Bookmark star marker offsets, relative to the bar's top-left (itemBounds).
@@ -441,6 +460,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int BaseY = 620;       // Y position
             public const int ShadowOffsetX = 1; // Text shadow X offset
             public const int ShadowOffsetY = 1; // Text shadow Y offset
+            public const int DigitAdvance = 16; // NX bitmap digits step left 16px from BaseX
 
             public static Vector2 BasePosition => new Vector2(BaseX, BaseY);
         }
@@ -673,9 +693,11 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public static class Tabs
         {
-            // Top-left origin of the tab strip.
+            // Top-left origin of the tab strip. NX skins put their logo in the top-left
+            // corner of 5_header panel.png, so the strip sits in the empty black band at
+            // the bottom of 5_footer panel.png; "SongSelect.TabsY" moves it (CX Neon: 8).
             public const int X = 40;
-            public const int Y = 8;
+            public const int Y = 690;
             // Horizontal gap between tab labels.
             public const int Spacing = 24;
             // Active vs. inactive label tint.
