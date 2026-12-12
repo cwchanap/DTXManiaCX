@@ -185,13 +185,23 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _captionFont = createFont(TabHud.DisplayFontFamily, TabHud.CaptionFontSizePt);
                 _monoFont = createFont(TabHud.MonoFontFamily, TabHud.MonoFontSizePt);
 
-                // Orbitron is Latin-only: non-ASCII titles/artists keep the CJK serif.
-                _titleFont = DisplayText.IsAsciiDisplayable(_title)
-                    ? createFont(TabHud.DisplayFontFamily, TabHud.TitleFontSizePt)
-                    : createFont(TabHud.SerifFontFamily, TabHud.SerifTitleFontSizePt);
-                _artistFont = DisplayText.IsAsciiDisplayable(_artist)
-                    ? createFont(TabHud.MonoFontFamily, TabHud.MonoFontSizePt)
-                    : createFont(TabHud.SerifFontFamily, TabHud.SerifSmallFontSizePt);
+                // The display/mono faces bake only a cmap subset: the title/artist
+                // keep them solely when the actual acquired font covers the whole
+                // string, otherwise the candidate is released and the CJK-capable
+                // serif takes over (its own default glyph still marks text even it
+                // cannot render).
+                _titleFont = createFont(TabHud.DisplayFontFamily, TabHud.TitleFontSizePt);
+                if (!DisplayText.CanRender(_titleFont, _title))
+                {
+                    ReleaseAcquiredFont(ref _titleFont);
+                    _titleFont = createFont(TabHud.SerifFontFamily, TabHud.SerifTitleFontSizePt);
+                }
+                _artistFont = createFont(TabHud.MonoFontFamily, TabHud.MonoFontSizePt);
+                if (!DisplayText.CanRender(_artistFont, _artist))
+                {
+                    ReleaseAcquiredFont(ref _artistFont);
+                    _artistFont = createFont(TabHud.SerifFontFamily, TabHud.SerifSmallFontSizePt);
+                }
 
                 _resourcesReady = HasDrawResources;
             }
@@ -211,6 +221,18 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 }
                 Dispose(true);
             }
+        }
+
+        /// <summary>
+        /// Releases a coverage-rejected candidate during acquisition. The field
+        /// is cleared before disposing so a throwing Dispose cannot leave a
+        /// disposed font referenced (and re-disposed by <see cref="Dispose(bool)"/>).
+        /// </summary>
+        private static void ReleaseAcquiredFont(ref IFont? font)
+        {
+            var rejected = font;
+            font = null;
+            rejected?.Dispose();
         }
 
         /// <summary>
@@ -308,7 +330,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _popup = new JudgementTextPopup(
                 word,
                 new Vector2(TabHud.HitFeedbackCenterX - halfWidth, TabHud.PopupWordTop),
-                TabHud.PopupRiseDistance);
+                TabHud.PopupRiseDistance,
+                type);
             _popupColor = Palette.ForJudgement(type);
 
             if (showTiming)
@@ -619,7 +642,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             DrawPanel(spriteBatch, panel, TabHud.PanelChamfer);
 
             // Fast/Slow totals are always visible, independent of the per-hit timing
-            // preference. Poor is presented as OK. Trim the legacy 4-wide judgement
+            // preference. Trim the legacy 4-wide judgement
             // padding so every value's left edge aligns with its label.
             float tileWidth = panel.Width / (float)_cachedStatValues.Length;
             float textMaxWidth = tileWidth - 2 * TabHud.StatsTilePadX;
@@ -681,14 +704,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private string[] BuildStatLabels(float maxWidth)
         {
             // Constrain every label inside its own tile: an unconstrained long
-            // label bleeds into the next tile.
+            // label bleeds into the next tile. The five judgement captions come
+            // from the shared uppercase JudgementWords in explicit enum order —
+            // never dictionary iteration (HPA-736).
             return new[]
             {
-                TextHelper.TruncateToWidth("PERFECT", maxWidth, _monoFont!),
-                TextHelper.TruncateToWidth("GREAT", maxWidth, _monoFont!),
-                TextHelper.TruncateToWidth("GOOD", maxWidth, _monoFont!),
-                TextHelper.TruncateToWidth("OK", maxWidth, _monoFont!),
-                TextHelper.TruncateToWidth("MISS", maxWidth, _monoFont!),
+                TextHelper.TruncateToWidth(JudgementWords[JudgementType.Perfect], maxWidth, _monoFont!),
+                TextHelper.TruncateToWidth(JudgementWords[JudgementType.Great], maxWidth, _monoFont!),
+                TextHelper.TruncateToWidth(JudgementWords[JudgementType.Good], maxWidth, _monoFont!),
+                TextHelper.TruncateToWidth(JudgementWords[JudgementType.Poor], maxWidth, _monoFont!),
+                TextHelper.TruncateToWidth(JudgementWords[JudgementType.Miss], maxWidth, _monoFont!),
                 TextHelper.TruncateToWidth("MAX COMBO", maxWidth, _monoFont!),
                 TextHelper.TruncateToWidth("FAST/SLOW", maxWidth, _monoFont!),
                 TextHelper.TruncateToWidth("ACHIEVE", maxWidth, _monoFont!),

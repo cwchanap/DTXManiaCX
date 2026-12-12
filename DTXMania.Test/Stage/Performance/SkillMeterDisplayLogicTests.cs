@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Performance;
@@ -101,6 +102,180 @@ namespace DTXMania.Test.Stage.Performance
                 SkillMeterDisplay.ComputeGaugeHeight(0.0),
                 SkillMeterDisplay.ComputeGaugeHeight(clamped));
             Assert.False(SkillMeterDisplay.ShouldDrawBar(clamped));
+        }
+
+        // HPA-736: the numeric overlay prefers the theme's skill-value face;
+        // the serif ManagedFont stays the fallback and sole face when the role
+        // is unset or the load fails.
+
+        [Fact]
+        public void Constructor_WhenSkillValueFamilyConfigured_ShouldLoadThemedFont()
+        {
+            var rm = new Mock<IResourceManager>();
+            var skillFont = new Mock<IFont>();
+            rm.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Performance.SkillValueFontFamily=Orbitron",
+                "Performance.SkillValueFontSize=14"
+            }));
+            rm.Setup(x => x.LoadFont("Orbitron", 14)).Returns(skillFont.Object);
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillMeterDisplay(rm.Object, CreateUninitialized<GraphicsDevice>()));
+
+            Assert.Same(skillFont.Object,
+                GetPrivateField<IFont?>(display, "_skillValueFont"));
+            rm.Verify(x => x.LoadFont("Orbitron", 14), Times.Once);
+            display.Dispose();
+        }
+
+        [Fact]
+        public void Constructor_WhenSkillValueFamilyEmpty_ShouldNotLoadFont()
+        {
+            var rm = new Mock<IResourceManager>();
+            rm.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Empty);
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillMeterDisplay(rm.Object, CreateUninitialized<GraphicsDevice>()));
+
+            Assert.Null(GetPrivateField<IFont?>(display, "_skillValueFont"));
+            rm.Verify(x => x.LoadFont(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+            display.Dispose();
+        }
+
+        [Fact]
+        public void Constructor_WhenSkillValueLoadThrows_ShouldKeepNullAndStillConstruct()
+        {
+            var rm = new Mock<IResourceManager>();
+            rm.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Performance.SkillValueFontFamily=BrokenFace"
+            }));
+            rm.Setup(x => x.LoadFont("BrokenFace", It.IsAny<int>()))
+                .Throws(new InvalidOperationException("font unavailable"));
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillMeterDisplay(rm.Object, CreateUninitialized<GraphicsDevice>()));
+
+            Assert.Null(GetPrivateField<IFont?>(display, "_skillValueFont"));
+            display.Dispose();
+        }
+
+        [Fact]
+        public void Constructor_WhenSkillValueFontIsFlaggedDefaultFallback_ShouldReleaseAndKeepNull()
+        {
+            // A family that failed to load wraps the shared default asset;
+            // it must not silently win the numeric-overlay role.
+            var rm = new Mock<IResourceManager>();
+            rm.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Performance.SkillValueFontFamily=Orbitron",
+                "Performance.SkillValueFontSize=14"
+            }));
+            var fallbackFont = new Mock<IFont>();
+            fallbackFont.SetupGet(font => font.IsDefaultFontFallback).Returns(true);
+            rm.Setup(x => x.LoadFont("Orbitron", 14)).Returns(fallbackFont.Object);
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillMeterDisplay(rm.Object, CreateUninitialized<GraphicsDevice>()));
+
+            Assert.Null(GetPrivateField<IFont?>(display, "_skillValueFont"));
+            fallbackFont.Verify(font => font.RemoveReference(), Times.Once);
+            display.Dispose();
+        }
+
+        [Fact]
+        public void Constructor_WhenSkillValueFamilySubstitutes_ShouldReleaseAndKeepNull()
+        {
+            // ManagedFont substitutes NotoSerifJP for unrecognized families
+            // and records the real family in ResolvedFamily; the requested
+            // "MissingFace" must be rejected, not adopted.
+            var rm = new Mock<IResourceManager>();
+            rm.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Performance.SkillValueFontFamily=MissingFace"
+            }));
+            var substituted = CreateManagedFontWithFamily("NotoSerifJP");
+            rm.Setup(x => x.LoadFont("MissingFace", It.IsAny<int>())).Returns(substituted);
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillMeterDisplay(rm.Object, CreateUninitialized<GraphicsDevice>()));
+
+            Assert.Null(GetPrivateField<IFont?>(display, "_skillValueFont"));
+            Assert.True(substituted.IsDisposed);
+            display.Dispose();
+        }
+
+        private static ManagedFont CreateManagedFontWithFamily(string? resolvedFamily)
+        {
+            var spriteFont = (SpriteFont)RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont));
+            return new ManagedFont(spriteFont, "TestFont", 14, FontStyle.Regular,
+                isDefaultFontFallback: false, resolvedFamily: resolvedFamily);
+        }
+
+        [Fact]
+        public void Draw_WhenSkillValueFontCovers_ShouldDrawOverlayOnThemedFace()
+        {
+            var display = CreateUninitializedDisplay();
+            var skillFont = new Mock<IFont>();
+            skillFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            SetPrivateField(display, "_skillValueFont", skillFont.Object);
+            SetPrivateField(display, "_font", null);
+            SetPrivateField(display, "_backgroundTexture", new Mock<ITexture>().Object);
+            SetPrivateField(display, "_gaugeTexture", new Mock<ITexture>().Object);
+            display.Skill = 50.0;
+            var spriteBatch = CreateUninitializedSpriteBatch();
+
+            try
+            {
+                display.Draw(spriteBatch);
+
+                skillFont.Verify(x => x.DrawStringWithShadow(
+                    It.IsAny<SpriteBatch>(),
+                    It.Is<string>(text => text.Contains("50.00", StringComparison.Ordinal)),
+                    It.IsAny<Vector2>(),
+                    Color.White,
+                    PerformanceUILayout.Visual.StandardShadowColor,
+                    It.IsAny<Vector2>()),
+                    Times.Once);
+            }
+            finally
+            {
+                GC.SuppressFinalize(spriteBatch);
+            }
+        }
+
+        [Fact]
+        public void Dispose_WhenSkillValueFontLoaded_ShouldReleaseReference()
+        {
+            var display = CreateUninitializedDisplay();
+            var skillFont = new Mock<IFont>();
+            SetPrivateField(display, "_skillValueFont", skillFont.Object);
+
+            InvokeDisposeBool(display, true);
+
+            skillFont.Verify(x => x.RemoveReference(), Times.Once);
+            Assert.Null(GetPrivateField<IFont?>(display, "_skillValueFont"));
+        }
+
+        [Fact]
+        public void SkillValueFontResolvers_WithTheme_ShouldReturnConfiguredValues()
+        {
+            var theme = SkinTheme.Parse(new[]
+            {
+                "Performance.SkillValueFontFamily=Orbitron",
+                "Performance.SkillValueFontSize=14"
+            });
+
+            Assert.Equal("Orbitron", SkillMeterDisplay.ResolveSkillValueFontFamily(theme));
+            Assert.Equal(14, SkillMeterDisplay.ResolveSkillValueFontSize(theme));
+        }
+
+        [Fact]
+        public void SkillValueFontResolvers_WithEmptyTheme_ShouldDisableRoleAndKeepNxDefault()
+        {
+            Assert.Equal(string.Empty, SkillMeterDisplay.ResolveSkillValueFontFamily(SkinTheme.Empty));
+            Assert.Equal(12, SkillMeterDisplay.ResolveSkillValueFontSize(SkinTheme.Empty));
         }
 
         private static SkillMeterDisplay CreateUninitializedDisplay()

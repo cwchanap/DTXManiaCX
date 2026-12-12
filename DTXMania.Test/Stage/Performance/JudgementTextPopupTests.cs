@@ -163,6 +163,7 @@ namespace DTXMania.Test.Stage.Performance
 
             var popup = Assert.Single(GetActivePopups(manager));
             Assert.Equal("Perfect", popup.Text);
+            Assert.Equal(JudgementType.Perfect, popup.JudgementType);
             Assert.Equal(new Vector2(PerformanceUILayout.GetLaneX(3), PerformanceUILayout.JudgelineY - 50), popup.CurrentPosition);
         }
 
@@ -180,7 +181,7 @@ namespace DTXMania.Test.Stage.Performance
         [InlineData(JudgementType.Perfect, "Perfect")]
         [InlineData(JudgementType.Great, "Great")]
         [InlineData(JudgementType.Good, "Good")]
-        [InlineData(JudgementType.Poor, "OK")]
+        [InlineData(JudgementType.Poor, "Poor")]
         [InlineData(JudgementType.Miss, "Miss")]
         public void JudgementTextPopupManager_SpawnPopup_CreatesCorrectTextForJudgementType(
             JudgementType judgementType, string expectedText)
@@ -191,6 +192,7 @@ namespace DTXMania.Test.Stage.Performance
 
             var popup = Assert.Single(GetActivePopups(manager));
             Assert.Equal(expectedText, popup.Text);
+            Assert.Equal(judgementType, popup.JudgementType);
         }
 
         [Fact]
@@ -341,19 +343,30 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Theory]
-        [InlineData("Perfect", 255, 255, 0)]
-        [InlineData("Great", 144, 238, 144)]
-        [InlineData("Good", 173, 216, 230)]
-        [InlineData("OK", 255, 165, 0)]
-        [InlineData("Miss", 255, 0, 0)]
-        [InlineData("Unknown", 255, 255, 255)]
-        public void JudgementTextPopupManager_GetJudgementColor_ShouldReturnExpectedColor(string text, byte r, byte g, byte b)
+        [InlineData(JudgementType.Perfect, 255, 255, 0)]
+        [InlineData(JudgementType.Great, 144, 238, 144)]
+        [InlineData(JudgementType.Good, 173, 216, 230)]
+        [InlineData(JudgementType.Poor, 255, 165, 0)]
+        [InlineData(JudgementType.Miss, 255, 0, 0)]
+        [InlineData((JudgementType)999, 255, 255, 255)]
+        public void JudgementTextPopupManager_GetJudgementColor_ShouldReturnExpectedColor(JudgementType type, byte r, byte g, byte b)
         {
             var manager = CreateManager();
 
-            var color = ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", text);
+            var color = ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", type);
 
             Assert.Equal(new Color(r, g, b), color);
+        }
+
+        [Fact]
+        public void JudgementTextPopupManager_GetJudgementColor_WithoutJudgementType_ShouldReturnWhite()
+        {
+            var manager = CreateManager();
+
+            var color = ReflectionHelpers.InvokePrivateMethod<Color>(
+                manager, "GetJudgementColor", (JudgementType?)null);
+
+            Assert.Equal(Color.White, color);
         }
 
         [Theory]

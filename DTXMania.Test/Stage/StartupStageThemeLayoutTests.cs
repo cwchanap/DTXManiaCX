@@ -271,26 +271,77 @@ namespace DTXMania.Test.Stage
             Assert.Equal(StartupStage.StatusMinScale, scale);
         }
 
-        [Fact]
-        public void SelectStatusFont_WithAsciiText_ShouldUseDisplayFont()
+        // Coverage comes from the acquired face's baked set, not a Latin-only
+        // rule: an Orbitron-like face that bakes NBSP but not U+00B7 still wins
+        // for the strings it covers and loses the ones it does not.
+        private static Mock<IFont> FontCovering(Func<char, bool> supports)
         {
-            var display = new Mock<IFont>().Object;
-            var fallback = new Mock<IFont>().Object;
+            var font = new Mock<IFont>();
+            font.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+                .Returns((char c) => supports(c));
+            return font;
+        }
 
-            Assert.Same(display,
-                StartupStage.SelectStatusFont("Scanning for new/modified songs...", display, fallback));
+        private static Mock<IFont> OrbitronLikeFont() => FontCovering(
+            c => c == '\u00A0' || (c >= ' ' && c <= '~'));
+
+        [Fact]
+        public void SelectStatusFont_WhenDisplayFaceCoversText_ShouldUseDisplayFont()
+        {
+            var display = OrbitronLikeFont();
+            var fallback = FontCovering(_ => true);
+
+            Assert.Same(display.Object,
+                StartupStage.SelectStatusFont("Scanning: Artist A\u00A0Live", display.Object, fallback.Object));
+        }
+
+        [Fact]
+        public void SelectStatusFont_WhenDisplayFaceLacksMiddleDot_ShouldUseFallbackFont()
+        {
+            // Orbitron ships no U+00B7: a status/profile separator must drop to
+            // the serif instead of rendering as the '*' default glyph.
+            var display = OrbitronLikeFont();
+            var fallback = FontCovering(_ => true);
+
+            Assert.Same(fallback.Object,
+                StartupStage.SelectStatusFont("100% · pitch 0", display.Object, fallback.Object));
         }
 
         [Fact]
         public void SelectStatusFont_WithNonAsciiText_ShouldUseFallbackFont()
         {
-            // Song enumeration streams real filenames through the status line, and
-            // the display faces are Latin-only.
-            var display = new Mock<IFont>().Object;
-            var fallback = new Mock<IFont>().Object;
+            // Song enumeration streams real filenames through the status line,
+            // and the display faces bake no CJK.
+            var display = OrbitronLikeFont();
+            var fallback = FontCovering(_ => true);
 
-            Assert.Same(fallback,
-                StartupStage.SelectStatusFont("Scanning: 星空のオルゴール.dtx", display, fallback));
+            Assert.Same(fallback.Object,
+                StartupStage.SelectStatusFont("Scanning: 星空のオルゴール.dtx", display.Object, fallback.Object));
+        }
+
+        [Fact]
+        public void SelectStatusFont_WhenNeitherFaceCoversText_ShouldKeepFallbackForMissingGlyphTell()
+        {
+            // Genuinely unsupported text still goes to the fallback, whose own
+            // default character marks the missing glyphs.
+            var display = FontCovering(_ => false);
+            var fallback = FontCovering(_ => false);
+
+            Assert.Same(fallback.Object,
+                StartupStage.SelectStatusFont("星空", display.Object, fallback.Object));
+        }
+
+        [Fact]
+        public void SelectStatusFont_WhenDisplayFaceIsDefaultAssetFallback_ShouldUseFallbackFont()
+        {
+            // A missing display asset makes ManagedFont wrap the shared 14pt
+            // serif; its coverage must not keep it in the display role.
+            var display = FontCovering(_ => true);
+            display.Setup(f => f.IsDefaultFontFallback).Returns(true);
+            var fallback = FontCovering(_ => true);
+
+            Assert.Same(fallback.Object,
+                StartupStage.SelectStatusFont("Scanning: Artist", display.Object, fallback.Object));
         }
 
         [Fact]

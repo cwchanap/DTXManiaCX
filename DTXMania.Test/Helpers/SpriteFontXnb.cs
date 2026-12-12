@@ -1,3 +1,5 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Xunit;
 
 namespace DTXMania.Test.Helpers;
@@ -9,6 +11,18 @@ internal static class SpriteFontXnb
         int LineSpacing,
         float Spacing,
         IReadOnlyDictionary<char, float> Advances);
+
+    // The full SpriteFontReader payload, retained so tests can rebuild a real
+    // SpriteFont (glyph bounds/cropping drive vertical ink metrics) as well as
+    // the advance table ReadMetrics projects.
+    private readonly record struct Payload(
+        int LineSpacing,
+        float Spacing,
+        List<Rectangle> GlyphBounds,
+        List<Rectangle> Cropping,
+        List<char> Characters,
+        List<Vector3> Kerning,
+        char? DefaultCharacter);
 
     internal static int ReadLineSpacing(string path) => ReadMetrics(path).LineSpacing;
 
@@ -31,7 +45,33 @@ internal static class SpriteFontXnb
         return width;
     }
 
+    /// <summary>
+    /// Rebuilds the asset's SpriteFont from its XNB payload with a null texture —
+    /// MeasureString, GetGlyphs and the glyph metrics all work headless; only
+    /// actual GPU upload/draw would need the atlas.
+    /// </summary>
+    internal static SpriteFont ReadSpriteFont(string path)
+    {
+        var payload = ReadPayload(path);
+        return new SpriteFont(null!, payload.GlyphBounds, payload.Cropping,
+            payload.Characters, payload.LineSpacing, payload.Spacing,
+            payload.Kerning, payload.DefaultCharacter);
+    }
+
     internal static Metrics ReadMetrics(string path)
+    {
+        var payload = ReadPayload(path);
+        var advances = new Dictionary<char, float>(payload.Characters.Count);
+        for (var i = 0; i < payload.Characters.Count; i++)
+        {
+            var k = payload.Kerning[i];
+            advances[payload.Characters[i]] = k.X + k.Y + k.Z;
+        }
+
+        return new Metrics(payload.LineSpacing, payload.Spacing, advances);
+    }
+
+    private static Payload ReadPayload(string path)
     {
         // Read the built asset's SpriteFontReader payload without uploading its atlas to a GPU.
         // shortcut: supports the project's uncompressed XNB v5 fonts; use a full XNB reader if compression changes.
@@ -59,18 +99,23 @@ internal static class SpriteFontXnb
             var byteCount = reader.ReadInt32();
             reader.BaseStream.Seek(byteCount, SeekOrigin.Current);
         }
-        // Glyph rectangles and cropping rectangles precede the character map.
+        // Glyph bounds (atlas source rects) and cropping rects (line-space ink
+        // placement) precede the character map, index-aligned with it.
+        var rectangleLists = new List<Rectangle>[2];
         for (var list = 0; list < 2; list++)
         {
             Assert.Contains(".Rectangle,", typeReaders[reader.Read7BitEncodedInt() - 1]);
             var count = reader.ReadInt32();
-            reader.BaseStream.Seek(count * 4L * sizeof(int), SeekOrigin.Current);
+            var rectangles = new List<Rectangle>(count);
+            for (var i = 0; i < count; i++)
+                rectangles.Add(new Rectangle(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32()));
+            rectangleLists[list] = rectangles;
         }
         Assert.Contains("System.Char,", typeReaders[reader.Read7BitEncodedInt() - 1]);
         var characterCount = reader.ReadInt32();
-        var characters = new char[characterCount];
+        var characters = new List<char>(characterCount);
         for (var i = 0; i < characterCount; i++)
-            characters[i] = reader.ReadChar(); // XNB chars use variable-width UTF-8, not UInt16.
+            characters.Add(reader.ReadChar()); // XNB chars use variable-width UTF-8, not UInt16.
         var lineSpacing = reader.ReadInt32();
         Assert.True(lineSpacing > 0, $"Invalid SpriteFont line spacing in {path}");
         var spacing = reader.ReadSingle();
@@ -80,15 +125,17 @@ internal static class SpriteFontXnb
         Assert.Contains(".Vector3,", typeReaders[reader.Read7BitEncodedInt() - 1]);
         var advanceCount = reader.ReadInt32();
         Assert.Equal(characterCount, advanceCount);
-        var advances = new Dictionary<char, float>(advanceCount);
+        var kerning = new List<Vector3>(advanceCount);
         for (var i = 0; i < advanceCount; i++)
         {
             var leftSideBearing = reader.ReadSingle();
             var glyphWidth = reader.ReadSingle();
             var rightSideBearing = reader.ReadSingle();
-            advances[characters[i]] = leftSideBearing + glyphWidth + rightSideBearing;
+            kerning.Add(new Vector3(leftSideBearing, glyphWidth, rightSideBearing));
         }
+        var defaultCharacter = reader.ReadBoolean() ? reader.ReadChar() : (char?)null;
 
-        return new Metrics(lineSpacing, spacing, advances);
+        return new Payload(lineSpacing, spacing, rectangleLists[0], rectangleLists[1],
+            characters, kerning, defaultCharacter);
     }
 }

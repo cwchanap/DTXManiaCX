@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
 Orbitron display font (OFL) for numeric/Latin UI text. Display size used for
-themed headers, state text, and transition captions. ASCII only - CJK text stays on
+themed headers, state text, and transition captions. Latin-1 + punctuation only - CJK text stays on
 NotoSerifJP.
 -->
 <XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
@@ -16,6 +16,79 @@ NotoSerifJP.
       <CharacterRegion>
         <Start>&#32;</Start>
         <End>&#126;</End>
+      </CharacterRegion>
+      <!-- Ranges verified against the shipped Orbitron.ttf cmap (HPA-736); U+00B7 intentionally omitted. -->
+      <CharacterRegion>
+        <Start>&#xA0;</Start>
+        <End>&#xA3;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xA8;</Start>
+        <End>&#xA8;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xAF;</Start>
+        <End>&#xB0;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xB4;</Start>
+        <End>&#xB4;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xB6;</Start>
+        <End>&#xB6;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xB8;</Start>
+        <End>&#xB8;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xBF;</Start>
+        <End>&#xCF;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xD1;</Start>
+        <End>&#xD7;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xD9;</Start>
+        <End>&#xDD;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xDF;</Start>
+        <End>&#xEF;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xF1;</Start>
+        <End>&#xF7;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xF9;</Start>
+        <End>&#xFD;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#xFF;</Start>
+        <End>&#xFF;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2013;</Start>
+        <End>&#x2014;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2018;</Start>
+        <End>&#x2019;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x201C;</Start>
+        <End>&#x201D;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2022;</Start>
+        <End>&#x2022;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2026;</Start>
+        <End>&#x2026;</End>
       </CharacterRegion>
     </CharacterRegions>
   </Asset>

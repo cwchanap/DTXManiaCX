@@ -162,7 +162,7 @@ namespace DTXMania.Game.Lib.UI.Components
             if (!Visible || _font == null || string.IsNullOrEmpty(_text))
                 return;
 
-            var textSize = _font.MeasureString(_text);
+            var textSize = MeasureText(_text);
             var bounds = Bounds;
 
             // Calculate text position based on alignment
@@ -266,10 +266,18 @@ namespace DTXMania.Game.Lib.UI.Components
         {
             if (_font != null && !string.IsNullOrEmpty(_text))
             {
-                var textSize = _font.MeasureString(_text);
-                Size = textSize;
+                Size = MeasureText(_text);
             }
         }
+
+        /// <summary>
+        /// Measure <paramref name="text"/> for layout (positioning and
+        /// auto-size). Subclasses that scale the drawn glyphs (e.g. a caption
+        /// face rendered below its baked size) override this so measurement
+        /// matches what <see cref="DrawText"/> actually emits.
+        /// </summary>
+        protected virtual Vector2 MeasureText(string text) =>
+            _font?.MeasureString(text) ?? Vector2.Zero;
 
         protected virtual void DrawText(SpriteBatch spriteBatch, SpriteFont font, string text, Vector2 position, Color color)
         {

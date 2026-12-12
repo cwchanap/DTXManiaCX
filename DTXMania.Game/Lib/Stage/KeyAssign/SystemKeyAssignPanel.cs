@@ -8,6 +8,7 @@ using Microsoft.Xna.Framework.Input;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.UI;
 
 namespace DTXMania.Game.Lib.Stage.KeyAssign
 {
@@ -324,7 +325,8 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
         }
 
         public void Draw(SpriteBatch spriteBatch, IFont? font, IFont? boldFont, Texture2D? whitePixel,
-                         int virtualWidth, int virtualHeight)
+                         int virtualWidth, int virtualHeight,
+                         IFont? fallbackFont = null, IFont? fallbackBoldFont = null)
         {
             if (!IsActive || spriteBatch == null) return;
 
@@ -346,7 +348,7 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
 
             // Title, centered on the board.
             const string title = "SYSTEM KEY MAPPING";
-            var titleFont = boldFont ?? font;
+            var titleFont = SelectPanelFont(title, font, boldFont, fallbackFont, fallbackBoldFont, bold: true);
             if (titleFont != null)
             {
                 var size = titleFont.MeasureString(title);
@@ -372,9 +374,10 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                     ? "[Press a key... Backspace cancels]"
                     : GetDisplayKeyLabel(action);
 
-                DrawText(spriteBatch, font, boldFont, FormatActionName(action), nameX, y + 8,
+                DrawText(spriteBatch, font, boldFont, fallbackFont, fallbackBoldFont,
+                    FormatActionName(action), nameX, y + 8,
                     sel ? SelectedTextColor : RowNameColor, sel);
-                DrawText(spriteBatch, font, boldFont, keyLabel, keyX, y + 8,
+                DrawText(spriteBatch, font, boldFont, fallbackFont, fallbackBoldFont, keyLabel, keyX, y + 8,
                     awaiting ? AwaitingKeyColor : (sel ? SelectedTextColor : RowKeyColor), sel);
                 y += rowH;
             }
@@ -386,35 +389,63 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
             const int btnGap = 40;
             int totalW = btnW * 2 + btnGap;
             int saveX = boardX + (boardW - totalW) / 2;
-            DrawFooterButton(spriteBatch, font, boldFont, whitePixel, saveX, y, btnW, rowH, "SAVE",
+            DrawFooterButton(spriteBatch, font, boldFont, fallbackFont, fallbackBoldFont, whitePixel, saveX, y, btnW, rowH, "SAVE",
                 _selectedIndex == FooterSave);
-            DrawFooterButton(spriteBatch, font, boldFont, whitePixel, saveX + btnW + btnGap, y, btnW, rowH,
+            DrawFooterButton(spriteBatch, font, boldFont, fallbackFont, fallbackBoldFont, whitePixel, saveX + btnW + btnGap, y, btnW, rowH,
                 GetFooterCancelLabel(), _selectedIndex == FooterCancel);
             y += rowH + 16;
 
-            if (_conflictMessage != null && font != null)
+            if (_conflictMessage != null)
             {
-                var msg = $"Conflict: {_conflictMessage}";
-                var size = font.MeasureString(msg);
-                font.DrawString(spriteBatch, msg, new Vector2(boardX + (boardW - size.X) / 2f, y), ConflictColor);
+                var conflictFont = SelectPanelFont($"Conflict: {_conflictMessage}",
+                    font, boldFont, fallbackFont, fallbackBoldFont, bold: false);
+                if (conflictFont != null)
+                {
+                    var msg = $"Conflict: {_conflictMessage}";
+                    var size = conflictFont.MeasureString(msg);
+                    conflictFont.DrawString(spriteBatch, msg, new Vector2(boardX + (boardW - size.X) / 2f, y), ConflictColor);
+                }
             }
-            else if (_hintMessage != null && font != null)
+            else if (_hintMessage != null)
             {
-                var size = font.MeasureString(_hintMessage);
-                font.DrawString(spriteBatch, _hintMessage, new Vector2(boardX + (boardW - size.X) / 2f, y), InstructionColor);
+                var hintFont = SelectPanelFont(_hintMessage,
+                    font, boldFont, fallbackFont, fallbackBoldFont, bold: false);
+                if (hintFont != null)
+                {
+                    var size = hintFont.MeasureString(_hintMessage);
+                    hintFont.DrawString(spriteBatch, _hintMessage, new Vector2(boardX + (boardW - size.X) / 2f, y), InstructionColor);
+                }
             }
 
             // Instruction line pinned near the board bottom.
-            if (font != null)
+            var instructionFont = SelectPanelFont(GetInstructionText(),
+                font, boldFont, fallbackFont, fallbackBoldFont, bold: false);
+            if (instructionFont != null)
             {
                 var instr = GetInstructionText();
-                var size = font.MeasureString(instr);
-                font.DrawString(spriteBatch, instr,
+                var size = instructionFont.MeasureString(instr);
+                instructionFont.DrawString(spriteBatch, instr,
                     new Vector2(boardX + (boardW - size.X) / 2f, boardY + boardH - 34), InstructionColor);
             }
         }
 
-        private void DrawFooterButton(SpriteBatch sb, IFont? font, IFont? boldFont, Texture2D? wp,
+        /// <summary>
+        /// Whole-string face for one panel text run: the preferred role face
+        /// (bold slot = boldFont ?? font) when the actual acquired font covers
+        /// <paramref name="text"/>, else the matching fallback face. Null
+        /// fallbacks keep the legacy unchecked behavior for direct/test callers.
+        /// </summary>
+        private static IFont? SelectPanelFont(
+            string? text, IFont? font, IFont? boldFont,
+            IFont? fallbackFont, IFont? fallbackBoldFont, bool bold)
+        {
+            var preferred = bold ? boldFont ?? font : font;
+            var fallback = bold ? fallbackBoldFont ?? fallbackFont : fallbackFont;
+            return DisplayText.SelectFont(text, preferred, fallback);
+        }
+
+        private void DrawFooterButton(SpriteBatch sb, IFont? font, IFont? boldFont,
+            IFont? fallbackFont, IFont? fallbackBoldFont, Texture2D? wp,
             int x, int y, int w, int h, string label, bool selected)
         {
             if (wp != null)
@@ -423,7 +454,7 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
                 DrawWhitePixel(sb, wp, new Rectangle(x, y, w, h), selected ? SelectionBarColor : RowFillColor);
             }
 
-            var picked = boldFont ?? font;
+            var picked = SelectPanelFont(label, font, boldFont, fallbackFont, fallbackBoldFont, bold: true);
             if (picked == null) return;
             var size = picked.MeasureString(label);
             picked.DrawString(sb, label,
@@ -466,10 +497,11 @@ namespace DTXMania.Game.Lib.Stage.KeyAssign
             return sb.ToString();
         }
 
-        private static void DrawText(SpriteBatch sb, IFont? font, IFont? boldFont, string text, int x, int y,
+        private static void DrawText(SpriteBatch sb, IFont? font, IFont? boldFont,
+            IFont? fallbackFont, IFont? fallbackBoldFont, string text, int x, int y,
             Color color, bool bold)
         {
-            var picked = bold ? (boldFont ?? font) : font;
+            var picked = SelectPanelFont(text, font, boldFont, fallbackFont, fallbackBoldFont, bold);
             if (picked == null) return;
             picked.DrawString(sb, text, new Vector2(x, y), color);
         }

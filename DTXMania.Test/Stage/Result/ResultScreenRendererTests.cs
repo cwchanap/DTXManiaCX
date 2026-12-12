@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.Stage.Result;
@@ -13,6 +14,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
+using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 
 namespace DTXMania.Test.Stage.Result;
 
@@ -667,6 +669,433 @@ public class ResultScreenRendererTests
         var exception = CaptureException(() => restoreMethod!.Invoke(renderer, null));
 
         Assert.Null(exception);
+    }
+
+    // HPA-736: title/artist/playback rows each prefer their themed role face
+    // only when the acquired font covers the whole string; measure, centering
+    // and ink stay on the chosen face.
+
+    private static Mock<IFont> FontCovering(Func<char, bool> supports)
+    {
+        var font = new Mock<IFont>();
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+            .Returns((char c) => supports(c));
+        return font;
+    }
+
+    private static void InvokeDrawModelText(ResultScreenRenderer renderer, ResultScreenModel model)
+    {
+        var drawModelText = typeof(ResultScreenRenderer).GetMethod(
+            "DrawModelText",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        drawModelText!.Invoke(renderer, new object?[] { null, model, 1.0f });
+    }
+
+    private static ResultScreenModel CreateMetadataModel(ResultSavePresentation? save = null)
+    {
+        var song = new SongListNode
+        {
+            Title = "Node Title",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        return ResultScreenModel.Create(
+            new PerformanceSummary { PlaySpeedPercent = 75, PitchSemitones = 3 },
+            song,
+            0,
+            null,
+            null,
+            save);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenRoleFontsCover_ShouldDrawRowsOnThemedFaces()
+    {
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        var normalFont = FontCovering(_ => true);
+        var titleFont = FontCovering(_ => true);
+        var artistFont = FontCovering(_ => true);
+        var playbackFont = FontCovering(_ => true);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, normalFont.Object, null,
+            titleFont: titleFont.Object,
+            artistFont: artistFont.Object,
+            playbackFont: playbackFont.Object);
+        var model = CreateMetadataModel(
+            new ResultSavePresentation(ResultSaveState.Failed, "database busy"));
+
+        InvokeDrawModelText(renderer, model);
+
+        // The title face is baked at its own size: scale 1.0 keeps the 4-arg
+        // DrawString overload rather than the scaled 9-arg one.
+        titleFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "Node Title",
+            ResultScreenRenderer.ResolveTitlePosition(SkinTheme.Empty),
+            ResultScreenRenderer.ResolveTitleColor(SkinTheme.Empty)),
+            Times.Once);
+        artistFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "APEX",
+            ResultScreenRenderer.ResolveArtistPosition(SkinTheme.Empty),
+            ResultScreenRenderer.ResolveArtistColor(SkinTheme.Empty)),
+            Times.Once);
+        // Every playback row — profile, score bucket, save status and the
+        // wrapped guidance — takes the mono caption face.
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), model.PlaybackProfileText,
+            ResultScreenRenderer.ResolvePlaybackProfilePosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.ProfileColor),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), model.ScoreBucketText,
+            ResultScreenRenderer.ResolvePlaybackScoreBucketPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.ScoreBucketColor),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            $"{model.SaveStatusText} · database busy",
+            ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.FailedColor),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawStringWrapped(
+            It.IsAny<SpriteBatch>(), model.SaveGuidanceText,
+            ResultScreenRenderer.ResolvePlaybackSaveGuidanceBounds(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.GuidanceColor,
+            TextAlignment.Left),
+            Times.Once);
+        // The shared faces never drew a string a role face covered.
+        normalFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "Node Title",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text => text == model.PlaybackProfileText
+                || text == model.ScoreBucketText
+                || text.StartsWith("SCORE SAVE", StringComparison.Ordinal)),
+            It.IsAny<Vector2>(), It.IsAny<Color>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenTitleFontCannotCover_ShouldKeepSerifAtAuthoredScale()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(
+            SkinTheme.Parse(new[] { "Result.FontNormalScale=75" }));
+        var normalFont = FontCovering(_ => true);
+        var titleFont = FontCovering(_ => false);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, null, normalFont.Object, null,
+            titleFont: titleFont.Object);
+        var model = CreateMetadataModel();
+
+        InvokeDrawModelText(renderer, model);
+
+        // Fallback keeps the NX FontNormalScale shrink: 0.75 != 1.0 routes to
+        // the scaled 9-arg DrawString overload.
+        normalFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "Node Title",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            0f, Vector2.Zero, new Vector2(0.75f, 0.75f), SpriteEffects.None, 0f),
+            Times.Once);
+        titleFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        titleFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenPlaybackFontCannotCover_ShouldKeepSerifSmallFont()
+    {
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        var playbackFont = FontCovering(_ => false);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, null, null,
+            playbackFont: playbackFont.Object);
+        var model = CreateMetadataModel();
+
+        InvokeDrawModelText(renderer, model);
+
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), model.PlaybackProfileText,
+            ResultScreenRenderer.ResolvePlaybackProfilePosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.ProfileColor),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        playbackFont.Verify(x => x.DrawStringWrapped(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Rectangle>(), It.IsAny<Color>(), It.IsAny<TextAlignment>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenSaveErrorHasUncoveredChar_ShouldPickSerifForWholeRow()
+    {
+        // The mono face covers ASCII + the middle dot but not CJK: the save
+        // row's face is chosen from the UNTRUNCATED status+error probe, so an
+        // error character the face lacks forces the serif even though the
+        // profile and bucket rows still take the mono face.
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        smallFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) => new Vector2(text.Length, 16));
+        var playbackFont = FontCovering(c => c == '·' || c < 128);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, null, null,
+            playbackFont: playbackFont.Object);
+        var model = CreateMetadataModel(
+            new ResultSavePresentation(ResultSaveState.Failed, "disk 日 error"));
+
+        InvokeDrawModelText(renderer, model);
+
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            $"{model.SaveStatusText} · disk 日 error",
+            ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.FailedColor),
+            Times.Once);
+        // The covered profile row still takes the mono face.
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), model.PlaybackProfileText,
+            ResultScreenRenderer.ResolvePlaybackProfilePosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.ProfileColor),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text => text.StartsWith("SCORE SAVE", StringComparison.Ordinal)),
+            It.IsAny<Vector2>(), It.IsAny<Color>()),
+            Times.Never);
+    }
+
+    // HPA-736 fix: measure, truncation and ink stay on the face each row
+    // selected — the save error and hit-timing rows truncate against budgets
+    // measured on the role face, and the guidance block picks its own face.
+
+    [Fact]
+    public void DrawModelText_WhenSaveErrorOverflows_ShouldTruncateOnRoleFace()
+    {
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        // 80 chars trips FormatSaveErrorText's 64-char cap, leaving a
+        // 67-char error the row cannot fit at the advance chosen below.
+        var model = CreateMetadataModel(
+            new ResultSavePresentation(ResultSaveState.Failed, new string('e', 80)));
+        var statusPosition = ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty);
+        var backdropRight = ResultScreenRenderer.ResolvePlaybackBackdropBounds(
+            SkinTheme.Empty, hasGuidance: true, 0f, model.PlateKind).Right;
+        var rowBudget = backdropRight
+            - ResultUILayout.PlaybackPresentation.BackdropPadding
+            - statusPosition.X;
+        // Advance picked so the capped error overruns the row while a
+        // ~25-char prefix still fits — the binary search must find it.
+        var advance = rowBudget / 50f;
+        var playbackFont = FontCovering(_ => true);
+        playbackFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) => new Vector2(text.Length * advance, 16));
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, null, null,
+            playbackFont: playbackFont.Object);
+
+        InvokeDrawModelText(renderer, model);
+
+        // The truncation binary search probed error candidates on the role
+        // face (the status text and separator contain no lowercase 'e').
+        playbackFont.Verify(f => f.MeasureString(
+            It.Is<string>(text => text.Contains('e'))), Times.AtLeastOnce);
+        var fullLength = model.SaveStatusText.Length + 3 + model.SaveErrorText.Length;
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text =>
+                text.StartsWith($"{model.SaveStatusText} · ", StringComparison.Ordinal)
+                && text.EndsWith("...", StringComparison.Ordinal)
+                && text.Length < fullLength),
+            ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.FailedColor),
+            Times.Once);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenUncoveredCharIsTruncatedAway_ShouldStillForceSerif()
+    {
+        // The save row's face is probed on the UNTRUNCATED status + error, so
+        // an unsupported character past the truncation point still forces the
+        // serif — and the serif, not the mono face, owns the row's measure
+        // budget and ink.
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        var model = CreateMetadataModel(
+            new ResultSavePresentation(ResultSaveState.Failed, new string('e', 40) + '日'));
+        var statusPosition = ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty);
+        var backdropRight = ResultScreenRenderer.ResolvePlaybackBackdropBounds(
+            SkinTheme.Empty, hasGuidance: true, 0f, model.PlateKind).Right;
+        var rowBudget = backdropRight
+            - ResultUILayout.PlaybackPresentation.BackdropPadding
+            - statusPosition.X;
+        // Advance picked so only ~a fifth of the 41-char error fits: the
+        // trailing '日' is truncated away, yet it already decided the face.
+        var advance = rowBudget / 45f;
+        smallFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) => new Vector2(text.Length * advance, 16));
+        var playbackFont = FontCovering(c => c == '·' || c < 128);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, null, null,
+            playbackFont: playbackFont.Object);
+
+        InvokeDrawModelText(renderer, model);
+
+        // The truncation budget was measured on the selected serif face:
+        // status text and separator subtracted with serif metrics, error
+        // candidates probed against it.
+        smallFont.Verify(f => f.MeasureString(model.SaveStatusText), Times.AtLeastOnce);
+        smallFont.Verify(f => f.MeasureString(" · "), Times.AtLeastOnce);
+        smallFont.Verify(f => f.MeasureString(
+            It.Is<string>(text => text.Contains('e'))), Times.AtLeastOnce);
+        // Ink: the drawn row is a truncated serif string — '日' never
+        // survived, but the serif still owns the row.
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text =>
+                text.StartsWith($"{model.SaveStatusText} · ", StringComparison.Ordinal)
+                && text.EndsWith("...", StringComparison.Ordinal)
+                && !text.Contains('日')),
+            ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.FailedColor),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text => text.StartsWith(model.SaveStatusText, StringComparison.Ordinal)),
+            It.IsAny<Vector2>(), It.IsAny<Color>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenGuidanceUncovered_ShouldKeepSerifForGuidanceOnly()
+    {
+        // The mono face covers the status row but not 'P', which only the
+        // guidance block (and the profile/bucket rows) contain: the save
+        // row keeps the mono face while the wrapped guidance falls back.
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        var playbackFont = FontCovering(c => c != 'P');
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, null, null,
+            playbackFont: playbackFont.Object);
+        var model = CreateMetadataModel(
+            new ResultSavePresentation(ResultSaveState.Failed, "io error"));
+
+        InvokeDrawModelText(renderer, model);
+
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            $"{model.SaveStatusText} · io error",
+            ResultScreenRenderer.ResolvePlaybackSaveStatusPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.FailedColor),
+            Times.Once);
+        smallFont.Verify(x => x.DrawStringWrapped(
+            It.IsAny<SpriteBatch>(), model.SaveGuidanceText,
+            ResultScreenRenderer.ResolvePlaybackSaveGuidanceBounds(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.GuidanceColor,
+            TextAlignment.Left),
+            Times.Once);
+        playbackFont.Verify(x => x.DrawStringWrapped(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Rectangle>(), It.IsAny<Color>(), It.IsAny<TextAlignment>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void DrawModelText_WhenHitTimingShown_ShouldTruncateOnRoleFace()
+    {
+        var resources = new Mock<IResourceManager>();
+        var smallFont = new Mock<IFont>();
+        var model = ResultScreenModel.Create(
+            new PerformanceSummary
+            {
+                PlaySpeedPercent = 75,
+                PitchSemitones = 3,
+                AverageHitTimingMs = 12,
+                FastCount = 1,
+                SlowCount = 7
+            },
+            null,
+            0,
+            null,
+            null);
+        Assert.NotEmpty(model.HitTimingText);
+        Assert.Empty(model.SaveGuidanceText);
+        var timingPosition = ResultScreenRenderer.ResolvePlaybackHitTimingPosition(SkinTheme.Empty);
+        var backdropRight = ResultScreenRenderer.ResolvePlaybackBackdropBounds(
+            SkinTheme.Empty, hasGuidance: false, 0f, model.PlateKind, hasHitTiming: true).Right;
+        var timingBudget = backdropRight
+            - ResultUILayout.PlaybackPresentation.BackdropPadding
+            - timingPosition.X;
+        // Advance picked so the ~38-char timing line overruns its budget
+        // while a prefix still fits.
+        var advance = timingBudget / 30f;
+        var playbackFont = FontCovering(_ => true);
+        playbackFont.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) => new Vector2(text.Length * advance, 16));
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, null, null,
+            playbackFont: playbackFont.Object);
+
+        InvokeDrawModelText(renderer, model);
+
+        playbackFont.Verify(f => f.MeasureString(
+            It.Is<string>(text => text.StartsWith("TIMING:", StringComparison.Ordinal))),
+            Times.AtLeastOnce);
+        playbackFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text =>
+                text.StartsWith("TIMING:", StringComparison.Ordinal)
+                && text.EndsWith("...", StringComparison.Ordinal)
+                && text.Length < model.HitTimingText.Length),
+            ResultScreenRenderer.ResolvePlaybackHitTimingPosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.HitTimingColor),
+            Times.Once);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(),
+            It.Is<string>(text => text.StartsWith("TIMING:", StringComparison.Ordinal)),
+            It.IsAny<Vector2>(), It.IsAny<Color>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void RoleFontResolvers_WithTheme_ShouldReturnConfiguredValues()
+    {
+        var theme = SkinTheme.Parse(new[]
+        {
+            "Result.TitleFontFamily=Orbitron",
+            "Result.TitleFontSize=18",
+            "Result.ArtistFontFamily=ShareTechMono",
+            "Result.ArtistFontSize=14",
+            "Result.PlaybackFontFamily=ShareTechMono",
+            "Result.PlaybackFontSize=14"
+        });
+
+        Assert.Equal("Orbitron", ResultScreenRenderer.ResolveTitleFontFamily(theme));
+        Assert.Equal(18, ResultScreenRenderer.ResolveTitleFontSize(theme));
+        Assert.Equal("ShareTechMono", ResultScreenRenderer.ResolveArtistFontFamily(theme));
+        Assert.Equal(14, ResultScreenRenderer.ResolveArtistFontSize(theme));
+        Assert.Equal("ShareTechMono", ResultScreenRenderer.ResolvePlaybackFontFamily(theme));
+        Assert.Equal(14, ResultScreenRenderer.ResolvePlaybackFontSize(theme));
+    }
+
+    [Fact]
+    public void RoleFontResolvers_WithEmptyTheme_ShouldDisableRolesAndKeepNxDefaults()
+    {
+        Assert.Equal(string.Empty, ResultScreenRenderer.ResolveTitleFontFamily(SkinTheme.Empty));
+        Assert.Equal(ResultUILayout.Fonts.Normal, ResultScreenRenderer.ResolveTitleFontSize(SkinTheme.Empty));
+        Assert.Equal(string.Empty, ResultScreenRenderer.ResolveArtistFontFamily(SkinTheme.Empty));
+        Assert.Equal(ResultUILayout.Fonts.Small, ResultScreenRenderer.ResolveArtistFontSize(SkinTheme.Empty));
+        Assert.Equal(string.Empty, ResultScreenRenderer.ResolvePlaybackFontFamily(SkinTheme.Empty));
+        Assert.Equal(ResultUILayout.Fonts.Small, ResultScreenRenderer.ResolvePlaybackFontSize(SkinTheme.Empty));
     }
 
     private static Exception? CaptureException(Action action)

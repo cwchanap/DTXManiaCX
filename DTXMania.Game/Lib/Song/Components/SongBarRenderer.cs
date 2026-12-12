@@ -125,11 +125,15 @@ namespace DTXMania.Game.Lib.Song.Components
         /// Draws a node's title into <paramref name="target"/>: rendered at 2x
         /// (NX-authentic) and drawn by the bar at 0.5x for anti-aliased text, with
         /// long titles compressed horizontally. Must run in the Update phase.
-        /// Returns false when no font is set or there is nothing to draw.
+        /// <paramref name="font"/> is the per-bar display face the cache entry
+        /// already chose for this title (null keeps the shared <see cref="SetFont"/>
+        /// font, the CJK-capable fallback). Returns false when no font is set or
+        /// there is nothing to draw.
         /// </summary>
-        public bool RenderTitle(SongListNode songNode, RenderTarget2D target)
+        public bool RenderTitle(SongListNode songNode, RenderTarget2D target, SpriteFont? font = null)
         {
-            if (_font == null || _spriteBatch == null || songNode == null || target == null)
+            var face = font ?? _font;
+            if (face == null || _spriteBatch == null || songNode == null || target == null)
                 return false;
 
             var displayText = GetDisplayText(songNode);
@@ -142,7 +146,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 var renderScale = SongSelectionUILayout.SongBars.TitleRenderScale;
 
                 // Measure text at native scale, then project to 2x to determine if compression is needed
-                var textSize = _font.MeasureString(displayText);
+                var textSize = face.MeasureString(displayText);
                 var scaledTextWidth = textSize.X * renderScale;
                 var maxRenderWidth = TITLE_TEXTURE_WIDTH - (SongSelectionUILayout.SongBars.TextPositionX * 2);
 
@@ -164,7 +168,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     {
                         var textColor = GetNodeTypeColor(songNode, _resourceManager.CurrentTheme);
                         var textScale = new Vector2(horizontalScale, renderScale);
-                        var scaledLineSpacing = _font.LineSpacing * renderScale;
+                        var scaledLineSpacing = face.LineSpacing * renderScale;
                         var position = new Vector2(
                             SongSelectionUILayout.SongBars.TextPositionX,
                             (TITLE_TEXTURE_HEIGHT - scaledLineSpacing) / 2);
@@ -172,10 +176,10 @@ namespace DTXMania.Game.Lib.Song.Components
                         // Shadow at 2x for crisp shadow at display size
                         var shadowOffset = new Vector2(2, 2); // 2px at render resolution; 1px at TitleDisplayScale (0.5x)
                         var shadowColor = Color.Black * 0.6f;
-                        _spriteBatch.DrawString(_font, displayText, position + shadowOffset, shadowColor,
+                        _spriteBatch.DrawString(face, displayText, position + shadowOffset, shadowColor,
                             0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 
-                        _spriteBatch.DrawString(_font, displayText, position, textColor,
+                        _spriteBatch.DrawString(face, displayText, position, textColor,
                             0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
                     }
                     finally
@@ -391,6 +395,14 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>Pooled title render target, owned by SongListDisplay's pool.</summary>
         public ITexture? TitleTexture { get; set; }
+
+        /// <summary>
+        /// The display face chosen once for this bar's title (themed role face
+        /// when it covers <see cref="TitleString"/>, else null = the shared
+        /// CJK-capable font). Borrowed — SongListDisplay does not own a
+        /// reference; it is released by the stage that acquired it.
+        /// </summary>
+        internal IFont? TitleFace { get; set; }
 
         /// <summary>Jacket thumbnail; this bar owns one reference.</summary>
         public ITexture? PreviewImage { get; set; }

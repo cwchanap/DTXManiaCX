@@ -232,10 +232,11 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// The status line carries live song filenames during enumeration, so it
-        /// drops back to the CJK-capable face whenever the text leaves ASCII.
+        /// drops back to the CJK-capable face whenever the display face cannot
+        /// cover the exact string.
         /// </summary>
         internal static IFont? SelectStatusFont(string text, IFont? displayFont, IFont? fallbackFont)
-            => displayFont != null && DTXMania.Game.Lib.UI.DisplayText.IsAsciiDisplayable(text)
+            => DTXMania.Game.Lib.UI.DisplayText.CanRender(displayFont, text)
                 ? displayFont
                 : fallbackFont;
 

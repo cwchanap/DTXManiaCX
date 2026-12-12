@@ -31,6 +31,8 @@ namespace DTXMania.Game.Lib.Stage.Config
             IFont? boldFont,
             Texture2D? whitePixel,
             int virtualWidth,
-            int virtualHeight);
+            int virtualHeight,
+            IFont? fallbackFont = null,
+            IFont? fallbackBoldFont = null);
     }
 }

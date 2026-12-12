@@ -194,6 +194,80 @@ public sealed class SongFolderPanelTests
         }
     }
 
+    // HPA-736: panel text prefers the stage's themed body face per string and
+    // keeps the NotoSerifJP pair as the per-string fallback.
+
+    private static Mock<IFont> PanelFontCovering(bool covers)
+    {
+        var font = new Mock<IFont>();
+        font.Setup(value => value.SupportsCharacter(It.IsAny<char>())).Returns(covers);
+        font.Setup(value => value.MeasureString(It.IsAny<string>())).Returns(Vector2.One);
+        font.SetupGet(value => value.LineSpacing).Returns(27f);
+        return font;
+    }
+
+    [Fact]
+    public void Draw_WhenPreferredFontCovers_ShouldDrawOnPreferredFont()
+    {
+        using var root = TemporaryDirectory.Create();
+        var panel = CreatePanel(new[] { root.Path });
+        panel.Activate();
+
+        var preferred = PanelFontCovering(covers: true);
+        var fallback = PanelFontCovering(covers: true);
+        var spriteBatch = CreateUninitializedSpriteBatch();
+
+        try
+        {
+            panel.Draw(spriteBatch, preferred.Object, boldFont: null, whitePixel: null,
+                virtualWidth: 1280, virtualHeight: 720,
+                fallbackFont: fallback.Object);
+
+            preferred.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+            fallback.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        }
+        finally
+        {
+            GC.SuppressFinalize(spriteBatch);
+        }
+    }
+
+    [Fact]
+    public void Draw_WhenPreferredFontCannotCover_ShouldDrawOnFallbackFont()
+    {
+        using var root = TemporaryDirectory.Create();
+        var panel = CreatePanel(new[] { root.Path });
+        panel.Activate();
+
+        // The preferred face lacks every glyph the rows need (e.g. a folder
+        // path outside its cmap): the whole panel moves to the serif pair.
+        var preferred = PanelFontCovering(covers: false);
+        var fallback = PanelFontCovering(covers: true);
+        var spriteBatch = CreateUninitializedSpriteBatch();
+
+        try
+        {
+            panel.Draw(spriteBatch, preferred.Object, boldFont: null, whitePixel: null,
+                virtualWidth: 1280, virtualHeight: 720,
+                fallbackFont: fallback.Object);
+
+            fallback.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+            preferred.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        }
+        finally
+        {
+            GC.SuppressFinalize(spriteBatch);
+        }
+    }
+
     [Fact]
     public void MoveSelectedRoot_WhenAvailabilityWarningsChangeOrder_ShouldRefreshCachedStatusAndSeverity()
     {

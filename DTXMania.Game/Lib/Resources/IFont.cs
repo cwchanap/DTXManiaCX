@@ -56,6 +56,14 @@ namespace DTXMania.Game.Lib.Resources
         char DefaultCharacter { get; set; }
 
         /// <summary>
+        /// True when the requested SpriteFont asset failed to load and this
+        /// font silently wraps the shared default (NotoSerifJP) SpriteFont
+        /// instead. Coverage checks must not treat it as the requested face:
+        /// it is the fallback asset at the wrong size, not the preferred role.
+        /// </summary>
+        bool IsDefaultFontFallback { get; }
+
+        /// <summary>
         /// Whether this font supports the specified character
         /// Important for Japanese character support
         /// </summary>

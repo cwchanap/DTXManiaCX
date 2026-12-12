@@ -45,6 +45,13 @@ namespace DTXMania.Game.Lib.Stage
         // Latin-only display faces (theme-driven); null when the theme names none.
         private IFont? _titleDisplayFont;
         private IFont? _artistDisplayFont;
+        // Mono caption face for the fixed PLAY/PITCH telemetry text — never
+        // shares the artist font because that face may be Orbitron, which has
+        // no middle dot.
+        private IFont? _playbackProfileFont;
+        // Per-(font, text) CanRender memoization: the drawn strings are stable
+        // for the stage's lifetime, so rescanning them every frame is waste.
+        private readonly DisplayText.CanRenderCache _coverageCache = new();
 
         // Text content
         private string? _songTitle;
@@ -213,6 +220,8 @@ namespace DTXMania.Game.Lib.Stage
             _titleDisplayFont = null;
             _artistDisplayFont?.RemoveReference();
             _artistDisplayFont = null;
+            _playbackProfileFont?.RemoveReference();
+            _playbackProfileFont = null;
 
             // Clean up sounds
             if (_nowLoadingSound != null)
@@ -405,27 +414,45 @@ namespace DTXMania.Game.Lib.Stage
             _titleDisplayFont = null;
             _artistDisplayFont?.RemoveReference();
             _artistDisplayFont = null;
+            _playbackProfileFont?.RemoveReference();
+            _playbackProfileFont = null;
+            _coverageCache.Clear();
 
             var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
 
-            try
-            {
-                var titleFamily = ResolveTitleFontFamily(theme);
-                if (titleFamily.Length > 0)
-                    _titleDisplayFont = _resourceManager?.LoadFont(titleFamily, ResolveTitleFontSize(theme));
-            }
-            catch (Exception)
-            {
-            }
+            _titleDisplayFont = TryLoadDisplayFont(
+                ResolveTitleFontFamily(theme), ResolveTitleFontSize(theme));
+            _artistDisplayFont = TryLoadDisplayFont(
+                ResolveArtistFontFamily(theme), ResolveArtistFontSize(theme));
+            _playbackProfileFont = TryLoadDisplayFont(
+                ResolvePlaybackProfileFontFamily(theme), ResolvePlaybackProfileFontSize(theme));
+        }
 
+        /// <summary>
+        /// Acquire one optional display face; an empty family, a failed load,
+        /// or a font that is not the requested face (flagged default fallback
+        /// or silent family substitution) yields null so the serif font keeps
+        /// drawing that role. Rejected owned references are released
+        /// immediately rather than retained until deactivation.
+        /// </summary>
+        private IFont? TryLoadDisplayFont(string family, int size)
+        {
+            if (family.Length == 0 || _resourceManager == null)
+                return null;
             try
             {
-                var artistFamily = ResolveArtistFontFamily(theme);
-                if (artistFamily.Length > 0)
-                    _artistDisplayFont = _resourceManager?.LoadFont(artistFamily, ResolveArtistFontSize(theme));
+                var font = _resourceManager.LoadFont(family, size);
+                if (font != null
+                    && (font.IsDefaultFontFallback || DisplayText.IsSubstitutedFontFamily(font, family)))
+                {
+                    font.RemoveReference();
+                    return null;
+                }
+                return font;
             }
             catch (Exception)
             {
+                return null;
             }
         }
 
@@ -756,12 +783,18 @@ namespace DTXMania.Game.Lib.Stage
                 else
                     DrawShadowTitleAndArtist(spriteBatch, theme);
 
-                var artistFont = _artistDisplayFont != null && IsAsciiDisplayable(_artistName ?? string.Empty)
-                    ? _artistDisplayFont
-                    : _artistFont;
-                if (artistFont != null && !string.IsNullOrEmpty(_playbackProfileText))
+                // The PLAY/PITCH profile is fixed telemetry text (always contains
+                // a middle dot), so it draws in the theme's mono caption face —
+                // never the artist display face, which may be Orbitron and lacks
+                // U+00B7. Unthemed skins (no profile family) and a themed face
+                // that cannot cover the string fall back to the serif artist
+                // font — always CJK/middle-dot capable.
+                var profileFont = _coverageCache.CanRender(_playbackProfileFont, _playbackProfileText)
+                    ? _playbackProfileFont
+                    : _artistFont ?? _titleFont;
+                if (profileFont != null && !string.IsNullOrEmpty(_playbackProfileText))
                 {
-                    artistFont.DrawStringWithShadow(
+                    profileFont.DrawStringWithShadow(
                         spriteBatch,
                         _playbackProfileText,
                         SongTransitionUILayout.PlaybackProfile.Position,
@@ -785,7 +818,7 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         private void DrawEdgeTitleAndArtist(SpriteBatch spriteBatch, ISkinTheme theme)
         {
-            var titleFont = _titleDisplayFont != null && IsAsciiDisplayable(_songTitle ?? string.Empty)
+            var titleFont = _coverageCache.CanRender(_titleDisplayFont, _songTitle ?? string.Empty)
                 ? _titleDisplayFont
                 : _titleFont;
             if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
@@ -799,7 +832,7 @@ namespace DTXMania.Game.Lib.Stage
                     Color.Black, Color.White, SongTransitionUILayout.SongTitle.NxOutlineThickness);
             }
 
-            var artistFont = _artistDisplayFont != null && IsAsciiDisplayable(_artistName ?? string.Empty)
+            var artistFont = _coverageCache.CanRender(_artistDisplayFont, _artistName ?? string.Empty)
                 ? _artistDisplayFont
                 : _nxArtistFont ?? _artistFont;
             if (artistFont != null && !string.IsNullOrEmpty(_artistName))
@@ -817,8 +850,9 @@ namespace DTXMania.Game.Lib.Stage
         private void DrawShadowTitleAndArtist(SpriteBatch spriteBatch, ISkinTheme theme)
         {
             // Draw song title using layout configuration. The theme's display
-            // face is Latin-only, so CJK titles keep the serif font.
-            var titleFont = _titleDisplayFont != null && IsAsciiDisplayable(_songTitle ?? string.Empty)
+            // face only carries its baked cmap subset, so titles it cannot
+            // cover keep the serif font.
+            var titleFont = _coverageCache.CanRender(_titleDisplayFont, _songTitle ?? string.Empty)
                 ? _titleDisplayFont
                 : _titleFont;
             if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
@@ -845,7 +879,7 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // Draw artist name using layout configuration
-            var artistFont = _artistDisplayFont != null && IsAsciiDisplayable(_artistName ?? string.Empty)
+            var artistFont = _coverageCache.CanRender(_artistDisplayFont, _artistName ?? string.Empty)
                 ? _artistDisplayFont
                 : _artistFont;
             if (artistFont != null && !string.IsNullOrEmpty(_artistName))
@@ -1011,8 +1045,9 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Optional display font family for the title/artist (e.g. "Orbitron").
-        /// Only applied to Latin-only text — the display faces carry no CJK
-        /// glyphs, so non-ASCII strings keep the serif font. Empty = NX serif.
+        /// Only applied when the acquired face covers the whole string — the
+        /// display faces bake a cmap subset without CJK, so uncovered strings
+        /// keep the serif font. Empty = NX serif.
         /// </summary>
         internal static string ResolveTitleFontFamily(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
             theme.GetString("Transition.TitleFontFamily", string.Empty);
@@ -1025,6 +1060,19 @@ namespace DTXMania.Game.Lib.Stage
 
         internal static int ResolveArtistFontSize(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
             theme.GetInt("Transition.ArtistFontSize", SongTransitionUILayout.Artist.FontSize);
+
+        /// <summary>
+        /// Mono caption face for the fixed PLAY/PITCH telemetry line. The text
+        /// always contains a middle dot, which the Orbitron display face lacks —
+        /// so this role resolves independently of the artist face and falls
+        /// back to the serif artist font only when the themed face cannot cover
+        /// the string. Empty = keep the legacy artist-font rendering.
+        /// </summary>
+        internal static string ResolvePlaybackProfileFontFamily(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            theme.GetString("Transition.PlaybackProfileFontFamily", string.Empty);
+
+        internal static int ResolvePlaybackProfileFontSize(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
+            theme.GetInt("Transition.PlaybackProfileFontSize", SongTransitionUILayout.Artist.FontSize);
 
         /// <summary>
         /// Font for the numeric level beside the difficulty plate (always ASCII
@@ -1041,13 +1089,6 @@ namespace DTXMania.Game.Lib.Stage
 
         internal static int ResolveLevelFontSize(DTXMania.Game.Lib.Resources.ISkinTheme theme) =>
             theme.GetInt("Transition.LevelFontSize", 24);
-
-        /// <summary>
-        /// True when every character is printable ASCII, i.e. the text can be
-        /// rendered by a Latin-only display SpriteFont without glyph fallback.
-        /// </summary>
-        internal static bool IsAsciiDisplayable(string text)
-            => DTXMania.Game.Lib.UI.DisplayText.IsAsciiDisplayable(text);
 
         // Single-line shrink is preferred until the scale would drop below this;
         // beyond that the title wraps to extra rows instead of getting tiny.

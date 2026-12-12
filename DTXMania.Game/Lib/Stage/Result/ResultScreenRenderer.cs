@@ -24,11 +24,20 @@ namespace DTXMania.Game.Lib.Stage.Result
         private readonly IFont? _largeFont;
         private readonly IFont? _valueFont;
         private readonly IFont? _countFont;
+        // Optional themed role faces; each is null (NX) or falls back per
+        // string when the acquired face cannot cover the text.
+        private readonly IFont? _titleFont;
+        private readonly IFont? _artistFont;
+        private readonly IFont? _playbackFont;
         // Borrowed from ResultStage._whitePixel: drawn behind the playback
         // group only; never disposed or reference-tracked by this renderer.
         private readonly Texture2D? _playbackBackdropTexture;
         private readonly List<ITexture> _loadedTextures = new();
         private readonly ILogger _logger;
+        // Per-(font, text) CanRender memoization: the model's strings are
+        // stable across frames, so rescanning them every draw is waste. The
+        // cache keys on font references, so swapped faces recompute naturally.
+        private readonly DisplayText.CanRenderCache _coverageCache = new();
 
         private ITexture? _backgroundTexture;
         private ITexture? _rankBackgroundTexture;
@@ -59,7 +68,10 @@ namespace DTXMania.Game.Lib.Stage.Result
             IFont? valueFont = null,
             IFont? countFont = null,
             Texture2D? playbackBackdropTexture = null,
-            ILogger? logger = null)
+            ILogger? logger = null,
+            IFont? titleFont = null,
+            IFont? artistFont = null,
+            IFont? playbackFont = null)
         {
             _logger = logger ?? NullLogger.Instance;
             _resources = resources ?? throw new ArgumentNullException(nameof(resources));
@@ -68,6 +80,9 @@ namespace DTXMania.Game.Lib.Stage.Result
             _largeFont = largeFont;
             _valueFont = valueFont;
             _countFont = countFont;
+            _titleFont = titleFont;
+            _artistFont = artistFont;
+            _playbackFont = playbackFont;
             _playbackBackdropTexture = playbackBackdropTexture;
         }
 
@@ -754,6 +769,48 @@ namespace DTXMania.Game.Lib.Stage.Result
             theme.GetInt("Result.FontValueSmallSize", 14);
 
         /// <summary>
+        /// Font family for the song title: "Result.TitleFontFamily", empty =
+        /// disabled (NX serif normal font, scaled by "Result.FontNormalScale").
+        /// Titles can be CJK, so a Latin-only family falls back per string.
+        /// </summary>
+        internal static string ResolveTitleFontFamily(ISkinTheme theme) =>
+            theme.GetString("Result.TitleFontFamily", string.Empty);
+
+        /// <summary>
+        /// Point size for the title face: "Result.TitleFontSize" → NX normal.
+        /// </summary>
+        internal static int ResolveTitleFontSize(ISkinTheme theme) =>
+            theme.GetInt("Result.TitleFontSize", ResultUILayout.Fonts.Normal);
+
+        /// <summary>
+        /// Font family for the artist caption: "Result.ArtistFontFamily",
+        /// empty = disabled (NX serif small font).
+        /// </summary>
+        internal static string ResolveArtistFontFamily(ISkinTheme theme) =>
+            theme.GetString("Result.ArtistFontFamily", string.Empty);
+
+        /// <summary>
+        /// Point size for the artist face: "Result.ArtistFontSize" → NX small.
+        /// </summary>
+        internal static int ResolveArtistFontSize(ISkinTheme theme) =>
+            theme.GetInt("Result.ArtistFontSize", ResultUILayout.Fonts.Small);
+
+        /// <summary>
+        /// Mono caption family for the playback group (profile, score bucket,
+        /// save status/error/guidance, hit timing): "Result.PlaybackFontFamily",
+        /// empty = disabled (NX serif small font for every playback row).
+        /// </summary>
+        internal static string ResolvePlaybackFontFamily(ISkinTheme theme) =>
+            theme.GetString("Result.PlaybackFontFamily", string.Empty);
+
+        /// <summary>
+        /// Point size for the playback caption face: "Result.PlaybackFontSize"
+        /// → NX small. Only consulted when "Result.PlaybackFontFamily" is set.
+        /// </summary>
+        internal static int ResolvePlaybackFontSize(ISkinTheme theme) =>
+            theme.GetInt("Result.PlaybackFontSize", ResultUILayout.Fonts.Small);
+
+        /// <summary>
         /// Y offset added to every judgement count/percent row:
         /// "Result.CountYOffset" → 0. Compensates for a value font whose glyph
         /// metrics differ from NotoSerifJP's without 12 per-row keys.
@@ -815,18 +872,28 @@ namespace DTXMania.Game.Lib.Stage.Result
             DrawValue(spriteBatch, scoreFont, model.ScoreText, ResolveScorePosition(theme),
                 valueRightX, ResolveScoreColor(theme), scoreScale);
 
+            // Metadata roles: the themed title/artist faces apply only when the
+            // actual acquired font covers every character; measure, centering
+            // and ink all stay on the chosen face. The title face is baked at
+            // its own size (scale 1.0); the serif fallback keeps the NX
+            // FontNormalScale shrink.
+            var titleFont = DisplayText.SelectFont(model.Title, _titleFont, _normalFont, _coverageCache);
+            var titleScale = titleFont != null && ReferenceEquals(titleFont, _titleFont)
+                ? 1.0f
+                : normalScale;
             var titlePosition = ResolveTitlePosition(theme);
-            if (_normalFont != null && !string.IsNullOrEmpty(model.Title))
+            if (titleFont != null && !string.IsNullOrEmpty(model.Title))
                 titlePosition.X = ApplyCenterX(
                     titlePosition.X, ResolveTitleCenterX(theme),
-                    _normalFont.MeasureString(model.Title).X * normalScale);
-            DrawText(spriteBatch, _normalFont, model.Title, titlePosition, ResolveTitleColor(theme), normalScale);
+                    titleFont.MeasureString(model.Title).X * titleScale);
+            DrawText(spriteBatch, titleFont, model.Title, titlePosition, ResolveTitleColor(theme), titleScale);
 
+            var artistFont = DisplayText.SelectFont(model.Artist, _artistFont, _smallFont, _coverageCache);
             var artistPosition = ResolveArtistPosition(theme);
-            if (_smallFont != null && !string.IsNullOrEmpty(model.Artist))
+            if (artistFont != null && !string.IsNullOrEmpty(model.Artist))
                 artistPosition.X = ApplyCenterX(
-                    artistPosition.X, ResolveArtistCenterX(theme), _smallFont.MeasureString(model.Artist).X);
-            DrawText(spriteBatch, _smallFont, model.Artist, artistPosition, ResolveArtistColor(theme));
+                    artistPosition.X, ResolveArtistCenterX(theme), artistFont.MeasureString(model.Artist).X);
+            DrawText(spriteBatch, artistFont, model.Artist, artistPosition, ResolveArtistColor(theme));
 
             // The text panel keeps its save status and hit-timing rows on every run.
             DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha, ShowsPlaybackProfile(theme, model));
@@ -890,17 +957,22 @@ namespace DTXMania.Game.Lib.Stage.Result
             // reveal alpha so the light label text does not appear over the
             // bright NX background before the plate fades in.
             DrawPlaybackBackdrop(spriteBatch, model, panelAlpha);
+            // Every playback row prefers the mono caption face; a row whose
+            // text the face cannot cover keeps the serif small font so mixed
+            // telemetry never renders '*' glyphs.
             if (showProfile)
             {
+                var profileFont = DisplayText.SelectFont(model.PlaybackProfileText, _playbackFont, _smallFont, _coverageCache);
                 DrawText(
                     spriteBatch,
-                    _smallFont,
+                    profileFont,
                     model.PlaybackProfileText,
                     ResolvePlaybackProfilePosition(theme),
                     ResultUILayout.PlaybackPresentation.ProfileColor * panelAlpha);
+                var scoreBucketFont = DisplayText.SelectFont(model.ScoreBucketText, _playbackFont, _smallFont, _coverageCache);
                 DrawText(
                     spriteBatch,
-                    _smallFont,
+                    scoreBucketFont,
                     model.ScoreBucketText,
                     ResolvePlaybackScoreBucketPosition(theme),
                     ResultUILayout.PlaybackPresentation.ScoreBucketColor * panelAlpha);
@@ -909,46 +981,62 @@ namespace DTXMania.Game.Lib.Stage.Result
             // status text, truncated to the row's remaining pixel width —
             // the two-line guidance block below holds the retry instruction
             // only, so the detail stays visible instead of being clipped.
+            // The row's face is chosen from the UNTRUNCATED status + separator
+            // + error probe, so an unsupported error character forces the
+            // serif fallback even when truncation would have dropped it;
+            // status, separator, truncation and ink then share that face.
             var saveStatusText = model.SaveStatusText;
-            if (_smallFont != null && model.SaveErrorText.Length > 0)
+            var saveRowFont = DisplayText.SelectFont(
+                model.SaveErrorText.Length > 0
+                    ? $"{saveStatusText} · {model.SaveErrorText}"
+                    : saveStatusText,
+                _playbackFont,
+                _smallFont,
+                _coverageCache);
+            if (saveRowFont != null && model.SaveErrorText.Length > 0)
             {
                 var statusPosition = ResolvePlaybackSaveStatusPosition(theme);
                 var errorBudget = ResolvePlaybackBackdropBounds(theme, hasGuidance: true, FailedBannerHeight, model.PlateKind).Right
                     - ResultUILayout.PlaybackPresentation.BackdropPadding
                     - statusPosition.X
-                    - _smallFont.MeasureString(saveStatusText).X
-                    - _smallFont.MeasureString(" · ").X;
-                var saveErrorText = TextHelper.TruncateToWidth(model.SaveErrorText, errorBudget, _smallFont);
+                    - saveRowFont.MeasureString(saveStatusText).X
+                    - saveRowFont.MeasureString(" · ").X;
+                var saveErrorText = TextHelper.TruncateToWidth(model.SaveErrorText, errorBudget, saveRowFont);
                 if (!string.IsNullOrEmpty(saveErrorText))
                     saveStatusText = $"{saveStatusText} · {saveErrorText}";
             }
             DrawText(
                 spriteBatch,
-                _smallFont,
+                saveRowFont,
                 saveStatusText,
                 ResolvePlaybackSaveStatusPosition(theme),
                 ResolveSaveStatusColor(model.SavePresentation.State) * panelAlpha);
-            if (_smallFont != null && !string.IsNullOrEmpty(model.SaveGuidanceText))
+            if (!string.IsNullOrEmpty(model.SaveGuidanceText))
             {
-                _smallFont.DrawStringWrapped(
+                var guidanceFont = DisplayText.SelectFont(model.SaveGuidanceText, _playbackFont, _smallFont, _coverageCache);
+                guidanceFont?.DrawStringWrapped(
                     spriteBatch,
                     model.SaveGuidanceText,
                     ResolvePlaybackSaveGuidanceBounds(theme, FailedBannerHeight, model.PlateKind),
                     ResultUILayout.PlaybackPresentation.GuidanceColor * panelAlpha);
             }
-            else if (_smallFont != null && model.HitTimingText.Length > 0)
+            else if (model.HitTimingText.Length > 0)
             {
-                var timingPosition = ResolvePlaybackHitTimingPosition(theme);
-                var timingBudget = ResolvePlaybackBackdropBounds(
-                        theme, hasGuidance: false, FailedBannerHeight, model.PlateKind, hasHitTiming: true).Right
-                    - ResultUILayout.PlaybackPresentation.BackdropPadding
-                    - timingPosition.X;
-                DrawText(
-                    spriteBatch,
-                    _smallFont,
-                    TextHelper.TruncateToWidth(model.HitTimingText, timingBudget, _smallFont),
-                    timingPosition,
-                    ResultUILayout.PlaybackPresentation.HitTimingColor * panelAlpha);
+                var timingFont = DisplayText.SelectFont(model.HitTimingText, _playbackFont, _smallFont, _coverageCache);
+                if (timingFont != null)
+                {
+                    var timingPosition = ResolvePlaybackHitTimingPosition(theme);
+                    var timingBudget = ResolvePlaybackBackdropBounds(
+                            theme, hasGuidance: false, FailedBannerHeight, model.PlateKind, hasHitTiming: true).Right
+                        - ResultUILayout.PlaybackPresentation.BackdropPadding
+                        - timingPosition.X;
+                    DrawText(
+                        spriteBatch,
+                        timingFont,
+                        TextHelper.TruncateToWidth(model.HitTimingText, timingBudget, timingFont),
+                        timingPosition,
+                        ResultUILayout.PlaybackPresentation.HitTimingColor * panelAlpha);
+                }
             }
         }
 

@@ -203,8 +203,8 @@ public class JudgementTextPopupLogicTests
                 drawnColor = color;
             });
         var popups = GetActivePopups(manager);
-        popups.Add(new JudgementTextPopup("Perfect", new Vector2(100, 200)));
-        var completedPopup = new JudgementTextPopup("Miss", new Vector2(120, 220));
+        popups.Add(new JudgementTextPopup("Perfect", new Vector2(100, 200), judgementType: JudgementType.Perfect));
+        var completedPopup = new JudgementTextPopup("Miss", new Vector2(120, 220), judgementType: JudgementType.Miss);
         completedPopup.Update(0.7);
         popups.Add(completedPopup);
 
@@ -215,6 +215,31 @@ public class JudgementTextPopupLogicTests
         Assert.Equal(200, drawnY);
         Assert.Equal(Color.Yellow, drawnColor);
         Assert.Equal(2, manager.ActivePopupCount);
+    }
+
+    [Fact]
+    public void SpawnPopup_PoorJudgement_DrawsPoorTextInOrange()
+    {
+        // HPA-736: the Poor event-to-draw path end to end — the spawned popup
+        // carries its JudgementType, the shared wording reads "Poor", and the
+        // drawn color is the type-keyed orange (not a text lookup).
+        string? drawnText = null;
+        Color? drawnColor = null;
+        var manager = CreateManager(
+            font: new Mock<IFont>().Object,
+            drawText: (_, _, text, _, _, color) =>
+            {
+                drawnText = text;
+                drawnColor = color;
+            });
+
+        manager.SpawnPopup(new JudgementEvent(0, 3, 0.0, JudgementType.Poor));
+        manager.Draw(ReflectionHelpers.CreateUninitialized<SpriteBatch>());
+
+        var popup = Assert.Single(GetActivePopups(manager));
+        Assert.Equal(JudgementType.Poor, popup.JudgementType);
+        Assert.Equal("Poor", drawnText);
+        Assert.Equal(Color.Orange, drawnColor);
     }
 
     [Fact]
@@ -352,16 +377,17 @@ public class JudgementTextPopupLogicTests
     }
 
     [Fact]
-    public void GetJudgementColor_ShouldMapKnownAndUnknownLabels()
+    public void GetJudgementColor_ShouldMapKnownTypesAndUnknownValues()
     {
         var manager = CreateManager();
 
-        Assert.Equal(Color.Yellow, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", "Perfect"));
-        Assert.Equal(Color.LightGreen, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", "Great"));
-        Assert.Equal(Color.LightBlue, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", "Good"));
-        Assert.Equal(Color.Orange, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", "OK"));
-        Assert.Equal(Color.Red, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", "Miss"));
-        Assert.Equal(Color.White, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", "Unknown"));
+        Assert.Equal(Color.Yellow, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", JudgementType.Perfect));
+        Assert.Equal(Color.LightGreen, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", JudgementType.Great));
+        Assert.Equal(Color.LightBlue, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", JudgementType.Good));
+        Assert.Equal(Color.Orange, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", JudgementType.Poor));
+        Assert.Equal(Color.Red, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", JudgementType.Miss));
+        Assert.Equal(Color.White, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", (JudgementType)999));
+        Assert.Equal(Color.White, ReflectionHelpers.InvokePrivateMethod<Color>(manager, "GetJudgementColor", (JudgementType?)null));
     }
 
     [Fact]

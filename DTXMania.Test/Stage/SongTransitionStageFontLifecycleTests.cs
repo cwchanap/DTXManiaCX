@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using DTXMania.Game;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.TestData;
+using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 
@@ -138,6 +141,200 @@ namespace DTXMania.Test.Stage
             Assert.Same(loadedTitle.Object,
                 ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleDisplayFont"));
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistDisplayFont"));
+        }
+
+        [Fact]
+        public void LoadDisplayFonts_ShouldLoadPlaybackProfileFontFromItsOwnRole()
+        {
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var loadedProfile = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(value => value.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Transition.PlaybackProfileFontFamily=ShareTechMono",
+                "Transition.PlaybackProfileFontSize=18"
+            }));
+            resourceManager.Setup(value => value.LoadFont("ShareTechMono", 18))
+                .Returns(loadedProfile.Object);
+
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadDisplayFonts");
+
+            Assert.Same(loadedProfile.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackProfileFont"));
+            resourceManager.Verify(value => value.LoadFont("ShareTechMono", 18), Times.Once);
+        }
+
+        [Fact]
+        public void LoadDisplayFonts_WhenPlaybackProfileFaceFails_ShouldKeepTitleAndArtist()
+        {
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var loadedTitle = new Mock<IFont>();
+            var loadedArtist = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(value => value.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Transition.TitleFontFamily=TitleFace",
+                "Transition.TitleFontSize=40",
+                "Transition.ArtistFontFamily=ArtistFace",
+                "Transition.ArtistFontSize=24",
+                "Transition.PlaybackProfileFontFamily=BrokenProfile",
+                "Transition.PlaybackProfileFontSize=18"
+            }));
+            resourceManager.Setup(value => value.LoadFont("TitleFace", 40))
+                .Returns(loadedTitle.Object);
+            resourceManager.Setup(value => value.LoadFont("ArtistFace", 24))
+                .Returns(loadedArtist.Object);
+            resourceManager.Setup(value => value.LoadFont("BrokenProfile", 18))
+                .Throws(new InvalidOperationException("profile font unavailable"));
+
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadDisplayFonts");
+
+            Assert.Same(loadedTitle.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleDisplayFont"));
+            Assert.Same(loadedArtist.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistDisplayFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackProfileFont"));
+        }
+
+        [Fact]
+        public void LoadDisplayFonts_WhenFaceIsFlaggedDefaultFallback_ShouldReleaseAndLeaveNull()
+        {
+            // A family that failed to load wraps the shared default asset;
+            // it must not silently win the title role.
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var fallbackFont = new Mock<IFont>();
+            fallbackFont.SetupGet(font => font.IsDefaultFontFallback).Returns(true);
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(value => value.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Transition.TitleFontFamily=Orbitron",
+                "Transition.TitleFontSize=31"
+            }));
+            resourceManager.Setup(value => value.LoadFont("Orbitron", 31))
+                .Returns(fallbackFont.Object);
+
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadDisplayFonts");
+
+            fallbackFont.Verify(value => value.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleDisplayFont"));
+        }
+
+        [Fact]
+        public void LoadDisplayFonts_WhenFamilySubstitutes_ShouldReleaseAndLeaveNull()
+        {
+            // ManagedFont substitutes NotoSerifJP for unrecognized families
+            // and records the real family in ResolvedFamily; the requested
+            // "MissingTitle" face must be rejected, not adopted.
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var substituted = CreateManagedFontWithFamily("NotoSerifJP");
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(value => value.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Transition.TitleFontFamily=MissingTitle",
+                "Transition.TitleFontSize=31"
+            }));
+            resourceManager.Setup(value => value.LoadFont("MissingTitle", 31))
+                .Returns(substituted);
+
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadDisplayFonts");
+
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleDisplayFont"));
+            Assert.True(substituted.IsDisposed);
+        }
+
+        [Fact]
+        public void LoadDisplayFonts_WhenResolvedFamilyMatches_ShouldKeepFont()
+        {
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var themedFont = CreateManagedFontWithFamily("TitleFace");
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(value => value.CurrentTheme).Returns(SkinTheme.Parse(new[]
+            {
+                "Transition.TitleFontFamily=TitleFace",
+                "Transition.TitleFontSize=29"
+            }));
+            resourceManager.Setup(value => value.LoadFont("TitleFace", 29))
+                .Returns(themedFont);
+
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadDisplayFonts");
+
+            Assert.Same(themedFont,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleDisplayFont"));
+        }
+
+        private static ManagedFont CreateManagedFontWithFamily(string? resolvedFamily)
+        {
+            var spriteFont = (SpriteFont)RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont));
+            return new ManagedFont(spriteFont, "TestFont", 18, FontStyle.Regular,
+                isDefaultFontFallback: false, resolvedFamily: resolvedFamily);
+        }
+
+        [Fact]
+        public void LoadDisplayFonts_WhenReloading_ShouldReleasePreviousPlaybackProfileFont()
+        {
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var oldProfile = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(value => value.CurrentTheme).Returns(SkinTheme.Empty);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", oldProfile.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadDisplayFonts");
+
+            oldProfile.Verify(value => value.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackProfileFont"));
+        }
+
+        [Fact]
+        public void Deactivate_WhenPlaybackProfileFontLoaded_ShouldReleaseIt()
+        {
+            var stage = CreateUninitializedStage();
+            var profileFont = new Mock<IFont>();
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", profileFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+
+            stage.Deactivate();
+
+            profileFont.Verify(x => x.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackProfileFont"));
+        }
+
+        [Fact]
+        public void ResolvePlaybackProfileFontFamily_EmptyTheme_ShouldReturnEmpty()
+        {
+            Assert.Equal(string.Empty,
+                SongTransitionStage.ResolvePlaybackProfileFontFamily(SkinTheme.Empty));
+        }
+
+        [Fact]
+        public void ResolvePlaybackProfileFontSize_EmptyTheme_ShouldDefaultToArtistSize()
+        {
+            Assert.Equal(SongTransitionUILayout.Artist.FontSize,
+                SongTransitionStage.ResolvePlaybackProfileFontSize(SkinTheme.Empty));
+        }
+
+        [Fact]
+        public void ResolvePlaybackProfileFontFamilyAndSize_WithTheme_ShouldReturnConfiguredValues()
+        {
+            var theme = SkinTheme.Parse(new[]
+            {
+                "Transition.PlaybackProfileFontFamily=ShareTechMono",
+                "Transition.PlaybackProfileFontSize=18"
+            });
+
+            Assert.Equal("ShareTechMono",
+                SongTransitionStage.ResolvePlaybackProfileFontFamily(theme));
+            Assert.Equal(18, SongTransitionStage.ResolvePlaybackProfileFontSize(theme));
         }
     }
 }

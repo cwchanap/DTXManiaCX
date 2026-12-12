@@ -67,7 +67,9 @@ namespace DTXMania.Game.Lib.Utilities
             return TruncateToWidthCore(text, maxWidth, font.MeasureString, truncateStart);
         }
 
-        private static string TruncateToWidthCore(
+        // Internal (not private) so ConfigStage's always-marked final-line path can
+        // reuse the same prefix+"..." search without the fits-whole early return.
+        internal static string TruncateToWidthCore(
             string text,
             float maxWidth,
             Func<string, Vector2> measureString,

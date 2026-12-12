@@ -121,6 +121,14 @@ namespace DTXMania.Game.Lib.Song.Components
         private int _playSpeedPercent = PlaySpeedRange.Default;
         private SpriteFont? _font;
         private IFont? _managedFont;
+        // Optional themed role faces (borrowed from the stage; never owned or
+        // released here). _font/_managedFont stay the CJK-capable fallback —
+        // e.g. the bookmark glyph's U+2605 exists only in the Noto spritefonts.
+        private IFont? _barTitleFont;
+        private IFont? _artistFont;
+        // Per-(font, text) CanRender memoization for the per-frame artist
+        // coverage check; keys on font references so a face swap recomputes.
+        private readonly DisplayText.CanRenderCache _coverageCache = new();
         private Texture2D? _whitePixel;
 
         // Visual properties
@@ -289,6 +297,36 @@ namespace DTXMania.Game.Lib.Song.Components
                 _barRenderer?.SetFont(_font);
                 ReleaseBarCache();
             }
+        }
+
+        /// <summary>
+        /// Optional themed face for song-bar titles (the skin's
+        /// "SongSelect.TitleFont*" role). Each cache entry keeps it only when
+        /// the acquired font covers that bar's title; uncovered titles keep
+        /// the shared CJK font. Changing it invalidates the bar cache like a
+        /// <see cref="Font"/> change, so pooled titles re-render in the new
+        /// face. Null = the shared font for every bar (NX behavior).
+        /// </summary>
+        public IFont? BarTitleFont
+        {
+            get => _barTitleFont;
+            set
+            {
+                _barTitleFont = value;
+                ReleaseBarCache();
+            }
+        }
+
+        /// <summary>
+        /// Optional themed face for the selected bar's artist caption (the
+        /// skin's "SongSelect.ArtistFont*" role). Coverage is checked per
+        /// artist string at draw time; uncovered names keep the shared font.
+        /// Null = the shared font (NX behavior).
+        /// </summary>
+        public IFont? ArtistFont
+        {
+            get => _artistFont;
+            set => _artistFont = value;
         }
 
         /// <summary>
@@ -1086,26 +1124,32 @@ namespace DTXMania.Game.Lib.Song.Components
                 var titleRect = new Rectangle(textX, textY, (int)(barInfo.TitleTexture.Width * displayScale), (int)displayHeight);
                 barInfo.TitleTexture.Draw(spriteBatch, titleRect, null, opacity, 0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
-            else if (_font != null)
+            else
             {
-                // Fallback to direct text rendering with perspective
-                int titleOffsetX = isCenter
-                    ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX
-                    : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
-                int titleBaseY = isCenter ? 0 : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY;
-                var textX = itemBounds.X + titleOffsetX;
-                var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - _font.LineSpacing) / 2;
-                var textPosition = new Vector2(textX, textY);
-                var textScale = Vector2.One;
+                // Fallback to direct text rendering with perspective. The face
+                // is the same one the cache entry chose for the pooled title —
+                // measure, shadow and ink all stay on it.
+                var titleFace = barInfo.TitleFace?.SpriteFont ?? _font;
+                if (titleFace != null)
+                {
+                    int titleOffsetX = isCenter
+                        ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX
+                        : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
+                    int titleBaseY = isCenter ? 0 : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetY;
+                    var textX = itemBounds.X + titleOffsetX;
+                    var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - titleFace.LineSpacing) / 2;
+                    var textPosition = new Vector2(textX, textY);
+                    var textScale = Vector2.One;
 
-                // Draw shadow first with perspective
-                var shadowPosition = textPosition + DTXManiaVisualTheme.FontEffects.SongTextShadowOffset;
-                var shadowColor = DTXManiaVisualTheme.FontEffects.SongTextShadowColor * opacityFactor;
-                spriteBatch.DrawString(_font, barInfo.TitleString, shadowPosition, shadowColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+                    // Draw shadow first with perspective
+                    var shadowPosition = textPosition + DTXManiaVisualTheme.FontEffects.SongTextShadowOffset;
+                    var shadowColor = DTXManiaVisualTheme.FontEffects.SongTextShadowColor * opacityFactor;
+                    spriteBatch.DrawString(titleFace, barInfo.TitleString, shadowPosition, shadowColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 
-                // Draw main text with perspective
-                var textColor = (isSelected ? _selectedTextColor : barInfo.TextColor) * opacityFactor;
-                spriteBatch.DrawString(_font, barInfo.TitleString, textPosition, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+                    // Draw main text with perspective
+                    var textColor = (isSelected ? _selectedTextColor : barInfo.TextColor) * opacityFactor;
+                    spriteBatch.DrawString(titleFace, barInfo.TitleString, textPosition, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+                }
             }
 
             // Draw artist name for score nodes
@@ -1205,9 +1249,16 @@ namespace DTXMania.Game.Lib.Song.Components
             var textPos = new Vector2(itemBounds.X + titleOffsetX, itemBounds.Y + (int)(5 * scaleFactor));
             var textScale = new Vector2(scaleFactor, scaleFactor);
 
+            // The bar cache picks the title's display face once per entry; the
+            // basic path reads the same choice so both render modes agree.
+            var cachedTitleFace = _barCache.TryGetValue(node, out var cachedBarInfo)
+                ? cachedBarInfo.TitleFace
+                : null;
+
             if (_font != null)
             {
-                spriteBatch.DrawString(_font, text, textPos, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+                var titleFace = cachedTitleFace?.SpriteFont ?? _font;
+                spriteBatch.DrawString(titleFace, text, textPos, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 
                 // Draw artist name for center (selected) song
                 if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
@@ -1218,7 +1269,7 @@ namespace DTXMania.Game.Lib.Song.Components
             else if (_managedFont != null)
             {
                 // Use managed font's drawing method with scaling (if supported)
-                _managedFont.DrawString(spriteBatch, text, textPos, textColor);
+                (cachedTitleFace ?? _managedFont).DrawString(spriteBatch, text, textPos, textColor);
 
                 // Draw artist name for center (selected) song
                 if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
@@ -1367,44 +1418,59 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Draw artist name for the currently selected song using SpriteFont
+        /// Draw artist name for the currently selected song using SpriteFont.
+        /// The themed artist face is used only when the actual acquired font
+        /// covers the whole name; measure, truncate and ink stay on one face.
         /// </summary>
         private void DrawArtistName(SpriteBatch spriteBatch, string artistName, Rectangle itemBounds, Vector2 textScale, float opacityFactor)
         {
-            if (string.IsNullOrEmpty(artistName) || _font == null)
+            if (string.IsNullOrEmpty(artistName))
+                return;
+
+            var font = _coverageCache.CanRender(_artistFont, artistName)
+                ? _artistFont?.SpriteFont ?? _font
+                : _font;
+            if (font == null)
                 return;
 
             var theme = CurrentTheme;
             textScale *= ResolveArtistNameScale(theme);
             float maxTextWidth = SongSelectionUILayout.SongBars.ArtistNameAbsoluteRightEdge / Math.Max(textScale.X, 0.001f);
-            var displayArtistName = TextHelper.TruncateToWidth(artistName, maxTextWidth, _font);
-            var artistTextSize = _font.MeasureString(displayArtistName);
+            var displayArtistName = TextHelper.TruncateToWidth(artistName, maxTextWidth, font);
+            var artistTextSize = font.MeasureString(displayArtistName);
             var artistPos = ResolveArtistNamePosition(artistTextSize.X * textScale.X, theme);
             var artistColor = Color.LightGray * 0.8f * opacityFactor;
 
-            spriteBatch.DrawString(_font, displayArtistName, artistPos, artistColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+            spriteBatch.DrawString(font, displayArtistName, artistPos, artistColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
         }
 
         /// <summary>
         /// Draw artist name for the currently selected song using ManagedFont.
         /// Mirrors <see cref="DrawArtistName"/>'s theme handling: the themed
-        /// artist Y applies, and "SongSelect.ArtistNameScale" shrinks the text
-        /// to fit the area a skin's selected-bar art leaves for it.
+        /// artist Y applies, "SongSelect.ArtistNameScale" shrinks the text to
+        /// fit the area a skin's selected-bar art leaves for it, and the themed
+        /// artist face applies only when it covers the whole name.
         /// </summary>
         private void DrawArtistNameWithManagedFont(SpriteBatch spriteBatch, string artistName, Rectangle itemBounds, Vector2 textScale, float opacityFactor)
         {
-            if (string.IsNullOrEmpty(artistName) || _managedFont == null)
+            if (string.IsNullOrEmpty(artistName))
+                return;
+
+            var font = _coverageCache.CanRender(_artistFont, artistName)
+                ? _artistFont ?? _managedFont
+                : _managedFont;
+            if (font == null)
                 return;
 
             var theme = CurrentTheme;
             textScale *= ResolveArtistNameScale(theme);
             float maxTextWidth = SongSelectionUILayout.SongBars.ArtistNameAbsoluteRightEdge / Math.Max(textScale.X, 0.001f);
-            var displayArtistName = TextHelper.TruncateToWidth(artistName, maxTextWidth, _managedFont);
-            var artistTextSize = _managedFont.MeasureString(displayArtistName);
+            var displayArtistName = TextHelper.TruncateToWidth(artistName, maxTextWidth, font);
+            var artistTextSize = font.MeasureString(displayArtistName);
             var artistPos = ResolveArtistNamePosition(artistTextSize.X * textScale.X, theme);
             var artistColor = Color.LightGray * 0.8f * opacityFactor;
 
-            _managedFont.DrawString(spriteBatch, displayArtistName, artistPos, artistColor,
+            font.DrawString(spriteBatch, displayArtistName, artistPos, artistColor,
                 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
         }
 
@@ -1691,12 +1757,17 @@ namespace DTXMania.Game.Lib.Song.Components
 
             if (!_barCache.TryGetValue(node, out var barInfo))
             {
+                var titleString = SongBarRenderer.GetDisplayText(node);
                 barInfo = new SongBarInfo
                 {
                     SongNode = node,
                     BarType = SongBarRenderer.GetBarType(node),
-                    TitleString = SongBarRenderer.GetDisplayText(node),
-                    TextColor = SongBarRenderer.GetNodeTypeColor(node, CurrentTheme)
+                    TitleString = titleString,
+                    TextColor = SongBarRenderer.GetNodeTypeColor(node, CurrentTheme),
+                    // The display face is chosen once here — pooled target
+                    // rendering and every direct fallback read the same choice,
+                    // so no per-frame coverage scan of a stable title runs.
+                    TitleFace = ResolveBarTitleFace(titleString)
                 };
                 _barCache[node] = barInfo;
             }
@@ -1705,7 +1776,8 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 barInfo.TitleRenderAttempted = true;
                 var target = RentTitleTarget();
-                if (target?.Texture is RenderTarget2D renderTarget && _barRenderer.RenderTitle(node, renderTarget))
+                if (target?.Texture is RenderTarget2D renderTarget
+                    && _barRenderer.RenderTitle(node, renderTarget, barInfo.TitleFace?.SpriteFont))
                     barInfo.TitleTexture = target;
                 else if (target != null)
                     _titleTargetPool.Push(target);
@@ -1721,6 +1793,20 @@ namespace DTXMania.Game.Lib.Song.Components
             }
 
             return barInfo;
+        }
+
+        /// <summary>
+        /// The bar-title display face for one title string: the themed
+        /// <see cref="_barTitleFont"/> candidate when the actual acquired font
+        /// covers every character, else null so pooled and direct paths keep
+        /// the shared CJK-capable font.
+        /// </summary>
+        private IFont? ResolveBarTitleFace(string titleText)
+        {
+            var candidate = _barTitleFont;
+            return candidate != null && DisplayText.CanRender(candidate, titleText)
+                ? candidate
+                : null;
         }
 
         /// <summary>
