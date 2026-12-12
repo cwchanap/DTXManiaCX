@@ -15,11 +15,10 @@ namespace DTXMania.Game.Lib.Song
     /// with <see cref="StringComparer.OrdinalIgnoreCase"/>. Only missing path
     /// segments are resolved, the correct file kind is required, and an
     /// ambiguous (non-unique) match keeps the existing missing-asset handling
-    /// by returning null. There is no recursive basename search and no glob.
-    /// The fallback listing runs only on Linux: on Windows/macOS the exact
-    /// check above already matches case-insensitively on typical volumes, so
-    /// listing there would be paid on every miss yet could only ever help a
-    /// case-sensitive volume (see the shortcut note at the gate).
+    /// by returning null. There is no recursive basename search and no glob,
+    /// and no OS flag: exact-first preserves case-insensitive-volume behavior
+    /// and the fallback (paid only on an exact miss, immediate directory
+    /// only) supports case-sensitive volumes on every OS.
     /// </summary>
     /// <remarks>
     /// Existence and directory-listing arrive as injectable seams so the
@@ -103,16 +102,6 @@ namespace DTXMania.Game.Lib.Song
             if (IsUsableFile(combined, fileExists))
             {
                 return combined;
-            }
-
-            // shortcut: Windows/macOS exact checks already match
-            // case-insensitively on typical volumes, so skip the fallback
-            // listing there (it ran on every miss during scans); case-drifted
-            // names on case-sensitive Windows/macOS volumes stay unresolved.
-            // Upgrade to a per-volume case-sensitivity probe if that matters.
-            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
-            {
-                return null;
             }
 
             // `..` segments never enumerate: only the exact path above may
