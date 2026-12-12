@@ -766,4 +766,64 @@ public sealed class E2EFixtureBuilderTests
                 Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void BuildTypographyFixture_WithExistingSongsDatabase_ShouldThrowWithoutDeleting()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // Fresh root materializes fine; a stray songs.db (e.g. a prior game
+            // run with plays/bookmarks) must be rejected, never deleted.
+            var fixture = E2EFixtureBuilder.BuildTypographyFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080);
+            var songsDbPath = Path.Combine(fixture.AppDataRoot, "songs.db");
+            File.WriteAllText(songsDbPath, "pre-existing game data");
+
+            var exception = Assert.Throws<InvalidOperationException>(() =>
+                E2EFixtureBuilder.BuildTypographyFixture(
+                    root,
+                    Directory.GetCurrentDirectory(),
+                    apiPort: 18080));
+            Assert.Contains("fresh run root", exception.Message);
+            Assert.Equal("pre-existing game data", File.ReadAllText(songsDbPath));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildTypographyFixture_WithReusedRunRoot_ShouldThrow()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // The first build seeds config.db, so a second build on the same
+            // root must refuse even without a songs.db present.
+            E2EFixtureBuilder.BuildTypographyFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                E2EFixtureBuilder.BuildTypographyFixture(
+                    root,
+                    Directory.GetCurrentDirectory(),
+                    apiPort: 18080));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
 }

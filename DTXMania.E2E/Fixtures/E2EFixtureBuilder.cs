@@ -204,6 +204,22 @@ public static class E2EFixtureBuilder
             TypographySongDirectoryName,
             TypographyChartFileName);
 
+        // The baseline contract requires empty Recent/Bookmarks, which only a
+        // fresh app-data root guarantees. Refuse to reuse a root that already
+        // holds game databases instead of deleting anything user-owned.
+        var existingDatabase = new[]
+            {
+                Path.Combine(paths.AppDataRoot, "songs.db"),
+                paths.ConfigDatabasePath,
+            }
+            .FirstOrDefault(File.Exists);
+        if (existingDatabase != null)
+        {
+            throw new InvalidOperationException(
+                $"Typography fixture requires a fresh run root, but '{existingDatabase}' already exists. " +
+                "Choose a new runRoot; the fixture never deletes existing data.");
+        }
+
         Directory.CreateDirectory(paths.AppDataRoot);
         if (!useBundledDefaultSkin)
         {
