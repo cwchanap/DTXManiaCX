@@ -62,6 +62,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             double lastNoteMs = 0;
             foreach (var note in notes) lastNoteMs = Math.Max(lastNoteMs, note.TimeMs);
             SpanMs = Math.Max(lastNoteMs, durationMs - ParsedChart.DurationEndBufferMs);
+            // A chart whose notes all land at 0 ms still lasts durationMs.
+            if (SpanMs <= 0 && notes.Count > 0) SpanMs = Math.Max(durationMs, 1);
             if (SpanMs <= 0) return;
 
             foreach (var note in notes)

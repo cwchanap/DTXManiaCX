@@ -928,13 +928,24 @@ namespace DTXMania.Game.Lib.Stage.Result
                 StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
-        /// NX only mentions a changed play speed; CX also needs room for a failed
-        /// save. "Result.ShowDefaultPlaybackProfile" keeps the group on screen always.
+        /// NX only mentions a changed play speed; CX also needs room for a save in
+        /// progress (input waits for it) or a failed one.
+        /// "Result.ShowDefaultPlaybackProfile" keeps the group on screen always.
         /// </summary>
         internal static bool ShouldShowPlaybackGroup(ISkinTheme theme, ResultScreenModel model) =>
             theme.GetBool("Result.ShowDefaultPlaybackProfile", false)
             || !PlaybackProfileFormatter.IsDefault(model.Summary.PlaySpeedPercent, model.Summary.PitchSemitones)
-            || model.SavePresentation.State == ResultSaveState.Failed;
+            || model.SavePresentation.State is ResultSaveState.Saving or ResultSaveState.Failed;
+
+        /// <summary>NX's four-column judgement count, without the gameplay HUD's 9999 cap.</summary>
+        internal static string FormatResultCount(int count) =>
+            string.Format(CultureInfo.InvariantCulture, "{0,4:###0}", Math.Max(0, count));
+
+        /// <summary>Advance that fits a count run into NX's four cells (narrower past four digits).</summary>
+        internal static float ResolveCountAdvance(int length) =>
+            length > CountCells ? NxResultGlyphs.SmallAdvance * (float)CountCells / length : NxResultGlyphs.SmallAdvance;
+
+        private const int CountCells = 4;
 
         /// <summary>
         /// Rotated jacket centre: NX Translation(-28, -94.5) then RotationZ(0.3) in its
@@ -989,8 +1000,8 @@ namespace DTXMania.Game.Lib.Stage.Result
             for (int i = 0; i < rows.Length; i++)
             {
                 int y = origin.Y + NxResultGlyphs.Offsets.FirstRowY + i * NxResultGlyphs.Offsets.RowSpacing;
-                DrawSmallRun(spriteBatch, SkillPanelDisplay.FormatJudgementCount(rows[i]),
-                    new Vector2(origin.X + NxResultGlyphs.Offsets.CountX, y), countFont, textColor);
+                DrawSmallRun(spriteBatch, FormatResultCount(rows[i]),
+                    new Vector2(origin.X + NxResultGlyphs.Offsets.CountX, y), countFont, textColor, fitToCells: true);
                 DrawSmallRun(spriteBatch, SkillPanelDisplay.FormatJudgementPercent(rows[i], summary.TotalNotes),
                     new Vector2(origin.X + NxResultGlyphs.Offsets.PercentX, y), countFont, textColor);
             }
@@ -1019,9 +1030,9 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             if (_lagNumbersTexture != null && summary.FastCount + summary.SlowCount > 0)
             {
-                DrawLagRun(spriteBatch, SkillPanelDisplay.FormatJudgementCount(summary.FastCount),
+                DrawLagRun(spriteBatch, FormatResultCount(summary.FastCount),
                     origin + NxResultGlyphs.Offsets.FastCountRight, red: false);
-                DrawLagRun(spriteBatch, SkillPanelDisplay.FormatJudgementCount(summary.SlowCount),
+                DrawLagRun(spriteBatch, FormatResultCount(summary.SlowCount),
                     origin + NxResultGlyphs.Offsets.SlowCountRight, red: true);
             }
 
@@ -1070,7 +1081,8 @@ namespace DTXMania.Game.Lib.Stage.Result
         }
 
         [ExcludeFromCodeCoverage]
-        private void DrawSmallRun(SpriteBatch spriteBatch, string text, Vector2 position, IFont? fallbackFont, Color fallbackColor)
+        private void DrawSmallRun(SpriteBatch spriteBatch, string text, Vector2 position, IFont? fallbackFont,
+            Color fallbackColor, bool fitToCells = false)
         {
             if (_rateSmallTexture == null)
             {
@@ -1078,12 +1090,22 @@ namespace DTXMania.Game.Lib.Stage.Result
                 return;
             }
 
+            float advance = fitToCells ? ResolveCountAdvance(text.Length) : NxResultGlyphs.SmallAdvance;
+            float glyphScale = advance / NxResultGlyphs.SmallAdvance;
             foreach (var ch in text)
             {
                 var source = NxResultGlyphs.SmallRateSource(ch);
                 if (source.HasValue)
-                    _rateSmallTexture.Draw(spriteBatch, position, source.Value);
-                position.X += NxResultGlyphs.SmallAdvance;
+                {
+                    if (glyphScale < 1f)
+                        _rateSmallTexture.Draw(spriteBatch,
+                            new Rectangle((int)position.X, (int)position.Y,
+                                (int)MathF.Round(source.Value.Width * glyphScale), source.Value.Height),
+                            source.Value, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                    else
+                        _rateSmallTexture.Draw(spriteBatch, position, source.Value);
+                }
+                position.X += advance;
             }
         }
 

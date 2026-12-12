@@ -1155,7 +1155,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     SongSelectionUILayout.DifficultyGrid.LabelRowX + row * SongSelectionUILayout.DifficultyGrid.LabelRowSpacing,
                     SongSelectionUILayout.DifficultyGrid.LabelRowY);
 
-                if (_consoleFontTexture != null)
+                if (_consoleFontTexture != null && IsConsolePrintable(label))
                 {
                     float x = position.X;
                     foreach (var ch in label)
@@ -1168,9 +1168,50 @@ namespace DTXMania.Game.Lib.Song.Components
                 }
                 else
                 {
-                    DrawTextWithShadow(spriteBatch, _smallFont ?? _font, label, position, selected ? Color.Red : Color.White);
+                    DrawFittedLabel(spriteBatch, label, position, selected ? Color.Red : Color.White);
                 }
             }
+        }
+
+        /// <summary>True when the console font has a glyph for every character of <paramref name="text"/>.</summary>
+        internal static bool IsConsolePrintable(string text)
+        {
+            foreach (var ch in text)
+            {
+                if (ch < ' ' || ch > '~')
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Horizontal scale that fits a font-drawn label into its slot (one slot spacing
+        /// less a console cell); 1 when it already fits.
+        /// </summary>
+        internal static float ComputeLabelFitScale(float width)
+        {
+            float slot = SongSelectionUILayout.DifficultyGrid.LabelRowSpacing - SongSelectionUILayout.DifficultyGrid.ConsoleGlyphWidth;
+            return width > slot ? slot / width : 1f;
+        }
+
+        /// <summary>
+        /// A label the console font cannot print (e.g. #DLABEL in kana) in the small
+        /// CJK-capable font, squeezed to its slot.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private void DrawFittedLabel(SpriteBatch spriteBatch, string label, Vector2 position, Color color)
+        {
+            var font = _smallFont ?? _font;
+            if (font == null)
+            {
+                DrawTextWithShadow(spriteBatch, null, label, position, color);
+                return;
+            }
+
+            var scale = new Vector2(ComputeLabelFitScale(font.MeasureString(label).X), 1f);
+            spriteBatch.DrawString(font, label, position + DTXManiaVisualTheme.FontEffects.DefaultShadowOffset,
+                DTXManiaVisualTheme.FontEffects.DefaultShadowColor, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            spriteBatch.DrawString(font, label, position, color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
         }
 
         private void DrawDifficultyCell(

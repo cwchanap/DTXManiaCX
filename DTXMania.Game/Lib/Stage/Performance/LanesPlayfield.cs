@@ -82,7 +82,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (UsesNxProgressBar(resources.CurrentTheme ?? SkinTheme.Empty))
                     _sectionBar = new ProgressSectionBar();
                 if (ShowsSpeedBadge(resources.CurrentTheme ?? SkinTheme.Empty))
-                    _speedBadges = Acquire(TexturePath.PanelIcons);
+                    _speedBadges = AcquireOptional(TexturePath.PanelIcons);
                 _skillTexture = Own(
                     LoadSkillPanelTexture(resources, resources.CurrentTheme ?? SkinTheme.Empty, out var skillCached),
                     skillCached);
@@ -349,6 +349,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             var texture = TryLoad(_resources, path, out var cached);
             return Own(texture, cached);
+        }
+
+        /// <summary>
+        /// Like <see cref="Acquire"/>, but a failed load yields null instead of the 1x1
+        /// fallback, so optional art is skipped rather than drawn as a white block.
+        /// </summary>
+        private ITexture? AcquireOptional(string path) => Own(LoadOptional(_resources, path, out var cached), cached);
+
+        internal static ITexture? LoadOptional(IResourceManager resources, string path, out bool cached)
+        {
+            var texture = TryLoad(resources, path, out cached);
+            if (cached && texture != null)
+                return texture;
+            ReleaseRejectedTexture(ref texture, cached);
+            cached = false;
+            return null;
         }
 
         private ITexture? Own(ITexture? texture, bool cached)

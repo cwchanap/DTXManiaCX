@@ -2780,6 +2780,8 @@ namespace DTXMania.Game.Lib.Stage
                 // centralized SongSelectionUILayout contract.
                 _playbackProfileLabel.Size =
                     SongSelectionUILayout.UILabels.PlaybackProfile.Size;
+                var tabStrip = ResolveTabStripPosition(CurrentTheme);
+                _playbackProfileLabel.Position = ResolvePlaybackProfilePosition(tabStrip, MeasureTabStripEndX(tabStrip.X));
             }
 
             return playSpeedPercent;
@@ -2830,6 +2832,37 @@ namespace DTXMania.Game.Lib.Stage
         /// Tab strip origin: "SongSelect.TabsX" / "SongSelect.TabsY" → (40, 690), the
         /// footer band under NX's song select.
         /// </summary>
+        /// <summary>
+        /// Where the playback caption goes. On NX skins the tab strip sits in the same
+        /// footer band, so the caption starts one tab gap after the strip's last label.
+        /// </summary>
+        internal static Vector2 ResolvePlaybackProfilePosition(Vector2 tabStrip, float tabStripEndX)
+        {
+            var position = SongSelectionUILayout.UILabels.PlaybackProfile.Position;
+            bool sharesBand = Math.Abs(tabStrip.Y - position.Y) < SongSelectionUILayout.UILabels.PlaybackProfile.Height;
+            float afterTabs = tabStripEndX + SongSelectionUILayout.Tabs.Spacing;
+            return sharesBand && afterTabs > position.X ? new Vector2(afterTabs, position.Y) : position;
+        }
+
+        /// <summary>Right edge of the tab strip's last label, measured in the tab font.</summary>
+        private float MeasureTabStripEndX(float startX)
+        {
+            var font = _tabFont ?? _font;
+            if (font == null)
+                return startX;
+
+            float x = startX;
+            bool first = true;
+            foreach (SongSelectionTab tab in AllTabs)
+            {
+                if (!first)
+                    x += SongSelectionUILayout.Tabs.Spacing;
+                x += font.MeasureString(tab.DisplayLabel()).X;
+                first = false;
+            }
+            return x;
+        }
+
         internal static Vector2 ResolveTabStripPosition(ISkinTheme theme) => new(
             theme.GetInt("SongSelect.TabsX", SongSelectionUILayout.Tabs.X),
             theme.GetInt("SongSelect.TabsY", SongSelectionUILayout.Tabs.Y));

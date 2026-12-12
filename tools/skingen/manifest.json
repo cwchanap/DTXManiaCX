@@ -763,6 +763,13 @@
       },
       "width": 1280
     },
+    "Graphics/5_footer song list.png": {
+      "height": null,
+      "note": "NX skin art: the renderer skips it (or falls back to text) when absent, and CX Neon's Theme.ini pins a layout that does not draw it; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
     "Graphics/5_graph panel drums.png": {
       "height": 321,
       "optional": false,
@@ -789,6 +796,13 @@
         "type": "copy"
       },
       "width": 1280
+    },
+    "Graphics/5_header song list.png": {
+      "height": null,
+      "note": "NX skin art: the renderer skips it (or falls back to text) when absent, and CX Neon's Theme.ini pins a layout that does not draw it; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
     },
     "Graphics/5_level number.png": {
       "height": 28,
@@ -1192,6 +1206,13 @@
       },
       "width": 53
     },
+    "Graphics/5_skill number on gauge etc.png": {
+      "height": null,
+      "note": "NX skin art: the renderer skips it (or falls back to text) when absent, and CX Neon's Theme.ini pins a layout that does not draw it; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
     "Graphics/5_skill number.png": {
       "height": 20,
       "optional": false,
@@ -1585,6 +1606,13 @@
         "type": "copy"
       },
       "width": 1030
+    },
+    "Graphics/6_Part.png": {
+      "height": null,
+      "note": "NX skin art: the renderer skips it (or falls back to text) when absent, and CX Neon's Theme.ini pins a layout that does not draw it; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
     },
     "Graphics/6_background.jpg": {
       "height": 720,
@@ -2933,6 +2961,13 @@
         "type": "copy"
       },
       "width": 1280
+    },
+    "Graphics/8_progress_bar_panel.png": {
+      "height": null,
+      "note": "NX skin art: the renderer skips it (or falls back to text) when absent, and CX Neon's Theme.ini pins a layout that does not draw it; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
     },
     "Graphics/8_rankA.png": {
       "height": 274,
