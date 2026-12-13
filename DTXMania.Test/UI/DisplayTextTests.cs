@@ -381,4 +381,80 @@ public class DisplayTextTests
         Assert.True(cache.CanRender(font.Object, overflowText));
         Assert.Equal(before + "text-0".Length, probes());
     }
+
+    // HPA-736 merge review: overlay panels share the stage's serif-pair
+    // policy — each weight's fallback is itself a chain, so a partially
+    // acquired serif pair still floors panel text instead of dropping to
+    // the unchecked preferred face.
+
+    [Fact]
+    public void SelectPanelFont_WhenPreferredCovers_ShouldReturnPreferred()
+    {
+        var font = OrbitronLikeFont();
+        var boldFont = MonoLikeFont();
+        var fallback = CjkFont();
+
+        Assert.Same(font.Object, DisplayText.SelectPanelFont(
+            "plain ascii", font.Object, boldFont.Object, fallback.Object, null, bold: false));
+    }
+
+    [Fact]
+    public void SelectPanelFont_WhenPlainCannotCover_ShouldPreferRegularSerif()
+    {
+        var font = OrbitronLikeFont();   // lacks U+00B7
+        var fallback = CjkFont();
+        var fallbackBold = CjkFont();
+
+        Assert.Same(fallback.Object, DisplayText.SelectPanelFont(
+            "A·B", font.Object, null, fallback.Object, fallbackBold.Object, bold: false));
+    }
+
+    [Fact]
+    public void SelectPanelFont_WhenOnlyBoldSerifSurvives_ShouldFloorPlainText()
+    {
+        // The regular serif failed to acquire: plain text must not fall back
+        // to the unchecked preferred face — the bold serif is the floor.
+        var font = OrbitronLikeFont();
+        var fallbackBold = CjkFont();
+
+        Assert.Same(fallbackBold.Object, DisplayText.SelectPanelFont(
+            "A·B", font.Object, null, null, fallbackBold.Object, bold: false));
+    }
+
+    [Fact]
+    public void SelectPanelFont_WhenBoldCannotCover_ShouldPreferBoldSerif()
+    {
+        var font = OrbitronLikeFont();
+        var boldFont = OrbitronLikeFont(); // also lacks U+00B7
+        var fallback = CjkFont();
+        var fallbackBold = CjkFont();
+
+        Assert.Same(fallbackBold.Object, DisplayText.SelectPanelFont(
+            "A·B", font.Object, boldFont.Object, fallback.Object, fallbackBold.Object, bold: true));
+    }
+
+    [Fact]
+    public void SelectPanelFont_WhenOnlyRegularSerifSurvives_ShouldFloorBoldText()
+    {
+        var font = OrbitronLikeFont();
+        var boldFont = OrbitronLikeFont();
+        var fallback = CjkFont();
+
+        Assert.Same(fallback.Object, DisplayText.SelectPanelFont(
+            "A·B", font.Object, boldFont.Object, fallback.Object, null, bold: true));
+    }
+
+    [Fact]
+    public void SelectPanelFont_WhenNoFallbacks_ShouldKeepPreferredUnchecked()
+    {
+        var font = OrbitronLikeFont();
+        var boldFont = OrbitronLikeFont();
+
+        // Headless/direct callers pass no serif pair: the role face is the
+        // only option and keeps drawing, coverage notwithstanding.
+        Assert.Same(font.Object, DisplayText.SelectPanelFont(
+            "A·B", font.Object, null, null, null, bold: false));
+        Assert.Same(boldFont.Object, DisplayText.SelectPanelFont(
+            "A·B", font.Object, boldFont.Object, null, null, bold: true));
+    }
 }

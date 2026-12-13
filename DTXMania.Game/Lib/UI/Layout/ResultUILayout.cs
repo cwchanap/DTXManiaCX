@@ -72,6 +72,9 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class Jacket
         {
             public static readonly Vector2 PanelPosition = new(467, 287);
+            // Intrinsic width of the bundled 7_JacketPanel.png (349x380); the
+            // renderer prefers the loaded texture's Width when present.
+            public const int PanelWidth = 349;
             public static readonly Rectangle PreviewDestination = new(519, 338, 245, 245);
         }
 

@@ -1161,7 +1161,11 @@ namespace DTXMania.Game.Lib.Song.Components
                     var textX = itemBounds.X + titleOffsetX;
                     var textY = itemBounds.Y + titleBaseY + (itemBounds.Height - titleBaseY - titleFace.LineSpacing) / 2;
                     var textPosition = new Vector2(textX, textY);
-                    var textScale = Vector2.One;
+                    // Same screen-edge budget the pooled title texture
+                    // compresses against, applied per position: shrink X only,
+                    // never truncate the title.
+                    var textScale = new Vector2(
+                        ResolveDirectTitleScaleX(titleFace, barInfo.TitleString, textX), 1f);
 
                     // Draw shadow first with perspective
                     var shadowPosition = textPosition + DTXManiaVisualTheme.FontEffects.SongTextShadowOffset;
@@ -1423,6 +1427,20 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         internal static int ResolveUnselectedBarX(ISkinTheme theme) =>
             theme.GetInt("SongSelect.UnselectedBarX", SongSelectionUILayout.SongBars.UnselectedBarX);
+
+        /// <summary>
+        /// Horizontal compression for the direct-text title fallback: 1 when
+        /// the face's native width fits the screen-edge budget at this bar's
+        /// title origin, else the factor that squeezes X (Y stays native) so
+        /// ink stays on-screen — the pooled path applies the same budget at
+        /// 2x render.
+        /// </summary>
+        internal static float ResolveDirectTitleScaleX(SpriteFont face, string text, float titleLeftX)
+        {
+            float nativeWidth = face.MeasureString(text).X;
+            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
+            return nativeWidth > budget ? budget / nativeWidth : 1f;
+        }
 
         /// <summary>
         /// Colour laid over the whole list area before the bars: "SongSelect.ListBackdrop"

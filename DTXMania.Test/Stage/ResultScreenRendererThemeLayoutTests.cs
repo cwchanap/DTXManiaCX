@@ -847,5 +847,39 @@ namespace DTXMania.Test.Stage
                 $"playing-skill/game-skill rows overlap glyph bounds: ΔY={skillToGameSkill} < {assetName} line height {lineHeight}");
         }
 
+        [Fact]
+        public void ResolveCenteredCaptionMaxWidth_WithCxGeometry_ShouldFitBetweenValueColumnAndPanelEdge()
+        {
+            var theme = SkinTheme.Parse(new[] { "Result.ValueRightX=421" });
+
+            // CX Neon jacket panel: X=467 + 349px wide → right edge 816.
+            // Centered at 640 the caption may span [421, 816] → half-width
+            // min(640-421, 816-640)=176 → 352px total.
+            Assert.Equal(352f,
+                ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(theme, 640, 816));
+        }
+
+        [Fact]
+        public void ResolveCenteredCaptionMaxWidth_WithoutValueColumn_ShouldBoundByPanelLeftEdge()
+        {
+            var theme = SkinTheme.Parse(new[] { "Result.JacketPanelX=500" });
+
+            // No Result.ValueRightX → the panel's own left edge is the left
+            // bound so the caption still stays inside its scrim:
+            // min(640-500, 816-640)*2 = 280.
+            Assert.Equal(280f,
+                ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(theme, 640, 816));
+        }
+
+        [Fact]
+        public void ResolveCenteredCaptionMaxWidth_WhenCenterOutsideEnvelope_ShouldClampToZero()
+        {
+            var theme = SkinTheme.Parse(new[] { "Result.ValueRightX=421" });
+
+            // A centering axis left of the value column has no room at all.
+            Assert.Equal(0f,
+                ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(theme, 300, 816));
+        }
+
     }
 }

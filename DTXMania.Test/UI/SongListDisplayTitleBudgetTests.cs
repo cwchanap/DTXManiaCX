@@ -1,0 +1,146 @@
+using System;
+using System.IO;
+using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Test.Helpers;
+using Microsoft.Xna.Framework.Graphics;
+using Xunit;
+
+namespace DTXMania.Test.UI
+{
+    /// <summary>
+    /// Bar titles compress against a shared screen-edge budget: CX Neon's bar
+    /// X pins (701/709) push the title origins right, so both the pooled title
+    /// texture and the direct-text fallback derive their width ceiling from
+    /// the resolved bar geometry, not the texture capacity alone. Themeless
+    /// (NX) geometry leaves enough room that the 505px texture ink window
+    /// still binds.
+    /// </summary>
+    [Trait("Category", "Unit")]
+    public class SongListDisplayTitleBudgetTests
+    {
+        // The review's clipping example: 502px of Orbitron-18 ink at the
+        // unselected bar's title origin ran ~10px past the 1280px edge.
+        private const string WideTitle = "Somewhere Over the Rainbow 2026";
+
+        private static readonly ISkinTheme CxNeonTheme = SkinTheme.Parse(new[]
+        {
+            "SongSelect.SelectedBarX=701",
+            "SongSelect.UnselectedBarX=709"
+        });
+
+        private static SpriteFont LoadSpriteFont(string assetName)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb");
+            Assert.True(File.Exists(path), $"Built spritefont asset missing: {path}");
+            return SpriteFontXnb.ReadSpriteFont(path);
+        }
+
+        [Fact]
+        public void TitleWidthBudgetToScreenEdge_ShouldReserveMatchingInsetOnBothEdges()
+        {
+            const float inset = SongSelectionUILayout.SongBars.TextPositionX
+                * SongSelectionUILayout.SongBars.TitleDisplayScale; // 2.5 display px
+
+            // CX Neon unselected title origin: 709 + 78 = 787.
+            Assert.Equal(488f, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f), 3);
+            // CX Neon selected title origin: 701 + 55 = 756.
+            Assert.Equal(519f, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(756f), 3);
+            // Ink must start and end the same inset inside the virtual screen.
+            Assert.Equal(
+                GameConstants.Display.VirtualWidth - 2 * inset,
+                SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(0f), 3);
+        }
+
+        [Fact]
+        public void ResolveMaxTitleRenderWidth_WithEmptyTheme_ShouldKeepTextureCapacity()
+        {
+            // NX bar geometry leaves ~524 display px to the edge — wider than
+            // the 505px texture ink window — so the texture still binds.
+            Assert.Equal(1010f, SongBarRenderer.ResolveMaxTitleRenderWidth(SkinTheme.Empty));
+        }
+
+        [Fact]
+        public void ResolveMaxTitleRenderWidth_WithCxBarOffsets_ShouldBindToScreenEdge()
+        {
+            // CX Neon: the rightmost title origin is the unselected bar
+            // (709 + 78 = 787) → 488 display px → 976 render px, below the
+            // 1010 render px texture capacity.
+            Assert.Equal(976f, SongBarRenderer.ResolveMaxTitleRenderWidth(CxNeonTheme));
+        }
+
+        [Fact]
+        public void ResolveMaxTitleRenderWidth_WithBarNearScreenEdge_ShouldShrinkBudget()
+        {
+            var theme = SkinTheme.Parse(new[] { "SongSelect.UnselectedBarX=900" });
+
+            // 900 + 78 = 978 origin → 297 display px → 594 render px.
+            Assert.Equal(594f, SongBarRenderer.ResolveMaxTitleRenderWidth(theme));
+        }
+
+        [Fact]
+        public void PooledTitle_OnOrbitron18WideTitle_ShouldCompressToScreenBudget()
+        {
+            var font = LoadSpriteFont("Orbitron-18");
+            float nativeWidth = font.MeasureString(WideTitle).X;
+            float renderedWidth = nativeWidth * SongSelectionUILayout.SongBars.TitleRenderScale;
+            float maxRenderWidth = SongBarRenderer.ResolveMaxTitleRenderWidth(CxNeonTheme);
+
+            // The renderer compresses only when the 2x render width exceeds the
+            // budget; displayed ink is render width × TitleDisplayScale.
+            Assert.True(renderedWidth > maxRenderWidth,
+                "test premise: the wide face must exceed the CX Neon budget");
+            float displayedWidth = Math.Min(renderedWidth, maxRenderWidth)
+                * SongSelectionUILayout.SongBars.TitleDisplayScale;
+            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f);
+
+            Assert.Equal(budget, displayedWidth, 3);
+        }
+
+        [Fact]
+        public void ResolveDirectTitleScaleX_OnOrbitron18WideTitle_ShouldCompressOnlyAtUnselectedOrigin()
+        {
+            var font = LoadSpriteFont("Orbitron-18");
+            float nativeWidth = font.MeasureString(WideTitle).X;
+            float budgetAtUnselected = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f);
+            float budgetAtSelected = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(756f);
+
+            Assert.True(nativeWidth > budgetAtUnselected, "test premise: title must exceed the unselected budget");
+            Assert.True(nativeWidth <= budgetAtSelected, "test premise: title must fit the selected budget");
+
+            // The pooled texture shares one compression across both positions
+            // (rightmost wins); the direct fallback compresses per position.
+            float unselectedScale = SongListDisplay.ResolveDirectTitleScaleX(font, WideTitle, 787f);
+            Assert.True(unselectedScale < 1f);
+            Assert.Equal(budgetAtUnselected, nativeWidth * unselectedScale, 3);
+
+            Assert.Equal(1f, SongListDisplay.ResolveDirectTitleScaleX(font, WideTitle, 756f));
+        }
+
+        [Fact]
+        public void ResolveDirectTitleScaleX_WithShortTitle_ShouldStayUncompressed()
+        {
+            var font = LoadSpriteFont("Orbitron-18");
+
+            Assert.Equal(1f, SongListDisplay.ResolveDirectTitleScaleX(font, "ABC", 787f));
+        }
+
+        [Fact]
+        public void ResolveDirectTitleScaleX_OnSerifFallback_ShouldCompressToSameBudget()
+        {
+            // A title outside Orbitron's baked cmap keeps the shared serif
+            // face; the same budget applies to whatever face draws.
+            var font = LoadSpriteFont("NotoSerifJP-24");
+            const string title = "Somewhere Over the Rainbow 2026";
+            float nativeWidth = font.MeasureString(title).X;
+            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f);
+
+            Assert.True(nativeWidth > budget, "test premise: serif width must exceed the budget");
+            float scale = SongListDisplay.ResolveDirectTitleScaleX(font, title, 787f);
+            Assert.True(scale < 1f);
+            Assert.Equal(budget, nativeWidth * scale, 3);
+        }
+    }
+}

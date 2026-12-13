@@ -556,6 +556,24 @@ namespace DTXMania.Game.Lib.Stage.Result
             centerX > 0 ? centerX - textWidth / 2f : x;
 
         /// <summary>
+        /// Width budget for a centered song-info caption (title/artist): the
+        /// caption lives in the jacket panel's footer, so its ink must stay
+        /// right of the skill panel's value column — the shared value right
+        /// edge the PLAY value anchors to — and inside the jacket panel's
+        /// right edge. A skin without a right-aligned value column falls back
+        /// to the panel's own left edge so the caption still stays inside its
+        /// scrim. <paramref name="jacketPanelRightX"/> is the resolved panel's
+        /// right edge.
+        /// </summary>
+        internal static float ResolveCenteredCaptionMaxWidth(ISkinTheme theme, int centerX, int jacketPanelRightX)
+        {
+            int leftBound = ResolveValueRightX(theme);
+            if (leftBound <= 0)
+                leftBound = (int)ResolveJacketPanelPosition(theme).X;
+            return Math.Max(0f, 2f * Math.Min(centerX - leftBound, jacketPanelRightX - centerX));
+        }
+
+        /// <summary>
         /// Draw scale for normal-font texts (title / level / skills):
         /// "Result.FontNormalScale" percent → NX 100. NotoSerifJP SpriteFonts are
         /// baked only at 14/24/48px, so intermediate optical sizes come from
@@ -895,20 +913,49 @@ namespace DTXMania.Game.Lib.Stage.Result
             var titleScale = titleFont != null && ReferenceEquals(titleFont, _titleFont)
                 ? 1.0f
                 : normalScale;
+            // Centered captions share one envelope: right of the skill
+            // panel's value column (PLAY value right edge) and inside the
+            // jacket panel's right edge. Wider faces squeeze X only — the
+            // full title still draws, just narrower.
+            var jacketPanelRightX = (int)ResolveJacketPanelPosition(theme).X
+                + (_jacketPanelTexture?.Width ?? ResultUILayout.Jacket.PanelWidth);
+            var titleCenterX = ResolveTitleCenterX(theme);
+            var titleScaleX = 1f;
             var titlePosition = ResolveTitlePosition(theme);
             if (titleFont != null && !string.IsNullOrEmpty(model.Title))
+            {
+                var measuredTitleWidth = titleFont.MeasureString(model.Title).X * titleScale;
+                if (titleCenterX > 0)
+                {
+                    var maxTitleWidth = ResolveCenteredCaptionMaxWidth(theme, titleCenterX, jacketPanelRightX);
+                    if (measuredTitleWidth > maxTitleWidth)
+                        titleScaleX = maxTitleWidth / measuredTitleWidth;
+                }
                 titlePosition.X = ApplyCenterX(
-                    titlePosition.X, ResolveTitleCenterX(theme),
-                    titleFont.MeasureString(model.Title).X * titleScale);
-            DrawText(spriteBatch, titleFont, model.Title, titlePosition, ResolveTitleColor(theme), titleScale);
+                    titlePosition.X, titleCenterX, measuredTitleWidth * titleScaleX);
+            }
+            DrawText(spriteBatch, titleFont, model.Title, titlePosition, ResolveTitleColor(theme),
+                new Vector2(titleScaleX * titleScale, titleScale));
 
             var artistFont = DisplayText.SelectFont(model.Artist, _coverageCache,
                 _serifSmallFont, _smallFont, _artistFont, _smallFont);
+            var artistCenterX = ResolveArtistCenterX(theme);
+            var artistScaleX = 1f;
             var artistPosition = ResolveArtistPosition(theme);
             if (artistFont != null && !string.IsNullOrEmpty(model.Artist))
+            {
+                var measuredArtistWidth = artistFont.MeasureString(model.Artist).X;
+                if (artistCenterX > 0)
+                {
+                    var maxArtistWidth = ResolveCenteredCaptionMaxWidth(theme, artistCenterX, jacketPanelRightX);
+                    if (measuredArtistWidth > maxArtistWidth)
+                        artistScaleX = maxArtistWidth / measuredArtistWidth;
+                }
                 artistPosition.X = ApplyCenterX(
-                    artistPosition.X, ResolveArtistCenterX(theme), artistFont.MeasureString(model.Artist).X);
-            DrawText(spriteBatch, artistFont, model.Artist, artistPosition, ResolveArtistColor(theme));
+                    artistPosition.X, artistCenterX, measuredArtistWidth * artistScaleX);
+            }
+            DrawText(spriteBatch, artistFont, model.Artist, artistPosition, ResolveArtistColor(theme),
+                new Vector2(artistScaleX, 1f));
 
             // The text panel keeps its save status and hit-timing rows on every run.
             DrawPlaybackGroup(spriteBatch, model, theme, panelAlpha, ShowsPlaybackProfile(theme, model));
@@ -1444,19 +1491,28 @@ namespace DTXMania.Game.Lib.Stage.Result
         }
 
         [ExcludeFromCodeCoverage]
-        private static void DrawText(SpriteBatch spriteBatch, IFont? font, string text, Vector2 position, Color color, float scale)
+        private static void DrawText(SpriteBatch spriteBatch, IFont? font, string text, Vector2 position, Color color, float scale) =>
+            DrawText(spriteBatch, font, text, position, color, new Vector2(scale, scale));
+
+        /// <summary>
+        /// Non-uniform variant for captions compressed horizontally only:
+        /// <paramref name="scale"/> is (horizontal, vertical); (1,1) keeps the
+        /// plain 4-argument draw every other caller relies on.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        private static void DrawText(SpriteBatch spriteBatch, IFont? font, string text, Vector2 position, Color color, Vector2 scale)
         {
             if (font == null || string.IsNullOrEmpty(text))
                 return;
 
-            if (scale == 1.0f)
+            if (scale == Vector2.One)
             {
                 font.DrawString(spriteBatch, text, position, color);
                 return;
             }
 
             font.DrawString(spriteBatch, text, position, color,
-                0f, Vector2.Zero, new Vector2(scale, scale), SpriteEffects.None, 0f);
+                0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
         }
 
         private static string? GetRankTexturePath(ResultRank rank)

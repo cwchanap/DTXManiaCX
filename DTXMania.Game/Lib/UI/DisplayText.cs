@@ -111,6 +111,26 @@ namespace DTXMania.Game.Lib.UI
         }
 
         /// <summary>
+        /// Whole-string face for one overlay-panel text run: the preferred
+        /// role face (bold slot = boldFont ?? font) when the actual acquired
+        /// font covers <paramref name="text"/>, else the matching fallback
+        /// face. The fallback pair is a chain with the same policy the parent
+        /// stage uses — bold prefers the bold serif then the regular, plain
+        /// prefers the regular then the bold — so a partially acquired serif
+        /// pair still floors panel text instead of dropping to the unchecked
+        /// preferred face. Null fallbacks keep the legacy unchecked behavior
+        /// for direct/test callers.
+        /// </summary>
+        internal static IFont? SelectPanelFont(
+            string? text, IFont? font, IFont? boldFont,
+            IFont? fallbackFont, IFont? fallbackBoldFont, bool bold)
+        {
+            var preferred = bold ? boldFont ?? font : font;
+            var fallback = bold ? fallbackBoldFont ?? fallbackFont : fallbackFont ?? fallbackBoldFont;
+            return SelectFont(text, preferred, fallback);
+        }
+
+        /// <summary>
         /// First <paramref name="faces"/> entry (in order) whose actual acquired
         /// font covers <paramref name="text"/>; null when none does, leaving the
         /// caller's shared CJK-capable fallback in charge.

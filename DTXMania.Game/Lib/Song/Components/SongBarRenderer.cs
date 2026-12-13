@@ -144,11 +144,12 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 // NX-authentic: 2x render, 0.5x display for anti-aliased text
                 var renderScale = SongSelectionUILayout.SongBars.TitleRenderScale;
+                var theme = _resourceManager.CurrentTheme;
 
                 // Measure text at native scale, then project to 2x to determine if compression is needed
                 var textSize = face.MeasureString(displayText);
                 var scaledTextWidth = textSize.X * renderScale;
-                var maxRenderWidth = TITLE_TEXTURE_WIDTH - (SongSelectionUILayout.SongBars.TextPositionX * 2);
+                var maxRenderWidth = ResolveMaxTitleRenderWidth(theme);
 
                 // Calculate horizontal compression if text exceeds max width
                 float horizontalScale = renderScale;
@@ -166,7 +167,7 @@ namespace DTXMania.Game.Lib.Song.Components
                     _spriteBatch.Begin();
                     try
                     {
-                        var textColor = GetNodeTypeColor(songNode, _resourceManager.CurrentTheme);
+                        var textColor = GetNodeTypeColor(songNode, theme);
                         var textScale = new Vector2(horizontalScale, renderScale);
                         var scaledLineSpacing = face.LineSpacing * renderScale;
                         var position = new Vector2(
@@ -198,6 +199,26 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Render-pixel ceiling for one pooled title's ink: the title texture's
+        /// own capacity and the screen-edge budget for the rightmost bar
+        /// position the shared texture can occupy — the larger of the selected
+        /// and unselected title origins under <paramref name="theme"/> —
+        /// whichever binds first. Displayed ink is render width ×
+        /// <see cref="SongSelectionUILayout.SongBars.TitleDisplayScale"/>.
+        /// </summary>
+        internal static float ResolveMaxTitleRenderWidth(ISkinTheme theme)
+        {
+            var rightmostTitleX = Math.Max(
+                SongListDisplay.ResolveSelectedBarX(theme) + SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX,
+                SongListDisplay.ResolveUnselectedBarX(theme) + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX);
+            var screenBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(rightmostTitleX)
+                * SongSelectionUILayout.SongBars.TitleRenderScale;
+            return Math.Min(
+                TITLE_TEXTURE_WIDTH - SongSelectionUILayout.SongBars.TextPositionX * 2,
+                screenBudget);
         }
 
         /// <summary>
