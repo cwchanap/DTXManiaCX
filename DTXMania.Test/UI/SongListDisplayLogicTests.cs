@@ -779,6 +779,53 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenTitleUncoverable_ShouldStillDrawArtist()
+    {
+        // HPA-736 merge review: artist visibility must not depend on title-face
+        // resolvability. No shared UI fonts, an ASCII-only song-title face that
+        // cannot cover the title's CJK character (titleFont resolves null, the
+        // title takes the rectangle fallback), yet the artist role face covers
+        // the name — the artist must still draw and nothing may crash.
+        var artistFont = CreateCoveringFont();
+        var songTitleFont = new Mock<IFont>();
+        songTitleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+            .Returns((char c) => c >= ' ' && c <= '~');
+        var display = new SongListDisplay
+        {
+            ArtistFont = artistFont.Object,
+            SongTitleFont = songTitleFont.Object
+        };
+        Assert.Null(GetField<SpriteFont?>(display, "_font"));
+        Assert.Null(GetField<IFont?>(display, "_managedFont"));
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "两",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        // The artist draws on its covering role face...
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        // ...while the uncoverable title draws nothing on either face.
+        songTitleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        songTitleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
     public void ResolveCommentFace_WhenSongTitleFontCovers_ShouldReturnIt()
     {
         var songTitleFont = CreateCoveringFont();

@@ -1284,38 +1284,18 @@ namespace DTXMania.Game.Lib.Song.Components
             {
                 var titleFace = titleFont?.SpriteFont ?? _font;
                 spriteBatch.DrawString(titleFace, text, textPos, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
-
-                // Draw artist name for center (selected) song
-                if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
-                {
-                    DrawArtistName(spriteBatch, node.DatabaseSong.Artist, itemBounds, textScale, opacityFactor);
-                }
             }
             else if (_managedFont != null)
             {
                 // Use managed font's drawing method with scaling (if supported)
                 (titleFont ?? _managedFont).DrawString(spriteBatch, text, textPos, textColor);
-
-                // Draw artist name for center (selected) song
-                if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
-                {
-                    DrawArtistNameWithManagedFont(spriteBatch, node.DatabaseSong.Artist, itemBounds, textScale, opacityFactor);
-                }
             }
             else if (titleFont != null)
             {
-                // Both shared UI fonts failed to load but covering faces did:
-                // draw the title on the resolved face rather than the
-                // placeholder rectangle, and let the artist caption resolve
-                // its own covering face the same way the managed-font branch
-                // does.
+                // Both shared UI fonts failed to load but a covering title
+                // face did: draw the title on it rather than the placeholder
+                // rectangle.
                 titleFont.DrawString(spriteBatch, text, textPos, textColor);
-
-                // Draw artist name for center (selected) song
-                if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
-                {
-                    DrawArtistNameWithManagedFont(spriteBatch, node.DatabaseSong.Artist, itemBounds, textScale, opacityFactor);
-                }
             }
             else
             {
@@ -1330,6 +1310,24 @@ namespace DTXMania.Game.Lib.Song.Components
                         itemBounds.Height - (int)(10 * scaleFactor)
                     );
                     spriteBatch.Draw(_whitePixel, textBounds, fallbackColor);
+                }
+            }
+
+            // Draw artist name for center (selected) song — exactly once,
+            // whichever title branch ran (or the rectangle fallback): the raw
+            // SpriteFont path when _font exists, the managed path otherwise,
+            // which resolves its own covering face and self-guards when none
+            // does. Artist visibility must not depend on title-face
+            // resolvability.
+            if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
+            {
+                if (_font != null)
+                {
+                    DrawArtistName(spriteBatch, node.DatabaseSong.Artist, itemBounds, textScale, opacityFactor);
+                }
+                else
+                {
+                    DrawArtistNameWithManagedFont(spriteBatch, node.DatabaseSong.Artist, itemBounds, textScale, opacityFactor);
                 }
             }
 
