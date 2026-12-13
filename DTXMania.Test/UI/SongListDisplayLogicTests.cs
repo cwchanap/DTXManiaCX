@@ -712,6 +712,29 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenNoSharedFonts_ShouldDrawTitleOnTitleFace()
+    {
+        // HPA-736 merge review: when both shared UI fonts failed to load but a
+        // covering title face exists, the basic path must draw the title on
+        // that face instead of only the placeholder rectangle.
+        var titleFont = CreateCoveringFont();
+        var display = new SongListDisplay { SongTitleFont = titleFont.Object };
+        Assert.Null(GetField<SpriteFont?>(display, "_font"));
+        Assert.Null(GetField<IFont?>(display, "_managedFont"));
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        titleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+    }
+
+    [Fact]
     public void ResolveCommentFace_WhenSongTitleFontCovers_ShouldReturnIt()
     {
         var songTitleFont = CreateCoveringFont();

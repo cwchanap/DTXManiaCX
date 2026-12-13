@@ -973,9 +973,11 @@ namespace DTXMania.Game.Lib.Stage.Result
             // bright NX background before the plate fades in.
             DrawPlaybackBackdrop(spriteBatch, model, panelAlpha);
             // Every playback row prefers the mono caption face, then the
-            // song-title small font; a row whose text neither covers keeps the
-            // explicit NotoSerifJP serif, then the small font unchecked, so
-            // mixed telemetry never renders '*' glyphs.
+            // song-title small font — coverage-checked, so a known-noncovering
+            // face is never picked. A row whose text neither covers keeps the
+            // explicit NotoSerifJP serif, then the small font unchecked: those
+            // fallbacks preserve each face's explicit missing-glyph behavior
+            // rather than guaranteeing coverage.
             if (showProfile)
             {
                 var profileFont = DisplayText.SelectFont(model.PlaybackProfileText, _coverageCache,
@@ -1366,7 +1368,9 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             // The bitmap panel keeps NX's single song-title face; a string it
             // cannot cover moves to the explicit NotoSerifJP serif, then the
-            // same family font unchecked, so rare glyphs never render as '*'.
+            // same family font unchecked. The unchecked fallbacks preserve
+            // each face's explicit missing-glyph behavior — they are not
+            // coverage guarantees.
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
             var fill = Color.Black * panelAlpha;
             var edge = Color.White * panelAlpha;
