@@ -618,6 +618,53 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task NewerLastPlayOnlyImport_ShouldNotDowngradeTheStoredBestProgress()
+        {
+            var chart = SeedChart();
+            var complete = new string('2', 64);
+            using (var ctx = new SongDbContext(_options))
+            {
+                ctx.SongScores.Add(new SongScore
+                {
+                    ChartId = chart.Id,
+                    Instrument = EInstrumentPart.DRUMS,
+                    ProgressBar = complete,
+                    LastPlayedAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                });
+                ctx.SaveChanges();
+            }
+
+            var data = Mas();
+            data.BestProgress = string.Empty;
+            data.LastProgress = new string('1', 10) + new string('0', 54); // a later failed run
+            await Merge(chart, data);
+            Assert.Equal(complete, Load(chart.Id).ProgressBar);
+
+            data.LastProgress = "2222"; // malformed
+            await Merge(chart, data);
+            Assert.Equal(complete, Load(chart.Id).ProgressBar);
+        }
+
+        [Fact]
+        public async Task LastPlayOnlyImport_ShouldSeedAMissingBestAndOnlyMoveItForward()
+        {
+            var chart = SeedChart();
+            var data = Mas();
+            data.BestProgress = string.Empty;
+            data.LastProgress = "2222"; // malformed: nothing to seed
+            await Merge(chart, data);
+            Assert.Empty(Load(chart.Id).ProgressBar);
+
+            data.LastProgress = new string('2', 20) + new string('0', 44);
+            await Merge(chart, data);
+            Assert.Equal(data.LastProgress, Load(chart.Id).ProgressBar);
+
+            data.LastProgress = new string('2', 30) + new string('0', 34);
+            await Merge(chart, data);
+            Assert.Equal(30, NxProgressRecord.ReachedLength(Load(chart.Id).ProgressBar));
+        }
+
+        [Fact]
         public async Task EmptyLastProgress_ShouldNotUpdateProgress()
         {
             var chart = SeedChart();

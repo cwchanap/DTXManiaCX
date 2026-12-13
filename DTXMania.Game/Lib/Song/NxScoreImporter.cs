@@ -86,16 +86,20 @@ namespace DTXMania.Game.Lib.Song
                 score.MaxCombo = Math.Max(score.MaxCombo, data.BestMaxCombo);
                 var nxSkillRecord = data.HighSkill > score.HighSkill;
                 score.HighSkill = Math.Max(score.HighSkill, data.HighSkill);
-                // NX's song select strip is the HiSkill record: keep the one that got
-                // further, or NX's when it got as far with the higher skill.
-                if (data.BestProgress.Length == NxProgressRecord.SectionCount)
+                // NX's song select strip is the HiSkill record. An ini without one offers
+                // its last play's record instead. Either way the stored best only moves
+                // forward: keep the one that got further, or NX's HiSkill record when it
+                // got as far with the higher skill. Malformed records are ignored.
+                var hasBest = data.BestProgress.Length == NxProgressRecord.SectionCount;
+                var candidate = hasBest ? data.BestProgress : data.LastProgress;
+                if (candidate?.Length == NxProgressRecord.SectionCount)
                 {
-                    var nxReached = NxProgressRecord.ReachedLength(data.BestProgress);
+                    var nxReached = NxProgressRecord.ReachedLength(candidate);
                     var storedReached = NxProgressRecord.ReachedLength(score.ProgressBar);
                     if (score.ProgressBar?.Length != NxProgressRecord.SectionCount
                         || nxReached > storedReached
-                        || (nxSkillRecord && nxReached == storedReached))
-                        score.ProgressBar = data.BestProgress;
+                        || (hasBest && nxSkillRecord && nxReached == storedReached))
+                        score.ProgressBar = candidate;
                 }
 
                 int existingNorm = SongScore.NormalizeRankPercentage(score.BestRank);
@@ -136,10 +140,6 @@ namespace DTXMania.Game.Lib.Song
                         score.LastSkillPoint = data.LastSkill;
                         score.SongSkill = data.LastSkill;
                         score.LastPlayedAt = nxUtc;
-                        // An ini without a HiSkill record falls back to the last play's.
-                        if (!string.IsNullOrEmpty(data.LastProgress)
-                            && data.BestProgress.Length != NxProgressRecord.SectionCount)
-                            score.ProgressBar = data.LastProgress;
                     }
                 }
 

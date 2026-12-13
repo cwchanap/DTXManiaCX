@@ -966,12 +966,14 @@ namespace DTXMania.Game.Lib.Stage.Result
 
         /// <summary>
         /// NX only mentions a changed play speed; CX also needs room for a save in
-        /// progress (input waits for it) or a failed one.
+        /// progress (input waits for it) or a failed one, and for the average hit timing
+        /// used to tune Input Adjust (NX's fast/slow counts carry no signed average).
         /// "Result.ShowDefaultPlaybackProfile" keeps the group on screen always.
         /// </summary>
         internal static bool ShouldShowPlaybackGroup(ISkinTheme theme, ResultScreenModel model) =>
             ShowsPlaybackProfile(theme, model)
-            || model.SavePresentation.State is ResultSaveState.Saving or ResultSaveState.Failed;
+            || model.SavePresentation.State is ResultSaveState.Saving or ResultSaveState.Failed
+            || model.HitTimingText.Length > 0;
 
         /// <summary>
         /// The speed/pitch profile and score-bucket captions only appear for a changed

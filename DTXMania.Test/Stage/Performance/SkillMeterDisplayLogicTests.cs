@@ -202,6 +202,30 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void Constructor_WhenGraphSheetFailsToLoad_ShouldDisposeItsFallbackAndUseTheFontValue()
+        {
+            var rm = new Mock<IResourceManager>();
+            var fallback = new Mock<ITexture>();
+            var fallbackTexture = fallback.Object;
+            var gaugeTexture = new Mock<ITexture>().Object;
+            rm.Setup(x => x.TryLoadTexture(TexturePath.PerfGraphMain, out fallbackTexture)).Returns(false);
+            rm.Setup(x => x.TryLoadTexture(TexturePath.PerfGraphGauge, out gaugeTexture)).Returns(true);
+
+            var display = WithManagedFontUnavailable(() =>
+                new SkillMeterDisplay(rm.Object, CreateUninitialized<GraphicsDevice>()));
+
+            var background = GetPrivateField<ITexture?>(display, "_backgroundTexture");
+            Assert.Null(background);
+            fallback.Verify(x => x.Dispose(), Times.Once);
+            fallback.Verify(x => x.RemoveReference(), Times.Never);
+            Assert.False(SkillMeterDisplay.DrawsBitmapValue(bitmapStyle: true, background));
+            Assert.True(SkillMeterDisplay.DrawsBitmapValue(bitmapStyle: true, gaugeTexture));
+            Assert.False(SkillMeterDisplay.DrawsBitmapValue(bitmapStyle: false, gaugeTexture));
+            display.Dispose();
+            fallback.Verify(x => x.RemoveReference(), Times.Never);
+        }
+
+        [Fact]
         public void Constructor_BackgroundTextureLoadFails_ShouldSetBackgroundTextureNullOnly()
         {
             var rm = new Mock<IResourceManager>();
