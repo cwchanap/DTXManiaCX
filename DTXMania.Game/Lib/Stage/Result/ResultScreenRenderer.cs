@@ -987,8 +987,12 @@ namespace DTXMania.Game.Lib.Stage.Result
             string.Format(CultureInfo.InvariantCulture, "{0,4:###0}", Math.Max(0, count));
 
         /// <summary>Advance that fits a count run into NX's four cells (narrower past four digits).</summary>
-        internal static float ResolveCountAdvance(int length) =>
-            length > CountCells ? NxResultGlyphs.SmallAdvance * (float)CountCells / length : NxResultGlyphs.SmallAdvance;
+        internal static float ResolveCountAdvance(int length, float cellAdvance = NxResultGlyphs.SmallAdvance) =>
+            length > CountCells ? cellAdvance * CountCells / length : cellAdvance;
+
+        /// <summary>Horizontal scale that fits fallback text of <paramref name="width"/> into four cells.</summary>
+        internal static float ResolveCountTextScale(float width, float cellAdvance = NxResultGlyphs.SmallAdvance) =>
+            width > cellAdvance * CountCells ? cellAdvance * CountCells / width : 1f;
 
         private const int CountCells = 4;
 
@@ -1073,12 +1077,12 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             _progressPanelTexture?.Draw(spriteBatch, (origin + NxResultGlyphs.Offsets.ProgressPanel).ToVector2());
 
-            if (_lagNumbersTexture != null && summary.FastCount + summary.SlowCount > 0)
+            if (summary.FastCount + summary.SlowCount > 0)
             {
                 DrawLagRun(spriteBatch, FormatResultCount(summary.FastCount),
-                    origin + NxResultGlyphs.Offsets.FastCountRight, red: false);
+                    origin + NxResultGlyphs.Offsets.FastCountRight, red: false, countFont, textColor);
                 DrawLagRun(spriteBatch, FormatResultCount(summary.SlowCount),
-                    origin + NxResultGlyphs.Offsets.SlowCountRight, red: true);
+                    origin + NxResultGlyphs.Offsets.SlowCountRight, red: true, countFont, Color.Red);
             }
 
             DrawNxSongInfo(spriteBatch, model, panelAlpha);
@@ -1131,7 +1135,11 @@ namespace DTXMania.Game.Lib.Stage.Result
         {
             if (_rateSmallTexture == null)
             {
-                DrawText(spriteBatch, fallbackFont, text.Trim(), position, fallbackColor);
+                if (fitToCells)
+                    DrawFittedCountText(spriteBatch, fallbackFont, text.Trim(), position, fallbackColor,
+                        NxResultGlyphs.SmallAdvance, rightAlign: false);
+                else
+                    DrawText(spriteBatch, fallbackFont, text.Trim(), position, fallbackColor);
                 return;
             }
 
@@ -1190,18 +1198,52 @@ namespace DTXMania.Game.Lib.Stage.Result
             }
         }
 
-        /// <summary>NX tDrawLagCounterText: right-justified, 15px per digit.</summary>
+        /// <summary>
+        /// NX tDrawLagCounterText: right-justified, 15px per digit, fitted into four cells.
+        /// Without the lag sheet the count is drawn as text in the same four cells.
+        /// </summary>
         [ExcludeFromCodeCoverage]
-        private void DrawLagRun(SpriteBatch spriteBatch, string text, Point rightTop, bool red)
+        private void DrawLagRun(SpriteBatch spriteBatch, string text, Point rightTop, bool red,
+            IFont? fallbackFont, Color fallbackColor)
         {
-            int x = rightTop.X;
+            if (_lagNumbersTexture == null)
+            {
+                DrawFittedCountText(spriteBatch, fallbackFont, text.Trim(), rightTop.ToVector2(), fallbackColor,
+                    NxResultGlyphs.LagAdvance, rightAlign: true);
+                return;
+            }
+
+            float advance = ResolveCountAdvance(text.Length, NxResultGlyphs.LagAdvance);
+            float glyphScale = advance / NxResultGlyphs.LagAdvance;
+            float x = rightTop.X;
             for (int i = text.Length - 1; i >= 0; i--)
             {
                 var source = NxResultGlyphs.LagSource(text[i], red);
                 if (source.HasValue)
-                    _lagNumbersTexture!.Draw(spriteBatch, new Vector2(x - source.Value.Width, rightTop.Y), source.Value);
-                x -= NxResultGlyphs.LagAdvance;
+                {
+                    int width = (int)MathF.Round(source.Value.Width * glyphScale);
+                    _lagNumbersTexture.Draw(spriteBatch,
+                        new Rectangle((int)MathF.Round(x) - width, rightTop.Y, width, source.Value.Height),
+                        source.Value, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+                }
+                x -= advance;
             }
+        }
+
+        /// <summary>Count text squeezed horizontally into four cells of <paramref name="cellAdvance"/>.</summary>
+        [ExcludeFromCodeCoverage]
+        private static void DrawFittedCountText(SpriteBatch spriteBatch, IFont? font, string text, Vector2 position,
+            Color color, float cellAdvance, bool rightAlign)
+        {
+            if (font == null || string.IsNullOrEmpty(text))
+                return;
+
+            float width = font.MeasureString(text).X;
+            float scale = ResolveCountTextScale(width, cellAdvance);
+            if (rightAlign)
+                position.X -= width * scale;
+            font.DrawString(spriteBatch, text, position, color, 0f, Vector2.Zero, new Vector2(scale, 1f),
+                SpriteEffects.None, 0f);
         }
 
         [ExcludeFromCodeCoverage]

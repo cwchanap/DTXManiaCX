@@ -599,6 +599,25 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task HiSkillProgress_ShouldReplaceAnEquallyLongRecordOnlyWithHigherSkill()
+        {
+            var chart = SeedChart();
+            var data = Mas();
+            data.BestProgress = new string('1', 64);
+            await Merge(chart, data);
+
+            data.HighSkill += 5;
+            data.BestProgress = new string('2', 64);
+            await Merge(chart, data);
+            Assert.Equal(new string('2', 64), Load(chart.Id).ProgressBar);
+
+            data.HighSkill -= 10;
+            data.BestProgress = new string('3', 64);
+            await Merge(chart, data);
+            Assert.Equal(new string('2', 64), Load(chart.Id).ProgressBar);
+        }
+
+        [Fact]
         public async Task EmptyLastProgress_ShouldNotUpdateProgress()
         {
             var chart = SeedChart();

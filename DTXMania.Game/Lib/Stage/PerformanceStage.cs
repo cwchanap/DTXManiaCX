@@ -1982,12 +1982,14 @@ namespace DTXMania.Game.Lib.Stage
             // independently from the song timer; without this they would keep
             // playing after gameplay has logically ended and bleed into the
             // result stage. Full disposal remains in CleanupComponents.
+            // Stopping resets the song clock, so read where the run ended first.
+            var endSongTimeMs = CurrentVisualSongTimeMs;
             StopGameplayAudioInstances();
 
             // Build the performance summary
             var summaryChart = _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty);
             var summary = Rules!.BuildSummary(reason, _playbackModifiers,
-                summaryChart?.DrumLevel ?? 0, summaryChart?.DrumLevelDec ?? 0, CurrentVisualSongTimeMs);
+                summaryChart?.DrumLevel ?? 0, summaryChart?.DrumLevelDec ?? 0, endSongTimeMs);
 
             // Pass the summary to ResultStage
             // No debounce needed here since this is an automatic transition based on game completion

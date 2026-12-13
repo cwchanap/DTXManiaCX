@@ -70,7 +70,7 @@ namespace DTXMania.Test.UI
             Assert.Equal("Exit from the BOX.",
                 SongListDisplay.GetCommentBarText(new SongListNode { Type = NodeType.BackBox }, 0));
             Assert.Equal(
-                "Random select from the songs which has the level about L3. Non-leveled songs may also selected.",
+                "Random select from the songs in this list.",
                 SongListDisplay.GetCommentBarText(new SongListNode { Type = NodeType.Random }, 2));
         }
 
@@ -630,6 +630,12 @@ namespace DTXMania.Test.UI
             Assert.Equal("   0", ResultScreenRenderer.FormatResultCount(-3));
             Assert.Equal(NxResultGlyphs.SmallAdvance, ResultScreenRenderer.ResolveCountAdvance(4));
             Assert.Equal(NxResultGlyphs.SmallAdvance * 4f / 5f, ResultScreenRenderer.ResolveCountAdvance(5), 4);
+            // The fast/slow lag run fits the same four cells of its 15px advance.
+            Assert.Equal(12f, ResultScreenRenderer.ResolveCountAdvance(5, NxResultGlyphs.LagAdvance), 4);
+            // Fallback text squeezes into four cells only when wider.
+            Assert.Equal(1f, ResultScreenRenderer.ResolveCountTextScale(50));
+            Assert.Equal(0.8f, ResultScreenRenderer.ResolveCountTextScale(100), 4);
+            Assert.Equal(0.5f, ResultScreenRenderer.ResolveCountTextScale(120, NxResultGlyphs.LagAdvance), 4);
         }
 
         [Theory]
@@ -673,6 +679,24 @@ namespace DTXMania.Test.UI
             // Failing at 250 ms: sections 0 and 1 ended (99 and 199 ms), section 2 did not.
             Assert.Equal("21" + new string('0', 62), bar.GetRecord(250));
             Assert.Equal(string.Empty, new ProgressSectionBar().GetRecord(0));
+        }
+
+        [Fact]
+        public void ProgressBar_FirstBind_ShouldKeepHitsJudgedBeforeIt()
+        {
+            var chart = new ParsedChart("early.dtx");
+            chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 50 });
+            chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 6400 });
+            var manager = new ChartManager(chart);
+            var bar = new ProgressSectionBar();
+            bar.Record(manager.AllNotes[0].Id, JudgementType.Perfect);
+
+            bar.Bind(manager);
+            Assert.Equal('2', bar.GetRecord(double.PositiveInfinity)[0]);
+
+            // A different chart starts a fresh run.
+            bar.Bind(new ChartManager(chart));
+            Assert.Equal('1', bar.GetRecord(double.PositiveInfinity)[0]);
         }
 
         [Fact]
