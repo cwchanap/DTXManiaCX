@@ -684,6 +684,8 @@ public sealed class E2EFixtureBuilderTests
                 Path.Combine(fixture.AppDataRoot, "System"),
                 seededRows["SystemSkinRoot"]);
             Assert.Equal("Lanes", seededRows["NoteDisplayStyle"]);
+            Assert.Equal("100", seededRows["PlaySpeedPercent"]);
+            Assert.Equal("0", seededRows["PitchSemitones"]);
             Assert.Equal("1280", seededRows["ScreenWidth"]);
             Assert.Equal("720", seededRows["ScreenHeight"]);
             for (var lane = 0; lane < 10; lane++)
@@ -758,6 +760,34 @@ public sealed class E2EFixtureBuilderTests
             var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
             Assert.Equal(fixture.SkinRoot, seededRows["SkinPath"]);
             Assert.Equal(fixture.SkinRoot, seededRows["SystemSkinRoot"]);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildTypographyFixture_WithPlaybackProfile_ShouldSeedCanonicalSpeedPitchRows()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // HPA-736 Task 5: a non-default pitch keeps the playback caption
+            // ("PLAY 1.00x · PITCH +2 st") visible for visual recapture while
+            // speed stays at the default.
+            var fixture = E2EFixtureBuilder.BuildTypographyFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                pitchSemitones: 2);
+
+            var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal("100", seededRows["PlaySpeedPercent"]);
+            Assert.Equal("2", seededRows["PitchSemitones"]);
         }
         finally
         {
