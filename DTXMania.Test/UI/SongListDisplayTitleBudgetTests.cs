@@ -142,5 +142,46 @@ namespace DTXMania.Test.UI
             Assert.True(scale < 1f);
             Assert.Equal(budget, nativeWidth * scale, 3);
         }
+
+        // The basic draw path applies the same budget to whatever scale the
+        // bar already draws at: the squeeze is budget ÷ drawn width, so a
+        // perspective-shrunk title can fit even when its native width alone
+        // would overflow.
+
+        [Fact]
+        public void ResolveBasicTitleCompressX_WhenDrawnWidthFits_ShouldStayUncompressed()
+        {
+            Assert.Equal(1f,
+                SongListDisplay.ResolveBasicTitleCompressX(400f, 1f, 787f));
+        }
+
+        [Fact]
+        public void ResolveBasicTitleCompressX_WhenDrawnWidthOverflows_ShouldReturnBudgetShare()
+        {
+            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f);
+
+            Assert.Equal(budget / 700f,
+                SongListDisplay.ResolveBasicTitleCompressX(700f, 1f, 787f), 5);
+        }
+
+        [Fact]
+        public void ResolveBasicTitleCompressX_WhenPerspectiveScaleShrinksFit_ShouldNotCompress()
+        {
+            // Native 900px overflows the 488px budget, but at drawScaleX 0.5
+            // the drawn width is 450px — inside the budget, no squeeze.
+            Assert.Equal(1f,
+                SongListDisplay.ResolveBasicTitleCompressX(900f, 0.5f, 787f));
+        }
+
+        [Fact]
+        public void ResolveBasicTitleCompressX_WhenPerspectiveScaleStillOverflows_ShouldCompressDrawnWidth()
+        {
+            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f);
+
+            // 900 × 0.75 = 675 drawn > 488 budget → squeeze to exactly budget.
+            float compressX = SongListDisplay.ResolveBasicTitleCompressX(900f, 0.75f, 787f);
+            Assert.True(compressX < 1f);
+            Assert.Equal(budget, 900f * 0.75f * compressX, 3);
+        }
     }
 }

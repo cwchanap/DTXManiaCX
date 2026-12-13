@@ -506,6 +506,23 @@ namespace DTXMania.Game.Lib.Stage.Result
             theme.GetInt("Result.JacketPanelY", (int)ResultUILayout.Jacket.PanelPosition.Y));
 
         /// <summary>
+        /// Right edge the centered captions may use on the jacket side: the
+        /// loaded panel texture's right edge, or the authored panel width
+        /// when the asset is absent or ResourceManager's 1x1 decode-failure
+        /// fallback — a texture that small counts as absent, the same
+        /// sentinel QuickSettingsPopup already treats as missing. Without
+        /// this a failed decode would collapse the caption envelope to zero
+        /// and hide the title/artist entirely.
+        /// </summary>
+        internal static int ResolveJacketPanelRightX(ISkinTheme theme, ITexture? jacketPanelTexture)
+        {
+            var width = jacketPanelTexture is { Width: > 1, Height: > 1 } panel
+                ? panel.Width
+                : ResultUILayout.Jacket.PanelWidth;
+            return (int)ResolveJacketPanelPosition(theme).X + width;
+        }
+
+        /// <summary>
         /// Jacket preview position (the NX 245x245 size is kept):
         /// "Result.JacketPreviewX" / "Result.JacketPreviewY" → NX (519, 338).
         /// When preview overrides are absent, falls back to the resolved jacket
@@ -571,6 +588,21 @@ namespace DTXMania.Game.Lib.Stage.Result
             if (leftBound <= 0)
                 leftBound = (int)ResolveJacketPanelPosition(theme).X;
             return Math.Max(0f, 2f * Math.Min(centerX - leftBound, jacketPanelRightX - centerX));
+        }
+
+        /// <summary>
+        /// Horizontal squeeze for one centered caption: 1 when no axis is
+        /// set or the measured width fits the envelope, the shrink factor
+        /// when it overflows — and 1 again when the envelope collapsed to
+        /// nothing (a custom axis outside the panel/value bounds), because
+        /// a zero-width caption is invisible rather than compliant.
+        /// </summary>
+        private static float ResolveCaptionScaleX(ISkinTheme theme, int centerX, int jacketPanelRightX, float measuredWidth)
+        {
+            if (centerX <= 0)
+                return 1f;
+            var maxWidth = ResolveCenteredCaptionMaxWidth(theme, centerX, jacketPanelRightX);
+            return maxWidth > 0f && measuredWidth > maxWidth ? maxWidth / measuredWidth : 1f;
         }
 
         /// <summary>
@@ -917,20 +949,14 @@ namespace DTXMania.Game.Lib.Stage.Result
             // panel's value column (PLAY value right edge) and inside the
             // jacket panel's right edge. Wider faces squeeze X only — the
             // full title still draws, just narrower.
-            var jacketPanelRightX = (int)ResolveJacketPanelPosition(theme).X
-                + (_jacketPanelTexture?.Width ?? ResultUILayout.Jacket.PanelWidth);
+            var jacketPanelRightX = ResolveJacketPanelRightX(theme, _jacketPanelTexture);
             var titleCenterX = ResolveTitleCenterX(theme);
             var titleScaleX = 1f;
             var titlePosition = ResolveTitlePosition(theme);
             if (titleFont != null && !string.IsNullOrEmpty(model.Title))
             {
                 var measuredTitleWidth = titleFont.MeasureString(model.Title).X * titleScale;
-                if (titleCenterX > 0)
-                {
-                    var maxTitleWidth = ResolveCenteredCaptionMaxWidth(theme, titleCenterX, jacketPanelRightX);
-                    if (measuredTitleWidth > maxTitleWidth)
-                        titleScaleX = maxTitleWidth / measuredTitleWidth;
-                }
+                titleScaleX = ResolveCaptionScaleX(theme, titleCenterX, jacketPanelRightX, measuredTitleWidth);
                 titlePosition.X = ApplyCenterX(
                     titlePosition.X, titleCenterX, measuredTitleWidth * titleScaleX);
             }
@@ -945,12 +971,7 @@ namespace DTXMania.Game.Lib.Stage.Result
             if (artistFont != null && !string.IsNullOrEmpty(model.Artist))
             {
                 var measuredArtistWidth = artistFont.MeasureString(model.Artist).X;
-                if (artistCenterX > 0)
-                {
-                    var maxArtistWidth = ResolveCenteredCaptionMaxWidth(theme, artistCenterX, jacketPanelRightX);
-                    if (measuredArtistWidth > maxArtistWidth)
-                        artistScaleX = maxArtistWidth / measuredArtistWidth;
-                }
+                artistScaleX = ResolveCaptionScaleX(theme, artistCenterX, jacketPanelRightX, measuredArtistWidth);
                 artistPosition.X = ApplyCenterX(
                     artistPosition.X, artistCenterX, measuredArtistWidth * artistScaleX);
             }

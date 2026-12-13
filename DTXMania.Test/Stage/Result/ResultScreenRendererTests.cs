@@ -11,6 +11,7 @@ using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.Stage.Result;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
+using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
@@ -1329,6 +1330,84 @@ public class ResultScreenRendererTests
         Assert.False(artistCall.Scale.HasValue, "fitting artist must keep the plain draw");
         var artistWidth = artistFont.Object.MeasureString("APEX").X;
         Assert.Equal(640f - artistWidth / 2f, artistCall.Position.X, 2);
+    }
+
+    // HPA-736 round 7: the caption envelope trusted _jacketPanelTexture.Width,
+    // but LoadTexture's decode failure returns a cached 1x1 texture — the
+    // right edge collapsed to panelX+1 and every centered caption scaled to
+    // zero width. The authored 349px panel width now bounds the envelope in
+    // that case, and a degenerate custom axis falls back to an uncompressed
+    // draw rather than invisible text.
+
+    [Fact]
+    public void DrawModelText_Caption_WhenJacketPanelIsFallbackTexture_ShouldUseAuthoredPanelWidth()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(CxNeonCaptionTheme);
+        var titleFont = BakedFont("Orbitron-18");
+        var artistFont = BakedFont("ShareTechMono-14");
+        var valueFont = BakedFont("Orbitron-18");
+        var renderer = CreateCaptionRenderer(resources, titleFont, artistFont, valueFont);
+        var fallbackPanel = new Mock<ITexture>();
+        fallbackPanel.SetupGet(t => t.Width).Returns(1);
+        fallbackPanel.SetupGet(t => t.Height).Returns(1);
+        ReflectionHelpers.SetPrivateField(renderer, "_jacketPanelTexture", fallbackPanel.Object);
+        var model = CreateCaptionModel(CaptionWideTitle, "APEX");
+
+        InvokeDrawModelText(renderer, model);
+
+        // The authored 349px panel keeps the right edge at 816 → the same
+        // 352px envelope the real CX Neon panel produces, not a collapse.
+        var envelope = ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(
+            CxNeonCaptionTheme, 640, 816);
+        var nativeTitleWidth = titleFont.Object.MeasureString(model.Title).X;
+        var titleCall = DrawCalls(titleFont).Find(c => c.Text == model.Title);
+        Assert.False(titleCall.Text == null, "title was not drawn on the title face");
+        Assert.True(titleCall.Scale.HasValue,
+            "a 1x1 fallback panel must not collapse the caption envelope");
+        Assert.True(titleCall.Scale.Value.X > 0f, "compressed caption must stay drawable");
+        Assert.Equal(envelope / nativeTitleWidth, titleCall.Scale.Value.X, 3);
+        Assert.Equal(640f - envelope / 2f, titleCall.Position.X, 2);
+    }
+
+    [Fact]
+    public void DrawModelText_Caption_WhenCenterAxisOutsideEnvelope_ShouldDrawUncompressed()
+    {
+        var degenerateTheme = SkinTheme.Parse(new[]
+        {
+            "Result.ValueRightX=421",
+            "Result.TitleCenterX=300",
+            "Result.TitleY=566",
+            "Result.ArtistCenterX=300",
+            "Result.ArtistY=600",
+            "Result.FontNormalScale=75"
+        });
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(degenerateTheme);
+        var titleFont = BakedFont("Orbitron-18");
+        var artistFont = BakedFont("ShareTechMono-14");
+        var valueFont = BakedFont("Orbitron-18");
+        var renderer = CreateCaptionRenderer(resources, titleFont, artistFont, valueFont);
+        var model = CreateCaptionModel(CaptionWideTitle, CaptionLongArtist);
+
+        InvokeDrawModelText(renderer, model);
+
+        // Center axis left of the value column leaves no envelope: the
+        // captions draw uncompressed on their axis — visible overflow beats
+        // an invisible zero-width draw.
+        var titleCall = DrawCalls(titleFont).Find(c => c.Text == model.Title);
+        Assert.False(titleCall.Text == null, "title was not drawn on the title face");
+        Assert.False(titleCall.Scale.HasValue,
+            "a collapsed envelope must not compress the caption to zero width");
+        var titleWidth = titleFont.Object.MeasureString(model.Title).X;
+        Assert.Equal(300f - titleWidth / 2f, titleCall.Position.X, 2);
+
+        var artistCall = DrawCalls(artistFont).Find(c => c.Text == model.Artist);
+        Assert.False(artistCall.Text == null, "artist was not drawn on the artist face");
+        Assert.False(artistCall.Scale.HasValue,
+            "a collapsed envelope must not compress the artist to zero width");
+        var artistWidth = artistFont.Object.MeasureString(model.Artist).X;
+        Assert.Equal(300f - artistWidth / 2f, artistCall.Position.X, 2);
     }
 
     [Fact]
