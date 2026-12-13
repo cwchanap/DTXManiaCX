@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace DTXMania.Game.Lib.Song.Entities
 {
     /// <summary>
@@ -10,13 +12,26 @@ namespace DTXMania.Game.Lib.Song.Entities
     {
         public const int SectionCount = 64;
 
+        /// <summary>A well-formed record: 64 characters, each '0' to '3'.</summary>
+        public static bool IsValid([NotNullWhen(true)] string? record)
+        {
+            if (record == null || record.Length != SectionCount)
+                return false;
+            foreach (var ch in record)
+            {
+                if (ch < '0' || ch > '3')
+                    return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Sections reached from the start, up to the first '0'
-        /// (CScoreIni.tProgressBarLength); 0 for a record that is not 64 long.
+        /// (CScoreIni.tProgressBarLength); 0 for a malformed record.
         /// </summary>
         public static int ReachedLength(string? record)
         {
-            if (record == null || record.Length != SectionCount)
+            if (!IsValid(record))
                 return 0;
             var firstUnreached = record.IndexOf('0');
             return firstUnreached < 0 ? SectionCount : firstUnreached;
@@ -31,11 +46,11 @@ namespace DTXMania.Game.Lib.Song.Entities
         /// </summary>
         public static bool ShouldReplace(string? best, string? current, bool cleared, bool newSkillRecord)
         {
-            if (current == null || current.Length != SectionCount)
+            if (!IsValid(current))
                 return false;
             if (cleared)
                 return newSkillRecord || ReachedLength(best) == 0;
-            if (best == null || best.Length != SectionCount)
+            if (!IsValid(best))
                 return true;
             var bestLength = ReachedLength(best);
             return bestLength != SectionCount && ReachedLength(current) >= bestLength;

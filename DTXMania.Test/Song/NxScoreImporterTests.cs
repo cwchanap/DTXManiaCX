@@ -646,6 +646,21 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task MalformedFullLengthProgress_ShouldNotReplaceAValidRecord()
+        {
+            var chart = SeedChart();
+            var data = Mas();
+            data.BestProgress = new string('2', 20) + new string('0', 44);
+            await Merge(chart, data);
+
+            data.HighSkill += 5;
+            data.BestProgress = new string('x', 64);
+            data.LastProgress = new string('x', 64);
+            await Merge(chart, data);
+            Assert.Equal(new string('2', 20) + new string('0', 44), Load(chart.Id).ProgressBar);
+        }
+
+        [Fact]
         public async Task LastPlayOnlyImport_ShouldSeedAMissingBestAndOnlyMoveItForward()
         {
             var chart = SeedChart();

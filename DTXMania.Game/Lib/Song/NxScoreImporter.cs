@@ -90,13 +90,13 @@ namespace DTXMania.Game.Lib.Song
                 // its last play's record instead. Either way the stored best only moves
                 // forward: keep the one that got further, or NX's HiSkill record when it
                 // got as far with the higher skill. Malformed records are ignored.
-                var hasBest = data.BestProgress.Length == NxProgressRecord.SectionCount;
+                var hasBest = NxProgressRecord.IsValid(data.BestProgress);
                 var candidate = hasBest ? data.BestProgress : data.LastProgress;
-                if (candidate?.Length == NxProgressRecord.SectionCount)
+                if (NxProgressRecord.IsValid(candidate))
                 {
                     var nxReached = NxProgressRecord.ReachedLength(candidate);
                     var storedReached = NxProgressRecord.ReachedLength(score.ProgressBar);
-                    if (score.ProgressBar?.Length != NxProgressRecord.SectionCount
+                    if (!NxProgressRecord.IsValid(score.ProgressBar)
                         || nxReached > storedReached
                         || (hasBest && nxSkillRecord && nxReached == storedReached))
                         score.ProgressBar = candidate;
