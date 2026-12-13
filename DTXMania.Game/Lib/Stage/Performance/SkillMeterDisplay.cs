@@ -49,25 +49,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _bitmapValue = UsesBitmapValue(resourceManager.CurrentTheme ?? SkinTheme.Empty);
 
-            try
-            {
-                resourceManager.TryLoadTexture(TexturePath.PerfGraphMain, out var backgroundTexture);
-                _backgroundTexture = backgroundTexture;
-            }
-            catch (Exception)
-            {
-                _backgroundTexture = null;
-            }
-
-            try
-            {
-                resourceManager.TryLoadTexture(TexturePath.PerfGraphGauge, out var gaugeTexture);
-                _gaugeTexture = gaugeTexture;
-            }
-            catch (Exception)
-            {
-                _gaugeTexture = null;
-            }
+            // A sheet that fails to load is released, not drawn as its 1x1 fallback, so a
+            // missing graph sheet falls back to the font-drawn value.
+            _backgroundTexture = LanesPlayfield.LoadOptional(resourceManager, TexturePath.PerfGraphMain, out _);
+            _gaugeTexture = LanesPlayfield.LoadOptional(resourceManager, TexturePath.PerfGraphGauge, out _);
 
             try
             {
@@ -147,7 +132,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var valuePos = new Vector2(
                 bgPos.X + PerformanceUILayout.SkillMeter.GaugeOffset.X - 1,
                 barTopY + PerformanceUILayout.SkillMeter.NumberOffsetFromTopOfBar);
-            if (_bitmapValue && _backgroundTexture != null)
+            if (DrawsBitmapValue(_bitmapValue, _backgroundTexture))
             {
                 // NX writes the value with the skin's own small numerals.
                 float x = valuePos.X;
@@ -201,6 +186,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal static bool UsesBitmapValue(ISkinTheme theme) =>
             !string.Equals(theme.GetString("Performance.SkillMeterValueStyle", "bitmap"), "font",
                 StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Bitmap numerals need the skin style and a graph sheet that actually loaded.</summary>
+        internal static bool DrawsBitmapValue(bool bitmapStyle, [NotNullWhen(true)] ITexture? graphTexture) =>
+            bitmapStyle && graphTexture != null;
 
         /// <summary>Source cell of a value character in 7_Graph_main.png; null for a blank.</summary>
         internal static Rectangle? GetValueGlyphSource(char ch)

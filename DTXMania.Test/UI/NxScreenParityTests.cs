@@ -238,6 +238,14 @@ namespace DTXMania.Test.UI
                     new ResultSavePresentation(ResultSaveState.Saved))));
             Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(
                 Theme("Result.ShowDefaultPlaybackProfile=true"), defaultRun));
+            // A saved, manually played default run keeps its average hit timing row,
+            // without the default speed caption.
+            var timedRun = ResultScreenModel.Create(
+                new PerformanceSummary { AverageHitTimingMs = 12, FastCount = 3, SlowCount = 5 }, null, 0, null, null,
+                new ResultSavePresentation(ResultSaveState.Saved));
+            Assert.NotEmpty(timedRun.HitTimingText);
+            Assert.True(ResultScreenRenderer.ShouldShowPlaybackGroup(SkinTheme.Empty, timedRun));
+            Assert.False(ResultScreenRenderer.ShowsPlaybackProfile(SkinTheme.Empty, timedRun));
         }
 
         [Fact]
