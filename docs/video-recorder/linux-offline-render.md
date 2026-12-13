@@ -87,6 +87,22 @@ case-drifted chip/BGM/preview/AVI/jacket names resolve through the
 exact-first lookup (unchanged behavior on case-insensitive volumes,
 working fallback on case-sensitive Linux/APFS).
 
+### `--skin` and `--scroll-speed` for the look of the video
+
+```bash
+... render "/absolute/song/actual-chart.dtx" --output "/absolute/output" \
+  --skin "/absolute/DTXManiaNX/System/GALAXY WAVE JPN" --scroll-speed 400
+```
+
+Both are optional and are the only look settings a render takes.
+`--skin` is an absolute skin folder (CX or NX layout) seeded as
+`SkinPath`; it must contain `Graphics/1_background.jpg` or
+`Graphics/2_background.jpg`, the same check the game uses, so a wrong
+folder fails before launch instead of silently rendering the bundled
+skin. `--scroll-speed` is the config percent seeded as `ScrollSpeed`: 50
+to 400 in steps of 50 (`400` is x4.0). Without them the render uses
+`SkinPath=Default` and the game's default scroll speed.
+
 ### Default output and the ignored `renders/` directories
 
 Default output is `./renders` relative to the invocation directory. Any
@@ -98,7 +114,8 @@ the repo so artifacts never sit next to source.
 
 `render` always seeds a fixed canonical config (all AutoPlay lanes,
 NoFail, 1280x720 windowed, `PlaySpeedPercent=100`, `PitchSemitones=0`,
-`VSyncWait=false`, `Metronome=false`, one `SongRoot.0`, `SkinPath=Default`,
+`VSyncWait=false`, `Metronome=false`, one `SongRoot.0`, `SkinPath=Default`
+unless `--skin` is given, `ScrollSpeed` only from `--scroll-speed`,
 fresh API key/port) and never reads `config.ini`, the source database, or
 inherited `DTXMANIA_APPDATA_ROOT`. Nothing is written to your song files
 or your normal database. `record`/`doctor` keep their read-only source

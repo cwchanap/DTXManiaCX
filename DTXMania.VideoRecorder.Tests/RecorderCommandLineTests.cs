@@ -488,6 +488,100 @@ public sealed class RecorderCommandLineTests
     }
 
     [Fact]
+    public void Parse_RenderWithoutLookOptions_ShouldLeaveSkinAndScrollSpeedUnset()
+    {
+        var command = RecorderCommandLine.Parse(new[] { "render", "song.dtx" });
+
+        Assert.Null(command.SkinPath);
+        Assert.Null(command.ScrollSpeedPercent);
+    }
+
+    [Fact]
+    public void Parse_RenderWithSkinAndScrollSpeed_ShouldNormalizeTheSkinAndKeepThePercent()
+    {
+        var command = RecorderCommandLine.Parse(new[]
+        {
+            "render", "song.dtx", "--skin", "skins/NX", "--scroll-speed", "400"
+        });
+
+        Assert.Equal(Path.GetFullPath("skins/NX"), command.SkinPath);
+        Assert.Equal(400, command.ScrollSpeedPercent);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("25")]
+    [InlineData("450")]
+    [InlineData("125")]
+    [InlineData("4.0")]
+    [InlineData("-100")]
+    [InlineData("fast")]
+    public void Parse_RenderWithScrollSpeedOutsideTheGameSteps_ShouldExpectFailure(string value)
+    {
+        var exception = Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(new[] { "render", "song.dtx", "--scroll-speed", value }));
+
+        Assert.Contains("--scroll-speed", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--skin")]
+    [InlineData("--scroll-speed")]
+    public void Parse_RenderWithDuplicateLookOption_ShouldExpectFailure(string option)
+    {
+        var value = option == "--skin" ? "skin" : "200";
+
+        Assert.Throws<ArgumentException>(
+            () => RecorderCommandLine.Parse(
+                new[] { "render", "song.dtx", option, value, option, value }));
+    }
+
+    [Fact]
+    public void ValidateRender_WithSkinThatHasABackground_ShouldSucceed()
+    {
+        using var fixture = RenderFixture.Create();
+        var skin = fixture.CreateSkin("2_background.jpg");
+
+        RecorderCommandLine.ValidateRender(
+            fixture.Command with { SkinPath = skin },
+            RecorderCommandLine.ReadRenderEnvironment(),
+            isWindows: true,
+            isMacOS: false);
+    }
+
+    [Fact]
+    public void ValidateRender_WithFolderThatIsNotASkin_ShouldExpectFailure()
+    {
+        using var fixture = RenderFixture.Create();
+        var notASkin = fixture.CreateSkin("other.png");
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => RecorderCommandLine.ValidateRender(
+                fixture.Command with { SkinPath = notASkin },
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+
+        Assert.Contains("not a skin folder", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValidateRender_WithMissingSkin_ShouldExpectFailure()
+    {
+        using var fixture = RenderFixture.Create();
+        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => RecorderCommandLine.ValidateRender(
+                fixture.Command with { SkinPath = missing },
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+
+        Assert.Contains("does not exist", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ReadRenderEnvironment_WithInvalidObsSettings_ShouldIgnoreThem()
     {
         var environment = RecorderCommandLine.ReadRenderEnvironment();
@@ -633,6 +727,16 @@ public sealed class RecorderCommandLineTests
         public RecorderCommand Command { get; }
 
         public string OutsideRoot { get; }
+
+        /// <summary>Creates a skin-shaped folder holding one Graphics file.</summary>
+        public string CreateSkin(string graphicsFileName)
+        {
+            var skin = Path.Combine(_root, "Skin " + Guid.NewGuid().ToString("N"));
+            var graphics = Path.Combine(skin, "Graphics");
+            Directory.CreateDirectory(graphics);
+            File.WriteAllBytes(Path.Combine(graphics, graphicsFileName), new byte[] { 0xFF, 0xD8 });
+            return skin;
+        }
 
         public static RenderFixture Create()
         {

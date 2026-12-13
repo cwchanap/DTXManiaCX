@@ -79,7 +79,10 @@ internal static class Program
 
         try
         {
-            var sandbox = RecordingSandbox.CreateForRender(songRoot);
+            var sandbox = RecordingSandbox.CreateForRender(
+                songRoot,
+                command.SkinPath,
+                command.ScrollSpeedPercent);
             var diagnostics = new RecorderDiagnostics(
                 command.OutputDirectory!,
                 Path.GetFileName(sandbox.RunRoot),
