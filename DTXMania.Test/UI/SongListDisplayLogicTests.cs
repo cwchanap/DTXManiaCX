@@ -735,6 +735,50 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenNoSharedFonts_ShouldDrawArtistOnCoveringFace()
+    {
+        // HPA-736 merge review: with both shared UI fonts missing, the
+        // selected song's artist still draws through its own covering face —
+        // the artist role face first, then the song-title family face.
+        var artistFont = CreateCoveringFont();
+        var songTitleFont = CreateCoveringFont();
+        var display = new SongListDisplay
+        {
+            ArtistFont = artistFont.Object,
+            SongTitleFont = songTitleFont.Object
+        };
+        Assert.Null(GetField<SpriteFont?>(display, "_font"));
+        Assert.Null(GetField<IFont?>(display, "_managedFont"));
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        // The title resolves through the song-title family face (no bar-title
+        // role face is set)...
+        songTitleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+        // ...and the artist through the preferred artist role face.
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        songTitleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
     public void ResolveCommentFace_WhenSongTitleFontCovers_ShouldReturnIt()
     {
         var songTitleFont = CreateCoveringFont();
