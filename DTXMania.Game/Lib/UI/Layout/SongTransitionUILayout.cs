@@ -58,6 +58,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int FontSize = 30;
             // NX: 30pt edge-mode artist (≈40px em), squeezed like the title past 625px.
             public const int NxPointSize = 30;
+            // The font request for that 40px em: asking for 30px would snap to the
+            // 24px asset the regular artist font already uses.
+            public const int NxFontRequestSize = 40;
 
             public static Vector2 Position => new Vector2(X, Y);
             public static Vector2 Size => new Vector2(Width, Height);

@@ -63,7 +63,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 try
                 {
-                    _nameFont = ManagedFont.CreateFont(_graphicsDevice, "NotoSerifJP", 24, FontStyle.Regular);
+                    // The same face as the result screen's GUEST nameplate.
+                    _nameFont = ManagedFont.CreateFont(_graphicsDevice,
+                        (resourceManager.CurrentTheme ?? SkinTheme.Empty).GetSongTitleFontFamily(), 24, FontStyle.Regular);
                 }
                 catch (Exception)
                 {
@@ -106,8 +108,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // band at the same spot and size as the result screen.
             if (_playerName != null && _nameFont != null)
             {
-                var namePosition = PerformanceUILayout.SkillPanel.PanelPosition
-                    + NxResultGlyphs.Offsets.PlayerName.ToVector2();
+                var namePosition = EdgeText.NxPosition(_nameFont,
+                    PerformanceUILayout.SkillPanel.PanelPosition + NxResultGlyphs.Offsets.PlayerName.ToVector2(),
+                    NxResultGlyphs.SongInfo.PlayerNamePointSize);
                 float nameScale = EdgeText.ScaleForPointSize(_nameFont, NxResultGlyphs.SongInfo.PlayerNamePointSize);
                 _nameFont.DrawString(spriteBatch, _playerName, namePosition, Color.White,
                     0f, Vector2.Zero, new Vector2(nameScale, nameScale), SpriteEffects.None, 0f);

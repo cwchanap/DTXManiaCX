@@ -385,7 +385,7 @@ namespace DTXMania.Game.Lib.Stage
                 _nxArtistFont = null;
                 // NX's 30pt artist is ~40px; the 30px request would snap to the 24px asset.
                 if (UsesEdgeTitleStyle(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
-                    _nxArtistFont = _resourceManager?.LoadFont(SongTitleFontFamily, SongTransitionUILayout.Artist.NxPointSize);
+                    _nxArtistFont = _resourceManager?.LoadFont(SongTitleFontFamily, SongTransitionUILayout.Artist.NxFontRequestSize);
             }
             catch (Exception)
             {

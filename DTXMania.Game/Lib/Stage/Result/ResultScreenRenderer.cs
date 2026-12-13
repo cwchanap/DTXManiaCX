@@ -1082,7 +1082,7 @@ namespace DTXMania.Game.Lib.Stage.Result
                 DrawLagRun(spriteBatch, FormatResultCount(summary.FastCount),
                     origin + NxResultGlyphs.Offsets.FastCountRight, red: false, countFont, textColor);
                 DrawLagRun(spriteBatch, FormatResultCount(summary.SlowCount),
-                    origin + NxResultGlyphs.Offsets.SlowCountRight, red: true, countFont, Color.Red);
+                    origin + NxResultGlyphs.Offsets.SlowCountRight, red: true, countFont, Color.Red * panelAlpha);
             }
 
             DrawNxSongInfo(spriteBatch, model, panelAlpha);
