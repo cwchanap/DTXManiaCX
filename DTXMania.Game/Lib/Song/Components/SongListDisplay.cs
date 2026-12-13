@@ -1287,19 +1287,25 @@ namespace DTXMania.Game.Lib.Song.Components
             if (_font != null)
             {
                 var titleFace = titleFont?.SpriteFont ?? _font;
-                spriteBatch.DrawString(titleFace, text, textPos, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+                // Same screen-edge budget the pooled and enhanced paths
+                // compress against, applied at this bar's actual title
+                // origin; X squeezes only, Y keeps the perspective scale.
+                var compressX = ResolveBasicTitleCompressX(
+                    titleFace.MeasureString(text).X, textScale.X, textPos.X);
+                spriteBatch.DrawString(titleFace, text, textPos, textColor, 0f, Vector2.Zero,
+                    new Vector2(textScale.X * compressX, textScale.Y), SpriteEffects.None, 0f);
             }
             else if (_managedFont != null)
             {
                 // Use managed font's drawing method with scaling (if supported)
-                (titleFont ?? _managedFont).DrawString(spriteBatch, text, textPos, textColor);
+                DrawBasicTitleManaged(spriteBatch, titleFont ?? _managedFont, text, textPos, textColor);
             }
             else if (titleFont != null)
             {
                 // Both shared UI fonts failed to load but a covering title
                 // face did: draw the title on it rather than the placeholder
                 // rectangle.
-                titleFont.DrawString(spriteBatch, text, textPos, textColor);
+                DrawBasicTitleManaged(spriteBatch, titleFont, text, textPos, textColor);
             }
             else
             {
@@ -1339,6 +1345,27 @@ namespace DTXMania.Game.Lib.Song.Components
             // cached text). Mirrors DrawBarInfoWithPerspective so the indicator appears in the
             // basic rendering path as well.
             DrawBookmarkGlyph(spriteBatch, node, itemBounds, opacityFactor);
+        }
+
+        /// <summary>
+        /// Managed-face variant of the basic-path title draw: the same
+        /// screen-edge budget as the pooled and enhanced paths, squeezed
+        /// through the scaled overload only when the face's width overflows —
+        /// an uncompressed title keeps the plain 4-argument draw. These faces
+        /// draw unscaled today, so the squeeze lands on X at scale 1.
+        /// </summary>
+        private static void DrawBasicTitleManaged(SpriteBatch spriteBatch, IFont face, string text, Vector2 textPos, Color textColor)
+        {
+            var compressX = ResolveBasicTitleCompressX(face.MeasureString(text).X, 1f, textPos.X);
+            if (compressX < 1f)
+            {
+                face.DrawString(spriteBatch, text, textPos, textColor, 0f, Vector2.Zero,
+                    new Vector2(compressX, 1f), SpriteEffects.None, 0f);
+            }
+            else
+            {
+                face.DrawString(spriteBatch, text, textPos, textColor);
+            }
         }
 
         /// <summary>
@@ -1440,6 +1467,22 @@ namespace DTXMania.Game.Lib.Song.Components
             float nativeWidth = face.MeasureString(text).X;
             float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
             return nativeWidth > budget ? budget / nativeWidth : 1f;
+        }
+
+        /// <summary>
+        /// Horizontal squeeze for the basic-path title: 1 when the face's
+        /// drawn width (native × <paramref name="drawScaleX"/>) fits the
+        /// shared screen-edge budget at this bar's title origin, else the
+        /// factor that shrinks X only — the same
+        /// <see cref="SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge"/>
+        /// budget the pooled texture and the enhanced-path fallback
+        /// compress against. Y scale is the caller's to preserve.
+        /// </summary>
+        internal static float ResolveBasicTitleCompressX(float nativeWidth, float drawScaleX, float titleLeftX)
+        {
+            float drawnWidth = nativeWidth * drawScaleX;
+            float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
+            return drawnWidth > budget ? budget / drawnWidth : 1f;
         }
 
         /// <summary>

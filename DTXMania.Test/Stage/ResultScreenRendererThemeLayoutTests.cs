@@ -5,6 +5,7 @@ using DTXMania.Game.Lib.Stage.Result;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
+using Moq;
 using Xunit;
 
 namespace DTXMania.Test.Stage
@@ -199,6 +200,33 @@ namespace DTXMania.Test.Stage
             var theme = SkinTheme.Parse(new[] { "Result.JacketPanelX=467", "Result.JacketPanelY=260" });
 
             Assert.Equal(new Vector2(467f, 260f), ResultScreenRenderer.ResolveJacketPanelPosition(theme));
+        }
+
+        [Fact]
+        public void ResolveJacketPanelRightX_WithRealPanelTexture_ShouldUseTextureWidth()
+        {
+            var panel = new Mock<ITexture>();
+            panel.SetupGet(t => t.Width).Returns(400);
+            panel.SetupGet(t => t.Height).Returns(380);
+
+            // 467 + a skin's wider 400px panel → right edge 867.
+            var theme = SkinTheme.Parse(new[] { "Result.JacketPanelX=467" });
+            Assert.Equal(867, ResultScreenRenderer.ResolveJacketPanelRightX(theme, panel.Object));
+        }
+
+        [Fact]
+        public void ResolveJacketPanelRightX_WithFallbackOrMissingPanel_ShouldUseAuthoredWidth()
+        {
+            var theme = SkinTheme.Parse(new[] { "Result.JacketPanelX=467" });
+
+            // 467 + authored 349px panel → right edge 816, matching the real
+            // bundled panel so a failed decode cannot collapse the envelope.
+            Assert.Equal(816, ResultScreenRenderer.ResolveJacketPanelRightX(theme, null));
+
+            var fallback = new Mock<ITexture>();
+            fallback.SetupGet(t => t.Width).Returns(1);
+            fallback.SetupGet(t => t.Height).Returns(1);
+            Assert.Equal(816, ResultScreenRenderer.ResolveJacketPanelRightX(theme, fallback.Object));
         }
 
         [Fact]

@@ -1247,6 +1247,108 @@ public class SongListDisplayLogicTests
         Assert.Equal(selected ? 720f : 743f, title.X);
     }
 
+    // HPA-736 round 7: the basic draw path bypassed the pooled/enhanced
+    // screen-edge budget, so an over-wide title face ran off the 1280px
+    // edge. Both managed branches now squeeze X through the scaled
+    // overload at the bar's actual title origin while Y stays untouched.
+
+    [Theory]
+    [InlineData(709, false, false, 787f)] // CX Neon unselected bar + preview offset 78
+    [InlineData(701, true, true, 756f)]   // CX Neon selected bar + preview offset 55
+    public void DrawBasicSongItemWithPerspective_WhenManagedTitleExceedsBudget_ShouldCompressXOnly(
+        int barX, bool isSelected, bool isCenter, float titleLeftX)
+    {
+        var managedFont = new Mock<IFont>();
+        managedFont.SetupGet(f => f.SpriteFont).Returns((SpriteFont?)null);
+        managedFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(700f, 16f));
+        var display = new SongListDisplay { ManagedFont = managedFont.Object };
+        var preview = CreateTexture(400, 400);
+        var skin = CreateTexture();
+        SetField(display, "_defaultBarPreview", preview.Object);
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        var bounds = new Rectangle(barX, isCenter ? 269 : 100, 510, 48);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, bounds, isSelected, isCenter, 0, 1f, 1f);
+
+        var budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
+        var expectedCompressX = budget / 700f;
+        managedFont.Verify(x => x.DrawString(
+            null!, "Song",
+            It.Is<Vector2>(p => Math.Abs(p.X - titleLeftX) < 0.01f),
+            It.IsAny<Color>(),
+            0f, Vector2.Zero,
+            It.Is<Vector2>(s => Math.Abs(s.X - expectedCompressX) < 0.001f && s.Y == 1f),
+            SpriteEffects.None, 0f), Times.Once);
+        managedFont.Verify(x => x.DrawString(null!, "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenOnlyTitleFaceAvailable_ShouldCompressOnThatFace()
+    {
+        // Both shared UI fonts failed to load: the covering title face alone
+        // still owes the screen-edge budget its squeeze.
+        var titleFont = new Mock<IFont>();
+        titleFont.SetupGet(f => f.SpriteFont).Returns((SpriteFont?)null);
+        titleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+        titleFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(700f, 16f));
+        var display = new SongListDisplay { BarTitleFont = titleFont.Object };
+        var preview = CreateTexture(400, 400);
+        var skin = CreateTexture();
+        SetField(display, "_defaultBarPreview", preview.Object);
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(709, 100, 510, 48), false, false, 0, 1f, 1f);
+
+        var budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(787f);
+        titleFont.Verify(x => x.DrawString(
+            null!, "Song",
+            It.Is<Vector2>(p => Math.Abs(p.X - 787f) < 0.01f),
+            It.IsAny<Color>(),
+            0f, Vector2.Zero,
+            It.Is<Vector2>(s => Math.Abs(s.X - budget / 700f) < 0.001f && s.Y == 1f),
+            SpriteEffects.None, 0f), Times.Once);
+        titleFont.Verify(x => x.DrawString(null!, "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenManagedTitleFitsBudget_ShouldKeepPlainDraw()
+    {
+        var managedFont = new Mock<IFont>();
+        managedFont.SetupGet(f => f.SpriteFont).Returns((SpriteFont?)null);
+        managedFont.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(300f, 16f));
+        var display = new SongListDisplay { ManagedFont = managedFont.Object };
+        var preview = CreateTexture(400, 400);
+        var skin = CreateTexture();
+        SetField(display, "_defaultBarPreview", preview.Object);
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(709, 100, 510, 48), false, false, 0, 1f, 1f);
+
+        // 300px fits the 488px budget at the 787 origin: the plain 4-arg draw
+        // stays, exactly as before the budget existed on this path.
+        managedFont.Verify(x => x.DrawString(null!, "Song",
+            It.Is<Vector2>(p => Math.Abs(p.X - 787f) < 0.01f),
+            It.IsAny<Color>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
     [Fact]
     public void DrawBasicSongItemWithPerspective_WhenPreviewNotYetGenerated_ShouldKeepDefaultWithoutLoading()
     {
