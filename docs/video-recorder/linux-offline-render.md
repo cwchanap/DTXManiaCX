@@ -95,7 +95,8 @@ working fallback on case-sensitive Linux/APFS).
 ```
 
 Both are optional and are the only look settings a render takes.
-`--skin` is an absolute skin folder (CX or NX layout) seeded as
+`--skin` is a skin folder (CX or NX layout), resolved against the
+invocation directory like the chart and seeded as an absolute
 `SkinPath`; it must contain `Graphics/1_background.jpg` or
 `Graphics/2_background.jpg`, the same check the game uses, so a wrong
 folder fails before launch instead of silently rendering the bundled
