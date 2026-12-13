@@ -28,13 +28,6 @@ internal static class RecorderCommandLine
     private const string AppDataEnvironmentVariable = "DTXMANIA_APPDATA_ROOT";
     private const string DefaultObsUrl = "ws://127.0.0.1:4455";
 
-    // Mirror ScrollSpeedRange in DTXMania.Game/Lib/Config/ScrollSpeedRange.cs
-    // (the recorder keeps no game reference). The game snaps other values,
-    // so render rejects them instead of silently rendering another speed.
-    private const int ScrollSpeedMinPercent = 50;
-    private const int ScrollSpeedMaxPercent = 400;
-    private const int ScrollSpeedStepPercent = 50;
-
     public static RecorderCommand Parse(IReadOnlyList<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -145,11 +138,15 @@ internal static class RecorderCommandLine
                         throw new ArgumentException("render accepts --skin only once.", nameof(args));
                     skinPath = value;
                     break;
-                default:
+                case "--scroll-speed":
                     if (scrollSpeedPercent is not null)
                         throw new ArgumentException("render accepts --scroll-speed only once.", nameof(args));
                     scrollSpeedPercent = ParseScrollSpeedPercent(value);
                     break;
+                default:
+                    // The allowlist above and these cases must change together.
+                    throw new InvalidOperationException(
+                        $"Render option '{option}' is allowed but has no parser.");
             }
         }
 
@@ -178,19 +175,14 @@ internal static class RecorderCommandLine
 
     /// <summary>
     /// Parses a render scroll speed as the game's config percent (100 is
-    /// x1.0, 400 is x4.0): an integer step of 50 from 50 to 400.
+    /// x1.0, 400 is x4.0); see <see cref="RenderScrollSpeed"/>.
     /// </summary>
     private static int ParseScrollSpeedPercent(string value)
     {
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var percent) ||
-            percent < ScrollSpeedMinPercent ||
-            percent > ScrollSpeedMaxPercent ||
-            percent % ScrollSpeedStepPercent != 0)
+            !RenderScrollSpeed.IsValid(percent))
         {
-            throw new ArgumentException(
-                $"--scroll-speed must be a percent from {ScrollSpeedMinPercent} to {ScrollSpeedMaxPercent} " +
-                $"in steps of {ScrollSpeedStepPercent} (400 is x4.0), not '{value}'.",
-                "args");
+            throw new ArgumentException(RenderScrollSpeed.DescribeInvalid(value), "args");
         }
 
         return percent;
@@ -329,6 +321,11 @@ internal static class RecorderCommandLine
         ValidateSongRoot(command.ChartPath!, command.SongRoot);
         if (command.SkinPath is not null)
             ValidateRenderSkin(command.SkinPath);
+        if (command.ScrollSpeedPercent is { } percent && !RenderScrollSpeed.IsValid(percent))
+        {
+            throw new InvalidOperationException(
+                RenderScrollSpeed.DescribeInvalid(percent.ToString(CultureInfo.InvariantCulture)));
+        }
     }
 
     public static string Usage() =>

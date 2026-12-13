@@ -496,16 +496,20 @@ public sealed class RecorderCommandLineTests
         Assert.Null(command.ScrollSpeedPercent);
     }
 
-    [Fact]
-    public void Parse_RenderWithSkinAndScrollSpeed_ShouldNormalizeTheSkinAndKeepThePercent()
+    [Theory]
+    [InlineData("50", 50)]
+    [InlineData("400", 400)]
+    public void Parse_RenderWithSkinAndScrollSpeed_ShouldNormalizeTheSkinAndKeepThePercent(
+        string value,
+        int expectedPercent)
     {
         var command = RecorderCommandLine.Parse(new[]
         {
-            "render", "song.dtx", "--skin", "skins/NX", "--scroll-speed", "400"
+            "render", "song.dtx", "--skin", "skins/NX", "--scroll-speed", value
         });
 
         Assert.Equal(Path.GetFullPath("skins/NX"), command.SkinPath);
-        Assert.Equal(400, command.ScrollSpeedPercent);
+        Assert.Equal(expectedPercent, command.ScrollSpeedPercent);
     }
 
     [Theory]
@@ -536,11 +540,13 @@ public sealed class RecorderCommandLineTests
                 new[] { "render", "song.dtx", option, value, option, value }));
     }
 
-    [Fact]
-    public void ValidateRender_WithSkinThatHasABackground_ShouldSucceed()
+    [Theory]
+    [InlineData("1_background.jpg")]
+    [InlineData("2_background.jpg")]
+    public void ValidateRender_WithSkinThatHasABackground_ShouldSucceed(string background)
     {
         using var fixture = RenderFixture.Create();
-        var skin = fixture.CreateSkin("2_background.jpg");
+        var skin = fixture.CreateSkin(background);
 
         RecorderCommandLine.ValidateRender(
             fixture.Command with { SkinPath = skin },
@@ -563,6 +569,39 @@ public sealed class RecorderCommandLineTests
                 isMacOS: false));
 
         Assert.Contains("not a skin folder", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValidateRender_WithRelativeSkin_ShouldExpectFailure()
+    {
+        using var fixture = RenderFixture.Create();
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => RecorderCommandLine.ValidateRender(
+                fixture.Command with { SkinPath = Path.Combine("skins", "NX") },
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+
+        Assert.Contains("absolute", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(125)]
+    [InlineData(450)]
+    public void ValidateRender_WithScrollSpeedOutsideTheGameSteps_ShouldExpectFailure(int percent)
+    {
+        using var fixture = RenderFixture.Create();
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => RecorderCommandLine.ValidateRender(
+                fixture.Command with { ScrollSpeedPercent = percent },
+                RecorderCommandLine.ReadRenderEnvironment(),
+                isWindows: true,
+                isMacOS: false));
+
+        Assert.Contains("--scroll-speed", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

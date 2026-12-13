@@ -801,6 +801,27 @@ public sealed class RecordingSandboxTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(125)]
+    [InlineData(450)]
+    public void CreateForRender_WithScrollSpeedOutsideTheGameSteps_ShouldReject(int percent)
+    {
+        var songRoot = CreateSongRoot();
+
+        try
+        {
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => RecordingSandbox.CreateForRender(songRoot, skinPath: null, scrollSpeedPercent: percent));
+
+            Assert.Contains("--scroll-speed", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Delete(songRoot);
+        }
+    }
+
     [Fact]
     public void CreateForRender_WhenSongRootMissing_ShouldReject()
     {

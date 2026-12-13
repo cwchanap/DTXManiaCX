@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using DTXMania.VideoRecorder.Config;
+using DTXMania.VideoRecorder.Configuration;
 
 namespace DTXMania.VideoRecorder.Sandbox;
 
@@ -122,6 +123,12 @@ internal sealed class RecordingSandbox
         {
             throw new InvalidOperationException(
                 $"Render skin '{skinPath}' must be an absolute path.");
+        }
+        if (scrollSpeedPercent is { } requestedPercent && !RenderScrollSpeed.IsValid(requestedPercent))
+        {
+            throw new InvalidOperationException(
+                RenderScrollSpeed.DescribeInvalid(
+                    requestedPercent.ToString(CultureInfo.InvariantCulture)));
         }
 
         if (!Directory.Exists(normalizedSongRoot))
