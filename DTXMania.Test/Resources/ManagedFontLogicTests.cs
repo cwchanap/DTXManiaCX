@@ -489,11 +489,61 @@ public class ManagedFontLogicTests
         Assert.Equal(coversMiddleDot, font.SupportsCharacter('·'));
     }
 
-    private static ManagedFont CreateFontFromXnb(string assetName)
+    // HPA-736 merge review: the glyph-signature filter cannot see .notdef
+    // holes smaller than its group threshold. Orbitron's source cmap lacks
+    // exactly U+005E '^' — a singleton the audited per-family exclusion
+    // removes, but only when the font carries shipped-family provenance.
+
+    [Theory]
+    [InlineData("Orbitron-10")]
+    [InlineData("Orbitron-14")]
+    [InlineData("Orbitron-18")]
+    [InlineData("Orbitron-24")]
+    [InlineData("Orbitron-32")]
+    [InlineData("Orbitron-40")]
+    public void SupportsCharacter_WithOrbitronProvenance_ShouldRejectCaretHole(string assetName)
+    {
+        var font = CreateFontFromXnb(assetName, "Orbitron");
+
+        // '^' bakes onto the shared .notdef glyph; its ASCII neighbours are
+        // real glyphs and stay supported.
+        Assert.False(font.SupportsCharacter('^'));
+        Assert.True(font.SupportsCharacter('_'));
+        Assert.True(font.SupportsCharacter('`'));
+    }
+
+    [Theory]
+    [InlineData("ShareTechMono-11")]
+    [InlineData("ShareTechMono-14")]
+    [InlineData("ShareTechMono-18")]
+    public void SupportsCharacter_WithShareTechMonoProvenance_ShouldKeepCaret(string assetName)
+    {
+        var font = CreateFontFromXnb(assetName, "ShareTechMono");
+
+        // The audit found no singleton holes in ShareTechMono: '^' is a real
+        // glyph there.
+        Assert.True(font.SupportsCharacter('^'));
+    }
+
+    [Fact]
+    public void SupportsCharacter_WithoutFamilyProvenance_ShouldKeepBakedCaret()
+    {
+        // The same Orbitron bake wrapped without shipped-family provenance
+        // keeps its baked set untouched — the singleton audit only applies
+        // when the family is known, so '^' still reports supported here.
+        var font = CreateFontFromXnb("Orbitron-24");
+
+        Assert.True(font.SupportsCharacter('^'));
+    }
+
+    private static ManagedFont CreateFontFromXnb(string assetName, string? family = null)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb");
         Assert.True(File.Exists(path), $"Built spritefont asset missing: {path}");
-        return new ManagedFont(SpriteFontXnb.ReadSpriteFont(path), assetName, 14);
+        var spriteFont = SpriteFontXnb.ReadSpriteFont(path);
+        return family == null
+            ? new ManagedFont(spriteFont, assetName, 14)
+            : ManagedFont.CreateFont(spriteFont, family);
     }
 
     [Fact]

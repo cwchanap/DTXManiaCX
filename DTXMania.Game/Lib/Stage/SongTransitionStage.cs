@@ -835,13 +835,16 @@ namespace DTXMania.Game.Lib.Stage
                     DrawShadowTitleAndArtist(spriteBatch, theme);
 
                 // The PLAY/PITCH profile is fixed telemetry text (always contains
-                // a middle dot), so it draws in the theme's mono caption face —
-                // never the artist display face, which may be Orbitron and lacks
-                // U+00B7. Strings no preferred face covers fall to the explicit
-                // NotoSerifJP serif, then the legacy artist/title fonts only when
-                // even that is unavailable.
+                // a middle dot), so the theme's mono caption face keeps priority,
+                // then the song-title family faces at artist/title size — a
+                // covering family (e.g. BIZ UDPGothic) keeps its captions
+                // in-family instead of dropping to the serif. Strings no
+                // preferred face covers (an Orbitron family lacks U+00B7) fall
+                // to the explicit NotoSerifJP serif, then the legacy artist/title
+                // fonts only when even that is unavailable.
                 var profileFont = DisplayText.SelectFont(_playbackProfileText, _coverageCache,
-                    _playbackSerifFont, _artistFont ?? _titleFont, _playbackProfileFont);
+                    _playbackSerifFont, _artistFont ?? _titleFont,
+                    _playbackProfileFont, _artistFont, _titleFont);
                 if (profileFont != null && !string.IsNullOrEmpty(_playbackProfileText))
                 {
                     profileFont.DrawStringWithShadow(

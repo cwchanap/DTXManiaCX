@@ -1357,10 +1357,13 @@ namespace DTXMania.Test.Stage
         {
             var stage = CreateStage();
             var orbitronProfile = OrbitronLikeFont();
+            // The song-title family faces sit in the preferred chain now, so
+            // they must genuinely lack U+00B7 for the serif to win.
+            var orbitronArtist = OrbitronLikeFont();
+            var orbitronTitle = OrbitronLikeFont();
             var playbackSerif = SerifFont();
-            var legacyArtist = SerifFont();
-            ReflectionHelpers.SetPrivateField(stage, "_titleFont", null);
-            ReflectionHelpers.SetPrivateField(stage, "_artistFont", legacyArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_titleFont", orbitronTitle.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_artistFont", orbitronArtist.Object);
             ReflectionHelpers.SetPrivateField(stage, "_titleDisplayFont", null);
             ReflectionHelpers.SetPrivateField(stage, "_artistDisplayFont", null);
             ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", orbitronProfile.Object);
@@ -1379,15 +1382,65 @@ namespace DTXMania.Test.Stage
                 Color.Black * 0.8f,
                 new Vector2(1, 1)),
                 Times.Once);
-            // The legacy artist font — coverage-capable but not the designated
-            // fallback — never draws the profile while the serif is loaded.
-            legacyArtist.Verify(x => x.DrawStringWithShadow(
+            // No preferred face covers the middle dot, so none of them draws
+            // the profile while the explicit serif is loaded.
+            orbitronArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                It.Is<string>(text => text.Contains("PLAY", StringComparison.Ordinal)),
+                It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
+                Times.Never);
+            orbitronTitle.Verify(x => x.DrawStringWithShadow(
                 It.IsAny<SpriteBatch>(),
                 It.Is<string>(text => text.Contains("PLAY", StringComparison.Ordinal)),
                 It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
                 Times.Never);
             orbitronProfile.Verify(x => x.DrawStringWithShadow(
                 It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
+                Times.Never);
+        }
+
+        [Fact]
+        public void DrawText_WhenSongTitleFamilyCovers_ShouldDrawProfileOnArtistSizeFace()
+        {
+            // HPA-736 merge review: the song-title family faces join the
+            // preferred chain between the mono caption face and the explicit
+            // Noto serif, so a covering family (e.g. BIZ UDPGothic) keeps its
+            // playback captions in-family. Artist size is tried before title
+            // size.
+            var stage = CreateStage();
+            var orbitronProfile = OrbitronLikeFont();
+            var familyArtist = SerifFont();
+            var familyTitle = SerifFont();
+            var playbackSerif = SerifFont();
+            ReflectionHelpers.SetPrivateField(stage, "_titleFont", familyTitle.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_artistFont", familyArtist.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_titleDisplayFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistDisplayFont", null);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileFont", orbitronProfile.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackSerifFont", playbackSerif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_songTitle", null);
+            ReflectionHelpers.SetPrivateField(stage, "_artistName", null);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackProfileText", "PLAY 0.75x · PITCH +3 st");
+
+            InvokePrivateMethod(stage, "DrawText", ReflectionHelpers.CreateUninitializedSpriteBatch());
+
+            familyArtist.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                "PLAY 0.75x · PITCH +3 st",
+                SongTransitionUILayout.PlaybackProfile.Position,
+                SongTransitionUILayout.PlaybackProfile.TextColor,
+                Color.Black * 0.8f,
+                new Vector2(1, 1)),
+                Times.Once);
+            familyTitle.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                It.Is<string>(text => text.Contains("PLAY", StringComparison.Ordinal)),
+                It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
+                Times.Never);
+            playbackSerif.Verify(x => x.DrawStringWithShadow(
+                It.IsAny<SpriteBatch>(),
+                It.Is<string>(text => text.Contains("PLAY", StringComparison.Ordinal)),
                 It.IsAny<Vector2>(), It.IsAny<Color>(), It.IsAny<Color>(), It.IsAny<Vector2>()),
                 Times.Never);
         }

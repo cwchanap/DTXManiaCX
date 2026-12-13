@@ -1302,6 +1302,14 @@ namespace DTXMania.Game.Lib.Song.Components
                     DrawArtistNameWithManagedFont(spriteBatch, node.DatabaseSong.Artist, itemBounds, textScale, opacityFactor);
                 }
             }
+            else if (titleFont != null)
+            {
+                // Both shared UI fonts failed to load but a covering title
+                // face did: draw the title on it rather than the placeholder
+                // rectangle. The artist caption's chain needs the shared
+                // fonts, so it stays hidden here as before.
+                titleFont.DrawString(spriteBatch, text, textPos, textColor);
+            }
             else
             {
                 // Fallback: draw a simple rectangle to show the item exists with perspective
