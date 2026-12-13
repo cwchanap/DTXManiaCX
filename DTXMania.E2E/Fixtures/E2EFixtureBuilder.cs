@@ -184,12 +184,17 @@ public static class E2EFixtureBuilder
     /// derive from <see cref="E2EFixture.DtxRoot"/> plus the directory/file
     /// name constants. Defaults to the bundled CX Neon skin because the
     /// defect reproductions require it; pass useBundledDefaultSkin: false for
-    /// the minimal sandbox skin.
+    /// the minimal sandbox skin. playSpeedPercent/pitchSemitones seed the
+    /// playback profile: post-parity upstream hides the "PLAY …x · PITCH … st"
+    /// caption at default speed/pitch, so a visual recapture that needs the
+    /// caption visible must seed a non-default value (e.g. pitchSemitones: 2).
     /// </summary>
     public static E2EFixture BuildTypographyFixture(
         string runRoot,
         string repoRoot,
         int apiPort,
+        int playSpeedPercent = PlaySpeedRange.Default,
+        int pitchSemitones = PitchRange.Default,
         DrumsNoteDisplayStyle noteDisplayStyle = DrumsNoteDisplayStyle.Lanes,
         bool useBundledDefaultSkin = true,
         int extraChartBars = 0,
@@ -237,8 +242,8 @@ public static class E2EFixtureBuilder
             useBundledDefaultSkin ? ConfigManager.DefaultSkinPathToken : paths.SkinRoot,
             useBundledDefaultSkin ? Path.Combine(paths.AppDataRoot, "System") : paths.SkinRoot,
             apiPort,
-            PlaySpeedRange.SnapAndClamp(PlaySpeedRange.Default),
-            PitchRange.SnapAndClamp(PitchRange.Default),
+            PlaySpeedRange.SnapAndClamp(playSpeedPercent),
+            PitchRange.SnapAndClamp(pitchSemitones),
             enableAutoPlayLanes: true,
             noteDisplayStyle);
 
