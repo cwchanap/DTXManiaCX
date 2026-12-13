@@ -679,6 +679,61 @@ public class SongListDisplayLogicTests
             It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Exactly(2));
     }
 
+    // HPA-736 merge review: the basic render path's cache-miss branch and the
+    // comment bar must run the same coverage selection as the cached paths —
+    // the shared song-title family face before the CJK-capable UI font.
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenTitleNotCached_ShouldResolveSongTitleFace()
+    {
+        // No GetOrCreateBarInfo: the bar cache has no entry, so the draw must
+        // resolve the covering face per string instead of dropping straight
+        // to the managed UI font.
+        var managedFont = CreateManagedFont();
+        var songTitleFont = CreateCoveringFont();
+        var display = new SongListDisplay
+        {
+            ManagedFont = managedFont.Object,
+            SongTitleFont = songTitleFont.Object
+        };
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        songTitleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "Song",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+    }
+
+    [Fact]
+    public void ResolveCommentFace_WhenSongTitleFontCovers_ShouldReturnIt()
+    {
+        var songTitleFont = CreateCoveringFont();
+        var display = new SongListDisplay { SongTitleFont = songTitleFont.Object };
+
+        var face = InvokePrivate<IFont?>(display, "ResolveCommentFace", "a comment");
+
+        Assert.Same(songTitleFont.Object, face);
+    }
+
+    [Fact]
+    public void ResolveCommentFace_WhenSongTitleFontCannotCover_ShouldReturnNull()
+    {
+        var songTitleFont = new Mock<IFont>();
+        songTitleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        var display = new SongListDisplay { SongTitleFont = songTitleFont.Object };
+
+        var face = InvokePrivate<IFont?>(display, "ResolveCommentFace", "a comment");
+
+        Assert.Null(face);
+    }
+
     [Theory]
     [InlineData(true, 1)]
     [InlineData(false, 0)]

@@ -49,10 +49,11 @@ namespace DTXMania.Game.Lib.Stage
         // shares the artist font because that face may be Orbitron, which has
         // no middle dot.
         private IFont? _playbackProfileFont;
-        // Independent NotoSerifJP faces for strings no preferred face covers.
-        // Loaded explicitly rather than reusing the song-title family, which
-        // may resolve to BIZ UDPGothic — coverage of the playback middle dot
-        // is a property of the baked asset, not the family name.
+        // Explicit NotoSerifJP faces for strings no preferred face covers.
+        // Loaded explicitly rather than reusing the theme-driven song-title
+        // family, whose bake may be Latin-only (Orbitron has no U+00B7) or
+        // carry .notdef gaps — coverage of the playback middle dot is a
+        // property of the baked asset, not the family name.
         private IFont? _titleSerifFont;
         private IFont? _artistSerifFont;
         private IFont? _playbackSerifFont;
@@ -421,9 +422,9 @@ namespace DTXMania.Game.Lib.Stage
         /// The CJK/middle-dot capable faces every uncovered string falls back
         /// to, at the same sizes the legacy song-title fonts use so EdgeText's
         /// NotoSerifJP-tuned offsets stay correct. Independent of
-        /// <see cref="SongTitleFontFamily"/>: that family may be BIZ UDPGothic,
-        /// and only the baked NotoSerifJP asset is guaranteed the playback
-        /// middle dot and CJK ranges.
+        /// <see cref="SongTitleFontFamily"/>: that family is theme-driven and
+        /// may resolve to a face whose bake lacks the playback middle dot or
+        /// needed CJK glyphs, while these explicit NotoSerifJP loads are not.
         /// </summary>
         private void LoadSerifFallbackFonts()
         {

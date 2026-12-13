@@ -53,14 +53,15 @@ namespace DTXMania.Game.Lib.Stage
         private IFont? _valueResultFont;
         private IFont? _countResultFont;
         // Optional themed role faces (title/artist/playback captions); null
-        // keeps the NotoSerifJP faces above for those texts (NX behavior).
+        // keeps the song-title family faces above for those texts (NX behavior).
         private IFont? _titleResultFont;
         private IFont? _artistResultFont;
         private IFont? _playbackResultFont;
-        // Independent NotoSerifJP faces for strings no preferred face covers.
-        // The fonts above resolve through the song-title family, which may be
-        // BIZ UDPGothic — only an explicit NotoSerifJP load guarantees the
-        // playback middle dot and full CJK coverage.
+        // Explicit NotoSerifJP faces for strings no preferred face covers.
+        // Independent of the theme-driven song-title family above — which may
+        // resolve to BIZ UDPGothic or a Latin-only face — and drawn unchecked;
+        // every preferred face (role and family alike) is coverage-checked
+        // against its real baked glyphs first.
         private IFont? _serifNormalResultFont;
         private IFont? _serifSmallResultFont;
         private ResultScreenModel? _resultModel;
@@ -349,9 +350,9 @@ namespace DTXMania.Game.Lib.Stage
                 _resultFont = CreateResultFont();
                 _smallResultFont = CreateSmallResultFont();
                 _largeResultFont = CreateLargeResultFont();
-                // Optional roles are acquired independently: one failure keeps
-                // the serif face for that role instead of disabling the whole
-                // result renderer.
+                // Optional roles are acquired independently: one failure leaves
+                // that role on the coverage fallback chain instead of disabling
+                // the whole result renderer.
                 _valueResultFont = AcquireOptionalRoleFont(CreateValueFont, "value");
                 _countResultFont = AcquireOptionalRoleFont(CreateCountFont, "count");
                 _titleResultFont = AcquireOptionalRoleFont(CreateTitleFont, "title");
@@ -429,7 +430,8 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Run one optional-role creator without letting its failure reach the
-        /// outer initialization catch; a null result keeps the serif face.
+        /// outer initialization catch; a null result keeps the role on the
+        /// coverage fallback chain.
         /// </summary>
         private IFont? AcquireOptionalRoleFont(Func<IFont?> acquire, string role)
         {
@@ -447,8 +449,9 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Acquire one optional role face; an empty family, a failed load, or
         /// a font that is not the requested face (flagged default fallback or
-        /// silent family substitution) yields null so the serif font keeps the
-        /// role. Rejected owned references are released immediately.
+        /// silent family substitution) yields null so the shared fallback
+        /// chain keeps the role. Rejected owned references are released
+        /// immediately.
         /// </summary>
         private IFont? TryLoadRoleFont(string family, int size)
         {
@@ -474,7 +477,7 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Optional Latin display font for numeric values; null (NX) keeps the
-        /// serif fonts for every text.
+        /// song-title family fonts for every text.
         /// </summary>
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreateValueFont()
@@ -487,7 +490,7 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Smaller companion of <see cref="CreateValueFont"/> for judgement
-        /// counts and percentages.
+        /// counts and percentages; null keeps the song-title family fonts.
         /// </summary>
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreateCountFont()
@@ -499,8 +502,9 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Optional display face for the song title; null keeps the serif
-        /// normal font (NX). Per-string coverage is checked at draw time.
+        /// Optional display face for the song title; null leaves the role to
+        /// the coverage fallback chain (NX). Per-string coverage is checked at
+        /// draw time.
         /// </summary>
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreateTitleFont()
@@ -512,7 +516,8 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Optional face for the artist caption; null keeps the serif small font.
+        /// Optional face for the artist caption; null leaves the role to the
+        /// coverage fallback chain.
         /// </summary>
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreateArtistFont()
@@ -525,7 +530,7 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Optional mono caption face for the playback/save/hit-timing group;
-        /// null keeps the serif small font for every playback row.
+        /// null leaves every playback row to the coverage fallback chain.
         /// </summary>
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreatePlaybackFont()
@@ -538,8 +543,8 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Explicit NotoSerifJP face at the normal role's size — the
-        /// coverage-guaranteed fallback between the themed role faces and the
-        /// song-title family fonts.
+        /// theme-independent fallback for strings no preferred face (themed
+        /// role or covering song-title family) covers, drawn unchecked.
         /// </summary>
         [ExcludeFromCodeCoverage]
         internal virtual IFont? CreateSerifNormalResultFont()
