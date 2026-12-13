@@ -676,6 +676,7 @@ public sealed class RecordingSandboxTests
             Assert.Equal("100", rows["PlaySpeedPercent"]);
             Assert.Equal("0", rows["PitchSemitones"]);
             Assert.Equal("False", rows["Metronome"]);
+            Assert.False(rows.ContainsKey("ScrollSpeed"));
             for (var lane = 0; lane < 10; lane++)
                 Assert.Equal("True", rows[$"AutoPlay.{lane}"]);
             Assert.False(rows.ContainsKey("AutoPlay"));
@@ -751,6 +752,51 @@ public sealed class RecordingSandboxTests
                 Delete(first.RunRoot);
             if (second is not null)
                 Delete(second.RunRoot);
+            Delete(songRoot);
+        }
+    }
+
+    [Fact]
+    public void CreateForRender_WithSkinAndScrollSpeed_ShouldSeedThemAndKeepTheRestCanonical()
+    {
+        RecordingSandbox? sandbox = null;
+        var songRoot = CreateSongRoot();
+        var skin = Path.Combine(Path.GetTempPath(), "dtx-video-skin", Guid.NewGuid().ToString("N"), "GALAXY WAVE JPN");
+
+        try
+        {
+            sandbox = RecordingSandbox.CreateForRender(songRoot, skin, scrollSpeedPercent: 400);
+            var rows = LoadSandboxRows(sandbox);
+
+            Assert.Equal(skin, rows["SkinPath"]);
+            Assert.Equal("400", rows["ScrollSpeed"]);
+            Assert.Equal(Path.Combine(sandbox.AppDataRoot, "System"), rows["SystemSkinRoot"]);
+            Assert.Equal("False", rows["UseBoxDefSkin"]);
+            Assert.Equal("100", rows["PlaySpeedPercent"]);
+            Assert.Equal("True", rows["NoFail"]);
+            for (var lane = 0; lane < 10; lane++)
+                Assert.Equal("True", rows[$"AutoPlay.{lane}"]);
+        }
+        finally
+        {
+            if (sandbox is not null)
+                Delete(sandbox.RunRoot);
+            Delete(songRoot);
+        }
+    }
+
+    [Fact]
+    public void CreateForRender_WithRelativeSkin_ShouldReject()
+    {
+        var songRoot = CreateSongRoot();
+
+        try
+        {
+            Assert.Throws<InvalidOperationException>(
+                () => RecordingSandbox.CreateForRender(songRoot, Path.Combine("skins", "NX")));
+        }
+        finally
+        {
             Delete(songRoot);
         }
     }

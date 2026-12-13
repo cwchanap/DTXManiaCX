@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using DTXMania.VideoRecorder.Configuration;
 using DTXMania.VideoRecorder.Sandbox;
@@ -15,7 +16,9 @@ internal sealed record RecorderCommand(
     RecorderVerb Verb,
     string? ChartPath = null,
     string? OutputDirectory = null,
-    string? SongRoot = null);
+    string? SongRoot = null,
+    string? SkinPath = null,
+    int? ScrollSpeedPercent = null);
 
 internal static class RecorderCommandLine
 {
@@ -24,6 +27,13 @@ internal static class RecorderCommandLine
     private const string ObsOutputEnvironmentVariable = "DTXMANIA_VIDEO_OBS_OUTPUT_DIR";
     private const string AppDataEnvironmentVariable = "DTXMANIA_APPDATA_ROOT";
     private const string DefaultObsUrl = "ws://127.0.0.1:4455";
+
+    // Mirror ScrollSpeedRange in DTXMania.Game/Lib/Config/ScrollSpeedRange.cs
+    // (the recorder keeps no game reference). The game snaps other values,
+    // so render rejects them instead of silently rendering another speed.
+    private const int ScrollSpeedMinPercent = 50;
+    private const int ScrollSpeedMaxPercent = 400;
+    private const int ScrollSpeedStepPercent = 50;
 
     public static RecorderCommand Parse(IReadOnlyList<string> args)
     {
@@ -80,15 +90,19 @@ internal static class RecorderCommandLine
 
     /// <summary>
     /// Parses the offline render grammar: <c>render &lt;chart&gt; [--output
-    /// &lt;directory&gt;] [--song-root &lt;directory&gt;]</c>. The chart is
+    /// &lt;directory&gt;] [--song-root &lt;directory&gt;] [--skin
+    /// &lt;directory&gt;] [--scroll-speed &lt;percent&gt;]</c>. The chart is
     /// positional only; --chart is rejected so the record option loop cannot
-    /// leak into render.
+    /// leak into render. --skin and --scroll-speed are the only look settings
+    /// a render takes; everything else stays canonical.
     /// </summary>
     private static RecorderCommand ParseRender(IReadOnlyList<string> args)
     {
         string? chartPath = null;
         string? outputDirectory = null;
         string? songRoot = null;
+        string? skinPath = null;
+        int? scrollSpeedPercent = null;
         for (var index = 1; index < args.Count; index++)
         {
             var option = args[index];
@@ -108,23 +122,34 @@ internal static class RecorderCommandLine
                     nameof(args));
             }
 
-            if (option is not ("--output" or "--song-root"))
+            if (option is not ("--output" or "--song-root" or "--skin" or "--scroll-speed"))
                 throw new ArgumentException($"Unknown render option '{option}'.\n{Usage()}", nameof(args));
             if (index + 1 >= args.Count || string.IsNullOrWhiteSpace(args[index + 1]))
                 throw new ArgumentException($"Render option '{option}' requires a value.\n{Usage()}", nameof(args));
 
             var value = args[++index];
-            if (option == "--output")
+            switch (option)
             {
-                if (outputDirectory is not null)
-                    throw new ArgumentException("render accepts --output only once.", nameof(args));
-                outputDirectory = value;
-            }
-            else
-            {
-                if (songRoot is not null)
-                    throw new ArgumentException("render accepts --song-root only once.", nameof(args));
-                songRoot = value;
+                case "--output":
+                    if (outputDirectory is not null)
+                        throw new ArgumentException("render accepts --output only once.", nameof(args));
+                    outputDirectory = value;
+                    break;
+                case "--song-root":
+                    if (songRoot is not null)
+                        throw new ArgumentException("render accepts --song-root only once.", nameof(args));
+                    songRoot = value;
+                    break;
+                case "--skin":
+                    if (skinPath is not null)
+                        throw new ArgumentException("render accepts --skin only once.", nameof(args));
+                    skinPath = value;
+                    break;
+                default:
+                    if (scrollSpeedPercent is not null)
+                        throw new ArgumentException("render accepts --scroll-speed only once.", nameof(args));
+                    scrollSpeedPercent = ParseScrollSpeedPercent(value);
+                    break;
             }
         }
 
@@ -139,8 +164,36 @@ internal static class RecorderCommandLine
             : Path.GetFullPath(outputDirectory);
         if (songRoot is not null)
             songRoot = Path.GetFullPath(songRoot);
+        if (skinPath is not null)
+            skinPath = Path.GetFullPath(skinPath);
 
-        return new RecorderCommand(RecorderVerb.Render, chartPath, outputDirectory, songRoot);
+        return new RecorderCommand(
+            RecorderVerb.Render,
+            chartPath,
+            outputDirectory,
+            songRoot,
+            skinPath,
+            scrollSpeedPercent);
+    }
+
+    /// <summary>
+    /// Parses a render scroll speed as the game's config percent (100 is
+    /// x1.0, 400 is x4.0): an integer step of 50 from 50 to 400.
+    /// </summary>
+    private static int ParseScrollSpeedPercent(string value)
+    {
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var percent) ||
+            percent < ScrollSpeedMinPercent ||
+            percent > ScrollSpeedMaxPercent ||
+            percent % ScrollSpeedStepPercent != 0)
+        {
+            throw new ArgumentException(
+                $"--scroll-speed must be a percent from {ScrollSpeedMinPercent} to {ScrollSpeedMaxPercent} " +
+                $"in steps of {ScrollSpeedStepPercent} (400 is x4.0), not '{value}'.",
+                "args");
+        }
+
+        return percent;
     }
 
     public static RecorderEnvironment ReadEnvironment(bool requireOutputDirectory = false)
@@ -274,10 +327,12 @@ internal static class RecorderCommandLine
         ValidateChart(command.ChartPath);
         ValidatePublishDirectory(command.OutputDirectory);
         ValidateSongRoot(command.ChartPath!, command.SongRoot);
+        if (command.SkinPath is not null)
+            ValidateRenderSkin(command.SkinPath);
     }
 
     public static string Usage() =>
-        "Usage:\n  dtx-video doctor\n  dtx-video record --chart <absolute path> --output <directory>\n  dtx-video render <chart> [--output <directory>] [--song-root <directory>]";
+        "Usage:\n  dtx-video doctor\n  dtx-video record --chart <absolute path> --output <directory>\n  dtx-video render <chart> [--output <directory>] [--song-root <directory>] [--skin <directory>] [--scroll-speed <percent>]";
 
     private static Uri ParseObsUrl(string value)
     {
@@ -417,6 +472,34 @@ internal static class RecorderCommandLine
         {
             throw new InvalidOperationException(
                 $"Render chart '{chartPath}' is outside song root '{root}'.");
+        }
+    }
+
+    /// <summary>
+    /// Validates an explicit render skin. Mirrors the game's
+    /// <c>ResourceManager.ValidateSkinPath</c> (a skin has
+    /// Graphics/1_background.jpg or Graphics/2_background.jpg): the game
+    /// silently falls back to the bundled skin for anything else, which would
+    /// publish a video in the wrong skin.
+    /// </summary>
+    private static void ValidateRenderSkin(string skinPath)
+    {
+        if (!Path.IsPathFullyQualified(skinPath))
+            throw new InvalidOperationException("Render --skin must be an absolute path.");
+
+        if (!Directory.Exists(skinPath))
+        {
+            throw new InvalidOperationException(
+                $"Render skin '{skinPath}' does not exist or is not a directory.");
+        }
+
+        var graphics = Path.Combine(skinPath, "Graphics");
+        if (!File.Exists(Path.Combine(graphics, "1_background.jpg")) &&
+            !File.Exists(Path.Combine(graphics, "2_background.jpg")))
+        {
+            throw new InvalidOperationException(
+                $"Render skin '{skinPath}' is not a skin folder: it has no Graphics/1_background.jpg " +
+                "or Graphics/2_background.jpg.");
         }
     }
 

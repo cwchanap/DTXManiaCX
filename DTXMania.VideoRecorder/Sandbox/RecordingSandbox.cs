@@ -103,16 +103,27 @@ internal sealed class RecordingSandbox
     /// <summary>
     /// Creates an isolated render sandbox from a canonical empty seed: no
     /// reading or inheriting of the source config or
-    /// DTXMANIA_APPDATA_ROOT. Seeds the Default skin token, a run-local
-    /// SystemSkinRoot, the selected SongRoot.0, windowed 1280x720, full
-    /// AutoPlay/NoFail/API overrides and a fixed prepared-run profile
-    /// (PlaySpeedPercent=100, PitchSemitones=0, Metronome=false) with fresh
-    /// API credentials.
+    /// DTXMANIA_APPDATA_ROOT. Seeds the Default skin token (or the explicit
+    /// absolute <paramref name="skinPath"/>), a run-local SystemSkinRoot, the
+    /// selected SongRoot.0, windowed 1280x720, full AutoPlay/NoFail/API
+    /// overrides and a fixed prepared-run profile (PlaySpeedPercent=100,
+    /// PitchSemitones=0, Metronome=false, plus ScrollSpeed only when
+    /// <paramref name="scrollSpeedPercent"/> is given) with fresh API
+    /// credentials.
     /// </summary>
-    public static RecordingSandbox CreateForRender(string songRoot)
+    public static RecordingSandbox CreateForRender(
+        string songRoot,
+        string? skinPath = null,
+        int? scrollSpeedPercent = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(songRoot);
         var normalizedSongRoot = Path.GetFullPath(songRoot);
+        if (skinPath is not null && !Path.IsPathFullyQualified(skinPath))
+        {
+            throw new InvalidOperationException(
+                $"Render skin '{skinPath}' must be an absolute path.");
+        }
+
         if (!Directory.Exists(normalizedSongRoot))
         {
             throw new InvalidOperationException(
@@ -134,10 +145,10 @@ internal sealed class RecordingSandbox
         var apiKey = GenerateApiKey();
         var seed = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            // Mirrors ConfigManager.DefaultSkinPathToken so a render run
-            // always resolves the bundled default skin, never a stale custom
-            // selection; the recorder keeps no game reference.
-            ["SkinPath"] = "Default",
+            // Without --skin this mirrors ConfigManager.DefaultSkinPathToken
+            // so a render run resolves the bundled default skin, never a
+            // stale custom selection; the recorder keeps no game reference.
+            ["SkinPath"] = skinPath ?? "Default",
             ["SystemSkinRoot"] = Path.Combine(appDataRoot, "System"),
             ["SongRoot.0"] = normalizedSongRoot,
             ["UseBoxDefSkin"] = "False",
@@ -146,6 +157,8 @@ internal sealed class RecordingSandbox
             ["PitchSemitones"] = "0",
             ["Metronome"] = "False",
         };
+        if (scrollSpeedPercent is { } percent)
+            seed["ScrollSpeed"] = percent.ToString(CultureInfo.InvariantCulture);
         var patchedValues = PatchOwnedConfigValues(seed, apiPort, apiKey);
         new SqliteConfigStore(configDatabasePath).Save(patchedValues);
 
