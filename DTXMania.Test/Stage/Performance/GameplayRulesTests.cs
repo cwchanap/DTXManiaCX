@@ -358,6 +358,37 @@ public class GameplayRulesTests
     }
 
     [Fact]
+    public void Summary_ShouldCarryTheRunsSectionProgressRecord()
+    {
+        using var input = new FakeInputManager();
+        var chart = new ParsedChart("progress.dtx");
+        chart.Notes.Add(new Note { LaneIndex = 0, TimeMs = 1000 });
+        chart.Notes.Add(new Note { LaneIndex = 1, TimeMs = 2000 });
+        var rules = CreatePlayingRules(null, chart, input);
+        rules.JudgementManager!.EnqueueLaneHit(0);
+        rules.JudgementManager.Update(1000, 0);
+        rules.JudgementManager.Update(0, 2201); // the second note is missed
+
+        // Span 2000 ms over 64 sections: 1000 ms is section 32, 2000 ms the last.
+        var cleared = rules.BuildSummary(CompletionReason.SongComplete, new PlaybackModifiers(100, 0), 0, 0, 1500);
+        Assert.Equal(new string('3', 32) + "2" + new string('3', 30) + "1", cleared.ProgressRecord);
+
+        // A failure at 1500 ms reached sections 0-47 (section 47 ends at 1499 ms).
+        var failed = rules.BuildSummary(CompletionReason.PlayerFailed, new PlaybackModifiers(100, 0), 0, 0, 1500);
+        Assert.Equal(48, NxProgressRecord.ReachedLength(failed.ProgressRecord));
+        Assert.Equal('2', failed.ProgressRecord[32]);
+
+        // A new run on the same chart starts a fresh record.
+        rules.ClearGaugeAndSkill();
+        rules.InitializeGaugeAndSkill();
+        Assert.DoesNotContain('2', rules.BuildSummary(
+            CompletionReason.SongComplete, new PlaybackModifiers(100, 0), 0, 0).ProgressRecord);
+        rules.ClearJudgement();
+        rules.ClearScoreAndCombo();
+        rules.ClearGaugeAndSkill();
+    }
+
+    [Fact]
     public void Summary_ShouldUseNoteStatusesAndFrozenPolicyWithAllJudgementsAndChartLevel()
     {
         var config = new ConfigData();

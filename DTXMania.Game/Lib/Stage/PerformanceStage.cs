@@ -1987,7 +1987,7 @@ namespace DTXMania.Game.Lib.Stage
             // Build the performance summary
             var summaryChart = _selectedSong?.GetCurrentDifficultyChart(_selectedDifficulty);
             var summary = Rules!.BuildSummary(reason, _playbackModifiers,
-                summaryChart?.DrumLevel ?? 0, summaryChart?.DrumLevelDec ?? 0);
+                summaryChart?.DrumLevel ?? 0, summaryChart?.DrumLevelDec ?? 0, CurrentVisualSongTimeMs);
 
             // Pass the summary to ResultStage
             // No debounce needed here since this is an automatic transition based on game completion

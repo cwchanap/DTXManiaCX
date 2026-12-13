@@ -654,6 +654,62 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void ProgressBar_Record_ShouldMarkReachedSectionsLikeNx()
+        {
+            var bar = new ProgressSectionBar();
+            // Span 6400 ms: section i covers [100 i, 100 i + 100).
+            bar.Bind(new[]
+            {
+                new Note { Id = 1, TimeMs = 50 },   // section 0, hit
+                new Note { Id = 2, TimeMs = 150 },  // section 1, missed
+                new Note { Id = 3, TimeMs = 6400 }, // section 63, hit
+            }, 6400 + ParsedChart.DurationEndBufferMs);
+            bar.Record(1, JudgementType.Great);
+            bar.Record(2, JudgementType.Poor);
+            bar.Record(3, JudgementType.Perfect);
+
+            var full = bar.GetRecord(double.PositiveInfinity);
+            Assert.Equal("21" + new string('3', 61) + "2", full);
+            // Failing at 250 ms: sections 0 and 1 ended (99 and 199 ms), section 2 did not.
+            Assert.Equal("21" + new string('0', 62), bar.GetRecord(250));
+            Assert.Equal(string.Empty, new ProgressSectionBar().GetRecord(0));
+        }
+
+        [Fact]
+        public void ProgressRecord_ReachedLength_ShouldCountUpToTheFirstUnreachedSection()
+        {
+            Assert.Equal(0, NxProgressRecord.ReachedLength(null));
+            Assert.Equal(0, NxProgressRecord.ReachedLength("2222"));
+            Assert.Equal(0, NxProgressRecord.ReachedLength(new string('0', 64)));
+            Assert.Equal(2, NxProgressRecord.ReachedLength("21" + new string('0', 62)));
+            Assert.Equal(64, NxProgressRecord.ReachedLength(new string('1', 64)));
+        }
+
+        [Theory]
+        // A cleared run takes the record on a new skill record or when none was reached.
+        [InlineData(32, 64, true, true, true)]
+        [InlineData(64, 64, true, false, false)]
+        [InlineData(0, 64, true, false, true)]
+        [InlineData(-1, 64, true, false, true)]
+        // A failed run takes it when it got as far, unless the stored one is complete.
+        [InlineData(-1, 10, false, false, true)]
+        [InlineData(10, 10, false, false, true)]
+        [InlineData(10, 9, false, false, false)]
+        [InlineData(64, 40, false, true, false)]
+        // A run without a record never replaces one.
+        [InlineData(10, -1, true, true, false)]
+        public void ProgressRecord_ShouldReplaceTheBestByNxRules(
+            int bestReached, int currentReached, bool cleared, bool newSkillRecord, bool expected)
+        {
+            static string? Record(int reached) => reached < 0
+                ? null
+                : new string('2', reached) + new string('0', 64 - reached);
+
+            Assert.Equal(expected, NxProgressRecord.ShouldReplace(
+                Record(bestReached), Record(currentReached), cleared, newSkillRecord));
+        }
+
+        [Fact]
         public void CxNeonTheme_ShouldKeepTextResultPanel()
         {
             Assert.False(ResultScreenRenderer.UsesBitmapPanel(NeonTheme()));

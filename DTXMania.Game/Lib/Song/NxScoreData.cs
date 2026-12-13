@@ -31,6 +31,7 @@ namespace DTXMania.Game.Lib.Song
 
         // Best-by-skill ([HiSkill.Drums])
         public double HighSkill { get; set; } // [HiSkill.Drums] Skill
+        public string BestProgress { get; set; } = ""; // [HiSkill.Drums] Progress, NX's song select strip
 
         // [File]
         public int PlayCount { get; set; }

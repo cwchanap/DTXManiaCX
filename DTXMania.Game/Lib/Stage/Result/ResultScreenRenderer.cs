@@ -109,15 +109,15 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             if (UsesBitmapPanel(_resources.CurrentTheme ?? SkinTheme.Empty))
             {
-                _rateSmallTexture = LoadTextureIfAvailable(TexturePath.RateNumbersSmall);
-                _rateLargeTexture = LoadTextureIfAvailable(TexturePath.RateNumbersLarge);
-                _ratePercentTexture = LoadTextureIfAvailable(TexturePath.RatePercent);
-                _skillMaxTexture = LoadTextureIfAvailable(TexturePath.SkillMax);
-                _difficultyBadgeTexture = LoadTextureIfAvailable(TexturePath.PerformanceDifficultyPanel);
-                _levelDigitsTexture = LoadTextureIfAvailable(TexturePath.LevelNumbers);
-                _scoreDigitsTexture = LoadTextureIfAvailable(TexturePath.ScoreNumbers);
-                _progressPanelTexture = LoadTextureIfAvailable(TexturePath.ResultProgressBarPanel);
-                _lagNumbersTexture = LoadTextureIfAvailable(TexturePath.LagNumbers);
+                _rateSmallTexture = LoadSheetIfAvailable(TexturePath.RateNumbersSmall);
+                _rateLargeTexture = LoadSheetIfAvailable(TexturePath.RateNumbersLarge);
+                _ratePercentTexture = LoadSheetIfAvailable(TexturePath.RatePercent);
+                _skillMaxTexture = LoadSheetIfAvailable(TexturePath.SkillMax);
+                _difficultyBadgeTexture = LoadSheetIfAvailable(TexturePath.PerformanceDifficultyPanel);
+                _levelDigitsTexture = LoadSheetIfAvailable(TexturePath.LevelNumbers);
+                _scoreDigitsTexture = LoadSheetIfAvailable(TexturePath.ScoreNumbers);
+                _progressPanelTexture = LoadSheetIfAvailable(TexturePath.ResultProgressBarPanel);
+                _lagNumbersTexture = LoadSheetIfAvailable(TexturePath.LagNumbers);
             }
         }
 
@@ -203,6 +203,38 @@ namespace DTXMania.Game.Lib.Stage.Result
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Loads an NX bitmap sheet the panel slices glyphs from. A file that exists but
+        /// fails to load yields no sheet (the caller-owned 1x1 failure texture is
+        /// released), so the panel falls back to font text instead of slicing it.
+        /// </summary>
+        private ITexture? LoadSheetIfAvailable(string path)
+        {
+            if (!ResourceExists(path))
+            {
+                _logger.LogDebug("Optional result texture unavailable: {Path}", path);
+                return null;
+            }
+
+            ITexture? texture = null;
+            try
+            {
+                if (_resources.TryLoadTexture(path, out texture))
+                {
+                    _loadedTextures.Add(texture);
+                    return texture;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            try { texture?.Dispose(); }
+            catch (Exception) { }
+            return null;
         }
 
         private bool ResourceExists(string path)

@@ -15,7 +15,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// </summary>
     internal sealed class ProgressSectionBar
     {
-        public const int SectionCount = 64;
+        public const int SectionCount = NxProgressRecord.SectionCount;
         public const int Width = 20;
         public const int Height = 540;
         private const int MaxBlocks = 10;
@@ -78,6 +78,38 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
+        /// <summary>Starts a fresh run on <paramref name="chart"/>, even when it is already bound.</summary>
+        public void Restart(ChartManager chart)
+        {
+            _boundChart = null;
+            _hitNotes.Clear();
+            Bind(chart);
+        }
+
+        /// <summary>
+        /// The run's NX progress record at <paramref name="songMs"/>
+        /// (CActPerfProgressBar.GetScoreIniString, see <see cref="NxProgressRecord"/>):
+        /// a section counts as reached once the song passes its end. Empty while no
+        /// chart is bound.
+        /// </summary>
+        public string GetRecord(double songMs)
+        {
+            if (!IsBound) return string.Empty;
+            var record = new char[SectionCount];
+            for (int i = 0; i < SectionCount; i++)
+            {
+                record[i] = !IsReached(i, songMs, SpanMs) ? '0'
+                    : _chipCounts[i] == 0 ? '3'
+                    : _hitCounts[i] == _chipCounts[i] ? '2'
+                    : '1';
+            }
+            return new string(record);
+        }
+
+        /// <summary>NX: a section is reached once the song passes its last millisecond.</summary>
+        internal static bool IsReached(int section, double songMs, double spanMs) =>
+            !(Math.Floor((section + 1) * spanMs / SectionCount) - 1 > songMs);
+
         /// <summary>NX counts Perfect, Great and Good hits toward a cleared section.</summary>
         public void Record(int noteId, JudgementType type)
         {
@@ -109,7 +141,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             double songMs, double spanMs, bool allAutoPlay)
         {
             if (allAutoPlay) return chipCount > 0 ? UpcomingColor : null;
-            if (Math.Floor((section + 1) * spanMs / SectionCount) - 1 > songMs) return UpcomingColor;
+            if (!IsReached(section, songMs, spanMs)) return UpcomingColor;
             if (chipCount <= 0) return null;
             return hitCount == chipCount ? ClearedColor : MissedColor;
         }
