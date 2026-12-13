@@ -942,11 +942,14 @@ namespace DTXMania.Game.Lib.Resources
 
         /// <summary>
         /// Populate the supported-character cache from <see cref="SpriteFont.Characters"/>,
-        /// the authoritative baked glyph list. Replaces the old curated-range
-        /// MeasureString probe, which threw an ArgumentException per missing
-        /// character on fonts without a default character (Bravura-Notation,
-        /// ~880 throws per build) and reported characters as supported that
-        /// would render as the default glyph on fonts that do have one.
+        /// the authoritative baked glyph list, minus the entries that only
+        /// exist because the spritefont baker mapped a declared-range
+        /// codepoint missing from the source TTF onto the font's single
+        /// .notdef glyph. Replaces the old curated-range MeasureString probe,
+        /// which threw an ArgumentException per missing character on fonts
+        /// without a default character (Bravura-Notation, ~880 throws per
+        /// build) and reported characters as supported that would render as
+        /// the default glyph on fonts that do have one.
         /// </summary>
         protected void BuildCharacterCache()
         {
@@ -955,10 +958,53 @@ namespace DTXMania.Game.Lib.Resources
         }
 
         private static HashSet<char> GetCharacterSet(SpriteFont spriteFont) =>
-            _spriteFontCharacterSets.GetValue(spriteFont, font =>
-                // Characters is null on uninitialized SpriteFonts, which tests
-                // build via GetUninitializedObject.
-                font.Characters != null ? new HashSet<char>(font.Characters) : EmptyCharacters);
+            _spriteFontCharacterSets.GetValue(spriteFont, BuildCharacterSet);
+
+        private static HashSet<char> BuildCharacterSet(SpriteFont spriteFont)
+        {
+            // Characters is null on uninitialized SpriteFonts, which tests
+            // build via GetUninitializedObject.
+            if (spriteFont.Characters == null)
+                return EmptyCharacters;
+
+            var notdefCharacters = GetNotdefMappedCharacters(spriteFont);
+            return notdefCharacters.Count == 0
+                ? new HashSet<char>(spriteFont.Characters)
+                : new HashSet<char>(spriteFont.Characters.Where(c => !notdefCharacters.Contains(c)));
+        }
+
+        // The baker gives every declared-range codepoint absent from the
+        // source cmap the same .notdef glyph, so Characters overstates real
+        // coverage by thousands of entries (BIZ UDPGothic: 11,934 of 22,203;
+        // NotoSerifJP: 8,417). Those entries share one ink signature —
+        // texture bounds, crop and bearings — while genuine duplicate glyphs
+        // (compatibility ideographs, blank space variants) repeat only a
+        // handful of times, so any signature shared by
+        // NotdefSignatureMinGroupSize or more codepoints is the .notdef slot
+        // and its characters are not really covered.
+        // shortcut: assumes no legitimate glyph signature is shared by that
+        // many codepoints; a font reusing one glyph for dozens of characters
+        // would lose them from coverage — upgrade to a real cmap read if a
+        // shipped font ever does that.
+        private const int NotdefSignatureMinGroupSize = 8;
+
+        private static HashSet<char> GetNotdefMappedCharacters(SpriteFont spriteFont)
+        {
+            var glyphs = spriteFont.GetGlyphs();
+            if (glyphs == null || glyphs.Count == 0)
+                return EmptyCharacters;
+
+            return glyphs
+                .GroupBy(pair => (
+                    pair.Value.BoundsInTexture,
+                    pair.Value.Cropping,
+                    pair.Value.LeftSideBearing,
+                    pair.Value.Width,
+                    pair.Value.RightSideBearing))
+                .Where(group => group.Count() >= NotdefSignatureMinGroupSize)
+                .SelectMany(group => group.Select(pair => pair.Key))
+                .ToHashSet();
+        }
 
         private string SanitizeText(string text)
         {

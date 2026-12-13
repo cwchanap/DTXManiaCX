@@ -1272,14 +1272,17 @@ namespace DTXMania.Game.Lib.Song.Components
             var textScale = new Vector2(scaleFactor, scaleFactor);
 
             // The bar cache picks the title's display face once per entry; the
-            // basic path reads the same choice so both render modes agree.
+            // basic path reads the same choice so both render modes agree. A
+            // cache miss (the list changed since Update) resolves the covering
+            // face per string instead of dropping straight to the UI font.
             var cachedTitleFace = _barCache.TryGetValue(node, out var cachedBarInfo)
                 ? cachedBarInfo.TitleFace
                 : null;
+            var titleFont = cachedTitleFace ?? ResolveBarTitleFace(text);
 
             if (_font != null)
             {
-                var titleFace = cachedTitleFace?.SpriteFont ?? _font;
+                var titleFace = titleFont?.SpriteFont ?? _font;
                 spriteBatch.DrawString(titleFace, text, textPos, textColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
 
                 // Draw artist name for center (selected) song
@@ -1291,7 +1294,7 @@ namespace DTXMania.Game.Lib.Song.Components
             else if (_managedFont != null)
             {
                 // Use managed font's drawing method with scaling (if supported)
-                (cachedTitleFace ?? _managedFont).DrawString(spriteBatch, text, textPos, textColor);
+                (titleFont ?? _managedFont).DrawString(spriteBatch, text, textPos, textColor);
 
                 // Draw artist name for center (selected) song
                 if (isCenter && node.Type == NodeType.Score && !string.IsNullOrEmpty(node.DatabaseSong?.Artist))
@@ -1558,7 +1561,15 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         private void DrawCommentBarCommentText(SpriteBatch spriteBatch, string commentText)
         {
-            if (string.IsNullOrEmpty(commentText) || _font == null)
+            if (string.IsNullOrEmpty(commentText))
+                return;
+
+            // The comment bar has no themed role face, but the shared
+            // song-title face still gets its per-string coverage check
+            // before the CJK-capable UI font; wrap, measure and ink all stay
+            // on the chosen face.
+            var commentFace = ResolveCommentFace(commentText)?.SpriteFont ?? _font;
+            if (commentFace == null)
                 return;
 
             // Use font scaling and original DTXManiaNX position
@@ -1567,17 +1578,17 @@ namespace DTXMania.Game.Lib.Song.Components
             var maxWidth = SongSelectionUILayout.CommentBar.CommentTextMaxWidth;
 
             // Handle multi-line text wrapping
-            var wrappedText = WrapTextToWidth(commentText, maxWidth, _font, textScale.X);
+            var wrappedText = WrapTextToWidth(commentText, maxWidth, commentFace, textScale.X);
 
             // Draw each line of wrapped text
-            var lineHeight = _font.LineSpacing * textScale.Y;
+            var lineHeight = commentFace.LineSpacing * textScale.Y;
             var currentY = commentPosition.Y;
 
             foreach (var line in wrappedText)
             {
                 var linePosition = new Vector2(commentPosition.X, currentY);
                 var commentColor = Color.LightGray * 0.8f;
-                spriteBatch.DrawString(_font, line, linePosition, commentColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
+                spriteBatch.DrawString(commentFace, line, linePosition, commentColor, 0f, Vector2.Zero, textScale, SpriteEffects.None, 0f);
                 currentY += lineHeight;
             }
         }
@@ -1828,6 +1839,18 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             return DisplayText.SelectCoveringFont(
                 titleText, _coverageCache, _barTitleFont, _songTitleFont);
+        }
+
+        /// <summary>
+        /// The comment-bar face for one comment string: the shared
+        /// <see cref="_songTitleFont"/> when its actual acquired font covers
+        /// every character, else null so the comment keeps the shared
+        /// CJK-capable font.
+        /// </summary>
+        private IFont? ResolveCommentFace(string commentText)
+        {
+            return DisplayText.SelectCoveringFont(
+                commentText, _coverageCache, _songTitleFont);
         }
 
         /// <summary>

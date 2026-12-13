@@ -29,10 +29,11 @@ namespace DTXMania.Game.Lib.Stage.Result
         private readonly IFont? _titleFont;
         private readonly IFont? _artistFont;
         private readonly IFont? _playbackFont;
-        // Explicit NotoSerifJP faces between the themed roles and the
-        // song-title family fonts: only they guarantee the playback middle
-        // dot and full CJK coverage when _normalFont/_smallFont resolve to a
-        // family whose bake lacks a glyph.
+        // Explicit NotoSerifJP faces for strings no preferred face covers:
+        // theme-independent of the song-title family fonts, which are
+        // themselves coverage-checked per string before this unchecked
+        // fallback. Their bake carries the broadest CJK and middle-dot
+        // coverage of the shipped faces.
         private readonly IFont? _serifNormalFont;
         private readonly IFont? _serifSmallFont;
         // Borrowed from ResultStage._whitePixel: drawn behind the playback
@@ -882,12 +883,13 @@ namespace DTXMania.Game.Lib.Stage.Result
             DrawValue(spriteBatch, scoreFont, model.ScoreText, ResolveScorePosition(theme),
                 valueRightX, ResolveScoreColor(theme), scoreScale);
 
-            // Metadata roles: the themed title/artist faces apply only when the
-            // actual acquired font covers every character; measure, centering
-            // and ink all stay on the chosen face. Strings no preferred face
-            // covers keep the explicit NotoSerifJP serif, then the song-title
-            // family font unchecked. The title face is baked at its own size
-            // (scale 1.0); every fallback keeps the NX FontNormalScale shrink.
+            // Metadata roles: per string the chain is the themed title/artist
+            // face, then the song-title family font when its real baked
+            // glyphs cover the text, then the explicit NotoSerifJP serif
+            // unchecked, then the family font unchecked — measure, centering
+            // and ink all stay on the chosen face. The title role face is
+            // baked at its own size (scale 1.0); every other outcome keeps
+            // the NX FontNormalScale shrink.
             var titleFont = DisplayText.SelectFont(model.Title, _coverageCache,
                 _serifNormalFont, _normalFont, _titleFont, _normalFont);
             var titleScale = titleFont != null && ReferenceEquals(titleFont, _titleFont)
@@ -1363,8 +1365,8 @@ namespace DTXMania.Game.Lib.Stage.Result
                 return;
 
             // The bitmap panel keeps NX's single song-title face; a string it
-            // cannot cover moves to the explicit NotoSerifJP serif so rare
-            // glyphs never render as '*'.
+            // cannot cover moves to the explicit NotoSerifJP serif, then the
+            // same family font unchecked, so rare glyphs never render as '*'.
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
             var fill = Color.Black * panelAlpha;
             var edge = Color.White * panelAlpha;

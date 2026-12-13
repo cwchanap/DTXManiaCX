@@ -79,7 +79,10 @@ namespace DTXMania.Game.Lib.UI
         /// covers, <paramref name="serifFallback"/> is returned unchecked — it
         /// keeps its explicit missing-glyph behavior — or, when no serif was
         /// acquired, the legacy <paramref name="legacyFallback"/> unchecked so
-        /// headless/legacy paths still draw.
+        /// headless/legacy paths still draw. With neither fallback acquired the
+        /// first non-null preferred face is kept as the last resort, matching
+        /// the pre-helper behavior of drawing the role face unchecked rather
+        /// than nothing at all.
         /// </summary>
         internal static IFont? SelectFont(
             string? text,
@@ -88,12 +91,23 @@ namespace DTXMania.Game.Lib.UI
             IFont? legacyFallback,
             params IFont?[] preferredFaces)
         {
+            // A literal null binds the whole params array, not one element.
+            preferredFaces ??= Array.Empty<IFont?>();
             foreach (var face in preferredFaces)
             {
                 if (cache.CanRender(face, text ?? string.Empty))
                     return face;
             }
-            return serifFallback ?? legacyFallback;
+            if (serifFallback != null)
+                return serifFallback;
+            if (legacyFallback != null)
+                return legacyFallback;
+            foreach (var face in preferredFaces)
+            {
+                if (face != null)
+                    return face;
+            }
+            return null;
         }
 
         /// <summary>
@@ -103,6 +117,8 @@ namespace DTXMania.Game.Lib.UI
         /// </summary>
         internal static IFont? SelectCoveringFont(string? text, CanRenderCache cache, params IFont?[] faces)
         {
+            // A literal null binds the whole params array, not one element.
+            faces ??= Array.Empty<IFont?>();
             foreach (var face in faces)
             {
                 if (cache.CanRender(face, text ?? string.Empty))
@@ -141,10 +157,17 @@ namespace DTXMania.Game.Lib.UI
         /// Memoizes <see cref="CanRender"/> results per (font, text) pair so
         /// per-frame draw loops stop rescanning stable strings. Not
         /// thread-safe; one instance per renderer/stage. Entries are bounded
-        /// by the distinct strings a surface draws.
+        /// by the distinct strings a surface draws, with a hard cap so a
+        /// stream of unique texts cannot grow the map without limit — on
+        /// overflow the whole map clears and entries recompute on demand.
         /// </summary>
         internal sealed class CanRenderCache
         {
+            // A stage draws a bounded set of stable strings (titles, artists,
+            // captions); 512 leaves generous headroom while keeping a runaway
+            // key stream from growing the map forever.
+            internal const int MaxEntries = 512;
+
             private readonly Dictionary<(IFont? Font, string Text), bool> _results = new();
 
             internal bool CanRender(IFont? font, string text)
@@ -152,6 +175,8 @@ namespace DTXMania.Game.Lib.UI
                 var key = (font, text);
                 if (!_results.TryGetValue(key, out var result))
                 {
+                    if (_results.Count >= MaxEntries)
+                        _results.Clear();
                     result = DisplayText.CanRender(font, text);
                     _results[key] = result;
                 }

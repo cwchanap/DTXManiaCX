@@ -301,4 +301,84 @@ public class DisplayTextTests
             DisplayText.SelectFont("A·B", preferred.Object, null, cache));
         preferred.Verify(f => f.SupportsCharacter(It.IsAny<char>()), Times.Never);
     }
+
+    // HPA-736 merge review: the multi-face overload's fallback order is
+    // covering preferred → serif → legacy → first non-null preferred, so a
+    // stage that acquired no fallback faces still draws the role face
+    // unchecked instead of nothing.
+
+    [Fact]
+    public void SelectFont_MultiFace_WhenPreferredCannotCover_ShouldReturnSerif()
+    {
+        // '蒼' is outside the role and mono faces' repertoires, so no
+        // preferred face covers the string and the serif fallback wins.
+        var role = OrbitronLikeFont();
+        var family = MonoLikeFont();
+        var serif = CjkFont();
+        var cache = new DisplayText.CanRenderCache();
+
+        Assert.Same(serif.Object, DisplayText.SelectFont(
+            "A·B 蒼", cache, serif.Object, null, role.Object, family.Object));
+    }
+
+    [Fact]
+    public void SelectFont_MultiFace_WhenOnlyLegacyFallback_ShouldReturnLegacy()
+    {
+        var role = OrbitronLikeFont();
+        var legacy = CjkFont();
+        var cache = new DisplayText.CanRenderCache();
+
+        Assert.Same(legacy.Object, DisplayText.SelectFont(
+            "A·B 蒼", cache, null, legacy.Object, role.Object));
+    }
+
+    [Fact]
+    public void SelectFont_MultiFace_WhenNoFallbacksAcquired_ShouldKeepFirstPreferred()
+    {
+        // Regression: serif and legacy both null used to return null even
+        // though a non-covering preferred face existed — the pre-helper
+        // behavior drew that face unchecked.
+        var role = OrbitronLikeFont();
+        var family = MonoLikeFont(); // neither covers '蒼'
+        var cache = new DisplayText.CanRenderCache();
+
+        Assert.Same(role.Object, DisplayText.SelectFont(
+            "A·B 蒼", cache, null, null, role.Object, family.Object));
+        // Null preferred entries are skipped: the first ACQUIRED face wins.
+        Assert.Same(family.Object, DisplayText.SelectFont(
+            "A·B 蒼", cache, null, null, null, family.Object));
+    }
+
+    [Fact]
+    public void SelectFont_MultiFace_WhenNothingAcquired_ShouldReturnNull()
+    {
+        var cache = new DisplayText.CanRenderCache();
+
+        Assert.Null(DisplayText.SelectFont("text", cache, null, null));
+        Assert.Null(DisplayText.SelectFont("text", cache, null, null, null));
+    }
+
+    [Fact]
+    public void CanRenderCache_WhenFull_ShouldClearAndRecompute()
+    {
+        var font = FontCovering(c => c != 'X');
+        var cache = new DisplayText.CanRenderCache();
+
+        // Fill the map past its cap with unique texts; the overflow clear
+        // evicts the oldest entries so the map stays bounded.
+        var overflowText = $"text-{DisplayText.CanRenderCache.MaxEntries + 8}";
+        for (var i = 0; i <= DisplayText.CanRenderCache.MaxEntries + 8; i++)
+            Assert.True(cache.CanRender(font.Object, $"text-{i}"));
+
+        var probes = () => font.Invocations.Count(
+            i => i.Method.Name == nameof(IFont.SupportsCharacter));
+        var before = probes();
+
+        // "text-0" was evicted by the overflow clear: it rescans its six
+        // characters instead of hitting a stale memoized entry.
+        Assert.True(cache.CanRender(font.Object, "text-0"));
+        // The most recent text is still memoized: no rescan.
+        Assert.True(cache.CanRender(font.Object, overflowText));
+        Assert.Equal(before + "text-0".Length, probes());
+    }
 }

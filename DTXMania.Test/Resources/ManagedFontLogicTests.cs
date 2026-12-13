@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Test.Helpers;
 using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
@@ -431,6 +433,67 @@ public class ManagedFontLogicTests
         Assert.True(font.SupportsCharacter('A'));
         Assert.True(font.SupportsCharacter('B'));
         Assert.True(ReflectionHelpers.GetPrivateField<bool>(font, "_characterCacheBuilt"));
+    }
+
+    // HPA-736 merge review: the spritefont baker maps declared-range codepoints
+    // missing from the source TTF onto one shared .notdef glyph, so
+    // SpriteFont.Characters overstates coverage. These run against the real
+    // built XNBs: the .notdef entries must not count as supported while real
+    // baked glyphs — including the HPA ranges added to BIZ UDPGothic — do.
+
+    [Fact]
+    public void SupportsCharacter_WithRealBizUdpGothicXnb_ShouldRejectNotdefMappedChars()
+    {
+        var font = CreateFontFromXnb("BIZUDPGothic");
+
+        // U+4E24 '两' and U+4E13 '专' bake to the shared .notdef glyph.
+        Assert.False(font.SupportsCharacter('两'));
+        Assert.False(font.SupportsCharacter('专'));
+        // Real baked glyphs stay supported: CJK, the HPA middle dot,
+        // Latin-1 and punctuation ranges, and the literal '*'.
+        Assert.True(font.SupportsCharacter('一'));
+        Assert.True(font.SupportsCharacter('·'));
+        Assert.True(font.SupportsCharacter('é'));
+        Assert.True(font.SupportsCharacter('…'));
+        Assert.True(font.SupportsCharacter('*'));
+    }
+
+    [Fact]
+    public void SupportsCharacter_WithRealNotoSerifJpXnb_ShouldKeepRealGlyphsRejectNotdef()
+    {
+        var font = CreateFontFromXnb("NotoSerifJP");
+
+        // U+4E24 is a real glyph in NotoSerifJP; U+4E13 '专' is .notdef there.
+        Assert.True(font.SupportsCharacter('两'));
+        Assert.False(font.SupportsCharacter('专'));
+        Assert.True(font.SupportsCharacter('一'));
+        // Blank glyphs shared by a few codepoints (space variants) are legit
+        // duplicates, not the .notdef slot, and stay supported.
+        Assert.True(font.SupportsCharacter(' '));
+        Assert.True(font.SupportsCharacter('·'));
+        Assert.True(font.SupportsCharacter('é'));
+        Assert.True(font.SupportsCharacter('…'));
+    }
+
+    [Theory]
+    [InlineData("Orbitron-24", false)]
+    [InlineData("ShareTechMono-14", true)]
+    public void SupportsCharacter_WithRealRoleFontXnb_ShouldKeepBakedCoverage(string assetName, bool coversMiddleDot)
+    {
+        var font = CreateFontFromXnb(assetName);
+
+        Assert.True(font.SupportsCharacter('A'));
+        Assert.True(font.SupportsCharacter('é'));
+        Assert.True(font.SupportsCharacter('…'));
+        // Orbitron never baked U+00B7; ShareTechMono did.
+        Assert.Equal(coversMiddleDot, font.SupportsCharacter('·'));
+    }
+
+    private static ManagedFont CreateFontFromXnb(string assetName)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb");
+        Assert.True(File.Exists(path), $"Built spritefont asset missing: {path}");
+        return new ManagedFont(SpriteFontXnb.ReadSpriteFont(path), assetName, 14);
     }
 
     [Fact]
