@@ -260,6 +260,50 @@ public class SongManagerUpdateScoreTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateScoreAsync_ShouldKeepTheBestProgressRecordAndPublishIt()
+    {
+        var songsRoot = Path.Combine(_testRoot, "ProgressSongs");
+        var songFolder = Path.Combine(songsRoot, "Progress Song");
+        Directory.CreateDirectory(songFolder);
+
+        await CreateDtxFileAsync(Path.Combine(songFolder, "progress.dtx"), "Progress Song", "Test Artist", "Rock", 50);
+        await InitializeAndEnumerateAsync(songsRoot);
+
+        var db = ManagerDatabaseService!;
+        var chart = Assert.Single(await new SongCatalogStore(db).GetSongsAsync()).Charts.First();
+        var (scoreNode, drumScore) = FindScoreByChartId(_manager.RootSongs, chart.Id);
+        var difficultyIndex = Array.IndexOf(scoreNode!.Scores, drumScore);
+
+        static string Reached(int sections) => new string('2', sections) + new string('0', 64 - sections);
+        async Task<string?> SaveAsync(bool cleared, double gameSkill, string record)
+        {
+            var result = await _manager.Scores.UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, new PerformanceSummary
+            {
+                Score = 100_000,
+                ClearFlag = cleared,
+                TotalNotes = 100,
+                PlayingSkill = 50.0,
+                GameSkill = gameSkill,
+                ChartLevel = 50,
+                ProgressRecord = record
+            });
+            Assert.True(result.IsSuccess);
+            var stored = await new SongScoreStore(db).GetScoreWithHistoryAsync(
+                chart.Id, EInstrumentPart.DRUMS, PlaySpeedRange.Default);
+            Assert.Equal(stored!.ProgressBar, scoreNode.GetScore(difficultyIndex, 100)!.ProgressBar);
+            return stored.ProgressBar;
+        }
+
+        Assert.Equal(Reached(20), await SaveAsync(false, 30.0, Reached(20)));
+        // A failed run that got less far keeps the record; one that got further takes it.
+        Assert.Equal(Reached(20), await SaveAsync(false, 20.0, Reached(10)));
+        Assert.Equal(Reached(30), await SaveAsync(false, 20.0, Reached(30)));
+        // A clear without a new skill record keeps it; a new skill record takes it.
+        Assert.Equal(Reached(30), await SaveAsync(true, 25.0, Reached(64)));
+        Assert.Equal(Reached(64), await SaveAsync(true, 90.0, Reached(64)));
+    }
+
+    [Fact]
     public async Task UpdateScoreAsync_WithSummary_ShouldRefreshInMemoryPlayHistoryBadge()
     {
         // Regression: after saving a CX play, the in-memory SongListNode's

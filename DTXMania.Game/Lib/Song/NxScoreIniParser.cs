@@ -45,6 +45,7 @@ namespace DTXMania.Game.Lib.Song
                 TotalChips = GetInt(hiScore, "TotalChips"),
                 BestAchievementRate = GetDouble(hiScore, "PlaySkill"),
                 HighSkill = GetDouble(hiSkill, "Skill"),
+                BestProgress = GetString(hiSkill, "Progress"),
                 PlayCount = GetInt(file, "PlayCountDrums"),
                 ClearCount = GetInt(file, "ClearCountDrums"),
                 BestRankOrdinal = GetInt(file, "BestRankDrums", 99),

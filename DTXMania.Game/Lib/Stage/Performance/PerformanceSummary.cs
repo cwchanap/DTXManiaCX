@@ -101,6 +101,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public int SlowCount { get; init; }
 
         /// <summary>
+        /// The run's 64-section NX progress record (see
+        /// <see cref="DTXMania.Game.Lib.Song.Entities.NxProgressRecord"/>); empty when none was kept.
+        /// </summary>
+        public string ProgressRecord { get; init; } = string.Empty;
+
+        /// <summary>
         /// Total number of notes in the chart
         /// </summary>
         public int TotalNotes { get; set; }

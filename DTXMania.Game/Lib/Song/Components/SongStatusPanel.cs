@@ -1846,7 +1846,8 @@ namespace DTXMania.Game.Lib.Song.Components
         private const int NxProgressSections = 64;
 
         /// <summary>
-        /// NX's last-play progress strip beside the graph: 64 sections stacked bottom-up,
+        /// NX's best progress strip beside the graph (the HiSkill record, see
+        /// <see cref="Entities.NxProgressRecord"/>): 64 sections stacked bottom-up,
         /// '1' blue (played with misses), '2' and '3' yellow (cleared), anything else black.
         /// A string that is not 64 long draws one black strip; an empty one draws nothing.
         /// </summary>

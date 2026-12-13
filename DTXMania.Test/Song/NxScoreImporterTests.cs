@@ -583,6 +583,22 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task HiSkillProgress_ShouldBeTheStripRecordLikeNxSongSelect()
+        {
+            var chart = SeedChart();
+            var data = Mas();
+            data.BestProgress = new string('2', 40) + new string('0', 24);
+            await Merge(chart, data);
+
+            Assert.Equal(data.BestProgress, Load(chart.Id).ProgressBar);
+
+            // A re-import never shortens a record that got further.
+            data.BestProgress = new string('2', 10) + new string('0', 54);
+            await Merge(chart, data);
+            Assert.Equal(40, NxProgressRecord.ReachedLength(Load(chart.Id).ProgressBar));
+        }
+
+        [Fact]
         public async Task EmptyLastProgress_ShouldNotUpdateProgress()
         {
             var chart = SeedChart();

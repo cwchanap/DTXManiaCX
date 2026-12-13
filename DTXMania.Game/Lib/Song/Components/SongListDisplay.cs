@@ -1194,7 +1194,10 @@ namespace DTXMania.Game.Lib.Song.Components
 
             // Draw song title text with perspective scaling and opacity
             var text = SongBarRenderer.GetDisplayText(node);
-            var baseTextColor = isCenter ? Color.White : (isSelected ? _selectedTextColor : _textColor);
+            // BOX/BACK/RANDOM titles keep their themed colour, as in the enhanced bars.
+            var baseTextColor = node.Type != NodeType.Score
+                ? SongBarRenderer.GetNodeTypeColor(node, CurrentTheme)
+                : isCenter ? Color.White : (isSelected ? _selectedTextColor : _textColor);
             var textColor = baseTextColor * opacityFactor;
             var titleOffsetX = hasPreview
                 ? (isCenter ? SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX : SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX)

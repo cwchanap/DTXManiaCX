@@ -292,6 +292,32 @@ public class ResultScreenRendererTests
     }
 
     [Fact]
+    public void Load_BitmapSheetThatFailsToLoad_ShouldReleaseTheFailureTextureAndKeepLoadedOnes()
+    {
+        var resources = new Mock<IResourceManager>();
+        var texture = new Mock<ITexture>();
+        var loadedSheet = new Mock<ITexture>();
+        var failureTexture = new Mock<ITexture>();
+        var failed = failureTexture.Object;
+        var loaded = loadedSheet.Object;
+        resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+        resources.Setup(r => r.LoadTexture(It.IsAny<string>())).Returns(texture.Object);
+        resources.Setup(r => r.TryLoadTexture(It.IsAny<string>(), out failed)).Returns(false);
+        resources.Setup(r => r.TryLoadTexture(TexturePath.ScoreNumbers, out loaded)).Returns(true);
+        var renderer = new ResultScreenRenderer(resources.Object, null, null, null);
+
+        renderer.Load(ResultScreenModel.Create(new PerformanceSummary(), null, 0, null, null));
+
+        resources.Verify(r => r.LoadTexture(TexturePath.ScoreNumbers), Times.Never);
+        // Eight sheets failed; each caller-owned failure texture was disposed, never cached.
+        failureTexture.Verify(t => t.Dispose(), Times.Exactly(8));
+        failureTexture.Verify(t => t.RemoveReference(), Times.Never);
+        renderer.Dispose();
+        loadedSheet.Verify(t => t.RemoveReference(), Times.Once);
+        loadedSheet.Verify(t => t.Dispose(), Times.Never);
+    }
+
+    [Fact]
     public void Load_FailedPlate_ShouldNotLoadClearPlateTextures()
     {
         var resources = new Mock<IResourceManager>();

@@ -207,7 +207,12 @@ namespace DTXMania.Game.Lib.Song.Entities
                  summary.MissCount == 0 &&
                  summary.PoorCount == 0);
 
-            if (summary.GameSkill > score.HighSkill)
+            var newSkillRecord = summary.GameSkill > score.HighSkill;
+            // The song select strip shows the best progress record, kept by NX's rules.
+            if (NxProgressRecord.ShouldReplace(score.ProgressBar, summary.ProgressRecord, summary.ClearFlag, newSkillRecord))
+                score.ProgressBar = summary.ProgressRecord;
+
+            if (newSkillRecord)
             {
                 score.HighSkill = summary.GameSkill;
                 // NX stores the achievement rate (達成率 / playing skill, 0-100) on a new skill record

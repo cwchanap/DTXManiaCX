@@ -20,6 +20,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private int _slowCount;
         private int _timedHitCount;
         private double _timedHitDeltaSumMs;
+        // The run's section record for the score (NX Progress=), kept whatever the
+        // skin or playfield draws.
+        private readonly ProgressSectionBar _progressRecord = new();
 
         internal GameplayRules(ConfigData? config)
         {
@@ -123,8 +126,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return true;
         }
 
+        /// <param name="songTimeMs">
+        /// Where the song stood when the run ended; sections after it stay unreached in the
+        /// progress record. A completed song reaches every section.
+        /// </param>
         internal PerformanceSummary BuildSummary(
-            CompletionReason reason, PlaybackModifiers playbackModifiers, int chartLevel, int chartLevelDec)
+            CompletionReason reason, PlaybackModifiers playbackModifiers, int chartLevel, int chartLevelDec,
+            double? songTimeMs = null)
         {
             // Gauge failure is synchronous: the note status has changed, but skill has not.
             double playingSkill = SkillManager?.CurrentSkill ?? 0.0;
@@ -154,7 +162,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     ? _timedHitDeltaSumMs / _timedHitCount / RealTimeSpeed(playbackModifiers)
                     : null,
                 FastCount = _fastCount,
-                SlowCount = _slowCount
+                SlowCount = _slowCount,
+                ProgressRecord = _progressRecord.GetRecord(
+                    reason == CompletionReason.SongComplete ? double.PositiveInfinity : songTimeMs ?? double.PositiveInfinity)
             };
         }
 
@@ -264,6 +274,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
             // Before the gauge: a Risky failure builds the result inside its callback.
             RecordHitTiming(e);
+            _progressRecord.Record(e.NoteRef, e.Type);
             if (!AutoPlayLanes.Contains(e.Lane) || AutoAddGauge)
                 GaugeManager?.ProcessJudgement(e);
             // Any manager callback can synchronously tear down or replace the run.
@@ -303,6 +314,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal void InitializeGaugeAndSkill()
         {
             ResetHitTiming();
+            _progressRecord.Restart(ChartManager!);
             GaugeManager = new GaugeManager(GaugeManager.StartingLife, DamageLevel, Risky, FailureEnabled);
             SkillManager = new SkillManager(ChartManager!.TotalNotes, ComboManager!);
         }

@@ -85,6 +85,11 @@ namespace DTXMania.Game.Lib.Song
                 score.TotalNotes = Math.Max(score.TotalNotes, data.TotalChips);
                 score.MaxCombo = Math.Max(score.MaxCombo, data.BestMaxCombo);
                 score.HighSkill = Math.Max(score.HighSkill, data.HighSkill);
+                // NX's song select strip is the HiSkill record; keep the one that got further.
+                if (data.BestProgress.Length == NxProgressRecord.SectionCount
+                    && (score.ProgressBar?.Length != NxProgressRecord.SectionCount
+                        || NxProgressRecord.ReachedLength(data.BestProgress) > NxProgressRecord.ReachedLength(score.ProgressBar)))
+                    score.ProgressBar = data.BestProgress;
 
                 int existingNorm = SongScore.NormalizeRankPercentage(score.BestRank);
                 int nxBucket = MapNxRankToBucket(data.BestRankOrdinal);
@@ -124,7 +129,9 @@ namespace DTXMania.Game.Lib.Song
                         score.LastSkillPoint = data.LastSkill;
                         score.SongSkill = data.LastSkill;
                         score.LastPlayedAt = nxUtc;
-                        if (!string.IsNullOrEmpty(data.LastProgress))
+                        // An ini without a HiSkill record falls back to the last play's.
+                        if (!string.IsNullOrEmpty(data.LastProgress)
+                            && data.BestProgress.Length != NxProgressRecord.SectionCount)
                             score.ProgressBar = data.LastProgress;
                     }
                 }
