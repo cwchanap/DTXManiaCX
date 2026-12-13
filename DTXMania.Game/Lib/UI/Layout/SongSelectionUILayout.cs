@@ -1,3 +1,4 @@
+using System;
 using DTXMania.Game.Lib.Config;
 using Microsoft.Xna.Framework;
 
@@ -426,6 +427,22 @@ namespace DTXMania.Game.Lib.UI.Layout
                 {
                     return new Vector2(UnselectedBarX, GetBarY(barIndex));
                 }
+            }
+
+            /// <summary>
+            /// Display-pixel width a song-bar title's ink may occupy when the
+            /// title block's left edge sits at <paramref name="titleLeftX"/> on
+            /// screen: ink starts at the text inset inside the block and must
+            /// stay a matching inset off the virtual screen's right edge, so a
+            /// wider baked face cannot push the title past the screen edge.
+            /// Shared by the pooled title texture (which converts the budget
+            /// back to render pixels) and the direct-text fallback.
+            /// </summary>
+            public static float TitleWidthBudgetToScreenEdge(float titleLeftX)
+            {
+                float inkStart = titleLeftX + TextPositionX * TitleDisplayScale;
+                float inkLimit = GameConstants.Display.VirtualWidth - TextPositionX * TitleDisplayScale;
+                return Math.Max(0f, inkLimit - inkStart);
             }
         }
 

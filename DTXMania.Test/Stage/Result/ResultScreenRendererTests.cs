@@ -10,6 +10,7 @@ using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.Stage.Result;
 using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
@@ -1151,6 +1152,221 @@ public class ResultScreenRendererTests
             It.Is<string>(text => text.StartsWith("TIMING:", StringComparison.Ordinal)),
             It.IsAny<Vector2>(), It.IsAny<Color>()),
             Times.Never);
+    }
+
+    // HPA-736 merge review round 6: centered song-info captions (title and
+    // artist share the axis) compress horizontally inside the envelope
+    // between the skill panel's value column — the PLAY value's right edge —
+    // and the jacket panel's right edge, so a wider baked face can neither
+    // overlap the PLAY value nor spill past the panel scrim. The fonts below
+    // are the real built XNB assets so measure, centering and ink stay on
+    // baked metrics.
+
+    private const string CaptionWideTitle = "Somewhere Over the Rainbow 2026";
+    private const string CaptionLongArtist =
+        "An Exceptionally Long Artist Credit Line For Layout Tests";
+
+    private static readonly SkinTheme CxNeonCaptionTheme = SkinTheme.Parse(new[]
+    {
+        "Result.ValueRightX=421",
+        "Result.TitleCenterX=640",
+        "Result.TitleY=566",
+        "Result.ArtistCenterX=640",
+        "Result.ArtistY=600",
+        "Result.FontNormalScale=75"
+    });
+
+    private static Mock<IFont> BakedFont(string assetName)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Content", assetName + ".xnb");
+        var spriteFont = SpriteFontXnb.ReadSpriteFont(path);
+        var metrics = SpriteFontXnb.ReadMetrics(path);
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.LineSpacing).Returns(spriteFont.LineSpacing);
+        font.SetupGet(f => f.IsDefaultFontFallback).Returns(false);
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
+            .Returns((char c) => metrics.Advances.ContainsKey(c));
+        font.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) => spriteFont.MeasureString(text));
+        return font;
+    }
+
+    private static List<(string Text, Vector2 Position, Vector2? Scale)> DrawCalls(Mock<IFont> font)
+    {
+        var calls = new List<(string, Vector2, Vector2?)>();
+        foreach (var invocation in font.Invocations)
+        {
+            if (invocation.Method.Name != nameof(IFont.DrawString))
+                continue;
+            calls.Add(((string)invocation.Arguments[1],
+                (Vector2)invocation.Arguments[2],
+                invocation.Arguments.Count == 9
+                    ? (Vector2?)((Vector2)invocation.Arguments[6])
+                    : null));
+        }
+        return calls;
+    }
+
+    private static ResultScreenModel CreateCaptionModel(string title, string artist)
+    {
+        var song = new SongListNode
+        {
+            Title = title,
+            DatabaseSong = new SongEntity { Title = title, Artist = artist }
+        };
+        return ResultScreenModel.Create(
+            new PerformanceSummary { PlayingSkill = 100.0, GameSkill = 50.0 },
+            song, 0, null, null);
+    }
+
+    private static ResultScreenRenderer CreateCaptionRenderer(
+        Mock<IResourceManager> resources,
+        Mock<IFont> titleFont,
+        Mock<IFont> artistFont,
+        Mock<IFont> valueFont,
+        Mock<IFont>? normalFont = null,
+        Mock<IFont>? serifNormalFont = null)
+    {
+        return new ResultScreenRenderer(
+            resources.Object, new Mock<IFont>().Object,
+            normalFont?.Object ?? BakedFont("NotoSerifJP-24").Object, null,
+            valueFont: valueFont.Object,
+            titleFont: titleFont.Object,
+            artistFont: artistFont.Object,
+            serifNormalFont: serifNormalFont?.Object);
+    }
+
+    [Fact]
+    public void DrawModelText_CenteredTitle_WhenWiderThanEnvelope_ShouldCompressHorizontallyAndClearPlayValue()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(CxNeonCaptionTheme);
+        var titleFont = BakedFont("Orbitron-18");
+        var artistFont = BakedFont("ShareTechMono-14");
+        var valueFont = BakedFont("Orbitron-18");
+        var renderer = CreateCaptionRenderer(resources, titleFont, artistFont, valueFont);
+        var model = CreateCaptionModel(CaptionWideTitle, "APEX");
+
+        InvokeDrawModelText(renderer, model);
+
+        var envelope = ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(
+            CxNeonCaptionTheme, 640, 816);
+        var nativeTitleWidth = titleFont.Object.MeasureString(model.Title).X;
+        Assert.True(nativeTitleWidth > envelope,
+            "test premise: the Orbitron-18 title must exceed the CX Neon envelope");
+
+        var titleCall = DrawCalls(titleFont).Find(c => c.Text == model.Title);
+        Assert.False(titleCall.Text == null, "title was not drawn on the title face");
+        Assert.True(titleCall.Scale.HasValue, "compressed title must take the scaled draw");
+        var scale = titleCall.Scale.Value;
+        Assert.Equal(envelope / nativeTitleWidth, scale.X, 3);
+        Assert.Equal(1f, scale.Y, 3); // X-only compression: Y stays native
+        Assert.Equal(640f - envelope / 2f, titleCall.Position.X, 2);
+        Assert.Equal(566f, titleCall.Position.Y, 2);
+
+        // The PLAY value right-aligns to Result.ValueRightX=421; the
+        // compressed caption's left edge must stay clear of it.
+        var playCall = DrawCalls(valueFont).Find(c => c.Text == model.PlayingSkillText);
+        Assert.False(playCall.Text == null, "PLAY value was not drawn");
+        var playRight = playCall.Position.X
+            + valueFont.Object.MeasureString(model.PlayingSkillText).X;
+        Assert.True(titleCall.Position.X > playRight,
+            $"title ink left {titleCall.Position.X} must clear PLAY value right edge {playRight}");
+    }
+
+    [Fact]
+    public void DrawModelText_CenteredArtist_WhenWiderThanEnvelope_ShouldCompressHorizontallyOnly()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(CxNeonCaptionTheme);
+        var titleFont = BakedFont("Orbitron-18");
+        var artistFont = BakedFont("ShareTechMono-14");
+        var valueFont = BakedFont("Orbitron-18");
+        var renderer = CreateCaptionRenderer(resources, titleFont, artistFont, valueFont);
+        var model = CreateCaptionModel("ABC", CaptionLongArtist);
+
+        InvokeDrawModelText(renderer, model);
+
+        var envelope = ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(
+            CxNeonCaptionTheme, 640, 816);
+        var nativeArtistWidth = artistFont.Object.MeasureString(model.Artist).X;
+        Assert.True(nativeArtistWidth > envelope,
+            "test premise: the long artist credit must exceed the CX Neon envelope");
+
+        var artistCall = DrawCalls(artistFont).Find(c => c.Text == model.Artist);
+        Assert.False(artistCall.Text == null, "artist was not drawn on the artist face");
+        Assert.True(artistCall.Scale.HasValue, "compressed artist must take the scaled draw");
+        var scale = artistCall.Scale.Value;
+        Assert.Equal(envelope / nativeArtistWidth, scale.X, 3);
+        Assert.Equal(1f, scale.Y, 3);
+        Assert.Equal(640f - envelope / 2f, artistCall.Position.X, 2);
+        Assert.Equal(600f, artistCall.Position.Y, 2);
+    }
+
+    [Fact]
+    public void DrawModelText_ShortCaptions_WhenTheyFit_ShouldDrawUncompressed()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(CxNeonCaptionTheme);
+        var titleFont = BakedFont("Orbitron-18");
+        var artistFont = BakedFont("ShareTechMono-14");
+        var valueFont = BakedFont("Orbitron-18");
+        var renderer = CreateCaptionRenderer(resources, titleFont, artistFont, valueFont);
+        var model = CreateCaptionModel("ABC", "APEX");
+
+        InvokeDrawModelText(renderer, model);
+
+        // Fitting captions keep the plain 4-arg draw and centered position —
+        // the envelope only engages when the measured width exceeds it.
+        var titleCall = DrawCalls(titleFont).Find(c => c.Text == "ABC");
+        Assert.False(titleCall.Text == null, "title was not drawn on the title face");
+        Assert.False(titleCall.Scale.HasValue, "fitting title must keep the plain draw");
+        var titleWidth = titleFont.Object.MeasureString("ABC").X;
+        Assert.Equal(640f - titleWidth / 2f, titleCall.Position.X, 2);
+
+        var artistCall = DrawCalls(artistFont).Find(c => c.Text == "APEX");
+        Assert.False(artistCall.Text == null, "artist was not drawn on the artist face");
+        Assert.False(artistCall.Scale.HasValue, "fitting artist must keep the plain draw");
+        var artistWidth = artistFont.Object.MeasureString("APEX").X;
+        Assert.Equal(640f - artistWidth / 2f, artistCall.Position.X, 2);
+    }
+
+    [Fact]
+    public void DrawModelText_TitleOutsideDisplayFace_ShouldCompressOnCoveringFallback()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.CurrentTheme).Returns(CxNeonCaptionTheme);
+        var titleFont = BakedFont("Orbitron-18");       // '·' is outside its cmap
+        var normalFont = BakedFont("NotoSerifJP-24");   // covers the whole string
+        var serifNormalFont = BakedFont("NotoSerifJP"); // distinct unchecked serif tier
+        var artistFont = BakedFont("ShareTechMono-14");
+        var valueFont = BakedFont("Orbitron-18");
+        var renderer = CreateCaptionRenderer(
+            resources, titleFont, artistFont, valueFont,
+            normalFont: normalFont, serifNormalFont: serifNormalFont);
+        var model = CreateCaptionModel(
+            "CX export spike · *mix* éüß—’“”•…", "APEX");
+
+        InvokeDrawModelText(renderer, model);
+
+        var envelope = ResultScreenRenderer.ResolveCenteredCaptionMaxWidth(
+            CxNeonCaptionTheme, 640, 816);
+        // The covering family face draws at FontNormalScale, then the same
+        // envelope compresses the scaled width.
+        var measuredWidth = normalFont.Object.MeasureString(model.Title).X * 0.75f;
+        Assert.True(measuredWidth > envelope,
+            "test premise: the serif-measured title must exceed the envelope");
+
+        var titleCall = DrawCalls(normalFont).Find(c => c.Text == model.Title);
+        Assert.False(titleCall.Text == null,
+            "uncovered title must draw on the covering family face");
+        Assert.True(titleCall.Scale.HasValue, "compressed title must take the scaled draw");
+        var scale = titleCall.Scale.Value;
+        Assert.Equal(envelope / measuredWidth * 0.75f, scale.X, 3);
+        Assert.Equal(0.75f, scale.Y, 3);
+        Assert.Equal(640f - envelope / 2f, titleCall.Position.X, 2);
+        Assert.DoesNotContain(DrawCalls(titleFont), c => c.Text == model.Title);
+        Assert.DoesNotContain(DrawCalls(serifNormalFont), c => c.Text == model.Title);
     }
 
     [Fact]

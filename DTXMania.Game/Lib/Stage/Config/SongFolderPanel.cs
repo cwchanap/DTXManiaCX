@@ -217,7 +217,7 @@ namespace DTXMania.Game.Lib.Stage.Config
 
             const string title = "SONG FOLDERS";
             DrawCenteredText(spriteBatch,
-                SelectPanelFont(title, font, boldFont, fallbackFont, fallbackBoldFont, bold: true),
+                DisplayText.SelectPanelFont(title, font, boldFont, fallbackFont, fallbackBoldFont, bold: true),
                 title, virtualWidth, boardY + 20, PrimaryTextColor);
 
             var firstVisibleRow = Math.Clamp(_firstVisibleRowIndex, 0,
@@ -237,11 +237,11 @@ namespace DTXMania.Game.Lib.Stage.Config
             }
 
             if (firstVisibleRow > 0)
-                SelectPanelFont("More above ↑", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
+                DisplayText.SelectPanelFont("More above ↑", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
                     ?.DrawString(spriteBatch, "More above ↑",
                         new Vector2(boardX + RowPadding, boardY + 52), WarningTextColor);
             if (lastVisibleRowExclusive < RowCount)
-                SelectPanelFont("More below ↓", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
+                DisplayText.SelectPanelFont("More below ↓", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
                     ?.DrawString(spriteBatch, "More below ↓",
                         new Vector2(boardX + RowPadding, boardY + RowViewportTopOffset +
                             (ViewportRowCapacity * RowHeight) + 4), WarningTextColor);
@@ -251,7 +251,7 @@ namespace DTXMania.Game.Lib.Stage.Config
                 // The status face is chosen from the whole message before the
                 // word-wrap measures it, so wrap width, line height and ink
                 // all stay on one face.
-                var statusFont = SelectPanelFont(
+                var statusFont = DisplayText.SelectPanelFont(
                     StatusMessage, font, boldFont, fallbackFont, fallbackBoldFont, bold: false);
                 if (statusFont != null)
                 {
@@ -306,24 +306,9 @@ namespace DTXMania.Game.Lib.Stage.Config
                 ? "UP/DOWN: Navigate | ENTER: Select | ESC: Cancel"
                 : "Waiting for folder picker... ESC: Cancel";
             DrawCenteredText(spriteBatch,
-                SelectPanelFont(instruction, font, boldFont, fallbackFont, fallbackBoldFont, bold: false),
+                DisplayText.SelectPanelFont(instruction, font, boldFont, fallbackFont, fallbackBoldFont, bold: false),
                 instruction, virtualWidth,
                 boardY + BoardHeight - 34, PrimaryTextColor);
-        }
-
-        /// <summary>
-        /// Whole-string face for one panel text run: the preferred role face
-        /// (bold slot = boldFont ?? font) when the actual acquired font covers
-        /// <paramref name="text"/>, else the matching fallback face. Null
-        /// fallbacks keep the legacy unchecked behavior for direct/test callers.
-        /// </summary>
-        private static IFont? SelectPanelFont(
-            string? text, IFont? font, IFont? boldFont,
-            IFont? fallbackFont, IFont? fallbackBoldFont, bool bold)
-        {
-            var preferred = bold ? boldFont ?? font : font;
-            var fallback = bold ? fallbackBoldFont ?? fallbackFont : fallbackFont;
-            return DisplayText.SelectFont(text, preferred, fallback);
         }
 
         private int RowCount => _draftRoots.Count + Actions.Length;
@@ -690,7 +675,7 @@ namespace DTXMania.Game.Lib.Stage.Config
 
             // The face is chosen from the row's own label — root paths are
             // arbitrary strings a display face may not cover.
-            var rowFont = SelectPanelFont(label, font, boldFont, fallbackFont, fallbackBoldFont, selected);
+            var rowFont = DisplayText.SelectPanelFont(label, font, boldFont, fallbackFont, fallbackBoldFont, selected);
             var displayLabel = rowIndex < _draftRoots.Count
                 ? FormatRootLabel(rowFont, rowIndex, label)
                 : label;

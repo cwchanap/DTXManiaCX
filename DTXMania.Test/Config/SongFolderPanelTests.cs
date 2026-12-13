@@ -269,6 +269,75 @@ public sealed class SongFolderPanelTests
     }
 
     [Fact]
+    public void Draw_WhenOnlyBoldFallbackSurvives_ShouldFloorPanelTextOnIt()
+    {
+        using var root = TemporaryDirectory.Create();
+        var panel = CreatePanel(new[] { root.Path });
+        panel.Activate();
+
+        // The regular serif failed to acquire but the bold one survived:
+        // plain rows must still move off the non-covering preferred face —
+        // the fallback is a chain, same as the parent stage's policy.
+        var preferred = PanelFontCovering(covers: false);
+        var fallbackBold = PanelFontCovering(covers: true);
+        var spriteBatch = CreateUninitializedSpriteBatch();
+
+        try
+        {
+            panel.Draw(spriteBatch, preferred.Object, boldFont: null, whitePixel: null,
+                virtualWidth: 1280, virtualHeight: 720,
+                fallbackBoldFont: fallbackBold.Object);
+
+            fallbackBold.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+            preferred.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        }
+        finally
+        {
+            GC.SuppressFinalize(spriteBatch);
+        }
+    }
+
+    [Fact]
+    public void Draw_WhenOnlyRegularFallbackSurvives_ShouldFloorBoldTextOnIt()
+    {
+        using var root = TemporaryDirectory.Create();
+        var panel = CreatePanel(new[] { root.Path });
+        panel.Activate();
+
+        // The bold serif failed to acquire: the title (bold slot) must still
+        // move off the non-covering preferred face onto the regular serif.
+        var preferred = PanelFontCovering(covers: false);
+        var boldPreferred = PanelFontCovering(covers: false);
+        var fallback = PanelFontCovering(covers: true);
+        var spriteBatch = CreateUninitializedSpriteBatch();
+
+        try
+        {
+            panel.Draw(spriteBatch, preferred.Object, boldFont: boldPreferred.Object,
+                whitePixel: null, virtualWidth: 1280, virtualHeight: 720,
+                fallbackFont: fallback.Object);
+
+            fallback.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+            preferred.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+            boldPreferred.Verify(value => value.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        }
+        finally
+        {
+            GC.SuppressFinalize(spriteBatch);
+        }
+    }
+
+    [Fact]
     public void MoveSelectedRoot_WhenAvailabilityWarningsChangeOrder_ShouldRefreshCachedStatusAndSeverity()
     {
         var firstMissingPath = Path.Combine(Path.GetTempPath(),
