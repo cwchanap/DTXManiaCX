@@ -2841,10 +2841,6 @@ namespace DTXMania.Game.Lib.Stage
         private ISkinTheme CurrentTheme => _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
 
         /// <summary>
-        /// Tab strip origin: "SongSelect.TabsX" / "SongSelect.TabsY" → (40, 690), the
-        /// footer band under NX's song select.
-        /// </summary>
-        /// <summary>
         /// Where the playback caption goes. On NX skins the tab strip sits in the same
         /// footer band, so the caption starts one tab gap after the strip's last label.
         /// </summary>
@@ -2875,6 +2871,10 @@ namespace DTXMania.Game.Lib.Stage
             return x;
         }
 
+        /// <summary>
+        /// Tab strip origin: "SongSelect.TabsX" / "SongSelect.TabsY" → (40, 690), the
+        /// footer band under NX's song select.
+        /// </summary>
         internal static Vector2 ResolveTabStripPosition(ISkinTheme theme) => new(
             theme.GetInt("SongSelect.TabsX", SongSelectionUILayout.Tabs.X),
             theme.GetInt("SongSelect.TabsY", SongSelectionUILayout.Tabs.Y));

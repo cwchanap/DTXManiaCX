@@ -28,6 +28,18 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void TransitionNxArtistRequest_ShouldPickTheLargerAtlasThanTheRegularArtist()
+        {
+            var regular = ManagedFont.GetBestSpriteFontAssetName("BIZUDPGothic",
+                DTXMania.Game.Lib.UI.Layout.SongTransitionUILayout.Artist.FontSize, FontStyle.Regular).assetName;
+            var nx = ManagedFont.GetBestSpriteFontAssetName("BIZUDPGothic",
+                DTXMania.Game.Lib.UI.Layout.SongTransitionUILayout.Artist.NxFontRequestSize, FontStyle.Regular).assetName;
+
+            Assert.Equal("BIZUDPGothic-24", regular);
+            Assert.Equal("BIZUDPGothic-48", nx);
+        }
+
+        [Fact]
         public void GetBestSpriteFontAssetName_BizUdpGothicBold_ShouldFallBackToRegular()
         {
             var (asset, style, _) = ManagedFont.GetBestSpriteFontAssetName("BIZUDPGothic", 14, FontStyle.Bold);
