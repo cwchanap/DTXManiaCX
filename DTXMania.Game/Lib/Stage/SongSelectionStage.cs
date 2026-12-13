@@ -644,15 +644,20 @@ namespace DTXMania.Game.Lib.Stage
             };
 
             // Create DTXManiaNX-style song list display
-            // Use full screen width to accommodate curved layout coordinates
+            // Use full screen width to accommodate curved layout coordinates.
+            // _font/_managedFont stay the shared CJK-capable UI font; the
+            // song-title family face is passed separately and chosen per
+            // string by coverage, so bars keep their title look without
+            // narrowing the fallback's glyph coverage.
             _songListDisplay = new SongListDisplay
             {
                 Position = SongSelectionUILayout.SongListDisplay.Position,
                 Size = SongSelectionUILayout.SongListDisplay.Size,
-                Font = (_songTitleFont ?? uiFont)?.SpriteFont,
-                ManagedFont = _songTitleFont ?? uiFont,
+                Font = uiFont?.SpriteFont,
+                ManagedFont = uiFont,
                 BarTitleFont = _barTitleFont,
                 ArtistFont = _artistFont,
+                SongTitleFont = _songTitleFont,
                 WhitePixel = _whitePixel,
                 AssetLoader = _assetLoader
             };            // Initialize Phase 2 enhanced rendering

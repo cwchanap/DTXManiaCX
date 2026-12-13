@@ -834,6 +834,93 @@ public class ResultScreenRendererTests
             Times.Never);
     }
 
+    // HPA-736 merge review: the song-title family fonts may resolve to BIZ
+    // UDPGothic, so "the serif" is no longer a coverage guarantee — the
+    // explicit NotoSerifJP faces sit between the themed roles and the
+    // family fonts for the title, artist and every playback row.
+
+    [Fact]
+    public void DrawModelText_WhenNoPreferredFaceCovers_ShouldRouteThroughSerifTier()
+    {
+        var resources = new Mock<IResourceManager>();
+        var smallFont = FontCovering(_ => false);
+        var normalFont = FontCovering(_ => false);
+        var serifNormalFont = FontCovering(_ => true);
+        var serifSmallFont = FontCovering(_ => true);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, smallFont.Object, normalFont.Object, null,
+            serifNormalFont: serifNormalFont.Object,
+            serifSmallFont: serifSmallFont.Object);
+        var model = CreateMetadataModel();
+
+        InvokeDrawModelText(renderer, model);
+
+        serifNormalFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "Node Title",
+            ResultScreenRenderer.ResolveTitlePosition(SkinTheme.Empty),
+            ResultScreenRenderer.ResolveTitleColor(SkinTheme.Empty)),
+            Times.Once);
+        serifSmallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "APEX",
+            ResultScreenRenderer.ResolveArtistPosition(SkinTheme.Empty),
+            ResultScreenRenderer.ResolveArtistColor(SkinTheme.Empty)),
+            Times.Once);
+        serifSmallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), model.PlaybackProfileText,
+            ResultScreenRenderer.ResolvePlaybackProfilePosition(SkinTheme.Empty),
+            ResultUILayout.PlaybackPresentation.ProfileColor),
+            Times.Once);
+        // The family fonts never drew a string the serif tier took — without
+        // the middle tier they would have rendered it unchecked.
+        normalFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "Node Title",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+        smallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), model.PlaybackProfileText,
+            It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawNxSongInfo_WhenNormalFontCannotCover_ShouldDrawOnSerifFaces()
+    {
+        // The bitmap song-info panel keeps NX's single family face per
+        // string; a string it cannot cover moves to the explicit serif.
+        var resources = new Mock<IResourceManager>();
+        var normalFont = FontCovering(_ => false);
+        var serifNormalFont = FontCovering(_ => true);
+        var serifSmallFont = FontCovering(_ => true);
+        var renderer = new ResultScreenRenderer(
+            resources.Object, null, normalFont.Object, null,
+            serifNormalFont: serifNormalFont.Object,
+            serifSmallFont: serifSmallFont.Object);
+        var model = CreateMetadataModel();
+
+        var drawNxSongInfo = typeof(ResultScreenRenderer).GetMethod(
+            "DrawNxSongInfo",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        drawNxSongInfo!.Invoke(renderer, new object?[] { null, model, 1.0f });
+
+        // EdgeText.Draw emits the scaled 9-arg overload for the ring and fill.
+        serifNormalFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "Node Title",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.AtLeastOnce);
+        serifSmallFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.AtLeastOnce);
+        normalFont.Verify(x => x.DrawString(
+            It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
     [Fact]
     public void DrawModelText_WhenSaveErrorHasUncoveredChar_ShouldPickSerifForWholeRow()
     {

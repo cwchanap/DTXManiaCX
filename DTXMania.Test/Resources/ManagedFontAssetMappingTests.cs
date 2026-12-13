@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Xml.Linq;
 using DTXMania.Game.Lib.Resources;
 using Xunit;
 
@@ -62,6 +64,68 @@ namespace DTXMania.Test.Resources
             Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dir, fontFile)));
             Assert.Contains($"/build:{spriteFont}",
                 System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Content.mgcb")));
+        }
+
+        /// <summary>
+        /// HPA-736: every BIZ UDPGothic bake carries the same Latin-1 and
+        /// punctuation ranges as the NotoSerifJP/ShareTechMono faces, so the
+        /// shared song-title face covers the playback middle dot (U+00B7),
+        /// dashes, quotes, bullets and ellipsis instead of substituting '*'.
+        /// Regions are parsed from the XML so decimal and hex entities both count.
+        /// </summary>
+        [Theory]
+        [InlineData("BIZUDPGothic.spritefont")]
+        [InlineData("BIZUDPGothic-24.spritefont")]
+        [InlineData("BIZUDPGothic-48.spritefont")]
+        public void BizUdpGothicSpriteFont_ShouldBakeHpaGlyphRanges(string spriteFont)
+        {
+            var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
+            // PreserveWhitespace keeps the '&#32;' space Start: the default
+            // load drops whitespace-only text nodes and would lose it.
+            var doc = XDocument.Load(System.IO.Path.Combine(dir, spriteFont), LoadOptions.PreserveWhitespace);
+            var regions = doc.Descendants("CharacterRegion")
+                .Select(region => (
+                    Start: (int)region.Element("Start")!.Value[0],
+                    End: (int)region.Element("End")!.Value[0]))
+                .ToList();
+
+            bool Covers(int codepoint) =>
+                regions.Any(region => codepoint >= region.Start && codepoint <= region.End);
+
+            foreach (var codepoint in new[]
+            {
+                0x00A0, 0x00B7, 0x00E9,   // NBSP, middle dot, e-acute
+                0x2013, 0x2014,           // en/em dash
+                0x2018, 0x2019, 0x201A,   // single quotes
+                0x201C, 0x201D, 0x201E,   // double quotes
+                0x2020, 0x2021, 0x2022,   // dagger, double dagger, bullet
+                0x2026,                   // ellipsis
+                0x3042,                   // hiragana
+                0x4E00,                   // kanji
+                0x2605                    // bookmark star
+            })
+            {
+                Assert.True(Covers(codepoint), $"{spriteFont} does not bake U+{codepoint:X4}");
+            }
+        }
+
+        [Fact]
+        public void BizUdpGothicSpriteFonts_ShouldShareIdenticalGlyphRegions()
+        {
+            // The three bakes differ only in <Size>; a range added to one size
+            // but not the others would make coverage depend on the snapped asset.
+            var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
+            var regionSets = new[] { "BIZUDPGothic.spritefont", "BIZUDPGothic-24.spritefont", "BIZUDPGothic-48.spritefont" }
+                .Select(spriteFont => XDocument.Load(System.IO.Path.Combine(dir, spriteFont), LoadOptions.PreserveWhitespace)
+                    .Descendants("CharacterRegion")
+                    .Select(region => (
+                        Start: (int)region.Element("Start")!.Value[0],
+                        End: (int)region.Element("End")!.Value[0]))
+                    .ToList())
+                .ToList();
+
+            Assert.Equal(regionSets[0], regionSets[1]);
+            Assert.Equal(regionSets[0], regionSets[2]);
         }
 
         [Theory]

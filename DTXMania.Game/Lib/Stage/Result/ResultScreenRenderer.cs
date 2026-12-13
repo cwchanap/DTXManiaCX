@@ -29,6 +29,12 @@ namespace DTXMania.Game.Lib.Stage.Result
         private readonly IFont? _titleFont;
         private readonly IFont? _artistFont;
         private readonly IFont? _playbackFont;
+        // Explicit NotoSerifJP faces between the themed roles and the
+        // song-title family fonts: only they guarantee the playback middle
+        // dot and full CJK coverage when _normalFont/_smallFont resolve to a
+        // family whose bake lacks a glyph.
+        private readonly IFont? _serifNormalFont;
+        private readonly IFont? _serifSmallFont;
         // Borrowed from ResultStage._whitePixel: drawn behind the playback
         // group only; never disposed or reference-tracked by this renderer.
         private readonly Texture2D? _playbackBackdropTexture;
@@ -71,7 +77,9 @@ namespace DTXMania.Game.Lib.Stage.Result
             ILogger? logger = null,
             IFont? titleFont = null,
             IFont? artistFont = null,
-            IFont? playbackFont = null)
+            IFont? playbackFont = null,
+            IFont? serifNormalFont = null,
+            IFont? serifSmallFont = null)
         {
             _logger = logger ?? NullLogger.Instance;
             _resources = resources ?? throw new ArgumentNullException(nameof(resources));
@@ -83,6 +91,8 @@ namespace DTXMania.Game.Lib.Stage.Result
             _titleFont = titleFont;
             _artistFont = artistFont;
             _playbackFont = playbackFont;
+            _serifNormalFont = serifNormalFont;
+            _serifSmallFont = serifSmallFont;
             _playbackBackdropTexture = playbackBackdropTexture;
         }
 
@@ -874,10 +884,12 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             // Metadata roles: the themed title/artist faces apply only when the
             // actual acquired font covers every character; measure, centering
-            // and ink all stay on the chosen face. The title face is baked at
-            // its own size (scale 1.0); the serif fallback keeps the NX
-            // FontNormalScale shrink.
-            var titleFont = DisplayText.SelectFont(model.Title, _titleFont, _normalFont, _coverageCache);
+            // and ink all stay on the chosen face. Strings no preferred face
+            // covers keep the explicit NotoSerifJP serif, then the song-title
+            // family font unchecked. The title face is baked at its own size
+            // (scale 1.0); every fallback keeps the NX FontNormalScale shrink.
+            var titleFont = DisplayText.SelectFont(model.Title, _coverageCache,
+                _serifNormalFont, _normalFont, _titleFont, _normalFont);
             var titleScale = titleFont != null && ReferenceEquals(titleFont, _titleFont)
                 ? 1.0f
                 : normalScale;
@@ -888,7 +900,8 @@ namespace DTXMania.Game.Lib.Stage.Result
                     titleFont.MeasureString(model.Title).X * titleScale);
             DrawText(spriteBatch, titleFont, model.Title, titlePosition, ResolveTitleColor(theme), titleScale);
 
-            var artistFont = DisplayText.SelectFont(model.Artist, _artistFont, _smallFont, _coverageCache);
+            var artistFont = DisplayText.SelectFont(model.Artist, _coverageCache,
+                _serifSmallFont, _smallFont, _artistFont, _smallFont);
             var artistPosition = ResolveArtistPosition(theme);
             if (artistFont != null && !string.IsNullOrEmpty(model.Artist))
                 artistPosition.X = ApplyCenterX(
@@ -957,19 +970,22 @@ namespace DTXMania.Game.Lib.Stage.Result
             // reveal alpha so the light label text does not appear over the
             // bright NX background before the plate fades in.
             DrawPlaybackBackdrop(spriteBatch, model, panelAlpha);
-            // Every playback row prefers the mono caption face; a row whose
-            // text the face cannot cover keeps the serif small font so mixed
-            // telemetry never renders '*' glyphs.
+            // Every playback row prefers the mono caption face, then the
+            // song-title small font; a row whose text neither covers keeps the
+            // explicit NotoSerifJP serif, then the small font unchecked, so
+            // mixed telemetry never renders '*' glyphs.
             if (showProfile)
             {
-                var profileFont = DisplayText.SelectFont(model.PlaybackProfileText, _playbackFont, _smallFont, _coverageCache);
+                var profileFont = DisplayText.SelectFont(model.PlaybackProfileText, _coverageCache,
+                    _serifSmallFont, _smallFont, _playbackFont, _smallFont);
                 DrawText(
                     spriteBatch,
                     profileFont,
                     model.PlaybackProfileText,
                     ResolvePlaybackProfilePosition(theme),
                     ResultUILayout.PlaybackPresentation.ProfileColor * panelAlpha);
-                var scoreBucketFont = DisplayText.SelectFont(model.ScoreBucketText, _playbackFont, _smallFont, _coverageCache);
+                var scoreBucketFont = DisplayText.SelectFont(model.ScoreBucketText, _coverageCache,
+                    _serifSmallFont, _smallFont, _playbackFont, _smallFont);
                 DrawText(
                     spriteBatch,
                     scoreBucketFont,
@@ -990,9 +1006,11 @@ namespace DTXMania.Game.Lib.Stage.Result
                 model.SaveErrorText.Length > 0
                     ? $"{saveStatusText} · {model.SaveErrorText}"
                     : saveStatusText,
-                _playbackFont,
+                _coverageCache,
+                _serifSmallFont,
                 _smallFont,
-                _coverageCache);
+                _playbackFont,
+                _smallFont);
             if (saveRowFont != null && model.SaveErrorText.Length > 0)
             {
                 var statusPosition = ResolvePlaybackSaveStatusPosition(theme);
@@ -1013,7 +1031,8 @@ namespace DTXMania.Game.Lib.Stage.Result
                 ResolveSaveStatusColor(model.SavePresentation.State) * panelAlpha);
             if (!string.IsNullOrEmpty(model.SaveGuidanceText))
             {
-                var guidanceFont = DisplayText.SelectFont(model.SaveGuidanceText, _playbackFont, _smallFont, _coverageCache);
+                var guidanceFont = DisplayText.SelectFont(model.SaveGuidanceText, _coverageCache,
+                    _serifSmallFont, _smallFont, _playbackFont, _smallFont);
                 guidanceFont?.DrawStringWrapped(
                     spriteBatch,
                     model.SaveGuidanceText,
@@ -1022,7 +1041,8 @@ namespace DTXMania.Game.Lib.Stage.Result
             }
             else if (model.HitTimingText.Length > 0)
             {
-                var timingFont = DisplayText.SelectFont(model.HitTimingText, _playbackFont, _smallFont, _coverageCache);
+                var timingFont = DisplayText.SelectFont(model.HitTimingText, _coverageCache,
+                    _serifSmallFont, _smallFont, _playbackFont, _smallFont);
                 if (timingFont != null)
                 {
                     var timingPosition = ResolvePlaybackHitTimingPosition(theme);
@@ -1342,16 +1362,23 @@ namespace DTXMania.Game.Lib.Stage.Result
             if (_normalFont == null)
                 return;
 
+            // The bitmap panel keeps NX's single song-title face; a string it
+            // cannot cover moves to the explicit NotoSerifJP serif so rare
+            // glyphs never render as '*'.
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
             var fill = Color.Black * panelAlpha;
             var edge = Color.White * panelAlpha;
-            EdgeText.Draw(spriteBatch, _normalFont, model.Title,
-                EdgeText.NxPosition(_normalFont, ResolveTitlePosition(theme), NxResultGlyphs.SongInfo.TitlePointSize),
-                EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.TitlePointSize),
+            var titleFace = DisplayText.SelectFont(model.Title, _coverageCache,
+                _serifNormalFont, _normalFont, _normalFont);
+            var artistFace = DisplayText.SelectFont(model.Artist, _coverageCache,
+                _serifSmallFont, _normalFont, _normalFont);
+            EdgeText.Draw(spriteBatch, titleFace!, model.Title,
+                EdgeText.NxPosition(titleFace!, ResolveTitlePosition(theme), NxResultGlyphs.SongInfo.TitlePointSize),
+                EdgeText.ScaleForPointSize(titleFace!, NxResultGlyphs.SongInfo.TitlePointSize),
                 ResultUILayout.SongInfo.MaxWidth, fill, edge, NxResultGlyphs.SongInfo.EdgeThickness);
-            EdgeText.Draw(spriteBatch, _normalFont, model.Artist,
-                EdgeText.NxPosition(_normalFont, ResolveArtistPosition(theme), NxResultGlyphs.SongInfo.ArtistPointSize),
-                EdgeText.ScaleForPointSize(_normalFont, NxResultGlyphs.SongInfo.ArtistPointSize),
+            EdgeText.Draw(spriteBatch, artistFace!, model.Artist,
+                EdgeText.NxPosition(artistFace!, ResolveArtistPosition(theme), NxResultGlyphs.SongInfo.ArtistPointSize),
+                EdgeText.ScaleForPointSize(artistFace!, NxResultGlyphs.SongInfo.ArtistPointSize),
                 ResultUILayout.SongInfo.MaxWidth, fill, edge, NxResultGlyphs.SongInfo.EdgeThickness);
         }
 

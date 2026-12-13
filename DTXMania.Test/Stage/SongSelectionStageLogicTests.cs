@@ -2096,8 +2096,10 @@ namespace DTXMania.Test.Stage
             var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _);
             var barTitleFont = new Mock<IFont>();
             var artistFont = new Mock<IFont>();
+            var songTitleFont = new Mock<IFont>();
             SetPrivateField(stage, "_barTitleFont", barTitleFont.Object);
             SetPrivateField(stage, "_artistFont", artistFont.Object);
+            SetPrivateField(stage, "_songTitleFont", songTitleFont.Object);
 
             InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
 
@@ -2105,6 +2107,10 @@ namespace DTXMania.Test.Stage
             Assert.NotNull(display);
             Assert.Same(barTitleFont.Object, display!.BarTitleFont);
             Assert.Same(artistFont.Object, display.ArtistFont);
+            Assert.Same(songTitleFont.Object, display.SongTitleFont);
+            // The shared UI font stays the managed fallback so uncovered
+            // strings keep full CJK coverage.
+            Assert.Same(uiFont.Object, display.ManagedFont);
         }
 
         [Fact]

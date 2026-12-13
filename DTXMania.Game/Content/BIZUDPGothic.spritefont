@@ -53,6 +53,31 @@ with.
         <Start>&#32;</Start>
         <End>&#126;</End>
       </CharacterRegion>
+      <!-- Ranges verified against the shipped BIZUDPGothic.ttf cmap (HPA-736). -->
+      <CharacterRegion>
+        <Start>&#xA0;</Start>
+        <End>&#xFF;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2013;</Start>
+        <End>&#x2014;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2018;</Start>
+        <End>&#x201A;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x201C;</Start>
+        <End>&#x201E;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2020;</Start>
+        <End>&#x2022;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#x2026;</Start>
+        <End>&#x2026;</End>
+      </CharacterRegion>
       <!-- Japanese Hiragana -->
       <CharacterRegion>
         <Start>&#12352;</Start>

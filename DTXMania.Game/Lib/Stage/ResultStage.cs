@@ -57,6 +57,12 @@ namespace DTXMania.Game.Lib.Stage
         private IFont? _titleResultFont;
         private IFont? _artistResultFont;
         private IFont? _playbackResultFont;
+        // Independent NotoSerifJP faces for strings no preferred face covers.
+        // The fonts above resolve through the song-title family, which may be
+        // BIZ UDPGothic — only an explicit NotoSerifJP load guarantees the
+        // playback middle dot and full CJK coverage.
+        private IFont? _serifNormalResultFont;
+        private IFont? _serifSmallResultFont;
         private ResultScreenModel? _resultModel;
         private ResultRevealState? _revealState;
         private ResultScreenRenderer? _resultRenderer;
@@ -351,6 +357,8 @@ namespace DTXMania.Game.Lib.Stage
                 _titleResultFont = AcquireOptionalRoleFont(CreateTitleFont, "title");
                 _artistResultFont = AcquireOptionalRoleFont(CreateArtistFont, "artist");
                 _playbackResultFont = AcquireOptionalRoleFont(CreatePlaybackFont, "playback");
+                _serifNormalResultFont = AcquireOptionalRoleFont(CreateSerifNormalResultFont, "serif-normal");
+                _serifSmallResultFont = AcquireOptionalRoleFont(CreateSerifSmallResultFont, "serif-small");
                 _resultRenderer = CreateResultRenderer();
                 // A null model throws inside Load as before; the catch disables visuals.
                 _resultRenderer?.Load(_resultModel!);
@@ -366,6 +374,8 @@ namespace DTXMania.Game.Lib.Stage
                 _titleResultFont?.RemoveReference();
                 _artistResultFont?.RemoveReference();
                 _playbackResultFont?.RemoveReference();
+                _serifNormalResultFont?.RemoveReference();
+                _serifSmallResultFont?.RemoveReference();
                 _resultRenderer?.Dispose();
                 _resultFont = null;
                 _smallResultFont = null;
@@ -375,6 +385,8 @@ namespace DTXMania.Game.Lib.Stage
                 _titleResultFont = null;
                 _artistResultFont = null;
                 _playbackResultFont = null;
+                _serifNormalResultFont = null;
+                _serifSmallResultFont = null;
                 _resultRenderer = null;
             }
 
@@ -524,13 +536,37 @@ namespace DTXMania.Game.Lib.Stage
                 ResultScreenRenderer.ResolvePlaybackFontSize(theme));
         }
 
+        /// <summary>
+        /// Explicit NotoSerifJP face at the normal role's size — the
+        /// coverage-guaranteed fallback between the themed role faces and the
+        /// song-title family fonts.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        internal virtual IFont? CreateSerifNormalResultFont()
+        {
+            var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
+            return _resourceManager.LoadFont(
+                "NotoSerifJP", ResultScreenRenderer.ResolveNormalFontSize(theme));
+        }
+
+        /// <summary>
+        /// Explicit NotoSerifJP face at the small role's size; companion of
+        /// <see cref="CreateSerifNormalResultFont"/>.
+        /// </summary>
+        [ExcludeFromCodeCoverage]
+        internal virtual IFont? CreateSerifSmallResultFont()
+        {
+            return _resourceManager.LoadFont("NotoSerifJP", ResultUILayout.Fonts.Small);
+        }
+
         internal virtual ResultScreenRenderer CreateResultRenderer()
         {
             // _whitePixel is borrowed (stage-owned): the renderer draws the
             // playback backdrop with it but never disposes it.
             return new ResultScreenRenderer(_resourceManager, _smallResultFont, _resultFont, _largeResultFont,
                 _valueResultFont, _countResultFont, _whitePixel, Logger,
-                _titleResultFont, _artistResultFont, _playbackResultFont);
+                _titleResultFont, _artistResultFont, _playbackResultFont,
+                _serifNormalResultFont, _serifSmallResultFont);
         }
 
         private void CleanupComponents()
@@ -558,6 +594,10 @@ namespace DTXMania.Game.Lib.Stage
             _artistResultFont = null;
             _playbackResultFont?.RemoveReference();
             _playbackResultFont = null;
+            _serifNormalResultFont?.RemoveReference();
+            _serifNormalResultFont = null;
+            _serifSmallResultFont?.RemoveReference();
+            _serifSmallResultFont = null;
             _resultSound?.RemoveReference();
             _resultSound = null;
             _newRecordSound?.RemoveReference();
