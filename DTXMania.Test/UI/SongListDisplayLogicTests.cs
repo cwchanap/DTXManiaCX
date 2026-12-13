@@ -363,6 +363,60 @@ public class SongListDisplayLogicTests
         titleFont.Verify(f => f.SupportsCharacter('S'), Times.Once);
     }
 
+    // HPA-736 merge review: the shared song-title family face is the middle
+    // tier — a title the themed role cannot cover still keeps the song-title
+    // look through SongTitleFont before falling back to the shared UI font.
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenBarTitleCannotCoverButSongTitleCan_ShouldStoreSongTitleFace()
+    {
+        var display = new SongListDisplay();
+        var barTitleFont = new Mock<IFont>();
+        barTitleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        var songTitleFont = CreateCoveringFont();
+        display.BarTitleFont = barTitleFont.Object;
+        display.SongTitleFont = songTitleFont.Object;
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        var barInfo = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        Assert.NotNull(barInfo);
+        Assert.Same(songTitleFont.Object, barInfo!.TitleFace);
+    }
+
+    [Fact]
+    public void GetOrCreateBarInfo_WhenNoPreferredFaceCovers_ShouldStoreNullTitleFace()
+    {
+        var display = new SongListDisplay();
+        var barTitleFont = new Mock<IFont>();
+        barTitleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        var songTitleFont = new Mock<IFont>();
+        songTitleFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        display.BarTitleFont = barTitleFont.Object;
+        display.SongTitleFont = songTitleFont.Object;
+        var node = new SongListNode { Type = NodeType.Score, Title = "Song" };
+
+        var barInfo = InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+
+        Assert.NotNull(barInfo);
+        Assert.Null(barInfo!.TitleFace);
+    }
+
+    [Fact]
+    public void SongTitleFont_WhenReassigned_ShouldReleaseBarCache()
+    {
+        var display = new SongListDisplay();
+        var node = new SongListNode { Type = NodeType.Box, Title = "Folder" };
+        InvokePrivate<SongBarInfo?>(display, "GetOrCreateBarInfo", node, false);
+        Assert.Single(GetBarCache(display));
+
+        display.SongTitleFont = CreateCoveringFont().Object;
+
+        // The family face participates in the cached title-face choice, so a
+        // swap must re-render every pooled title like a role-font change.
+        Assert.Empty(GetBarCache(display));
+    }
+
     [Fact]
     public void GetOrCreateBarInfo_WhenPooledRenderFailsOnThemedFace_ShouldReturnTargetToPool()
     {
@@ -506,6 +560,50 @@ public class SongListDisplayLogicTests
             It.IsAny<Vector2>(), It.IsAny<Color>(),
             It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
             It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrawBasicSongItemWithPerspective_WhenArtistCannotCoverButSongTitleCan_ShouldDrawOnSongTitleFace()
+    {
+        // Artist names follow the same three-tier chain as bar titles: the
+        // themed role, then the shared song-title family face, then the
+        // CJK-capable managed font — never '*' glyphs from a partial face.
+        var managedFont = CreateManagedFont();
+        var artistFont = new Mock<IFont>();
+        artistFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(false);
+        var songTitleFont = CreateCoveringFont();
+        var display = new SongListDisplay
+        {
+            ManagedFont = managedFont.Object,
+            ArtistFont = artistFont.Object,
+            SongTitleFont = songTitleFont.Object
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = new SongEntity { Artist = "APEX" }
+        };
+        var skin = CreateTexture();
+        SetField(display, "_skinBarTexturesLoaded", true);
+        SetField(display, "_barScoreTexture", skin.Object);
+        SetField(display, "_barScoreSelectedTexture", skin.Object);
+
+        InvokePrivate<object?>(display, "DrawBasicSongItemWithPerspective", null!,
+            node, new Rectangle(665, 269, 510, 48), true, true, 0, 1f, 1f);
+
+        songTitleFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Once);
+        managedFont.Verify(x => x.DrawString(null!, "APEX",
+            It.IsAny<Vector2>(), It.IsAny<Color>(),
+            It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(), It.IsAny<float>()), Times.Never);
         artistFont.Verify(x => x.DrawString(It.IsAny<SpriteBatch>(), "APEX",
             It.IsAny<Vector2>(), It.IsAny<Color>(),
             It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(),

@@ -238,9 +238,51 @@ public class ManagedFontLogicTests
     [InlineData("NotoSerifJP", 48, new[] { "NotoSerifJP-24", "NotoSerifJP" })]
     [InlineData("NotoSerifJP", 14, new string[0])]
     [InlineData("ShareTechMono", 18, new[] { "ShareTechMono-14", "ShareTechMono-11" })]
+    [InlineData("BIZUDPGothic", 48, new[] { "BIZUDPGothic-24", "BIZUDPGothic" })]
+    [InlineData("BIZUDPGothic", 24, new[] { "BIZUDPGothic" })]
+    [InlineData("BIZUDPGothic", 14, new string[0])]
     public void GetSmallerRegularAssets_ShouldListSmallerAssetsLargestFirst(string family, int failedSize, string[] expected)
     {
         Assert.Equal(expected, ManagedFont.GetSmallerRegularAssets(family, failedSize).Select(x => x.assetName));
+    }
+
+    [Fact]
+    public void CreateFont_WhenBizUdpGothicClosestAssetFails_ShouldStepDownWithinFamily()
+    {
+        // BIZ UDPGothic bakes the same 14/24/48 ladder as NotoSerifJP; a failed
+        // 48px atlas must step down to the family's own 24px asset and report
+        // it — never fall through to the NotoSerifJP default, which would
+        // silently swap the song-title family for the UI serif.
+        var state = CaptureFontFactoryState();
+        var font24 = CreateUninitializedSpriteFont(lineSpacing: 24);
+        var contentManager = new FakeContentManager(assetName =>
+        {
+            if (assetName == "BIZUDPGothic-48")
+            {
+                throw new InvalidOperationException("texture too large");
+            }
+
+            Assert.Equal("BIZUDPGothic-24", assetName);
+            return font24;
+        });
+
+        try
+        {
+            RestoreFontFactoryState(contentManager, defaultFont: null, loadedFonts: new Dictionary<string, SpriteFont>());
+
+            var font = ManagedFont.CreateFont((GraphicsDevice)null!, "BIZUDPGothic", 40);
+
+            Assert.Same(font24, font.SpriteFont);
+            Assert.Equal(24, font.Size);
+            Assert.False(font.IsDefaultFontFallback);
+            Assert.Equal("BIZUDPGothic-24", font.LoadedAssetName);
+            Assert.Equal("BIZUDPGothic", font.ResolvedFamily);
+            Assert.Equal(["BIZUDPGothic-48", "BIZUDPGothic-24"], contentManager.RequestedAssets);
+        }
+        finally
+        {
+            RestoreFontFactoryState(state.ContentManager, state.DefaultFont, state.LoadedFonts);
+        }
     }
 
     [Fact]

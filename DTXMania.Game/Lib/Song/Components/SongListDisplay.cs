@@ -126,6 +126,11 @@ namespace DTXMania.Game.Lib.Song.Components
         // e.g. the bookmark glyph's U+2605 exists only in the Noto spritefonts.
         private IFont? _barTitleFont;
         private IFont? _artistFont;
+        // The shared song-title family face (UI.SongTitleFontFamily): a
+        // per-string preferred face between the themed roles and the shared
+        // UI font, so titles keep the song-title look while the fallback
+        // stays the CJK-capable UI font.
+        private IFont? _songTitleFont;
         // Per-(font, text) CanRender memoization for the per-frame artist
         // coverage check; keys on font references so a face swap recomputes.
         private readonly DisplayText.CanRenderCache _coverageCache = new();
@@ -327,6 +332,23 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             get => _artistFont;
             set => _artistFont = value;
+        }
+
+        /// <summary>
+        /// The shared song-title family face ("UI.SongTitleFontFamily"),
+        /// checked per string after <see cref="BarTitleFont"/>/<see cref="ArtistFont"/>
+        /// and before the shared UI font. It participates in the same cached
+        /// title-face choice, so changing it invalidates the bar cache.
+        /// Null = the themed roles fall straight through to the shared font.
+        /// </summary>
+        public IFont? SongTitleFont
+        {
+            get => _songTitleFont;
+            set
+            {
+                _songTitleFont = value;
+                ReleaseBarCache();
+            }
         }
 
         /// <summary>
@@ -1427,9 +1449,9 @@ namespace DTXMania.Game.Lib.Song.Components
             if (string.IsNullOrEmpty(artistName))
                 return;
 
-            var font = _coverageCache.CanRender(_artistFont, artistName)
-                ? _artistFont?.SpriteFont ?? _font
-                : _font;
+            var artistFace = DisplayText.SelectCoveringFont(
+                artistName, _coverageCache, _artistFont, _songTitleFont);
+            var font = artistFace?.SpriteFont ?? _font;
             if (font == null)
                 return;
 
@@ -1456,9 +1478,9 @@ namespace DTXMania.Game.Lib.Song.Components
             if (string.IsNullOrEmpty(artistName))
                 return;
 
-            var font = _coverageCache.CanRender(_artistFont, artistName)
-                ? _artistFont ?? _managedFont
-                : _managedFont;
+            var artistFace = DisplayText.SelectCoveringFont(
+                artistName, _coverageCache, _artistFont, _songTitleFont);
+            var font = artistFace ?? _managedFont;
             if (font == null)
                 return;
 
@@ -1796,17 +1818,16 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// The bar-title display face for one title string: the themed
-        /// <see cref="_barTitleFont"/> candidate when the actual acquired font
+        /// The bar-title display face for one title string: the first of the
+        /// themed <see cref="_barTitleFont"/> and shared
+        /// <see cref="_songTitleFont"/> candidates whose actual acquired font
         /// covers every character, else null so pooled and direct paths keep
         /// the shared CJK-capable font.
         /// </summary>
         private IFont? ResolveBarTitleFace(string titleText)
         {
-            var candidate = _barTitleFont;
-            return candidate != null && DisplayText.CanRender(candidate, titleText)
-                ? candidate
-                : null;
+            return DisplayText.SelectCoveringFont(
+                titleText, _coverageCache, _barTitleFont, _songTitleFont);
         }
 
         /// <summary>

@@ -832,6 +832,33 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void InitializeComponents_ShouldPassSerifFallbackFontsToRenderer()
+        {
+            // HPA-736 merge review: the stage-owned NotoSerifJP faces are the
+            // renderer's coverage-guaranteed middle tier; verify they reach
+            // the constructor rather than being dropped.
+#pragma warning disable SYSLIB0050
+            var stage = (SerifFallbackResultStage)
+                FormatterServices.GetUninitializedObject(typeof(SerifFallbackResultStage));
+#pragma warning restore SYSLIB0050
+            var serifNormal = new Mock<IFont>();
+            var serifSmall = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            stage.SerifNormalToReturn = serifNormal.Object;
+            stage.SerifSmallToReturn = serifSmall.Object;
+            SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            SetPrivateField(stage, "_resultModel", ResultScreenModel.Create(
+                new PerformanceSummary(), null, 0, null, null));
+
+            InvokePrivateMethod(stage, "InitializeComponents");
+
+            var renderer = GetPrivateField<ResultScreenRenderer>(stage, "_resultRenderer");
+            Assert.NotNull(renderer);
+            Assert.Same(serifNormal.Object, GetPrivateField<IFont>(renderer!, "_serifNormalFont"));
+            Assert.Same(serifSmall.Object, GetPrivateField<IFont>(renderer!, "_serifSmallFont"));
+        }
+
+        [Fact]
         public void DrawBackground_WhenBackgroundIsNotReady_ShouldFillNXViewportUsingWhitePixel()
         {
 #pragma warning disable SYSLIB0050
@@ -1493,6 +1520,29 @@ namespace DTXMania.Test.Stage
                 => ArtistFontToReturn;
         }
 
+        /// <summary>
+        /// Stage whose serif fallback creators return marker fonts so the
+        /// renderer wiring is observable; every other role resolves to null
+        /// on the bare resource-manager mock.
+        /// </summary>
+        private sealed class SerifFallbackResultStage : ResultStage
+        {
+            public SerifFallbackResultStage(IStageGame game)
+                : base(game)
+            {
+            }
+
+            public IFont? SerifNormalToReturn { get; set; }
+
+            public IFont? SerifSmallToReturn { get; set; }
+
+            internal override IFont? CreateSerifNormalResultFont()
+                => SerifNormalToReturn;
+
+            internal override IFont? CreateSerifSmallResultFont()
+                => SerifSmallToReturn;
+        }
+
         private sealed class InspectableResultStage : ResultStage
         {
             public InspectableResultStage(IStageGame game)
@@ -1971,6 +2021,27 @@ namespace DTXMania.Test.Stage
             countFont.Verify(value => value.RemoveReference(), Times.Once);
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_valueResultFont"));
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_countResultFont"));
+        }
+
+        [Fact]
+        public void CleanupComponents_WithSerifFallbackFontsLoaded_ShouldReleaseAndClearThem()
+        {
+            // The explicit NotoSerifJP faces are stage-owned like every other
+            // role font: deactivation must release and clear them.
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var serifNormalFont = new Mock<IFont>();
+            var serifSmallFont = new Mock<IFont>();
+            ReflectionHelpers.SetPrivateField(stage, "_serifNormalResultFont", serifNormalFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_serifSmallResultFont", serifSmallFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "CleanupComponents");
+
+            serifNormalFont.Verify(value => value.RemoveReference(), Times.Once);
+            serifSmallFont.Verify(value => value.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_serifNormalResultFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_serifSmallResultFont"));
         }
     }
 }

@@ -73,6 +73,45 @@ namespace DTXMania.Game.Lib.UI
         }
 
         /// <summary>
+        /// Multi-face variant of <see cref="SelectFont(string?, IFont?, IFont?, CanRenderCache)"/>:
+        /// the first <paramref name="preferredFaces"/> entry (in order) whose
+        /// actual acquired font covers <paramref name="text"/> wins. When none
+        /// covers, <paramref name="serifFallback"/> is returned unchecked — it
+        /// keeps its explicit missing-glyph behavior — or, when no serif was
+        /// acquired, the legacy <paramref name="legacyFallback"/> unchecked so
+        /// headless/legacy paths still draw.
+        /// </summary>
+        internal static IFont? SelectFont(
+            string? text,
+            CanRenderCache cache,
+            IFont? serifFallback,
+            IFont? legacyFallback,
+            params IFont?[] preferredFaces)
+        {
+            foreach (var face in preferredFaces)
+            {
+                if (cache.CanRender(face, text ?? string.Empty))
+                    return face;
+            }
+            return serifFallback ?? legacyFallback;
+        }
+
+        /// <summary>
+        /// First <paramref name="faces"/> entry (in order) whose actual acquired
+        /// font covers <paramref name="text"/>; null when none does, leaving the
+        /// caller's shared CJK-capable fallback in charge.
+        /// </summary>
+        internal static IFont? SelectCoveringFont(string? text, CanRenderCache cache, params IFont?[] faces)
+        {
+            foreach (var face in faces)
+            {
+                if (cache.CanRender(face, text ?? string.Empty))
+                    return face;
+            }
+            return null;
+        }
+
+        /// <summary>
         /// True when <paramref name="font"/> provably wraps a different baked
         /// family than <paramref name="requestedFamily"/> names — ManagedFont's
         /// silent NotoSerifJP substitution for unrecognized families. Fonts

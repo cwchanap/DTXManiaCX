@@ -309,6 +309,87 @@ namespace DTXMania.Test.Stage
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackProfileFont"));
         }
 
+        // HPA-736 merge review: the independent NotoSerifJP fallback faces are
+        // stage-owned like every other font — loaded at the role sizes,
+        // released on reload and on deactivation.
+
+        [Fact]
+        public void LoadSerifFallbackFonts_ShouldLoadNotoSerifJpAtRoleSizesAndReleasePrevious()
+        {
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var oldTitleSerif = new Mock<IFont>();
+            var oldArtistSerif = new Mock<IFont>();
+            var serifTitle = new Mock<IFont>();
+            var serifSmall = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager
+                .Setup(value => value.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize))
+                .Returns(serifTitle.Object);
+            resourceManager
+                .Setup(value => value.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize))
+                .Returns(serifSmall.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_titleSerifFont", oldTitleSerif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_artistSerifFont", oldArtistSerif.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadSerifFallbackFonts");
+
+            oldTitleSerif.Verify(value => value.RemoveReference(), Times.Once);
+            oldArtistSerif.Verify(value => value.RemoveReference(), Times.Once);
+            Assert.Same(serifTitle.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleSerifFont"));
+            Assert.Same(serifSmall.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistSerifFont"));
+            // Artist and playback share the small role size.
+            Assert.Same(serifSmall.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackSerifFont"));
+        }
+
+        [Fact]
+        public void LoadSerifFallbackFonts_WhenOneLoadThrows_ShouldKeepTheOthers()
+        {
+            var stage = new SongTransitionStage(ReflectionHelpers.CreateGame());
+            var serifSmall = new Mock<IFont>();
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager
+                .Setup(value => value.LoadFont("NotoSerifJP", SongTransitionUILayout.SongTitle.FontSize))
+                .Throws(new InvalidOperationException("serif atlas missing"));
+            resourceManager
+                .Setup(value => value.LoadFont("NotoSerifJP", SongTransitionUILayout.Artist.FontSize))
+                .Returns(serifSmall.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadSerifFallbackFonts");
+
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleSerifFont"));
+            Assert.Same(serifSmall.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistSerifFont"));
+            Assert.Same(serifSmall.Object,
+                ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackSerifFont"));
+        }
+
+        [Fact]
+        public void Deactivate_WhenSerifFallbackFontsLoaded_ShouldReleaseAll()
+        {
+            var stage = CreateUninitializedStage();
+            var titleSerif = new Mock<IFont>();
+            var artistSerif = new Mock<IFont>();
+            var playbackSerif = new Mock<IFont>();
+            ReflectionHelpers.SetPrivateField(stage, "_titleSerifFont", titleSerif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_artistSerifFont", artistSerif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_playbackSerifFont", playbackSerif.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+
+            stage.Deactivate();
+
+            titleSerif.Verify(x => x.RemoveReference(), Times.Once);
+            artistSerif.Verify(x => x.RemoveReference(), Times.Once);
+            playbackSerif.Verify(x => x.RemoveReference(), Times.Once);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_titleSerifFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_artistSerifFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_playbackSerifFont"));
+        }
+
         [Fact]
         public void ResolvePlaybackProfileFontFamily_EmptyTheme_ShouldReturnEmpty()
         {

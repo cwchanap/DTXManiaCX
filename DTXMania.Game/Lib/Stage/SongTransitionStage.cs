@@ -49,6 +49,13 @@ namespace DTXMania.Game.Lib.Stage
         // shares the artist font because that face may be Orbitron, which has
         // no middle dot.
         private IFont? _playbackProfileFont;
+        // Independent NotoSerifJP faces for strings no preferred face covers.
+        // Loaded explicitly rather than reusing the song-title family, which
+        // may resolve to BIZ UDPGothic — coverage of the playback middle dot
+        // is a property of the baked asset, not the family name.
+        private IFont? _titleSerifFont;
+        private IFont? _artistSerifFont;
+        private IFont? _playbackSerifFont;
         // Per-(font, text) CanRender memoization: the drawn strings are stable
         // for the stage's lifetime, so rescanning them every frame is waste.
         private readonly DisplayText.CanRenderCache _coverageCache = new();
@@ -222,6 +229,12 @@ namespace DTXMania.Game.Lib.Stage
             _artistDisplayFont = null;
             _playbackProfileFont?.RemoveReference();
             _playbackProfileFont = null;
+            _titleSerifFont?.RemoveReference();
+            _titleSerifFont = null;
+            _artistSerifFont?.RemoveReference();
+            _artistSerifFont = null;
+            _playbackSerifFont?.RemoveReference();
+            _playbackSerifFont = null;
 
             // Clean up sounds
             if (_nowLoadingSound != null)
@@ -400,7 +413,44 @@ namespace DTXMania.Game.Lib.Stage
             {
             }
 
+            LoadSerifFallbackFonts();
             LoadDisplayFonts();
+        }
+
+        /// <summary>
+        /// The CJK/middle-dot capable faces every uncovered string falls back
+        /// to, at the same sizes the legacy song-title fonts use so EdgeText's
+        /// NotoSerifJP-tuned offsets stay correct. Independent of
+        /// <see cref="SongTitleFontFamily"/>: that family may be BIZ UDPGothic,
+        /// and only the baked NotoSerifJP asset is guaranteed the playback
+        /// middle dot and CJK ranges.
+        /// </summary>
+        private void LoadSerifFallbackFonts()
+        {
+            _titleSerifFont?.RemoveReference();
+            _titleSerifFont = null;
+            _artistSerifFont?.RemoveReference();
+            _artistSerifFont = null;
+            _playbackSerifFont?.RemoveReference();
+            _playbackSerifFont = null;
+
+            _titleSerifFont = TryLoadSerifFont(SongTransitionUILayout.SongTitle.FontSize);
+            _artistSerifFont = TryLoadSerifFont(SongTransitionUILayout.Artist.FontSize);
+            _playbackSerifFont = TryLoadSerifFont(SongTransitionUILayout.Artist.FontSize);
+        }
+
+        private IFont? TryLoadSerifFont(int size)
+        {
+            if (_resourceManager == null)
+                return null;
+            try
+            {
+                return _resourceManager.LoadFont("NotoSerifJP", size);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -786,12 +836,11 @@ namespace DTXMania.Game.Lib.Stage
                 // The PLAY/PITCH profile is fixed telemetry text (always contains
                 // a middle dot), so it draws in the theme's mono caption face —
                 // never the artist display face, which may be Orbitron and lacks
-                // U+00B7. Unthemed skins (no profile family) and a themed face
-                // that cannot cover the string fall back to the serif artist
-                // font — always CJK/middle-dot capable.
-                var profileFont = _coverageCache.CanRender(_playbackProfileFont, _playbackProfileText)
-                    ? _playbackProfileFont
-                    : _artistFont ?? _titleFont;
+                // U+00B7. Strings no preferred face covers fall to the explicit
+                // NotoSerifJP serif, then the legacy artist/title fonts only when
+                // even that is unavailable.
+                var profileFont = DisplayText.SelectFont(_playbackProfileText, _coverageCache,
+                    _playbackSerifFont, _artistFont ?? _titleFont, _playbackProfileFont);
                 if (profileFont != null && !string.IsNullOrEmpty(_playbackProfileText))
                 {
                     profileFont.DrawStringWithShadow(
@@ -818,9 +867,8 @@ namespace DTXMania.Game.Lib.Stage
         [ExcludeFromCodeCoverage]
         private void DrawEdgeTitleAndArtist(SpriteBatch spriteBatch, ISkinTheme theme)
         {
-            var titleFont = _coverageCache.CanRender(_titleDisplayFont, _songTitle ?? string.Empty)
-                ? _titleDisplayFont
-                : _titleFont;
+            var titleFont = DisplayText.SelectFont(_songTitle, _coverageCache,
+                _titleSerifFont, _titleFont, _titleDisplayFont, _titleFont);
             if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
             {
                 float scale = EdgeText.ScaleForPointSize(titleFont, SongTransitionUILayout.SongTitle.NxPointSize);
@@ -832,9 +880,9 @@ namespace DTXMania.Game.Lib.Stage
                     Color.Black, Color.White, SongTransitionUILayout.SongTitle.NxOutlineThickness);
             }
 
-            var artistFont = _coverageCache.CanRender(_artistDisplayFont, _artistName ?? string.Empty)
-                ? _artistDisplayFont
-                : _nxArtistFont ?? _artistFont;
+            var artistFont = DisplayText.SelectFont(_artistName, _coverageCache,
+                _artistSerifFont, _nxArtistFont ?? _artistFont,
+                _artistDisplayFont, _nxArtistFont, _artistFont);
             if (artistFont != null && !string.IsNullOrEmpty(_artistName))
             {
                 float scale = EdgeText.ScaleForPointSize(artistFont, SongTransitionUILayout.Artist.NxPointSize);
@@ -851,10 +899,9 @@ namespace DTXMania.Game.Lib.Stage
         {
             // Draw song title using layout configuration. The theme's display
             // face only carries its baked cmap subset, so titles it cannot
-            // cover keep the serif font.
-            var titleFont = _coverageCache.CanRender(_titleDisplayFont, _songTitle ?? string.Empty)
-                ? _titleDisplayFont
-                : _titleFont;
+            // cover keep the CJK/middle-dot capable faces.
+            var titleFont = DisplayText.SelectFont(_songTitle, _coverageCache,
+                _titleSerifFont, _titleFont, _titleDisplayFont, _titleFont);
             if (titleFont != null && !string.IsNullOrEmpty(_songTitle))
             {
                 var titleColor = SongTransitionUILayout.SongTitle.TextColor;
@@ -879,9 +926,8 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // Draw artist name using layout configuration
-            var artistFont = _coverageCache.CanRender(_artistDisplayFont, _artistName ?? string.Empty)
-                ? _artistDisplayFont
-                : _artistFont;
+            var artistFont = DisplayText.SelectFont(_artistName, _coverageCache,
+                _artistSerifFont, _artistFont, _artistDisplayFont, _artistFont);
             if (artistFont != null && !string.IsNullOrEmpty(_artistName))
             {
                 var artistColor = SongTransitionUILayout.Artist.TextColor;
