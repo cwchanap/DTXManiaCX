@@ -84,12 +84,19 @@ namespace DTXMania.Game.Lib.Song
                 }
                 score.TotalNotes = Math.Max(score.TotalNotes, data.TotalChips);
                 score.MaxCombo = Math.Max(score.MaxCombo, data.BestMaxCombo);
+                var nxSkillRecord = data.HighSkill > score.HighSkill;
                 score.HighSkill = Math.Max(score.HighSkill, data.HighSkill);
-                // NX's song select strip is the HiSkill record; keep the one that got further.
-                if (data.BestProgress.Length == NxProgressRecord.SectionCount
-                    && (score.ProgressBar?.Length != NxProgressRecord.SectionCount
-                        || NxProgressRecord.ReachedLength(data.BestProgress) > NxProgressRecord.ReachedLength(score.ProgressBar)))
-                    score.ProgressBar = data.BestProgress;
+                // NX's song select strip is the HiSkill record: keep the one that got
+                // further, or NX's when it got as far with the higher skill.
+                if (data.BestProgress.Length == NxProgressRecord.SectionCount)
+                {
+                    var nxReached = NxProgressRecord.ReachedLength(data.BestProgress);
+                    var storedReached = NxProgressRecord.ReachedLength(score.ProgressBar);
+                    if (score.ProgressBar?.Length != NxProgressRecord.SectionCount
+                        || nxReached > storedReached
+                        || (nxSkillRecord && nxReached == storedReached))
+                        score.ProgressBar = data.BestProgress;
+                }
 
                 int existingNorm = SongScore.NormalizeRankPercentage(score.BestRank);
                 int nxBucket = MapNxRankToBucket(data.BestRankOrdinal);

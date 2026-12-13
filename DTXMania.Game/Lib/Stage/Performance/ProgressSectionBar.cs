@@ -44,12 +44,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public bool IsBound => SpanMs > 0;
 
-        /// <summary>Binds a chart once; a new chart instance starts a fresh run.</summary>
+        /// <summary>
+        /// Binds a chart once; a different chart instance starts a fresh run. Hits recorded
+        /// before the first bind (judged while nothing was drawn yet) are kept.
+        /// </summary>
         public void Bind(ChartManager chart)
         {
             if (ReferenceEquals(_boundChart, chart)) return;
+            if (_boundChart != null) _hitNotes.Clear();
             _boundChart = chart;
-            _hitNotes.Clear();
             Bind(chart.AllNotes, chart.DurationMs);
         }
 

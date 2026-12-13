@@ -1351,7 +1351,8 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>
         /// The text NX shows in the comment bar: the song comment for a score, and the
-        /// CSongManager default line for a BOX, BACK or RANDOM node.
+        /// CSongManager default line for a BOX or BACK node. RANDOM says what CX does: NX
+        /// limits it to the cursor's level, CX picks from every song in the list.
         /// </summary>
         internal static string? GetCommentBarText(SongListNode song, int currentDifficulty)
         {
@@ -1360,10 +1361,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 NodeType.Score => song.DatabaseSong?.Comment,
                 NodeType.Box => "Enter into the BOX.",
                 NodeType.BackBox => "Exit from the BOX.",
-                NodeType.Random => string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Random select from the songs which has the level about L{0}. Non-leveled songs may also selected.",
-                    Math.Clamp(currentDifficulty, 0, 4) + 1),
+                NodeType.Random => "Random select from the songs in this list.",
                 _ => null
             };
         }
