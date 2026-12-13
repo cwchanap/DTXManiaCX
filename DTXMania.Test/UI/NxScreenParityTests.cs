@@ -715,6 +715,14 @@ namespace DTXMania.Test.UI
             Assert.Equal(0, NxProgressRecord.ReachedLength(new string('0', 64)));
             Assert.Equal(2, NxProgressRecord.ReachedLength("21" + new string('0', 62)));
             Assert.Equal(64, NxProgressRecord.ReachedLength(new string('1', 64)));
+            // Only the '0'-'3' alphabet is a record.
+            Assert.True(NxProgressRecord.IsValid(new string('3', 32) + new string('0', 32)));
+            Assert.False(NxProgressRecord.IsValid(new string('x', 64)));
+            Assert.False(NxProgressRecord.IsValid(new string('2', 63) + "4"));
+            Assert.Equal(0, NxProgressRecord.ReachedLength(new string('x', 64)));
+            Assert.False(NxProgressRecord.ShouldReplace(null, new string('x', 64), cleared: true, newSkillRecord: true));
+            Assert.True(NxProgressRecord.ShouldReplace(new string('x', 64), "2" + new string('0', 63),
+                cleared: false, newSkillRecord: false));
         }
 
         [Theory]
