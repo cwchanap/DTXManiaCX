@@ -331,7 +331,11 @@ namespace DTXMania.Game.Lib.Song.Components
         public IFont? ArtistFont
         {
             get => _artistFont;
-            set => _artistFont = value;
+            set
+            {
+                _artistFont = value;
+                _coverageCache.Clear();
+            }
         }
 
         /// <summary>
@@ -1279,10 +1283,9 @@ namespace DTXMania.Game.Lib.Song.Components
             // basic path reads the same choice so both render modes agree. A
             // cache miss (the list changed since Update) resolves the covering
             // face per string instead of dropping straight to the UI font.
-            var cachedTitleFace = _barCache.TryGetValue(node, out var cachedBarInfo)
+            var titleFont = _barCache.TryGetValue(node, out var cachedBarInfo)
                 ? cachedBarInfo.TitleFace
-                : null;
-            var titleFont = cachedTitleFace ?? ResolveBarTitleFace(text);
+                : ResolveBarTitleFace(text);
 
             if (_font != null)
             {
@@ -1999,6 +2002,7 @@ namespace DTXMania.Game.Lib.Song.Components
             foreach (var barInfo in _barCache.Values)
                 ReleaseBarInfo(barInfo);
             _barCache.Clear();
+            _coverageCache.Clear();
         }
 
         private void DisposeTitleTargetPool()
