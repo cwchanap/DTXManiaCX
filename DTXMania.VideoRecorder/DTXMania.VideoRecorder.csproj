@@ -21,7 +21,7 @@
          (<source-app-data>/config.db) and the sandbox config.db. The recorder
          never writes or copies the source database; it reads source rows and
          transactionally seeds the sandbox database. -->
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
