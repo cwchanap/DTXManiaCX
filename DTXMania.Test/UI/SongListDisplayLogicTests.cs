@@ -418,6 +418,28 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void ThemedFontSetters_WhenReassigned_ShouldDropStaleCoverageEntries()
+    {
+        var display = new SongListDisplay();
+        display.BarTitleFont = CreateCoveringFont().Object;
+
+        InvokePrivate<IFont?>(display, "ResolveBarTitleFace", "Song");
+        Assert.NotEmpty(GetCoverageResults(display));
+        display.BarTitleFont = CreateCoveringFont().Object;
+        Assert.Empty(GetCoverageResults(display));
+
+        InvokePrivate<IFont?>(display, "ResolveBarTitleFace", "Song");
+        Assert.NotEmpty(GetCoverageResults(display));
+        display.ArtistFont = CreateCoveringFont().Object;
+        Assert.Empty(GetCoverageResults(display));
+
+        InvokePrivate<IFont?>(display, "ResolveBarTitleFace", "Song");
+        Assert.NotEmpty(GetCoverageResults(display));
+        display.SongTitleFont = CreateCoveringFont().Object;
+        Assert.Empty(GetCoverageResults(display));
+    }
+
+    [Fact]
     public void GetOrCreateBarInfo_WhenPooledRenderFailsOnThemedFace_ShouldReturnTargetToPool()
     {
         // The pooled title path with a selected role face: the render attempt
@@ -3350,6 +3372,14 @@ public class SongListDisplayLogicTests
     private static Dictionary<SongListNode, SongBarInfo> GetBarCache(SongListDisplay display)
     {
         return GetField<Dictionary<SongListNode, SongBarInfo>>(display, "_barCache");
+    }
+
+    private static IDictionary GetCoverageResults(SongListDisplay display)
+    {
+        var cache = GetField<DisplayText.CanRenderCache>(display, "_coverageCache");
+        var field = typeof(DisplayText.CanRenderCache).GetField("_results", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        return (IDictionary)field!.GetValue(cache)!;
     }
 
     private static SpriteFont CreateSpriteFontStub()
