@@ -102,8 +102,7 @@ namespace DTXMania.Game.Lib.Stage
         private IFont? _bodyBoldFont;
         private IResourceManager? _resourceManager;
 
-        // Serif fallback pair spec, shared by the fatal activation load and
-        // the lifecycle pair's reload.
+        // Serif fallback pair spec, shared by activation and skin-switch reloads.
         private const string FallbackFontFamily = "NotoSerifJP";
         private const int FallbackFontSize = 14;
 
@@ -533,25 +532,8 @@ namespace DTXMania.Game.Lib.Stage
             _whitePixel = _whitePixelResource?.Texture;
 
             // All four roles are (re)selected from the current theme in one
-            // pass; the serif pair is acquired fatally on activation (no
-            // further fallback exists), the themed body roles nonfatally.
-            // A failure releases whatever was acquired before propagating.
-            try
-            {
-                LoadThemedFonts(serifRequired: true);
-            }
-            catch
-            {
-                ReleaseThemedFonts();
-                _whitePixelResource?.RemoveReference();
-                _whitePixelResource = null;
-                _whitePixel = null;
-                _spriteBatch?.Dispose();
-                _spriteBatch = null;
-                _itemClipRasterizer?.Dispose();
-                _itemClipRasterizer = null;
-                throw;
-            }
+            // best-effort pass; draw paths skip text when no face is available.
+            LoadThemedFonts();
 
             LoadSkinTextures();
         }
@@ -564,38 +546,18 @@ namespace DTXMania.Game.Lib.Stage
         /// is a fresh LoadFont reference balanced by
         /// <see cref="ReleaseThemedFonts"/>. An empty family or a failed load
         /// leaves the role null; the body roles then keep the serif pair for
-        /// every string. <paramref name="serifRequired"/> makes the serif
-        /// pair's acquisition fatal: activation passes true (no further
-        /// fallback exists), while a skin-switch reload keeps the nonfatal
-        /// degrade so a transient miss never breaks the switch.
+        /// every string.
         /// </summary>
-        private void LoadThemedFonts(bool serifRequired = false)
+        private void LoadThemedFonts()
         {
             ReleaseThemedFonts();
             var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
-            _font = serifRequired
-                ? LoadRequiredFont(FallbackFontFamily, FallbackFontSize, FontStyle.Regular)
-                : TryLoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Regular);
-            _boldFont = serifRequired
-                ? LoadRequiredFont(FallbackFontFamily, FallbackFontSize, FontStyle.Bold)
-                : TryLoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Bold);
+            _font = TryLoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Regular);
+            _boldFont = TryLoadFont(FallbackFontFamily, FallbackFontSize, FontStyle.Bold);
             _bodyFont = TryLoadFont(
                 ResolveBodyFontFamily(theme), ResolveBodyFontSize(theme), FontStyle.Regular);
             _bodyBoldFont = TryLoadFont(
                 ResolveBodyBoldFontFamily(theme), ResolveBodyBoldFontSize(theme), FontStyle.Bold);
-        }
-
-        /// <summary>
-        /// Mandatory-role acquisition for the serif pair: unlike
-        /// <see cref="TryLoadFont"/> a failed or absent font propagates so
-        /// activation can abort — Config has no floor below the serif pair.
-        /// </summary>
-        private IFont LoadRequiredFont(string family, int size, FontStyle style)
-        {
-            var font = _resourceManager?.LoadFont(family, size, style);
-            if (font == null)
-                throw new InvalidOperationException($"Mandatory Config font '{family}' could not be loaded");
-            return font;
         }
 
         private void ReleaseThemedFonts()
