@@ -4182,7 +4182,7 @@ public class ConfigStageLogicTests
                 .Returns(boldFont.Object);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             Assert.Same(serif.Object,
                 ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
@@ -4196,10 +4196,10 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
-    public void LoadThemedFonts_WhenSerifRequiredAndMissing_ShouldThrow()
+    public void LoadThemedFonts_WhenSerifMissing_ShouldLeaveRolesNull()
     {
-        // Activation passes serifRequired: the serif pair is the floor, so a
-        // missing face aborts instead of leaving Config without any font.
+        // Config degrades to a textless but navigable screen when even the
+        // serif pair is unavailable; a missing font asset must not abort activation.
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
@@ -4208,10 +4208,14 @@ public class ConfigStageLogicTests
             // Loose mock: LoadFont returns null for every role.
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            var exception = Assert.Throws<TargetInvocationException>(() =>
-                ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", true));
+            var exception = Record.Exception(() =>
+                ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts"));
 
-            Assert.IsType<InvalidOperationException>(exception.InnerException);
+            Assert.Null(exception);
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_boldFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
+            Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyBoldFont"));
         }
     }
 
@@ -4232,7 +4236,7 @@ public class ConfigStageLogicTests
                 .Throws(new InvalidOperationException("font unavailable"));
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             // The serif pair still loads through the same lifecycle; the
             // failed/empty body roles stay null.
@@ -4272,7 +4276,7 @@ public class ConfigStageLogicTests
                 .Returns(fallbackFont.Object);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             fallbackFont.Verify(font => font.RemoveReference(), Times.Once);
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
@@ -4299,7 +4303,7 @@ public class ConfigStageLogicTests
                 .Returns(substituted);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
             Assert.True(substituted.IsDisposed);
@@ -4323,7 +4327,7 @@ public class ConfigStageLogicTests
                 .Returns(bodyFont);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             Assert.Same(bodyFont,
                 ReflectionHelpers.GetPrivateField<IFont>(stage, "_bodyFont"));
@@ -4355,7 +4359,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_bodyFont", oldBody.Object);
             ReflectionHelpers.SetPrivateField(stage, "_bodyBoldFont", oldBold.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             oldSerif.Verify(f => f.RemoveReference(), Times.Once);
             oldSerifBold.Verify(f => f.RemoveReference(), Times.Once);
@@ -4389,7 +4393,7 @@ public class ConfigStageLogicTests
                 .Returns(flaggedSerifBold.Object);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             flaggedSerifBold.Verify(font => font.RemoveReference(), Times.Once);
             Assert.Same(serif.Object,
@@ -4422,7 +4426,7 @@ public class ConfigStageLogicTests
                 .Returns(serifBold.Object);
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "LoadThemedFonts");
 
             flaggedSerif.Verify(font => font.RemoveReference(), Times.Once);
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_font"));
