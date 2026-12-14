@@ -2387,8 +2387,32 @@ namespace DTXMania.Game.Lib.Stage
             else
                 DrawFilledRectangle(spriteBatch, ConfigUILayout.FooterRect, PanelFallbackColor);
 
-            SelectTextFont(ConfigUILayout.InstructionsText, bold: false)
-                ?.DrawString(spriteBatch, ConfigUILayout.InstructionsText, ConfigUILayout.InstructionsPos, LightText);
+            var instructionsFont = SelectTextFont(ConfigUILayout.InstructionsText, bold: false);
+            if (instructionsFont != null)
+            {
+                var compactFont = _font ?? _boldFont;
+                var instructionsPos = ConfigUILayout.InstructionsPos;
+                if (!ReferenceEquals(instructionsFont, compactFont))
+                {
+                    var fittedPos = ConfigUILayout.ResolveInstructionsDrawPosition(
+                        instructionsFont, ConfigUILayout.InstructionsText);
+                    if (fittedPos.HasValue)
+                    {
+                        instructionsPos = fittedPos.Value;
+                    }
+                    else if (compactFont != null)
+                    {
+                        instructionsFont = compactFont;
+                    }
+                    else
+                    {
+                        instructionsFont = null;
+                    }
+                }
+
+                instructionsFont?.DrawString(spriteBatch, ConfigUILayout.InstructionsText,
+                    instructionsPos, LightText);
+            }
         }
 
         private void DrawImportStatus(SpriteBatch spriteBatch)

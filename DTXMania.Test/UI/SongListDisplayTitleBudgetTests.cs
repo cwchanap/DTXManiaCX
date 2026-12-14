@@ -81,6 +81,34 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void ResolveMaxTitleRenderWidth_WhenRightmostBarIsOffscreen_ShouldUseVisibleBarBudget()
+        {
+            var theme = SkinTheme.Parse(new[]
+            {
+                "SongSelect.SelectedBarX=1220",
+                "SongSelect.UnselectedBarX=700"
+            });
+
+            // The selected title origin (1220 + 55 = 1275) has no screen budget,
+            // but the visible unselected origin (700 + 78 = 778) leaves 497
+            // display px → 994 render px. A zero selected budget must not zero
+            // the shared pooled texture.
+            Assert.Equal(994f, SongBarRenderer.ResolveMaxTitleRenderWidth(theme));
+        }
+
+        [Fact]
+        public void ResolveMaxTitleRenderWidth_WhenEveryBarIsOffscreen_ShouldKeepTextureCapacity()
+        {
+            var theme = SkinTheme.Parse(new[]
+            {
+                "SongSelect.SelectedBarX=1300",
+                "SongSelect.UnselectedBarX=1300"
+            });
+
+            Assert.Equal(1010f, SongBarRenderer.ResolveMaxTitleRenderWidth(theme));
+        }
+
+        [Fact]
         public void PooledTitle_OnOrbitron18WideTitle_ShouldCompressToScreenBudget()
         {
             var font = LoadSpriteFont("Orbitron-18");

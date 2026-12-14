@@ -39,8 +39,11 @@ namespace DTXMania.Test.Resources
         [Fact]
         public void CxNeonTheme_ConfigItemBarX_ShouldResolveToDerivedDividerColumn()
         {
-            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+            var themePath = Path.Combine(FindRepoRoot(), "System", "Theme.ini");
+            var theme = SkinTheme.Load(themePath);
 
+            Assert.DoesNotContain(File.ReadLines(themePath),
+                line => Regex.IsMatch(line, @"^\s*Config\.ItemBarX\s*=", RegexOptions.IgnoreCase));
             Assert.Equal(DTXMania.Game.Lib.UI.Layout.ConfigUILayout.ItemBarRect.X,
                 ConfigStage.ResolveItemBarX(theme));
             Assert.Equal(309, ConfigStage.ResolveItemBarX(theme));
