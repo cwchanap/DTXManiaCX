@@ -119,6 +119,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         // Import/song-operation status left-aligns with the item name text column inside
         // the board band (was NX x=430 under the old item column).
         public static Vector2 ImportStatusPos => new(ItemListX + ItemNameOffsetX, 600);
+        public const int ImportStatusMaxWidth = ItemColumnWidth - ItemNameOffsetX - 8;
 
         // Left category menu.
         public static Rectangle MenuPanelRect => new(MenuColumnX, 140, MenuColumnWidth, 172);

@@ -2387,8 +2387,12 @@ namespace DTXMania.Game.Lib.Stage
 
             // Status text can carry arbitrary folder paths — pick the face
             // from the whole status string.
-            SelectTextFont(status, bold: false)
-                ?.DrawString(spriteBatch, status, ConfigUILayout.ImportStatusPos, ImportStatusColor);
+            var font = SelectTextFont(status, bold: false);
+            if (font == null)
+                return;
+
+            var displayStatus = TextHelper.TruncateToWidth(status, ConfigUILayout.ImportStatusMaxWidth, font);
+            font.DrawString(spriteBatch, displayStatus, ConfigUILayout.ImportStatusPos, ImportStatusColor);
         }
 
         // The stage draws into the fixed 1280x720 render target (letterboxed to the window once

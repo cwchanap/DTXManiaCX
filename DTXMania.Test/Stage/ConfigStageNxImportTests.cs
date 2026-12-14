@@ -14,6 +14,7 @@ using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.Config;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.TestData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Xna.Framework.Graphics;
@@ -545,6 +546,32 @@ public class ConfigStageNxImportTests : IDisposable
             ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus", spriteBatch);
 
             font.Verify(f => f.DrawString(spriteBatch, "Importing... 1 / 5", It.IsAny<Microsoft.Xna.Framework.Vector2>(), new Microsoft.Xna.Framework.Color(180, 220, 255)), Times.Once);
+        }
+    }
+
+    [Fact]
+    public void DrawImportStatus_WhenStatusExceedsItemColumn_ShouldTruncateBeforeHelpPanel()
+    {
+        var (stage, _, inputManager, _) = CreateStage();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var font = new Mock<IFont>();
+            font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns((string text) => new Microsoft.Xna.Framework.Vector2(text.Length * 10, 10));
+            var spriteBatch = ReflectionHelpers.CreateUninitializedSpriteBatch();
+            ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", spriteBatch);
+            ReflectionHelpers.SetPrivateField(stage, "_importStatus", new string('x', 80));
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawImportStatus", spriteBatch);
+
+            font.Verify(f => f.DrawString(
+                spriteBatch,
+                It.Is<string>(text => text.EndsWith("...")
+                    && ConfigUILayout.ImportStatusPos.X + text.Length * 10 <= ConfigUILayout.HelpColumnX),
+                It.IsAny<Microsoft.Xna.Framework.Vector2>(),
+                new Microsoft.Xna.Framework.Color(180, 220, 255)), Times.Once);
         }
     }
 
