@@ -489,10 +489,9 @@ public class ManagedFontLogicTests
         Assert.Equal(coversMiddleDot, font.SupportsCharacter('·'));
     }
 
-    // HPA-736 merge review: the glyph-signature filter cannot see .notdef
-    // holes smaller than its group threshold. Orbitron's source cmap lacks
-    // exactly U+005E '^' — a singleton the audited per-family exclusion
-    // removes, but only when the font carries shipped-family provenance.
+    // Orbitron's source cmap lacks U+005E '^', so the shipped spritefont
+    // XMLs split the ASCII range around it (20–5D, 5F–7E) and '^' never
+    // enters the baked character set — no runtime singleton exclusion.
 
     [Theory]
     [InlineData("Orbitron-10")]
@@ -501,12 +500,12 @@ public class ManagedFontLogicTests
     [InlineData("Orbitron-24")]
     [InlineData("Orbitron-32")]
     [InlineData("Orbitron-40")]
-    public void SupportsCharacter_WithOrbitronProvenance_ShouldRejectCaretHole(string assetName)
+    public void SupportsCharacter_WithRealOrbitronXnb_ShouldRejectCaretHole(string assetName)
     {
-        var font = CreateFontFromXnb(assetName, "Orbitron");
+        var font = CreateFontFromXnb(assetName);
 
-        // '^' bakes onto the shared .notdef glyph; its ASCII neighbours are
-        // real glyphs and stay supported.
+        // '^' is not baked at all; its ASCII neighbours are real glyphs
+        // and stay supported regardless of provenance.
         Assert.False(font.SupportsCharacter('^'));
         Assert.True(font.SupportsCharacter('_'));
         Assert.True(font.SupportsCharacter('`'));
@@ -520,19 +519,8 @@ public class ManagedFontLogicTests
     {
         var font = CreateFontFromXnb(assetName, "ShareTechMono");
 
-        // The audit found no singleton holes in ShareTechMono: '^' is a real
-        // glyph there.
-        Assert.True(font.SupportsCharacter('^'));
-    }
-
-    [Fact]
-    public void SupportsCharacter_WithoutFamilyProvenance_ShouldKeepBakedCaret()
-    {
-        // The same Orbitron bake wrapped without shipped-family provenance
-        // keeps its baked set untouched — the singleton audit only applies
-        // when the family is known, so '^' still reports supported here.
-        var font = CreateFontFromXnb("Orbitron-24");
-
+        // Orbitron's hole is its own: '^' is a real, baked glyph in
+        // ShareTechMono.
         Assert.True(font.SupportsCharacter('^'));
     }
 

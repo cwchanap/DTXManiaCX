@@ -1469,7 +1469,7 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             float nativeWidth = face.MeasureString(text).X;
             float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
-            return nativeWidth > budget ? budget / nativeWidth : 1f;
+            return budget > 0f && nativeWidth > budget ? budget / nativeWidth : 1f;
         }
 
         /// <summary>
@@ -1485,7 +1485,7 @@ namespace DTXMania.Game.Lib.Song.Components
         {
             float drawnWidth = nativeWidth * drawScaleX;
             float budget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX);
-            return drawnWidth > budget ? budget / drawnWidth : 1f;
+            return budget > 0f && drawnWidth > budget ? budget / drawnWidth : 1f;
         }
 
         /// <summary>

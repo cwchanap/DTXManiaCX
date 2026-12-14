@@ -59,7 +59,7 @@ namespace DTXMania.Game.Lib.UI
         }
 
         /// <summary>
-        /// <see cref="SelectFont"/> with a per-instance <see cref="CanRenderCache"//>
+        /// <see cref="SelectFont"/> with a per-instance <see cref="CanRenderCache"/>
         /// so draw loops do not rescan stable strings every frame. Use for
         /// renderers whose preferred/fallback pair is fixed for the frame;
         /// the cache keys on the font reference, so a font swap naturally

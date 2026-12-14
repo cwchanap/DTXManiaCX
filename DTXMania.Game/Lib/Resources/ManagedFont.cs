@@ -35,10 +35,9 @@ namespace DTXMania.Game.Lib.Resources
         protected readonly object _lockObject = new object();
         protected char _defaultCharacter = '?';
 
-        // Character support cache for performance. Normally points at a HashSet
-        // shared with every ManagedFont wrapping the same SpriteFont (see
-        // BuildCharacterCache); a family with audited singleton .notdef holes
-        // gets a per-instance filtered copy instead — never mutate either.
+        // Character support cache for performance: the HashSet shared with
+        // every ManagedFont wrapping the same SpriteFont (see
+        // BuildCharacterCache) — never mutate it.
         protected HashSet<char> _supportedCharacters = new HashSet<char>();
         protected bool _characterCacheBuilt = false;
 
@@ -409,9 +408,9 @@ namespace DTXMania.Game.Lib.Resources
         /// <summary>
         /// Create a font from existing SpriteFont. When
         /// <paramref name="sourcePath"/> names a shipped family the font
-        /// records that provenance (drives the audited per-family coverage
-        /// exclusions); an unrecognized path leaves provenance unknown
-        /// rather than claiming NotoSerifJP.
+        /// records that provenance in <see cref="ResolvedFamily"/>; an
+        /// unrecognized path leaves provenance unknown rather than
+        /// claiming NotoSerifJP.
         /// </summary>
         public static ManagedFont CreateFont(SpriteFont spriteFont, string sourcePath)
         {
@@ -548,8 +547,7 @@ namespace DTXMania.Game.Lib.Resources
         /// the silent NotoSerifJP substitution, so the value is the family the
         /// bake actually came from; the SpriteFont overload records the family
         /// only when its source path names a shipped one. Lets
-        /// callers detect silent substitution and gates the audited per-family
-        /// .notdef exclusions in <see cref="BuildCharacterCache"/>. Null when
+        /// callers detect silent substitution. Null when
         /// provenance is unknown (mocks, unrecognized wrap paths).
         /// </summary>
         internal string? ResolvedFamily { get; }
@@ -994,7 +992,7 @@ namespace DTXMania.Game.Lib.Resources
         protected void BuildCharacterCache()
         {
             var characters = _spriteFont != null ? GetCharacterSet(_spriteFont) : EmptyCharacters;
-            _supportedCharacters = ExcludeAuditedSingletonHoles(characters);
+            _supportedCharacters = characters;
             _characterCacheBuilt = true;
         }
 
@@ -1027,10 +1025,10 @@ namespace DTXMania.Game.Lib.Resources
         // many codepoints; a font reusing one glyph for dozens of characters
         // would lose them from coverage — upgrade to a real cmap read if a
         // shipped font ever does that. Groups smaller than the threshold are
-        // invisible here, so per-family singleton .notdef holes are audited
-        // separately in ShippedFamilyNotdefSingletons; a future shipped font
-        // with fewer than NotdefSignatureMinGroupSize unaudited holes would
-        // still over-report coverage for them until re-audited.
+        // invisible here, so shipped spritefont XMLs exclude known cmap holes
+        // at bake time (Orbitron U+005E) instead; a future shipped font with
+        // unaudited small holes would still over-report coverage for them
+        // until its ranges are corrected.
         private const int NotdefSignatureMinGroupSize = 8;
 
         private static HashSet<char> GetNotdefMappedCharacters(SpriteFont spriteFont)
@@ -1049,46 +1047,6 @@ namespace DTXMania.Game.Lib.Resources
                 .Where(group => group.Count() >= NotdefSignatureMinGroupSize)
                 .SelectMany(group => group.Select(pair => pair.Key))
                 .ToHashSet();
-        }
-
-        // Audited singleton .notdef holes per shipped family: codepoints the
-        // spritefont XML declares inside the baked ranges that the source
-        // TTF's cmap lacks, so the baker still emits a Characters entry
-        // pointing at the shared .notdef glyph — but as a group of one,
-        // invisible to the NotdefSignatureMinGroupSize filter above. fc-scan
-        // audit of the shipped sources: Orbitron's cmap lacks exactly U+005E
-        // '^' (ASCII 32–126 is baked); ShareTechMono, BIZ UDPGothic and
-        // NotoSerifJP have no singleton holes — their misses are exactly the
-        // mass .notdef groups the signature filter already removes. Keyed on
-        // the canonical ResolvedFamily names.
-        private static readonly IReadOnlyDictionary<string, char[]> ShippedFamilyNotdefSingletons =
-            new Dictionary<string, char[]>(StringComparer.Ordinal)
-            {
-                ["Orbitron"] = ['^'],
-            };
-
-        /// <summary>
-        /// Removes the family's audited singleton .notdef holes from its
-        /// supported-character set. Applies only with shipped-family
-        /// provenance (<see cref="ResolvedFamily"/>), and never to a default
-        /// fallback wrap — that font is NotoSerifJP whatever family was
-        /// requested, so another family's audit does not describe its bake.
-        /// The shared per-SpriteFont set is never mutated: the filtered copy
-        /// is per-instance and is only allocated when a listed hole is
-        /// actually present.
-        /// </summary>
-        private HashSet<char> ExcludeAuditedSingletonHoles(HashSet<char> characters)
-        {
-            if (IsDefaultFontFallback
-                || ResolvedFamily == null
-                || !ShippedFamilyNotdefSingletons.TryGetValue(ResolvedFamily, out var holes)
-                || !holes.Any(characters.Contains))
-                return characters;
-
-            var filtered = new HashSet<char>(characters);
-            foreach (var hole in holes)
-                filtered.Remove(hole);
-            return filtered;
         }
 
         private string SanitizeText(string text)
