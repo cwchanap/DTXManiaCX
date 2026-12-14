@@ -54,8 +54,8 @@ public class SystemKeyAssignPanelTests
                 fallbackBoldFont: fallbackBold.Object);
 
             fallbackBold.Verify(value => value.DrawString(
-                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
-                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+                It.IsAny<SpriteBatch>(), "Move Down",
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
             preferred.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), It.IsAny<string>(),
                 It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
@@ -82,8 +82,8 @@ public class SystemKeyAssignPanelTests
                 fallbackFont: fallback.Object);
 
             fallback.Verify(value => value.DrawString(
-                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
-                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+                It.IsAny<SpriteBatch>(), "SYSTEM KEY MAPPING",
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
             preferred.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), It.IsAny<string>(),
                 It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);

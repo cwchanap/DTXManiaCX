@@ -82,6 +82,40 @@ namespace DTXMania.Game.Lib.UI.Layout
         // 692 (not the centered 696): the serif descenders reach ~24px below the
         // draw point, and at 696 they clip on the 720px frame edge.
         public static Vector2 InstructionsPos => new(16, 692);
+
+        /// <summary>
+        /// Draw origin for the footer instructions on a themed face, or null when
+        /// the full string cannot fit inside <see cref="FooterRect"/> on that face.
+        /// The legacy origin wins whenever it already fits; otherwise the Y origin
+        /// shifts only as much as the face's glyph crop extents require. Faces
+        /// without glyph metrics fall back to their measured line height.
+        /// </summary>
+        internal static Vector2? ResolveInstructionsDrawPosition(IFont font, string text)
+        {
+            var origin = InstructionsPos;
+            if (origin.X + font.MeasureString(text).X > FooterRect.Right)
+                return null;
+
+            float top, bottom;
+            var spriteFont = font.SpriteFont;
+            if (spriteFont == null)
+            {
+                top = 0f;
+                bottom = font.MeasureString(text).Y;
+            }
+            else
+            {
+                (top, bottom) = LineInkBounds(GlyphCells(spriteFont), spriteFont, text);
+            }
+
+            var minY = FooterRect.Top - top;
+            var maxY = FooterRect.Bottom - bottom;
+            if (minY > maxY)
+                return null;
+
+            return new Vector2(origin.X, System.Math.Clamp(origin.Y, minY, maxY));
+        }
+
         // Import/song-operation status left-aligns with the item name text column inside
         // the board band (was NX x=430 under the old item column).
         public static Vector2 ImportStatusPos => new(ItemListX + ItemNameOffsetX, 600);

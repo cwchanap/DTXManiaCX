@@ -289,8 +289,8 @@ public sealed class SongFolderPanelTests
                 fallbackBoldFont: fallbackBold.Object);
 
             fallbackBold.Verify(value => value.DrawString(
-                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
-                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+                It.IsAny<SpriteBatch>(), "Add Folder",
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
             preferred.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), It.IsAny<string>(),
                 It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);
@@ -322,8 +322,8 @@ public sealed class SongFolderPanelTests
                 fallbackFont: fallback.Object);
 
             fallback.Verify(value => value.DrawString(
-                It.IsAny<SpriteBatch>(), It.IsAny<string>(),
-                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.AtLeastOnce);
+                It.IsAny<SpriteBatch>(), "SONG FOLDERS",
+                It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Once);
             preferred.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), It.IsAny<string>(),
                 It.IsAny<Vector2>(), It.IsAny<Color>()), Times.Never);

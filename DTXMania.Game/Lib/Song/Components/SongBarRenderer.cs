@@ -203,22 +203,29 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>
         /// Render-pixel ceiling for one pooled title's ink: the title texture's
-        /// own capacity and the screen-edge budget for the rightmost bar
-        /// position the shared texture can occupy — the larger of the selected
-        /// and unselected title origins under <paramref name="theme"/> —
-        /// whichever binds first. Displayed ink is render width ×
+        /// own capacity and the tightest positive screen-edge budget among the
+        /// selected and unselected positions under <paramref name="theme"/>,
+        /// whichever binds first. A position parked off-screen has no budget
+        /// and must not zero the texture shared with visible positions.
+        /// Displayed ink is render width ×
         /// <see cref="SongSelectionUILayout.SongBars.TitleDisplayScale"/>.
         /// </summary>
         internal static float ResolveMaxTitleRenderWidth(ISkinTheme theme)
         {
-            var rightmostTitleX = Math.Max(
-                SongListDisplay.ResolveSelectedBarX(theme) + SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX,
-                SongListDisplay.ResolveUnselectedBarX(theme) + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX);
-            var screenBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(rightmostTitleX)
-                * SongSelectionUILayout.SongBars.TitleRenderScale;
-            return Math.Min(
-                TITLE_TEXTURE_WIDTH - SongSelectionUILayout.SongBars.TextPositionX * 2,
-                screenBudget);
+            var textureCapacity = TITLE_TEXTURE_WIDTH - SongSelectionUILayout.SongBars.TextPositionX * 2;
+            var selectedTitleX = SongListDisplay.ResolveSelectedBarX(theme)
+                + SongSelectionUILayout.SongBars.SelectedBarTitleOffsetX;
+            var unselectedTitleX = SongListDisplay.ResolveUnselectedBarX(theme)
+                + SongSelectionUILayout.SongBars.UnselectedBarTitleOffsetX;
+            var selectedBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(selectedTitleX);
+            var unselectedBudget = SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(unselectedTitleX);
+            var visibleBudget = selectedBudget > 0f && unselectedBudget > 0f
+                ? Math.Min(selectedBudget, unselectedBudget)
+                : Math.Max(selectedBudget, unselectedBudget);
+
+            return visibleBudget > 0f
+                ? Math.Min(textureCapacity, visibleBudget * SongSelectionUILayout.SongBars.TitleRenderScale)
+                : textureCapacity;
         }
 
         /// <summary>

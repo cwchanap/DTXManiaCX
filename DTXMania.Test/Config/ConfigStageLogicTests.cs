@@ -1339,6 +1339,9 @@ public class ConfigStageLogicTests
                     [Keys.Enter] = InputCommandType.Activate,
                     [Keys.Escape] = InputCommandType.Back
                 });
+                // The binding setup itself marks the store dirty; flush it so only the
+                // Metronome edit can make Exit persist anything.
+                configManager.FlushPendingSave();
 
                 // UI edit: focus the Drums > Metronome row and press Enter.
                 SelectItemForEditing(stage, "Metronome");
@@ -2357,6 +2360,87 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
+    public void DrawHeaderFooter_WhenThemedInstructionsFontCannotFitFooter_ShouldUseCompactSerifAtLegacyPosition()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var (themedFont, _) = RealMetricsBodyFont("NotoSerifJP-48");
+            var (compactFont, _) = RealMetricsBodyFont("NotoSerifJP");
+            var themedDraws = new List<(string Text, Vector2 Position)>();
+            var compactDraws = new List<(string Text, Vector2 Position)>();
+            themedFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => themedDraws.Add((text, pos)));
+            compactFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => compactDraws.Add((text, pos)));
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", themedFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", compactFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter", spriteBatch);
+
+            Assert.DoesNotContain(themedDraws,
+                d => d.Text == ConfigUILayout.InstructionsText);
+            Assert.Contains(compactDraws,
+                d => d.Text == ConfigUILayout.InstructionsText
+                    && d.Position == ConfigUILayout.InstructionsPos);
+        }
+    }
+
+    [Fact]
+    public void DrawHeaderFooter_WhenThemedInstructionsFontCanFitFooter_ShouldKeepItInsideTheFooter()
+    {
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var (themedFont, spriteFont) = RealMetricsBodyFont("Orbitron-18");
+            var (compactFont, _) = RealMetricsBodyFont("NotoSerifJP");
+            var themedDraws = new List<(string Text, Vector2 Position)>();
+            var compactDraws = new List<(string Text, Vector2 Position)>();
+            themedFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => themedDraws.Add((text, pos)));
+            compactFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => compactDraws.Add((text, pos)));
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", themedFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", compactFont.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter", spriteBatch);
+
+            var instructionDraw = Assert.Single(themedDraws,
+                d => d.Text == ConfigUILayout.InstructionsText);
+            Assert.DoesNotContain(compactDraws,
+                d => d.Text == ConfigUILayout.InstructionsText);
+            Assert.True(instructionDraw.Position.Y < ConfigUILayout.InstructionsPos.Y,
+                "Orbitron-18 must shift up from the legacy baseline instead of clipping its descenders");
+
+            var glyphs = spriteFont.GetGlyphs();
+            var instructionGlyphs = ConfigUILayout.InstructionsText
+                .Where(c => !char.IsWhiteSpace(c))
+                .Select(c => glyphs[c])
+                .ToList();
+            var inkTop = instructionGlyphs.Min(g => g.Cropping.Y);
+            var inkBottom = instructionGlyphs.Max(g => g.Cropping.Y + g.BoundsInTexture.Height);
+            Assert.True(instructionDraw.Position.Y + inkTop >= ConfigUILayout.FooterRect.Top,
+                "themed instruction ink escapes the footer top");
+            Assert.True(instructionDraw.Position.Y + inkBottom <= ConfigUILayout.FooterRect.Bottom,
+                "themed instruction ink escapes the footer bottom");
+            Assert.True(instructionDraw.Position.X
+                    + themedFont.Object.MeasureString(ConfigUILayout.InstructionsText).X
+                    <= ConfigUILayout.FooterRect.Right,
+                "themed instruction width escapes the footer");
+        }
+    }
+
+    [Fact]
     public void DrawItemList_WhenItemBoxTexturesMissing_ShouldFallbackToItemBoxFill()
     {
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
@@ -3001,22 +3085,25 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
             ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
 
-            // Body face covers ASCII only; the serif pair covers everything.
+            // Body face covers ASCII only; the serif pair covers everything. The
+            // ASCII face is deliberately narrower: measuring with it would fit the
+            // whole 35-character description on one line (245px), while the serif
+            // face wraps it (280px > 248px), so the test proves which face wrapped.
             var bodyFont = new Mock<IFont>();
             bodyFont.Setup(f => f.SupportsCharacter(It.IsAny<char>()))
                 .Returns<char>(c => c < 0x80);
             bodyFont.Setup(f => f.MeasureString(It.IsAny<string>()))
-                .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
+                .Returns<string>(s => new Vector2(s.Length * 7f, 14f));
             ReflectionHelpers.SetPrivateField(stage, "_bodyFont", bodyFont.Object);
             var serifFont = new Mock<IFont>();
             serifFont.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
             serifFont.Setup(f => f.MeasureString(It.IsAny<string>()))
                 .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
-            var serifDraws = new List<Vector2>();
+            var serifDraws = new List<(string Text, Vector2 Position)>();
             serifFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
                     It.IsAny<Vector2>(), It.IsAny<Color>()))
                 .Callback<SpriteBatch, string, Vector2, Color>(
-                    (_, _, pos, _) => serifDraws.Add(pos));
+                    (_, text, pos, _) => serifDraws.Add((text, pos)));
             ReflectionHelpers.SetPrivateField(stage, "_font", serifFont.Object);
             ReflectionHelpers.SetPrivateField(stage, "_boldFont", serifFont.Object);
 
@@ -3029,10 +3116,19 @@ public class ConfigStageLogicTests
                     It.IsAny<Color>()),
                 Times.Never,
                 "body face must not draw text it cannot cover");
-            // The serif fallback draws the wrapped body starting at the body position.
+            // The serif fallback measures, wraps and draws both body lines.
+            var serifBodyLines = serifDraws
+                .Where(d => d.Position.Y >= ConfigUILayout.DescriptionBodyPos.Y)
+                .Select(d => d.Text)
+                .ToList();
+            Assert.Equal(new[]
+            {
+                "Adjust 設定 value here for the",
+                "panel."
+            }, serifBodyLines);
             Assert.Contains(serifDraws,
-                p => Math.Abs(p.Y - ConfigUILayout.DescriptionBodyPos.Y) < 0.01f
-                    && Math.Abs(p.X - ConfigUILayout.DescriptionBodyPos.X) < 0.01f);
+                d => Math.Abs(d.Position.Y - ConfigUILayout.DescriptionBodyPos.Y) < 0.01f
+                    && Math.Abs(d.Position.X - ConfigUILayout.DescriptionBodyPos.X) < 0.01f);
         }
     }
 
@@ -4148,6 +4244,8 @@ public class ConfigStageLogicTests
                 r => r.LoadFont("NotoSerifJP", 14, FontStyle.Regular), Times.Once);
             resourceManager.Verify(
                 r => r.LoadFont("NotoSerifJP", 14, FontStyle.Bold), Times.Once);
+            resourceManager.Verify(
+                r => r.LoadFont("BrokenFace", 15, FontStyle.Bold), Times.Once);
             // The empty body regular family never reaches LoadFont.
             resourceManager.Verify(
                 r => r.LoadFont(It.Is<string>(family => family != "NotoSerifJP" && family != "BrokenFace"),
