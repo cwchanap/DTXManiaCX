@@ -12,6 +12,13 @@ namespace DTXMania.Test.Helpers
     /// to the same one-pixel glyph with a two-pixel advance (width 1, right bearing 1). Callers
     /// own both the returned font and the texture it samples.
     /// </summary>
+    /// <remarks>
+    /// Every glyph also shares identical bounds/cropping/kerning, so do not wrap the
+    /// result in <see cref="ManagedFont"/>: its mass-.notdef filter treats a glyph
+    /// signature shared by 8+ codepoints as the .notdef slot and would classify all
+    /// ASCII as unsupported. Pass it as a raw SpriteFont (or behind a mock IFont), or
+    /// use a real baked font when coverage itself is under test.
+    /// </remarks>
     public static class TestFontFactory
     {
         public static SpriteFont Create(GraphicsDevice graphicsDevice, out Texture2D texture, int lineSpacing = 38)

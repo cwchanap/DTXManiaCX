@@ -1550,7 +1550,7 @@ public sealed class SongFolderPanelTests
 
                 font.Verify(f => f.DrawString(
                     It.IsAny<SpriteBatch>(),
-                    It.Is<string>(s => s.Contains("More above", StringComparison.Ordinal)),
+                    It.Is<string>(s => s == "More above"),
                     It.IsAny<Vector2>(),
                     It.IsAny<Color>()), Times.Once);
             }
@@ -1590,7 +1590,7 @@ public sealed class SongFolderPanelTests
 
                 font.Verify(f => f.DrawString(
                     It.IsAny<SpriteBatch>(),
-                    It.Is<string>(s => s.Contains("More below", StringComparison.Ordinal)),
+                    It.Is<string>(s => s == "More below"),
                     It.IsAny<Vector2>(),
                     It.IsAny<Color>()), Times.Once);
             }

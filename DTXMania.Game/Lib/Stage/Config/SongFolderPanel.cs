@@ -237,12 +237,12 @@ namespace DTXMania.Game.Lib.Stage.Config
             }
 
             if (firstVisibleRow > 0)
-                DisplayText.SelectPanelFont("More above ↑", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
-                    ?.DrawString(spriteBatch, "More above ↑",
+                DisplayText.SelectPanelFont("More above", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
+                    ?.DrawString(spriteBatch, "More above",
                         new Vector2(boardX + RowPadding, boardY + 52), WarningTextColor);
             if (lastVisibleRowExclusive < RowCount)
-                DisplayText.SelectPanelFont("More below ↓", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
-                    ?.DrawString(spriteBatch, "More below ↓",
+                DisplayText.SelectPanelFont("More below", font, boldFont, fallbackFont, fallbackBoldFont, bold: false)
+                    ?.DrawString(spriteBatch, "More below",
                         new Vector2(boardX + RowPadding, boardY + RowViewportTopOffset +
                             (ViewportRowCapacity * RowHeight) + 4), WarningTextColor);
 

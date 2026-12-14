@@ -155,6 +155,20 @@ namespace DTXMania.Test.UI
             Assert.Equal(1f, SongListDisplay.ResolveDirectTitleScaleX(font, "ABC", 787f));
         }
 
+        [Theory]
+        [InlineData(1275f)]
+        [InlineData(1300f)]
+        public void ResolveDirectTitleScaleX_WhenBudgetIsZero_ShouldStayUncompressed(float titleLeftX)
+        {
+            // A custom skin can park the title origin at/past the screen
+            // edge (budget 0); like the pooled/Result paths, degrade to
+            // uncompressed rather than collapsing the title to scale 0.
+            var font = LoadSpriteFont("Orbitron-18");
+            Assert.Equal(0f, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX), 3);
+
+            Assert.Equal(1f, SongListDisplay.ResolveDirectTitleScaleX(font, WideTitle, titleLeftX));
+        }
+
         [Fact]
         public void ResolveDirectTitleScaleX_OnSerifFallback_ShouldCompressToSameBudget()
         {
@@ -210,6 +224,17 @@ namespace DTXMania.Test.UI
             float compressX = SongListDisplay.ResolveBasicTitleCompressX(900f, 0.75f, 787f);
             Assert.True(compressX < 1f);
             Assert.Equal(budget, 900f * 0.75f * compressX, 3);
+        }
+
+        [Theory]
+        [InlineData(1275f)]
+        [InlineData(1300f)]
+        public void ResolveBasicTitleCompressX_WhenBudgetIsZero_ShouldStayUncompressed(float titleLeftX)
+        {
+            Assert.Equal(0f, SongSelectionUILayout.SongBars.TitleWidthBudgetToScreenEdge(titleLeftX), 3);
+
+            Assert.Equal(1f,
+                SongListDisplay.ResolveBasicTitleCompressX(700f, 1f, titleLeftX));
         }
     }
 }

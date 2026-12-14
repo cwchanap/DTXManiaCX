@@ -98,7 +98,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             float top, bottom;
             var spriteFont = font.SpriteFont;
-            if (spriteFont == null)
+            if (spriteFont?.Glyphs == null)
             {
                 top = 0f;
                 bottom = font.MeasureString(text).Y;
@@ -230,7 +230,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             var stride = DescriptionBodyLineStride(font);
             var spriteFont = font.SpriteFont;
-            var glyphCells = spriteFont == null ? null : GlyphCells(spriteFont);
+            var glyphCells = spriteFont?.Glyphs == null ? null : GlyphCells(spriteFont);
             var panelBottom = DescriptionPanelRect.Bottom;
 
             var y = DescriptionBodyPos.Y;

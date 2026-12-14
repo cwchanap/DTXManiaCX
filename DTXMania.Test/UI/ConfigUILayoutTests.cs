@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.UI.Layout;
@@ -20,6 +21,19 @@ public class ConfigUILayoutTests
     {
         var font = new Mock<IFont>();
         font.SetupGet(f => f.LineSpacing).Returns(lineSpacing);
+        return font;
+    }
+
+    // Headless stubs built via GetUninitializedObject have null internal
+    // glyph arrays; layout helpers must take their measured/stride fallback
+    // instead of dereferencing Glyphs.
+    private static Mock<IFont> FontWithUninitializedSpriteFont()
+    {
+        var spriteFont = (SpriteFont)RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont));
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(spriteFont);
+        font.SetupGet(f => f.LineSpacing).Returns(14f);
+        font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(100f, 20f));
         return font;
     }
 
@@ -448,6 +462,32 @@ public class ConfigUILayoutTests
         Assert.Equal(stride, origins[2] - origins[1], 3);
         var spaceLine = InkBounds(spriteFont, "a b");
         Assert.True(spaceLine.Bottom < 30, "test premise: supported space must not bound the line");
+    }
+
+    [Fact]
+    public void DescriptionBodyLineOrigins_WithUninitializedSpriteFont_ShouldFallBackToStrideCells()
+    {
+        var font = FontWithUninitializedSpriteFont();
+
+        var origins = DescriptionOrigins(font.Object, 3);
+
+        var stride = ConfigUILayout.DescriptionBodyLineStride(font.Object);
+        Assert.Equal(3, origins.Count);
+        Assert.Equal(ConfigUILayout.DescriptionBodyPos.Y, origins[0], 3);
+        Assert.Equal(stride, origins[1] - origins[0], 3);
+        Assert.Equal(stride, origins[2] - origins[1], 3);
+    }
+
+    [Fact]
+    public void ResolveInstructionsDrawPosition_WithUninitializedSpriteFont_ShouldFallBackToMeasuredHeight()
+    {
+        var font = FontWithUninitializedSpriteFont();
+
+        var position = ConfigUILayout.ResolveInstructionsDrawPosition(font.Object, "text");
+
+        Assert.NotNull(position);
+        Assert.Equal(ConfigUILayout.InstructionsPos.X, position.Value.X, 3);
+        Assert.Equal(ConfigUILayout.InstructionsPos.Y, position.Value.Y, 3);
     }
 
     private static SpriteFont LoadRealSpriteFont(string assetName) =>

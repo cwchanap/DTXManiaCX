@@ -13,8 +13,13 @@ NotoSerifJP.
     <Style>Regular</Style>
     <DefaultCharacter>*</DefaultCharacter>
     <CharacterRegions>
+      <!-- ASCII split around U+005E: the Orbitron.ttf cmap lacks '^' (20-5D, 5F-7E). -->
       <CharacterRegion>
         <Start>&#32;</Start>
+        <End>&#93;</End>
+      </CharacterRegion>
+      <CharacterRegion>
+        <Start>&#95;</Start>
         <End>&#126;</End>
       </CharacterRegion>
       <!-- Ranges verified against the shipped Orbitron.ttf cmap (HPA-736); U+00B7 intentionally omitted. -->
