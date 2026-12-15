@@ -62,7 +62,7 @@ public class WindowsUpdateInstallerLauncherTests
     }
 
     [Fact]
-    public void Launch_WhenExitObservationStillPending_ShouldReturnIncompleteTask()
+    public async Task Launch_WhenExitObservationStillPending_ShouldReturnIncompleteTask()
     {
         // A still-running process is simply undecided — an unanswered internal UAC
         // prompt has no deadline, so there is deliberately no timeout that would
@@ -76,7 +76,7 @@ public class WindowsUpdateInstallerLauncherTests
         Assert.False(observation.IsCompleted);
 
         gate.TrySetResult(1); // late refusal still resolves the same observation
-        Assert.Equal(1, observation.Result);
+        Assert.Equal(1, await observation);
     }
 
     [Theory]

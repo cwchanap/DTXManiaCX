@@ -43,10 +43,10 @@ public class GameUpdateServiceTests
         return (service, handler);
     }
 
-    private static GameUpdateSnapshot Check(HttpResponseMessage? response)
+    private static async Task<GameUpdateSnapshot> Check(HttpResponseMessage? response)
     {
         var (service, _) = CreateService(response);
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
         return service.GetSnapshot();
     }
 
@@ -62,14 +62,14 @@ public class GameUpdateServiceTests
     }
 
     [Fact]
-    public void CheckOnce_WhenNewerStableReleaseIsValid_ShouldPublishAvailable()
+    public async Task CheckOnce_WhenNewerStableReleaseIsValid_ShouldPublishAvailable()
     {
         var version = NextNewerVersion();
         var display = $"{version.Major}.{version.Minor}.{version.Build}";
         var json = ReleaseJson("v" + display, prerelease: false, $"DTXMania-Setup-{display}.exe", "sha256:" + Digest64Hex);
 
         var (service, handler) = CreateService(JsonResponse(json));
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
 
         var snapshot = service.GetSnapshot();
         Assert.Equal(GameUpdateState.Available, snapshot.State);
@@ -90,13 +90,13 @@ public class GameUpdateServiceTests
     [InlineData("sha256:short")]
     [InlineData("md5:" + Digest64Hex)]
     [InlineData("sha256:zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")]
-    public void CheckOnce_WhenDigestMissingOrMalformed_ShouldFailWithDigestMissing(string? digest)
+    public async Task CheckOnce_WhenDigestMissingOrMalformed_ShouldFailWithDigestMissing(string? digest)
     {
         var version = NextNewerVersion();
         var display = $"{version.Major}.{version.Minor}.{version.Build}";
         var json = ReleaseJson("v" + display, prerelease: false, $"DTXMania-Setup-{display}.exe", digest);
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
         Assert.Equal("digest_missing", snapshot.ReasonCode);
@@ -110,35 +110,35 @@ public class GameUpdateServiceTests
     [InlineData("v1.2.3-rc.1")]
     [InlineData("1.2.3.4")]
     [InlineData("")]
-    public void CheckOnce_WhenTagIsNotStableVXYZ_ShouldFailWithInvalidTag(string tag)
+    public async Task CheckOnce_WhenTagIsNotStableVXYZ_ShouldFailWithInvalidTag(string tag)
     {
         var json = ReleaseJson(tag, prerelease: false);
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
         Assert.Equal("invalid_tag", snapshot.ReasonCode);
     }
 
     [Fact]
-    public void CheckOnce_WhenReleaseIsPrerelease_ShouldFailWithInvalidTag()
+    public async Task CheckOnce_WhenReleaseIsPrerelease_ShouldFailWithInvalidTag()
     {
         var version = NextNewerVersion();
         var display = $"{version.Major}.{version.Minor}.{version.Build}";
         var json = ReleaseJson("v" + display, prerelease: true, $"DTXMania-Setup-{display}.exe", "sha256:" + Digest64Hex);
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
         Assert.Equal("invalid_tag", snapshot.ReasonCode);
     }
 
     [Fact]
-    public void CheckOnce_WhenReleaseVersionEqualsCurrent_ShouldReportUpToDateWithoutOffer()
+    public async Task CheckOnce_WhenReleaseVersionEqualsCurrent_ShouldReportUpToDateWithoutOffer()
     {
         var json = ReleaseJson("v" + ApplicationVersion.Display, prerelease: false);
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.UpToDate, snapshot.State);
         Assert.Null(snapshot.AvailableVersion);
@@ -146,30 +146,30 @@ public class GameUpdateServiceTests
     }
 
     [Fact]
-    public void CheckOnce_WhenReleaseVersionIsOlder_ShouldReportUpToDateWithoutOffer()
+    public async Task CheckOnce_WhenReleaseVersionIsOlder_ShouldReportUpToDateWithoutOffer()
     {
         var json = ReleaseJson("v0.0.1", prerelease: false);
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.UpToDate, snapshot.State);
         Assert.Equal("not_newer", snapshot.ReasonCode);
     }
 
     [Fact]
-    public void CheckOnce_WhenInstallerAssetMissing_ShouldFailWithAssetMissing()
+    public async Task CheckOnce_WhenInstallerAssetMissing_ShouldFailWithAssetMissing()
     {
         var version = NextNewerVersion();
         var json = ReleaseJson("v" + $"{version.Major}.{version.Minor}.{version.Build}", prerelease: false, "SomeOther-File.zip");
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
         Assert.Equal("asset_missing", snapshot.ReasonCode);
     }
 
     [Fact]
-    public void CheckOnce_WhenMultipleAssetsExist_ShouldSelectExactMatchingSetupAsset()
+    public async Task CheckOnce_WhenMultipleAssetsExist_ShouldSelectExactMatchingSetupAsset()
     {
         var version = NextNewerVersion();
         var display = $"{version.Major}.{version.Minor}.{version.Build}";
@@ -181,7 +181,7 @@ public class GameUpdateServiceTests
         "]";
         var json = ReleaseJsonWithAssets("v" + display, assetsJson);
 
-        var snapshot = Check(JsonResponse(json));
+        var snapshot = await Check(JsonResponse(json));
 
         Assert.Equal(GameUpdateState.Available, snapshot.State);
         Assert.Equal("https://github.com/example/correct-exe", snapshot.InstallerUrl);
@@ -193,19 +193,19 @@ public class GameUpdateServiceTests
     [InlineData(HttpStatusCode.Forbidden, "http_403")]
     [InlineData(HttpStatusCode.NotFound, "http_404")]
     [InlineData(HttpStatusCode.InternalServerError, "http_500")]
-    public void CheckOnce_WhenHttpError_ShouldFailWithStatusReasonCode(HttpStatusCode status, string expectedReason)
+    public async Task CheckOnce_WhenHttpError_ShouldFailWithStatusReasonCode(HttpStatusCode status, string expectedReason)
     {
-        var snapshot = Check(new HttpResponseMessage(status));
+        var snapshot = await Check(new HttpResponseMessage(status));
 
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
         Assert.Equal(expectedReason, snapshot.ReasonCode);
     }
 
     [Fact]
-    public void CheckOnce_WhenRequestFails_ShouldFailWithNetworkFailure()
+    public async Task CheckOnce_WhenRequestFails_ShouldFailWithNetworkFailure()
     {
         var (service, _) = CreateService(throwOnSend: new HttpRequestException("socket error"));
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
 
         var snapshot = service.GetSnapshot();
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
@@ -213,14 +213,14 @@ public class GameUpdateServiceTests
     }
 
     [Fact]
-    public void CheckOnce_WhenBodyIsMalformed_ShouldFailWithInvalidResponseWithoutLoggingBody()
+    public async Task CheckOnce_WhenBodyIsMalformed_ShouldFailWithInvalidResponseWithoutLoggingBody()
     {
         const string secretBody = "SECRET-RESPONSE-CONTENT-42";
         var logger = new CollectingLogger();
 
         var (service, _) = CreateService(
             JsonResponse("{ this is not json " + secretBody), logger: logger);
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
 
         var snapshot = service.GetSnapshot();
         Assert.Equal(GameUpdateState.DiscoveryFailed, snapshot.State);
@@ -263,13 +263,13 @@ public class GameUpdateServiceTests
     }
 
     [Fact]
-    public void DismissForProcess_WhenUpdateAvailable_ShouldStopOfferingAndClearDownloadFields()
+    public async Task DismissForProcess_WhenUpdateAvailable_ShouldStopOfferingAndClearDownloadFields()
     {
         var version = NextNewerVersion();
         var display = $"{version.Major}.{version.Minor}.{version.Build}";
         var json = ReleaseJson("v" + display, prerelease: false, $"DTXMania-Setup-{display}.exe", "sha256:" + Digest64Hex);
         var (service, _) = CreateService(JsonResponse(json));
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
 
         service.DismissForProcess();
 
