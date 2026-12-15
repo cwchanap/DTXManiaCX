@@ -1072,7 +1072,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Dispose_WithPendingOperation_ShouldCancelScopeAndDisposeCleanly()
+        public async Task Dispose_WithPendingOperation_ShouldCancelScopeAndDisposeCleanly()
         {
             var stage = CreateControlledStage();
             var pendingCompletion = new TaskCompletionSource<bool>(
@@ -1089,15 +1089,11 @@ namespace DTXMania.Test.Stage
                     TimeSpan.FromSeconds(5)),
                 "the database operation never started");
 
-            Exception? exception = null;
             var disposal = Task.Run(
-                () => exception = Record.Exception(() => InvokeDispose(stage, true)));
+                () => Record.Exception(() => InvokeDispose(stage, true)));
             try
             {
-                Assert.True(
-                    disposal.Wait(TimeSpan.FromSeconds(5)),
-                    "Dispose blocked on the pending worker");
-                Assert.Null(exception);
+                Assert.Null(await disposal.WaitAsync(TimeSpan.FromSeconds(5)));
                 Assert.True(scope.Token.IsCancellationRequested);
                 Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_disposed"));
             }
@@ -1111,7 +1107,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Dispose_WithQueuedOwnedResult_ShouldDropItBeforeReleasingStageResources()
+        public async Task Dispose_WithQueuedOwnedResult_ShouldDropItBeforeReleasingStageResources()
         {
             // HPA-799 final review: StartupStage.Dispose must retire the activation
             // scope BEFORE its own resource cleanup. A completed-but-undrained owned
@@ -1137,10 +1133,7 @@ namespace DTXMania.Test.Stage
             // Produce the result and wait until the worker queued it (Run's task
             // completes only after the enqueue), so Dispose drops it synchronously.
             workerReleased.TrySetResult(true);
-            Assert.True(SpinWait.SpinUntil(
-                () => workerTask.IsCompleted,
-                TimeSpan.FromSeconds(5)),
-                "the scope worker never produced its result");
+            await workerTask.WaitAsync(TimeSpan.FromSeconds(5));
 
             var exception = Record.Exception(() => InvokeDispose(stage, true));
 
@@ -2155,7 +2148,7 @@ namespace DTXMania.Test.Stage
         #endregion
 
         [Fact]
-        public void Dispose_WithRunningTask_ShouldCancelWithoutWaiting()
+        public async Task Dispose_WithRunningTask_ShouldCancelWithoutWaiting()
         {
             var tcs = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2174,11 +2167,7 @@ namespace DTXMania.Test.Stage
             var disposal = Task.Run(() => InvokeDispose(stage, true));
             try
             {
-                Assert.True(
-                    disposal.Wait(TimeSpan.FromSeconds(5)),
-                    "Dispose blocked on the pending worker");
-                // Surface any disposal exception (reflection invoke wraps it).
-                disposal.GetAwaiter().GetResult();
+                await disposal.WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_disposed"));
             }
             finally

@@ -322,7 +322,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Run_Canceled_ShouldObserveCancellationWithoutQueueingErrorOrSuccess()
+        public async Task Run_Canceled_ShouldObserveCancellationWithoutQueueingErrorOrSuccess()
         {
             var scope = new StageBackgroundWorkScope();
             var applied = new List<int>();
@@ -347,9 +347,9 @@ namespace DTXMania.Test.Stage
                 applied.Add,
                 ex => error = ex);
 
-            SpinUntilTrue(() => started.Task.IsCompleted, "worker did not start");
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             scope.Retire();
-            SpinUntilTrue(() => leftWorker.Task.IsCompleted, "worker did not finish");
+            await leftWorker.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             scope.Drain();
 
@@ -381,7 +381,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Run_ResultCompletingAfterRetire_ShouldDropExactlyOnce()
+        public async Task Run_ResultCompletingAfterRetire_ShouldDropExactlyOnce()
         {
             var scope = new StageBackgroundWorkScope();
             var applied = new List<string>();
@@ -404,7 +404,7 @@ namespace DTXMania.Test.Stage
 
             scope.Retire();
             gate.SetResult(true);
-            Assert.True(droppedSignal.Task.Wait(TimeSpan.FromSeconds(5)), "late result was not dropped");
+            await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.Equal(new[] { "late" }, dropped);
             Assert.Empty(applied);
@@ -414,7 +414,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Run_ShouldCompleteTheReturnedTaskWithTheResult()
+        public async Task Run_ShouldCompleteTheReturnedTaskWithTheResult()
         {
             // The worker task returned by Run completes when the work completes,
             // carrying the produced result, so an owner can observe completion
@@ -424,14 +424,13 @@ namespace DTXMania.Test.Stage
 
             var task = scope.Run<string>(_ => "payload", applied.Add);
 
-            Assert.True(task.Wait(TimeSpan.FromSeconds(5)), "worker did not complete");
-            Assert.Equal("payload", task.Result);
+            Assert.Equal("payload", await task.WaitAsync(TimeSpan.FromSeconds(5)));
             scope.Drain();
             Assert.Equal(new[] { "payload" }, applied);
         }
 
         [Fact]
-        public void Run_ResultCompletingAfterRetire_ShouldCompleteTheReturnedTaskWithTheResult()
+        public async Task Run_ResultCompletingAfterRetire_ShouldCompleteTheReturnedTaskWithTheResult()
         {
             // A result landing after retirement takes the drop-direct path: the
             // returned task still completes with the result (the observable
@@ -449,15 +448,14 @@ namespace DTXMania.Test.Stage
 
             scope.Retire();
             gate.SetResult(true);
-            Assert.True(task.Wait(TimeSpan.FromSeconds(5)), "worker did not complete");
-            Assert.Equal("late", task.Result);
+            Assert.Equal("late", await task.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal(new[] { "late" }, dropped);
             scope.Drain();
             Assert.Empty(applied);
         }
 
         [Fact]
-        public void Run_Canceled_ShouldCompleteTheReturnedTaskWithDefault()
+        public async Task Run_Canceled_ShouldCompleteTheReturnedTaskWithDefault()
         {
             // Cancellation queues nothing and completes the returned task with the
             // default result — the task is the silent cancellation's only observable
@@ -475,16 +473,15 @@ namespace DTXMania.Test.Stage
                 },
                 applied.Add);
 
-            SpinUntilTrue(() => started.Task.IsCompleted, "worker did not start");
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             scope.Retire();
-            Assert.True(task.Wait(TimeSpan.FromSeconds(5)), "worker did not complete");
-            Assert.Null(task.Result);
+            Assert.Null(await task.WaitAsync(TimeSpan.FromSeconds(5)));
             scope.Drain();
             Assert.Empty(applied);
         }
 
         [Fact]
-        public void Run_Fault_ShouldCompleteTheReturnedTaskWithDefault()
+        public async Task Run_Fault_ShouldCompleteTheReturnedTaskWithDefault()
         {
             // A faulted work queues the error callback and completes the returned
             // task with the default result; the task itself never faults.
@@ -497,8 +494,7 @@ namespace DTXMania.Test.Stage
                 applied.Add,
                 ex => error = ex);
 
-            Assert.True(task.Wait(TimeSpan.FromSeconds(5)), "worker did not complete");
-            Assert.Null(task.Result);
+            Assert.Null(await task.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Null(task.Exception);
             scope.Drain();
             Assert.NotNull(error);
@@ -553,7 +549,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ConcurrentEnqueueAndRetire_ShouldDropEachResultExactlyOnce()
+        public async Task ConcurrentEnqueueAndRetire_ShouldDropEachResultExactlyOnce()
         {
             var scope = new StageBackgroundWorkScope();
             const int count = 512;
@@ -572,7 +568,7 @@ namespace DTXMania.Test.Stage
 
             var retire = Task.Run(scope.Retire);
             release.SetResult(true);
-            Assert.True(retire.Wait(TimeSpan.FromSeconds(5)));
+            await retire.WaitAsync(TimeSpan.FromSeconds(5));
             SpinUntilTrue(
                 () => System.Linq.Enumerable.Sum(applied) + System.Linq.Enumerable.Sum(dropped) == count,
                 "workers did not finish");
@@ -591,7 +587,7 @@ namespace DTXMania.Test.Stage
         #region Mid-drain retirement
 
         [Fact]
-        public void Drain_WhenCallbackRetiresScope_ShouldDropRemainingWorkAndStop()
+        public async Task Drain_WhenCallbackRetiresScope_ShouldDropRemainingWorkAndStop()
         {
             var scope = new StageBackgroundWorkScope();
             var applied = new List<string>();
@@ -619,7 +615,7 @@ namespace DTXMania.Test.Stage
             SpinUntilTrue(() => PendingQueueCount(scope) == 3, "owned result was not enqueued");
 
             scope.Drain();
-            Assert.True(droppedSignal.Task.Wait(TimeSpan.FromSeconds(5)), "owned result was not dropped");
+            await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.Equal(new[] { "first" }, applied);
             Assert.Equal(new[] { "owned" }, dropped);
