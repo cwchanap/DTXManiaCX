@@ -214,6 +214,7 @@ namespace DTXMania.Test.Stage
             // completes only after its result is enqueued, so awaiting it is the
             // barrier — Update then runs with no suspension before the asserts.
             Assert.Equal("owned", await task.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(4, PendingQueueCount(scope));
 
             stage.Update(0.016);
 

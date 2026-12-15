@@ -120,6 +120,7 @@ namespace DTXMania.Test.Resources
 
             // GetTask invokes the factory synchronously, so the token is already
             // captured and still live before the waiter is released.
+            Assert.True(factoryToken.CanBeCanceled);
             Assert.False(factoryToken.IsCancellationRequested);
 
             // Last waiter leaves before the operation completes → cancel
