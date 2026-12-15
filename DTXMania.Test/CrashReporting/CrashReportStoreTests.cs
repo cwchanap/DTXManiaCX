@@ -988,6 +988,8 @@ public sealed class CrashReportStoreTests
 
     private static void MakeRootReadOnly(string rootPath)
     {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
         File.SetUnixFileMode(rootPath,
             UnixFileMode.OtherRead | UnixFileMode.OtherExecute
             | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
