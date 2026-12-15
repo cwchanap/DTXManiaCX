@@ -25,6 +25,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// </summary>
     public class JudgementManager : IDisposable
     {
+        internal static void PrepareFirstHit() =>
+            FirstHitWarmup.Compile<JudgementManager>(nameof(OnLaneHit), nameof(ProcessLaneInput),
+                nameof(FindNearestPendingNote), nameof(ResolveAutoHit));
+
         #region Private Fields
 
         private readonly IInputManager _inputManager;
@@ -39,7 +43,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private int _missDetectionIndex = 0;
 
         /// <summary>A queued hit; <paramref name="UseOwnTime"/> is false for direct enqueues.</summary>
-        private readonly record struct PendingHit(LaneHitEventArgs Args, bool UseOwnTime);
+        private readonly record struct PendingHit(LaneHitEventArgs Args, bool UseOwnTime, double TimeMs = 0);
 
         #endregion
 
@@ -98,7 +102,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _inputManager = inputManager ?? throw new ArgumentNullException(nameof(inputManager));
             _chartManager = chartManager ?? throw new ArgumentNullException(nameof(chartManager));
             _noteRuntimeData = new Dictionary<int, NoteRuntimeData>();
-            _pendingLaneHits = new List<PendingHit>();
+            _pendingLaneHits = new List<PendingHit>(PerformanceUILayout.LaneCount);
 
             // Subscribe to lane hit events from the input manager
             _inputManager.OnLaneHit += OnLaneHit;
@@ -351,20 +355,35 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             var hitClock = PlayerHitClock;
-            // One frame drains injected, keyboard and MIDI input in turn, so judge the batch in
-            // hit-time order (stable: same-time hits keep arrival order).
-            var timedHits = pending
-                .Select(hit => (hit.Args, TimeMs: hit.UseOwnTime && hitClock != null
+            // Timestamp the snapshot once, outside the lock and before any callbacks.
+            // Most frames contain a single hit or an already ordered chord. Avoid
+            // constructing and JIT-compiling a LINQ sort on the first such frame.
+            // Insertion sort keeps ties stable and is linear for ordered chords.
+            // Bound the shifts even if a stalled device delivers a large backlog.
+            bool smallBatch = pending.Length <= PerformanceUILayout.LaneCount;
+            for (int i = 0; i < pending.Length; i++)
+            {
+                var hit = pending[i];
+                double timeMs = hit.UseOwnTime && hitClock != null
                     ? hitClock(hit.Args.Timestamp)
-                    : frameJudgementTimeMs))
-                .OrderBy(hit => hit.TimeMs);
-            foreach (var (args, judgementTimeMs) in timedHits)
+                    : frameJudgementTimeMs;
+                int j = i;
+                while (smallBatch && j > 0 && timeMs.CompareTo(pending[j - 1].TimeMs) < 0)
+                {
+                    pending[j] = pending[j - 1];
+                    j--;
+                }
+                pending[j] = hit with { TimeMs = timeMs };
+            }
+
+            if (!smallBatch)
+                pending = pending.OrderBy(hit => hit.TimeMs).ToArray();
+
+            foreach (var hit in pending)
             {
                 if (_disposed)
                     break;
-                ProcessLaneInput(args, judgementTimeMs);
-                if (_disposed)
-                    break;
+                ProcessLaneInput(hit.Args, hit.TimeMs);
             }
         }
 

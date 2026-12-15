@@ -81,6 +81,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
     public sealed class NxAttackEffectManager : IDisposable
     {
+        internal static void PrepareFirstHit()
+        {
+            FirstHitWarmup.Compile<NxAttackEffectManager>(nameof(Spawn), nameof(SpawnStars), nameof(SpawnChipFragments),
+                nameof(SpawnWaves), nameof(GetChipFragmentSource), nameof(GetDrumChipColumnX),
+                nameof(DrawPrimarySpark), nameof(DrawParticle), nameof(CenteredDestination), nameof(RotationDrawDestination));
+            FirstHitWarmup.Compile<PrimarySparkInstance>(nameof(PrimarySparkInstance.GetNxStaticFirePosition),
+                nameof(PrimarySparkInstance.GetNxStaticFireScale));
+            FirstHitWarmup.Compile<ParticleInstance>(nameof(ParticleInstance.Update));
+        }
+
         private const int ChipFragmentSourceY = 640;
         private const int ChipFragmentSourceHeight = 64;
         private static readonly int[] DrumChipColumnWidths =

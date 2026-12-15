@@ -146,6 +146,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // preparation below runs.
             publishChart(chart, notationChart);
 
+            // Use the existing load worker, after chart publication and before
+            // playback can start. No stage or device state crosses this boundary.
+            cancellationToken.ThrowIfCancellationRequested();
+            FirstHitWarmup.Run(workerLogger);
+            cancellationToken.ThrowIfCancellationRequested();
+
             var noteWavIds = new HashSet<string>(
                 chart.Notes.Select(n => n.Value)
                     .Where(v => !string.IsNullOrEmpty(v)));

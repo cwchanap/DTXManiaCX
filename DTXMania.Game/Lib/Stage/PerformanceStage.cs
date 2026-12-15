@@ -1577,6 +1577,10 @@ namespace DTXMania.Game.Lib.Stage
 
         #endregion
 
+        internal static void PrepareFirstHit() =>
+            FirstHitWarmup.Compile<PerformanceStage>(nameof(OnJudgementMade), nameof(OnGaugeChanged),
+                nameof(OnLaneHitForPadFeedback), nameof(OnHitJudgementTime), nameof(OnPlayerHitResolved));
+
         #region Phase 3 - Gameplay Managers
 
         /// <summary>

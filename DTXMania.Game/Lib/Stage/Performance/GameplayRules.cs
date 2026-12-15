@@ -14,6 +14,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// <summary>Frozen gameplay policy and chart-bound state for one performance run.</summary>
     internal sealed class GameplayRules
     {
+        internal static void PrepareFirstHit() =>
+            FirstHitWarmup.Compile<GameplayRules>(nameof(OnJudgementMade), nameof(RecordHitTiming), nameof(FindChipNoteForHit));
+
         private int _autoPlayNoteIndex;
         private double? _chartEndReachedRealTimeSeconds;
         private int _fastCount;
