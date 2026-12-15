@@ -361,7 +361,7 @@ namespace DTXMania.Test.Utilities
         #region Thread Safety Tests
 
         [Fact]
-        public void Add_ConcurrentAccess_ShouldNotThrow()
+        public async Task Add_ConcurrentAccess_ShouldNotThrow()
         {
             var tasks = new Task[10];
             for (int i = 0; i < 10; i++)
@@ -374,7 +374,7 @@ namespace DTXMania.Test.Utilities
                 });
             }
 
-            Task.WaitAll(tasks);
+            await Task.WhenAll(tasks);
             // If we get here without exception, thread safety is working
         }
 
