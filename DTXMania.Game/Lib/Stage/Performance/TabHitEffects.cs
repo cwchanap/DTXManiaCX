@@ -71,13 +71,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     _laneAnchorY[anchor.Lane] = anchor.YPx;
             }
             foreach (var measure in chart.Measures)
-            foreach (var entry in measure.Entries)
-            foreach (var head in entry.Heads)
-            {
-                float y = NotationStripLayout.StaffStepToY(head.Position.StaffStep);
-                foreach (var note in head.Notes)
-                    _noteAnchorY[note.Id] = y;
-            }
+                foreach (var entry in measure.Entries)
+                    foreach (var head in entry.Heads)
+                    {
+                        float y = NotationStripLayout.StaffStepToY(head.Position.StaffStep);
+                        foreach (var note in head.Notes)
+                            _noteAnchorY[note.Id] = y;
+                    }
         }
 
         /// <summary>Record a judged hit: replace the lane slot and, for non-Miss, the shared cap slot.</summary>

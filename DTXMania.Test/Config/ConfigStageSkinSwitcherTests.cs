@@ -666,15 +666,20 @@ namespace DTXMania.Test.Config
 
             public void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, Color color) { }
             public void DrawString(SpriteBatch spriteBatch, string text, Vector2 position, Color color,
-                float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth) { }
+                float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)
+            { }
             public void DrawStringWithOutline(SpriteBatch spriteBatch, string text, Vector2 position,
-                Color textColor, Color outlineColor, int outlineThickness = 1) { }
+                Color textColor, Color outlineColor, int outlineThickness = 1)
+            { }
             public void DrawStringWithGradient(SpriteBatch spriteBatch, string text, Vector2 position,
-                Color topColor, Color bottomColor) { }
+                Color topColor, Color bottomColor)
+            { }
             public void DrawStringWithShadow(SpriteBatch spriteBatch, string text, Vector2 position,
-                Color textColor, Color shadowColor, Vector2 shadowOffset) { }
+                Color textColor, Color shadowColor, Vector2 shadowOffset)
+            { }
             public void DrawStringWrapped(SpriteBatch spriteBatch, string text, Rectangle bounds,
-                Color color, TextAlignment alignment = TextAlignment.Left) { }
+                Color color, TextAlignment alignment = TextAlignment.Left)
+            { }
 
             public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, Color color) => null;
             public ITexture? CreateTextTexture(GraphicsDevice graphicsDevice, string text, TextRenderOptions options) => null;
