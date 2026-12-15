@@ -619,11 +619,12 @@ namespace DTXMania.Test.Stage
 
             // Wait for the owned result to be enqueued so this test exercises the
             // synchronous removal of an already-queued owned item, not the
-            // completion-after-retirement direct-drop path.
-            SpinUntilTrue(() => PendingQueueCount(scope) == 3, "owned result was not enqueued");
+            // completion-after-retirement direct-drop path. The worker task
+            // completes only after its result is enqueued, so awaiting it is the
+            // barrier — Drain then runs with no suspension before the asserts.
+            Assert.Equal("owned", await task.WaitAsync(TimeSpan.FromSeconds(5)));
 
             scope.Drain();
-            Assert.Equal("owned", await task.WaitAsync(TimeSpan.FromSeconds(5)));
 
             Assert.Equal(new[] { "first" }, applied);
             Assert.Equal(new[] { "owned" }, dropped);
