@@ -203,7 +203,7 @@ namespace DTXMania.Test.Stage
                 stage.ForwardChangeStage(StageType.Result);
             });
             scope.Post(() => order.Add("second"));
-            scope.Run<string>(
+            _ = scope.Run<string>(
                 _ => "owned",
                 _ => order.Add("owned-applied"),
                 onDropped: v =>

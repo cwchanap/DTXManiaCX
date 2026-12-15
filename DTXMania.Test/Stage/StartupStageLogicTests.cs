@@ -1077,22 +1077,22 @@ namespace DTXMania.Test.Stage
             var stage = CreateControlledStage();
             var pendingCompletion = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            stage.NextDatabaseTask = pendingCompletion.Task;
-            var scope = stage.InstallTestBackgroundScope();
-            ReflectionHelpers.SetPrivateField(stage, "_startupPhase", StartupPhase.SongListDB);
-            ReflectionHelpers.InvokePrivateMethod(stage, "PerformPhaseOperationSync", StartupPhase.SongListDB, 0.0);
-            // BaseStage.Dispose deactivates an active stage, which retires the scope.
-            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
-            Assert.True(
-                SpinWait.SpinUntil(
-                    () => stage.InitializeDatabaseCalls >= 1,
-                    TimeSpan.FromSeconds(5)),
-                "the database operation never started");
-
-            var disposal = Task.Run(
-                () => Record.Exception(() => InvokeDispose(stage, true)));
             try
             {
+                stage.NextDatabaseTask = pendingCompletion.Task;
+                var scope = stage.InstallTestBackgroundScope();
+                ReflectionHelpers.SetPrivateField(stage, "_startupPhase", StartupPhase.SongListDB);
+                ReflectionHelpers.InvokePrivateMethod(stage, "PerformPhaseOperationSync", StartupPhase.SongListDB, 0.0);
+                // BaseStage.Dispose deactivates an active stage, which retires the scope.
+                ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () => stage.InitializeDatabaseCalls >= 1,
+                        TimeSpan.FromSeconds(5)),
+                    "the database operation never started");
+
+                var disposal = Task.Run(
+                    () => Record.Exception(() => InvokeDispose(stage, true)));
                 Assert.Null(await disposal.WaitAsync(TimeSpan.FromSeconds(5)));
                 Assert.True(scope.Token.IsCancellationRequested);
                 Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_disposed"));
@@ -1100,7 +1100,7 @@ namespace DTXMania.Test.Stage
             finally
             {
                 // The abandoned worker completes later without escaping any
-                // exception; release it even if disposal timed out so a
+                // exception; release it even if setup or disposal failed so a
                 // regression fails instead of hanging the run.
                 pendingCompletion.TrySetResult(true);
             }
@@ -1125,22 +1125,29 @@ namespace DTXMania.Test.Stage
                 onSuccess: _ => { },
                 onDropped: _ => spriteBatchAtDrop.Add(
                     ReflectionHelpers.GetPrivateField<SpriteBatch>(stage, "_spriteBatch") != null));
-            ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", stage.SpriteBatchStub);
-            // An active stage: base.Dispose would Deactivate (and retire) — the
-            // override body itself must retire first.
-            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            try
+            {
+                ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", stage.SpriteBatchStub);
+                // An active stage: base.Dispose would Deactivate (and retire) — the
+                // override body itself must retire first.
+                ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
 
-            // Produce the result and wait until the worker queued it (Run's task
-            // completes only after the enqueue), so Dispose drops it synchronously.
-            workerReleased.TrySetResult(true);
-            await workerTask.WaitAsync(TimeSpan.FromSeconds(5));
+                // Produce the result and wait until the worker queued it (Run's task
+                // completes only after the enqueue), so Dispose drops it synchronously.
+                workerReleased.TrySetResult(true);
+                await workerTask.WaitAsync(TimeSpan.FromSeconds(5));
 
-            var exception = Record.Exception(() => InvokeDispose(stage, true));
+                var exception = Record.Exception(() => InvokeDispose(stage, true));
 
-            Assert.Null(exception);
-            Assert.Equal(new[] { true }, spriteBatchAtDrop);
-            Assert.Null(ReflectionHelpers.GetPrivateField<SpriteBatch>(stage, "_spriteBatch"));
-            Assert.True(scope.Token.IsCancellationRequested);
+                Assert.Null(exception);
+                Assert.Equal(new[] { true }, spriteBatchAtDrop);
+                Assert.Null(ReflectionHelpers.GetPrivateField<SpriteBatch>(stage, "_spriteBatch"));
+                Assert.True(scope.Token.IsCancellationRequested);
+            }
+            finally
+            {
+                workerReleased.TrySetResult(true);
+            }
         }
 
         [Fact]
@@ -2153,20 +2160,20 @@ namespace DTXMania.Test.Stage
             var tcs = new TaskCompletionSource<bool>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             var stage = CreateControlledStage();
-            stage.NextDatabaseTask = tcs.Task;
-            stage.InstallTestBackgroundScope();
-            ReflectionHelpers.SetPrivateField(stage, "_startupPhase", StartupPhase.SongListDB);
-            ReflectionHelpers.InvokePrivateMethod(stage, "PerformPhaseOperationSync", StartupPhase.SongListDB, 0.0);
-            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Inactive);
-            Assert.True(
-                SpinWait.SpinUntil(
-                    () => stage.InitializeDatabaseCalls >= 1,
-                    TimeSpan.FromSeconds(5)),
-                "the database operation never started");
-
-            var disposal = Task.Run(() => InvokeDispose(stage, true));
             try
             {
+                stage.NextDatabaseTask = tcs.Task;
+                stage.InstallTestBackgroundScope();
+                ReflectionHelpers.SetPrivateField(stage, "_startupPhase", StartupPhase.SongListDB);
+                ReflectionHelpers.InvokePrivateMethod(stage, "PerformPhaseOperationSync", StartupPhase.SongListDB, 0.0);
+                ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.Inactive);
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () => stage.InitializeDatabaseCalls >= 1,
+                        TimeSpan.FromSeconds(5)),
+                    "the database operation never started");
+
+                var disposal = Task.Run(() => InvokeDispose(stage, true));
                 await disposal.WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_disposed"));
             }
