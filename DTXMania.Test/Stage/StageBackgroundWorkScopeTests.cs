@@ -380,27 +380,23 @@ namespace DTXMania.Test.Stage
             var scope = new StageBackgroundWorkScope();
             var applied = new List<string>();
             // The direct drop runs on the worker thread: use a thread-safe
-            // collection plus an explicit completion signal — seeing an
-            // unsynchronized List<T>.Count would not prove the callback finished
-            // or safely publish its contents.
+            // collection — seeing an unsynchronized List<T>.Count would not prove
+            // the callback finished or safely publish its contents.
             var dropped = new ConcurrentQueue<string>();
-            var droppedSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             try
             {
-                _ = scope.Run<string>(
+                var task = scope.Run<string>(
                     _ => { gate.Task.Wait(TimeSpan.FromSeconds(5)); return "late"; },
                     applied.Add,
-                    onDropped: v =>
-                    {
-                        dropped.Enqueue(v);
-                        droppedSignal.TrySetResult(true);
-                    });
+                    onDropped: dropped.Enqueue);
 
                 scope.Retire();
                 gate.SetResult(true);
-                await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                // The worker task completes only after the post-retire drop ran, so
+                // awaiting it observes the dropped payload without a separate signal.
+                Assert.Equal("late", await task.WaitAsync(TimeSpan.FromSeconds(5)));
 
                 Assert.Equal(new[] { "late" }, dropped);
                 Assert.Empty(applied);
@@ -609,21 +605,16 @@ namespace DTXMania.Test.Stage
             var scope = new StageBackgroundWorkScope();
             var applied = new List<string>();
             var dropped = new ConcurrentQueue<string>();
-            var droppedSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             scope.Post(() =>
             {
                 applied.Add("first");
                 scope.Retire();
             });
-            _ = scope.Run<string>(
+            var task = scope.Run<string>(
                 _ => "owned",
                 _ => applied.Add("owned-applied"),
-                onDropped: v =>
-                {
-                    dropped.Enqueue(v);
-                    droppedSignal.TrySetResult(true);
-                });
+                onDropped: dropped.Enqueue);
             scope.Post(() => applied.Add("third"));
 
             // Wait for the owned result to be enqueued so this test exercises the
@@ -632,7 +623,7 @@ namespace DTXMania.Test.Stage
             SpinUntilTrue(() => PendingQueueCount(scope) == 3, "owned result was not enqueued");
 
             scope.Drain();
-            await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("owned", await task.WaitAsync(TimeSpan.FromSeconds(5)));
 
             Assert.Equal(new[] { "first" }, applied);
             Assert.Equal(new[] { "owned" }, dropped);

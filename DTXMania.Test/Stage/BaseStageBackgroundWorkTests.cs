@@ -192,7 +192,6 @@ namespace DTXMania.Test.Stage
 
             var order = new List<string>();
             var dropped = new ConcurrentQueue<string>();
-            var droppedSignal = NewGate();
             stage.Order = order;
 
             stage.Activate();
@@ -203,14 +202,10 @@ namespace DTXMania.Test.Stage
                 stage.ForwardChangeStage(StageType.Result);
             });
             scope.Post(() => order.Add("second"));
-            _ = scope.Run<string>(
+            var task = scope.Run<string>(
                 _ => "owned",
                 _ => order.Add("owned-applied"),
-                onDropped: v =>
-                {
-                    dropped.Enqueue(v);
-                    droppedSignal.TrySetResult(true);
-                });
+                onDropped: dropped.Enqueue);
             scope.Post(() => order.Add("third"));
 
             // Wait for the owned result to be enqueued so this test exercises the
@@ -219,7 +214,7 @@ namespace DTXMania.Test.Stage
             SpinUntilTrue(() => PendingQueueCount(scope) == 4, "owned result was not enqueued");
 
             stage.Update(0.016);
-            await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal("owned", await task.WaitAsync(TimeSpan.FromSeconds(5)));
 
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
             Assert.Equal(new[] { "transition" }, order);
