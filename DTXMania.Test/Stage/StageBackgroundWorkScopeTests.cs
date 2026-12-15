@@ -580,6 +580,9 @@ namespace DTXMania.Test.Stage
                 // WhenAll observes every terminal accounting — and any worker fault —
                 // instead of polling callback counts.
                 await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(5));
+                // All drops must already be accounted for before Drain runs; the
+                // per-index loop below only observes the post-drain state.
+                Assert.Equal(count, dropped.Sum());
 
                 scope.Drain();
 
@@ -623,6 +626,7 @@ namespace DTXMania.Test.Stage
             // completes only after its result is enqueued, so awaiting it is the
             // barrier — Drain then runs with no suspension before the asserts.
             Assert.Equal("owned", await task.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(3, PendingQueueCount(scope));
 
             scope.Drain();
 
