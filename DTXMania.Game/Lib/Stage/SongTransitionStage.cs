@@ -147,11 +147,11 @@ namespace DTXMania.Game.Lib.Stage
 
             // Play the now loading sound
             PlayNowLoadingSound();
-            
+
             // Reset timing and start in normal phase (no fade)
             _elapsedTime = 0;
             _currentPhase = StagePhase.Normal;
-            
+
         }
 
         public override void Deactivate()

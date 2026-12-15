@@ -140,8 +140,8 @@ public class ConfigUILayoutTests
     public void MenuLabelCenterX_ShouldBePanelCenter()
     {
         Assert.Equal(215, ConfigUILayout.MenuLabelCenterX);
-        Assert.Equal(ConfigUILayout.MenuPanelRect.X + ConfigUILayout.MenuPanelRect.Width / 2,
-            ConfigUILayout.MenuLabelCenterX);
+        Assert.Equal(ConfigUILayout.MenuLabelCenterX,
+ConfigUILayout.MenuPanelRect.X + ConfigUILayout.MenuPanelRect.Width / 2);
     }
 
     [Fact]

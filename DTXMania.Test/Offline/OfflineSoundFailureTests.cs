@@ -637,7 +637,8 @@ public sealed class OfflineSoundFailureTests : IDisposable
     }
 
     private sealed class FailingSoundFactory : IGameSoundFactory
-    {        public bool AllowsSilentLoadFallback { get; init; }
+    {
+        public bool AllowsSilentLoadFallback { get; init; }
 
         public List<string> ReportedPaths { get; } = new();
 

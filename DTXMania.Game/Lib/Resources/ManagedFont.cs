@@ -126,7 +126,7 @@ namespace DTXMania.Game.Lib.Resources
                 var resolvedFamily = ResolveBakedFontFamily(fontPath);
                 if (TryLoadSpriteFontAsset(assetName, out var spriteFont))
                     return new ManagedFont(spriteFont, fontPath, resolvedSize, resolvedStyle, false, resolvedFamily)
-                        { LoadedAssetName = assetName };
+                    { LoadedAssetName = assetName };
 
                 // The closest asset failed to load (e.g. the 8192px NotoSerifJP-48
                 // atlas on a device limited to 4096px textures). Step down through
@@ -136,7 +136,7 @@ namespace DTXMania.Game.Lib.Resources
                 {
                     if (TryLoadSpriteFontAsset(fallbackAsset, out spriteFont))
                         return new ManagedFont(spriteFont, fontPath, fallbackSize, FontStyle.Regular, false, resolvedFamily)
-                            { LoadedAssetName = fallbackAsset };
+                        { LoadedAssetName = fallbackAsset };
                 }
 
                 return new ManagedFont(LoadDefaultSpriteFont(), fontPath, DefaultFontAssetSize, FontStyle.Regular, true, resolvedFamily)
@@ -335,20 +335,20 @@ namespace DTXMania.Game.Lib.Resources
             switch (ResolveBakedFontFamily(fontPath))
             {
                 case "ShareTechMono":
-                {
-                    availableRegular = new[]
                     {
+                        availableRegular = new[]
+                        {
                         (size: 11, assetName: "ShareTechMono-11"),
                         (size: 14, assetName: "ShareTechMono-14"),
                         (size: 18, assetName: "ShareTechMono-18")
                     };
-                    boldVariants = Array.Empty<(int, string)>();
-                    break;
-                }
+                        boldVariants = Array.Empty<(int, string)>();
+                        break;
+                    }
                 case "Orbitron":
-                {
-                    availableRegular = new[]
                     {
+                        availableRegular = new[]
+                        {
                         (size: 10, assetName: "Orbitron-10"),
                         (size: 14, assetName: "Orbitron-14"),
                         (size: 18, assetName: "Orbitron-18"),
@@ -356,50 +356,50 @@ namespace DTXMania.Game.Lib.Resources
                         (size: 32, assetName: "Orbitron-32"),
                         (size: 40, assetName: "Orbitron-40")
                     };
-                    boldVariants = Array.Empty<(int, string)>();
-                    break;
-                }
+                        boldVariants = Array.Empty<(int, string)>();
+                        break;
+                    }
                 case "BIZUDPGothic":
-                {
-                    // CJK-capable gothic for song titles and artists (the open stand-in for
-                    // NX's MS PGothic), baked at the same sizes as NotoSerifJP so a caller
-                    // switching family keeps its size snapping. No Bold asset.
-                    availableRegular = new[]
                     {
+                        // CJK-capable gothic for song titles and artists (the open stand-in for
+                        // NX's MS PGothic), baked at the same sizes as NotoSerifJP so a caller
+                        // switching family keeps its size snapping. No Bold asset.
+                        availableRegular = new[]
+                        {
                         (size: 14, assetName: "BIZUDPGothic"),
                         (size: 24, assetName: "BIZUDPGothic-24"),
                         (size: 48, assetName: "BIZUDPGothic-48")
                     };
-                    boldVariants = Array.Empty<(int, string)>();
-                    break;
-                }
+                        boldVariants = Array.Empty<(int, string)>();
+                        break;
+                    }
                 case "Bravura-Notation":
-                {
-                    // Single pinned asset: the notation font is only generated at
-                    // 60pt (Bravura-Notation.spritefont), so every requested size
-                    // resolves to it. 60pt measures ~20px/staff-space (HPA-410 Task 0
-                    // specimen), matching the layout's 20px staff-space constant.
-                    availableRegular = new[]
                     {
+                        // Single pinned asset: the notation font is only generated at
+                        // 60pt (Bravura-Notation.spritefont), so every requested size
+                        // resolves to it. 60pt measures ~20px/staff-space (HPA-410 Task 0
+                        // specimen), matching the layout's 20px staff-space constant.
+                        availableRegular = new[]
+                        {
                         (size: 60, assetName: "Bravura-Notation")
                     };
-                    boldVariants = Array.Empty<(int, string)>();
-                    break;
-                }
+                        boldVariants = Array.Empty<(int, string)>();
+                        break;
+                    }
                 default:
-                {
-                    availableRegular = new[]
                     {
+                        availableRegular = new[]
+                        {
                         (size: 14, assetName: "NotoSerifJP"),
                         (size: 24, assetName: "NotoSerifJP-24"),
                         (size: 48, assetName: "NotoSerifJP-48")
                     };
-                    boldVariants = new[]
-                    {
+                        boldVariants = new[]
+                        {
                         (size: 14, assetName: "NotoSerifJP-Bold")
                     };
-                    break;
-                }
+                        break;
+                    }
             }
 
             return (availableRegular, boldVariants);
