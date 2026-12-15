@@ -328,28 +328,22 @@ namespace DTXMania.Test.Stage
             var applied = new List<int>();
             Exception? error = null;
             var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var leftWorker = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            scope.Run<int>(
+            var task = scope.Run<int>(
                 _ =>
                 {
                     started.SetResult(true);
-                    try
-                    {
-                        SpinWait.SpinUntil(() => scope.Token.IsCancellationRequested, TimeSpan.FromSeconds(5));
-                        throw new OperationCanceledException(scope.Token);
-                    }
-                    finally
-                    {
-                        leftWorker.SetResult(true);
-                    }
+                    SpinWait.SpinUntil(() => scope.Token.IsCancellationRequested, TimeSpan.FromSeconds(5));
+                    throw new OperationCanceledException(scope.Token);
                 },
                 applied.Add,
                 ex => error = ex);
 
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             scope.Retire();
-            await leftWorker.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            // The returned task completes only after Run observes the cancellation,
+            // so awaiting it (not a worker-side signal) orders Drain deterministically.
+            await task.WaitAsync(TimeSpan.FromSeconds(5));
 
             scope.Drain();
 
@@ -393,24 +387,31 @@ namespace DTXMania.Test.Stage
             var droppedSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            scope.Run<string>(
-                _ => { gate.Task.Wait(TimeSpan.FromSeconds(5)); return "late"; },
-                applied.Add,
-                onDropped: v =>
-                {
-                    dropped.Enqueue(v);
-                    droppedSignal.TrySetResult(true);
-                });
+            try
+            {
+                _ = scope.Run<string>(
+                    _ => { gate.Task.Wait(TimeSpan.FromSeconds(5)); return "late"; },
+                    applied.Add,
+                    onDropped: v =>
+                    {
+                        dropped.Enqueue(v);
+                        droppedSignal.TrySetResult(true);
+                    });
 
-            scope.Retire();
-            gate.SetResult(true);
-            await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                scope.Retire();
+                gate.SetResult(true);
+                await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-            Assert.Equal(new[] { "late" }, dropped);
-            Assert.Empty(applied);
-            scope.Drain();
-            Assert.Empty(applied);
-            Assert.Single(dropped);
+                Assert.Equal(new[] { "late" }, dropped);
+                Assert.Empty(applied);
+                scope.Drain();
+                Assert.Empty(applied);
+                Assert.Single(dropped);
+            }
+            finally
+            {
+                gate.TrySetResult(true);
+            }
         }
 
         [Fact]
@@ -441,17 +442,24 @@ namespace DTXMania.Test.Stage
             var dropped = new ConcurrentQueue<string>();
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            var task = scope.Run<string>(
-                _ => { gate.Task.Wait(TimeSpan.FromSeconds(5)); return "late"; },
-                applied.Add,
-                onDropped: dropped.Enqueue);
+            try
+            {
+                var task = scope.Run<string>(
+                    _ => { gate.Task.Wait(TimeSpan.FromSeconds(5)); return "late"; },
+                    applied.Add,
+                    onDropped: dropped.Enqueue);
 
-            scope.Retire();
-            gate.SetResult(true);
-            Assert.Equal("late", await task.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.Equal(new[] { "late" }, dropped);
-            scope.Drain();
-            Assert.Empty(applied);
+                scope.Retire();
+                gate.SetResult(true);
+                Assert.Equal("late", await task.WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.Equal(new[] { "late" }, dropped);
+                scope.Drain();
+                Assert.Empty(applied);
+            }
+            finally
+            {
+                gate.TrySetResult(true);
+            }
         }
 
         [Fact]
@@ -557,28 +565,37 @@ namespace DTXMania.Test.Stage
             var dropped = new int[count];
             var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-            for (var i = 0; i < count; i++)
+            try
             {
-                var index = i;
-                scope.Run<int>(
-                    _ => { release.Task.Wait(TimeSpan.FromSeconds(5)); return index; },
-                    v => Interlocked.Increment(ref applied[v]),
-                    onDropped: v => Interlocked.Increment(ref dropped[v]));
+                var workers = new Task[count];
+                for (var i = 0; i < count; i++)
+                {
+                    var index = i;
+                    workers[i] = scope.Run<int>(
+                        _ => { release.Task.Wait(TimeSpan.FromSeconds(5)); return index; },
+                        v => Interlocked.Increment(ref applied[v]),
+                        onDropped: v => Interlocked.Increment(ref dropped[v]));
+                }
+
+                var retire = Task.Run(scope.Retire);
+                release.SetResult(true);
+                await retire.WaitAsync(TimeSpan.FromSeconds(5));
+                // Each worker task completes only after its enqueue/drop-direct ran, so
+                // WhenAll observes every terminal accounting — and any worker fault —
+                // instead of polling callback counts.
+                await Task.WhenAll(workers).WaitAsync(TimeSpan.FromSeconds(5));
+
+                scope.Drain();
+
+                for (var i = 0; i < count; i++)
+                {
+                    Assert.Equal(0, applied[i]);
+                    Assert.Equal(1, dropped[i]);
+                }
             }
-
-            var retire = Task.Run(scope.Retire);
-            release.SetResult(true);
-            await retire.WaitAsync(TimeSpan.FromSeconds(5));
-            SpinUntilTrue(
-                () => System.Linq.Enumerable.Sum(applied) + System.Linq.Enumerable.Sum(dropped) == count,
-                "workers did not finish");
-
-            scope.Drain();
-
-            for (var i = 0; i < count; i++)
+            finally
             {
-                Assert.Equal(0, applied[i]);
-                Assert.Equal(1, dropped[i]);
+                release.TrySetResult(true);
             }
         }
 
@@ -599,7 +616,7 @@ namespace DTXMania.Test.Stage
                 applied.Add("first");
                 scope.Retire();
             });
-            scope.Run<string>(
+            _ = scope.Run<string>(
                 _ => "owned",
                 _ => applied.Add("owned-applied"),
                 onDropped: v =>
