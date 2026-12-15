@@ -1970,7 +1970,7 @@ namespace DTXMania.Test.Song
         [InlineData("DRUMS", 5)]
         [InlineData("GUITAR", 4)]
         [InlineData("BASS", 3)]
-        public void ParseSongEntitiesAsync_WithLevelDataInstrumentFormat_ShouldParseCorrectly(string instrument, int level)
+        public async Task ParseSongEntitiesAsync_WithLevelDataInstrumentFormat_ShouldParseCorrectly(string instrument, int level)
         {
             var content =
                 "#TITLE: Test\n" +
@@ -1978,7 +1978,7 @@ namespace DTXMania.Test.Song
                 $"#LEVEL: {instrument}:{level}\n";
             var path = CreateTempDtx(content);
 
-            var (song, chart) = DTXChartParser.ParseSongEntitiesAsync(path).GetAwaiter().GetResult();
+            var (song, chart) = await DTXChartParser.ParseSongEntitiesAsync(path);
 
             switch (instrument)
             {

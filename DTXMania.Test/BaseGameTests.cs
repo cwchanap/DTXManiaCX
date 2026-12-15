@@ -420,7 +420,7 @@ namespace DTXMania.Test
         }
 
         [Fact]
-        public void Draw_WhenGraphicsDeviceIsUnavailable_ShouldCompletePendingScreenshotWithNull()
+        public async Task Draw_WhenGraphicsDeviceIsUnavailable_ShouldCompletePendingScreenshotWithNull()
         {
             var game = CreateGameForLifecycle();
             var pendingScreenshot = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -430,7 +430,7 @@ namespace DTXMania.Test
             ReflectionHelpers.InvokePrivateMethod(game, "Draw", new GameTime());
 
             Assert.True(pendingScreenshot.Task.IsCompletedSuccessfully);
-            Assert.Null(pendingScreenshot.Task.Result);
+            Assert.Null(await pendingScreenshot.Task);
             Assert.Null(ReflectionHelpers.GetPrivateField<TaskCompletionSource<byte[]?>>(game, "_pendingScreenshot"));
         }
 
@@ -1006,7 +1006,7 @@ namespace DTXMania.Test
         }
 
         [Fact]
-        public void Draw_WhenRenderTargetMustBeRecreated_ShouldCreateTargetAndCompletePendingScreenshot()
+        public async Task Draw_WhenRenderTargetMustBeRecreated_ShouldCreateTargetAndCompletePendingScreenshot()
         {
             var config = new ConfigData { ScreenWidth = 16, ScreenHeight = 16 };
             var game = ReflectionHelpers.CreateUninitialized<DrawHarnessBaseGame>();
@@ -1032,7 +1032,7 @@ namespace DTXMania.Test
                 renderTargetManager.LastRequest);
             Assert.Same(renderTarget, ReflectionHelpers.GetPrivateField<object>(game, "_renderTarget"));
             Assert.True(pendingScreenshot.Task.IsCompletedSuccessfully);
-            Assert.Equal(game.CapturedScreenshotToReturn, pendingScreenshot.Task.Result);
+            Assert.Equal(game.CapturedScreenshotToReturn, await pendingScreenshot.Task);
             Assert.Null(ReflectionHelpers.GetPrivateField<object>(game, "_pendingScreenshot"));
             Assert.Equal(2, game.SetRenderTargetCalls.Count);
             Assert.Same(renderTarget, game.SetRenderTargetCalls[0]);

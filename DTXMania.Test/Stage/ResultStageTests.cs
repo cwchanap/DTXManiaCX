@@ -1094,13 +1094,13 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void CaptureAndSaveResultScreenshotAsync_WhenCaptureHasBytes_ShouldWritePngUnderScreenshotsRoot()
+        public async Task CaptureAndSaveResultScreenshotAsync_WhenCaptureHasBytes_ShouldWritePngUnderScreenshotsRoot()
         {
             using var appDataRoot = new TempAppDataRoot();
             var stage = CreateScreenshotSchedulingStage(out _, useRealPersistence: true);
             var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A };
 
-            stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(pngBytes)).GetAwaiter().GetResult();
+            await stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(pngBytes));
 
             var written = Directory.GetFiles(AppPaths.GetScreenshotsRoot(), "result-*.png");
             var file = Assert.Single(written);
@@ -1108,7 +1108,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void CaptureAndSaveResultScreenshotAsync_WhenCaptureReturnsNoBytes_ShouldLogWarningAndWriteNothing()
+        public async Task CaptureAndSaveResultScreenshotAsync_WhenCaptureReturnsNoBytes_ShouldLogWarningAndWriteNothing()
         {
             using var appDataRoot = new TempAppDataRoot();
             var loggerFactory = new RecordingLoggerFactory();
@@ -1116,8 +1116,8 @@ namespace DTXMania.Test.Stage
                 out _, useRealPersistence: true, loggerFactory: loggerFactory);
 
             // Both branch sides of the emptiness check (null and zero-length).
-            stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(null)).GetAwaiter().GetResult();
-            stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(Array.Empty<byte>())).GetAwaiter().GetResult();
+            await stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(null));
+            await stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(Array.Empty<byte>()));
 
             Assert.Equal(2, loggerFactory.WarningCount);
             Assert.False(Directory.Exists(AppPaths.GetScreenshotsRoot()));
@@ -1176,13 +1176,13 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void CaptureAndSaveResultScreenshotAsync_WhenLoggerFactoryMissing_ShouldFallBackToNullLogger()
+        public async Task CaptureAndSaveResultScreenshotAsync_WhenLoggerFactoryMissing_ShouldFallBackToNullLogger()
         {
             using var appDataRoot = new TempAppDataRoot();
             var stage = CreateScreenshotSchedulingStage(out _, useRealPersistence: true);
 
-            var exception = Record.Exception(() =>
-                stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(null)).GetAwaiter().GetResult());
+            var exception = await Record.ExceptionAsync(() =>
+                stage.CaptureAndSaveResultScreenshotAsync(Task.FromResult<byte[]?>(null)));
 
             // Warning path ran against the NullLogger fallback without throwing or writing.
             Assert.Null(exception);
