@@ -3449,11 +3449,24 @@ namespace DTXMania.Test.Stage
                         tabs.WaitForPendingWritesAtDisposal();
                     });
                     await drainStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    Assert.False(disposeWait.Wait(TimeSpan.FromMilliseconds(200)),
+
+                    // OBSERVATION WINDOW, not a blocking wait: race the drain against a
+                    // 200 ms deadline. The deadline must win by identity while write #1
+                    // is gated; if disposeWait wins it already ended — await it so a
+                    // fault or cancellation reports its own error — then fail on any
+                    // terminal outcome, including an early clean completion.
+                    var observationDeadline = Task.Delay(TimeSpan.FromMilliseconds(200));
+                    var observationWinner = await Task.WhenAny(disposeWait, observationDeadline);
+                    if (ReferenceEquals(observationWinner, disposeWait))
+                    {
+                        await disposeWait;
+                        Assert.Fail("the disposal drain finished while a write is still gated");
+                    }
+                    Assert.False(disposeWait.IsCompleted,
                         "the disposal drain must not finish while a write is gated");
+
                     releaseFirst.SetResult(true);
-                    Assert.True(disposeWait.Wait(TimeSpan.FromSeconds(10)),
-                        "the disposal drain did not finish after the gated write was released");
+                    await disposeWait.WaitAsync(TimeSpan.FromSeconds(10));
 
                     lock (receivedGate)
                     {

@@ -108,21 +108,34 @@ namespace DTXMania.Test.Resources
         {
             var tcs = new TaskCompletionSource<int>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
-            var op = new WaiterSharedOperation<int>(_ => tcs.Task);
+            CancellationToken factoryToken = default;
+            var op = new WaiterSharedOperation<int>(token =>
+            {
+                factoryToken = token;
+                return tcs.Task;
+            });
 
             op.TryAddWaiter();
             var task = op.GetTask();
+
+            // GetTask invokes the factory synchronously, so the token is already
+            // captured and still live before the waiter is released.
+            Assert.False(factoryToken.IsCancellationRequested);
 
             // Last waiter leaves before the operation completes → cancel
             var removed = op.ReleaseWaiter();
             Assert.True(removed);
 
-            // Factory should observe cancellation
-            tcs.Task.Wait(50); // give a brief moment for cancellation to propagate
-            Assert.False(tcs.Task.IsCompleted); // still pending from our side
+            // ReleaseWaiter cancels the operation source before returning, so the
+            // captured token is already canceled — no propagation delay to wait out.
+            Assert.True(factoryToken.IsCancellationRequested);
 
-            // Completing after cancellation should not throw
+            // The external completion source is untouched: its task stays pending.
+            Assert.False(task.IsCompleted);
+
+            // Canceling the source afterwards surfaces as a canceled task.
             tcs.TrySetCanceled();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
         }
 
         [Fact]
