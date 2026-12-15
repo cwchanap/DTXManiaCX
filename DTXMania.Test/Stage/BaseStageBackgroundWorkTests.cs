@@ -179,7 +179,7 @@ namespace DTXMania.Test.Stage
         #region Mid-drain deactivation safety
 
         [Fact]
-        public void Update_WhenDrainedCallbackChangesStageInstantly_ShouldDropRemainingWorkAndStopStageLogic()
+        public async Task Update_WhenDrainedCallbackChangesStageInstantly_ShouldDropRemainingWorkAndStopStageLogic()
         {
             var stage = CreateStage();
             var stageManager = new Mock<IStageManager>();
@@ -219,7 +219,7 @@ namespace DTXMania.Test.Stage
             SpinUntilTrue(() => PendingQueueCount(scope) == 4, "owned result was not enqueued");
 
             stage.Update(0.016);
-            Assert.True(droppedSignal.Task.Wait(TimeSpan.FromSeconds(5)), "owned result was not dropped");
+            await droppedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
             Assert.Equal(new[] { "transition" }, order);
