@@ -50,6 +50,9 @@ jobs:
     - name: Restore dependencies
       run: dotnet restore DTXMania.Game/DTXMania.Game.Windows.csproj
 
+    - name: Verify repository formatting
+      run: dotnet format --verify-no-changes
+
     - name: Build Windows project
       run: dotnet build DTXMania.Game/DTXMania.Game.Windows.csproj --configuration Debug --no-restore
 
