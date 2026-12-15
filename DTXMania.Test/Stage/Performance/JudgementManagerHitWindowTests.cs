@@ -163,6 +163,57 @@ namespace DTXMania.Test.Stage.Performance
             judgementManager.Dispose();
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MixedHits_ShouldSampleOnceAndPreserveArrivalOrderForTies(bool outOfOrder)
+        {
+            var input = new FakeInputManager();
+            using var manager = new JudgementManager(input, CreateSingleNoteChartManager(1000));
+            var sampled = new List<long>();
+            manager.PlayerHitClock = ticks =>
+            {
+                sampled.Add(ticks);
+                return ticks;
+            };
+            var resolved = new List<(int Lane, double Time)>();
+            manager.PlayerHitResolved += (_, hit) => resolved.Add((hit.Lane, hit.JudgementTimeMs));
+
+            if (outOfOrder)
+                input.TriggerLaneHit(3, new DTXMania.Game.Lib.Input.ButtonState("MIDI.38", true, timestamp: 1010));
+            input.TriggerLaneHit(1, new DTXMania.Game.Lib.Input.ButtonState("Key.J", true, timestamp: 1000));
+            manager.EnqueueLaneHit(2); // No device timestamp, uses the frame time.
+            input.TriggerLaneHit(0, new DTXMania.Game.Lib.Input.ButtonState("Key.A", true, timestamp: 1000));
+            if (!outOfOrder)
+                input.TriggerLaneHit(3, new DTXMania.Game.Lib.Input.ButtonState("MIDI.38", true, timestamp: 1010));
+
+            manager.Update(1000, 0);
+
+            Assert.Equal(outOfOrder ? new long[] { 1010, 1000, 1000 } : new long[] { 1000, 1000, 1010 }, sampled);
+            Assert.Equal(new[] { (1, 1000d), (2, 1000d), (0, 1000d), (3, 1010d) }, resolved);
+        }
+
+        [Fact]
+        public void DeviceBacklog_ShouldKeepTiesStableAcrossTheWholeBatch()
+        {
+            var input = new FakeInputManager();
+            using var manager = new JudgementManager(input, CreateSingleNoteChartManager(1000))
+            {
+                PlayerHitClock = ticks => ticks
+            };
+            var resolved = new List<int>();
+            manager.PlayerHitResolved += (_, hit) => resolved.Add(hit.Lane);
+
+            for (int lane = 0; lane < 10; lane++)
+            {
+                input.TriggerLaneHit(lane, new DTXMania.Game.Lib.Input.ButtonState("Key.J", true, timestamp: 1100));
+                input.TriggerLaneHit(9 - lane, new DTXMania.Game.Lib.Input.ButtonState("Key.D", true, timestamp: 1000));
+            }
+            manager.Update(1110, 0);
+
+            Assert.Equal(Enumerable.Range(0, 10).Reverse().Concat(Enumerable.Range(0, 10)), resolved);
+        }
+
         #region Helper Methods
 
         private static JudgementManager CreateJudgementManager(ChartManager chartManager) =>
