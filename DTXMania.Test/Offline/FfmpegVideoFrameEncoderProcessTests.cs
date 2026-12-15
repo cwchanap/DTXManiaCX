@@ -378,6 +378,8 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
 
     private static string WriteExecutableScript(string root, string name, string content)
     {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
         var scriptPath = Path.Combine(root, name);
         File.WriteAllText(scriptPath, content + "\n");
         File.SetUnixFileMode(
@@ -426,6 +428,8 @@ public sealed class FfmpegVideoFrameEncoderProcessTests
 
     private static string WriteMuxBehaviourScript(string root, string muxPidPath)
     {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
         var scriptPath = Path.Combine(root, "mux-child.sh");
         File.WriteAllText(scriptPath,
             "#!/bin/sh\n"

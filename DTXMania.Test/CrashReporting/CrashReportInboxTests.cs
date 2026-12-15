@@ -389,6 +389,8 @@ public sealed class CrashReportInboxTests
 
         private void SetRootPermissions(bool readOnly)
         {
+            if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
             // 0500 = r-x (enumerate + chdir, no writes -> File.Move fails with EACCES).
             // 0700 = rwx (default).
             var mode = readOnly ? UnixFileMode.OtherRead | UnixFileMode.OtherExecute

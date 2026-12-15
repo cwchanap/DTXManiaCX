@@ -254,6 +254,8 @@ public sealed class OfflineAudioNormalizerTests
 
     private static string WriteHangingDecoderScript(string directory, string pidPath)
     {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
         var scriptPath = Path.Combine(directory, "hanging-ffmpeg.sh");
         File.WriteAllText(
             scriptPath,
@@ -268,6 +270,8 @@ public sealed class OfflineAudioNormalizerTests
 
     private static string WriteArgumentRecordingDecoderScript(string directory, string argumentsPath)
     {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
         var scriptPath = Path.Combine(directory, "argument-recording-ffmpeg.sh");
         File.WriteAllText(
             scriptPath,

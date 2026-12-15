@@ -41,6 +41,8 @@ namespace DTXMania.Test.Resources
 
         private static void AssertExecutable(string path)
         {
+            if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+
             Assert.True(File.Exists(path), $"Missing bundled executable: {path}");
 
             Assert.True(
