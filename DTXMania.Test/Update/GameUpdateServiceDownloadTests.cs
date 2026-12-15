@@ -74,7 +74,7 @@ public class GameUpdateServiceDownloadTests
     /// <summary>A first-exit observation that stays pending until the test completes it.</summary>
     private static Task<int> PendingExit(TaskCompletionSource<int> gate) => gate.Task;
 
-    private static (GameUpdateService Service, FakeHandler Handler, List<ProcessStartInfo> Starts) CreateOfferedService(
+    private static async Task<(GameUpdateService Service, FakeHandler Handler, List<ProcessStartInfo> Starts)> CreateOfferedService(
         byte[] installerBytes,
         string? advertisedDigest = null,
         Exception? starterThrows = null,
@@ -105,7 +105,7 @@ public class GameUpdateServiceDownloadTests
         });
 
         var service = new GameUpdateService(new HttpClient(handler), logger: null, launcher);
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
         Assert.Equal(GameUpdateState.Available, service.GetSnapshot().State);
         return (service, handler, starts);
     }
@@ -124,14 +124,14 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhileVerifiedFileIsHeldForLaunch_ShouldDenyOtherOpenersWriteAccess()
+    public async Task BeginUpdate_WhileVerifiedFileIsHeldForLaunch_ShouldDenyOtherOpenersWriteAccess()
     {
         // Runs inside the fake launcher, i.e. exactly inside the read-hold (verify→launch):
         // the service holds a FileAccess.Read/FileShare.Read handle over the verified file,
         // so a write-open must hit a sharing violation until the launcher has returned.
         Exception? observed = null;
         var bytes = InstallerBytes();
-        var (service, _, _) = CreateOfferedService(bytes, onLaunchAttempt: () =>
+        var (service, _, _) = await CreateOfferedService(bytes, onLaunchAttempt: () =>
         {
             try
             {
@@ -146,7 +146,7 @@ public class GameUpdateServiceDownloadTests
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             Assert.Equal(GameUpdateState.InstallerCommitted, service.GetSnapshot().State);
             Assert.IsType<IOException>(observed); // no write sharing between verify and launch
@@ -158,16 +158,16 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhenStaleTempFileExistsAtTempPath_ShouldReplaceItWithFreshDownload()
+    public async Task BeginUpdate_WhenStaleTempFileExistsAtTempPath_ShouldReplaceItWithFreshDownload()
     {
         var bytes = InstallerBytes();
-        var (service, _, starts) = CreateOfferedService(bytes);
+        var (service, _, starts) = await CreateOfferedService(bytes);
         File.WriteAllBytes(TempPath, new byte[bytes.Length + 4096]); // stale garbage at the one path
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             Assert.Equal(GameUpdateState.InstallerCommitted, service.GetSnapshot().State);
             Assert.Equal(bytes, File.ReadAllBytes(TempPath));
@@ -180,15 +180,15 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhenDigestMatches_ShouldLaunchInstallerOnceWithBaselineArguments()
+    public async Task BeginUpdate_WhenDigestMatches_ShouldLaunchInstallerOnceWithBaselineArguments()
     {
         var bytes = InstallerBytes();
-        var (service, _, starts) = CreateOfferedService(bytes);
+        var (service, _, starts) = await CreateOfferedService(bytes);
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             var snapshot = service.GetSnapshot();
             Assert.Equal(GameUpdateState.InstallerCommitted, snapshot.State);
@@ -209,18 +209,18 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhenDigestMismatch_ShouldFailWithoutLaunchingAndRetryFromFreshFile()
+    public async Task BeginUpdate_WhenDigestMismatch_ShouldFailWithoutLaunchingAndRetryFromFreshFile()
     {
         var goodBytes = InstallerBytes();
         var badBytes = InstallerBytes();
         badBytes[0] ^= 0xFF;
-        var (service, handler, starts) = CreateOfferedService(goodBytes, advertisedDigest: DigestOf(goodBytes));
+        var (service, handler, starts) = await CreateOfferedService(goodBytes, advertisedDigest: DigestOf(goodBytes));
         handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(badBytes) };
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             var failed = service.GetSnapshot();
             Assert.Equal(GameUpdateState.Failed, failed.State);
@@ -234,7 +234,7 @@ public class GameUpdateServiceDownloadTests
             handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(goodBytes) };
 
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             Assert.Equal(GameUpdateState.InstallerCommitted, service.GetSnapshot().State);
             Assert.Equal(goodBytes, File.ReadAllBytes(TempPath));
@@ -264,7 +264,7 @@ public class GameUpdateServiceDownloadTests
         });
         var service = new GameUpdateService(
             new HttpClient(handler), null, new WindowsUpdateInstallerLauncher(_ => CommittedExit));
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
 
         try
         {
@@ -286,7 +286,7 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhenContentLengthAbsent_ShouldLeavePercentNull()
+    public async Task BeginUpdate_WhenContentLengthAbsent_ShouldLeavePercentNull()
     {
         var bytes = InstallerBytes();
         var handler = new FakeHandler(request =>
@@ -304,12 +304,12 @@ public class GameUpdateServiceDownloadTests
         var logger = new CollectingLogger();
         var service = new GameUpdateService(
             new HttpClient(handler), logger, new WindowsUpdateInstallerLauncher(_ => CommittedExit));
-        service.CheckOnce().GetAwaiter().GetResult();
+        await service.CheckOnce();
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             var snapshot = service.GetSnapshot();
             Assert.True(snapshot.State == GameUpdateState.InstallerCommitted,
@@ -325,15 +325,15 @@ public class GameUpdateServiceDownloadTests
     [Theory]
     [InlineData(740)]  // ERROR_ELEVATION_REQUIRED
     [InlineData(1223)] // ERROR_CANCELLED — UAC declined
-    public void BeginUpdate_WhenLauncherReportsElevationFailure_ShouldFailRetryableWithoutLaunching(int win32Error)
+    public async Task BeginUpdate_WhenLauncherReportsElevationFailure_ShouldFailRetryableWithoutLaunching(int win32Error)
     {
         var bytes = InstallerBytes();
-        var (service, _, starts) = CreateOfferedService(bytes, starterThrows: new Win32Exception(win32Error));
+        var (service, _, starts) = await CreateOfferedService(bytes, starterThrows: new Win32Exception(win32Error));
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             var snapshot = service.GetSnapshot();
             Assert.Equal(GameUpdateState.Failed, snapshot.State);
@@ -353,20 +353,20 @@ public class GameUpdateServiceDownloadTests
     [Theory]
     [InlineData(1)]
     [InlineData(1223)]
-    public void BeginUpdate_WhenBootstrapperExitsNonzero_ShouldFailRetryableWithoutCommitting(int exitCode)
+    public async Task BeginUpdate_WhenBootstrapperExitsNonzero_ShouldFailRetryableWithoutCommitting(int exitCode)
     {
         // The Task-0 all-users cancel path: Process.Start succeeded, but the Inno
         // bootstrapper's internal UAC handoff was refused — the process exits
         // nonzero. The service must publish a retryable Failed — never
         // InstallerCommitted — so the running game stays alive.
         var bytes = InstallerBytes();
-        var (service, _, starts) = CreateOfferedService(
+        var (service, _, starts) = await CreateOfferedService(
             bytes, starterObservation: () => Task.FromResult(exitCode));
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             var snapshot = service.GetSnapshot();
             Assert.Equal(GameUpdateState.Failed, snapshot.State);
@@ -390,7 +390,7 @@ public class GameUpdateServiceDownloadTests
         // retryable Failed, never InstallerCommitted.
         var bytes = InstallerBytes();
         var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (service, _, starts) = CreateOfferedService(
+        var (service, _, starts) = await CreateOfferedService(
             bytes, starterObservation: () => PendingExit(gate));
 
         try
@@ -423,7 +423,7 @@ public class GameUpdateServiceDownloadTests
         // InstallerCommitted (the title's exit signal).
         var bytes = InstallerBytes();
         var gate = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var (service, _, _) = CreateOfferedService(
+        var (service, _, _) = await CreateOfferedService(
             bytes, starterObservation: () => PendingExit(gate));
 
         try
@@ -445,18 +445,18 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void DismissForProcess_WhenFailed_ShouldSuppressTheOfferForTheProcess()
+    public async Task DismissForProcess_WhenFailed_ShouldSuppressTheOfferForTheProcess()
     {
         // Later from the retryable Failed panel must dismiss the offer too —
         // otherwise the failure banner re-surfaces the next frame.
         var bytes = InstallerBytes();
-        var (service, handler, starts) = CreateOfferedService(bytes);
+        var (service, handler, starts) = await CreateOfferedService(bytes);
         handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
             Assert.Equal(GameUpdateState.Failed, service.GetSnapshot().State);
 
             service.DismissForProcess();
@@ -468,7 +468,7 @@ public class GameUpdateServiceDownloadTests
 
             var requests = handler.Requests.Count;
             service.BeginUpdate(); // dismissed: a dismissed failure must not retry
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
             Assert.Equal(GameUpdateState.UpToDate, service.GetSnapshot().State);
             Assert.Equal(requests, handler.Requests.Count);
             Assert.Empty(starts);
@@ -480,16 +480,16 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhenInstallerDownloadReturnsHttpError_ShouldFailRetryableWithoutLaunching()
+    public async Task BeginUpdate_WhenInstallerDownloadReturnsHttpError_ShouldFailRetryableWithoutLaunching()
     {
         var bytes = InstallerBytes();
-        var (service, handler, starts) = CreateOfferedService(bytes);
+        var (service, handler, starts) = await CreateOfferedService(bytes);
         handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
 
             var snapshot = service.GetSnapshot();
             Assert.Equal(GameUpdateState.Failed, snapshot.State);
@@ -504,15 +504,15 @@ public class GameUpdateServiceDownloadTests
     }
 
     [Fact]
-    public void BeginUpdate_WhenInstallerAlreadyCommitted_ShouldIgnoreRepeatCalls()
+    public async Task BeginUpdate_WhenInstallerAlreadyCommitted_ShouldIgnoreRepeatCalls()
     {
         var bytes = InstallerBytes();
-        var (service, handler, starts) = CreateOfferedService(bytes);
+        var (service, handler, starts) = await CreateOfferedService(bytes);
 
         try
         {
             service.BeginUpdate();
-            service.UpdateTask.GetAwaiter().GetResult();
+            await service.UpdateTask;
             var launched = service.GetSnapshot();
             var requests = handler.Requests.Count;
 
@@ -554,7 +554,7 @@ public class GameUpdateServiceDownloadTests
 
         try
         {
-            service.CheckOnce().GetAwaiter().GetResult();
+            await service.CheckOnce();
             Assert.Equal(GameUpdateState.Available, service.GetSnapshot().State);
             Assert.Equal($"{server.BaseUrl}/asset", service.GetSnapshot().InstallerUrl);
 
