@@ -327,20 +327,21 @@ namespace DTXMania.Test.Stage
             var scope = new StageBackgroundWorkScope();
             var applied = new List<int>();
             Exception? error = null;
-            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var task = scope.Run<int>(
-                _ =>
+                token =>
                 {
-                    started.SetResult(true);
-                    SpinWait.SpinUntil(() => scope.Token.IsCancellationRequested, TimeSpan.FromSeconds(5));
-                    throw new OperationCanceledException(scope.Token);
+                    started.SetResult(token);
+                    SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(5));
+                    throw new OperationCanceledException(token);
                 },
                 applied.Add,
                 ex => error = ex);
 
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var workerToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             scope.Retire();
+            Assert.True(workerToken.IsCancellationRequested);
             // The returned task completes only after Run observes the cancellation,
             // so awaiting it (not a worker-side signal) orders Drain deterministically.
             await task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -466,19 +467,20 @@ namespace DTXMania.Test.Stage
             // terminal.
             var scope = new StageBackgroundWorkScope();
             var applied = new List<string>();
-            var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var task = scope.Run<string>(
-                _ =>
+                token =>
                 {
-                    started.SetResult(true);
-                    SpinWait.SpinUntil(() => scope.Token.IsCancellationRequested, TimeSpan.FromSeconds(5));
-                    throw new OperationCanceledException(scope.Token);
+                    started.SetResult(token);
+                    SpinWait.SpinUntil(() => token.IsCancellationRequested, TimeSpan.FromSeconds(5));
+                    throw new OperationCanceledException(token);
                 },
                 applied.Add);
 
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var workerToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             scope.Retire();
+            Assert.True(workerToken.IsCancellationRequested);
             Assert.Null(await task.WaitAsync(TimeSpan.FromSeconds(5)));
             scope.Drain();
             Assert.Empty(applied);
