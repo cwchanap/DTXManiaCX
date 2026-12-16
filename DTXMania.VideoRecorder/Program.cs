@@ -113,6 +113,7 @@ internal static class Program
                 var workflowOptions = new RecordWorkflowOptions
                 {
                     SongSelectLeadFrames = RenderSongSelectLeadFrames,
+                    PlayWholePreview = true,
                     ResultHoldFrames = RenderResultHoldFrames
                 };
                 capture = new OfflineCaptureSession(game, workflowOptions);
