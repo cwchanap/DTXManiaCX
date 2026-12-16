@@ -9,6 +9,16 @@ namespace DTXMania.VideoRecorder;
 
 internal static class Program
 {
+    /// <summary>Still song select before the chart starts: 0.5 s at 60 fps.</summary>
+    internal const long RenderSongSelectLeadFrames = 30;
+
+    /// <summary>
+    /// Result frames at the end: the 1.15 s rank/panel reveal
+    /// (ResultRevealState.TotalRevealSeconds, 69 frames) then 2 s of the
+    /// settled screen, at 60 fps.
+    /// </summary>
+    internal const long RenderResultHoldFrames = 69 + 120;
+
     public static async Task<int> Main(string[] args)
     {
         try
@@ -98,7 +108,13 @@ internal static class Program
                 game = new AutomationGameRecordingControl(
                     sandbox.ApiPort,
                     sandbox.ApiKey);
-                var workflowOptions = new RecordWorkflowOptions();
+                // A render opens on 0.5 s of still song select and closes on
+                // 2 s of the settled Result screen (60 fps captured frames).
+                var workflowOptions = new RecordWorkflowOptions
+                {
+                    SongSelectLeadFrames = RenderSongSelectLeadFrames,
+                    ResultHoldFrames = RenderResultHoldFrames
+                };
                 capture = new OfflineCaptureSession(game, workflowOptions);
                 var workflow = new RecordWorkflow(
                     game,

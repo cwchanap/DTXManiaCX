@@ -70,6 +70,12 @@ public sealed class GameTelemetrySnapshot
     /// </summary>
     public long? PlaybackAnchorCapturedFrameCount { get; set; }
 
+    /// <summary>
+    /// Captured frame index of the first frame the current stage drew; null
+    /// when that frame was not captured.
+    /// </summary>
+    public long? StageFirstCapturedFrameCount { get; set; }
+
     /// <summary>Song time at <see cref="PlaybackAnchorCapturedFrameCount"/> (near zero).</summary>
     public double? PlaybackAnchorSongTimeMs { get; set; }
 

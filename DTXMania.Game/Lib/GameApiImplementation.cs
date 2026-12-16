@@ -41,6 +41,13 @@ public interface IGameContext
     /// (DTXMANIA_RENDER_DIR unset at launch).
     /// </summary>
     IOfflineCaptureControl? OfflineCapture { get; }
+
+    /// <summary>
+    /// Captured frame index of the first frame the current stage drew, or null
+    /// when that frame was not captured (live play, or the stage started before
+    /// the capture). Lets a render trim around stage changes to the exact frame.
+    /// </summary>
+    long? CurrentStageFirstCapturedFrame => null;
 }
 
 /// <summary>
@@ -215,6 +222,7 @@ public class GameApiImplementation : IGameApi, IDisposable
             ?? new OfflineCaptureSnapshot(OfflineCaptureState.Disabled, 0);
         telemetry.CaptureState = captureSnapshot.State.ToString();
         telemetry.CapturedFrameCount = captureSnapshot.CapturedFrameCount;
+        telemetry.StageFirstCapturedFrameCount = _game.CurrentStageFirstCapturedFrame;
         return telemetry;
     }
 

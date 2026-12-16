@@ -63,6 +63,35 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
+    public async Task RunAsync_SongSelectLead_ShouldHoldStillWithoutPreviewThenActivate()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"capturedFrameCount\":12"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"capturedFrameCount\":30"),
+            Transition(),
+            Performance(),
+            Result("indexed chart"));
+        var capture = new FakeCapture(game.Events);
+        var options = FastOptions(game.Events) with { SongSelectLeadFrames = 30 };
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            options);
+
+        await workflow.RunAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("start-preview", game.Events);
+        var captureStart = game.Events.IndexOf("capture:start");
+        var activate = game.Events.IndexOf("activate");
+        Assert.True(captureStart >= 0 && activate > captureStart);
+        Assert.Equal(2, game.Events.Skip(captureStart).Take(activate - captureStart).Count(e => e == "state:SongSelect"));
+    }
+
+    [Fact]
     public async Task RunAsync_ShouldWaitForPopulatedSongSelectBeforePreparing()
     {
         var game = new FakeGame(

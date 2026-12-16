@@ -10,11 +10,7 @@ namespace DTXMania.VideoRecorder.Workflow;
 /// </summary>
 internal sealed class OfflineCaptureSession : ICaptureSession
 {
-    /// <summary>
-    /// Additional captured frames held after the completed Result screenshot
-    /// barrier before sealing (design: >= 300).
-    /// </summary>
-    internal const long MinAdditionalFrames = 300;
+    private static readonly TimeSpan HoldPollInterval = TimeSpan.FromMilliseconds(15);
 
     /// <summary>
     /// Bounded stop deadline on success (300 s engine finalization + margin).
@@ -72,7 +68,14 @@ internal sealed class OfflineCaptureSession : ICaptureSession
                 token)
             .ConfigureAwait(false);
         ThrowIfFailed(baseline);
-        var target = baseline.CapturedFrameCount + MinAdditionalFrames;
+        // Count the hold from the first frame Result drew when the game
+        // reports it, so the Result screen lasts exactly ResultHoldFrames
+        // however late the recorder observed it; otherwise from the baseline.
+        var holdStart = string.Equals(baseline.StageType, "Result", StringComparison.Ordinal)
+            && baseline.StageFirstCapturedFrameCount is { } resultFirstFrame
+            ? resultFirstFrame
+            : baseline.CapturedFrameCount;
+        var target = holdStart + _options.ResultHoldFrames;
 
         var observed = await Eventually.UntilAsync(
                 probeToken => _game.GetGameStateAsync(probeToken),
@@ -90,7 +93,9 @@ internal sealed class OfflineCaptureSession : ICaptureSession
                         && state.CapturedFrameCount >= target;
                 },
                 _options.CaptureHoldTimeout,
-                _options.PollInterval,
+                // Poll about once a frame so the hold stops close to its
+                // target instead of running on for a whole poll interval.
+                _options.PollInterval < HoldPollInterval ? _options.PollInterval : HoldPollInterval,
                 "additional captured frames after the completed Result",
                 token)
             .ConfigureAwait(false);

@@ -11,12 +11,25 @@ internal sealed record RecordWorkflowOptions
     public TimeSpan ExternalIoTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// Bounded budget for the offline frame-based Result hold (baseline + 300
-    /// captured frames). Live OBS holds use a fixed wall-clock delay instead.
+    /// Bounded budget for the offline frame-based Result hold
+    /// (<see cref="ResultHoldFrames"/> captured frames). Live OBS holds use a fixed wall-clock delay instead.
     /// </summary>
     public TimeSpan CaptureHoldTimeout { get; init; } = TimeSpan.FromMinutes(5);
 
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// Offline only. When set, the song select stays still (no preview) for
+    /// this many captured frames before the chart is activated. Null keeps the
+    /// ten-second preview, which the live OBS record uses to prove sound.
+    /// </summary>
+    public long? SongSelectLeadFrames { get; init; }
+
+    /// <summary>
+    /// Offline Result hold in captured frames. Counted from the first frame
+    /// Result drew when the game reports it, else from the hold's baseline.
+    /// </summary>
+    public long ResultHoldFrames { get; init; } = 300;
 
     public Func<TimeSpan, CancellationToken, Task> DelayAsync { get; init; } =
         static (delay, token) => Task.Delay(delay, token);
@@ -35,6 +48,10 @@ internal sealed record RecordWorkflowOptions
             throw new ArgumentOutOfRangeException(nameof(CaptureHoldTimeout));
         if (PollInterval <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(PollInterval));
+        if (SongSelectLeadFrames is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(SongSelectLeadFrames));
+        if (ResultHoldFrames <= 0)
+            throw new ArgumentOutOfRangeException(nameof(ResultHoldFrames));
         ArgumentNullException.ThrowIfNull(DelayAsync);
     }
 }
