@@ -524,8 +524,18 @@ namespace DTXMania.Test.Stage.Performance
 
             var exception = Record.Exception(() => display.Draw(spriteBatch));
             Assert.Null(exception);
+            // The fill draws at GaugeDepth so the BackToFront batch keeps it
+            // behind the 現在 label instead of reordering them each frame.
             gaugeTexture.Verify(
-                t => t.Draw(spriteBatch, It.IsAny<Vector2>(), It.IsAny<Rectangle?>()),
+                t => t.Draw(
+                    spriteBatch,
+                    It.IsAny<Rectangle>(),
+                    It.IsAny<Rectangle?>(),
+                    It.IsAny<Color>(),
+                    It.IsAny<float>(),
+                    It.IsAny<Vector2>(),
+                    It.IsAny<SpriteEffects>(),
+                    PerformanceUILayout.SkillMeter.GaugeDepth),
                 Times.Once);
         }
 

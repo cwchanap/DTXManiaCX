@@ -135,7 +135,7 @@ contract — this canonical seeding is render-only.
 ### Video timeline
 
 A render opens on 0.5 s (30 frames) of the prepared song select held
-still, with no preview audio, then plays the chart. It closes on the
+still, then plays the song preview for ten seconds, then plays the chart. It closes on the
 Result reveal (about 1.15 s) plus 2 s of the settled Result screen,
 counted from the first frame Result drew. `record` (OBS) keeps its
 ten-second preview and wall-clock Result hold.
@@ -143,7 +143,7 @@ ten-second preview and wall-clock Result hold.
 ### Diagnostics and cleanup
 
 - Success: published MP4 in the chosen `--output` directory,
-  `diagnostics/<runId>/run.json` (status, capture backend, lead or preview/Result
+  `diagnostics/<runId>/run.json` (status, capture backend, lead/preview/Result
   checkpoints, baseline/target/observed/sealed frame counts, published
   path), the two barrier screenshots (`prepared-song-select.png`,
   `completed-result.png`), `cx-stdout.log`/`cx-stderr.log`. The sandbox is

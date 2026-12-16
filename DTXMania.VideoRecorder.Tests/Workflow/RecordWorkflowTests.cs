@@ -63,13 +63,14 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
-    public async Task RunAsync_SongSelectLead_ShouldHoldStillWithoutPreviewThenActivate()
+    public async Task RunAsync_SongSelectLead_ShouldHoldStillThenPlayPreviewBeforeActivating()
     {
         var game = new FakeGame(
             Title(),
             SongSelect("indexed chart"),
             Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"capturedFrameCount\":12"),
             Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"capturedFrameCount\":30"),
+            Preview(),
             Transition(),
             Performance(),
             Result("indexed chart"));
@@ -84,11 +85,12 @@ public sealed class RecordWorkflowTests
 
         await workflow.RunAsync(CancellationToken.None);
 
-        Assert.DoesNotContain("start-preview", game.Events);
         var captureStart = game.Events.IndexOf("capture:start");
+        var startPreview = game.Events.IndexOf("start-preview");
         var activate = game.Events.IndexOf("activate");
-        Assert.True(captureStart >= 0 && activate > captureStart);
-        Assert.Equal(2, game.Events.Skip(captureStart).Take(activate - captureStart).Count(e => e == "state:SongSelect"));
+        Assert.True(captureStart >= 0 && startPreview > captureStart && activate > startPreview);
+        // Two still lead polls before the preview starts.
+        Assert.Equal(2, game.Events.Skip(captureStart).Take(startPreview - captureStart).Count(e => e == "state:SongSelect"));
     }
 
     [Fact]

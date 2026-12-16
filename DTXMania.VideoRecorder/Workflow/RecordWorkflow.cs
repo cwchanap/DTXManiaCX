@@ -106,12 +106,11 @@ internal sealed class RecordWorkflow
             captureStarted = true;
             RecordStep("CaptureStarted");
 
-            GameStateSnapshot preview;
             if (_options.SongSelectLeadFrames is { } leadFrames)
             {
-                // Offline lead: hold the prepared song select still (no
-                // preview) for the lead frames, then activate.
-                preview = await WaitForStateAsync(
+                // Offline lead: the prepared song select stays still (no
+                // preview yet) for the lead frames before the preview starts.
+                var lead = await WaitForStateAsync(
                         state =>
                         {
                             _capture.ThrowIfFailed(state);
@@ -124,29 +123,27 @@ internal sealed class RecordWorkflow
                         // About once a frame, so the lead ends near its target.
                         _options.PollInterval < LeadPollInterval ? _options.PollInterval : LeadPollInterval)
                     .ConfigureAwait(false);
-                RecordStep("LeadReady", preview);
+                RecordStep("LeadReady", lead);
             }
-            else
-            {
-                await RunStageOperationAsync(
-                        token => _game.StartPreparedPreviewAsync(token),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                preview = await WaitForStateAsync(
-                        state =>
-                        {
-                            _capture.ThrowIfFailed(state);
-                            ThrowIfPreviewFailed(state);
-                            return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
-                                && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
-                                && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds;
-                        },
-                        _options.StageTimeout,
-                        "prepared preview playing for ten seconds",
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                RecordStep("PreviewReady", preview);
-            }
+
+            await RunStageOperationAsync(
+                    token => _game.StartPreparedPreviewAsync(token),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            var preview = await WaitForStateAsync(
+                    state =>
+                    {
+                        _capture.ThrowIfFailed(state);
+                        ThrowIfPreviewFailed(state);
+                        return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                            && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
+                            && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds;
+                    },
+                    _options.StageTimeout,
+                    "prepared preview playing for ten seconds",
+                    cancellationToken)
+                .ConfigureAwait(false);
+            RecordStep("PreviewReady", preview);
             // The expected selection comes from the prepared-preview snapshot:
             // prepare projects the requested chart's selection, so the title
             // open before prepare (song A selected, chart B requested) must not

@@ -57,11 +57,11 @@ internal sealed class OfflineSoundVoice : ISoundInstance
     private SoundState CurrentState => StateAt(ElapsedSamples());
 
     /// <summary>Seed existing voices at their current sample position under the transport lock.</summary>
-    internal void AppendCaptureStartEvents(List<OfflineVoiceEvent> events)
+    internal void AppendCaptureStartEvents(List<OfflineVoiceEvent> events, bool seedPlaying = true)
     {
         var elapsed = ElapsedSamples();
         var state = StateAt(elapsed);
-        if (state == SoundState.Stopped)
+        if (state == SoundState.Stopped || (!seedPlaying && state != SoundState.Paused))
         {
             return;
         }

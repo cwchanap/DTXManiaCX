@@ -235,6 +235,26 @@ public sealed class OfflineSoundTransportTests
     }
 
     [Fact]
+    public void BeginCapture_WithoutPlayingSeeding_ShouldOpenSilentButKeepPausedVoices()
+    {
+        var clock = new FixedFrameClock();
+        var transport = new OfflineSoundTransport(clock, _ => { }) { SeedPlayingVoicesAtCaptureStart = false };
+        var playing = transport.CreateVoice(ConstantSource(0.5f, 8 * SamplesPerFrame));
+        playing.Play();
+        var paused = transport.CreateVoice(ConstantSource(0.25f, 8 * SamplesPerFrame));
+        paused.Play();
+        Advance(clock, 2);
+        paused.Pause();
+
+        transport.BeginCapture(clock.CompletedFrameCount);
+
+        var events = transport.SnapshotEvents();
+        Assert.DoesNotContain(events, e => e.VoiceId == playing.VoiceId);
+        Assert.Contains(events, e => e.VoiceId == paused.VoiceId && e.Kind == OfflineVoiceEventKind.Pause);
+        Assert.All(transport.RenderMix(2), sample => Assert.Equal(0.0f, sample));
+    }
+
+    [Fact]
     public void BeginCapture_WithAVoiceStoppedBeforeCapture_ShouldNotSeedIt()
     {
         var clock = new FixedFrameClock();
