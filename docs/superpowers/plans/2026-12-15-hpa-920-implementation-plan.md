@@ -1,6 +1,6 @@
 # [HPA-920] Implementation Plan: Revisit EF Core and SQLite Major Holds
 
-**Design spec:** [docs/proposals/2026-12-15-hpa-920-design.md](../../proposals/2026-12-15-hpa-920-design.md)
+**Design spec:** [docs/superpowers/specs/2026-12-15-hpa-920-design.md](../specs/2026-12-15-hpa-920-design.md)
 **Linear issue:** [HPA-920](https://linear.app/cwchanap/issue/HPA-920/maintenance-revisit-ef-core-and-sqlite-major-holds-at-the-next-net) (parent: [HPA-913](https://linear.app/cwchanap/issue/HPA-913/tracking-dependabot-major-upgrade-plan-by-project))
 **Branch / PR:** `jack65786656/hpa-920-maintenance-revisit-ef-core-and-sqlite` (single PR, opened as draft)
 
