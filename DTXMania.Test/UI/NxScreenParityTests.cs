@@ -131,6 +131,7 @@ namespace DTXMania.Test.UI
         public void SongSelectExtras_WithoutTheme_ShouldStayHiddenLikeNx()
         {
             Assert.False(SongSelectionStage.ResolveShowBreadcrumb(SkinTheme.Empty));
+            Assert.False(SongSelectionStage.ResolveShowTabs(SkinTheme.Empty));
             Assert.False(SongSelectionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 100, 0));
             Assert.True(SongSelectionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 75, 0));
             Assert.True(SongSelectionStage.ShouldShowPlaybackProfile(SkinTheme.Empty, 100, 2));
@@ -574,6 +575,7 @@ namespace DTXMania.Test.UI
             Assert.False(SongSelectionStage.ResolveShowBreadcrumb(theme));
             Assert.False(SongSelectionStage.ShouldShowPlaybackProfile(theme, 100, 0));
             Assert.False(SongSelectionStage.DrawsHeaderPanelsInFront(theme));
+            Assert.True(SongSelectionStage.ResolveShowTabs(theme));
             Assert.Equal(new Vector2(40, 8), SongSelectionStage.ResolveTabStripPosition(theme));
             Assert.False(SongListDisplay.ResolveShowNodeComments(theme));
         }
