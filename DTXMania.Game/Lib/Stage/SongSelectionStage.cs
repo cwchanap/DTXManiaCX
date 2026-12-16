@@ -2371,7 +2371,8 @@ namespace DTXMania.Game.Lib.Stage
             // Draw the tab bar (skip while the search modal is open to avoid overlap).
             // Prefer the shared body font, but still draw when only the tab face loaded.
             if ((_font != null || _tabFont != null)
-                && !IsOverlayOpen)
+                && !IsOverlayOpen
+                && ResolveShowTabs(CurrentTheme))
             {
                 DrawTabBar(spriteBatch);
             }
@@ -2838,6 +2839,13 @@ namespace DTXMania.Game.Lib.Stage
             || theme.GetBool("SongSelect.ShowDefaultPlaybackProfile", false);
 
         /// <summary>
+        /// All Songs / Recent / Bookmarks labels: "SongSelect.ShowTabs" → false (NX has
+        /// no tab strip). Hiding them only hides the labels; tab keys still switch tabs.
+        /// </summary>
+        internal static bool ResolveShowTabs(ISkinTheme theme) =>
+            theme.GetBool("SongSelect.ShowTabs", false);
+
+        /// <summary>
         /// Folder path caption under the header: "SongSelect.ShowBreadcrumb" → false (NX
         /// shows none). An active Search &amp; Filter summary is shown either way.
         /// </summary>
@@ -2906,7 +2914,9 @@ namespace DTXMania.Game.Lib.Stage
                 _playbackProfileLabel.Size =
                     SongSelectionUILayout.UILabels.PlaybackProfile.Size;
                 var tabStrip = ResolveTabStripPosition(CurrentTheme);
-                _playbackProfileLabel.Position = ResolvePlaybackProfilePosition(tabStrip, MeasureTabStripEndX(tabStrip.X));
+                _playbackProfileLabel.Position = ResolveShowTabs(CurrentTheme)
+                    ? ResolvePlaybackProfilePosition(tabStrip, MeasureTabStripEndX(tabStrip.X))
+                    : SongSelectionUILayout.UILabels.PlaybackProfile.Position;
             }
 
             return playSpeedPercent;
