@@ -94,6 +94,33 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
+    public async Task RunAsync_ReportedPreviewLength_ShouldWaitForTheWholePreview()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":10500,\"preparedPreviewDurationMs\":12016"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":12020,\"preparedPreviewDurationMs\":12016"),
+            Transition(),
+            Performance(),
+            Result("indexed chart"));
+        var capture = new FakeCapture(game.Events);
+        var workflow = new RecordWorkflow(
+            game,
+            capture,
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events));
+
+        await workflow.RunAsync(CancellationToken.None);
+
+        // 10.5 s is past the old ten-second floor but short of the 12 s file.
+        var startPreview = game.Events.IndexOf("start-preview");
+        var activate = game.Events.IndexOf("activate");
+        Assert.Equal(2, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
+    }
+
+    [Fact]
     public async Task RunAsync_ShouldWaitForPopulatedSongSelectBeforePreparing()
     {
         var game = new FakeGame(

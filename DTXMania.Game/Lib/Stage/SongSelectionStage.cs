@@ -3480,6 +3480,7 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.PreparedChartIdentity = _preparedChartSelection?.TelemetryIdentity;
             telemetry.PreparedPreviewState = _previewController.PreparedState.ToString();
             telemetry.PreparedPreviewElapsedMs = _previewController.PlayedMs;
+            telemetry.PreparedPreviewDurationMs = _previewController.PreparedDurationMs;
         }
 
         #endregion

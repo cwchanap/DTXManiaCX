@@ -26,6 +26,8 @@ public sealed class GameTelemetrySnapshot
     public string? PreparedChartIdentity { get; set; }
     public string? PreparedPreviewState { get; set; }
     public double? PreparedPreviewElapsedMs { get; set; }
+    /// <summary>One pass of the prepared preview sound in ms (0 when unknown).</summary>
+    public double? PreparedPreviewDurationMs { get; set; }
     public bool? AutoPlayEnabled { get; set; }
     public bool? StageCompleted { get; set; }
     public double? CurrentSongTimeMs { get; set; }
