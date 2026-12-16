@@ -13,11 +13,9 @@ updates:
     # System.Drawing.Common): the N+1 packages are built for net(N+1).0, so a major
     # bump cannot merge until the repo retargets. Block majors to keep Dependabot from
     # proposing them; minor/patch still group-update.
-    # Revisit when the repo moves to the next target framework.
+    # Revisit at HPA-1167 when the repo retargets to .NET 12 LTS.
     ignore:
       - dependency-name: "Microsoft.EntityFrameworkCore.Sqlite"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "Microsoft.EntityFrameworkCore.Tools"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Data.Sqlite"
         update-types: ["version-update:semver-major"]
