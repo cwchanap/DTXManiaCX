@@ -18,6 +18,16 @@ internal sealed class RecordWorkflow
     private static readonly TimeSpan PreviewMinimum = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LeadPollInterval = TimeSpan.FromMilliseconds(15);
 
+    /// <summary>
+    /// The preview plays one whole pass of the chart's preview sound (typically
+    /// about 12 s), or <see cref="PreviewMinimum"/> when the game does not report
+    /// its length.
+    /// </summary>
+    internal static double PreviewTargetMs(GameStateSnapshot state) =>
+        state.PreparedPreviewDurationMs > 0
+            ? state.PreparedPreviewDurationMs
+            : PreviewMinimum.TotalMilliseconds;
+
     private readonly IGameRecordingControl _game;
     private readonly ICaptureSession _capture;
     private readonly string _chartPath;
@@ -137,11 +147,16 @@ internal sealed class RecordWorkflow
                         ThrowIfPreviewFailed(state);
                         return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
                             && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
-                            && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds;
+                            && state.PreparedPreviewElapsedMs >= PreviewTargetMs(state);
                     },
                     _options.StageTimeout,
-                    "prepared preview playing for ten seconds",
-                    cancellationToken)
+                    "prepared preview played through",
+                    cancellationToken,
+                    // A render stops the preview close to the end of its pass
+                    // rather than up to a whole poll interval into the loop.
+                    _options.SongSelectLeadFrames is null || _options.PollInterval < LeadPollInterval
+                        ? null
+                        : LeadPollInterval)
                 .ConfigureAwait(false);
             RecordStep("PreviewReady", preview);
             // The expected selection comes from the prepared-preview snapshot:

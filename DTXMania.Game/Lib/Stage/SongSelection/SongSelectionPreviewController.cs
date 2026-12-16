@@ -82,6 +82,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>Actual playback time of the prepared preview, in milliseconds.</summary>
         public double PlayedMs => _playedMs;
 
+        /// <summary>
+        /// Length of one pass of the prepared preview sound, in milliseconds;
+        /// 0 in ordinary mode or before the prepared sound loaded.
+        /// </summary>
+        public double PreparedDurationMs =>
+            _state != SongSelectionPreviewState.None && _sound != null
+                ? _sound.Duration.TotalMilliseconds
+                : 0.0;
+
         /// <summary>True while a managed preview sound reference is held.</summary>
         public bool HasLoadedSound => _sound != null;
 
