@@ -17,26 +17,32 @@ internal static class FirstHitWarmup
     private static readonly Lock Gate = new();
     private static bool _attempted;
 
-    internal static void Run(ILogger logger)
+    internal static void Run(ILogger? logger)
     {
         if (!RuntimeFeature.IsDynamicCodeCompiled)
             return;
 
         lock (Gate)
         {
-            if (_attempted)
-                return;
-            _attempted = true;
-            try
-            {
-                Prepare();
-            }
-            catch (Exception ex)
-            {
-                // This optimization must never turn a playable chart into a load failure.
-                logger.LogWarning(ex, "Could not prepare first-hit methods. Gameplay will compile them on demand.");
-            }
+            RunOnce(ref _attempted, Prepare, logger);
         }
+    }
+
+    internal static bool RunOnce(ref bool attempted, Action prepare, ILogger? logger)
+    {
+        if (attempted)
+            return false;
+        attempted = true;
+        try
+        {
+            prepare();
+        }
+        catch (Exception ex)
+        {
+            // This optimization must never turn a playable chart into a load failure.
+            logger?.LogWarning(ex, "Could not prepare first-hit methods. Gameplay will compile them on demand.");
+        }
+        return true;
     }
 
     internal static void Prepare()
