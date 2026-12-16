@@ -19,9 +19,9 @@ internal sealed record RecordWorkflowOptions
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
-    /// Offline only. When set, the song select stays still (no preview) for
-    /// this many captured frames before the chart is activated. Null keeps the
-    /// ten-second preview, which the live OBS record uses to prove sound.
+    /// Offline only. When set, the prepared song select stays still (no
+    /// preview) for this many captured frames before the ten-second preview
+    /// starts. Null starts the preview as soon as the capture starts.
     /// </summary>
     public long? SongSelectLeadFrames { get; init; }
 

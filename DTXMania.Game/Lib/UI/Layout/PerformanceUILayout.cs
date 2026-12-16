@@ -617,6 +617,13 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>Background depth: behind the gauge fill and combo (0), in front of the 0.2 progress frame.</summary>
             public const float BackgroundDepth = 0.15f;
 
+            /// <summary>
+            /// Gauge fill depth: in front of the background, behind the 現在 label
+            /// and value (0). Without it the BackToFront batch orders the equal-depth
+            /// fill and label arbitrarily, so the label flickered behind the bar.
+            /// </summary>
+            public const float GaugeDepth = 0.05f;
+
             /// <summary>Offset of the filling bar relative to BackgroundPosition.</summary>
             public static readonly Vector2 GaugeOffset = new Vector2(45, 0);
 

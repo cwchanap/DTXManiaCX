@@ -123,6 +123,14 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
     /// <summary>Current absolute frame index on the fixed clock.</summary>
     public long CurrentFrame => _clock.CompletedFrameCount;
 
+    /// <summary>
+    /// When false, a voice still playing at capture start (e.g. the Title voice
+    /// running into Song Select) is not seeded, so the capture opens silent and
+    /// records only sounds started inside it. Paused voices are still seeded so
+    /// a later resume continues. The game's render mode sets false.
+    /// </summary>
+    internal bool SeedPlayingVoicesAtCaptureStart { get; init; } = true;
+
     internal int CreateVoiceId() => Interlocked.Increment(ref _nextVoiceId);
 
     public OfflineSoundVoice CreateVoice(OfflineAudioSource source)
@@ -212,7 +220,7 @@ internal sealed class OfflineSoundTransport : IOfflineAudioTrack
             // Seed the mixer in creation order before recording live decisions.
             foreach (var voice in _voices.Values.OrderBy(voice => voice.VoiceId))
             {
-                voice.AppendCaptureStartEvents(_events);
+                voice.AppendCaptureStartEvents(_events, SeedPlayingVoicesAtCaptureStart);
             }
         }
     }

@@ -151,7 +151,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     (int)PerformanceUILayout.SkillMeter.GaugeSourceXY.Y,
                     PerformanceUILayout.SkillMeter.GaugeWidth,
                     gaugeHeight);
-                _gaugeTexture.Draw(spriteBatch, barPos, barSrc);
+                _gaugeTexture.Draw(
+                    spriteBatch,
+                    new Rectangle((int)barPos.X, (int)barPos.Y, barSrc.Width, barSrc.Height),
+                    barSrc,
+                    Color.White,
+                    0f,
+                    Vector2.Zero,
+                    SpriteEffects.None,
+                    PerformanceUILayout.SkillMeter.GaugeDepth);
             }
 
             // 5. "Current" label

@@ -405,7 +405,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         _offlineAudioTransport = new OfflineSoundTransport(
             _fixedFrameClock,
             message => _offlineCapture!.ReportFatalFailure(message),
-            _loggerFactory.CreateLogger<OfflineSoundTransport>());
+            _loggerFactory.CreateLogger<OfflineSoundTransport>())
+        {
+            // A render opens on dead silence: the Title voice still playing
+            // when the capture starts must not leak into the video.
+            SeedPlayingVoicesAtCaptureStart = false
+        };
         _offlineCapture.AttachAudioTrack(_offlineAudioTransport);
         SoundFactory = new OfflineGameSoundFactory(
             encoder.FfmpegPath,

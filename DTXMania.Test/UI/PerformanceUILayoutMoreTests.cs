@@ -500,6 +500,15 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void SkillMeter_GaugeDepth_ShouldSitBetweenBackgroundAndLabel()
+        {
+            // BackToFront: larger depth = farther. The label and value draw at 0,
+            // so the fill must be strictly behind them or the batch reorders them.
+            Assert.True(PerformanceUILayout.SkillMeter.GaugeDepth > 0f);
+            Assert.True(PerformanceUILayout.SkillMeter.GaugeDepth < PerformanceUILayout.SkillMeter.BackgroundDepth);
+        }
+
+        [Fact]
         public void SpriteJudgementTextAssets_DurationsAndScales_ShouldBeConsistent()
         {
             Assert.True(PerformanceUILayout.SpriteJudgementTextAssets.PopDurationSeconds

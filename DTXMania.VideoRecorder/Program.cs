@@ -108,7 +108,7 @@ internal static class Program
                 game = new AutomationGameRecordingControl(
                     sandbox.ApiPort,
                     sandbox.ApiKey);
-                // A render opens on 0.5 s of still song select and closes on
+                // A render opens on 0.5 s of still song select, then the preview, and closes on
                 // 2 s of the settled Result screen (60 fps captured frames).
                 var workflowOptions = new RecordWorkflowOptions
                 {
