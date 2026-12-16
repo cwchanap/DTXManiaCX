@@ -110,14 +110,51 @@ public sealed class RecordWorkflowTests
             capture,
             "chart.dtx",
             CreateStartOptions(),
+            FastOptions(game.Events) with { PlayWholePreview = true });
+
+        await workflow.RunAsync(CancellationToken.None);
+
+        // 10.5 s is past the ten-second floor but short of the 12 s file.
+        var startPreview = game.Events.IndexOf("start-preview");
+        var activate = game.Events.IndexOf("activate");
+        Assert.Equal(2, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
+    }
+
+    [Fact]
+    public async Task RunAsync_LivePreview_ShouldKeepTheTenSecondTarget()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":10500,\"preparedPreviewDurationMs\":12016"),
+            Transition(),
+            Performance(),
+            Result("indexed chart"));
+        var workflow = new RecordWorkflow(
+            game,
+            new FakeCapture(game.Events),
+            "chart.dtx",
+            CreateStartOptions(),
             FastOptions(game.Events));
 
         await workflow.RunAsync(CancellationToken.None);
 
-        // 10.5 s is past the old ten-second floor but short of the 12 s file.
+        // OBS keeps its ten-second preview even when the file is longer.
         var startPreview = game.Events.IndexOf("start-preview");
         var activate = game.Events.IndexOf("activate");
-        Assert.Equal(2, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
+        Assert.Equal(1, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
+    }
+
+    [Theory]
+    [InlineData(2000, 10000)]
+    [InlineData(12016, 12016)]
+    [InlineData(0, 10000)]
+    public void PreviewTargetMs_WholePreview_ShouldCoverTheFileAndTenSeconds(double durationMs, double expectedMs)
+    {
+        var state = Snapshot("SongSelect", $"\"preparedPreviewDurationMs\":{durationMs}");
+
+        Assert.Equal(expectedMs, RecordWorkflow.PreviewTargetMs(state, wholePreview: true));
+        Assert.Equal(10000, RecordWorkflow.PreviewTargetMs(state, wholePreview: false));
     }
 
     [Fact]

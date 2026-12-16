@@ -20,10 +20,16 @@ internal sealed record RecordWorkflowOptions
 
     /// <summary>
     /// Offline only. When set, the prepared song select stays still (no
-    /// preview) for this many captured frames before the ten-second preview
-    /// starts. Null starts the preview as soon as the capture starts.
+    /// preview) for this many captured frames before the preview starts. Null starts the preview as soon as the capture starts.
     /// </summary>
     public long? SongSelectLeadFrames { get; init; }
+
+    /// <summary>
+    /// Offline render only. The preview plays through one whole pass of the
+    /// chart's preview sound (at least ten seconds) instead of the fixed
+    /// ten-second OBS preview.
+    /// </summary>
+    public bool PlayWholePreview { get; init; }
 
     /// <summary>
     /// Offline Result hold in captured frames. Counted from the first frame
