@@ -223,6 +223,36 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     IOfflineCaptureControl? IStageGame.OfflineCapture => _offlineCapture;
 
+    private StageType? _lastDrawnStageType;
+    private long _currentStageFirstCapturedFrame = -1;
+
+    long? IGameContext.CurrentStageFirstCapturedFrame
+    {
+        get
+        {
+            var frame = Interlocked.Read(ref _currentStageFirstCapturedFrame);
+            return frame < 0 ? null : frame;
+        }
+    }
+
+    /// <summary>
+    /// Records the captured index of the frame about to be drawn when the stage
+    /// changed since the last drawn frame. The frame being drawn is the next one
+    /// the capture commits, so its index is the current captured count.
+    /// </summary>
+    private void TrackStageFirstCapturedFrame()
+    {
+        var stageType = StageManager?.CurrentStage?.Type;
+        if (stageType == _lastDrawnStageType)
+            return;
+
+        _lastDrawnStageType = stageType;
+        var capture = _offlineCapture?.GetSnapshot();
+        Interlocked.Exchange(
+            ref _currentStageFirstCapturedFrame,
+            capture is { State: OfflineCaptureState.Capturing } ? capture.CapturedFrameCount : -1);
+    }
+
     /// <summary>
     /// Render-mode capture failure sink (HPA-1019). The capture session queues the
     /// failure for game-thread consumption, so background video decode workers may
@@ -730,6 +760,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         SetDrawRenderTarget(_renderTarget);
         ClearDrawSurface(Color.Black);
 
+        TrackStageFirstCapturedFrame();
         StageManager?.Draw(effectiveGameTime.ElapsedGameTime.TotalSeconds);
 
         // Capture the already-rendered virtual target once per completed pair while

@@ -128,6 +128,13 @@ public sealed class GameStateSnapshot
     /// </summary>
     public long? PlaybackAnchorCapturedFrameCount => GetTelemetryLong("playbackAnchorCapturedFrameCount");
 
+    /// <summary>
+    /// Captured frame index of the first frame the current stage drew; null
+    /// when that frame was not captured (live play, or the stage started
+    /// before the capture).
+    /// </summary>
+    public long? StageFirstCapturedFrameCount => GetTelemetryLong("stageFirstCapturedFrameCount");
+
     /// <summary>Song time at <see cref="PlaybackAnchorCapturedFrameCount"/>.</summary>
     public double? PlaybackAnchorSongTimeMs => GetTelemetryDouble("playbackAnchorSongTimeMs");
 

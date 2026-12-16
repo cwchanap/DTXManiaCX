@@ -1471,7 +1471,9 @@ namespace DTXMania.Game.Lib.UI.Layout
                     throw new ArgumentOutOfRangeException(nameof(glyphCount));
 
                 var x = GetLaneX(laneIndex) - (glyphCount * GlyphWidth) / 2f;
-                var y = (JudgelineY - SpriteJudgementTextAssets.JudgementLineOffsetY) + 34;
+                // NX draws the lag run at its 43px judge text top + 34.
+                var y = SpriteJudgementTextAssets.GetLaneTextCenterY(laneIndex)
+                    - SpriteJudgementTextAssets.NxTextHalfHeight + 34;
                 return new Vector2(x, y);
             }
         }
@@ -1482,7 +1484,29 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const double TotalDurationSeconds = 0.45;
             public const float InitialScale = 1.25f;
             public const float SettledScale = 1.0f;
-            public const int JudgementLineOffsetY = 72;
+            /// <summary>
+            /// NX judge text center Y (CActPerfDrumsJudgementString, position A,
+            /// non-reverse): 348 + row * 32, where each lane sits on its own row
+            /// so neighbouring lanes' text does not overlap.
+            /// </summary>
+            public const int NxTextBaseCenterY = 348;
+            public const int NxTextRowHeight = 32;
+
+            /// <summary>Half of NX's 43px judge text cell, which the lag run hangs from.</summary>
+            public const int NxTextHalfHeight = 21;
+
+            /// <summary>
+            /// NX n文字の縦表示位置 rows in CX lane order: LC, HH, LP, SN, HT, BD, LT, FT, CY, RD.
+            /// </summary>
+            public static readonly int[] NxTextRows = { -1, 1, 2, 1, 0, 2, 0, 1, -1, 1 };
+
+            public static int GetLaneTextCenterY(int laneIndex)
+            {
+                if (laneIndex < 0 || laneIndex >= NxTextRows.Length)
+                    throw new ArgumentOutOfRangeException(nameof(laneIndex));
+
+                return NxTextBaseCenterY + NxTextRows[laneIndex] * NxTextRowHeight;
+            }
 
             public static readonly Rectangle PerfectSource = new Rectangle(3, 6, 82, 22);
             public static readonly Rectangle GreatSource = new Rectangle(95, 6, 75, 22);
@@ -1528,7 +1552,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Vector2 GetLaneTextPosition(int laneIndex, Rectangle source)
             {
                 var x = GetLaneX(laneIndex) - source.Width / 2f;
-                var y = JudgelineY - JudgementLineOffsetY;
+                var y = GetLaneTextCenterY(laneIndex) - source.Height / 2f;
                 return new Vector2(x, y);
             }
 

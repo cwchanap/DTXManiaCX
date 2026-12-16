@@ -139,6 +139,29 @@ public sealed class CaptureSessionTests
     }
 
     [Fact]
+    public async Task OfflineCaptureSession_ResultFirstFrameReported_ShouldHoldFromThatFrame()
+    {
+        // Result drew its first captured frame at 380, but the recorder only
+        // observed it at 400: the hold counts from 380 so Result lasts exactly
+        // the configured frames.
+        var game = new FakeOfflineGame(
+            Snapshot("SongSelect", "\"captureState\":\"Ready\",\"capturedFrameCount\":0"),
+            Snapshot("Result", CompletedResultJson("indexed chart") + ",\"captureState\":\"Capturing\",\"capturedFrameCount\":400,\"stageFirstCapturedFrameCount\":380"),
+            Snapshot("Result", CompletedResultJson("indexed chart") + ",\"captureState\":\"Capturing\",\"capturedFrameCount\":499,\"stageFirstCapturedFrameCount\":380"),
+            Snapshot("Result", CompletedResultJson("indexed chart") + ",\"captureState\":\"Capturing\",\"capturedFrameCount\":500,\"stageFirstCapturedFrameCount\":380"));
+        var options = TestOptions() with { ResultHoldFrames = 120 };
+        var session = new OfflineCaptureSession(game, options);
+
+        await session.StartAsync(CancellationToken.None);
+        var hold = await session.HoldResultAsync(CancellationToken.None);
+
+        Assert.NotNull(hold);
+        Assert.Equal(400, hold.BaselineFrameCount);
+        Assert.Equal(500, hold.TargetFrameCount);
+        Assert.Equal(500, hold.ObservedFrameCount);
+    }
+
+    [Fact]
     public async Task OfflineCaptureSession_SlowCounter_ShouldStillReachTargetBeforeDeadline()
     {
         // A slow counter emits the same count repeatedly before advancing;

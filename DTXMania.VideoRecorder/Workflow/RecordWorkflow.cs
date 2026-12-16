@@ -16,6 +16,7 @@ internal sealed class RecordWorkflow
 {
     private static readonly TimeSpan EnterHold = TimeSpan.FromMilliseconds(50);
     private static readonly TimeSpan PreviewMinimum = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LeadPollInterval = TimeSpan.FromMilliseconds(15);
 
     private readonly IGameRecordingControl _game;
     private readonly ICaptureSession _capture;
@@ -105,24 +106,47 @@ internal sealed class RecordWorkflow
             captureStarted = true;
             RecordStep("CaptureStarted");
 
-            await RunStageOperationAsync(
-                    token => _game.StartPreparedPreviewAsync(token),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            var preview = await WaitForStateAsync(
-                    state =>
-                    {
-                        _capture.ThrowIfFailed(state);
-                        ThrowIfPreviewFailed(state);
-                        return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
-                            && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
-                            && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds;
-                    },
-                    _options.StageTimeout,
-                    "prepared preview playing for ten seconds",
-                    cancellationToken)
-                .ConfigureAwait(false);
-            RecordStep("PreviewReady", preview);
+            GameStateSnapshot preview;
+            if (_options.SongSelectLeadFrames is { } leadFrames)
+            {
+                // Offline lead: hold the prepared song select still (no
+                // preview) for the lead frames, then activate.
+                preview = await WaitForStateAsync(
+                        state =>
+                        {
+                            _capture.ThrowIfFailed(state);
+                            return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                                && state.CapturedFrameCount >= leadFrames;
+                        },
+                        _options.StageTimeout,
+                        "song select lead frames captured",
+                        cancellationToken,
+                        // About once a frame, so the lead ends near its target.
+                        _options.PollInterval < LeadPollInterval ? _options.PollInterval : LeadPollInterval)
+                    .ConfigureAwait(false);
+                RecordStep("LeadReady", preview);
+            }
+            else
+            {
+                await RunStageOperationAsync(
+                        token => _game.StartPreparedPreviewAsync(token),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                preview = await WaitForStateAsync(
+                        state =>
+                        {
+                            _capture.ThrowIfFailed(state);
+                            ThrowIfPreviewFailed(state);
+                            return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                                && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
+                                && state.PreparedPreviewElapsedMs >= PreviewMinimum.TotalMilliseconds;
+                        },
+                        _options.StageTimeout,
+                        "prepared preview playing for ten seconds",
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                RecordStep("PreviewReady", preview);
+            }
             // The expected selection comes from the prepared-preview snapshot:
             // prepare projects the requested chart's selection, so the title
             // open before prepare (song A selected, chart B requested) must not
@@ -392,13 +416,14 @@ internal sealed class RecordWorkflow
         Func<GameStateSnapshot, bool> predicate,
         TimeSpan timeout,
         string description,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? pollInterval = null)
     {
         return await Eventually.UntilAsync(
                 token => _game.GetGameStateAsync(token),
                 predicate,
                 timeout,
-                _options.PollInterval,
+                pollInterval ?? _options.PollInterval,
                 description,
                 cancellationToken)
             .ConfigureAwait(false);

@@ -110,8 +110,8 @@ namespace DTXMania.Test.UI
 
             var expectedX = PerformanceUILayout.GetLaneX(laneIndex)
                 - (glyphCount * PerformanceUILayout.HitTimingFeedback.GlyphWidth) / 2f;
-            var expectedY = PerformanceUILayout.JudgelineY
-                - PerformanceUILayout.SpriteJudgementTextAssets.JudgementLineOffsetY
+            var expectedY = PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(laneIndex)
+                - PerformanceUILayout.SpriteJudgementTextAssets.NxTextHalfHeight
                 + 34;
 
             Assert.Equal(expectedX, position.X);
@@ -476,11 +476,27 @@ namespace DTXMania.Test.UI
             var position = PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextPosition(laneIndex, source);
 
             var expectedX = PerformanceUILayout.GetLaneX(laneIndex) - source.Width / 2f;
-            var expectedY = PerformanceUILayout.JudgelineY
-                - PerformanceUILayout.SpriteJudgementTextAssets.JudgementLineOffsetY;
+            var expectedY = PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(laneIndex)
+                - source.Height / 2f;
 
             Assert.Equal(expectedX, position.X);
             Assert.Equal(expectedY, position.Y);
+        }
+
+        [Theory]
+        [InlineData(0, 316)] // LC
+        [InlineData(1, 380)] // HH
+        [InlineData(2, 412)] // LP
+        [InlineData(3, 380)] // SN
+        [InlineData(4, 348)] // HT
+        [InlineData(5, 412)] // BD
+        [InlineData(6, 348)] // LT
+        [InlineData(7, 380)] // FT
+        [InlineData(8, 316)] // CY
+        [InlineData(9, 380)] // RD
+        public void SpriteJudgementTextAssets_GetLaneTextCenterY_ShouldMatchNxStaggeredRows(int laneIndex, int expectedY)
+        {
+            Assert.Equal(expectedY, PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(laneIndex));
         }
 
         [Fact]
