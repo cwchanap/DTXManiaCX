@@ -3452,18 +3452,17 @@ namespace DTXMania.Test.Stage
 
                     // OBSERVATION WINDOW, not a blocking wait: race the drain against a
                     // 200 ms deadline. The deadline must win by identity while write #1
-                    // is gated; if disposeWait wins it already ended — await it so a
-                    // fault or cancellation reports its own error — then fail on any
-                    // terminal outcome, including an early clean completion.
+                    // is gated; if disposeWait wins — or completed on the same tick the
+                    // deadline wins — await it so a fault or cancellation reports its
+                    // own error — then fail on any terminal outcome, including an
+                    // early clean completion.
                     var observationDeadline = Task.Delay(TimeSpan.FromMilliseconds(200));
                     var observationWinner = await Task.WhenAny(disposeWait, observationDeadline);
-                    if (ReferenceEquals(observationWinner, disposeWait))
+                    if (ReferenceEquals(observationWinner, disposeWait) || disposeWait.IsCompleted)
                     {
                         await disposeWait;
                         Assert.Fail("the disposal drain finished while a write is still gated");
                     }
-                    Assert.False(disposeWait.IsCompleted,
-                        "the disposal drain must not finish while a write is gated");
 
                     releaseFirst.SetResult(true);
                     await disposeWait.WaitAsync(TimeSpan.FromSeconds(10));
