@@ -144,43 +144,56 @@ internal sealed class RecordWorkflow
             var previewPollInterval = _options.SongSelectLeadFrames is null || _options.PollInterval < LeadPollInterval
                 ? (TimeSpan?)null
                 : LeadPollInterval;
-            var previewTimeout = _options.StageTimeout;
+            bool IsPlaying(GameStateSnapshot state)
+            {
+                _capture.ThrowIfFailed(state);
+                ThrowIfPreviewFailed(state);
+                return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                    && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal);
+            }
+
+            GameStateSnapshot preview;
             if (_options.PlayWholePreview)
             {
-                // The stage timeout bounds the preview's start; the wait for a
-                // whole pass adds the reported length on top, so a long
-                // preview sound cannot run out the clock.
-                var started = await WaitForStateAsync(
-                        state =>
-                        {
-                            _capture.ThrowIfFailed(state);
-                            ThrowIfPreviewFailed(state);
-                            return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
-                                && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal);
-                        },
+                // A whole pass can outlast the stage timeout on a slow render,
+                // so the timeout bounds stalls instead: each wait ends as soon
+                // as the preview advances, and only a preview that stops
+                // advancing for the whole stage timeout fails the render.
+                preview = await WaitForStateAsync(
+                        IsPlaying,
                         _options.StageTimeout,
                         "prepared preview playing",
                         cancellationToken,
                         previewPollInterval)
                     .ConfigureAwait(false);
-                previewTimeout += TimeSpan.FromMilliseconds(Math.Max(0, started.PreparedPreviewDurationMs));
+                while (preview.PreparedPreviewElapsedMs < PreviewTargetMs(preview, wholePreview: true))
+                {
+                    var progress = preview.PreparedPreviewElapsedMs;
+                    preview = await WaitForStateAsync(
+                            state => IsPlaying(state)
+                                && (state.PreparedPreviewElapsedMs >= PreviewTargetMs(state, wholePreview: true)
+                                    || state.PreparedPreviewElapsedMs > progress),
+                            _options.StageTimeout,
+                            "prepared preview played through",
+                            cancellationToken,
+                            // A render stops the preview close to the end of its
+                            // pass rather than up to a whole poll interval later.
+                            previewPollInterval)
+                        .ConfigureAwait(false);
+                }
             }
-            var preview = await WaitForStateAsync(
-                    state =>
-                    {
-                        _capture.ThrowIfFailed(state);
-                        ThrowIfPreviewFailed(state);
-                        return string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
-                            && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal)
-                            && state.PreparedPreviewElapsedMs >= PreviewTargetMs(state, _options.PlayWholePreview);
-                    },
-                    previewTimeout,
-                    "prepared preview played through",
-                    cancellationToken,
-                    // A render stops the preview close to the end of its pass
-                    // rather than up to a whole poll interval into the loop.
-                    previewPollInterval)
-                .ConfigureAwait(false);
+            else
+            {
+                preview = await WaitForStateAsync(
+                        state => IsPlaying(state)
+                            && state.PreparedPreviewElapsedMs >= PreviewTargetMs(state, wholePreview: false),
+                        _options.StageTimeout,
+                        "prepared preview played through",
+                        cancellationToken,
+                        previewPollInterval)
+                    .ConfigureAwait(false);
+            }
+
             RecordStep("PreviewReady", preview);
             // The expected selection comes from the prepared-preview snapshot:
             // prepare projects the requested chart's selection, so the title

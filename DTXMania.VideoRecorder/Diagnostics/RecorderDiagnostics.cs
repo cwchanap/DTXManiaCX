@@ -120,7 +120,9 @@ internal sealed class RecorderDiagnostics
     {
         if (baselineFrameCount < 0)
             throw new ArgumentOutOfRangeException(nameof(baselineFrameCount));
-        if (targetFrameCount < baselineFrameCount)
+        // A hold anchored to the first Result frame can end before the
+        // recorder's baseline read, when the hold was already complete.
+        if (targetFrameCount < 0)
             throw new ArgumentOutOfRangeException(nameof(targetFrameCount));
         if (observedFrameCount < targetFrameCount)
             throw new ArgumentOutOfRangeException(nameof(observedFrameCount));

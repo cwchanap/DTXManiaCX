@@ -345,17 +345,23 @@ namespace DTXMania.Test.Stage
             stage.Activate();
             var scope = stage.ActivatedScope!;
             var loaded = false;
-            stage.HoldFrames = () => !loaded;
-
-            var worker = Task.Run(async () =>
+            // The worker publishes only once the hold is active (after the
+            // frame's ordinary drain), so the results must arrive inside it.
+            using var holdEntered = new ManualResetEventSlim();
+            stage.HoldFrames = () =>
             {
-                await Task.Delay(50);
+                holdEntered.Set();
+                return !loaded;
+            };
+
+            var worker = Task.Run(() =>
+            {
+                Assert.True(holdEntered.Wait(TimeSpan.FromSeconds(10)));
                 scope.Post(() => order.Add("progress"));
-                await Task.Delay(50);
                 scope.Post(() => { order.Add("loaded"); loaded = true; });
             });
             stage.Update(0.016);
-            await worker;
+            await worker.WaitAsync(TimeSpan.FromSeconds(10));
 
             // One Update waited for both worker results before stage logic ran.
             Assert.Equal(new[] { "progress", "loaded", "first", "update" }, order);
