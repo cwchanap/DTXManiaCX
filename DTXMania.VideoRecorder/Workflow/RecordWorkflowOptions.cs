@@ -25,9 +25,9 @@ internal sealed record RecordWorkflowOptions
     public long? SongSelectLeadFrames { get; init; }
 
     /// <summary>
-    /// Offline render only. The preview plays through one whole pass of the
-    /// chart's preview sound (at least ten seconds) instead of the fixed
-    /// ten-second OBS preview.
+    /// Offline render only. The preview plays one pass of the chart's preview
+    /// sound up to 0.5 s before its end (at least ten seconds) instead of the
+    /// fixed ten-second OBS preview.
     /// </summary>
     public bool PlayWholePreview { get; init; }
 
