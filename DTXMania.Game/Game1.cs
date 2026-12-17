@@ -223,10 +223,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     IOfflineCaptureControl? IStageGame.OfflineCapture => _offlineCapture;
 
-    private readonly StageFirstFrameTracker _stageFirstFrames = new();
+    // Created on first draw: test harnesses build BaseGame without running
+    // field initializers.
+    private StageFirstFrameTracker? _stageFirstFrames;
 
     long? IGameContext.GetStageFirstCapturedFrame(IStage? stage) =>
-        _stageFirstFrames.GetFirstCapturedFrame(stage);
+        Volatile.Read(ref _stageFirstFrames)?.GetFirstCapturedFrame(stage);
 
     /// <summary>
     /// Records the captured index of the frame about to be drawn when the stage
@@ -236,7 +238,13 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     private void TrackStageFirstCapturedFrame()
     {
         var capture = _offlineCapture?.GetSnapshot();
-        _stageFirstFrames.ObserveDraw(
+        var tracker = Volatile.Read(ref _stageFirstFrames);
+        if (tracker is null)
+        {
+            tracker = new StageFirstFrameTracker();
+            Volatile.Write(ref _stageFirstFrames, tracker);
+        }
+        tracker.ObserveDraw(
             StageManager?.CurrentStage,
             capture is { State: OfflineCaptureState.Capturing } ? capture.CapturedFrameCount : null);
     }
