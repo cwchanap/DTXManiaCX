@@ -410,15 +410,17 @@ public sealed class RenderCliSmokeTests
             resultTelemetry.GetProperty("totalNotes").GetInt32(),
             resultTelemetry.GetProperty("totalJudgements").GetInt32());
 
+        // The render hold counts DTXMania.VideoRecorder.Program.RenderResultHoldFrames
+        // from the first frame Result drew, which is at or before the hold's
+        // baseline, so the target sits at most that many frames past it.
         var hold = root.GetProperty("hold");
-        Assert.Equal(
-            300,
-            hold.GetProperty("targetFrameCount").GetInt64()
-                - hold.GetProperty("baselineFrameCount").GetInt64());
+        var holdAfterBaseline = hold.GetProperty("targetFrameCount").GetInt64()
+            - hold.GetProperty("baselineFrameCount").GetInt64();
+        Assert.InRange(holdAfterBaseline, 1, DTXMania.VideoRecorder.Program.RenderResultHoldFrames);
         Assert.True(
             hold.GetProperty("observedFrameCount").GetInt64()
                 >= hold.GetProperty("targetFrameCount").GetInt64(),
-            "Offline hold must seal at least baseline + 300 frames.");
+            "Offline hold must seal at least its target frame.");
         Assert.Equal(
             hold.GetProperty("observedFrameCount").GetInt64()
                 - hold.GetProperty("targetFrameCount").GetInt64(),

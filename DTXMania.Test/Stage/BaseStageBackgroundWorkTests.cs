@@ -337,7 +337,7 @@ namespace DTXMania.Test.Stage
         /// Minimal headless-friendly stage capturing the scope lifecycle for asserts.
         /// </summary>
         [Fact]
-        public void Update_WhileHoldingFrames_ShouldApplyWorkFromWorkersBeforeReturning()
+        public async Task Update_WhileHoldingFrames_ShouldApplyWorkFromWorkersBeforeReturning()
         {
             var stage = CreateStage();
             var order = new List<string>();
@@ -355,7 +355,7 @@ namespace DTXMania.Test.Stage
                 scope.Post(() => { order.Add("loaded"); loaded = true; });
             });
             stage.Update(0.016);
-            worker.Wait();
+            await worker;
 
             // One Update waited for both worker results before stage logic ran.
             Assert.Equal(new[] { "progress", "loaded", "first", "update" }, order);
