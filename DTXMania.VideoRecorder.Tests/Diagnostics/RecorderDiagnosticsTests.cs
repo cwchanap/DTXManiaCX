@@ -297,12 +297,16 @@ public sealed class RecorderDiagnosticsTests
             var diagnostics = new RecorderDiagnostics(output, "run-late", "api-secret", "obs-secret");
 
             // Result first drew at 1000; 189 frames later is 1189, before the 1250 baseline.
-            diagnostics.RecordHoldResult(baselineFrameCount: 1250, targetFrameCount: 1189, observedFrameCount: 1250);
+            diagnostics.RecordHoldResult(
+                baselineFrameCount: 1250, targetFrameCount: 1189, observedFrameCount: 1250, startFrameCount: 1000);
 
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => diagnostics.RecordHoldResult(baselineFrameCount: 1250, targetFrameCount: -1, observedFrameCount: 1250));
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => diagnostics.RecordHoldResult(baselineFrameCount: 1250, targetFrameCount: 1189, observedFrameCount: 1100));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => diagnostics.RecordHoldResult(
+                    baselineFrameCount: 1250, targetFrameCount: 1189, observedFrameCount: 1250, startFrameCount: 1200));
         }
         finally
         {
@@ -348,6 +352,7 @@ public sealed class RecorderDiagnosticsTests
             Assert.Equal("offline", root.GetProperty("captureBackend").GetString());
             var hold = root.GetProperty("hold");
             Assert.Equal(120, hold.GetProperty("baselineFrameCount").GetInt64());
+            Assert.Equal(120, hold.GetProperty("startFrameCount").GetInt64());
             Assert.Equal(420, hold.GetProperty("targetFrameCount").GetInt64());
             Assert.Equal(431, hold.GetProperty("observedFrameCount").GetInt64());
             Assert.Equal(11, hold.GetProperty("overshoot").GetInt64());

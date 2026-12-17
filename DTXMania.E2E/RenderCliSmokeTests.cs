@@ -412,14 +412,16 @@ public sealed class RenderCliSmokeTests
 
         // The render hold counts DTXMania.VideoRecorder.Program.RenderResultHoldFrames
         // from the first frame Result drew, which is at or before the hold's
-        // baseline, so the target sits at most that many frames past it (and
-        // before it when the hold was already complete at the baseline read).
+        // baseline (the target can precede the baseline when the hold was
+        // already complete at the baseline read).
         var hold = root.GetProperty("hold");
-        var holdAfterBaseline = hold.GetProperty("targetFrameCount").GetInt64()
-            - hold.GetProperty("baselineFrameCount").GetInt64();
+        var holdStart = hold.GetProperty("startFrameCount").GetInt64();
         Assert.True(
-            holdAfterBaseline <= DTXMania.VideoRecorder.Program.RenderResultHoldFrames,
-            $"Offline hold target is {holdAfterBaseline} frames past the baseline.");
+            holdStart <= hold.GetProperty("baselineFrameCount").GetInt64(),
+            "The hold must count from a frame at or before its baseline.");
+        Assert.Equal(
+            DTXMania.VideoRecorder.Program.RenderResultHoldFrames,
+            hold.GetProperty("targetFrameCount").GetInt64() - holdStart);
         Assert.True(
             hold.GetProperty("observedFrameCount").GetInt64()
                 >= hold.GetProperty("targetFrameCount").GetInt64(),

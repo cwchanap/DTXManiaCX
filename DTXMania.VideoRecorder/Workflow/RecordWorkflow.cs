@@ -288,7 +288,11 @@ internal sealed class RecordWorkflow
             // live). Do not send a key to advance Result.
             var hold = await _capture.HoldResultAsync(cancellationToken).ConfigureAwait(false);
             if (hold is not null)
-                _diagnostics?.RecordHoldResult(hold.BaselineFrameCount, hold.TargetFrameCount, hold.ObservedFrameCount);
+                _diagnostics?.RecordHoldResult(
+                    hold.BaselineFrameCount,
+                    hold.TargetFrameCount,
+                    hold.ObservedFrameCount,
+                    hold.StartFrameCount);
             RecordStep("ResultHold", result);
 
             // Mark stopped before awaiting: both adapters clear ownership

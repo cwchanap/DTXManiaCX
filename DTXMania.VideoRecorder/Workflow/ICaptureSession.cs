@@ -40,10 +40,15 @@ internal interface ICaptureSession : IAsyncDisposable
 }
 
 /// <summary>Frame-count evidence for the completed-Result hold.</summary>
+/// <param name="StartFrameCount">
+/// The frame the hold counts from: the first frame Result drew when the game
+/// reports it, otherwise the baseline. Null means the baseline.
+/// </param>
 internal sealed record CaptureHoldEvidence(
     long BaselineFrameCount,
     long TargetFrameCount,
-    long ObservedFrameCount)
+    long ObservedFrameCount,
+    long? StartFrameCount = null)
 {
     /// <summary>
     /// Recorded overshoot (observed minus target). Polling/scheduler speed

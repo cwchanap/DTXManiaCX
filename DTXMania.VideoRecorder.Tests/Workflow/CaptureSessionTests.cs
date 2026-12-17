@@ -127,6 +127,7 @@ public sealed class CaptureSessionTests
 
         Assert.NotNull(hold);
         Assert.Equal(400, hold.BaselineFrameCount);
+        Assert.Equal(400, hold.StartFrameCount);
         Assert.Equal(700, hold.TargetFrameCount);
         Assert.Equal(720, hold.ObservedFrameCount);
         Assert.Equal(20, hold.Overshoot);
@@ -157,6 +158,7 @@ public sealed class CaptureSessionTests
 
         Assert.NotNull(hold);
         Assert.Equal(400, hold.BaselineFrameCount);
+        Assert.Equal(380, hold.StartFrameCount);
         Assert.Equal(500, hold.TargetFrameCount);
         Assert.Equal(500, hold.ObservedFrameCount);
     }
