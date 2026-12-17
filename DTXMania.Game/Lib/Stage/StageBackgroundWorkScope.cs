@@ -76,6 +76,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (!_retired)
                 {
                     _queue.Add(new WorkItem(action, onDropped));
+                    Monitor.PulseAll(_gate);
                     return;
                 }
             }
@@ -194,6 +195,28 @@ namespace DTXMania.Game.Lib.Stage
         /// deactivated the stage); the remaining items were already dropped by
         /// <see cref="Retire"/>.
         /// </summary>
+        /// <summary>
+        /// Blocks the calling (update) thread until a callback is queued, the scope
+        /// retires or <paramref name="timeout"/> passes. Returns true when a
+        /// callback is ready for <see cref="Drain"/>.
+        /// </summary>
+        public bool WaitForPending(TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            lock (_gate)
+            {
+                while (!_retired && _queue.Count == 0)
+                {
+                    var remaining = deadline - DateTime.UtcNow;
+                    if (remaining <= TimeSpan.Zero)
+                        return false;
+                    Monitor.Wait(_gate, remaining);
+                }
+
+                return !_retired && _queue.Count > 0;
+            }
+        }
+
         public void Drain()
         {
             for (var applied = 0; applied < MaxActionsPerDrain; applied++)
@@ -240,6 +263,7 @@ namespace DTXMania.Game.Lib.Stage
                 }
 
                 _retired = true;
+                Monitor.PulseAll(_gate);
                 droppedItems = _queue.ToArray();
                 _queue.Clear();
                 foreach (var item in droppedItems)
@@ -306,6 +330,7 @@ namespace DTXMania.Game.Lib.Stage
                     _queue.Add(new WorkItem(
                         () => onSuccess(result),
                         onDropped == null ? null : () => onDropped(result)));
+                    Monitor.PulseAll(_gate);
                 }
             }
 
@@ -334,6 +359,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (!_retired)
                 {
                     _queue.Add(new WorkItem(() => onError(ex), null));
+                    Monitor.PulseAll(_gate);
                 }
             }
         }
@@ -420,6 +446,7 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         _pending = new LatestItem<T>(value, _apply, _onDropped);
                         _scope._queue.Add(_pending);
+                        Monitor.PulseAll(_scope._gate);
                     }
                 }
 

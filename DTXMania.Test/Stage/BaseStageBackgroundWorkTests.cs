@@ -336,6 +336,57 @@ namespace DTXMania.Test.Stage
         /// <summary>
         /// Minimal headless-friendly stage capturing the scope lifecycle for asserts.
         /// </summary>
+        [Fact]
+        public void Update_WhileHoldingFrames_ShouldApplyWorkFromWorkersBeforeReturning()
+        {
+            var stage = CreateStage();
+            var order = new List<string>();
+            stage.Order = order;
+            stage.Activate();
+            var scope = stage.ActivatedScope!;
+            var loaded = false;
+            stage.HoldFrames = () => !loaded;
+
+            var worker = Task.Run(async () =>
+            {
+                await Task.Delay(50);
+                scope.Post(() => order.Add("progress"));
+                await Task.Delay(50);
+                scope.Post(() => { order.Add("loaded"); loaded = true; });
+            });
+            stage.Update(0.016);
+            worker.Wait();
+
+            // One Update waited for both worker results before stage logic ran.
+            Assert.Equal(new[] { "progress", "loaded", "first", "update" }, order);
+        }
+
+        [Fact]
+        public void Update_WithoutFrameHold_ShouldNotWaitForWorkers()
+        {
+            var stage = CreateStage();
+            var order = new List<string>();
+            stage.Order = order;
+            stage.Activate();
+
+            stage.Update(0.016);
+
+            Assert.Equal(new[] { "first", "update" }, order);
+        }
+
+        [Fact]
+        public void WaitForPending_RetiredOrTimedOut_ShouldReturnFalse()
+        {
+            var scope = new StageBackgroundWorkScope();
+            Assert.False(scope.WaitForPending(TimeSpan.FromMilliseconds(20)));
+
+            scope.Post(() => { });
+            Assert.True(scope.WaitForPending(TimeSpan.Zero));
+
+            scope.Retire();
+            Assert.False(scope.WaitForPending(TimeSpan.FromSeconds(5)));
+        }
+
         private sealed class TestStage : BaseStage
         {
             private readonly StageType _type;
@@ -355,6 +406,10 @@ namespace DTXMania.Test.Stage
             public StageBackgroundWorkScope? ActivatedScope { get; private set; }
             public bool ScopeRetiredBeforeOnDeactivate { get; private set; }
             public bool BackgroundWorkWasNullAtDeactivate { get; private set; }
+            public Func<bool>? HoldFrames { get; set; }
+
+            protected override bool HoldsFramesForBackgroundWork => HoldFrames?.Invoke() ?? false;
+
             public int FirstUpdateCalls { get; private set; }
             public int UpdateCalls { get; private set; }
 

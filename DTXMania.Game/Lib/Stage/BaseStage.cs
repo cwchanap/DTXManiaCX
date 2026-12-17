@@ -140,6 +140,38 @@ namespace DTXMania.Game.Lib.Stage
             _transitionPayload = null;
         }
 
+        /// <summary>Longest single hold of the update thread for background work.</summary>
+        internal static readonly TimeSpan BackgroundWorkHoldLimit = TimeSpan.FromSeconds(60);
+
+        /// <summary>
+        /// True while the stage wants the update thread held until its background
+        /// work finishes, so no frames pass meanwhile (offline render only).
+        /// </summary>
+        protected virtual bool HoldsFramesForBackgroundWork => false;
+
+        /// <summary>
+        /// Applies background-work results as they arrive, without returning to
+        /// the frame loop, while <see cref="HoldsFramesForBackgroundWork"/> holds.
+        /// Gives up after <see cref="BackgroundWorkHoldLimit"/> and lets frames run.
+        /// </summary>
+        private void HoldForBackgroundWork()
+        {
+            var scope = _backgroundWork;
+            if (scope == null || !HoldsFramesForBackgroundWork)
+                return;
+
+            var deadline = DateTime.UtcNow + BackgroundWorkHoldLimit;
+            while (HoldsFramesForBackgroundWork
+                && _currentPhase != StagePhase.Inactive
+                && ReferenceEquals(scope, _backgroundWork))
+            {
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero || !scope.WaitForPending(remaining))
+                    return;
+                scope.Drain();
+            }
+        }
+
         public virtual void Update(double deltaTime)
         {
             if (_currentPhase == StagePhase.Inactive)
@@ -151,6 +183,10 @@ namespace DTXMania.Game.Lib.Stage
 
             // A drained callback may have triggered a synchronous
             // InstantTransition/Deactivate; never continue while inactive.
+            if (_currentPhase == StagePhase.Inactive)
+                return;
+
+            HoldForBackgroundWork();
             if (_currentPhase == StagePhase.Inactive)
                 return;
 
