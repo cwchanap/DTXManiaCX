@@ -319,7 +319,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             else if (_drumChipsTexture != null && _drumChipsTexture.Texture != null && !_drumChipsTexture.Texture.IsDisposed)
             {
                 // Map note channel to sprite column (use channel-based mapping for shared lanes)
-                var spriteColumn = GetSpriteColumnForChannel(note.Channel);
+                var spriteColumn = GetSpriteColumnForChannel(note.Channel, _colorCodedLeftBass);
 
 
                 if (spriteColumn >= 0)
@@ -438,7 +438,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             // Map note channel to sprite column
-            var spriteColumn = GetSpriteColumnForChannel(note.Channel);
+            var spriteColumn = GetSpriteColumnForChannel(note.Channel, _colorCodedLeftBass);
             if (spriteColumn < 0)
                 return;
 
@@ -705,7 +705,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="channel">DTX channel (hex value)</param>
         /// <returns>Sprite column index or -1 if invalid</returns>
-        private int GetSpriteColumnForChannel(int channel)
+        /// <param name="colorCodedLeftBass">
+        /// LBD Graphics type B keeps the left bass column; type A draws left bass as LP.
+        /// </param>
+        internal static int GetSpriteColumnForChannel(int channel, bool colorCodedLeftBass = false)
         {
             return channel switch
             {
@@ -717,7 +720,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 0x17 => 5,  // '17' FloorTom -> Column 5
                 0x16 => 6,  // '16' Crash/CY -> Column 6
                 0x11 => 7,  // '11' HiHatClose -> Column 7
-                0x1C => 8,  // '1C' LeftCrash -> Column 8
+                0x1C => colorCodedLeftBass ? 8 : 11, // '1C' LeftBass -> Column 8 (type B) or the LP column 11 (type A)
                 0x1A => 9,  // '1A' LeftCrash -> Column 9
                 0x18 => 10, // '18' HiHatOpen -> Column 10
                 0x1B => 11, // '1B' LeftPedal -> Column 11

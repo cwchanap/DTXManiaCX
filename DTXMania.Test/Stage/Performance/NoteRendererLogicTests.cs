@@ -437,18 +437,23 @@ public class NoteRendererLogicTests
     [InlineData(0x17, 5)]
     [InlineData(0x16, 6)]
     [InlineData(0x11, 7)]
-    [InlineData(0x1C, 8)]
+    [InlineData(0x1C, 11)] // LBD Graphics type A draws left bass as LP
     [InlineData(0x1A, 9)]
     [InlineData(0x18, 10)]
     [InlineData(0x1B, 11)]
     [InlineData(0x99, -1)]
     public void GetSpriteColumnForChannel_ShouldReturnExpectedMapping(int channel, int expectedColumn)
     {
-        var renderer = CreateRenderer();
-
-        var result = ReflectionHelpers.InvokePrivateMethod<int>(renderer, "GetSpriteColumnForChannel", channel);
+        var result = NoteRenderer.GetSpriteColumnForChannel(channel);
 
         Assert.Equal(expectedColumn, result);
+    }
+
+    [Fact]
+    public void GetSpriteColumnForChannel_ColorCodedLeftBass_ShouldKeepTheLeftBassColumn()
+    {
+        Assert.Equal(8, NoteRenderer.GetSpriteColumnForChannel(0x1C, colorCodedLeftBass: true));
+        Assert.Equal(11, NoteRenderer.GetSpriteColumnForChannel(0x1B, colorCodedLeftBass: true));
     }
 
     [Theory]

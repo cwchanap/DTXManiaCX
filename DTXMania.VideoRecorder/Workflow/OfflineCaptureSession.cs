@@ -100,7 +100,7 @@ internal sealed class OfflineCaptureSession : ICaptureSession
                 token)
             .ConfigureAwait(false);
 
-        return new CaptureHoldEvidence(baseline.CapturedFrameCount, target, observed.CapturedFrameCount);
+        return new CaptureHoldEvidence(baseline.CapturedFrameCount, target, observed.CapturedFrameCount, holdStart);
     }
 
     public async Task<CaptureStopEvidence?> StopAsync(bool journeySucceeded)

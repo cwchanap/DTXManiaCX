@@ -116,7 +116,14 @@ internal sealed class RecorderDiagnostics
         _gameApiPort = port;
     }
 
-    public void RecordHoldResult(long baselineFrameCount, long targetFrameCount, long observedFrameCount)
+    /// <param name="startFrameCount">
+    /// The frame the hold counts from (the first Result frame); null means the baseline.
+    /// </param>
+    public void RecordHoldResult(
+        long baselineFrameCount,
+        long targetFrameCount,
+        long observedFrameCount,
+        long? startFrameCount = null)
     {
         if (baselineFrameCount < 0)
             throw new ArgumentOutOfRangeException(nameof(baselineFrameCount));
@@ -126,8 +133,11 @@ internal sealed class RecorderDiagnostics
             throw new ArgumentOutOfRangeException(nameof(targetFrameCount));
         if (observedFrameCount < targetFrameCount)
             throw new ArgumentOutOfRangeException(nameof(observedFrameCount));
+        var start = startFrameCount ?? baselineFrameCount;
+        if (start < 0 || start > targetFrameCount)
+            throw new ArgumentOutOfRangeException(nameof(startFrameCount));
 
-        _holdEvidence = new CaptureHoldEvidence(baselineFrameCount, targetFrameCount, observedFrameCount);
+        _holdEvidence = new CaptureHoldEvidence(baselineFrameCount, start, targetFrameCount, observedFrameCount);
     }
 
     public void SetSealedFrameCount(long sealedFrameCount)
@@ -373,6 +383,7 @@ internal sealed class RecorderDiagnostics
 
     private sealed record CaptureHoldEvidence(
         long BaselineFrameCount,
+        long StartFrameCount,
         long TargetFrameCount,
         long ObservedFrameCount)
     {
