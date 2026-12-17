@@ -369,6 +369,14 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
+        /// True once the selected chart's image (or the default image) has finished
+        /// loading, or when nothing is selected that loads one. False while the panel
+        /// still shows the placeholder for the selected chart.
+        /// </summary>
+        public bool IsPreviewImageSettled =>
+            _currentSong?.Type != NodeType.Score || _loadComplete;
+
+        /// <summary>
         /// Check if preview should be displayed (once its load has finished)
         /// </summary>
         private bool ShouldDisplayPreview()

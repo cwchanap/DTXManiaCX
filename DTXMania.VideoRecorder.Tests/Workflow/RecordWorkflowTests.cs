@@ -189,6 +189,34 @@ public sealed class RecordWorkflowTests
         Snapshot("SongSelect", $"\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":{elapsedMs},\"preparedPreviewDurationMs\":12016");
 
     [Fact]
+    public async Task RunAsync_WaitForPreparedPreviewImage_ShouldHoldTheScreenshotAndCaptureUntilItLoads()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"selectedPreviewImageReady\":false"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"selectedPreviewImageReady\":false"),
+            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"selectedPreviewImageReady\":true"),
+            Preview(),
+            Transition(),
+            Performance(),
+            Result("indexed chart"));
+        var workflow = new RecordWorkflow(
+            game,
+            new FakeCapture(game.Events),
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events) with { WaitForPreparedPreviewImage = true });
+
+        await workflow.RunAsync(CancellationToken.None);
+
+        var prepare = game.Events.IndexOf("prepare");
+        var screenshot = game.Events.IndexOf("screenshot");
+        Assert.Equal(3, game.Events.Skip(prepare).Take(screenshot - prepare).Count(e => e == "state:SongSelect"));
+        Assert.True(game.Events.IndexOf("capture:start") > screenshot);
+    }
+
+    [Fact]
     public async Task RunAsync_LivePreview_ShouldKeepTheTenSecondTarget()
     {
         var game = new FakeGame(

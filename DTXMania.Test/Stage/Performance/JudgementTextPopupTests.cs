@@ -164,7 +164,9 @@ namespace DTXMania.Test.Stage.Performance
             var popup = Assert.Single(GetActivePopups(manager));
             Assert.Equal("Perfect", popup.Text);
             Assert.Equal(JudgementType.Perfect, popup.JudgementType);
-            Assert.Equal(new Vector2(PerformanceUILayout.GetLaneX(3), PerformanceUILayout.JudgelineY - 50), popup.CurrentPosition);
+            Assert.Equal(
+                new Vector2(PerformanceUILayout.GetLaneX(3), PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(3)),
+                popup.CurrentPosition);
         }
 
         [Fact]

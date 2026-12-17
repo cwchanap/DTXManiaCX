@@ -86,6 +86,12 @@ public sealed class GameStateSnapshot
     /// <summary>One pass of the prepared preview sound in ms; 0 when the game does not report it.</summary>
     public double PreparedPreviewDurationMs => GetTelemetryDouble("preparedPreviewDurationMs") ?? 0.0;
 
+    /// <summary>
+    /// Whether song select's preview image has finished loading for the selection;
+    /// null when the game does not report it.
+    /// </summary>
+    public bool? SelectedPreviewImageReady => GetTelemetryBool("selectedPreviewImageReady");
+
     public bool AutoPlayEnabled => GetTelemetryBool("autoPlayEnabled") ?? false;
 
     public double CurrentSongTimeMs => GetTelemetryDouble("currentSongTimeMs") ?? 0.0;

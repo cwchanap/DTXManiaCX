@@ -3481,6 +3481,7 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.PreparedPreviewState = _previewController.PreparedState.ToString();
             telemetry.PreparedPreviewElapsedMs = _previewController.PlayedMs;
             telemetry.PreparedPreviewDurationMs = _previewController.PreparedDurationMs;
+            telemetry.SelectedPreviewImageReady = _previewImagePanel?.IsPreviewImageSettled ?? true;
         }
 
         #endregion

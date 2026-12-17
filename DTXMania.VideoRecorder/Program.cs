@@ -114,6 +114,7 @@ internal static class Program
                 {
                     SongSelectLeadFrames = RenderSongSelectLeadFrames,
                     PlayWholePreview = true,
+                    WaitForPreparedPreviewImage = true,
                     ResultHoldFrames = RenderResultHoldFrames
                 };
                 capture = new OfflineCaptureSession(game, workflowOptions);

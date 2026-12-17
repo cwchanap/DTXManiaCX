@@ -94,8 +94,39 @@ public class JudgementTextPopupLogicTests
         var popup = Assert.Single(GetActivePopups(manager));
         Assert.Equal("Great", popup.Text);
         Assert.Equal(
-            new Vector2(PerformanceUILayout.GetLaneX(judgementEvent.Lane), PerformanceUILayout.JudgelineY - 50),
+            new Vector2(
+                PerformanceUILayout.GetLaneX(judgementEvent.Lane),
+                PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(judgementEvent.Lane)),
             popup.CurrentPosition);
+    }
+
+    [Fact]
+    public void SpawnPopup_WithFont_ShouldCenterEachWordOnItsLaneRowNextToItsLagRun()
+    {
+        // The sprite sheet is missing, so words come from this fallback while the
+        // lag numbers still draw from their own sheet on the NX rows.
+        var font = new Mock<IFont>();
+        font.Setup(f => f.MeasureString(It.IsAny<string>())).Returns(new Vector2(80, 24));
+        var manager = CreateManager(font.Object);
+
+        for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            manager.SpawnPopup(new JudgementEvent(lane, lane, 0.0, JudgementType.Perfect));
+
+        var popups = GetActivePopups(manager);
+        Assert.Equal(PerformanceUILayout.LaneCount, popups.Count);
+        var lagOffsets = new HashSet<float>();
+        for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+        {
+            var center = popups[lane].CurrentPosition + new Vector2(40, 12);
+            Assert.Equal(PerformanceUILayout.GetLaneX(lane), center.X);
+            Assert.Equal(PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(lane), center.Y);
+            lagOffsets.Add(PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(lane, 2).Y - center.Y);
+        }
+
+        // Every lag run sits the same distance below its word, and the LC and
+        // HH words (rows -1 and 1) no longer share a line.
+        Assert.Single(lagOffsets);
+        Assert.NotEqual(popups[0].CurrentPosition.Y, popups[1].CurrentPosition.Y);
     }
 
     [Fact]
