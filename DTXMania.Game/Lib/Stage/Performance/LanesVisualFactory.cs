@@ -18,6 +18,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         void DrawNotes(SpriteBatch batch, IEnumerable<Note> notes, double time);
         void DrawMeasureLines(SpriteBatch batch, IEnumerable<MeasureLine> lines, double time);
         void DrawNoteOverlays(SpriteBatch batch, IEnumerable<Note> notes, double time);
+        /// <summary>Draws left bass chips apart from LP chips (NX LBDGraphics type B).</summary>
+        void SetColorCodedLeftBass(bool colorCoded) { }
     }
 
     internal interface ILanesPadRenderer : IDisposable

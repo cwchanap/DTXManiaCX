@@ -89,10 +89,11 @@ namespace DTXMania.Test.Config
                 ["Risky"] = (typeof(IntegerConfigItem), 1, "1"),
                 ["DamageLevel"] = (typeof(DropdownConfigItem), GaugeDamageLevel.High, "High"),
                 ["ShareCymbalLanes"] = (typeof(ToggleConfigItem), true, "True"),
+                ["ColorCodeLeftBass"] = (typeof(ToggleConfigItem), true, "True"),
             };
 
         [Fact]
-        public void VisibleDescriptorKeys_ShouldBeExactlyThe19IndependentOrdinarySettings()
+        public void VisibleDescriptorKeys_ShouldBeExactlyThe20IndependentOrdinarySettings()
         {
             Assert.Equal(
                 new[]
@@ -101,7 +102,7 @@ namespace DTXMania.Test.Config
                     "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                     "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                     "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                    "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
+                    "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                     "FullScreen", "VSyncWait",
                 }.OrderBy(key => key, StringComparer.Ordinal),
                 VisibleOrdinaryDescriptorKeys
@@ -151,6 +152,7 @@ namespace DTXMania.Test.Config
         [Theory]
         [InlineData("ScrollSpeed", "Scroll Speed: x1.0", "Sets how fast notes scroll down the lanes.")]
         [InlineData("ShareCymbalLanes", "Cymbal Group: Separate", "Shared lets CY and RD pads hit each other's notes, like NX's CY Group.")]
+        [InlineData("ColorCodeLeftBass", "LBD Graphics: Type A", "Type B draws left bass chips apart from LP chips, like NX's LBDGraphics.")]
         [InlineData("LaneDisplayMode", "Lane Display: ALL ON", "Controls drum lane background and measure line visibility. No effect when Note Display is TAB.")]
         public void Create_ShouldUseIndependentMetadataTextAndFormatters(
             string key,

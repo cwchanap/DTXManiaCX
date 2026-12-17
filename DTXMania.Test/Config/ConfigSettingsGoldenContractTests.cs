@@ -162,6 +162,7 @@ namespace DTXMania.Test.Config
                     ("Risky: Off", "Fail after this many Poor/Miss judgements. Off uses the life gauge."),
                     ("Damage Level: Normal", "Controls Miss damage to the life gauge."),
                     ("Cymbal Group: Separate", "Shared lets CY and RD pads hit each other's notes, like NX's CY Group."),
+                    ("LBD Graphics: Type A", "Type B draws left bass chips apart from LP chips, like NX's LBDGraphics."),
                     ("> Drum Key Mapping", "Assign keys for each drum lane.")
                 });
             }
@@ -197,6 +198,7 @@ namespace DTXMania.Test.Config
                     config.Risky = 7;
                     config.DamageLevel = GaugeDamageLevel.High;
                     config.ShareCymbalLanes = true;
+                    config.ColorCodeLeftBass = true;
                 });
             using (inputManager)
             using (resourceManager)
@@ -244,6 +246,7 @@ namespace DTXMania.Test.Config
                     ("Risky: 7", "Fail after this many Poor/Miss judgements. Off uses the life gauge."),
                     ("Damage Level: High", "Controls Miss damage to the life gauge."),
                     ("Cymbal Group: Shared", "Shared lets CY and RD pads hit each other's notes, like NX's CY Group."),
+                    ("LBD Graphics: Type B", "Type B draws left bass chips apart from LP chips, like NX's LBDGraphics."),
                     ("> Drum Key Mapping", "Assign keys for each drum lane.")
                 });
             }

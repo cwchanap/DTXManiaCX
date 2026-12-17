@@ -69,6 +69,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _skillPanel = visuals.CreateSkillPanel();
                 _skillMeter = visuals.CreateSkillMeter();
                 _notes = visuals.CreateNotes();
+                _notes.SetColorCodedLeftBass(config.ColorCodeLeftBass);
                 _effects = visuals.CreateEffects();
                 _fontPopups = visuals.CreateFontPopups();
                 _spritePopups = visuals.CreateSpritePopups(e => _fontPopups.SpawnPopup(e));

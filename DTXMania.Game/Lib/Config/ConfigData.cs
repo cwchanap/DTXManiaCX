@@ -61,6 +61,12 @@ namespace DTXMania.Game.Lib.Config
         public bool ShareCymbalLanes { get; set; } = false;
 
         /// <summary>
+        /// When true, left bass (LBD) chips use their own cell of the NX chip sheet instead
+        /// of the LP chip (DTXManiaNX LBDGraphics type B). Offline renders turn it on.
+        /// </summary>
+        public bool ColorCodeLeftBass { get; set; } = false;
+
+        /// <summary>
         /// Input Adjust in milliseconds, with DTXManiaNX InputAdjustTimeDrums meaning and range
         /// (-99 to +99): every player hit is judged at its time plus this value, so a negative
         /// value judges hits earlier, for players (or setups) that hit late. <c>0</c> is no

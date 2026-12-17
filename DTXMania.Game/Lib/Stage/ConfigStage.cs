@@ -927,6 +927,10 @@ namespace DTXMania.Game.Lib.Stage
                 ConfigSettings.ShareCymbalLanes,
                 _configManager);
 
+            var leftBassGraphicsItem = ConfigItemFactory.Create(
+                ConfigSettings.ColorCodeLeftBass,
+                _configManager);
+
             var drumKeyItem = new NavigationConfigItem("Drum Key Mapping",
                 () => NavigateToDrumConfig())
             { Description = "Assign keys for each drum lane." };
@@ -956,6 +960,7 @@ namespace DTXMania.Game.Lib.Stage
             drumItems.Add(riskyItem);
             drumItems.Add(damageLevelItem);
             drumItems.Add(cymbalGroupItem);
+            drumItems.Add(leftBassGraphicsItem);
             drumItems.Add(drumKeyItem);
 
             _categories = new List<ConfigCategory>
