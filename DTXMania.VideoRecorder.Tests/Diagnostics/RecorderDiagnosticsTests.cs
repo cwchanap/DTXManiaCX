@@ -289,6 +289,28 @@ public sealed class RecorderDiagnosticsTests
     }
 
     [Fact]
+    public void RecordHoldResult_TargetBeforeBaseline_ShouldAcceptAnAlreadyCompleteHold()
+    {
+        var output = CreateTemporaryDirectory();
+        try
+        {
+            var diagnostics = new RecorderDiagnostics(output, "run-late", "api-secret", "obs-secret");
+
+            // Result first drew at 1000; 189 frames later is 1189, before the 1250 baseline.
+            diagnostics.RecordHoldResult(baselineFrameCount: 1250, targetFrameCount: 1189, observedFrameCount: 1250);
+
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => diagnostics.RecordHoldResult(baselineFrameCount: 1250, targetFrameCount: -1, observedFrameCount: 1250));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => diagnostics.RecordHoldResult(baselineFrameCount: 1250, targetFrameCount: 1189, observedFrameCount: 1100));
+        }
+        finally
+        {
+            DeleteDirectory(output);
+        }
+    }
+
+    [Fact]
     public async Task WriteAsync_WithScreenshotsAndCaptureEvidence_ShouldPersistPngsAndEvidenceWithoutBase64()
     {
         var output = CreateTemporaryDirectory();

@@ -99,8 +99,9 @@ public sealed class RecordWorkflowTests
         var game = new FakeGame(
             Title(),
             SongSelect("indexed chart"),
-            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":10500,\"preparedPreviewDurationMs\":12016"),
-            Snapshot("SongSelect", "\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":12020,\"preparedPreviewDurationMs\":12016"),
+            PreviewAt(0),
+            PreviewAt(10500),
+            PreviewAt(12020),
             Transition(),
             Performance(),
             Result("indexed chart"));
@@ -117,8 +118,65 @@ public sealed class RecordWorkflowTests
         // 10.5 s is past the ten-second floor but short of the 12 s file.
         var startPreview = game.Events.IndexOf("start-preview");
         var activate = game.Events.IndexOf("activate");
-        Assert.Equal(2, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
+        Assert.Equal(3, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
     }
+
+    [Fact]
+    public async Task RunAsync_WholePreviewThatKeepsAdvancing_ShouldOutlastTheStageTimeout()
+    {
+        // A slow render: the preview keeps advancing, and the whole pass takes
+        // longer than one stage timeout of wall time.
+        var states = new List<GameStateSnapshot> { Title(), SongSelect("indexed chart") };
+        for (var elapsed = 0; elapsed <= 12500; elapsed += 500)
+            states.Add(PreviewAt(elapsed));
+        states.AddRange(new[] { Transition(), Performance(), Result("indexed chart") });
+        var game = new FakeGame(states.ToArray());
+        var workflow = new RecordWorkflow(
+            game,
+            new FakeCapture(game.Events),
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events) with
+            {
+                PlayWholePreview = true,
+                StageTimeout = TimeSpan.FromMilliseconds(250),
+                DelayAsync = (delay, token) => Task.Delay(TimeSpan.FromMilliseconds(20), token)
+            });
+
+        await workflow.RunAsync(CancellationToken.None);
+
+        Assert.Contains("activate", game.Events);
+    }
+
+    [Fact]
+    public async Task RunAsync_WholePreviewThatStalls_ShouldTimeOutBeforeActivating()
+    {
+        var game = new FakeGame(
+            Title(),
+            SongSelect("indexed chart"),
+            PreviewAt(0),
+            PreviewAt(4000),
+            PreviewAt(4000),
+            PreviewAt(4000));
+        var workflow = new RecordWorkflow(
+            game,
+            new FakeCapture(game.Events),
+            "chart.dtx",
+            CreateStartOptions(),
+            FastOptions(game.Events) with
+            {
+                PlayWholePreview = true,
+                StageTimeout = TimeSpan.FromMilliseconds(250)
+            });
+
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => workflow.RunAsync(CancellationToken.None));
+
+        Assert.DoesNotContain("activate", game.Events);
+    }
+
+    private static GameStateSnapshot PreviewAt(double elapsedMs) =>
+        Snapshot("SongSelect", $"\"selectedSongTitle\":\"indexed chart\",\"preparedPreviewState\":\"Playing\",\"preparedPreviewElapsedMs\":{elapsedMs},\"preparedPreviewDurationMs\":12016");
 
     [Fact]
     public async Task RunAsync_LivePreview_ShouldKeepTheTenSecondTarget()
