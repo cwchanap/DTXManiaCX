@@ -189,13 +189,6 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Applies queued items on the calling (update) thread, at most
-        /// <see cref="MaxActionsPerDrain"/> callbacks per call. Stops immediately if
-        /// a callback retires the scope (e.g. a synchronous InstantTransition
-        /// deactivated the stage); the remaining items were already dropped by
-        /// <see cref="Retire"/>.
-        /// </summary>
-        /// <summary>
         /// Blocks the calling (update) thread until a callback is queued, the scope
         /// retires or <paramref name="timeout"/> passes. Returns true when a
         /// callback is ready for <see cref="Drain"/>.
@@ -217,6 +210,13 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        /// <summary>
+        /// Applies queued items on the calling (update) thread, at most
+        /// <see cref="MaxActionsPerDrain"/> callbacks per call. Stops immediately if
+        /// a callback retires the scope (e.g. a synchronous InstantTransition
+        /// deactivated the stage); the remaining items were already dropped by
+        /// <see cref="Retire"/>.
+        /// </summary>
         public void Drain()
         {
             for (var applied = 0; applied < MaxActionsPerDrain; applied++)

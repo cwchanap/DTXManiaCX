@@ -223,17 +223,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     IOfflineCaptureControl? IStageGame.OfflineCapture => _offlineCapture;
 
-    private StageType? _lastDrawnStageType;
-    private long _currentStageFirstCapturedFrame = -1;
+    private readonly StageFirstFrameTracker _stageFirstFrames = new();
 
-    long? IGameContext.CurrentStageFirstCapturedFrame
-    {
-        get
-        {
-            var frame = Interlocked.Read(ref _currentStageFirstCapturedFrame);
-            return frame < 0 ? null : frame;
-        }
-    }
+    long? IGameContext.GetStageFirstCapturedFrame(IStage? stage) =>
+        _stageFirstFrames.GetFirstCapturedFrame(stage);
 
     /// <summary>
     /// Records the captured index of the frame about to be drawn when the stage
@@ -242,15 +235,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     /// </summary>
     private void TrackStageFirstCapturedFrame()
     {
-        var stageType = StageManager?.CurrentStage?.Type;
-        if (stageType == _lastDrawnStageType)
-            return;
-
-        _lastDrawnStageType = stageType;
         var capture = _offlineCapture?.GetSnapshot();
-        Interlocked.Exchange(
-            ref _currentStageFirstCapturedFrame,
-            capture is { State: OfflineCaptureState.Capturing } ? capture.CapturedFrameCount : -1);
+        _stageFirstFrames.ObserveDraw(
+            StageManager?.CurrentStage,
+            capture is { State: OfflineCaptureState.Capturing } ? capture.CapturedFrameCount : null);
     }
 
     /// <summary>
