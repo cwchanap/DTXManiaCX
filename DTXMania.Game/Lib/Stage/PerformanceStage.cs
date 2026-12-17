@@ -108,6 +108,15 @@ namespace DTXMania.Game.Lib.Stage
         // Gameplay state
         private bool _isLoading = true;
         private bool _isReady = false;
+
+        /// <summary>
+        /// An offline render holds the update thread while the chart and its
+        /// sounds load, so the video goes straight from the loading screen to a
+        /// ready playfield instead of recording seconds of an empty one.
+        /// </summary>
+        protected override bool HoldsFramesForBackgroundWork =>
+            _isLoading
+            && _game?.OfflineCapture?.GetSnapshot().State == DTXMania.Game.Lib.Offline.OfflineCaptureState.Capturing;
         private double _readyCountdown = GameConstants.Performance.ReadyCountdownSeconds;
         private GameTime _currentGameTime = null!;
         private double _totalTime = 0.0;
