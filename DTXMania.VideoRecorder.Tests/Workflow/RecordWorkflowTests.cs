@@ -95,14 +95,14 @@ public sealed class RecordWorkflowTests
     }
 
     [Fact]
-    public async Task RunAsync_ReportedPreviewLength_ShouldWaitForTheWholePreview()
+    public async Task RunAsync_ReportedPreviewLength_ShouldWaitUntilHalfASecondBeforeItsEnd()
     {
         var game = new FakeGame(
             Title(),
             SongSelect("indexed chart"),
             PreviewAt(0),
-            PreviewAt(10500),
-            PreviewAt(12020),
+            PreviewAt(11500),
+            PreviewAt(11520),
             Transition(),
             Performance(),
             Result("indexed chart"));
@@ -116,11 +116,12 @@ public sealed class RecordWorkflowTests
 
         await workflow.RunAsync(CancellationToken.None);
 
-        // 10.5 s is past the ten-second floor but short of the 12 s file.
+        // 11.5 s is past the ten-second floor but short of 0.5 s before the
+        // end of the 12.016 s file; 11.52 s is past it.
         var startPreview = game.Events.IndexOf("start-preview");
         var activate = game.Events.IndexOf("activate");
         Assert.Equal(3, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
-        // One poll-interval pause before each progress wait (0 -> 10.5 s -> 12 s),
+        // One poll-interval pause before each progress wait (0 -> 11.5 s -> 11.52 s),
         // so a fast render cannot spin probes back to back.
         Assert.Equal(2, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e.StartsWith("delay:", StringComparison.Ordinal)));
     }
@@ -243,9 +244,10 @@ public sealed class RecordWorkflowTests
 
     [Theory]
     [InlineData(2000, 10000)]
-    [InlineData(12016, 12016)]
+    [InlineData(12016, 11516)]
+    [InlineData(10300, 10000)]
     [InlineData(0, 10000)]
-    public void PreviewTargetMs_WholePreview_ShouldCoverTheFileAndTenSeconds(double durationMs, double expectedMs)
+    public void PreviewTargetMs_WholePreview_ShouldStopHalfASecondBeforeTheEndAndCoverTenSeconds(double durationMs, double expectedMs)
     {
         var state = Snapshot("SongSelect", $"\"preparedPreviewDurationMs\":{durationMs}");
 

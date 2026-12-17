@@ -135,8 +135,9 @@ contract — this canonical seeding is render-only.
 ### Video timeline
 
 A render opens on 0.5 s (30 frames) of the prepared song select held
-still, then plays one whole pass of the chart's preview sound, and at
-least ten seconds of it (a shorter preview loops), then plays the chart. It closes on the
+still, then plays one pass of the chart's preview sound up to 0.5 s
+before its end, and at least ten seconds of it (a shorter preview loops),
+then plays the chart. It closes on the
 Result reveal (about 1.15 s) plus 2 s of the settled Result screen,
 counted from the first frame Result drew. `record` (OBS) keeps its
 ten-second preview and wall-clock Result hold.

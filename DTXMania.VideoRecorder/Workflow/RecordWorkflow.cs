@@ -18,15 +18,21 @@ internal sealed class RecordWorkflow
     private static readonly TimeSpan PreviewMinimum = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan LeadPollInterval = TimeSpan.FromMilliseconds(15);
 
+    /// <summary>How long before the end of the preview sound an offline render moves on.</summary>
+    internal static readonly TimeSpan WholePreviewEndTrim = TimeSpan.FromMilliseconds(500);
+
     /// <summary>
     /// The preview plays for <see cref="PreviewMinimum"/>. With
-    /// <paramref name="wholePreview"/> (offline render) it also covers one whole
-    /// pass of the chart's preview sound (typically about 12 s) when the game
-    /// reports its length.
+    /// <paramref name="wholePreview"/> (offline render) it plays one pass of the
+    /// chart's preview sound up to <see cref="WholePreviewEndTrim"/> before its end
+    /// (typically about 11.5 s) when the game reports its length, and still at
+    /// least <see cref="PreviewMinimum"/>.
     /// </summary>
     internal static double PreviewTargetMs(GameStateSnapshot state, bool wholePreview) =>
         wholePreview
-            ? Math.Max(PreviewMinimum.TotalMilliseconds, state.PreparedPreviewDurationMs)
+            ? Math.Max(
+                PreviewMinimum.TotalMilliseconds,
+                state.PreparedPreviewDurationMs - WholePreviewEndTrim.TotalMilliseconds)
             : PreviewMinimum.TotalMilliseconds;
 
     private readonly IGameRecordingControl _game;
