@@ -183,13 +183,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_disposed || judgementEvent == null)
                 return;
 
-            // Get the lane center position
-            var lanePosition = GetLaneCenterPosition(judgementEvent.Lane);
-
             // Get the text for this judgement type
             if (JudgementTexts.TryGetValue(judgementEvent.Type, out var text))
             {
-                var popup = new JudgementTextPopup(text, lanePosition, judgementType: judgementEvent.Type);
+                var popup = new JudgementTextPopup(
+                    text,
+                    GetPopupPosition(judgementEvent.Lane, text),
+                    judgementType: judgementEvent.Type);
                 _activePopups.Add(popup);
             }
             else
@@ -260,10 +260,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
         #region Private Methods
 
         /// <summary>
-        /// Get the center position for a specific lane
+        /// Top-left of a fallback word: centered on the lane's NX judge text row,
+        /// the same row the sprite text and the lag numbers use, so adjacent lanes
+        /// do not share a line and the lag run stays next to its word.
         /// </summary>
-        /// <param name="laneIndex">Lane index (0-8)</param>
-        /// <returns>Center position of the lane</returns>
+        private Vector2 GetPopupPosition(int laneIndex, string text)
+        {
+            var center = GetLaneCenterPosition(laneIndex);
+            var size = _font?.MeasureString(text) ?? Vector2.Zero;
+            return new Vector2(center.X - size.X / 2f, center.Y - size.Y / 2f);
+        }
+
+        /// <summary>
+        /// Center of a lane's judge text row (screen center for an invalid lane).
+        /// </summary>
+        /// <param name="laneIndex">Lane index</param>
+        /// <returns>Center of the lane's text row</returns>
         private Vector2 GetLaneCenterPosition(int laneIndex)
         {
             if (laneIndex < 0 || laneIndex >= PerformanceUILayout.LaneCount)
@@ -272,13 +284,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return new Vector2(PerformanceUILayout.ScreenWidth / 2, PerformanceUILayout.JudgelineY - 50);
             }
 
-            // Get lane center X position
-            var laneX = PerformanceUILayout.GetLaneX(laneIndex);
-
-            // Position text slightly above the judgement line
-            var textY = PerformanceUILayout.JudgelineY - 50;
-
-            return new Vector2(laneX, textY);
+            return new Vector2(
+                PerformanceUILayout.GetLaneX(laneIndex),
+                PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(laneIndex));
         }
 
         /// <summary>

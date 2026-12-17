@@ -28,6 +28,8 @@ public sealed class GameTelemetrySnapshot
     public double? PreparedPreviewElapsedMs { get; set; }
     /// <summary>One pass of the prepared preview sound in ms (0 when unknown).</summary>
     public double? PreparedPreviewDurationMs { get; set; }
+    /// <summary>Song select's preview image has finished loading for the selection.</summary>
+    public bool? SelectedPreviewImageReady { get; set; }
     public bool? AutoPlayEnabled { get; set; }
     public bool? StageCompleted { get; set; }
     public double? CurrentSongTimeMs { get; set; }

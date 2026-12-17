@@ -106,6 +106,20 @@ internal sealed class RecordWorkflow
                     .ConfigureAwait(false);
             }
             RecordStep("ChartPrepared");
+            if (_options.WaitForPreparedPreviewImage)
+            {
+                // Preparing can change the selection, which reloads the preview
+                // image after a short rest; capture must not open on its placeholder.
+                // A game that does not report the image (null) is not waited on.
+                var settled = await WaitForStateAsync(
+                        state => string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                            && state.SelectedPreviewImageReady != false,
+                        _options.SetupTimeout,
+                        "prepared song select preview image loaded",
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                RecordStep("PreviewImageReady", settled);
+            }
             var preparedScreenshot = await EnsureScreenshotAsync(cancellationToken).ConfigureAwait(false);
             _diagnostics?.SetScreenshot(
                 RecorderDiagnostics.PreparedSongSelectScreenshotFileName,

@@ -213,6 +213,16 @@ namespace DTXMania.Game.Lib.Stage
             if (_currentPhase == StagePhase.Inactive)
                 return;
 
+            // An instant transition activates a stage inside the outgoing stage's
+            // update and draws it in the same tick, before its own first update
+            // could hold. Hold here too so that first frame is not a loading frame.
+            if (_isFirstUpdate)
+            {
+                HoldForBackgroundWork();
+                if (_currentPhase == StagePhase.Inactive)
+                    return;
+            }
+
             OnDraw(deltaTime);
         }
 

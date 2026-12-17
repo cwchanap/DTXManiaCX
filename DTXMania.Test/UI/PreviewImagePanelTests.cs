@@ -68,6 +68,29 @@ public class PreviewImagePanelTests
     }
 
     [Fact]
+    public void IsPreviewImageSettled_ShouldStayFalseUntilTheSelectedImageLoads()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        Assert.True(panel.IsPreviewImageSettled);
+
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+        Assert.False(panel.IsPreviewImageSettled);
+
+        // Resting starts the load; the placeholder still shows while it decodes.
+        panel.Update(PreviewImageWait);
+        var request = Assert.Single(loader.TextureRequests);
+        Assert.False(panel.IsPreviewImageSettled);
+
+        Assert.True(request.Complete(new Mock<ITexture>().Object));
+        Assert.True(panel.IsPreviewImageSettled);
+
+        // A different selection starts over.
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+        Assert.False(panel.IsPreviewImageSettled);
+    }
+
+    [Fact]
     public void Update_ShouldLoadImageOnlyAfterCursorRestsForPreviewImageWait()
     {
         var loader = new FakeBackgroundAssetLoader();

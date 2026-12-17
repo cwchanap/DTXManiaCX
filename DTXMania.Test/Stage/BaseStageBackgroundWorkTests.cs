@@ -368,6 +368,50 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public async Task InstantTransition_HoldingStage_ShouldBeLoadedOnItsFirstDraw()
+        {
+            // SongTransition -> Performance: the outgoing stage's update changes
+            // stage instantly, and StageManager draws the new stage in the same
+            // tick, before the new stage's own first update.
+            var game = ReflectionHelpers.CreateGame(new Mock<IResourceManager>().Object);
+            using var stageManager = new StageManager(game);
+            var outgoing = new TestStage(game, StageType.SongTransition, null);
+            var holding = new TestStage(game, StageType.Performance, null);
+            var stages = (Dictionary<StageType, IStage>)typeof(StageManager)
+                .GetField("_stages", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .GetValue(stageManager)!;
+            foreach (var stage in new[] { outgoing, holding })
+            {
+                stage.StageManager = stageManager;
+                stages[stage.Type] = stage;
+            }
+
+            var loaded = false;
+            var drawsSawLoaded = new List<bool>();
+            Task? worker = null;
+            holding.HoldFrames = () => !loaded;
+            holding.ActivateAction = () =>
+            {
+                var scope = holding.ActivatedScope!;
+                worker = Task.Run(async () =>
+                {
+                    await Task.Delay(50);
+                    scope.Post(() => loaded = true);
+                });
+            };
+            holding.DrawAction = () => drawsSawLoaded.Add(loaded);
+            outgoing.UpdateAction = () => outgoing.ForwardChangeStage(StageType.Performance, new InstantTransition());
+
+            stageManager.ChangeStage(StageType.SongTransition, new InstantTransition());
+            stageManager.Update(0.016);
+            stageManager.Draw(0.016);
+            await worker!.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Same(holding, stageManager.CurrentStage);
+            Assert.Equal(new[] { true }, drawsSawLoaded);
+        }
+
+        [Fact]
         public void Update_WithoutFrameHold_ShouldNotWaitForWorkers()
         {
             var stage = CreateStage();
@@ -419,6 +463,15 @@ namespace DTXMania.Test.Stage
             public int FirstUpdateCalls { get; private set; }
             public int UpdateCalls { get; private set; }
 
+            public Action? ActivateAction { get; set; }
+            public Action? UpdateAction { get; set; }
+            public Action? DrawAction { get; set; }
+
+            protected override void OnDraw(double deltaTime)
+            {
+                DrawAction?.Invoke();
+            }
+
             public void ForwardChangeStage(StageType stageType, IStageTransition? transition = null)
             {
                 ChangeStage(stageType, transition);
@@ -432,6 +485,7 @@ namespace DTXMania.Test.Stage
             protected override void OnActivate()
             {
                 ActivatedScope = BackgroundWork;
+                ActivateAction?.Invoke();
             }
 
             protected override void OnDeactivate()
@@ -452,6 +506,7 @@ namespace DTXMania.Test.Stage
             {
                 UpdateCalls++;
                 Order.Add("update");
+                UpdateAction?.Invoke();
             }
         }
     }

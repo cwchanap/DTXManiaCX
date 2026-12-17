@@ -32,6 +32,12 @@ internal sealed record RecordWorkflowOptions
     public bool PlayWholePreview { get; init; }
 
     /// <summary>
+    /// Render: after preparing the chart, wait until song select's preview image
+    /// has loaded, so the opening frames never show its placeholder.
+    /// </summary>
+    public bool WaitForPreparedPreviewImage { get; init; }
+
+    /// <summary>
     /// Offline Result hold in captured frames. Counted from the first frame
     /// Result drew when the game reports it, else from the hold's baseline.
     /// </summary>
