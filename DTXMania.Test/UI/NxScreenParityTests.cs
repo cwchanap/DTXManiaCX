@@ -464,6 +464,14 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void ChipSheet_NxCell_ColorCodedLeftBass_ShouldUseTheLbdCellAndLeaveLpAlone()
+        {
+            // NX LBDGraphics type B: the LBD cell between RD and LC.
+            Assert.Equal(new Rectangle(480, 0, 58, 64), NoteRenderer.GetNxChipCell(0x1C, colorCodedLeftBass: true));
+            Assert.Equal(new Rectangle(660, 0, 58, 64), NoteRenderer.GetNxChipCell(0x1B, colorCodedLeftBass: true));
+        }
+
+        [Fact]
         public void ChipSheet_NxCell_ForNonDrumChannel_ShouldBeNull()
         {
             Assert.Null(NoteRenderer.GetNxChipCell(0x01));

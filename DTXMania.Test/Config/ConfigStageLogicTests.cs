@@ -1451,6 +1451,7 @@ public class ConfigStageLogicTests
                 i => Assert.Equal("Risky", i.Name),
                 i => Assert.Equal("Damage Level", i.Name),
                 i => Assert.Equal("Cymbal Group", i.Name),
+                i => Assert.Equal("LBD Graphics", i.Name),
                 i => Assert.Equal("Drum Key Mapping", i.Name));
 
             Assert.DoesNotContain(

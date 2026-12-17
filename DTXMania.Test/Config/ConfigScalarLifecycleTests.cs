@@ -233,7 +233,7 @@ namespace DTXMania.Test.Config
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
+                "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                 "EnableGameApi", "GameApiPort", "GameApiKey",
             };
 
@@ -241,7 +241,7 @@ namespace DTXMania.Test.Config
             {
                 Assert.NotNull(typeof(ConfigData).GetProperty(name));
             }
-            Assert.Equal(27, expected.Length);
+            Assert.Equal(28, expected.Length);
         }
     }
 }

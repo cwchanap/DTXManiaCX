@@ -676,6 +676,7 @@ public sealed class RecordingSandboxTests
             Assert.Equal("100", rows["PlaySpeedPercent"]);
             Assert.Equal("0", rows["PitchSemitones"]);
             Assert.Equal("False", rows["Metronome"]);
+            Assert.Equal("True", rows["ColorCodeLeftBass"]);
             Assert.False(rows.ContainsKey("ScrollSpeed"));
             for (var lane = 0; lane < 10; lane++)
                 Assert.Equal("True", rows[$"AutoPlay.{lane}"]);

@@ -108,7 +108,7 @@ internal sealed class RecordingSandbox
     /// absolute <paramref name="skinPath"/>), a run-local SystemSkinRoot, the
     /// selected SongRoot.0, windowed 1280x720, full AutoPlay/NoFail/API
     /// overrides and a fixed prepared-run profile (PlaySpeedPercent=100,
-    /// PitchSemitones=0, Metronome=false, plus ScrollSpeed only when
+    /// PitchSemitones=0, Metronome=false, ColorCodeLeftBass=true, plus ScrollSpeed only when
     /// <paramref name="scrollSpeedPercent"/> is given) with fresh API
     /// credentials.
     /// </summary>
@@ -163,6 +163,9 @@ internal sealed class RecordingSandbox
             ["PlaySpeedPercent"] = "100",
             ["PitchSemitones"] = "0",
             ["Metronome"] = "False",
+            // Renders draw left bass chips apart from LP chips (NX LBDGraphics type B),
+            // whatever the player uses.
+            ["ColorCodeLeftBass"] = "True",
         };
         if (scrollSpeedPercent is { } percent)
             seed["ScrollSpeed"] = percent.ToString(CultureInfo.InvariantCulture);

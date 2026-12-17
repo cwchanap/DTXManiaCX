@@ -174,6 +174,15 @@ namespace DTXMania.Game.Lib.Config
             baseDescription: "Shared lets CY and RD pads hit each other's notes, like NX's CY Group.",
             booleanFormatter: shared => shared ? "Shared" : "Separate");
 
+        public static ConfigSetting<bool> ColorCodeLeftBass { get; } = new(
+            nameof(ConfigData.ColorCodeLeftBass),
+            config => config.ColorCodeLeftBass,
+            (config, value) => config.ColorCodeLeftBass = value,
+            SettingCodecs.Bool,
+            label: "LBD Graphics",
+            baseDescription: "Type B draws left bass chips apart from LP chips, like NX's LBDGraphics.",
+            booleanFormatter: colorCoded => colorCoded ? "Type B" : "Type A");
+
         public static ConfigSetting<int> InputAdjustMs { get; } = new(
             nameof(ConfigData.InputAdjustMs),
             config => config.InputAdjustMs,
@@ -280,6 +289,7 @@ namespace DTXMania.Game.Lib.Config
             ShowCombo,
             ShowHitTimingFeedback,
             ShareCymbalLanes,
+            ColorCodeLeftBass,
             InputAdjustMs,
             EnableGameApi,
             GameApiPort,

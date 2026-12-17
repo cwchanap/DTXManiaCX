@@ -14,8 +14,8 @@ namespace DTXMania.Test.Config
 {
     /// <summary>
     /// HPA-803 phase-2 permanent descriptor contracts: one typed scalar catalog
-    /// (<see cref="ConfigSettings.All"/>) covers exactly the 27 live scalar
-    /// ConfigData properties; the 19 ordinary edit handles are public
+    /// (<see cref="ConfigSettings.All"/>) covers exactly the 28 live scalar
+    /// ConfigData properties; the 20 ordinary edit handles are public
     /// <see cref="ConfigSetting{T}"/> instances while the eight persistence-only
     /// descriptors (SkinPath/SystemSkinRoot/UseBoxDefSkin/ScreenWidth/
     /// ScreenHeight/EnableGameApi/GameApiPort/GameApiKey) share the catalog
@@ -65,9 +65,9 @@ namespace DTXMania.Test.Config
         // ── Catalog shape ────────────────────────────────────────────────
 
         [Fact]
-        public void All_ShouldHaveExactly27DescriptorsWithUniqueKeys()
+        public void All_ShouldHaveExactly28DescriptorsWithUniqueKeys()
         {
-            Assert.Equal(27, ConfigSettings.All.Count);
+            Assert.Equal(28, ConfigSettings.All.Count);
             Assert.Equal(
                 ConfigSettings.All.Count,
                 ConfigSettings.All.Select(setting => setting.Key).Distinct(StringComparer.Ordinal).Count());
@@ -96,8 +96,8 @@ namespace DTXMania.Test.Config
                 .Select(property => property.Name)
                 .ToArray();
 
-            // Exactly the 27 live scalars — nothing missing, nothing extra.
-            Assert.Equal(27, scalarProperties.Length);
+            // Exactly the 28 live scalars — nothing missing, nothing extra.
+            Assert.Equal(28, scalarProperties.Length);
             foreach (var name in scalarProperties)
             {
                 Assert.Single(ConfigSettings.All, setting => setting.Key == name);
@@ -131,7 +131,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void OrdinaryHandles_ShouldBeExactlyThe19ExpectedPublicStatics()
+        public void OrdinaryHandles_ShouldBeExactlyThe20ExpectedPublicStatics()
         {
             var handleProperties = typeof(ConfigSettings)
                 .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -145,7 +145,7 @@ namespace DTXMania.Test.Config
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
+                "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                 "FullScreen", "VSyncWait",
             };
             Assert.Equal(
@@ -164,7 +164,7 @@ namespace DTXMania.Test.Config
                     typeof(ConfigData).GetProperty(property.Name)!.PropertyType,
                     property.PropertyType.GetGenericArguments()[0]);
             }
-            Assert.Equal(19, expectedNames.Length);
+            Assert.Equal(20, expectedNames.Length);
         }
 
         [Theory]
@@ -437,6 +437,7 @@ namespace DTXMania.Test.Config
                 ["ShowCombo"] = false,
                 ["ShowHitTimingFeedback"] = true,
                 ["ShareCymbalLanes"] = true,
+                ["ColorCodeLeftBass"] = true,
                 ["InputAdjustMs"] = -12,
                 ["EnableGameApi"] = true,
                 ["GameApiPort"] = 9090,
@@ -672,6 +673,16 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
+        public void ColorCodeLeftBass_BooleanFormatter_ShouldUseNxLbdGraphicsTypeLabels()
+        {
+            var formatter = Descriptor("ColorCodeLeftBass").BooleanFormatter;
+
+            Assert.NotNull(formatter);
+            Assert.Equal("Type B", formatter!(true));
+            Assert.Equal("Type A", formatter(false));
+        }
+
+        [Fact]
         public void OrdinaryHandles_ShouldHaveExactlyOneWidgetShape()
         {
             foreach (var key in new[]
@@ -680,7 +691,7 @@ namespace DTXMania.Test.Config
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
                 "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
-                "ShowHitTimingFeedback", "ShareCymbalLanes", "InputAdjustMs",
+                "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                 "FullScreen", "VSyncWait",
             })
             {
@@ -695,7 +706,7 @@ namespace DTXMania.Test.Config
                 Assert.True(widgetKinds == 1,
                     $"{key} must carry exactly one widget shape (toggle/integer/dropdown).");
 
-                if (setting.ValueType == typeof(bool) && key != "ShareCymbalLanes")
+                if (setting.ValueType == typeof(bool) && key != "ShareCymbalLanes" && key != "ColorCodeLeftBass")
                     Assert.Null(setting.BooleanFormatter);
             }
         }

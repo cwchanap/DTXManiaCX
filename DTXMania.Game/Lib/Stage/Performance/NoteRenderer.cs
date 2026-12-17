@@ -77,6 +77,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // NX sheet geometry and two-pass chip drawing (pattern, then bar); CX Neon's
         // generated sheet keeps the CX column order and overlay cycle.
         private readonly bool _nxChipSheet;
+        private bool _colorCodedLeftBass;
+
+        public void SetColorCodedLeftBass(bool colorCoded) => _colorCodedLeftBass = colorCoded;
 
         #endregion
 
@@ -301,7 +304,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Draw the note using drum chip sprite if available, otherwise use colored rectangle
             if (_nxChipSheet
                 && _drumChipsTexture != null && _drumChipsTexture.Texture != null && !_drumChipsTexture.Texture.IsDisposed
-                && GetNxChipCell(note.Channel) is { } nxCell)
+                && GetNxChipCell(note.Channel, _colorCodedLeftBass) is { } nxCell)
             {
                 // NX tUpdateAndDraw_Chip_PatternOnly_Drums: every chip's animated pattern
                 // (pedal foot, cymbal, tom ring...) from rows 2-9; its bar follows in the
@@ -425,7 +428,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_nxChipSheet)
             {
                 // NX tUpdateAndDraw_Chip_Drums: the chip's bar from row 0.
-                if (GetNxChipCell(note.Channel) is not { } cell)
+                if (GetNxChipCell(note.Channel, _colorCodedLeftBass) is not { } cell)
                     return;
                 var barPosition = new Vector2(GetNxChipLeftX(note.LaneIndex, note.Channel),
                     GetCenteredTopY(noteY, DrumChipsSpriteHeight));
@@ -760,9 +763,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>
         /// A channel's cell in NX's 7_chips_drums.png (CStagePerfDrumsScreen): BD, HH, SD,
         /// HT, LT, FT, CY, RD, LBD, LC, HHO, LP from x=0; y and height cover one 64px row.
-        /// The left bass drum uses the LP cell, as NX's default LBD graphics (type A) do.
+        /// The left bass drum uses the LP cell, as NX's default LBD graphics (type A) do,
+        /// or with <paramref name="colorCodedLeftBass"/> its own cell (type B).
         /// </summary>
-        internal static Rectangle? GetNxChipCell(int channel)
+        internal static Rectangle? GetNxChipCell(int channel, bool colorCodedLeftBass = false)
         {
             (int x, int width)? cell = channel switch
             {
@@ -774,7 +778,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 0x17 => (302, 56), // FT
                 0x16 => (358, 74), // CY
                 0x19 => (432, 48), // RD
-                0x1C => (660, 58), // LBD (type A: the LP cell)
+                0x1C => colorCodedLeftBass ? (480, 58) : (660, 58), // LBD (type B: own cell; type A: the LP cell)
                 0x1A => (538, 74), // LC
                 0x18 => (612, 48), // HHO
                 0x1B => (660, 58), // LP
