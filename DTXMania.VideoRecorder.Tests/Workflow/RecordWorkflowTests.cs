@@ -120,6 +120,9 @@ public sealed class RecordWorkflowTests
         var startPreview = game.Events.IndexOf("start-preview");
         var activate = game.Events.IndexOf("activate");
         Assert.Equal(3, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e == "state:SongSelect"));
+        // One poll-interval pause before each progress wait (0 -> 10.5 s -> 12 s),
+        // so a fast render cannot spin probes back to back.
+        Assert.Equal(2, game.Events.Skip(startPreview).Take(activate - startPreview).Count(e => e.StartsWith("delay:", StringComparison.Ordinal)));
     }
 
     [Fact]

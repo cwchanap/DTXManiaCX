@@ -141,7 +141,9 @@ internal sealed class RecordWorkflow
                     token => _game.StartPreparedPreviewAsync(token),
                     cancellationToken)
                 .ConfigureAwait(false);
-            var previewPollInterval = _options.SongSelectLeadFrames is null || _options.PollInterval < LeadPollInterval
+            // A whole-preview (render) wait polls about once a frame so it stops
+            // close to the end of the pass; a live record keeps the normal interval.
+            var previewPollInterval = !_options.PlayWholePreview || _options.PollInterval < LeadPollInterval
                 ? (TimeSpan?)null
                 : LeadPollInterval;
             bool IsPlaying(GameStateSnapshot state)
@@ -168,6 +170,10 @@ internal sealed class RecordWorkflow
                     .ConfigureAwait(false);
                 while (preview.PreparedPreviewElapsedMs < PreviewTargetMs(preview, wholePreview: true))
                 {
+                    // Each wait returns on its first probe when the preview has
+                    // advanced, so pause between waits to keep the poll cadence.
+                    await _options.DelayAsync(previewPollInterval ?? _options.PollInterval, cancellationToken)
+                        .ConfigureAwait(false);
                     var progress = preview.PreparedPreviewElapsedMs;
                     preview = await WaitForStateAsync(
                             state => IsPlaying(state)
