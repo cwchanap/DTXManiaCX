@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
@@ -130,7 +131,8 @@ public sealed class RecordWorkflowTests
         for (var elapsed = 0; elapsed <= 12500; elapsed += 500)
             states.Add(PreviewAt(elapsed));
         states.AddRange(new[] { Transition(), Performance(), Result("indexed chart") });
-        var game = new FakeGame(states.ToArray());
+        var game = new FakeGame(states.ToArray()) { PreviewProbeDelay = TimeSpan.FromMilliseconds(40) };
+        var stageTimeout = TimeSpan.FromMilliseconds(250);
         var workflow = new RecordWorkflow(
             game,
             new FakeCapture(game.Events),
@@ -139,25 +141,27 @@ public sealed class RecordWorkflowTests
             FastOptions(game.Events) with
             {
                 PlayWholePreview = true,
-                StageTimeout = TimeSpan.FromMilliseconds(250),
-                DelayAsync = (delay, token) => Task.Delay(TimeSpan.FromMilliseconds(20), token)
+                StageTimeout = stageTimeout
             });
 
+        var clock = Stopwatch.StartNew();
         await workflow.RunAsync(CancellationToken.None);
 
+        // 26 delayed preview probes take about a second, four stage timeouts.
+        Assert.True(clock.Elapsed > stageTimeout * 2, $"The preview phase took only {clock.Elapsed}.");
         Assert.Contains("activate", game.Events);
     }
 
     [Fact]
     public async Task RunAsync_WholePreviewThatStalls_ShouldTimeOutBeforeActivating()
     {
+        // The preview keeps playing but its elapsed time stops at 4 s.
         var game = new FakeGame(
             Title(),
             SongSelect("indexed chart"),
             PreviewAt(0),
-            PreviewAt(4000),
-            PreviewAt(4000),
-            PreviewAt(4000));
+            PreviewAt(4000))
+        { RepeatLastState = true };
         var workflow = new RecordWorkflow(
             game,
             new FakeCapture(game.Events),
@@ -169,9 +173,12 @@ public sealed class RecordWorkflowTests
                 StageTimeout = TimeSpan.FromMilliseconds(250)
             });
 
+        var clock = Stopwatch.StartNew();
         await Assert.ThrowsAsync<TimeoutException>(
             () => workflow.RunAsync(CancellationToken.None));
 
+        Assert.True(clock.Elapsed >= TimeSpan.FromMilliseconds(250), $"Timed out after only {clock.Elapsed}.");
+        Assert.True(game.Events.Count(e => e == "state:SongSelect") > 4, "The stalled preview was not polled while playing.");
         Assert.DoesNotContain("activate", game.Events);
     }
 
@@ -1196,6 +1203,11 @@ public sealed class RecordWorkflowTests
         public string? CancelAt { get; init; }
         public CancellationTokenSource? Cancellation { get; init; }
         public int TransientProbeFailures { get; init; }
+        /// <summary>Wall-clock delay before answering a playing-preview probe (a slow render).</summary>
+        public TimeSpan PreviewProbeDelay { get; init; }
+        /// <summary>Keeps answering the last state once the queue runs out.</summary>
+        public bool RepeatLastState { get; init; }
+        private GameStateSnapshot? _lastState;
         public int TransientProbeFailuresRemaining { get; private set; } = -1;
         public string StandardOutput => "stdout";
         public string StandardError => "stderr";
@@ -1217,13 +1229,21 @@ public sealed class RecordWorkflowTests
                 TransientProbeFailuresRemaining--;
                 throw new InvalidOperationException("transient probe failure");
             }
-            var state = _states.Count > 0 ? _states.Dequeue() : new GameStateSnapshot();
+            var state = _states.Count > 0
+                ? _states.Dequeue()
+                : RepeatLastState && _lastState != null ? _lastState : new GameStateSnapshot();
+            _lastState = state;
             Events.Add($"state:{state.StageType}");
             LastSelectedSongTitle = state.SelectedSongTitle;
             if (string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal))
                 ObservedSongSelectTitles.Add(state.SelectedSongTitle);
             if (CancelAt == state.StageType)
                 Cancellation?.Cancel();
+            if (PreviewProbeDelay > TimeSpan.Zero
+                && string.Equals(state.PreparedPreviewState, "Playing", StringComparison.Ordinal))
+            {
+                return Task.Delay(PreviewProbeDelay, token).ContinueWith(_ => state, token);
+            }
             return Task.FromResult(state);
         }
 
