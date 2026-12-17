@@ -29,8 +29,8 @@
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
     <PackageReference Include="MMTools.Executables.Windows.X64" Version="1.0.6" />
     <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.*" />
     <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.*" />
@@ -38,7 +38,7 @@
     <!-- Pinned exactly: ImageFileDecoder frees stb_image's native buffer with
          Marshal.FreeHGlobal, which matches this version's internal allocator. -->
     <PackageReference Include="StbImageSharp" Version="[2.30.16]" />
-    <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
   </ItemGroup>
 
   <!-- SIL Open Font License files for Orbitron, ShareTechMono and Bravura.
