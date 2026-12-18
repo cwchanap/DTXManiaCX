@@ -35,6 +35,16 @@ namespace DTXMania.Test
     public class BaseGameTests
     {
         [Fact]
+        public void ContentRootDirectory_ShouldBeRootedContentFolderBesideExecutable()
+        {
+            var root = BaseGame.ContentRootDirectory;
+
+            Assert.True(Path.IsPathRooted(root));
+            Assert.Equal(Path.Combine(AppContext.BaseDirectory, "Content"), root);
+            Assert.True(File.Exists(Path.Combine(root, "NotoSerifJP.xnb")));
+        }
+
+        [Fact]
         public void CreateOfflineGraphicsRetrySettings_WhenRejectedSizeIsLarge_ShouldFallBackToVirtualSize()
         {
             var settings = new GraphicsSettings

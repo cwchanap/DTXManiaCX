@@ -291,13 +291,20 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         _graphicsDeviceManager = new GraphicsDeviceManager(this);
         ApplyPlatformGraphicsDefaults(_graphicsDeviceManager);
-        Content.RootDirectory = "Content";
+        Content.RootDirectory = ContentRootDirectory;
         IsMouseVisible = true;
 
         _loggerFactory = _gameCrashDiagnostics.LoggerFactory;
         _logger = _loggerFactory.CreateLogger<BaseGame>();
         (_gameUpdateService, _updateHttpClient) = CreateGameUpdateService(_loggerFactory);
     }
+
+    /// <summary>
+    /// Absolute path of the font <c>Content</c> folder next to the executable. MonoGame's macOS
+    /// TitleContainer resolves a relative root against <c>../Resources</c> whenever that folder
+    /// exists (as in the .app bundle), but a rooted path makes ContentManager open the file directly.
+    /// </summary>
+    internal static string ContentRootDirectory => Path.Combine(AppContext.BaseDirectory, "Content");
 
     private static (IGameUpdateService Service, HttpClient? OwnedHttpClient) CreateGameUpdateService(
         ILoggerFactory loggerFactory)
