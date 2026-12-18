@@ -530,7 +530,7 @@ namespace DTXMania.Test.Stage
             var resourceManager = new Mock<IResourceManager>();
             var titleFont = new Mock<IFont>();
             var artistFont = new Mock<IFont>();
-            var selectedSong = CreateSongNode(new SongChart { DrumLevel = 62, HasDrumChart = true });
+            var selectedSong = CreateSongNode(new SongChart { DifficultyLabel = "MASTER", DrumLevel = 62, HasDrumChart = true });
 
             ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
             ReflectionHelpers.SetPrivateField(stage, "_selectedSong", selectedSong);
@@ -557,6 +557,7 @@ namespace DTXMania.Test.Stage
             Assert.NotNull(uiManager);
             Assert.Equal("Test Song", ReflectionHelpers.GetPrivateField<string>(stage, "_songTitle"));
             Assert.Equal("Test Artist", ReflectionHelpers.GetPrivateField<string>(stage, "_artistName"));
+            Assert.Equal(5, ReflectionHelpers.GetPrivateField<int>(stage, "_difficultySpriteIndex"));
             Assert.Equal(Vector2.Zero, panel!.Position);
             Assert.Equal(PanelLayoutMode.Manual, panel.LayoutMode);
             Assert.Equal(Color.DarkBlue * 0.8f, panel.BackgroundColor);
