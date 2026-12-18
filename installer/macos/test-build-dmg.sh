@@ -63,6 +63,8 @@ assert_contains() {
 # Bundle layout: the skin is moved out of MacOS/ into Resources/, exactly once.
 assert_exists "$APP/Contents/MacOS/DTXMania.Game.Mac"
 assert_exists "$APP/Contents/MacOS/DTXMania.Game.Mac.dll"
+# Fonts must stay beside the executable: BaseGame.ContentRootDirectory roots
+# them at AppContext.BaseDirectory (Contents/MacOS), not Contents/Resources.
 assert_exists "$APP/Contents/MacOS/Content/test.xnb"
 assert_exists "$APP/Contents/Resources/System/Graphics/1_Background.png"
 assert_exists "$APP/Contents/Resources/System/Sounds/Decide.ogg"
