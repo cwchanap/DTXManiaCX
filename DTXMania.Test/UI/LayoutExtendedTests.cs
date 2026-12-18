@@ -234,48 +234,6 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
-        public void DifficultySprite_GetSpriteIndex_Basic_ShouldReturnBasicIndex()
-        {
-            Assert.Equal(SongTransitionUILayout.DifficultySprite.BasicIndex,
-                SongTransitionUILayout.DifficultySprite.GetSpriteIndex(0));
-        }
-
-        [Fact]
-        public void DifficultySprite_GetSpriteIndex_Advanced_ShouldReturnAdvancedIndex()
-        {
-            Assert.Equal(SongTransitionUILayout.DifficultySprite.AdvancedIndex,
-                SongTransitionUILayout.DifficultySprite.GetSpriteIndex(1));
-        }
-
-        [Fact]
-        public void DifficultySprite_GetSpriteIndex_Extreme_ShouldReturnExtremeIndex()
-        {
-            Assert.Equal(SongTransitionUILayout.DifficultySprite.ExtremeIndex,
-                SongTransitionUILayout.DifficultySprite.GetSpriteIndex(2));
-        }
-
-        [Fact]
-        public void DifficultySprite_GetSpriteIndex_Master_ShouldReturnMasterIndex()
-        {
-            Assert.Equal(SongTransitionUILayout.DifficultySprite.MasterIndex,
-                SongTransitionUILayout.DifficultySprite.GetSpriteIndex(3));
-        }
-
-        [Fact]
-        public void DifficultySprite_GetSpriteIndex_Real_ShouldReturnRealIndex()
-        {
-            Assert.Equal(SongTransitionUILayout.DifficultySprite.RealIndex,
-                SongTransitionUILayout.DifficultySprite.GetSpriteIndex(4));
-        }
-
-        [Fact]
-        public void DifficultySprite_GetSpriteIndex_Unknown_ShouldReturnBasicIndex()
-        {
-            Assert.Equal(SongTransitionUILayout.DifficultySprite.BasicIndex,
-                SongTransitionUILayout.DifficultySprite.GetSpriteIndex(99));
-        }
-
-        [Fact]
         public void DifficultySprite_Position_ShouldBeAccessible()
         {
             var pos = SongTransitionUILayout.DifficultySprite.Position;

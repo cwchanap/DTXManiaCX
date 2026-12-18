@@ -51,6 +51,26 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void ResolveDifficultySpriteIndex_ClampedCursorOnSingleMasterChart_UsesMasterRow()
+        {
+            var song = CreateSongNode(new SongChart { DifficultyLabel = "MASTER", HasDrumChart = true, DrumLevel = 85 });
+
+            Assert.Equal(5, SongTransitionStage.ResolveDifficultySpriteIndex(song, 3));
+        }
+
+        [Fact]
+        public void ResolveDifficultySpriteIndex_WhenChartCannotResolve_ReturnsDtxRow()
+        {
+            Assert.Equal(0, SongTransitionStage.ResolveDifficultySpriteIndex(null, 0));
+
+            var song = CreateSongNode(new SongChart { DifficultyLabel = "MASTER", HasDrumChart = true, DrumLevel = 85 });
+            song.DatabaseSong!.Charts = new List<SongChart>();
+            song.DatabaseChart = null;
+
+            Assert.Equal(0, SongTransitionStage.ResolveDifficultySpriteIndex(song, 0));
+        }
+
+        [Fact]
         public void GetCurrentDifficultyLevel_WhenChartHasDrumLevel_ShouldReturnDrumLevel()
         {
             var stage = CreateStage();
@@ -537,7 +557,6 @@ namespace DTXMania.Test.Stage
             Assert.NotNull(uiManager);
             Assert.Equal("Test Song", ReflectionHelpers.GetPrivateField<string>(stage, "_songTitle"));
             Assert.Equal("Test Artist", ReflectionHelpers.GetPrivateField<string>(stage, "_artistName"));
-            Assert.Equal("Extreme", ReflectionHelpers.GetPrivateField<string>(stage, "_difficultyName"));
             Assert.Equal(Vector2.Zero, panel!.Position);
             Assert.Equal(PanelLayoutMode.Manual, panel.LayoutMode);
             Assert.Equal(Color.DarkBlue * 0.8f, panel.BackgroundColor);
@@ -650,31 +669,6 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "LoadPreviewImage");
 
             Assert.Same(defaultPreview.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_previewTexture"));
-        }
-
-        [Fact]
-        public void GetDifficultyName_WhenDifficultyOutsideKnownRange_ShouldReturnUnknown()
-        {
-            var stage = CreateStage();
-
-            var result = InvokePrivateMethod<string>(stage, "GetDifficultyName", 9);
-
-            Assert.Equal("Unknown", result);
-        }
-
-        [Theory]
-        [InlineData(0, "Basic")]
-        [InlineData(1, "Advanced")]
-        [InlineData(2, "Extreme")]
-        [InlineData(3, "Master")]
-        [InlineData(4, "Ultimate")]
-        public void GetDifficultyName_WhenDifficultyInKnownRange_ShouldReturnExpectedLabel(int difficulty, string expected)
-        {
-            var stage = CreateStage();
-
-            var result = InvokePrivateMethod<string>(stage, "GetDifficultyName", difficulty);
-
-            Assert.Equal(expected, result);
         }
 
         [Fact]
