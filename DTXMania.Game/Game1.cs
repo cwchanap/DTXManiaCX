@@ -14,6 +14,7 @@ using DTXMania.Game.Lib.Utilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
@@ -291,7 +292,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         _graphicsDeviceManager = new GraphicsDeviceManager(this);
         ApplyPlatformGraphicsDefaults(_graphicsDeviceManager);
-        Content.RootDirectory = ContentRootDirectory;
+        ConfigureContentRoot(Content);
         IsMouseVisible = true;
 
         _loggerFactory = _gameCrashDiagnostics.LoggerFactory;
@@ -305,6 +306,12 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     /// exists (as in the .app bundle), but a rooted path makes ContentManager open the file directly.
     /// </summary>
     internal static string ContentRootDirectory => Path.Combine(AppContext.BaseDirectory, "Content");
+
+    /// <summary>Roots <paramref name="content"/> at <see cref="ContentRootDirectory"/>.</summary>
+    internal static void ConfigureContentRoot(ContentManager content)
+    {
+        content.RootDirectory = ContentRootDirectory;
+    }
 
     private static (IGameUpdateService Service, HttpClient? OwnedHttpClient) CreateGameUpdateService(
         ILoggerFactory loggerFactory)
