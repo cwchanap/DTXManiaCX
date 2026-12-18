@@ -148,9 +148,12 @@ survive updates.
 
 ### Skins
 
-The game comes with its own **CX Neon** look. To use a custom skin, put it in
-the `System` folder inside the data folder above, then choose it under
-**Config → System → Skin**. See [`System/README.md`](System/README.md) for
+The game comes with its own **CX Neon** look. To use a custom skin, give it its
+own named folder inside the `System` folder in the data folder above (for
+example `System/MySkin/`, holding the skin's `Graphics/`, `Sounds/` and so on),
+then choose it under **Config → System → Skin**. Don't put a skin's `Graphics/`
+or `Sounds/` folders straight into `System/`: they would hide the bundled skin
+(see [Common problems](#common-problems)). See [`System/README.md`](System/README.md) for
 details.
 
 ### Common problems
@@ -179,7 +182,7 @@ details.
 - Git
 - **macOS:** an Apple Silicon Mac and the Xcode Command Line Tools
   (`xcode-select --install`). The first Mac build downloads FFmpeg 7.0.2 and
-  compiles a small audio runtime from it, which takes a few minutes; later
+  compiles a small audio/video runtime from it, which takes a few minutes; later
   builds reuse the copy cached in `~/Library/Caches/DTXManiaCX/ffmpeg`.
 - Optional: [`just`](https://github.com/casey/just) for the shortcuts below.
 - Optional, only for the asset pipelines in `tools/`: Python 3 with Pillow,
@@ -236,10 +239,16 @@ The end-to-end tests launch the real game and drive it over its JSON-RPC API:
 ```bash
 # Harness tests only, no game launch (on macOS add -p:EnableWindowsTargeting=true)
 dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support"
+```
 
-# Full gameplay smoke test (Windows only)
-DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Windows.csproj \
-  dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E"
+The full gameplay smoke test is Windows only. It also runs the `dtx-video`
+render smoke, so build the recorder first and have `ffmpeg` and `ffprobe` on
+`PATH`. In PowerShell:
+
+```powershell
+dotnet build DTXMania.VideoRecorder/DTXMania.VideoRecorder.csproj -c Debug
+$env:DTXMANIA_E2E_GAME_PROJECT = "DTXMania.Game/DTXMania.Game.Windows.csproj"
+dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E"
 ```
 
 ### Repository layout
@@ -250,7 +259,7 @@ DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Windows.csproj \
 | `DTXMania.Test/` | xUnit unit tests |
 | `DTXMania.E2E/` | End-to-end tests that launch the game out of process |
 | `DTXMania.Automation/` | Shared JSON-RPC client and process driver used by E2E and the recorder |
-| `DTXMania.VideoRecorder/` | `dtx-video`, a CLI that records gameplay through OBS ([setup](docs/video-recorder/)) |
+| `DTXMania.VideoRecorder/` | `dtx-video`, a CLI for OBS recording and offline gameplay rendering ([setup](docs/video-recorder/)) |
 | `MCP/` | Model Context Protocol server that lets AI assistants drive the game |
 | `System/` | The bundled CX Neon skin (generated, don't hand-edit) |
 | `tools/` | Skin, sound and practice-song generators, and the macOS FFmpeg builder |
@@ -265,11 +274,15 @@ For a deeper tour of the architecture and coding conventions, read
 ### Contributing
 
 - Branch from `main` and open a pull request against it.
-- CI ([`build-and-test.yml`](.github/workflows/build-and-test.yml)) builds both
-  platforms and runs the test suites on every push to `main` and on pull
-  requests that aren't drafts.
+- CI ([`build-and-test.yml`](.github/workflows/build-and-test.yml)) runs on
+  every push to `main` and on pull requests that aren't drafts. It builds and
+  tests on Windows and macOS, runs the gameplay E2E smoke on Windows, and on
+  Linux builds the DesktopGL project, runs the `Category=LinuxCase` tests and
+  smoke-tests offline rendering under Xvfb.
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `refactor:`).
-- Format with `dotnet format` (`.editorconfig`: 4 spaces, LF line endings).
+- Run `dotnet format` before pushing (`.editorconfig`: 4 spaces, LF line
+  endings). CI fails the Windows job if `dotnet format --verify-no-changes`
+  finds anything.
 
 ### How releases are made
 
