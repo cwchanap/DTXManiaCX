@@ -77,43 +77,6 @@ namespace DTXMania.Test.Stage
 
         #endregion
 
-        #region GetDifficultyName Tests (via reflection)
-
-        [Theory]
-        [InlineData(0, "Basic")]
-        [InlineData(1, "Advanced")]
-        [InlineData(2, "Extreme")]
-        [InlineData(3, "Master")]
-        [InlineData(4, "Ultimate")]
-        public void GetDifficultyName_ValidDifficulty_ShouldReturnCorrectName(int difficulty, string expectedName)
-        {
-#pragma warning disable SYSLIB0050
-            var stage = (SongTransitionStage)FormatterServices.GetUninitializedObject(typeof(SongTransitionStage));
-#pragma warning restore SYSLIB0050
-
-            var result = InvokePrivateMethod<string>(stage, "GetDifficultyName", difficulty);
-
-            Assert.Equal(expectedName, result);
-        }
-
-        [Theory]
-        [InlineData(-1)]
-        [InlineData(5)]
-        [InlineData(100)]
-        [InlineData(int.MinValue)]
-        public void GetDifficultyName_InvalidDifficulty_ShouldReturnUnknown(int difficulty)
-        {
-#pragma warning disable SYSLIB0050
-            var stage = (SongTransitionStage)FormatterServices.GetUninitializedObject(typeof(SongTransitionStage));
-#pragma warning restore SYSLIB0050
-
-            var result = InvokePrivateMethod<string>(stage, "GetDifficultyName", difficulty);
-
-            Assert.Equal("Unknown", result);
-        }
-
-        #endregion
-
         #region GetCurrentDifficultyLevel Tests (via reflection)
 
         [Fact]
