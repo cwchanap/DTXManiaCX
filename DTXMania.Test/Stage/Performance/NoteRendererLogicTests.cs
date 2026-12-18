@@ -406,7 +406,9 @@ public class NoteRendererLogicTests
     {
         var renderer = CreateRenderer();
         var resourceManager = new Mock<IResourceManager>();
-        resourceManager.Setup(manager => manager.LoadTexture(It.IsAny<string>())).Returns((ITexture?)null);
+        var placeholder = new Mock<ITexture>();
+        var missing = placeholder.Object;
+        resourceManager.Setup(manager => manager.TryLoadTexture(TexturePath.DrumChips, out missing)).Returns(false);
         ReflectionHelpers.SetPrivateField(renderer, "_resourceManager", resourceManager.Object);
         ReflectionHelpers.SetPrivateField(renderer, "_whiteTexture", (Texture2D)RuntimeHelpers.GetUninitializedObject(typeof(Texture2D)));
         ReflectionHelpers.SetPrivateField(renderer, "_drumChipsTexture", null);
@@ -414,7 +416,9 @@ public class NoteRendererLogicTests
         ReflectionHelpers.InvokePrivateMethod(renderer, "CheckAndReloadResources");
 
         Assert.Null(ReflectionHelpers.GetPrivateField<ManagedSpriteTexture>(renderer, "_drumChipsTexture"));
-        resourceManager.Verify(manager => manager.LoadTexture(TexturePath.DrumChips), Times.Once);
+        ReflectionHelpers.InvokePrivateMethod(renderer, "CheckAndReloadResources");
+        resourceManager.Verify(manager => manager.TryLoadTexture(TexturePath.DrumChips, out missing), Times.Once);
+        placeholder.Verify(t => t.Dispose(), Times.Once);
     }
 
     [Fact]
@@ -593,7 +597,8 @@ public class NoteRendererLogicTests
         var zeroWidthTexture = CreateTrackingTexture(width: 0, height: 64);
         var baseTexture = new ManagedTexture(graphicsDevice, zeroWidthTexture, TexturePath.DrumChips);
         var resourceManager = new Mock<IResourceManager>();
-        resourceManager.Setup(x => x.LoadTexture(TexturePath.DrumChips)).Returns(baseTexture);
+        ITexture sheet = baseTexture;
+        resourceManager.Setup(x => x.TryLoadTexture(TexturePath.DrumChips, out sheet)).Returns(true);
         ReflectionHelpers.SetPrivateField(renderer, "_graphicsDevice", graphicsDevice);
         ReflectionHelpers.SetPrivateField(renderer, "_resourceManager", resourceManager.Object);
         ReflectionHelpers.SetPrivateField(renderer, "_drumChipsTexture", null);
@@ -615,7 +620,7 @@ public class NoteRendererLogicTests
         var graphicsDevice = (GraphicsDevice)RuntimeHelpers.GetUninitializedObject(typeof(GraphicsDevice));
         var resourceManager = new Mock<IResourceManager>();
         resourceManager
-            .Setup(x => x.LoadTexture(TexturePath.DrumChips))
+            .Setup(x => x.TryLoadTexture(TexturePath.DrumChips, out It.Ref<ITexture>.IsAny))
             .Throws(new InvalidOperationException("load failed"));
         ReflectionHelpers.SetPrivateField(renderer, "_graphicsDevice", graphicsDevice);
         ReflectionHelpers.SetPrivateField(renderer, "_resourceManager", resourceManager.Object);

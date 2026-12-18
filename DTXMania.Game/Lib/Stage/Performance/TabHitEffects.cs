@@ -189,7 +189,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return null;
             var (scale, alpha) = Project(_laneElapsed[lane], BurstStartScale, BurstScaleOneTimeSeconds, BurstEndScale, BurstDurationSeconds);
             scale *= BurstScaleFactor(_laneJudgement[lane]);
-            return LaneSnapshot(lane, scale, alpha, 0f, PerformanceUILayout.GetLaneColor(lane),
+            return LaneSnapshot(lane, scale, alpha, 0f, _palette.LaneColor(lane),
                 CenteredDestination(LaneCenter(lane), BurstSize, BurstSize, scale,
                     TextureDimensions(_art.HitBurst, BurstSize, BurstSize)));
         }

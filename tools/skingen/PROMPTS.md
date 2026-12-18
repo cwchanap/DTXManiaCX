@@ -14,12 +14,19 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 
 > Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Full-screen 1280x720 scene background: deep #0F172A space with a perspective neon grid floor receding to a glowing horizon, faint scanlines, subtle vignette. Keep the center-third calm so UI can sit on top. Startup/boot: dimmest variant, near-black, a single thin cyan horizon line, no grid floor yet.
 
-## `Graphics/2_background.jpg`
+## `Graphics/2_arcade.jpg`
 
 - **Target size:** 1280x720 (generate at 2x or larger)
 - **Prompt:**
 
 > Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Full-screen 1280x720 scene background: deep #0F172A space with a perspective neon grid floor receding to a glowing horizon, faint scanlines, subtle vignette. Keep the center-third calm so UI can sit on top. Title with a drummer on the right, concert lights and a dark menu area on the left. The exported backdrop includes the DTXManiaCX wordmark.
+
+## `Graphics/2_background.jpg`
+
+- **Target size:** 1280x720 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Full-screen 1280x720 scene background: deep #0F172A space with a perspective neon grid floor receding to a glowing horizon, faint scanlines, subtle vignette. Keep the center-third calm so UI can sit on top. Title: hero variant, bold grid floor, magenta sun-disc with scanline cuts low on the horizon.
 
 ## `Graphics/2_menu.png`
 
@@ -637,6 +644,13 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 
 > Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. NEW RECORD flash plate.
 
+## `Graphics/8_arcadeS.png`
+
+- **Target size:** 274x274 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank S: gold winged shield, indigo center and cyan jewel.
+
 ## `Graphics/8_background.jpg`
 
 - **Target size:** 1280x720 (generate at 2x or larger)
@@ -691,7 +705,7 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 274x274 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank S: gold winged shield, indigo center and cyan jewel.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank S: cyan.
 
 ## `Graphics/8_rankSS.png`
 

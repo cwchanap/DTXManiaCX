@@ -574,12 +574,12 @@ namespace DTXMania.Game.Lib.Stage
             {
                 if (CurrentTheme.GetBool("Arcade.Icons", false))
                 {
-                    var sheet = _resourceManager.LoadTexture(TexturePath.UiIcons);
+                    var sheet = _resourceManager.LoadOptionalTexture(TexturePath.UiIcons);
                     const int cell = SongSelectionUILayout.Tabs.IconCell;
-                    if (sheet.Width == 4 * cell && sheet.Height == 5 * cell)
+                    if (sheet != null && sheet.Width == 4 * cell && sheet.Height == 5 * cell)
                         _tabIcons = sheet;
                     else
-                        sheet.RemoveReference();
+                        sheet?.RemoveReference();
                 }
             }
             catch (Exception)
@@ -3048,7 +3048,8 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         internal static Vector2 ResolveTabStripPosition(ISkinTheme theme) => new(
             theme.GetInt("SongSelect.TabsX", SongSelectionUILayout.Tabs.X),
-            theme.GetInt("SongSelect.TabsY", SongSelectionUILayout.Tabs.Y));
+            theme.GetInt("SongSelect.TabsY", theme.GetBool("Arcade.Icons", false)
+                ? SongSelectionUILayout.Tabs.IconY : SongSelectionUILayout.Tabs.Y));
 
         private void DrawTabBar(SpriteBatch spriteBatch)
         {
@@ -3068,7 +3069,7 @@ namespace DTXMania.Game.Lib.Stage
                     _tabIcons.Draw(spriteBatch, target, source, active ? Color.White : Color.White * 0.6f,
                         0f, Vector2.Zero, SpriteEffects.None, 0f);
                     if (active && _whitePixel != null)
-                        spriteBatch.Draw(_whitePixel, new Rectangle(target.X, target.Bottom, size, 3),
+                        spriteBatch.Draw(_whitePixel, new Rectangle(target.X, target.Bottom, size, SongSelectionUILayout.Tabs.UnderlineHeight),
                             ResolveTabColor(true, theme));
                     x += SongSelectionUILayout.Tabs.IconPitch;
                 }

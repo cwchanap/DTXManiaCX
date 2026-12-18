@@ -128,6 +128,15 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
+        public void IconTabs_DefaultPositionLeavesRoomForActiveUnderline()
+        {
+            var theme = SkinTheme.Parse(new[] { "Arcade.Icons=true", "SongSelect.ShowTabs=true" });
+            var origin = SongSelectionStage.ResolveTabStripPosition(theme);
+            Assert.True(origin.Y + SongSelectionUILayout.Tabs.IconSize +
+                SongSelectionUILayout.Tabs.UnderlineHeight <= 720);
+        }
+
+        [Fact]
         public void SongSelectExtras_WithoutTheme_ShouldStayHiddenLikeNx()
         {
             Assert.False(SongSelectionStage.ResolveShowBreadcrumb(SkinTheme.Empty));

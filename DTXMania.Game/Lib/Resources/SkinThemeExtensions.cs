@@ -20,6 +20,10 @@ namespace DTXMania.Game.Lib.Resources
             return bool.TryParse(raw?.Trim(), out var value) ? value : fallback;
         }
 
+        /// <summary>Choose the CX Neon illustrations and lane colors only for skins that request them.</summary>
+        public static bool UsesArcadeArtwork(this ISkinTheme? theme) =>
+            theme?.GetBool("Arcade.Artwork", false) == true;
+
         /// <summary>Default font family for song titles and artists.</summary>
         public const string DefaultSongTitleFontFamily = "BIZUDPGothic";
 

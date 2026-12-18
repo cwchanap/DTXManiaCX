@@ -82,11 +82,8 @@ FORCE_OVERWRITE = False
 
 
 # Always regenerate these layout-sensitive sheets even when FORCE_OVERWRITE is
-# off so the lane palette and digit placement stay in sync with the game.
+# off so digit placement stays in sync with the game.
 _ALWAYS_REGENERATE = frozenset({
-    "7_chips_drums.png",
-    "7_longnotes.png",
-    "7_Paret.png",
     "5_bpm font.png",
     "7_lag numbers.png",
 })

@@ -78,6 +78,12 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
     /// </summary>
     public static class DrumKitLayout
     {
+        internal static Rectangle IconBounds(Rectangle tag)
+        {
+            int radius = tag.Height + 6; // allow for the transparent gutters in the sheet
+            return new Rectangle(tag.Center.X - radius, tag.Center.Y - radius, 2 * radius, 2 * radius);
+        }
+
         public static IReadOnlyList<DrumKitPiece> Pieces { get; } = new[]
         {
             // Centers and boxes trace drumkit_set.png drawn at KitArt; tags sit above the
@@ -98,13 +104,14 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         /// Lane of the piece under the screen-space point, or -1. A point on a piece's lane tag
         /// counts as that piece; where two click shapes overlap the nearer center wins.
         /// </summary>
-        public static int HitTest(float x, float y)
+        public static int HitTest(float x, float y, bool useIcons = false)
         {
             int best = -1;
             float bestDistance = float.MaxValue;
             foreach (var piece in Pieces)
             {
-                if (piece.TagRect.Contains((int)x, (int)y))
+                var tag = useIcons ? IconBounds(piece.TagRect) : piece.TagRect;
+                if (tag.Contains((int)x, (int)y))
                     return piece.Lane;
 
                 if (!piece.Contains(x, y))

@@ -147,6 +147,20 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         private static readonly Color[] LaneColors =
         {
+            new Color(0xA0, 0x40, 0xFF), // Lane 0: LC - Purple
+            new Color(0xFF, 0xC8, 0x00), // Lane 1: HH - Yellow
+            new Color(0xFF, 0x60, 0xFF), // Lane 2: LP - Magenta
+            new Color(0xFF, 0x40, 0x40), // Lane 3: SD - Red
+            new Color(0x00, 0xC8, 0xFF), // Lane 4: HT - Light Blue
+            new Color(0xFF, 0x80, 0x00), // Lane 5: BD - Orange
+            new Color(0x00, 0x80, 0xFF), // Lane 6: LT - Blue
+            new Color(0x00, 0xFF, 0x80), // Lane 7: FT - Green
+            new Color(0xFF, 0x64, 0xC8), // Lane 8: RC - Pink
+            new Color(0xFF, 0x64, 0xC8)  // Lane 9: RD - Pink
+        };
+
+        private static readonly Color[] ArcadeLaneColors =
+        {
             Color.PaleVioletRed, // Left crash
             Color.DeepSkyBlue,   // Hi-hat
             Color.HotPink,       // Left pedal
@@ -242,14 +256,15 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// Get lane color for compatibility (using default drum colors)
         /// </summary>
         /// <param name="laneIndex">Lane index (0-9)</param>
+        /// <param name="arcade">Use the opted-in CX Neon lane colors.</param>
         /// <returns>Color for the lane</returns>
-        public static Color GetLaneColor(int laneIndex)
+        public static Color GetLaneColor(int laneIndex, bool arcade = false)
         {
             if (laneIndex < 0 || laneIndex >= LaneCount)
                 throw new ArgumentOutOfRangeException(nameof(laneIndex),
                     $"Lane index must be between 0 and {LaneCount - 1}");
 
-            return LaneColors[laneIndex];
+            return arcade ? ArcadeLaneColors[laneIndex] : LaneColors[laneIndex];
         }
 
         #endregion

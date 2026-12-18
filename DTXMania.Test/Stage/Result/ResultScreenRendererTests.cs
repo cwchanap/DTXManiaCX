@@ -421,9 +421,12 @@ public class ResultScreenRendererTests
     [InlineData(50.0, TexturePath.ResultRankD)]
     [InlineData(40.0, TexturePath.ResultRankE)]
     [InlineData(0.0, TexturePath.ResultRankF)]
-    public void Load_EachRank_ShouldLoadItsBadge(double skill, string expectedPath)
+    [InlineData(90.0, TexturePath.ArcadeRankS, true)]
+    [InlineData(95.0, TexturePath.ResultRankSS, true)]
+    public void Load_EachRank_ShouldLoadItsBadge(double skill, string expectedPath, bool arcade = false)
     {
         var resources = new Mock<IResourceManager>();
+        resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { $"Arcade.Artwork={arcade}" }));
         resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
         resources.Setup(r => r.LoadTexture(It.IsAny<string>())).Returns(new Mock<ITexture>().Object);
         using var renderer = new ResultScreenRenderer(resources.Object, null, null, null);

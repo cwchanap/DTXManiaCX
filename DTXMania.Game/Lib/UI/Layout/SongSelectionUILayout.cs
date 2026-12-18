@@ -718,6 +718,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int Y = 690;
             public const int IconCell = 96;
             public const int IconSize = 34;
+            public const int UnderlineHeight = 3;
+            public const int IconY = GameConstants.Display.VirtualHeight - IconSize - UnderlineHeight;
             public const int IconPitch = IconSize + Spacing;
             // Horizontal gap between tab labels.
             public const int Spacing = 24;
