@@ -47,8 +47,9 @@ namespace DTXMania.Game.Lib.Stage
         private readonly string[] _menuItems = { "GAME START", "CONFIG", "EXIT" };
         private const int MenuItemHeight = 39; // 0x27 from original
         private const int MenuItemWidth = 227; // 0xe3 from original
-        private const int MenuX = 506; // 0x1fa from original
-        private const int MenuY = 513; // 0x201 from original
+        // Drawing and mouse hit testing share the skin's menu origin.
+        private int MenuX => _resourceManager?.CurrentTheme?.GetInt("Title.MenuX", 506) ?? 506;
+        private int MenuY => _resourceManager?.CurrentTheme?.GetInt("Title.MenuY", 513) ?? 513;
 
         // Input handling
         private KeyboardState _previousKeyboardState;

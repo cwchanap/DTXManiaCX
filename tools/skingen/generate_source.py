@@ -35,34 +35,23 @@ WHITE = (255, 255, 255, 255)
 BLACK = (0, 0, 0, 255)
 TRANSPARENT = (0, 0, 0, 0)
 
+# NX note graph colors, plus mint for the separate CX ride lane.
 LANE_COLORS = [
-    (160, 64, 255, 255),   # LC purple
-    (255, 200, 0, 255),    # HH yellow
-    (255, 96, 255, 255),   # LP magenta
-    (255, 64, 64, 255),    # SN red
-    (0, 200, 255, 255),    # HT cyan-blue
-    (255, 128, 0, 255),    # BD orange
-    (0, 128, 255, 255),    # LT blue
-    (0, 255, 128, 255),    # FT green
-    (255, 100, 200, 255),  # CY pink
-    (255, 100, 200, 255),  # RD pink
+    (219, 112, 147, 255),  # LC
+    (0, 191, 255, 255),    # HH
+    (255, 105, 180, 255),  # LP
+    (255, 255, 0, 255),    # SN
+    (0, 128, 0, 255),      # HT
+    (147, 112, 219, 255),  # BD
+    (255, 0, 0, 255),      # LT
+    (255, 165, 0, 255),    # FT
+    (0, 191, 255, 255),    # CY
+    (53, 245, 180, 255),   # RD
 ]
 
 CHIP_WIDTHS = [70, 58, 64, 56, 56, 56, 74, 48, 58, 74, 48, 58]
-CHIP_HUES = [
-    (255, 255, 255, 255),  # BD white-ish
-    (255, 100, 200, 255),  # RD
-    (255, 64, 64, 255),    # SN
-    (0, 200, 255, 255),    # HT
-    (0, 128, 255, 255),    # LT
-    (0, 255, 128, 255),    # FT
-    (255, 200, 0, 255),    # CY
-    (255, 200, 0, 255),    # HH close
-    (160, 64, 255, 255),   # LC-ish
-    (160, 64, 255, 255),   # LC crash
-    (255, 200, 0, 255),    # HH open
-    (255, 96, 255, 255),   # LP
-]
+# NoteRenderer.GetSpriteColumnForChannel: BD RD SN HT LT FT CY HH LB LC HO LP.
+CHIP_HUES = [LANE_COLORS[i] for i in (5, 9, 3, 4, 6, 7, 8, 1, 5, 0, 1, 2)]
 
 # Lane strip positions for 7_Paret (from PerformanceUILayout)
 LANE_LEFT = [295, 367, 416, 467, 524, 573, 642, 691, 745, 815]
@@ -93,8 +82,11 @@ FORCE_OVERWRITE = False
 
 
 # Always regenerate these layout-sensitive sheets even when FORCE_OVERWRITE is
-# off — corrected digit placement must not be skipped by a stale AI/hand file.
+# off so the lane palette and digit placement stay in sync with the game.
 _ALWAYS_REGENERATE = frozenset({
+    "7_chips_drums.png",
+    "7_longnotes.png",
+    "7_Paret.png",
     "5_bpm font.png",
     "7_lag numbers.png",
 })

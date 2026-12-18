@@ -41,6 +41,19 @@ class ScanTexturePathTests(unittest.TestCase):
                          "\n  ".join(missing))
 
 
+class ArcadeSheetTests(unittest.TestCase):
+    def test_bundled_sheets_have_art_in_every_mapped_cell(self):
+        for name, rows, used in (("7_pads.png", 3, 10), ("ui_icons.png", 5, 20)):
+            with Image.open(os.path.join(skingen.REPO_ROOT, "System", "Graphics", name)) as sheet:
+                self.assertEqual(sheet.size, (384, 96 * rows))
+                alpha = sheet.getchannel("A")
+                for index in range(4 * rows):
+                    with self.subTest(name=name, index=index):
+                        x, y = (index % 4) * 96, (index // 4) * 96
+                        tile = alpha.crop((x, y, x + 96, y + 96))
+                        self.assertEqual(tile.getbbox() is not None, index < used)
+
+
 class BootstrapTests(unittest.TestCase):
     def test_bootstrap_preserves_authored_fields_and_adds_null_dim_entries(self):
         # bootstrap only fills gaps from TexturePath.cs: authored dimensions,

@@ -67,6 +67,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         private readonly IFont? _serifFont;
         private readonly ITexture? _background;
         private readonly ITexture? _kitArt;
+        private readonly ITexture? _padIcons;
         private bool _disposed;
 
         public DrumConfigRenderer(GraphicsDevice device, IResourceManager resourceManager, ILogger? logger = null)
@@ -98,6 +99,8 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
 
             _background = TryLoadTexture(TexturePath.StartupBackground);
             _kitArt = TryLoadTexture(TexturePath.DrumKitSet);
+            if (_resourceManager.CurrentTheme?.GetBool("Arcade.Icons", false) == true)
+                _padIcons = TryLoadTexture(TexturePath.PadCaps);
         }
 
         /// <summary>Width of <paramref name="text"/> in the mono face (chip layout uses it).</summary>
@@ -390,6 +393,17 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         private void LaneTag(SpriteBatch sb, Rectangle r, int lane, bool selected, bool lit)
         {
             var laneColor = PerformanceUILayout.GetLaneColor(lane);
+            if (_padIcons?.Texture is { } sheet)
+            {
+                var (column, row) = PerformanceUILayout.DrumPads.GetSpritePositionForLane(lane);
+                int w = sheet.Width / 4, h = sheet.Height / 3;
+                // The sheet has generous transparent gutters around each pad.
+                int radius = r.Height + 6;
+                var target = new Rectangle(r.Center.X - radius, r.Center.Y - radius, 2 * radius, 2 * radius);
+                sb.Draw(sheet, target, new Rectangle(column * w, row * h, w, h), Color.White);
+                return;
+            }
+
             Color fill = selected ? L.SelectedTagFill : lit ? Color.Lerp(L.TagFill, laneColor, 0.35f) : L.TagFill;
             ChamferedBox.Draw(sb, _white, r, L.ChipChamfer, fill, selected ? _palette.Accent : laneColor);
             TextCentered(sb, _labelFont, L.LaneCodes[lane], r, selected || lit ? _palette.TextPrimary : laneColor);
@@ -541,6 +555,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             _serifFont?.RemoveReference();
             _background?.RemoveReference();
             _kitArt?.RemoveReference();
+            _padIcons?.RemoveReference();
         }
     }
 }

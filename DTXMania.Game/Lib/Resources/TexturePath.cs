@@ -577,10 +577,13 @@ namespace DTXMania.Game.Lib.Resources
         public const string Bonus100 = "Graphics/7_Bonus_100.png";
 
         /// <summary>
-        /// Pad visual indicators sprite sheet (2 rows: idle/pressed states)
+        /// Pad illustrations in four columns and three rows of 96px cells.
         /// Standard path for pad caps texture - can be customized per skin
         /// </summary>
         public const string PadCaps = "Graphics/7_pads.png";
+
+        /// <summary>Four columns of 96px navigation, song and action icons.</summary>
+        public const string UiIcons = "Graphics/ui_icons.png";
 
         /// <summary>
         /// Hit effect sprite sheet shown when a note is judged
@@ -687,6 +690,7 @@ namespace DTXMania.Game.Lib.Resources
                 HitSparkPurple,
                 HitSparkYellow,
                 PadCaps,
+                UiIcons,
                 WailingFire,
                 WailingFlush,
                 ChipWave,

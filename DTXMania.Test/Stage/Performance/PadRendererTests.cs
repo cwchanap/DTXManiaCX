@@ -166,6 +166,7 @@ namespace DTXMania.Test.Stage.Performance
         public void Constructor_WhenAlternateTexturePathSucceeds_ShouldLoadSpriteSheetAndCalculateCells()
         {
             var resourceManager = new Mock<IResourceManager>(MockBehavior.Strict);
+            resourceManager.SetupGet(x => x.CurrentTheme).Returns(SkinTheme.Empty);
             var spriteSheet = new Mock<ITexture>();
             spriteSheet.SetupGet(x => x.Width).Returns(400);
             spriteSheet.SetupGet(x => x.Height).Returns(150);
@@ -228,12 +229,7 @@ namespace DTXMania.Test.Stage.Performance
         [InlineData(99, -1, -1)]
         public void GetSpritePositionForLane_ShouldReturnExpectedMapping(int laneIndex, int expectedColumn, int expectedRow)
         {
-            var renderer = CreateRenderer();
-
-            var result = ReflectionHelpers.InvokePrivateMethod<(int columnIndex, int rowIndex)>(
-                renderer,
-                "GetSpritePositionForLane",
-                laneIndex);
+            var result = PerformanceUILayout.DrumPads.GetSpritePositionForLane(laneIndex);
 
             Assert.Equal((expectedColumn, expectedRow), result);
         }
@@ -252,10 +248,14 @@ namespace DTXMania.Test.Stage.Performance
             Assert.True(ReflectionHelpers.GetPrivateField<bool>(renderer, "_disposed"));
         }
 
-        [Fact]
-        public void Draw_WhenSpriteSheetAvailable_ShouldDrawSpriteSheetPadsForAllLanes()
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-20)]
+        public void Draw_WhenSpriteSheetAvailable_ShouldDrawSpriteSheetPadsForAllLanes(int offset)
         {
             var resourceManager = new Mock<IResourceManager>();
+            resourceManager.SetupGet(x => x.CurrentTheme)
+                .Returns(SkinTheme.Parse(new[] { $"Performance.PadOffsetY={offset}" }));
             ITexture missingPadSheet = null;
             resourceManager.Setup(x => x.TryLoadTexture(It.IsAny<string>(), out missingPadSheet)).Returns(false);
             var renderer = new TestablePadRenderer(CreateGraphicsDeviceStub(), resourceManager.Object);
@@ -274,7 +274,7 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Empty(renderer.FallbackDrawCalls);
             Assert.Equal(new Rectangle(0, 0, 100, 50), renderer.SpriteSheetDrawCalls[0].Source);
             Assert.Equal(Color.White * 1.5f, renderer.SpriteSheetDrawCalls[0].Tint);
-            Assert.Equal(new Rectangle(336, 570, 96, 96), renderer.SpriteSheetDrawCalls[1].Destination);
+            Assert.Equal(new Rectangle(336, 570 + offset, 96, 96), renderer.SpriteSheetDrawCalls[1].Destination);
             Assert.True(renderer.SpriteSheetDrawCalls[1].Destination.Bottom > PerformanceUILayout.Gauge.FramePosition.Y);
         }
 

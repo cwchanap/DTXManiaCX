@@ -2751,89 +2751,8 @@
       "height": 288,
       "optional": false,
       "recipe": {
-        "cells": [
-          {
-            "color": "#A78BFA",
-            "glyph": "cymbal",
-            "h": 96,
-            "w": 96,
-            "x": 0,
-            "y": 0
-          },
-          {
-            "color": "#67E8F9",
-            "glyph": "hihat",
-            "h": 96,
-            "w": 96,
-            "x": 96,
-            "y": 0
-          },
-          {
-            "color": "#22D3EE",
-            "glyph": "cymbal",
-            "h": 96,
-            "w": 96,
-            "x": 192,
-            "y": 0
-          },
-          {
-            "color": "#71A7E6",
-            "glyph": "ride",
-            "h": 96,
-            "w": 96,
-            "x": 288,
-            "y": 0
-          },
-          {
-            "color": "#FDE047",
-            "glyph": "drum",
-            "h": 96,
-            "w": 96,
-            "x": 0,
-            "y": 96
-          },
-          {
-            "color": "#4ADE80",
-            "glyph": "drum",
-            "h": 96,
-            "w": 96,
-            "x": 96,
-            "y": 96
-          },
-          {
-            "color": "#F87171",
-            "glyph": "drum",
-            "h": 96,
-            "w": 96,
-            "x": 192,
-            "y": 96
-          },
-          {
-            "color": "#FB923C",
-            "glyph": "drum",
-            "h": 96,
-            "w": 96,
-            "x": 288,
-            "y": 96
-          },
-          {
-            "color": "#F472B6",
-            "glyph": "pedal",
-            "h": 96,
-            "w": 96,
-            "x": 0,
-            "y": 192
-          },
-          {
-            "color": "#60A5FA",
-            "glyph": "pedal",
-            "h": 96,
-            "w": 96,
-            "x": 96,
-            "y": 192
-          }
-        ],
-        "type": "sheet"
+        "source": "7_pads.png",
+        "type": "copy"
       },
       "width": 384
     },
@@ -3595,6 +3514,15 @@
         "type": "copy"
       },
       "width": 8
+    },
+    "Graphics/ui_icons.png": {
+      "height": 480,
+      "optional": false,
+      "recipe": {
+        "source": "ui_icons.png",
+        "type": "copy"
+      },
+      "width": 384
     }
   }
 }

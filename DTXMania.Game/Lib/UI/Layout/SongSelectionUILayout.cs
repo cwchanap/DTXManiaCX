@@ -716,6 +716,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             // the bottom of 5_footer panel.png; "SongSelect.TabsY" moves it (CX Neon: 8).
             public const int X = 40;
             public const int Y = 690;
+            public const int IconCell = 96;
+            public const int IconSize = 34;
+            public const int IconPitch = IconSize + Spacing;
             // Horizontal gap between tab labels.
             public const int Spacing = 24;
             // Active vs. inactive label tint.
