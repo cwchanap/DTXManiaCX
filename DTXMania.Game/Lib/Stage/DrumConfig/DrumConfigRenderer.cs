@@ -68,6 +68,9 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         private readonly ITexture? _background;
         private readonly ITexture? _kitArt;
         private readonly ITexture? _padIcons;
+        internal bool UsesPadIcons => _padIcons?.Texture != null;
+        internal static bool IsPadSheet(int width, int height) =>
+            width >= 4 && height >= 3 && width % 4 == 0 && height % 3 == 0;
         private bool _disposed;
 
         public DrumConfigRenderer(GraphicsDevice device, IResourceManager resourceManager, ILogger? logger = null)
@@ -100,7 +103,13 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             _background = TryLoadTexture(TexturePath.StartupBackground);
             _kitArt = TryLoadTexture(TexturePath.DrumKitSet);
             if (_resourceManager.CurrentTheme?.GetBool("Arcade.Icons", false) == true)
-                _padIcons = TryLoadTexture(TexturePath.PadCaps);
+            {
+                var sheet = TryLoadTexture(TexturePath.PadCaps);
+                if (sheet != null && IsPadSheet(sheet.Width, sheet.Height))
+                    _padIcons = sheet;
+                else
+                    sheet?.RemoveReference();
+            }
         }
 
         /// <summary>Width of <paramref name="text"/> in the mono face (chip layout uses it).</summary>
@@ -180,7 +189,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
                 else if (lane == view.HoveredLane)
                     sb.Draw(_glow, Inflate(box, box.Width / 5), _palette.TextSecondary * 0.2f);
                 if (flash > 0)
-                    sb.Draw(_glow, Inflate(box, box.Width / 4), PerformanceUILayout.GetLaneColor(lane) * (0.8f * flash));
+                    sb.Draw(_glow, Inflate(box, box.Width / 4), _palette.LaneColor(lane) * (0.8f * flash));
             }
 
             if (_kitArt?.Texture != null)
@@ -189,7 +198,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             foreach (var piece in DrumKitLayout.Pieces)
             {
                 int lane = piece.Lane;
-                var laneColor = PerformanceUILayout.GetLaneColor(lane);
+                var laneColor = _palette.LaneColor(lane);
                 var box = piece.Bounds;
                 bool selected = lane == view.SelectedLane;
                 float flash = view.FlashOf(lane);
@@ -230,7 +239,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         private void DrawRow(SpriteBatch sb, DrumConfigView view, DrumBindingRow row)
         {
             int lane = row.Lane;
-            var laneColor = PerformanceUILayout.GetLaneColor(lane);
+            var laneColor = _palette.LaneColor(lane);
             bool selected = lane == view.SelectedLane;
             bool hovered = lane == view.HoveredLane;
             float flash = view.FlashOf(lane);
@@ -392,14 +401,12 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         /// <summary>Lane code tag ("SN") in the lane color; selected/lit tags fill brighter.</summary>
         private void LaneTag(SpriteBatch sb, Rectangle r, int lane, bool selected, bool lit)
         {
-            var laneColor = PerformanceUILayout.GetLaneColor(lane);
+            var laneColor = _palette.LaneColor(lane);
             if (_padIcons?.Texture is { } sheet)
             {
                 var (column, row) = PerformanceUILayout.DrumPads.GetSpritePositionForLane(lane);
                 int w = sheet.Width / 4, h = sheet.Height / 3;
-                // The sheet has generous transparent gutters around each pad.
-                int radius = r.Height + 6;
-                var target = new Rectangle(r.Center.X - radius, r.Center.Y - radius, 2 * radius, 2 * radius);
+                var target = DrumKitLayout.IconBounds(r);
                 sb.Draw(sheet, target, new Rectangle(column * w, row * h, w, h), Color.White);
                 return;
             }
@@ -481,7 +488,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         {
             try
             {
-                _resourceManager.TryLoadTexture(path, out var texture);
+                var texture = _resourceManager.LoadOptionalTexture(path);
                 if (texture != null && texture.Width > 1 && texture.Height > 1)
                     return texture;
                 texture?.RemoveReference();

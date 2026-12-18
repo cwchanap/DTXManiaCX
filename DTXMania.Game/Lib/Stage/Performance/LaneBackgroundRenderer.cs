@@ -16,6 +16,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private readonly ITexture _whiteTexture;
         private bool _disposed = false;
+        private readonly bool _arcadeArtwork;
 
         #endregion
 
@@ -26,6 +27,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (resourceManager == null)
                 throw new ArgumentNullException(nameof(resourceManager));
 
+            _arcadeArtwork = resourceManager.CurrentTheme.UsesArcadeArtwork();
             try
             {
                 _whiteTexture = resourceManager.CreateTextureFromColor(Color.White);
@@ -82,7 +84,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Get lane rectangle and color
             var laneRect = PerformanceUILayout.GetLaneRectangle(laneIndex);
-            var laneColor = PerformanceUILayout.GetLaneColor(laneIndex);
+            var laneColor = PerformanceUILayout.GetLaneColor(laneIndex, _arcadeArtwork);
 
             // Draw with transparency for placeholder effect
             var transparentColor = laneColor * 0.3f;
@@ -127,7 +129,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Get lane rectangle and color
             var laneRect = PerformanceUILayout.GetLaneRectangle(laneIndex);
-            var laneColor = PerformanceUILayout.GetLaneColor(laneIndex);
+            var laneColor = PerformanceUILayout.GetLaneColor(laneIndex, _arcadeArtwork);
 
             // Apply custom alpha
             var colorWithAlpha = laneColor * alpha;

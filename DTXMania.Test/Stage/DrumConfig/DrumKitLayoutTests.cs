@@ -9,6 +9,28 @@ namespace DTXMania.Test.Stage.DrumConfig
     public class DrumKitLayoutTests
     {
         [Fact]
+        public void IllustratedTags_HitTheDrawnBoundsOnlyWhenIconsAreActive()
+        {
+            Assert.Equal(-1, DrumKitLayout.HitTest(64, 572));
+            Assert.Equal(2, DrumKitLayout.HitTest(64, 572, useIcons: true));
+            foreach (var piece in DrumKitLayout.Pieces)
+            {
+                var icon = DrumKitLayout.IconBounds(piece.TagRect);
+                Assert.Equal(piece.Lane, DrumKitLayout.HitTest(icon.Center.X, icon.Bottom - 1, true));
+            }
+        }
+
+        [Theory]
+        [InlineData(384, 288, true)]
+        [InlineData(2, 2, false)]
+        [InlineData(384, 2, false)]
+        [InlineData(383, 288, false)]
+        public void PadIcons_RequireCompleteCells(int width, int height, bool valid)
+        {
+            Assert.Equal(valid, DrumConfigRenderer.IsPadSheet(width, height));
+        }
+
+        [Fact]
         public void Pieces_AreListedInLaneOrder()
         {
             Assert.Equal(Enumerable.Range(0, 10), DrumKitLayout.Pieces.Select(p => p.Lane));

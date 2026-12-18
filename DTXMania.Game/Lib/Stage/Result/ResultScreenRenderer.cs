@@ -120,7 +120,8 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             _backgroundTexture = LoadTextureIfAvailable(TexturePath.ResultBackground);
             _rankBackgroundTexture = LoadTextureIfAvailable(GetRankBackgroundPath(model.Rank));
-            var rankTexturePath = GetRankTexturePath(model.Rank);
+            var rankTexturePath = model.Rank == ResultRank.S && _resources.CurrentTheme.UsesArcadeArtwork()
+                ? TexturePath.ArcadeRankS : GetRankTexturePath(model.Rank);
             _rankTexture = LoadTextureIfAvailable(rankTexturePath);
             _plateTexture = model.PlateKind == ResultPlateKind.Failed
                 ? null

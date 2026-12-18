@@ -243,7 +243,7 @@ namespace DTXMania.Game.Lib.Stage
                 return true;
             }
 
-            int pieceLane = DrumKitLayout.HitTest(p.X, p.Y);
+            int pieceLane = DrumKitLayout.HitTest(p.X, p.Y, _renderer?.UsesPadIcons == true);
             if (pieceLane >= 0)
             {
                 SelectLane(pieceLane);
@@ -380,7 +380,7 @@ namespace DTXMania.Game.Lib.Stage
         private int HitTestLane(Point p)
         {
             int lane = DrumBindingList.HitTestRow(p.X, p.Y);
-            return lane >= 0 ? lane : DrumKitLayout.HitTest(p.X, p.Y);
+            return lane >= 0 ? lane : DrumKitLayout.HitTest(p.X, p.Y, _renderer?.UsesPadIcons == true);
         }
 
         // ---- Chip edits ----

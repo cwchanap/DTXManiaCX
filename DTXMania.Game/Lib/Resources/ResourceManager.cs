@@ -158,34 +158,13 @@ namespace DTXMania.Game.Lib.Resources
 
             try
             {
-                // Resolve path using skin system (use original path for file system operations)
-                var resolvedPath = ResolvePath(path);
-
-                // Validate file exists
-                if (!File.Exists(resolvedPath))
+                var resolvedPath = FindResource(path);
+                if (resolvedPath == null)
                 {
-                    // Try fallback skin
-                    var fallbackPath = ResolvePathWithSkin(path, _fallbackSkinPath);
-                    if (File.Exists(fallbackPath))
-                    {
-                        resolvedPath = fallbackPath;
-                    }
-                    else
-                    {
-                        // Try read-only bundled System skin (macOS .app / portable build)
-                        var bundledPath = TryResolveFromBundledSkin(path);
-                        if (bundledPath != null && File.Exists(bundledPath))
-                        {
-                            resolvedPath = bundledPath;
-                        }
-                        else
-                        {
-                            var errorMsg = $"Texture not found: {path} (resolved: {resolvedPath})";
-                            OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path,
-                                new FileNotFoundException(errorMsg), errorMsg));
-                            return CreateFallbackTexture(path);
-                        }
-                    }
+                    var errorMsg = $"Texture not found: {path} (resolved: {ResolvePath(path)})";
+                    OnResourceLoadFailed(new ResourceLoadFailedEventArgs(path,
+                        new FileNotFoundException(errorMsg), errorMsg));
+                    return CreateFallbackTexture(path);
                 }
 
                 // Create texture parameters
@@ -635,23 +614,32 @@ namespace DTXMania.Game.Lib.Resources
             }
         }
 
-        public bool ResourceExists(string relativePath)
+        public bool ResourceExists(string relativePath) =>
+            !string.IsNullOrEmpty(relativePath) && FindResource(relativePath) != null;
+
+        private static readonly HashSet<string> SkinLocalSheets = new(AppPaths.SkinPathComparer)
         {
-            if (string.IsNullOrEmpty(relativePath))
-                return false;
+            TexturePath.PadCaps, TexturePath.DrumChips, TexturePath.LongNotes, TexturePath.LaneStrips
+        };
 
-            var resolvedPath = ResolvePath(relativePath);
-            if (File.Exists(resolvedPath))
-                return true;
+        // Existence checks and loads must agree. These sheets encode the active
+        // skin's lane order and geometry. A bundled hit would mask alternate
+        // local pad paths and put CX ride art in the NX hi-hat column.
+        private string? FindResource(string relativePath)
+        {
+            var local = ResolvePath(relativePath);
+            if (File.Exists(local))
+                return local;
 
-            // Match LoadTexture/LoadSound semantics: allow fallback skin hits.
-            var fallbackPath = ResolvePathWithSkin(relativePath, _fallbackSkinPath);
-            if (File.Exists(fallbackPath))
-                return true;
+            if (SkinLocalSheets.Contains(NormalizeFilePath(relativePath)))
+                return null;
 
-            // Read-only bundled System skin (macOS .app / portable build)
-            var bundledPath = TryResolveFromBundledSkin(relativePath);
-            return bundledPath != null && File.Exists(bundledPath);
+            var fallback = ResolvePathWithSkin(relativePath, _fallbackSkinPath);
+            if (File.Exists(fallback))
+                return fallback;
+
+            var bundled = TryResolveFromBundledSkin(relativePath);
+            return File.Exists(bundled) ? bundled : null;
         }
 
         /// <summary>

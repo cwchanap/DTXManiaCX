@@ -621,8 +621,30 @@ public class SongStatusPanelLogicTests
         var drumKnown = InvokePrivate<Color>(panel, "GetDrumLaneColor", 5);
         var drumUnknown = InvokePrivate<Color>(panel, "GetDrumLaneColor", 999);
 
-        Assert.Equal(Color.MediumPurple, drumKnown);
+        // Drum bars reuse the authentic gameplay lane palette (PerformanceUILayout.LaneColors),
+        // so lane 5 (LP/Bass) is the gameplay orange (255,128,0) rather than XNA's Color.Orange.
+        Assert.Equal(new Color(255, 128, 0), drumKnown);
         Assert.Equal(Color.White, drumUnknown);
+    }
+
+    [Theory]
+    [InlineData(0, 160, 64, 255)]   // LC - Purple
+    [InlineData(1, 255, 200, 0)]    // HH - Yellow
+    [InlineData(2, 255, 96, 255)]   // LP(missing) - Magenta
+    [InlineData(3, 255, 64, 64)]    // SD - Red
+    [InlineData(4, 0, 200, 255)]    // HT - Light Blue
+    [InlineData(5, 255, 128, 0)]    // LP (Bass) - Orange
+    [InlineData(6, 0, 128, 255)]    // LT - Blue
+    [InlineData(7, 0, 255, 128)]    // FT - Green
+    [InlineData(8, 255, 100, 200)]  // RC - Pink
+    [InlineData(9, 255, 100, 200)]  // RD - Pink (was White before reusing gameplay palette)
+    public void GetDrumLaneColor_MapsCommonNamedLanes(int lane, byte r, byte g, byte b)
+    {
+        var panel = new SongStatusPanel();
+
+        var color = InvokePrivate<Color>(panel, "GetDrumLaneColor", lane);
+
+        Assert.Equal(new Color(r, g, b), color);
     }
 
     [Theory]
@@ -636,13 +658,13 @@ public class SongStatusPanelLogicTests
     [InlineData(7, 255, 165, 0)]    // FT
     [InlineData(8, 0, 191, 255)]    // CY
     [InlineData(9, 53, 245, 180)]   // RD
-    public void GetDrumLaneColor_MapsCommonNamedLanes(int lane, byte r, byte g, byte b)
+    public void GetDrumLaneColor_ArcadeSkinUsesItsOwnPalette(int lane, byte r, byte g, byte b)
     {
         var panel = new SongStatusPanel();
-
-        var color = InvokePrivate<Color>(panel, "GetDrumLaneColor", lane);
-
-        Assert.Equal(new Color(r, g, b), color);
+        var resources = new Mock<IResourceManager>();
+        resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "Arcade.Artwork=true" }));
+        SetField(panel, "_resourceManager", resources.Object);
+        Assert.Equal(new Color(r, g, b), InvokePrivate<Color>(panel, "GetDrumLaneColor", lane));
     }
 
     [Fact]

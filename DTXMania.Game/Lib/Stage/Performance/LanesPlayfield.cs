@@ -75,7 +75,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _spritePopups = visuals.CreateSpritePopups(e => _fontPopups.SpawnPopup(e));
                 _timing = visuals.CreateTiming();
                 _pads = visuals.CreatePads();
-                _laneTexture = Acquire(TexturePath.LaneStrips);
+                _laneTexture = AcquireOptional(TexturePath.LaneStrips);
                 _lineTexture = Acquire(TexturePath.HitBar);
                 _gaugeBase = Acquire(TexturePath.GaugeFrame);
                 _gaugeFill = Acquire(TexturePath.GaugeFill);

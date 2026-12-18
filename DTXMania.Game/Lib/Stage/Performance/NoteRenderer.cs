@@ -63,6 +63,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // Cached lane positions for performance
         private readonly Vector2[] _lanePositions;
         private readonly Color[] _laneColors;
+        private bool _chipSheetMissing;
 
         // Scroll speed calculation
         private double _scrollPixelsPerMs;
@@ -137,7 +138,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
-            _nxChipSheet = UsesNxChipSheet(resourceManager.CurrentTheme ?? SkinTheme.Empty);
+            var theme = resourceManager.CurrentTheme ?? SkinTheme.Empty;
+            _nxChipSheet = UsesNxChipSheet(theme);
 
             // Initialize white texture for drawing rectangles
             CreateWhiteTexture();
@@ -147,6 +149,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Cache lane positions and colors for performance
             _lanePositions = new Vector2[PerformanceUILayout.LaneCount];
+            var arcadeArtwork = theme.UsesArcadeArtwork();
             _laneColors = new Color[PerformanceUILayout.LaneCount];
             _laneFlashAlpha = new float[PerformanceUILayout.LaneCount];
 
@@ -154,7 +157,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 var laneX = PerformanceUILayout.GetLaneX(i);
                 _lanePositions[i] = new Vector2(laneX - DefaultNoteSize.X / 2, 0); // Center note in lane
-                _laneColors[i] = PerformanceUILayout.GetLaneColor(i);
+                _laneColors[i] = PerformanceUILayout.GetLaneColor(i, arcadeArtwork);
                 _laneFlashAlpha[i] = 0.0f; // Initialize flash alpha to 0
             }
 
@@ -573,7 +576,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             // Check if drum chips texture needs to be reloaded
-            if (_drumChipsTexture == null)
+            if (_drumChipsTexture == null && !_chipSheetMissing)
             {
                 LoadDrumChipsTexture();
             }
@@ -623,8 +626,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     _drumChipsTexture = null;
                 }
 
-                // Load the base texture
-                var baseTexture = _resourceManager.LoadTexture(TexturePath.DrumChips);
+                // Missing sheets use the lane-colored rectangle path for this stage.
+                // Avoid allocating a new failed-probe texture on every update.
+                var baseTexture = _resourceManager.LoadOptionalTexture(TexturePath.DrumChips);
+                _chipSheetMissing = baseTexture == null;
                 if (baseTexture?.Texture != null)
                 {
                     try

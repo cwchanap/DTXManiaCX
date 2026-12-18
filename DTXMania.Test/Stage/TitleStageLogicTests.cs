@@ -25,6 +25,18 @@ namespace DTXMania.Test.Stage
         private const int MenuY = 513;
         private const int ItemHeight = 39;
 
+        [Theory]
+        [InlineData(false, TexturePath.TitleBackground)]
+        [InlineData(true, TexturePath.ArcadeTitle)]
+        public void BackgroundBeforeActivation_UsesActiveSkin(bool arcade, string expected)
+        {
+            var game = new Mock<IStageGame>();
+            game.SetupGet(g => g.ResourceManager.CurrentTheme)
+                .Returns(SkinTheme.Parse(new[] { $"Arcade.Artwork={arcade}" }));
+            var stage = CreateStage(game.Object);
+            Assert.Equal(expected, ReflectionHelpers.InvokePrivateMethod<string>(stage, "GetBackgroundTexturePath"));
+        }
+
         [Fact]
         public void MoveCursorUp_FromFirstItem_ShouldWrapToLastAndPlaySound()
         {

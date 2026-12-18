@@ -763,6 +763,18 @@ class GenerateSourceSmokeTests(unittest.TestCase):
     every panel becomes a 0x0 image).
     """
 
+    def test_normal_generation_preserves_authored_gameplay_sheets(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.object(generate_source, "SOURCE_ROOT", tmp), \
+                patch.object(generate_source, "FORCE_OVERWRITE", False):
+            for name in ("7_chips_drums.png", "7_longnotes.png", "7_Paret.png"):
+                with self.subTest(name=name):
+                    path = os.path.join(tmp, name)
+                    Image.new("RGBA", (8, 8), "blue").save(path)
+                    generate_source._save(Image.new("RGBA", (8, 8), "red"), "Graphics/" + name)
+                    with Image.open(path) as saved:
+                        self.assertEqual(saved.getpixel((0, 0)), (0, 0, 255, 255))
+
     def test_build_all_produces_valid_source_images(self):
         with tempfile.TemporaryDirectory() as tmp:
             original_root = generate_source.SOURCE_ROOT

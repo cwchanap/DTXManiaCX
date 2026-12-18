@@ -115,6 +115,11 @@ namespace DTXMania.Game.Lib.Stage
 
         #region BaseStage Implementation
 
+        // BaseStage loads the backdrop before OnActivate sets _resourceManager.
+        protected override string? GetBackgroundTexturePath() =>
+            _game.ResourceManager.CurrentTheme.UsesArcadeArtwork()
+                ? TexturePath.ArcadeTitle : base.GetBackgroundTexturePath();
+
         protected override void OnActivate()
         {
 
@@ -128,8 +133,6 @@ namespace DTXMania.Game.Lib.Stage
             // HPA-796: acquire the cached white pixel once per activation; no private 1×1 texture
             _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
             _whitePixel = _whitePixelResource?.Texture;
-
-            // Load background texture (DTXManiaNX uses 2_background.jpg)
 
             // Load menu texture (DTXManiaNX uses 2_menu.png)
             LoadMenuTexture();

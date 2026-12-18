@@ -2197,7 +2197,7 @@ namespace DTXMania.Game.Lib.Song.Components
             // colors a player sees in the performance stage. The previous ad-hoc 9-entry table used
             // the wrong hues and left lane 9 (RD) white.
             if (lane >= 0 && lane < PerformanceUILayout.LaneCount)
-                return PerformanceUILayout.GetLaneColor(lane);
+                return PerformanceUILayout.GetLaneColor(lane, _resourceManager?.CurrentTheme.UsesArcadeArtwork() == true);
             return Color.White;
         }
 

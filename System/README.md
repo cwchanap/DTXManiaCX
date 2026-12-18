@@ -27,6 +27,13 @@ badge, and two transparent sprite sheets. Their sources live in
 `python3 tools/skingen/skingen.py validate` from the repository root.
 Song jackets still come from each song.
 
+`Arcade.Artwork=true` selects the drummer backdrop (`2_arcade.jpg`), the gold
+S badge (`8_arcadeS.png`) and the CX lane palette. Legacy skins retain their
+original title and badge paths. Pad, chip, lane and long-note sheets come
+from the active skin because their geometry and column order vary by skin.
+Missing pads use the local alternate paths first. Missing sheets use the
+renderer’s built-in shapes and colors.
+
 Both sheets use 96 px cells, read left to right. `Arcade.Icons` enables
 illustrations in Drum Key Mapping and the first three icons in Song Select.
 The remaining UI icons are available to the other stages.
@@ -41,4 +48,6 @@ The remaining UI icons are available to the other stages.
 
 The chips, long notes and lane strips use the NX drum colors plus mint
 (`#35F5B4`) for ride. Keep `LANE_COLORS` in `generate_source.py` aligned
-with `PerformanceUILayout` when changing the palette.
+with `PerformanceUILayout.ArcadeLaneColors` when changing the palette.
+Normal source generation preserves existing gameplay sheets. Use `--force`
+only when intentionally replacing authored sources.

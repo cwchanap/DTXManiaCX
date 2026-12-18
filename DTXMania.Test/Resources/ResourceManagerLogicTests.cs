@@ -598,6 +598,60 @@ namespace DTXMania.Test.Resources
             Assert.False(resourceManager.ResourceExists(relativePath!));
         }
 
+        [Theory]
+        [InlineData(TexturePath.DrumChips)]
+        [InlineData(TexturePath.LaneStrips)]
+        [InlineData(TexturePath.LongNotes)]
+        [InlineData(TexturePath.PadCaps)]
+        public void GameplaySheets_ResolveOnlyAgainstActiveSkinAcrossSwitches(string path)
+        {
+            File.WriteAllText(Path.Combine(_defaultSkinRoot, path), "bundled");
+            File.WriteAllText(Path.Combine(_defaultSkinRoot, "Theme.ini"), "Arcade.Artwork=true");
+            using var resources = CreateTestableResourceManager(_customSkinRoot, _defaultSkinRoot);
+            resources.CreateTextureCoreHandler = (_, _, _) => CreateTextureMock().Object;
+            resources.CreateFallbackTextureHandler = _ => CreateTextureMock().Object;
+
+            void CheckLegacy()
+            {
+                Assert.False(resources.ResourceExists(path));
+                Assert.Null(resources.LoadOptionalTexture(path));
+                var palette = Game.Lib.UI.SkinPalette.Resolve(resources.CurrentTheme);
+                Assert.Equal(new Color(255, 100, 200), palette.LaneColor(9));
+                Assert.Equal(new Color(160, 64, 255), palette.LaneColor(0));
+            }
+
+            CheckLegacy();
+            resources.SetSkinPath(_defaultSkinRoot);
+            Assert.True(resources.ResourceExists(path));
+            Assert.NotNull(resources.LoadOptionalTexture(path));
+            Assert.Equal(new Color(53, 245, 180), Game.Lib.UI.SkinPalette.Resolve(resources.CurrentTheme).LaneColor(9));
+            resources.SetSkinPath(_customSkinRoot);
+            CheckLegacy();
+        }
+
+        [Fact]
+        public void PadRenderer_PrefersNxAlternatePathOverBundledSheet()
+        {
+            File.WriteAllText(Path.Combine(_defaultSkinRoot, TexturePath.PadCaps), "bundled");
+            var local = Path.Combine(_customSkinRoot, "Graphics", "ScreenPlayDrums", "7_PadCaps.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+            File.WriteAllText(local, "NX");
+            using var resources = CreateTestableResourceManager(_customSkinRoot, _defaultSkinRoot);
+            resources.CreateFallbackTextureHandler = _ => CreateTextureMock().Object;
+            string? resolved = null;
+            resources.CreateTextureCoreHandler = (path, _, _) =>
+            {
+                resolved = path;
+                var texture = CreateTextureMock();
+                texture.SetupGet(t => t.Width).Returns(384);
+                texture.SetupGet(t => t.Height).Returns(288);
+                return texture.Object;
+            };
+            var device = GetPrivateField<GraphicsDevice>(resources, "_graphicsDevice");
+            using var pads = new Game.Lib.Stage.Performance.PadRenderer(device, resources);
+            Assert.Equal(local, resolved);
+        }
+
         [Fact]
         public void ResourceExists_WhenPresentInFallbackSkin_ShouldReturnTrue()
         {

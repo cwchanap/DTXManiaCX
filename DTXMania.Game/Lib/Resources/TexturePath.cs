@@ -582,6 +582,9 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         public const string PadCaps = "Graphics/7_pads.png";
 
+        public const string ArcadeTitle = "Graphics/2_arcade.jpg";
+        public const string ArcadeRankS = "Graphics/8_arcadeS.png";
+
         /// <summary>Four columns of 96px navigation, song and action icons.</summary>
         public const string UiIcons = "Graphics/ui_icons.png";
 
@@ -691,6 +694,8 @@ namespace DTXMania.Game.Lib.Resources
                 HitSparkYellow,
                 PadCaps,
                 UiIcons,
+                ArcadeTitle,
+                ArcadeRankS,
                 WailingFire,
                 WailingFlush,
                 ChipWave,

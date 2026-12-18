@@ -16,6 +16,9 @@ namespace DTXMania.Game.Lib.UI
     {
         public static readonly SkinPalette Default = Resolve(SkinTheme.Empty);
 
+        private bool ArcadeArtwork { get; init; }
+        public Color LaneColor(int lane) => Layout.PerformanceUILayout.GetLaneColor(lane, ArcadeArtwork);
+
         public Color TextPrimary { get; private init; }
         public Color TextSecondary { get; private init; }
         public Color TextTertiary { get; private init; }
@@ -45,6 +48,7 @@ namespace DTXMania.Game.Lib.UI
             theme ??= SkinTheme.Empty;
             return new SkinPalette
             {
+                ArcadeArtwork = theme.UsesArcadeArtwork(),
                 TextPrimary = theme.GetColor("UI.TextPrimary", new Color(0xDB, 0xEB, 0xF0)),
                 TextSecondary = theme.GetColor("UI.TextSecondary", new Color(0xA4, 0xBE, 0xC5)),
                 TextTertiary = theme.GetColor("UI.TextTertiary", new Color(0x7A, 0x99, 0xA1)),

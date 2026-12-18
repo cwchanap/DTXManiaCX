@@ -357,7 +357,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
 
             _flashTimers[lane] = 1f;
-            _flashColors[lane] = isMiss ? Palette.Danger : PerformanceUILayout.GetLaneColor(lane);
+            _flashColors[lane] = isMiss ? Palette.Danger : Palette.LaneColor(lane);
         }
 
         /// <summary>

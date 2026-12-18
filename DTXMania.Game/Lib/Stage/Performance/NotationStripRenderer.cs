@@ -493,7 +493,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         private Color LaneColor(int lane) =>
-            lane >= 0 && lane < LaneCount ? GetLaneColor(lane) : _palette.TextTertiary;
+            lane >= 0 && lane < LaneCount ? _palette.LaneColor(lane) : _palette.TextTertiary;
 
         private void DrawLabels(SpriteBatch spriteBatch, IFont label)
         {
