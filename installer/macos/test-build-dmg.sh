@@ -16,7 +16,7 @@ PUBLISH="$TMP/publish"
 mkdir -p "$PUBLISH/Content" "$PUBLISH/System/Graphics" "$PUBLISH/System/Sounds"
 printf '#!/bin/sh\nexit 0\n' > "$PUBLISH/DTXMania.Game.Mac"
 echo "fake-dll" > "$PUBLISH/DTXMania.Game.Mac.dll"
-echo "fake-content" > "$PUBLISH/Content/test.xnb"
+echo "fake-content" > "$PUBLISH/Content/NotoSerifJP.xnb"
 echo "fake-texture" > "$PUBLISH/System/Graphics/1_Background.png"
 echo "fake-sound" > "$PUBLISH/System/Sounds/Decide.ogg"
 printf '[Theme]\n' > "$PUBLISH/System/Theme.ini"
@@ -65,7 +65,7 @@ assert_exists "$APP/Contents/MacOS/DTXMania.Game.Mac"
 assert_exists "$APP/Contents/MacOS/DTXMania.Game.Mac.dll"
 # Fonts must stay beside the executable: BaseGame.ContentRootDirectory roots
 # them at AppContext.BaseDirectory (Contents/MacOS), not Contents/Resources.
-assert_exists "$APP/Contents/MacOS/Content/test.xnb"
+assert_exists "$APP/Contents/MacOS/Content/NotoSerifJP.xnb"
 assert_exists "$APP/Contents/Resources/System/Graphics/1_Background.png"
 assert_exists "$APP/Contents/Resources/System/Sounds/Decide.ogg"
 assert_exists "$APP/Contents/Resources/System/Theme.ini"
@@ -115,6 +115,7 @@ fi
 # Fail closed when the publish output is missing the bundled System/ skin.
 NO_SKIN_PUBLISH="$TMP/publish-no-skin"
 mkdir -p "$NO_SKIN_PUBLISH/Content"
+echo "fake-content" > "$NO_SKIN_PUBLISH/Content/NotoSerifJP.xnb"
 printf '#!/bin/sh\nexit 0\n' > "$NO_SKIN_PUBLISH/DTXMania.Game.Mac"
 NO_SKIN_STDERR="$TMP/no-skin-stderr.txt"
 if bash "$SCRIPT_DIR/build-dmg.sh" "$NO_SKIN_PUBLISH" "0.0.0-test" "$ICO" "$TMP/out-no-skin" >/dev/null 2>"$NO_SKIN_STDERR"; then
@@ -139,6 +140,22 @@ fi
 if ! grep -q "publish output is missing Content/" "$NO_CONTENT_STDERR"; then
     echo "FAIL: build-dmg.sh failed for a different reason; stderr was:" >&2
     cat "$NO_CONTENT_STDERR" >&2
+    exit 1
+fi
+
+# Fail closed when Content/ exists but lacks the default font fallback (#279).
+NO_FONT_PUBLISH="$TMP/publish-no-default-font"
+mkdir -p "$NO_FONT_PUBLISH/Content" "$NO_FONT_PUBLISH/System"
+echo "fake-content" > "$NO_FONT_PUBLISH/Content/Orbitron-14.xnb"
+printf '#!/bin/sh\nexit 0\n' > "$NO_FONT_PUBLISH/DTXMania.Game.Mac"
+NO_FONT_STDERR="$TMP/no-font-stderr.txt"
+if bash "$SCRIPT_DIR/build-dmg.sh" "$NO_FONT_PUBLISH" "0.0.0-test" "$ICO" "$TMP/out-no-font" >/dev/null 2>"$NO_FONT_STDERR"; then
+    echo "FAIL: expected build-dmg.sh to fail when Content/ lacks NotoSerifJP.xnb" >&2
+    exit 1
+fi
+if ! grep -q "publish output is missing Content/NotoSerifJP.xnb" "$NO_FONT_STDERR"; then
+    echo "FAIL: build-dmg.sh failed for a different reason; stderr was:" >&2
+    cat "$NO_FONT_STDERR" >&2
     exit 1
 fi
 

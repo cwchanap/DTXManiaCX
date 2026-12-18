@@ -43,9 +43,10 @@ cp -R "$PUBLISH_DIR/." "$MACOS_DIR/"
 # Content/ (the font .xnb files) must stay beside the executable in Contents/MacOS:
 # BaseGame.ContentRootDirectory roots fonts at AppContext.BaseDirectory. Do not move
 # it into Contents/Resources (e.g. when reworking for notarization); see #279. Fail
-# closed: publish always supplies Content/, so a missing one is a packaging regression.
-if [[ ! -d "$MACOS_DIR/Content" ]]; then
-    echo "error: publish output is missing Content/ (expected $MACOS_DIR/Content)" >&2
+# closed on the default font: it is ManagedFont's last fallback, so without it the
+# app renders no text at all.
+if [[ ! -s "$MACOS_DIR/Content/NotoSerifJP.xnb" ]]; then
+    echo "error: publish output is missing Content/NotoSerifJP.xnb, the default font (expected $MACOS_DIR/Content/NotoSerifJP.xnb)" >&2
     exit 1
 fi
 
