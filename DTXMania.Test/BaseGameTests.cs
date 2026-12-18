@@ -24,6 +24,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Moq;
@@ -42,6 +43,40 @@ namespace DTXMania.Test
             Assert.True(Path.IsPathRooted(root));
             Assert.Equal(Path.Combine(AppContext.BaseDirectory, "Content"), root);
             Assert.True(File.Exists(Path.Combine(root, "NotoSerifJP.xnb")));
+        }
+
+        [Fact]
+        public void ConfigureContentRoot_ShouldRootContentManagerAtContentRootDirectory()
+        {
+            using var content = new ContentManager(new GameServiceContainer());
+
+            BaseGame.ConfigureContentRoot(content);
+
+            Assert.True(Path.IsPathRooted(content.RootDirectory));
+            Assert.Equal(Path.Combine(AppContext.BaseDirectory, "Content"), content.RootDirectory);
+        }
+
+        [Fact]
+        public void ConfigureContentRoot_ShouldLetContentManagerOpenFontAssetFromRootedPath()
+        {
+            using var content = new StreamOpeningContentManager();
+            BaseGame.ConfigureContentRoot(content);
+
+            using var stream = content.Open("NotoSerifJP");
+
+            Assert.NotNull(stream);
+            Assert.True(stream.CanRead);
+            Assert.True(stream.Length > 0);
+        }
+
+        private sealed class StreamOpeningContentManager : ContentManager
+        {
+            public StreamOpeningContentManager()
+                : base(new GameServiceContainer())
+            {
+            }
+
+            public Stream Open(string assetName) => OpenStream(assetName);
         }
 
         [Fact]

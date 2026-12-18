@@ -40,6 +40,15 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 # Copy published output (executable, dlls, runtime, Content) into MacOS/
 cp -R "$PUBLISH_DIR/." "$MACOS_DIR/"
 
+# Content/ (the font .xnb files) must stay beside the executable in Contents/MacOS:
+# BaseGame.ContentRootDirectory roots fonts at AppContext.BaseDirectory. Do not move
+# it into Contents/Resources (e.g. when reworking for notarization); see #279. Fail
+# closed: publish always supplies Content/, so a missing one is a packaging regression.
+if [[ ! -d "$MACOS_DIR/Content" ]]; then
+    echo "error: publish output is missing Content/ (expected $MACOS_DIR/Content)" >&2
+    exit 1
+fi
+
 # Default skin — the publish output ships System/ next to the executable, but
 # the game's ResourceManager resolves the bundled skin at Contents/Resources/System
 # (a read-only fallback when the writable app-data System skin is missing
