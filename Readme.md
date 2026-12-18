@@ -118,9 +118,15 @@ hits register) and **Delete** removes it.
 
 ### Coming from DTXManiaNX
 
-**Config → System → Import NX Scores** brings your DTXManiaNX scores across.
-Your existing DTXMania song folders can be added as song folders as described
-above.
+You can bring your DTXManiaNX scores across:
+
+1. Add your DTXManiaNX song folders under **Config → System → Song Folders**
+   (see [Adding songs](#adding-songs)) and let the song list reload.
+2. Then choose **Config → System → Import NX Scores**.
+
+The import reads the `.score.ini` file that DTXManiaNX keeps next to each
+chart, and only for songs already in the list, so leave those files where they
+are and add the folders first.
 
 ### Updates
 
@@ -231,7 +237,7 @@ The end-to-end tests launch the real game and drive it over its JSON-RPC API:
 # Harness tests only, no game launch (on macOS add -p:EnableWindowsTargeting=true)
 dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support"
 
-# Full gameplay smoke test
+# Full gameplay smoke test (Windows only)
 DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Windows.csproj \
   dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E"
 ```
