@@ -65,6 +65,7 @@ namespace DTXMania.Game.Lib.Stage
         private string? _songTitle;
         private string? _artistName;
         private string? _difficultyName;
+        private int _difficultySpriteIndex;
         private string _playbackProfileText = string.Empty;
 
         // Preview image with rotation support
@@ -338,6 +339,7 @@ namespace DTXMania.Game.Lib.Stage
             _songTitle = _selectedSong?.DisplayTitle ?? "Unknown Song";
             _artistName = _selectedSong?.DatabaseSong?.Artist ?? "Unknown Artist";
             _difficultyName = GetDifficultyName(_selectedDifficulty);
+            _difficultySpriteIndex = ResolveDifficultySpriteIndex(_selectedSong, _selectedDifficulty);
             _playbackProfileText = CreatePlaybackProfileText();
 
             // Load fonts for text rendering
@@ -1303,6 +1305,14 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        internal static int ResolveDifficultySpriteIndex(SongListNode? song, int difficulty)
+        {
+            // Slots are sorted by level, so even a MASTER chart can occupy slot zero.
+            // The loading and gameplay badges share tier rows, including DTX at row zero.
+            var chart = song.GetCurrentDifficultyChart(difficulty);
+            return SongChartHelper.TryGetDifficultyTierRow(chart?.DifficultyLabel, out var row) ? row : 0;
+        }
+
         [ExcludeFromCodeCoverage]
         private void DrawDifficultySprite(SpriteBatch spriteBatch)
         {
@@ -1311,13 +1321,11 @@ namespace DTXMania.Game.Lib.Stage
 
             try
             {
-                // Get the sprite index for the current difficulty
-                var spriteIndex = SongTransitionUILayout.DifficultySprite.GetSpriteIndex(_selectedDifficulty);
                 var position = ResolveDifficultySpritePosition(
                     _resourceManager?.CurrentTheme ?? DTXMania.Game.Lib.Resources.SkinTheme.Empty);
 
                 // Draw the difficulty sprite at the specified position
-                _difficultySprite.DrawSprite(spriteBatch, spriteIndex, position);
+                _difficultySprite.DrawSprite(spriteBatch, _difficultySpriteIndex, position);
             }
             catch (Exception)
             {

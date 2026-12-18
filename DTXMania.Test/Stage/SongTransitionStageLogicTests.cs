@@ -25,6 +25,31 @@ namespace DTXMania.Test.Stage
     [Trait("Category", "Unit")]
     public class SongTransitionStageLogicTests
     {
+        [Theory]
+        [InlineData("MASTER", 5)]
+        [InlineData("  master  ", 5)]
+        [InlineData("BASIC", 6)]
+        [InlineData("EXTREME", 8)]
+        [InlineData("REAL", 11)]
+        [InlineData("Custom", 0)]
+        [InlineData("", 0)]
+        public void ResolveDifficultySpriteIndex_SingleChartInFirstSlot_UsesChartLabel(string label, int expected)
+        {
+            var song = CreateSongNode(new SongChart { DifficultyLabel = label, HasDrumChart = true, DrumLevel = 85 });
+
+            Assert.Equal(expected, SongTransitionStage.ResolveDifficultySpriteIndex(song, 0));
+        }
+
+        [Fact]
+        public void ResolveDifficultySpriteIndex_UsesSelectedChartInLevelOrder()
+        {
+            var song = CreateSongNode(new SongChart { DifficultyLabel = "MASTER", HasDrumChart = true, DrumLevel = 85 });
+            song.DatabaseSong!.Charts.Add(new SongChart { DifficultyLabel = "EXTREME", HasDrumChart = true, DrumLevel = 65 });
+
+            Assert.Equal(8, SongTransitionStage.ResolveDifficultySpriteIndex(song, 0));
+            Assert.Equal(5, SongTransitionStage.ResolveDifficultySpriteIndex(song, 1));
+        }
+
         [Fact]
         public void GetCurrentDifficultyLevel_WhenChartHasDrumLevel_ShouldReturnDrumLevel()
         {
