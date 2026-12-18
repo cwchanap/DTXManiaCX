@@ -64,7 +64,6 @@ namespace DTXMania.Game.Lib.Stage
         // Text content
         private string? _songTitle;
         private string? _artistName;
-        private string? _difficultyName;
         private int _difficultySpriteIndex;
         private string _playbackProfileText = string.Empty;
 
@@ -338,7 +337,6 @@ namespace DTXMania.Game.Lib.Stage
             // Get song information from the game-owned song library if available
             _songTitle = _selectedSong?.DisplayTitle ?? "Unknown Song";
             _artistName = _selectedSong?.DatabaseSong?.Artist ?? "Unknown Artist";
-            _difficultyName = GetDifficultyName(_selectedDifficulty);
             _difficultySpriteIndex = ResolveDifficultySpriteIndex(_selectedSong, _selectedDifficulty);
             _playbackProfileText = CreatePlaybackProfileText();
 
@@ -681,19 +679,6 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-
-        private string GetDifficultyName(int difficulty)
-        {
-            return difficulty switch
-            {
-                0 => "Basic",
-                1 => "Advanced",
-                2 => "Extreme",
-                3 => "Master",
-                4 => "Ultimate",
-                _ => "Unknown"
-            };
-        }
 
         private float GetCurrentDifficultyLevel()
         {

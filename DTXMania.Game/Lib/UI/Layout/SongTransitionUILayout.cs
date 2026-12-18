@@ -113,32 +113,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int BackgroundWidth = 262;
             public const int BackgroundHeight = 120;
 
-            // Sprite indices for difficulty levels
-            public const int MasterIndex = 5;     // 6th entry (0-based index 5)
-            public const int BasicIndex = 6;      // 7th entry (0-based index 6)
-            public const int AdvancedIndex = 7;   // 8th entry (0-based index 7)
-            public const int ExtremeIndex = 8;    // 9th entry (0-based index 8)
-            public const int RealIndex = 11;      // 12th entry (0-based index 11)
-
             public static Vector2 Position => new Vector2(X, Y);
             public static Vector2 SpriteSize => new Vector2(SpriteWidth, SpriteHeight);
             public static Vector2 BackgroundSize => new Vector2(BackgroundWidth, BackgroundHeight);
-
-            /// <summary>
-            /// Gets the sprite index for a given difficulty level
-            /// </summary>
-            public static int GetSpriteIndex(int difficultyLevel)
-            {
-                return difficultyLevel switch
-                {
-                    0 => BasicIndex,      // Basic
-                    1 => AdvancedIndex,   // Advanced
-                    2 => ExtremeIndex,    // Extreme
-                    3 => MasterIndex,     // Master
-                    4 => RealIndex,       // Ultimate/Real
-                    _ => BasicIndex       // Default to Basic
-                };
-            }
         }
 
         /// <summary>
