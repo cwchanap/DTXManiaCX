@@ -147,16 +147,16 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         private static readonly Color[] LaneColors =
         {
-            new Color(0xA0, 0x40, 0xFF), // Lane 0: LC - Purple
-            new Color(0xFF, 0xC8, 0x00), // Lane 1: HH - Yellow
-            new Color(0xFF, 0x60, 0xFF), // Lane 2: Missing lane - Magenta
-            new Color(0xFF, 0x40, 0x40), // Lane 3: SD - Red
-            new Color(0x00, 0xC8, 0xFF), // Lane 4: HT - Light Blue
-            new Color(0xFF, 0x80, 0x00), // Lane 5: LP (Bass) - Orange
-            new Color(0x00, 0x80, 0xFF), // Lane 6: LT - Blue
-            new Color(0x00, 0xFF, 0x80), // Lane 7: FT - Green
-            new Color(0xFF, 0x64, 0xC8), // Lane 8: RC - Pink
-            new Color(0xFF, 0x64, 0xC8)  // Lane 9: RD - Pink
+            Color.PaleVioletRed, // Left crash
+            Color.DeepSkyBlue,   // Hi-hat
+            Color.HotPink,       // Left pedal
+            Color.Yellow,        // Snare
+            Color.Green,         // High tom
+            Color.MediumPurple,  // Bass drum
+            Color.Red,           // Low tom
+            Color.Orange,        // Floor tom
+            Color.DeepSkyBlue,   // Right crash
+            new Color(53, 245, 180) // Separate ride lane in CX
         };
 
         /// <summary>
@@ -1328,6 +1328,36 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new Rectangle(735, RowY, CellSize, CellSize), // CY
                 new Rectangle(791, RowY, CellSize, CellSize), // RD
             };
+
+            /// <summary>
+            /// Maps a lane index to sprite sheet position (column, row)
+            /// Based on 4×3 pad texture layout: 4 columns, 3 rows
+            /// Sprite sheet layout (left to right, top to bottom):
+            ///   Row 0: LC, HH, CY, RD
+            ///   Row 1: SN, HT, LT, FT
+            ///   Row 2: LP, BD, (unused), (unused)
+            /// </summary>
+            /// <param name="laneIndex">Lane index (0-based)</param>
+            /// <returns>Tuple of (columnIndex, rowIndex), or (-1, -1) if no mapping</returns>
+            internal static (int columnIndex, int rowIndex) GetSpritePositionForLane(int laneIndex)
+            {
+                // DTXManiaCX 10-lane mapping: LC, HH, LP, SN, HT, BD, LT, FT, CY, RD
+                // Map to 4×3 sprite sheet based on actual texture layout
+                return laneIndex switch
+                {
+                    0 => (0, 0), // LC (Left Crash) -> Row 0, Col 0
+                    1 => (1, 0), // HH (Hi-Hat) -> Row 0, Col 1
+                    2 => (0, 2), // LP (Left Pedal) -> Row 2, Col 0
+                    3 => (0, 1), // SN (Snare) -> Row 1, Col 0
+                    4 => (1, 1), // HT (High Tom) -> Row 1, Col 1
+                    5 => (1, 2), // BD (Bass Drum) -> Row 2, Col 1
+                    6 => (2, 1), // LT (Low Tom) -> Row 1, Col 2
+                    7 => (3, 1), // FT (Floor Tom) -> Row 1, Col 3
+                    8 => (2, 0), // CY (Right Cymbal) -> Row 0, Col 2
+                    9 => (3, 0), // RD (Ride) -> Row 0, Col 3
+                    _ => (-1, -1) // Invalid lane
+                };
+            }
 
             public static Rectangle GetDestinationRect(int laneIndex)
             {

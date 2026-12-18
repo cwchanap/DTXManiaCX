@@ -18,3 +18,27 @@ art may still have a stale `<appdata>/System/CXNeon` symlink, or NX files under
 your own customizations, remove those old local items manually, then reselect
 `Default` in **Config → Skin**. The game never deletes app-data skins
 automatically.
+
+## Arcade artwork
+
+The approved mockup supplies the title backdrop with its wordmark, the S rank
+badge, and two transparent sprite sheets. Their sources live in
+`tools/skingen/source/`. Run `python3 tools/skingen/skingen.py compose` and
+`python3 tools/skingen/skingen.py validate` from the repository root.
+Song jackets still come from each song.
+
+Both sheets use 96 px cells, read left to right. `Arcade.Icons` enables
+illustrations in Drum Key Mapping and the first three icons in Song Select.
+The remaining UI icons are available to the other stages.
+
+| Row | 7_pads.png | ui_icons.png |
+| --- | --- | --- |
+| 0 | Left crash, hi-hat, right crash, ride | All songs, recent, bookmarks, search |
+| 1 | Snare, high tom, low tom, floor tom | Tempo, duration, notes, drums |
+| 2 | Left pedal, bass drum, empty, empty | Trophy, skill, combo, clear |
+| 3 | | Back, confirm, difficulty, folder |
+| 4 | | Settings, kick pedal, reset, edit |
+
+The chips, long notes and lane strips use the NX drum colors plus mint
+(`#35F5B4`) for ride. Keep `LANE_COLORS` in `generate_source.py` aligned
+with `PerformanceUILayout` when changing the palette.

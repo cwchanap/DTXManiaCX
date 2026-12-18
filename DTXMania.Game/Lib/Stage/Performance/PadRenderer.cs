@@ -29,7 +29,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
     /// <summary>
     /// Renders visual pad indicators under each lane with idle and pressed states.
-    /// Supports sprite sheet format with 2 rows × N columns (idle on row 0, pressed on row 1).
+    /// Uses the same four-column pad sheet as Drum Key Mapping.
     /// Flashes when player hits pads, autoplay triggers, or during lane testing.
     /// </summary>
     public class PadRenderer : IDisposable, ILanesPadRenderer
@@ -58,6 +58,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly GraphicsDevice _graphicsDevice;
         private readonly IResourceManager _resourceManager;
         private readonly PadVisual[] _padVisuals;
+        private readonly int _padOffsetY;
 
         private ITexture? _padSpriteSheet;
         private int _cellWidth;
@@ -87,6 +88,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
+
+            _padOffsetY = resourceManager.CurrentTheme?.GetInt("Performance.PadOffsetY", 0) ?? 0;
 
             // Initialize pad visuals for all lanes
             _padVisuals = new PadVisual[PerformanceUILayout.LaneCount];
@@ -258,6 +261,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var pad = _padVisuals[laneIndex];
             var destRect = PerformanceUILayout.DrumPads.GetDestinationRect(laneIndex);
+            destRect.Y += _padOffsetY;
 
             // Try sprite sheet rendering first
             if (_padSpriteSheet != null && TryDrawSpriteSheetPad(spriteBatch, pad, laneIndex, destRect))
@@ -282,7 +286,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_cellWidth <= 0 || _cellHeight <= 0)
                 return false;
 
-            var (columnIndex, rowIndex) = GetSpritePositionForLane(laneIndex);
+            var (columnIndex, rowIndex) = PerformanceUILayout.DrumPads.GetSpritePositionForLane(laneIndex);
 
             // Skip if we don't have a valid position mapping
             if (columnIndex < 0 || columnIndex >= _spriteColumns || rowIndex < 0 || rowIndex >= SpriteSheetRows)
@@ -323,36 +327,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Draw colored rectangle fallback
             Color padColor = pad.State == PadState.Pressed ? Color.Red : Color.Yellow;
             DrawFallbackTextureCore(spriteBatch, _fallbackTexture, destRect, padColor);
-        }
-
-        /// <summary>
-        /// Maps a lane index to sprite sheet position (column, row)
-        /// Based on 4×3 pad texture layout: 4 columns, 3 rows
-        /// Sprite sheet layout (left to right, top to bottom):
-        ///   Row 0: LC, HH, CY, RD
-        ///   Row 1: SN, HT, LT, FT
-        ///   Row 2: LP, BD, (unused), (unused)
-        /// </summary>
-        /// <param name="laneIndex">Lane index (0-based)</param>
-        /// <returns>Tuple of (columnIndex, rowIndex), or (-1, -1) if no mapping</returns>
-        private (int columnIndex, int rowIndex) GetSpritePositionForLane(int laneIndex)
-        {
-            // DTXManiaCX 10-lane mapping: LC, HH, LP, SN, HT, BD, LT, FT, CY, RD
-            // Map to 4×3 sprite sheet based on actual texture layout
-            return laneIndex switch
-            {
-                0 => (0, 0), // LC (Left Crash) -> Row 0, Col 0
-                1 => (1, 0), // HH (Hi-Hat) -> Row 0, Col 1
-                2 => (0, 2), // LP (Left Pedal) -> Row 2, Col 0
-                3 => (0, 1), // SN (Snare) -> Row 1, Col 0
-                4 => (1, 1), // HT (High Tom) -> Row 1, Col 1
-                5 => (1, 2), // BD (Bass Drum) -> Row 2, Col 1
-                6 => (2, 1), // LT (Low Tom) -> Row 1, Col 2
-                7 => (3, 1), // FT (Floor Tom) -> Row 1, Col 3
-                8 => (2, 0), // CY (Right Cymbal) -> Row 0, Col 2
-                9 => (3, 0), // RD (Ride) -> Row 0, Col 3
-                _ => (-1, -1) // Invalid lane
-            };
         }
 
         #endregion

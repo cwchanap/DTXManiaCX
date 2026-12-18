@@ -19,7 +19,7 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 1280x720 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Full-screen 1280x720 scene background: deep #0F172A space with a perspective neon grid floor receding to a glowing horizon, faint scanlines, subtle vignette. Keep the center-third calm so UI can sit on top. Title: hero variant, bold grid floor, magenta sun-disc with scanline cuts low on the horizon.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Full-screen 1280x720 scene background: deep #0F172A space with a perspective neon grid floor receding to a glowing horizon, faint scanlines, subtle vignette. Keep the center-third calm so UI can sit on top. Title with a drummer on the right, concert lights and a dark menu area on the left. The exported backdrop includes the DTXManiaCX wordmark.
 
 ## `Graphics/2_menu.png`
 
@@ -579,7 +579,7 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 384x288 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Stylized drum-kit piece on transparent background: dark matte body with neon cyan rim highlights, slight top-down 3/4 view, flat-shaded, no photorealism. Pad indicator sheet, 2 rows (idle/pressed): per-lane pad caps; pressed row adds bright glow.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Stylized drum-kit piece on transparent background: dark matte body with neon cyan rim highlights, slight top-down 3/4 view, flat-shaded, no photorealism. Illustrated 4 by 3 sheet with 96px cells. LC, HH, CY, RD / SN, HT, LT, FT / LP, BD, blank, blank. NX colors with a mint ride.
 
 ## `Graphics/7_panel_icons.jpg`
 
@@ -691,7 +691,7 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 274x274 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank S: cyan.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank S: gold winged shield, indigo center and cyan jewel.
 
 ## `Graphics/8_rankSS.png`
 
@@ -951,4 +951,11 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Prompt:**
 
 > Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. Hit effect sprite sheet frames: compact cyan ring-burst.
+
+## `Graphics/ui_icons.png`
+
+- **Target size:** 384x480 (generate at 2x or larger)
+- **Prompt:**
+
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. UI panel plate on transparent background: rounded-chamfered rectangle, #1E293B surface at ~92% opacity, 1px neon cyan edge stroke with soft outer glow, faint inner grid texture. Transparent 4 by 5 sheet of 96px icons for navigation, song facts, records and actions. See System/README.md for cell order.
 

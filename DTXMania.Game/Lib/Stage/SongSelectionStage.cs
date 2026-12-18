@@ -56,7 +56,8 @@ namespace DTXMania.Game.Lib.Stage
 
         // DTXManiaNX Background Graphics (Phase 3) - Main background now handled by BaseStage
         private ITexture? _headerPanelTexture;
-        private ITexture? _footerPanelTexture;        // Song management
+        private ITexture? _footerPanelTexture;
+        private ITexture? _tabIcons;
         private List<SongListNode>? _currentSongList;
         private SongListNode? _selectedSong;
         private int _currentDifficulty = 0;
@@ -331,6 +332,8 @@ namespace DTXMania.Game.Lib.Stage
                 _headerPanelTexture = null;
                 _footerPanelTexture?.RemoveReference();
                 _footerPanelTexture = null;
+                _tabIcons?.RemoveReference();
+                _tabIcons = null;
                 _whitePixelResource?.RemoveReference();
                 _whitePixelResource = null;
                 _whitePixel = null;
@@ -469,6 +472,9 @@ namespace DTXMania.Game.Lib.Stage
             _headerPanelTexture?.RemoveReference();
             _footerPanelTexture?.RemoveReference();
 
+            _tabIcons?.RemoveReference();
+            _tabIcons = null;
+
             // Clean up preview sound resources
             ClearPreparedPreviewState();
 
@@ -566,7 +572,15 @@ namespace DTXMania.Game.Lib.Stage
         {
             try
             {
-                // Main background is now loaded by BaseStage
+                if (CurrentTheme.GetBool("Arcade.Icons", false))
+                {
+                    var sheet = _resourceManager.LoadTexture(TexturePath.UiIcons);
+                    const int cell = SongSelectionUILayout.Tabs.IconCell;
+                    if (sheet.Width == 4 * cell && sheet.Height == 5 * cell)
+                        _tabIcons = sheet;
+                    else
+                        sheet.RemoveReference();
+                }
             }
             catch (Exception)
             {
@@ -2370,7 +2384,7 @@ namespace DTXMania.Game.Lib.Stage
 
             // Draw the tab bar (skip while the search modal is open to avoid overlap).
             // Prefer the shared body font, but still draw when only the tab face loaded.
-            if ((_font != null || _tabFont != null)
+            if ((_tabIcons != null || _font != null || _tabFont != null)
                 && !IsOverlayOpen
                 && ResolveShowTabs(CurrentTheme))
             {
@@ -3009,6 +3023,9 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>Right edge of the tab strip's last label, measured in the tab font.</summary>
         private float MeasureTabStripEndX(float startX)
         {
+            if (_tabIcons != null)
+                return startX + AllTabs.Length * SongSelectionUILayout.Tabs.IconPitch - SongSelectionUILayout.Tabs.Spacing;
+
             var font = _tabFont ?? _font;
             if (font == null)
                 return startX;
@@ -3039,6 +3056,25 @@ namespace DTXMania.Game.Lib.Stage
             var origin = ResolveTabStripPosition(theme);
             float x = origin.X;
             float y = origin.Y;
+            if (_tabIcons != null)
+            {
+                foreach (var tab in AllTabs)
+                {
+                    bool active = tab == _tabs.ActiveTab;
+                    const int size = SongSelectionUILayout.Tabs.IconSize;
+                    const int cell = SongSelectionUILayout.Tabs.IconCell;
+                    var target = new Rectangle((int)x, (int)y, size, size);
+                    var source = new Rectangle((int)tab * cell, 0, cell, cell);
+                    _tabIcons.Draw(spriteBatch, target, source, active ? Color.White : Color.White * 0.6f,
+                        0f, Vector2.Zero, SpriteEffects.None, 0f);
+                    if (active && _whitePixel != null)
+                        spriteBatch.Draw(_whitePixel, new Rectangle(target.X, target.Bottom, size, 3),
+                            ResolveTabColor(true, theme));
+                    x += SongSelectionUILayout.Tabs.IconPitch;
+                }
+                return;
+            }
+
             var font = _tabFont ?? _font;
             if (font == null)
                 return;
