@@ -61,10 +61,11 @@ namespace DTXMania.Game.Lib.Song
                     score.BestMiss = data.BestMiss;
                 }
                 // HiSkill PlaySkill is a 0-100 percentage; only a finite in-domain
-                // value may raise the stored best - malformed ini values are
+                // candidate may replace the stored best - malformed ini values are
                 // ignored, never clamped into an unbeatable record.
-                if (SongScore.IsValidAchievementRate(data.BestAchievementRate)
-                    && data.BestAchievementRate > score.BestAchievementRate)
+                if (SongScore.ShouldReplaceBestAchievementRate(
+                    data.BestAchievementRate,
+                    score.BestAchievementRate))
                 {
                     score.BestAchievementRate = data.BestAchievementRate;
                 }
