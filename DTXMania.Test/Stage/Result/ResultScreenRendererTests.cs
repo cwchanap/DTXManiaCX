@@ -378,49 +378,14 @@ public class ResultScreenRendererTests
         resources.Verify(r => r.LoadTexture(TexturePath.ResultPlateFullCombo), Times.Once);
     }
 
-    [Fact]
-    public void Load_FRankModel_ShouldLoadFBadgeAndEBackground()
-    {
-        var resources = new Mock<IResourceManager>();
-        var loadedPaths = new List<string>();
-        var texture = new Mock<ITexture>();
-        resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
-        resources
-            .Setup(r => r.LoadTexture(It.IsAny<string>()))
-            .Callback<string>(loadedPaths.Add)
-            .Returns(texture.Object);
-        var renderer = new ResultScreenRenderer(resources.Object, null, null, null);
-        var model = ResultScreenModel.Create(
-            new PerformanceSummary
-            {
-                ClearFlag = true,
-                TotalNotes = 100,
-                PlayingSkill = 30.0,
-                Score = 1
-            },
-            null,
-            0,
-            null,
-            null);
-
-        renderer.Load(model);
-
-        Assert.Equal(ResultRank.F, model.Rank);
-        resources.Verify(r => r.LoadTexture(TexturePath.ResultRankF), Times.Once);
-        resources.Verify(r => r.LoadTexture(TexturePath.ResultRankE), Times.Never);
-        Assert.Single(loadedPaths, path => path.Contains("8_rank"));
-        Assert.Contains(TexturePath.ResultBackgroundRankE, loadedPaths);
-    }
-
     [Theory]
     [InlineData(95.0, TexturePath.ResultRankSS)]
-    [InlineData(90.0, TexturePath.ResultRankS)]
-    [InlineData(80.0, TexturePath.ResultRankA)]
-    [InlineData(70.0, TexturePath.ResultRankB)]
-    [InlineData(60.0, TexturePath.ResultRankC)]
-    [InlineData(50.0, TexturePath.ResultRankD)]
-    [InlineData(40.0, TexturePath.ResultRankE)]
-    [InlineData(0.0, TexturePath.ResultRankF)]
+    [InlineData(80.0, TexturePath.ResultRankS)]
+    [InlineData(77.0, TexturePath.ResultRankA)]
+    [InlineData(63.0, TexturePath.ResultRankB)]
+    [InlineData(53.0, TexturePath.ResultRankC)]
+    [InlineData(45.0, TexturePath.ResultRankD)]
+    [InlineData(0.0, TexturePath.ResultRankE)]
     [InlineData(90.0, TexturePath.ArcadeRankS, true)]
     [InlineData(95.0, TexturePath.ResultRankSS, true)]
     public void Load_EachRank_ShouldLoadItsBadge(double skill, string expectedPath, bool arcade = false)
@@ -491,8 +456,8 @@ public class ResultScreenRendererTests
             "GetRankBackgroundPath",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
-        Assert.Null(getRankTexturePath!.Invoke(null, new object[] { (ResultRank)99 }));
-        Assert.Null(getRankBackgroundPath!.Invoke(null, new object[] { (ResultRank)99 }));
+        Assert.Null(getRankTexturePath!.Invoke(null, new object[] { (SongRank)99 }));
+        Assert.Null(getRankBackgroundPath!.Invoke(null, new object[] { (SongRank)99 }));
     }
 
     [Fact]
@@ -501,10 +466,10 @@ public class ResultScreenRendererTests
         var resources = new Mock<IResourceManager>();
         resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
         resources
-            .Setup(r => r.LoadTexture(TexturePath.ResultBackgroundRankA))
+            .Setup(r => r.LoadTexture(TexturePath.ResultBackgroundRankS))
             .Throws(new InvalidOperationException("missing optional rank background"));
         resources
-            .Setup(r => r.LoadTexture(It.Is<string>(path => path != TexturePath.ResultBackgroundRankA)))
+            .Setup(r => r.LoadTexture(It.Is<string>(path => path != TexturePath.ResultBackgroundRankS)))
             .Returns(new Mock<ITexture>().Object);
         var renderer = new ResultScreenRenderer(resources.Object, null, null, null);
         var model = ResultScreenModel.Create(
@@ -523,6 +488,7 @@ public class ResultScreenRendererTests
 
         var exception = CaptureException(() => renderer.Load(model));
 
+        resources.Verify(r => r.LoadTexture(TexturePath.ResultBackgroundRankS), Times.Once);
         Assert.Null(exception);
     }
 
