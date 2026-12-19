@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Globalization;
 using System.Linq;
 using DTXMania.Game.Lib.Song;
@@ -277,6 +278,36 @@ namespace DTXMania.Game.Lib.Song.Entities
             if (SongSkill > HighSkill)
                 HighSkill = SongSkill;
         }
+
+        /// DTXManiaNX's rank table (CScoreIni.tCalculateRank). Grades the two-decimal
+        /// value players see, so a rate shown as 73.00 is never a B.
+        public static SongRank ComputeRank(double achievementRate)
+        {
+            if (!double.IsFinite(achievementRate))
+                return SongRank.E;
+            var shown = decimal.Parse(
+                SkillValueFormatter.Format(Math.Clamp(achievementRate, 0.0, 100.0)),
+                CultureInfo.InvariantCulture);
+            return shown switch
+            {
+                >= 95 => SongRank.SS,
+                >= 80 => SongRank.S,
+                >= 73 => SongRank.A,
+                >= 63 => SongRank.B,
+                >= 53 => SongRank.C,
+                >= 45 => SongRank.D,
+                _ => SongRank.E
+            };
+        }
+
+        public static string RankString(SongRank rank) => rank switch
+        {
+            SongRank.SS => "SS", SongRank.S => "S", SongRank.A => "A", SongRank.B => "B",
+            SongRank.C => "C", SongRank.D => "D", SongRank.E => "E", _ => "---"
+        };
+
+        [NotMapped]
+        public SongRank BestRankGrade => ComputeRank(BestAchievementRate);
 
         public static int ComputeRankIndex(int rankValue)
         {

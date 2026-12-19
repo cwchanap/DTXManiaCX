@@ -106,6 +106,75 @@ namespace DTXMania.Test.Song
 
         #region Rank Tests
 
+        [Theory]
+        [InlineData(95.00, SongRank.SS)]
+        [InlineData(94.99, SongRank.S)]
+        [InlineData(80.00, SongRank.S)]
+        [InlineData(79.99, SongRank.A)]
+        [InlineData(73.00, SongRank.A)]
+        [InlineData(72.99, SongRank.B)]
+        [InlineData(63.00, SongRank.B)]
+        [InlineData(62.99, SongRank.C)]
+        [InlineData(53.00, SongRank.C)]
+        [InlineData(52.99, SongRank.D)]
+        [InlineData(45.00, SongRank.D)]
+        [InlineData(44.99, SongRank.E)]
+        [InlineData(77.00, SongRank.A)]
+        [InlineData(100, SongRank.SS)]
+        [InlineData(0, SongRank.E)]
+        [InlineData(-5, SongRank.E)]
+        [InlineData(150, SongRank.SS)]
+        [InlineData(double.NaN, SongRank.E)]
+        [InlineData(double.PositiveInfinity, SongRank.E)]
+        [InlineData(double.NegativeInfinity, SongRank.E)]
+        public void ComputeRank_ShouldUseNxRankTable(double achievementRate, SongRank expectedRank)
+        {
+            Assert.Equal(expectedRank, SongScore.ComputeRank(achievementRate));
+        }
+
+        [Fact]
+        public void ComputeRank_ShouldGradeDisplayedAchievementRate()
+        {
+            Assert.Equal("73.00", SkillValueFormatter.Format(72.995));
+            Assert.Equal(SongRank.A, SongScore.ComputeRank(72.995));
+        }
+
+        [Fact]
+        public void ComputeRank_WhenCultureUsesCommaSeparator_ShouldClassifyDisplayedSkill()
+        {
+            var originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+                Assert.Equal(SongRank.A, SongScore.ComputeRank(72.995));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = originalCulture;
+            }
+        }
+
+        [Theory]
+        [InlineData(SongRank.SS, "SS")]
+        [InlineData(SongRank.S, "S")]
+        [InlineData(SongRank.A, "A")]
+        [InlineData(SongRank.B, "B")]
+        [InlineData(SongRank.C, "C")]
+        [InlineData(SongRank.D, "D")]
+        [InlineData(SongRank.E, "E")]
+        [InlineData((SongRank)99, "---")]
+        public void RankString_ShouldFormatSongRank(SongRank rank, string expected)
+        {
+            Assert.Equal(expected, SongScore.RankString(rank));
+        }
+
+        [Fact]
+        public void BestRankGrade_ShouldRankBestAchievementRate_NotBestRank()
+        {
+            var score = new SongScore { BestRank = 70, BestAchievementRate = 77 };
+            Assert.Equal(SongRank.A, score.BestRankGrade);
+        }
+
         [Fact]
         public void RankName_WhenPlayedWithSSRank_ShouldReturnSS()
         {
