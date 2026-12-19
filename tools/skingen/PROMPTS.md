@@ -733,70 +733,70 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. BD thin impact ring, tapered rays and white four-point star, #9370DB on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. BD thin impact ring, tapered rays and white four-point star, #9370DB on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_CY.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. CY thin impact ring, tapered rays and white four-point star, #00BFFF on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. CY thin impact ring, tapered rays and white four-point star, #00BFFF on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_FT.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. FT thin impact ring, tapered rays and white four-point star, #FFA500 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. FT thin impact ring, tapered rays and white four-point star, #FFA500 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_HH.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. HH thin impact ring, tapered rays and white four-point star, #00BFFF on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. HH thin impact ring, tapered rays and white four-point star, #00BFFF on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_HT.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. HT thin impact ring, tapered rays and white four-point star, #008000 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. HT thin impact ring, tapered rays and white four-point star, #008000 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_LC.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. LC thin impact ring, tapered rays and white four-point star, #DB7093 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. LC thin impact ring, tapered rays and white four-point star, #DB7093 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_LP.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. LP thin impact ring, tapered rays and white four-point star, #FF69B4 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. LP thin impact ring, tapered rays and white four-point star, #FF69B4 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_LT.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. LT thin impact ring, tapered rays and white four-point star, #FF0000 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. LT thin impact ring, tapered rays and white four-point star, #FF0000 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_RD.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. RD thin impact ring, tapered rays and white four-point star, #35F5B4 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. RD thin impact ring, tapered rays and white four-point star, #35F5B4 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_SD.png`
 
 - **Target size:** 256x256 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. SD thin impact ring, tapered rays and white four-point star, #FFFF00 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. SD thin impact ring, tapered rays and white four-point star, #FFFF00 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip fire_blue.png`
 
@@ -838,70 +838,70 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. BD isolated four-point particle with a white center, #9370DB on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. BD isolated four-point particle with a white center, #9370DB on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_CY.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. CY isolated four-point particle with a white center, #00BFFF on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. CY isolated four-point particle with a white center, #00BFFF on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_FT.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. FT isolated four-point particle with a white center, #FFA500 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. FT isolated four-point particle with a white center, #FFA500 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_HH.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. HH isolated four-point particle with a white center, #00BFFF on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. HH isolated four-point particle with a white center, #00BFFF on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_HT.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. HT isolated four-point particle with a white center, #008000 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. HT isolated four-point particle with a white center, #008000 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_LC.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. LC isolated four-point particle with a white center, #DB7093 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. LC isolated four-point particle with a white center, #DB7093 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_LP.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. LP isolated four-point particle with a white center, #FF69B4 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. LP isolated four-point particle with a white center, #FF69B4 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_LT.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. LT isolated four-point particle with a white center, #FF0000 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. LT isolated four-point particle with a white center, #FF0000 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_RD.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. RD isolated four-point particle with a white center, #35F5B4 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. RD isolated four-point particle with a white center, #35F5B4 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip star_SD.png`
 
 - **Target size:** 64x64 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Additive-blend effect sprite on black background: bright neon burst/flare with hot white core and cyan-to-magenta falloff, designed to read at small size during fast gameplay. SD isolated four-point particle with a white center, #FFFF00 on transparent.
+> Synthwave arcade game UI asset with alpha transparency, neon ink matching the requested lane color, soft outer glow, crisp vector-like edges, high contrast, no opaque background, no grid, no scanlines, no text, no watermark, no logo. Alpha-blended lane hit effect sprite on a fully transparent background: crisp neon impact graphic with a bright core and smooth alpha falloff, designed to read at small size during fast gameplay. SD isolated four-point particle with a white center, #FFFF00 on transparent.
 
 ## `Graphics/ScreenPlayDrums chip wave.png`
 

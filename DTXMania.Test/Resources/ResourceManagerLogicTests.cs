@@ -603,6 +603,7 @@ namespace DTXMania.Test.Resources
         [InlineData(TexturePath.LaneStrips)]
         [InlineData(TexturePath.LongNotes)]
         [InlineData(TexturePath.PadCaps)]
+        [InlineData(TexturePath.ChipWave)]
         [InlineData("Graphics/ScreenPlayDrums chip fire_RD.png")]
         [InlineData("Graphics/ScreenPlayDrums chip star_SD.png")]
         public void GameplaySheets_ResolveOnlyAgainstActiveSkinAcrossSwitches(string path)
