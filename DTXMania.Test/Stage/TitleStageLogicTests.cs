@@ -38,6 +38,28 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void Activate_WhenArcadeBackgroundProbeFails_ShouldFallBackToLegacyBackdrop()
+        {
+            var resources = new Mock<IResourceManager>();
+            resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "Arcade.Artwork=true" }));
+            resources.Setup(r => r.CreateTextureFromColor(Color.White)).Returns(new Mock<ITexture>().Object);
+            var arcadeFailureTexture = new Mock<ITexture>();
+            var arcadeFailure = arcadeFailureTexture.Object;
+            var legacyTexture = new Mock<ITexture>();
+            var legacyResult = legacyTexture.Object;
+            resources.Setup(r => r.TryLoadTexture(TexturePath.ArcadeTitle, out arcadeFailure)).Returns(false);
+            resources.Setup(r => r.TryLoadTexture(TexturePath.TitleBackground, out legacyResult)).Returns(true);
+            var game = new NullGraphicsStageGame { WhitePixelResourceManager = resources.Object };
+            var stage = new ControlledTitleStage(game);
+
+            stage.Activate();
+
+            Assert.Same(legacyTexture.Object, ReflectionHelpers.GetPrivateField<ITexture>(stage, "_stageBackgroundTexture"));
+            resources.Verify(r => r.TryLoadTexture(TexturePath.TitleBackground, out legacyResult), Times.Once);
+            arcadeFailureTexture.Verify(t => t.Dispose(), Times.Once);
+        }
+
+        [Fact]
         public void MoveCursorUp_FromFirstItem_ShouldWrapToLastAndPlaySound()
         {
             var stage = CreateStage();

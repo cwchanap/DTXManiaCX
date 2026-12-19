@@ -371,6 +371,11 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
+        /// Gets a fallback background texture path when the selected background is unavailable.
+        /// </summary>
+        protected virtual string? GetBackgroundTextureFallbackPath() => null;
+
+        /// <summary>
         /// Load the background texture for this stage
         /// </summary>
         private void LoadStageBackground()
@@ -389,6 +394,12 @@ namespace DTXMania.Game.Lib.Stage
                     return;
                 if (!string.IsNullOrEmpty(texturePath))
                     texture = _game.ResourceManager.LoadOptionalTexture(texturePath);
+                if (texture == null)
+                {
+                    var fallbackTexturePath = GetBackgroundTextureFallbackPath();
+                    if (!string.IsNullOrEmpty(fallbackTexturePath) && fallbackTexturePath != texturePath)
+                        texture = _game.ResourceManager.LoadOptionalTexture(fallbackTexturePath);
+                }
             }
             catch (Exception)
             {
