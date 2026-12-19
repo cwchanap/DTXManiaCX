@@ -239,9 +239,12 @@ namespace DTXMania.Game.Lib.Song.Entities
         {
             if (!double.IsFinite(achievementRate))
                 return SongRank.E;
-            var shown = decimal.Parse(
-                SkillValueFormatter.Format(Math.Clamp(achievementRate, 0.0, 100.0)),
-                CultureInfo.InvariantCulture);
+            // Song select grades every visible bar and cell each frame; format into
+            // a stack buffer instead of allocating a string per call.
+            Span<char> buffer = stackalloc char[16];
+            Math.Clamp(achievementRate, 0.0, 100.0).TryFormat(
+                buffer, out int written, "0.00", CultureInfo.InvariantCulture);
+            var shown = decimal.Parse(buffer[..written], CultureInfo.InvariantCulture);
             return shown switch
             {
                 >= 95 => SongRank.SS,
