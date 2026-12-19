@@ -122,9 +122,9 @@ namespace DTXMania.Game.Lib.Stage.Result
             _rankBackgroundTexture = LoadTextureIfAvailable(GetRankBackgroundPath(model.Rank));
             var useArcadeRankS = model.Rank == ResultRank.S && _resources.CurrentTheme.UsesArcadeArtwork();
             var rankTexturePath = useArcadeRankS ? TexturePath.ArcadeRankS : GetRankTexturePath(model.Rank);
-            _rankTexture = LoadTextureIfAvailable(rankTexturePath);
-            if (useArcadeRankS && (_rankTexture == null || IsMissingTextureFallback(_rankTexture)))
-                _rankTexture = LoadTextureIfAvailable(GetRankTexturePath(model.Rank));
+            _rankTexture = LoadRankTextureIfAvailable(rankTexturePath);
+            if (_rankTexture == null && useArcadeRankS)
+                _rankTexture = LoadRankTextureIfAvailable(GetRankTexturePath(model.Rank));
             _plateTexture = model.PlateKind == ResultPlateKind.Failed
                 ? null
                 : LoadTextureIfAvailable(GetPlateTexturePath(model.PlateKind));
@@ -209,6 +209,20 @@ namespace DTXMania.Game.Lib.Stage.Result
 
         private static bool IsMissingTextureFallback(ITexture texture) =>
             texture.Width == 1 && texture.Height == 1;
+
+        private ITexture? LoadRankTextureIfAvailable(string? path)
+        {
+            var texture = LoadTextureIfAvailable(path);
+            if (texture == null || !IsMissingTextureFallback(texture))
+                return texture;
+
+            // Rank badges are never legitimate 1x1 assets: this is ResourceManager's
+            // uncached failure texture, which RemoveReference would not reclaim.
+            _loadedTextures.Remove(texture);
+            try { texture.Dispose(); }
+            catch (Exception) { }
+            return null;
+        }
 
         private ITexture? LoadTextureIfAvailable(string? path)
         {

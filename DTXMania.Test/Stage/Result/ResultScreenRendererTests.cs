@@ -477,6 +477,8 @@ public class ResultScreenRendererTests
 
         resources.Verify(r => r.LoadTexture(TexturePath.ArcadeRankS), Times.Once);
         resources.Verify(r => r.LoadTexture(TexturePath.ResultRankS), Times.Once);
+        fallback.Verify(t => t.Dispose(), Times.Once);
+        fallback.Verify(t => t.RemoveReference(), Times.Never);
     }
 
     [Fact]
@@ -559,6 +561,10 @@ public class ResultScreenRendererTests
         var resources = new Mock<IResourceManager>();
         var firstTexture = new Mock<ITexture>(MockBehavior.Strict);
         var secondTexture = new Mock<ITexture>(MockBehavior.Strict);
+        firstTexture.SetupGet(t => t.Width).Returns(2);
+        firstTexture.SetupGet(t => t.Height).Returns(2);
+        secondTexture.SetupGet(t => t.Width).Returns(2);
+        secondTexture.SetupGet(t => t.Height).Returns(2);
         firstTexture.Setup(t => t.RemoveReference());
         secondTexture.Setup(t => t.RemoveReference());
         var loadCount = 0;
