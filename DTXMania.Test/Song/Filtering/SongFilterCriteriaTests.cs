@@ -90,22 +90,24 @@ namespace DTXMania.Test.Song.Filtering
         }
 
         [Fact]
-        public void Cleared_ClearCountZeroButRankIndicatesClear_ShouldMatch()
+        public void Cleared_ClearCountZeroWithHighRate_ShouldNotMatch()
         {
+            // HPA-1121: Cleared requires ClearCount > 0; neither a high rate nor a
+            // high legacy BestRank bucket counts as a clear.
             var service = new SongListFilterService();
             var node = new SongListNode();
             node.Scores[0] = new SongScore
             {
                 PlayCount = 2,
                 ClearCount = 0,
-                BestRank = 60
+                BestRank = 95,
+                BestAchievementRate = 99
             };
 
             var criteria = SongFilterCriteria.Default with { PlayedStatus = PlayedStatus.Cleared };
             var result = service.Apply(new[] { node }, criteria);
 
-            Assert.Single(result);
-            Assert.Same(node, result[0].Node);
+            Assert.Empty(result);
         }
 
         [Fact]

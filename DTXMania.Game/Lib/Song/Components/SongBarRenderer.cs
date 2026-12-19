@@ -6,7 +6,7 @@ using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Resources;
 using System;
 using System.IO;
-using SongScore = DTXMania.Game.Lib.Song.Entities.SongScore;
+using SongRank = DTXMania.Game.Lib.Song.Entities.SongRank;
 
 namespace DTXMania.Game.Lib.Song.Components
 {
@@ -360,8 +360,8 @@ namespace DTXMania.Game.Lib.Song.Components
             if (score.FullCombo)
                 return ClearStatus.FullCombo;
 
-            return SongScore.ComputeRankIndex(
-                    SongScore.NormalizeRankPercentage(score.BestRank)) <= 2
+            // The lamp keeps "A or better" per HPA-1121; the Cleared filter uses ClearCount.
+            return score.BestRankGrade <= SongRank.A
                 ? ClearStatus.Clear
                 : ClearStatus.Failed;
         }

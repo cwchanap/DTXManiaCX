@@ -115,10 +115,11 @@ public class SongBarRendererLogicTests
             DatabaseChart = charts[0],
             Scores =
             [
-                new SongScore { PlayCount = 0, BestRank = 99, FullCombo = false },
-                new SongScore { PlayCount = 3, BestRank = 92, FullCombo = true },
-                new SongScore { PlayCount = 2, BestRank = 95, FullCombo = false },
-                new SongScore { PlayCount = 1, BestRank = 50, FullCombo = false }
+                new SongScore { PlayCount = 0, BestAchievementRate = 99, FullCombo = false },
+                // FC wins over the rate check, even below the A-or-better threshold.
+                new SongScore { PlayCount = 3, BestAchievementRate = 50, FullCombo = true },
+                new SongScore { PlayCount = 2, BestAchievementRate = 73.00, FullCombo = false },
+                new SongScore { PlayCount = 1, BestAchievementRate = 72.99, FullCombo = false }
             ]
         };
 

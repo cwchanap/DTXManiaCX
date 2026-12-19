@@ -976,6 +976,7 @@ public class SongStatusPanelLogicTests
             Instrument = EInstrumentPart.DRUMS,
             PlayCount = 5,
             BestRank = 95,
+            BestAchievementRate = 97,
             FullCombo = true
         };
         var chartInfo = new SongStatusPanel.ChartLevelInfo
@@ -998,10 +999,57 @@ public class SongStatusPanelLogicTests
             0,
             DTXMania.Game.Lib.Config.PlaySpeedRange.Default);
 
-        var expectedRankIndex = SongScore.ComputeRankIndex(SongScore.NormalizeRankPercentage(score.BestRank));
+        var expectedRankIndex = (int)score.BestRankGrade;
         Assert.Equal(2, sourceRects.Count);
         Assert.Equal(new Rectangle(35 * expectedRankIndex, 0, 35, 20), sourceRects[0]);
         Assert.Equal(new Rectangle(35 * 8, 0, 35, 20), sourceRects[1]);
+    }
+
+    [Fact]
+    public void DrawRankSymbol_WhenRateGradeDisagreesWithBestRank_ShouldDrawRateColumn()
+    {
+        // HPA-1121: the icon column comes from BestAchievementRate (77.00 -> A -> column 2),
+        // not the legacy BestRank bucket (70 would have been column 3).
+        var panel = new SongStatusPanel();
+        var sourceRects = new List<Rectangle?>();
+        var skillIcon = new Mock<ITexture>();
+        skillIcon.SetupGet(x => x.Height).Returns(20);
+        skillIcon
+            .Setup(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Rectangle?>()))
+            .Callback<SpriteBatch, Vector2, Rectangle?>((_, _, sourceRect) => sourceRects.Add(sourceRect));
+
+        SetField(panel, "_skillIconTexture", skillIcon.Object);
+
+        var score = new SongScore
+        {
+            Instrument = EInstrumentPart.DRUMS,
+            PlayCount = 5,
+            BestRank = 70,
+            BestAchievementRate = 77.00,
+            FullCombo = false
+        };
+        var chartInfo = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentColumn = 0,
+            InstrumentName = "DRUMS",
+            Chart = new SongChart
+            {
+                Scores = new List<SongScore> { score }
+            }
+        };
+
+        InvokePrivate<object?>(
+            panel,
+            "DrawRankSymbol",
+            null!,
+            10,
+            20,
+            chartInfo,
+            0,
+            DTXMania.Game.Lib.Config.PlaySpeedRange.Default);
+
+        Assert.Single(sourceRects);
+        Assert.Equal(new Rectangle(35 * (int)SongRank.A, 0, 35, 20), sourceRects[0]);
     }
 
     [Fact]
@@ -1765,6 +1813,7 @@ public class SongStatusPanelLogicTests
                     Instrument = EInstrumentPart.DRUMS,
                     PlayCount = 7,
                     BestRank = 95,
+                    BestAchievementRate = 97,
                     FullCombo = true
                 }
             }
@@ -1790,6 +1839,7 @@ public class SongStatusPanelLogicTests
                     PlayCount = 5,
                     HighSkill = 88.88,
                     BestRank = 95,
+                    BestAchievementRate = 97,
                     FullCombo = true
                 },
                 null,
