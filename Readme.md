@@ -46,13 +46,15 @@ time. Choose **More info**, then **Run anyway**.
 2. Drag **DTXMania** into the **Applications** folder.
 3. Open it from Applications.
 
-The app isn't notarized by Apple, so the first launch is blocked with a
-warning. Open **System Settings → Privacy & Security**, scroll down and click
-**Open Anyway**. If that doesn't work, run this once in Terminal:
+The app isn't notarized by Apple, so the first launch of a copy you
+downloaded from the Releases page is blocked with a warning that macOS can't
+check it for malicious software. Open **System Settings → Privacy & Security**,
+scroll down and click **Open Anyway**.
 
-```bash
-xattr -dr com.apple.quarantine /Applications/DTXMania.app
-```
+If macOS instead says the app **is damaged** and should be moved to the Trash,
+don't try to get past that warning: it can mean the copy is corrupted or was
+changed. Delete it and download a fresh DMG from the
+[Releases page](https://github.com/cwchanap/DTXManiaCX/releases/latest).
 
 ### Adding songs
 
@@ -158,8 +160,10 @@ details.
 
 ### Common problems
 
-- **macOS says the app is damaged or can't be opened:** see the macOS steps
-  in [Download and install](#download-and-install).
+- **macOS can't check the app for malicious software:** use **Open Anyway**
+  as described in [Download and install](#download-and-install).
+- **macOS says the app is damaged:** delete that copy and download a fresh
+  DMG from the Releases page.
 - **My songs don't show up:** check the folder is listed under
   **Config → System → Song Folders**, and that each song folder contains a
   supported chart file. The game looks for new and changed songs each time it
