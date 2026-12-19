@@ -18,6 +18,26 @@ public class DisplayKeepAwakeTests
         }
     }
 
+    /// <summary>Runs only where the Windows API must not be called.</summary>
+    public sealed class NonWindowsFactAttribute : FactAttribute
+    {
+        public NonWindowsFactAttribute()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Skip = "The non-Windows no-op path only runs off Windows.";
+            }
+        }
+    }
+
+    [NonWindowsFact]
+    [Trait("Category", "Unit")]
+    public void Set_OnNonWindows_ShouldReturnZeroWithoutCallingWindowsApi()
+    {
+        Assert.Equal(0u, DisplayKeepAwake.Set(true));
+        Assert.Equal(0u, DisplayKeepAwake.Set(false));
+    }
+
     [WindowsFact]
     [Trait("Category", "Unit")]
     public void SetThenClear_OnWindows_ShouldReturnHeldDisplayAndSystemRequest()
