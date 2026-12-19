@@ -17,13 +17,13 @@ public sealed class SongBarRendererSpeedLogicTests
         {
             PlaySpeedPercent = 100,
             PlayCount = 1,
-            BestRank = 80,
+            BestAchievementRate = 73.00,
         });
         node.SetScoreVariant(0, 75, new SongScore
         {
             PlaySpeedPercent = 75,
             PlayCount = 1,
-            BestRank = 0,
+            BestAchievementRate = 72.99,
         });
 
         Assert.Equal(

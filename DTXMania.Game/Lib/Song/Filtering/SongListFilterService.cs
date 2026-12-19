@@ -8,12 +8,6 @@ namespace DTXMania.Game.Lib.Song.Filtering
 {
     public sealed class SongListFilterService : ISongListFilterService
     {
-        /// <summary>
-        /// Exclusive upper bound for rank indices that count as "cleared".
-        /// Ranks with ComputeRankIndex below this threshold count as cleared.
-        /// </summary>
-        private const int ClearedRankThreshold = 7;
-
         public IReadOnlyList<FilteredSongResult> Apply(
             IEnumerable<SongListNode> roots,
             SongFilterCriteria criteria)
@@ -115,11 +109,7 @@ namespace DTXMania.Game.Lib.Song.Filtering
                 .Cast<SongScore>();
 
             bool anyPlayed = scores.Any(score => score.PlayCount > 0);
-            bool anyCleared = scores.Any(score => score.PlayCount > 0
-                && (score.ClearCount > 0
-                    || SongScore.ComputeRankIndex(
-                        SongScore.NormalizeRankPercentage(score.BestRank))
-                        < ClearedRankThreshold));
+            bool anyCleared = scores.Any(score => score.PlayCount > 0 && score.ClearCount > 0);
 
             return status switch
             {
