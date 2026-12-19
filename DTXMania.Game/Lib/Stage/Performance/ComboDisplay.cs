@@ -161,8 +161,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _scale += _scaleVelocity * dt;
 
             // Reset target scale gradually
-            // Capped so one long frame (up to 0.5 s after a hitch) cannot overshoot below 1.
-            _targetScale = MathHelper.Lerp(_targetScale, 1.0f, MathF.Min(1.0f, dt * 5.0f));
+            // Exponential decay, same as the damping above: identical to the old
+            // 5/60 per-frame step at 60 Hz, rate-independent, and the blend stays
+            // in [0, 1) for any frame length, so a hitch cannot overshoot below 1.
+            _targetScale = MathHelper.Lerp(
+                _targetScale, 1.0f, 1.0f - MathF.Pow(1.0f - (5.0f / 60.0f), dt * 60.0f));
         }
 
         /// <summary>

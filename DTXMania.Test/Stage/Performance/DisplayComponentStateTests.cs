@@ -387,8 +387,10 @@ namespace DTXMania.Test.Stage.Performance
                 SetPrivateField(display, "_targetScale", 1.5f);
                 SetPrivateField(display, "_scaleVelocity", 0.0f);
 
-                for (var frame = 0; frame < framesPerSecond / 2; frame++)
-                    display.Update(1.0 / framesPerSecond);
+                // Step exactly 0.5 s, even for refresh rates that don't divide it.
+                var frames = (int)Math.Round(framesPerSecond * 0.5);
+                for (var frame = 0; frame < frames; frame++)
+                    display.Update(0.5 / frames);
 
                 return GetPrivateField<float>(display, "_scale");
             }
@@ -396,8 +398,23 @@ namespace DTXMania.Test.Stage.Performance
             var at60 = ScaleAfterHalfSecond(60);
             var at165 = ScaleAfterHalfSecond(165);
 
-            Assert.InRange(at60, 1.0f, 1.1f);
+            // Lower bound above 1 so a pop that never moved fails.
+            Assert.InRange(at60, 1.02f, 1.1f);
             Assert.Equal(at60, at165, 0.005f);
+        }
+
+        [Fact]
+        public void ComboDisplay_Update_WithHitchLengthFrame_ShouldNotOvershootTargetBelowRest()
+        {
+            var display = CreateUninitialized<ComboDisplay>();
+            SetPrivateField(display, "_scale", 1.0f);
+            SetPrivateField(display, "_targetScale", 1.5f);
+            SetPrivateField(display, "_scaleVelocity", 0.0f);
+
+            // MonoGame caps one variable-step frame at 0.5 s.
+            display.Update(0.5);
+
+            Assert.InRange(GetPrivateField<float>(display, "_targetScale"), 1.0f, 1.5f);
         }
 
         [Fact]

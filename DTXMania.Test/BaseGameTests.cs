@@ -735,6 +735,30 @@ namespace DTXMania.Test
         }
 
         [Fact]
+        public void OnGraphicsSettingsChanged_InOfflineRenderModeWithVSyncOff_ShouldKeepVariableTimeStep()
+        {
+            var config = new ConfigData { ScreenWidth = 640, ScreenHeight = 480, FullScreen = false, VSyncWait = true };
+            var game = CreateGameForLifecycle(config);
+            ReflectionHelpers.SetPrivateField(
+                game,
+                "_graphicsManager",
+                new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));
+            ReflectionHelpers.SetPrivateField(game, "_renderTarget", null);
+            ReflectionHelpers.SetPrivateField(game, "_fixedFrameClock", new FixedFrameClock());
+            game.IsFixedTimeStep = true;
+
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "OnGraphicsSettingsChanged",
+                null!,
+                new GraphicsSettingsChangedEventArgs(
+                    new GraphicsSettings { Width = 640, Height = 480 },
+                    new GraphicsSettings { Width = 640, Height = 480, VSync = false }));
+
+            Assert.False(game.IsFixedTimeStep);
+        }
+
+        [Fact]
         public void OnGameExiting_WithConcreteConfigManager_ShouldFlushPendingSave()
         {
             // OnGameExiting is a belt-and-suspenders handler that flushes any deferred config
