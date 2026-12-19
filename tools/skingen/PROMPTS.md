@@ -257,7 +257,7 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 - **Target size:** 350x53 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank icon strip 350x53, ten 35px cells: SS S A B C D E F + FC badge + Excellent badge; generate each cell separately.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. Emblem on transparent background: bold chamfered shield/plate with a large glowing rank letter, metallic-free flat neon styling. Rank icon strip 350x53, ten 35px cells: SS S A B C D E in columns 0-6, column 7 reserved blank, FC badge in column 8, Excellent badge in column 9; generate each used cell separately.
 
 ## `Graphics/5_skill max.png`
 
