@@ -192,15 +192,6 @@ namespace DTXMania.Game.Lib.Song.Entities
                 score.TotalNotes = summary.TotalNotes;
             }
 
-            var normalizedRunRank = SongScoreEntity.RunRankBucket(summary.PlayingSkill);
-            var normalizedBestRank = isFirstPlay
-                ? 0
-                : SongScoreEntity.NormalizeRankPercentage(score.BestRank);
-            if (isFirstPlay || normalizedRunRank > normalizedBestRank)
-                score.BestRank = normalizedRunRank;
-            else
-                score.BestRank = normalizedBestRank;
-
             score.MaxCombo = Math.Max(score.MaxCombo, summary.MaxCombo);
             score.FullCombo = score.FullCombo ||
                 (summary.ClearFlag &&
@@ -213,13 +204,12 @@ namespace DTXMania.Game.Lib.Song.Entities
                 score.ProgressBar = summary.ProgressRecord;
 
             if (newSkillRecord)
-            {
                 score.HighSkill = summary.GameSkill;
-                // NX stores the achievement rate (達成率 / playing skill, 0-100) on a new skill record
-                // (CStageResult: HighSkill[m] = dbPerformanceSkill when bNewRecordSkill). The song-select
-                // panel reads this as the per-cell percentage, so it must be persisted alongside HighSkill.
+
+            // NX's HiSkill record is the best playing skill (CStageResult compares dbPerformanceSkill).
+            if (summary.PlayingSkill > score.BestAchievementRate)
                 score.BestAchievementRate = summary.PlayingSkill;
-            }
+
             score.SongSkill = summary.GameSkill;
 
             score.LastScore = summary.Score;
@@ -233,7 +223,7 @@ namespace DTXMania.Game.Lib.Song.Entities
                 .ConfigureAwait(false);
 
             var localDate = nowUtc.ToLocalTime();
-            var rank = SongScoreEntity.RankString(normalizedRunRank);
+            var rank = SongScoreEntity.RankString(SongScoreEntity.ComputeRank(summary.PlayingSkill));
             var status = summary.ClearFlag ? "Cleared" : "Failed";
             var line = string.Format(
                 CultureInfo.InvariantCulture,

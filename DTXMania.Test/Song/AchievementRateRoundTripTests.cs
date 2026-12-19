@@ -66,13 +66,12 @@ public class AchievementRateRoundTripTests : IDisposable
         Assert.True(advancedChart.Id > 0, "Chart should have a database-assigned Id");
 
         // Act: record a performance that sets BestAchievementRate via the PerformanceSummary overload.
-        // BestAchievementRate is only written when GameSkill > score.HighSkill (initial HighSkill = 0).
         const double expectedAchievementRate = 87.53;
         var summary = new PerformanceSummary
         {
             Score = 900_000,
             PlayingSkill = expectedAchievementRate,
-            GameSkill = 45.0, // > 0 (initial HighSkill), triggers the BestAchievementRate write
+            GameSkill = 45.0,
             ClearFlag = true,
             PerfectCount = 80,
             GreatCount = 15,
@@ -103,8 +102,11 @@ public class AchievementRateRoundTripTests : IDisposable
         Assert.Equal(expectedAchievementRate, advancedScore!.BestAchievementRate);
     }
 
-    [Fact]
-    public async Task BuildHierarchyFromDatabaseOnceAsync_AfterLowerGameSkill_ShouldNotOverwriteBestAchievementRate()
+    [Theory]
+    [InlineData(50.0, 70.0, 92.10, 70.0)]
+    [InlineData(96.0, 30.0, 96.0, 60.0)]
+    public async Task BuildHierarchyFromDatabaseOnceAsync_AfterSecondPlay_ShouldKeepHighestRateAndGameSkillIndependently(
+        double secondRate, double secondGameSkill, double expectedRate, double expectedHighSkill)
     {
         // Arrange: multi-chart song
         var songsRoot = Path.Combine(_testRoot, "Songs");
@@ -124,7 +126,7 @@ public class AchievementRateRoundTripTests : IDisposable
         var song = Assert.Single(songs);
         var advancedChart = song.Charts.Single(c => c.DrumLevel == 70);
 
-        // First play: high GameSkill sets BestAchievementRate
+        // The first play sets both records.
         const double firstRate = 92.10;
         await _manager.Scores.UpdateScoreAsync(advancedChart.Id, EInstrumentPart.DRUMS, new PerformanceSummary
         {
@@ -135,12 +137,12 @@ public class AchievementRateRoundTripTests : IDisposable
             TotalNotes = 100
         });
 
-        // Second play: lower GameSkill should NOT overwrite BestAchievementRate (NX-faithful gate)
+        // A lower rate can improve game skill, and a higher rate can improve only the rate.
         await _manager.Scores.UpdateScoreAsync(advancedChart.Id, EInstrumentPart.DRUMS, new PerformanceSummary
         {
             Score = 800_000,
-            PlayingSkill = 50.0,
-            GameSkill = 30.0, // < 60.0 (current HighSkill), so BestAchievementRate stays
+            PlayingSkill = secondRate,
+            GameSkill = secondGameSkill,
             ClearFlag = true,
             TotalNotes = 100
         });
@@ -149,12 +151,12 @@ public class AchievementRateRoundTripTests : IDisposable
         ClearRootSongs();
         await _manager.BuildHierarchyFromDatabaseOnceAsync(new[] { songsRoot });
 
-        // Assert: BestAchievementRate should still be the first (higher) value
         var loadedSong = Assert.Single(_manager.RootSongs);
         var advancedScore = loadedSong.Scores.FirstOrDefault(s =>
             s != null && s.Instrument == EInstrumentPart.DRUMS && s.DifficultyLevel == 70);
         Assert.NotNull(advancedScore);
-        Assert.Equal(firstRate, advancedScore!.BestAchievementRate);
+        Assert.Equal(expectedRate, advancedScore!.BestAchievementRate);
+        Assert.Equal(expectedHighSkill, advancedScore.HighSkill);
     }
 
     public void Dispose()
