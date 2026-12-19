@@ -3007,94 +3007,94 @@
       "width": 32
     },
     "Graphics/ScreenPlayDrums chip fire_BD.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_BD.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_CY.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_CY.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_FT.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_FT.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_HH.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_HH.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_HT.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_HT.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_LC.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_LC.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_LP.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_LP.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_LT.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_LT.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_RD.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_RD.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_SD.png": {
-      "height": 128,
+      "height": 256,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip fire_SD.png",
         "type": "copy"
       },
-      "width": 128
+      "width": 256
     },
     "Graphics/ScreenPlayDrums chip fire_blue.png": {
       "height": null,
@@ -3147,94 +3147,94 @@
       "width": null
     },
     "Graphics/ScreenPlayDrums chip star_BD.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_BD.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_CY.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_CY.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_FT.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_FT.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_HH.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_HH.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_HT.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_HT.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_LC.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_LC.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_LP.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_LP.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_LT.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_LT.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_RD.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_RD.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip star_SD.png": {
-      "height": 32,
+      "height": 64,
       "optional": false,
       "recipe": {
         "source": "ScreenPlayDrums chip star_SD.png",
         "type": "copy"
       },
-      "width": 32
+      "width": 64
     },
     "Graphics/ScreenPlayDrums chip wave.png": {
       "height": 64,

@@ -758,23 +758,12 @@ def build_all() -> Dict[str, str]:
         bomb.paste(frame, (0, i * 340), frame)
     put("Graphics/7_combobomb.png", bomb)
 
-    # Chip fire master + hueshift variants (and legacy color names)
+    # Lane fire and star sprites are authored transparent PNGs in source/.
+    # Generate only the legacy named flame variants here.
     fire_master = effect_burst(128, 128, CYAN, "flame")
-    put("Graphics/ScreenPlayDrums chip fire_LC.png", fire_master)
-    fire_hues = {
-        "HH": 40, "LP": 80, "SD": 120, "HT": 160,
-        "BD": 200, "LT": 240, "FT": 280, "CY": 300, "RD": 320,
-    }
-    for code, deg in fire_hues.items():
-        put(f"Graphics/ScreenPlayDrums chip fire_{code}.png", hueshift_rgba(fire_master, deg))
     color_hues = {"red": 120, "blue": 0, "green": 200, "purple": 280, "yellow": 50}
     for name, deg in color_hues.items():
         put(f"Graphics/ScreenPlayDrums chip fire_{name}.png", hueshift_rgba(fire_master, deg))
-
-    star_master = effect_burst(32, 32, CYAN, "star")
-    put("Graphics/ScreenPlayDrums chip star_LC.png", star_master)
-    for code, deg in fire_hues.items():
-        put(f"Graphics/ScreenPlayDrums chip star_{code}.png", hueshift_rgba(star_master, deg))
 
     # Drum chips sheet 718x776 — 12 cols x 11 rows of 64px
     chips = new_rgba(718, 776)

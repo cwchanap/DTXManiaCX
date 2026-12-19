@@ -713,13 +713,17 @@ namespace DTXMania.Game.Lib.Resources
                 ConfigDescriptionPanel
             };
 
+            paths.AddRange(GetLaneHitEffectPaths());
+            return paths.ToArray();
+        }
+
+        internal static IEnumerable<string> GetLaneHitEffectPaths()
+        {
             for (var lane = 0; lane < DrumNxAssetLaneCodes.Length; lane++)
             {
-                paths.Add(GetDrumChipFireLanePath(lane));
-                paths.Add(GetDrumChipStarLanePath(lane));
+                yield return GetDrumChipFireLanePath(lane);
+                yield return GetDrumChipStarLanePath(lane);
             }
-
-            return paths.ToArray();
         }
 
         /// <summary>
