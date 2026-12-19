@@ -356,9 +356,10 @@ namespace DTXMania.Test.Song.Filtering
         {
             var roots = new List<SongListNode>
             {
-                ScoreWith("Untouched", playCount: 0, bestRank: 0),
-                ScoreWith("Failed",    playCount: 5, bestRank: 0),    // played, never cleared
-                ScoreWith("Cleared",   playCount: 1, bestRank: 80, clearCount: 1)
+                ScoreWith("Untouched",         playCount: 0, bestRank: 0),
+                ScoreWith("InconsistentClear", playCount: 0, bestRank: 0, clearCount: 1),
+                ScoreWith("Failed",            playCount: 5, bestRank: 0),    // played, never cleared
+                ScoreWith("Cleared",           playCount: 1, bestRank: 80, clearCount: 1)
             };
             var criteria = SongFilterCriteria.Default with { PlayedStatus = PlayedStatus.Cleared };
 
