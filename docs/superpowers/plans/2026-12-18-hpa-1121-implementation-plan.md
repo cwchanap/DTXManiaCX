@@ -62,7 +62,8 @@ Use TDD for each task: change or add the tests first, watch them fail, then chan
 - [ ] Tests:
   - `NxScoreIniParserTests`: the rate comes from `[HiSkill.Drums]`. Use an inline ini where `HiScore` and `HiSkill` have different `PlaySkill` values. Drop the ordinal asserts.
   - `NxScoreImporterTests`, changes that replace the old rule:
-    - Delete the ordinal→bucket theory.
+    - Delete the ordinal→bucket theory (`MapsNxRankOrdinal_ShouldMapToBucket`). Remove `BestRankOrdinal = 1` from the `Mas()` data initializer.
+    - Replace `UnknownRank_ShouldLeaveRankUnchanged` with `FileRankDisagreesWithHiSkill_ShouldRankFromHiSkill`. It parses an inline ini whose `BestRankDrums=0` (SS) disagrees with `[HiSkill.Drums] PlaySkill=77.00`, imports it, and asserts `BestRankGrade == SongRank.A`.
     - `FirstImport_ShouldSeedScoreAndSnapshot`: replace `BestRank == 90` / `RankString(s.BestRank) == "S"` with asserts on `BestAchievementRate` and `BestRankGrade == SongRank.S`.
     - `CxHigherScoreWithHigherNxAchievementRate_ShouldKeepCxRate`: flip to the new rule; the higher NX rate now wins even when CX has the higher score. Rename it to match.
     - `NxHigherScore_ShouldOverwriteAchievementRateAlongsideNoteStats`: the note stats still follow the higher NX score, but a lower NX rate must not overwrite CX's rate. Rename it to match.
@@ -86,8 +87,10 @@ Use TDD for each task: change or add the tests first, watch them fail, then chan
   - `SongListFilterServiceTests`:
     - Delete `PlayedStatusCleared_WithRankBasedClearAndNoClearCount_ShouldStillWork` and the sub-bucket/ordinal test.
     - Keep the ClearCount test.
+    - `PlayedStatusCleared_WhenFiltering_ShouldRequirePlayCountAndNonFRank`: its expected "Cleared" row uses the helper's default `clearCount: 0`. Give it `clearCount: 1` and rename the test to `...ShouldRequirePlayCountAndClear`.
     - Add a test that a played chart with ClearCount 0 and a 99% rate is not cleared.
-  - `SongFilterCriteriaTests`, `SongListNodePlayHistoryTests`, `SongListNodeExtendedTests`: drop the asserts that `BestRank` is copied. Seed `ClearCount` where a test expects "cleared".
+  - `SongFilterCriteriaTests`: flip `Cleared_ClearCountZeroButRankIndicatesClear_ShouldMatch` to `Cleared_ClearCountZeroWithHighRate_ShouldNotMatch`, with ClearCount 0 and BestAchievementRate 99 → excluded.
+  - `SongListNodePlayHistoryTests`, `SongListNodeExtendedTests`: drop the asserts that `BestRank` is copied.
   - Leave tests that only round-trip the column (`SongCatalogStoreBulkImportTests`, `SongDatabaseSchemaVersionTests`, `SongDbSeeder`) as they are. The column still exists.
 
 ### Task 6 — Delete the old helpers and the F badge
@@ -110,15 +113,39 @@ Use TDD for each task: change or add the tests first, watch them fail, then chan
   - The chart has 77 BD chips (channel 13) packed as 16ths, then 23 SN chips (channel 12), with every SN chip after the last BD chip. The chart finishes in about 13 s.
   - Like the typography fixture, it refuses a run root that already holds databases.
 - [ ] `DTXMania.E2E/Fixtures/E2EFixtureBuilderTests.cs` (`Category=E2E-Support`): `BuildRankFixture` seeds `AutoPlay.5=true` and no other AutoPlay row, `NoFail=True` and the bundled skin token. Its chart parses to 77 BD and 23 SN chips, with every SN chip after the last BD chip.
-- [ ] New `DTXMania.E2E/GameplayRankSmokeTests.cs`, `[Trait("Category", "E2E")]`, test `GameplayRank_77PercentRun_ShouldGradeAOnResultHistoryAndSongSelect`:
-  1. Launch → Title → Enter → SongSelect → Enter. Then wait directly for `StageType == "Result" && ScoreSaveStatus == "Saved"`. Use `requireAutoPlay: false` for any `E2EStageHelpers` Performance wait. With one AutoPlay lane, `AutoPlayEnabled` is `false`, because it is only true when all 10 lanes are on, so the default waits would time out.
-  2. Assert the Result telemetry: `PerfectCount == 77`, `MissCount == 23`, `TotalNotes == 100`. If the game's judging of auto chips gives a different rate, adjust the BD/SN split so the run lands on exactly 77.00%, and record why in the fixture comment.
-  3. `CaptureRequiredScreenshotAsync(..., "result-rank.png")`.
-  4. Read songs.db, using the same evidence reader as the speed-bucket test. Assert one DRUMS row with `BestAchievementRate` within 0.001 of 77.00, and its newest history line contains `(A: 77.00)`.
-  5. Return to SongSelect, wait until it settles, then `CaptureRequiredScreenshotAsync(..., "songselect-rank.png")`.
-  6. Shut the game down. Set that row's `BestRank = 70` with `Microsoft.Data.Sqlite`, to simulate a row the old code graded B.
-  7. Relaunch against the **same** `E2EFixture` with `E2EGameLaunch.CreateClientBundle(fixture)` / `CreateOptions(fixture)`. Do not call `BuildRankFixture` again. Reach SongSelect with no new play, assert PlayCount is still 1, and `CaptureRequiredScreenshotAsync(..., "songselect-regraded.png")`.
-  8. On failure, dump artifacts with `E2EArtifactWriter`. On success, copy `songs.db` into the artifacts.
+- [ ] New `DTXMania.E2E/GameplayRankSmokeTests.cs`, `[Trait("Category", "E2E")]`, test `GameplayRank_77Percent_ShouldGradeAOnResultAndSongSelect`.
+
+  The BD-only run is **assisted**: any AutoPlay lane sets `UsedAutoPlay`, and `PerformanceSummary.IsSavable` rejects it, so it is never saved. It proves the Result screen only. Song select is proved from an unassisted 77% row that the test writes through the production score store. Do not change the save policy.
+
+  1. **Assisted run (Result).**
+     1. Launch → Title → Enter → SongSelect → Enter.
+     2. Wait directly for `StageType == "Result"` with `StageCompleted`. Use `requireAutoPlay: false` for any `E2EStageHelpers` Performance wait. `AutoPlayEnabled` is only true when all 10 lanes are on, so the default waits would time out.
+     3. Assert `PerfectCount == 77`, `MissCount == 23`, `TotalNotes == 100` and `ScoreSaveStatus == "NotStarted"`.
+     4. If the game's judging of auto chips gives a different rate, adjust the BD/SN split so the run lands on exactly 77.00%, and record why in the fixture comment.
+  2. **Result screenshot.**
+     1. `WaitForResultScreenshotAsync(fixture, ...)` waits for the PNG the game writes itself once the reveal is complete (`ResultStage.TryScheduleResultScreenshot`).
+     2. `CopyValidatedPngAsync(..., "result-rank.png", ...)` copies it into the artifacts, as `DefaultSkinFirstRunSmokeTests` does.
+     3. Do not use `takeScreenshot` here: saving starts before the 1.15 s reveal, so an early capture can catch a half-drawn badge.
+  3. Shut the game down.
+  4. **Unassisted 77% row (persistence).** Open the fixture's `songs.db` in-process with `SongDatabase`, and find the fixture chart's Id by the song title. Call `new SongScoreStore(database).UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, summary)` with this summary:
+     - `RunId = Guid.NewGuid()`
+     - `CompletionReason = SongComplete`, `ClearFlag = true`, `UsedAutoPlay = false`
+     - `TotalNotes = 100`, `PerfectCount = 77`, `MissCount = 23`, `MaxCombo = 77`
+     - `PlayingSkill = 77.0` and a positive `GameSkill`
+
+     Follow `SongScoreStoreSkillSaveTests.AssertNewRunRankAsync`.
+  5. Query that DRUMS row directly with `SongDbContext`. Do not use the speed-bucket test's private reader, which leaves out the instrument and the rate. Assert:
+     - `BestAchievementRate` is within 0.001 of 77.00;
+     - `PlayCount == 1`;
+     - the newest history line contains `(A: 77.00)`.
+
+     Then set that row's `BestRank = 70`, to simulate a row the old code graded B.
+  6. **Relaunch (song select).**
+     1. Relaunch against the **same** `E2EFixture` with `E2EGameLaunch.CreateClientBundle(fixture)` / `CreateOptions(fixture)`. Do not call `BuildRankFixture` again.
+     2. Reach SongSelect with no new play, and wait until it settles.
+     3. `CaptureRequiredScreenshotAsync(..., "songselect-regraded.png")`.
+     4. After shutdown, assert the row still has `PlayCount == 1`.
+  7. On failure, dump artifacts with `E2EArtifactWriter`. On success, copy `songs.db` into the artifacts.
 
 ### Task 8 — Verify and open the PR
 
@@ -133,11 +160,10 @@ This is shared logic, so one platform is enough. Every check is run by the agent
 | # | Ticket criterion | Check | Pass condition |
 | -- | -- | -- | -- |
 | A1 | Every boundary unit-tested | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongScoreTests\|FullyQualifiedName~ResultScreenModelTests\|FullyQualifiedName~ResultScreenRenderer"` | Green. The `ComputeRank` theory covers 95/80/73/63/53/45, each at the value and just below. |
-| A2 | 77.00% shows A on Result and in the history line | `DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "FullyQualifiedName~GameplayRankSmokeTests"` | Green: 77 Perfect / 23 Miss, rate 77.00, history line `(A: 77.00)`. |
-| A3 | 77.00% shows A on Result (visual) | The agent opens `TestResults/e2e/**/result-rank.png` | The rank badge is the CX Neon **A** art, and the achievement figure reads 77.00. There is no F or B badge. |
-| A4 | 77.00% shows A in song select (visual) | The agent opens `songselect-rank.png` | The status panel cell for the fixture chart shows the **A** rank icon and 77.00%. The song bar shows the Clear lamp. |
-| A5 | An existing row at 77% shows A without a new play; no wipe | The agent opens `songselect-regraded.png`; the A2 test asserts PlayCount stays 1 after the relaunch | After `BestRank` was forced to 70 and the game relaunched on the same songs.db, the cell still shows **A** and the play is still there. |
-| A6 | Imported NX scores keep their NX rank | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~NxScore\|FullyQualifiedName~NxImport"` | Green. `Import_ShouldShowTheRankNxShowed` matches each fixture's `BestRankDrums`. |
-| A7 | The "Cleared" filter is correct | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongListFilterService\|FullyQualifiedName~SongBarRenderer\|FullyQualifiedName~SongStatusPanel\|FullyQualifiedName~SongScoreStore\|FullyQualifiedName~AchievementRateRoundTrip"` | Green. Charts with ClearCount > 0 are listed. Played charts with no clear are hidden, whatever their rate. |
-| A8 | No songs.db wipe | `git diff main -- DTXMania.Game/Lib/Song/Entities/SongDatabase.cs` and the `SongDatabaseSchemaVersionTests` suite | No version change, and the suite is green. A5 also shows the row survives a relaunch. |
-| A9 | No regressions; the System pack is still valid | `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj`, `dotnet test DTXMania.Test/DTXMania.Test.csproj`, `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate`, and the existing `Category=E2E` gameplay smoke | All green. `validate` reports no missing assets. |
+| A2 | 77.00% shows A on Result and in the history line | `DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "FullyQualifiedName~GameplayRankSmokeTests"` | Green. The assisted run gives 77 Perfect / 23 Miss and `ScoreSaveStatus == "NotStarted"`. The unassisted row has rate 77.00 and history line `(A: 77.00)`. After the relaunch, PlayCount is still 1. |
+| A3 | 77.00% shows A on Result (visual) | The agent opens `TestResults/e2e/**/result-rank.png`, the PNG the game wrote once the reveal was complete | The rank badge is the CX Neon **A** art, and the achievement figure reads 77.00. There is no F or B badge. |
+| A4 | An existing row at 77% shows A in song select without a new play; no wipe | The agent opens `songselect-regraded.png` | The row's `BestRank` was forced to 70 and the game relaunched on the same songs.db. The status panel cell for the fixture chart shows the **A** rank icon and 77.00%, and the song bar shows the Clear lamp. |
+| A5 | Imported NX scores keep their NX rank | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~NxScore\|FullyQualifiedName~NxImport"` | Green. `Import_ShouldShowTheRankNxShowed` matches each fixture's `BestRankDrums`. |
+| A6 | The "Cleared" filter is correct | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongListFilterService\|FullyQualifiedName~SongBarRenderer\|FullyQualifiedName~SongStatusPanel\|FullyQualifiedName~SongScoreStore\|FullyQualifiedName~AchievementRateRoundTrip"` | Green. Charts with ClearCount > 0 are listed. Played charts with no clear are hidden, whatever their rate. |
+| A7 | No songs.db wipe | `git diff main -- DTXMania.Game/Lib/Song/Entities/SongDatabase.cs` and the `SongDatabaseSchemaVersionTests` suite | No version change, and the suite is green. A4 also shows the row survives a relaunch. |
+| A8 | No regressions; the System pack is still valid | `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj`, `dotnet test DTXMania.Test/DTXMania.Test.csproj`, `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate`, and the existing `Category=E2E` gameplay smoke | All green. `validate` reports no missing assets. |
