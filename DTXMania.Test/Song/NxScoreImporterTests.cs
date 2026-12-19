@@ -846,6 +846,21 @@ namespace DTXMania.Test.Song
             Assert.Equal(SongRank.A, s.BestRankGrade);
         }
 
+        [Theory]
+        [InlineData(150.0)]
+        [InlineData(double.PositiveInfinity)]
+        public async Task Import_ValidPlaySkill_ShouldReplaceInvalidStoredAchievementRate(double storedRate)
+        {
+            var chart = SeedChart();
+            SeedStoredRate(chart.Id, storedRate);
+
+            await MergePlaySkillIniAsync(chart, "85.00");
+
+            var s = Load(chart.Id);
+            Assert.Equal(85.0, s.BestAchievementRate);
+            Assert.Equal(SongRank.S, s.BestRankGrade);
+        }
+
         [Fact]
         public async Task Import_InvalidPlaySkill_ThenValidPlay_ShouldStillRaiseRate()
         {

@@ -597,6 +597,38 @@ namespace DTXMania.Test.Song
             finally { ctx.Dispose(); }
         }
 
+        [Theory]
+        [InlineData(150.0)]
+        [InlineData(double.PositiveInfinity)]
+        public async Task UpdateScoreAsync_ValidPlayingSkill_ShouldReplaceInvalidStoredAchievementRate(double storedRate)
+        {
+            var chart = await SeedChartAsync();
+            await SeedScoreAsync(chart.Id, new SongScore
+            {
+                BestAchievementRate = storedRate,
+                PlayCount = 1,
+            });
+
+            var summary = new PerformanceSummary
+            {
+                Score = 100000,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 85,
+                MissCount = 15,
+                MaxCombo = 85,
+                PlayingSkill = 85.0,
+                GameSkill = 100.0
+            };
+
+            var result = await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            Assert.True(result.IsSuccess);
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(85.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.S, saved.BestRankGrade);
+        }
+
         /// <summary>
         /// Regression guard: BestAchievementRate only accepts the persistent
         /// domain — a finite percentage from 0 through 100. A non-finite or

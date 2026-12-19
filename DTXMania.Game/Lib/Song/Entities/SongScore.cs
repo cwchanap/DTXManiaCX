@@ -224,6 +224,15 @@ namespace DTXMania.Game.Lib.Song.Entities
                 && achievementRate >= 0.0
                 && achievementRate <= 100.0;
 
+        /// <summary>
+        /// Whether a candidate may replace the stored best achievement rate.
+        /// An invalid stored rate never blocks recovery: rows written before
+        /// input validation can hold values such as Infinity or 150.
+        /// </summary>
+        public static bool ShouldReplaceBestAchievementRate(double candidateRate, double storedRate)
+            => IsValidAchievementRate(candidateRate)
+                && (!IsValidAchievementRate(storedRate) || candidateRate > storedRate);
+
         /// DTXManiaNX's rank table (CScoreIni.tCalculateRank). Grades the two-decimal
         /// value players see, so a rate shown as 73.00 is never a B.
         public static SongRank ComputeRank(double achievementRate)
