@@ -247,8 +247,14 @@ namespace DTXMania.Game.Lib.Song.Entities
 
         public static string RankString(SongRank rank) => rank switch
         {
-            SongRank.SS => "SS", SongRank.S => "S", SongRank.A => "A", SongRank.B => "B",
-            SongRank.C => "C", SongRank.D => "D", SongRank.E => "E", _ => "---"
+            SongRank.SS => "SS",
+            SongRank.S => "S",
+            SongRank.A => "A",
+            SongRank.B => "B",
+            SongRank.C => "C",
+            SongRank.D => "D",
+            SongRank.E => "E",
+            _ => "---"
         };
 
         [NotMapped]
