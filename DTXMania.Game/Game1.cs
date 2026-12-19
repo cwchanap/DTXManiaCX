@@ -377,8 +377,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
         }
 
-        // ApplySettings raises no SettingsChanged for an unchanged VSync (and the
-        // event is not subscribed yet), so set the pacing from the applied state.
+        // The SettingsChanged handler is subscribed below, so set the initial
+        // pacing from the applied settings here.
         ApplyFramePacing(_graphicsManager.Settings.VSync);
 
         // Subscribe to graphics events
@@ -432,8 +432,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             _loggerFactory.CreateLogger<OfflineGameSoundFactory>());
 
         // Every completed Update/Draw pair advances media time by exactly 1/60 s,
-        // independently of wall time, and the loop never idles between frames.
-        IsFixedTimeStep = false;
+        // independently of wall time, and the loop never idles between frames
+        // (ApplyFramePacing turns MonoGame's fixed step off for render mode).
         InactiveSleepTime = TimeSpan.Zero;
 
         _logger.LogInformation(
