@@ -11,18 +11,6 @@ using DTXMania.Game.Lib.UI.Layout;
 
 namespace DTXMania.Game.Lib.Stage.Result
 {
-    public enum ResultRank
-    {
-        SS = 0,
-        S = 1,
-        A = 2,
-        B = 3,
-        C = 4,
-        D = 5,
-        E = 6,
-        F = 7
-    }
-
     public enum ResultPlateKind
     {
         Excellent,
@@ -56,7 +44,7 @@ namespace DTXMania.Game.Lib.Stage.Result
         }
 
         public PerformanceSummary Summary { get; private init; } = new();
-        public ResultRank Rank { get; private init; }
+        public SongRank Rank { get; private init; }
         public string RankLabel { get; private init; } = "---";
         public ResultPlateKind PlateKind { get; private init; }
         public string ScoreText { get; private init; } = "0000000";
@@ -125,7 +113,7 @@ namespace DTXMania.Game.Lib.Stage.Result
             {
                 Summary = safeSummary,
                 Rank = rank,
-                RankLabel = GetRankLabel(rank),
+                RankLabel = SongScore.RankString(rank),
                 PlateKind = ComputePlateKind(safeSummary),
                 ScoreText = FormatScore(safeSummary.Score),
                 MaxComboText = FormatCount(safeSummary.MaxCombo),
@@ -249,9 +237,9 @@ namespace DTXMania.Game.Lib.Stage.Result
             return errorText;
         }
 
-        public static ResultRank ComputeRank(double playingSkill)
+        public static SongRank ComputeRank(double playingSkill)
         {
-            return (ResultRank)SongScore.ComputeRankIndex(SongScore.RunRankBucket(playingSkill));
+            return SongScore.ComputeRank(playingSkill);
         }
 
         public static ResultPlateKind ComputePlateKind(PerformanceSummary summary)
@@ -266,22 +254,6 @@ namespace DTXMania.Game.Lib.Stage.Result
                 return ResultPlateKind.StageCleared;
 
             return ResultPlateKind.Failed;
-        }
-
-        public static string GetRankLabel(ResultRank rank)
-        {
-            return rank switch
-            {
-                ResultRank.SS => "SS",
-                ResultRank.S => "S",
-                ResultRank.A => "A",
-                ResultRank.B => "B",
-                ResultRank.C => "C",
-                ResultRank.D => "D",
-                ResultRank.E => "E",
-                ResultRank.F => "F",
-                _ => "---"
-            };
         }
 
         public static string FormatScore(int score)

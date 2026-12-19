@@ -18,10 +18,10 @@ public class ResultScreenRendererWarningTests
     {
         var resources = new Mock<IResourceManager>();
         resources.Setup(r => r.ResourceExists(It.IsAny<string>()))
-            .Returns<string>(path => path != TexturePath.ResultRankF);
+            .Returns<string>(path => path != TexturePath.ResultRankE);
         resources.Setup(r => r.LoadTexture(It.IsAny<string>())).Returns(new Mock<ITexture>().Object);
         var logger = new Mock<ILogger>();
-        var model = ResultScreenModel.Create(new PerformanceSummary { PlayingSkill = 30 }, null, 0, null, null);
+        var model = ResultScreenModel.Create(new PerformanceSummary { PlayingSkill = 0.0 }, null, 0, null, null);
         using var renderer = new ResultScreenRenderer(
             resources.Object, null, null, null, logger: logger.Object);
 
@@ -33,7 +33,7 @@ public class ResultScreenRendererWarningTests
                 LogLevel.Debug,
                 It.IsAny<EventId>(),
                 It.Is<It.IsAnyType>((state, _) =>
-                    state.ToString()!.Contains(TexturePath.ResultRankF, StringComparison.Ordinal)),
+                    state.ToString()!.Contains(TexturePath.ResultRankE, StringComparison.Ordinal)),
                 It.IsAny<Exception?>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);

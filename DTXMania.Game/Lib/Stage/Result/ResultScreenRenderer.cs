@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
@@ -120,7 +121,7 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             _backgroundTexture = LoadTextureIfAvailable(TexturePath.ResultBackground);
             _rankBackgroundTexture = LoadTextureIfAvailable(GetRankBackgroundPath(model.Rank));
-            var useArcadeRankS = model.Rank == ResultRank.S && _resources.CurrentTheme.UsesArcadeArtwork();
+            var useArcadeRankS = model.Rank == SongRank.S && _resources.CurrentTheme.UsesArcadeArtwork();
             var rankTexturePath = useArcadeRankS ? TexturePath.ArcadeRankS : GetRankTexturePath(model.Rank);
             _rankTexture = LoadRankTextureIfAvailable(rankTexturePath);
             if (_rankTexture == null && useArcadeRankS)
@@ -1556,34 +1557,32 @@ namespace DTXMania.Game.Lib.Stage.Result
                 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
         }
 
-        private static string? GetRankTexturePath(ResultRank rank)
+        private static string? GetRankTexturePath(SongRank rank)
         {
             return rank switch
             {
-                ResultRank.SS => TexturePath.ResultRankSS,
-                ResultRank.S => TexturePath.ResultRankS,
-                ResultRank.A => TexturePath.ResultRankA,
-                ResultRank.B => TexturePath.ResultRankB,
-                ResultRank.C => TexturePath.ResultRankC,
-                ResultRank.D => TexturePath.ResultRankD,
-                ResultRank.E => TexturePath.ResultRankE,
-                ResultRank.F => TexturePath.ResultRankF,
+                SongRank.SS => TexturePath.ResultRankSS,
+                SongRank.S => TexturePath.ResultRankS,
+                SongRank.A => TexturePath.ResultRankA,
+                SongRank.B => TexturePath.ResultRankB,
+                SongRank.C => TexturePath.ResultRankC,
+                SongRank.D => TexturePath.ResultRankD,
+                SongRank.E => TexturePath.ResultRankE,
                 _ => null
             };
         }
 
-        private static string? GetRankBackgroundPath(ResultRank rank)
+        private static string? GetRankBackgroundPath(SongRank rank)
         {
             return rank switch
             {
-                ResultRank.SS => TexturePath.ResultBackgroundRankSS,
-                ResultRank.S => TexturePath.ResultBackgroundRankS,
-                ResultRank.A => TexturePath.ResultBackgroundRankA,
-                ResultRank.B => TexturePath.ResultBackgroundRankB,
-                ResultRank.C => TexturePath.ResultBackgroundRankC,
-                ResultRank.D => TexturePath.ResultBackgroundRankD,
-                ResultRank.E => TexturePath.ResultBackgroundRankE,
-                ResultRank.F => TexturePath.ResultBackgroundRankE, // F reuses the existing E background.
+                SongRank.SS => TexturePath.ResultBackgroundRankSS,
+                SongRank.S => TexturePath.ResultBackgroundRankS,
+                SongRank.A => TexturePath.ResultBackgroundRankA,
+                SongRank.B => TexturePath.ResultBackgroundRankB,
+                SongRank.C => TexturePath.ResultBackgroundRankC,
+                SongRank.D => TexturePath.ResultBackgroundRankD,
+                SongRank.E => TexturePath.ResultBackgroundRankE,
                 _ => null
             };
         }
