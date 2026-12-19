@@ -620,7 +620,8 @@ namespace DTXMania.Game.Lib.Resources
         private static readonly HashSet<string> SkinLocalTextures = new(
             TexturePath.GetLaneHitEffectPaths(), AppPaths.SkinPathComparer)
         {
-            TexturePath.PadCaps, TexturePath.DrumChips, TexturePath.LongNotes, TexturePath.LaneStrips
+            TexturePath.PadCaps, TexturePath.DrumChips, TexturePath.LongNotes, TexturePath.LaneStrips,
+            TexturePath.ChipWave
         };
 
         // Existence checks and loads must agree. These assets encode the active
