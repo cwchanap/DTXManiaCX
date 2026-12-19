@@ -42,6 +42,18 @@ class ScanTexturePathTests(unittest.TestCase):
 
 
 class ArcadeSheetTests(unittest.TestCase):
+    def test_skill_icon_sheet_leaves_reserved_f_column_blank_without_shifting_badges(self):
+        manifest = skingen.load_manifest(skingen.MANIFEST_PATH)
+        cells = manifest["assets"]["Graphics/5_skill icon.png"]["recipe"]["cells"]
+        self.assertFalse(any(cell.get("x") == 245 for cell in cells))
+        self.assertEqual("FC", next(cell.get("text") for cell in cells if cell.get("x") == 280))
+        self.assertEqual("EX", next(cell.get("text") for cell in cells if cell.get("x") == 315))
+
+        path = os.path.join(skingen.REPO_ROOT, "System", "Graphics", "5_skill icon.png")
+        with Image.open(path) as sheet:
+            alpha = sheet.getchannel("A")
+            self.assertIsNone(alpha.crop((245, 0, 280, 53)).getbbox())
+
     def test_bundled_sheets_have_art_in_every_mapped_cell(self):
         for name, rows, used in (("7_pads.png", 3, 10), ("ui_icons.png", 5, 20)):
             with Image.open(os.path.join(skingen.REPO_ROOT, "System", "Graphics", name)) as sheet:

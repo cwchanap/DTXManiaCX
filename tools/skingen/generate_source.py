@@ -547,10 +547,12 @@ def build_all() -> Dict[str, str]:
 
     # skill icons strip 350x53, 10 x 35px cells
     icons = new_rgba(350, 53)
-    labels = ["SS", "S", "A", "B", "C", "D", "E", "F", "FC", "EX"]
+    labels = ["SS", "S", "A", "B", "C", "D", "E", None, "FC", "EX"]
     colors = [CYAN, CYAN, SUCCESS, (180, 220, 80, 255), (255, 200, 0, 255),
               (255, 140, 0, 255), DANGER, (120, 120, 140, 255), MAGENTA, MAGENTA]
     for i, (lab, col) in enumerate(zip(labels, colors)):
+        if lab is None:
+            continue
         cell = word_plate(35, 53, lab, color=col, bg_alpha=200)
         icons.paste(cell, (i * 35, 0), cell)
     put("Graphics/5_skill icon.png", icons)
