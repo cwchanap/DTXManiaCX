@@ -63,6 +63,31 @@ namespace DTXMania.Test.Song
             finally { File.Delete(path); }
         }
 
+        [Theory]
+        [InlineData("NaN", double.NaN)]
+        [InlineData("Infinity", double.PositiveInfinity)]
+        [InlineData("-Infinity", double.NegativeInfinity)]
+        [InlineData("150", 150.0)]
+        [InlineData("-5", -5.0)]
+        public void OutOfDomainPlaySkill_ShouldParseVerbatim(string playSkill, double expected)
+        {
+            // The parser stays verbatim: non-finite and out-of-domain PlaySkill
+            // values reach the importer, which is responsible for ignoring them
+            // before they can poison the stored best achievement rate.
+            var path = Path.Combine(Path.GetTempPath(), $"playskill_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=1\n" +
+                "[HiScore.Drums]\nScore=1000\n" +
+                "[HiSkill.Drums]\nPlaySkill=" + playSkill + "\n");
+            try
+            {
+                var data = NxScoreIniParser.Parse(path);
+                Assert.NotNull(data);
+                Assert.Equal(expected, data!.BestAchievementRate);
+            }
+            finally { File.Delete(path); }
+        }
+
         [Fact]
         public void Mas_FirstHistoryLine_ShouldParseNewestDate()
         {

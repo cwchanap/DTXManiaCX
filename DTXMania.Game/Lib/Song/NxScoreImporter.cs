@@ -60,7 +60,14 @@ namespace DTXMania.Game.Lib.Song
                     score.BestPoor = data.BestPoor;
                     score.BestMiss = data.BestMiss;
                 }
-                score.BestAchievementRate = Math.Max(score.BestAchievementRate, data.BestAchievementRate);
+                // HiSkill PlaySkill is a 0-100 percentage; only a finite in-domain
+                // value may raise the stored best - malformed ini values are
+                // ignored, never clamped into an unbeatable record.
+                if (SongScore.IsValidAchievementRate(data.BestAchievementRate)
+                    && data.BestAchievementRate > score.BestAchievementRate)
+                {
+                    score.BestAchievementRate = data.BestAchievementRate;
+                }
                 score.TotalNotes = Math.Max(score.TotalNotes, data.TotalChips);
                 score.MaxCombo = Math.Max(score.MaxCombo, data.BestMaxCombo);
                 var nxSkillRecord = data.HighSkill > score.HighSkill;

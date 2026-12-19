@@ -207,7 +207,9 @@ namespace DTXMania.Game.Lib.Song.Entities
                 score.HighSkill = summary.GameSkill;
 
             // NX's HiSkill record is the best playing skill (CStageResult compares dbPerformanceSkill).
-            if (summary.PlayingSkill > score.BestAchievementRate)
+            // Only a finite 0-100 rate may raise the stored best; anything else is ignored.
+            if (SongScoreEntity.IsValidAchievementRate(summary.PlayingSkill)
+                && summary.PlayingSkill > score.BestAchievementRate)
                 score.BestAchievementRate = summary.PlayingSkill;
 
             score.SongSkill = summary.GameSkill;

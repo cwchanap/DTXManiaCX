@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Performance;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
@@ -95,6 +96,34 @@ namespace DTXMania.Test.Song
             using var ctx = new SongDbContext(_options);
             var tracked = ctx.SongCharts.Include(c => c.Song).First(c => c.Id == chart.Id);
             await _importer.MergeAsync(ctx, tracked, data);
+        }
+
+        private void SeedStoredRate(int chartId, double achievementRate)
+        {
+            using var ctx = new SongDbContext(_options);
+            ctx.SongScores.Add(new SongScore
+            {
+                ChartId = chartId,
+                Instrument = EInstrumentPart.DRUMS,
+                BestAchievementRate = achievementRate,
+            });
+            ctx.SaveChanges();
+        }
+
+        private async Task MergePlaySkillIniAsync(SongChart chart, string playSkill)
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path,
+                    "[File]\nPlayCountDrums=1\n" +
+                    "[HiScore.Drums]\nScore=1000\n" +
+                    "[HiSkill.Drums]\nPlaySkill=" + playSkill + "\n");
+                var data = NxScoreIniParser.Parse(path);
+                Assert.NotNull(data);
+                await Merge(chart, data);
+            }
+            finally { File.Delete(path); }
         }
 
         [Fact]
@@ -793,6 +822,58 @@ namespace DTXMania.Test.Song
             Assert.Equal(958247, s.BestScore);
             Assert.Equal(2293, s.BestPerfect);
             Assert.Equal(99.0, s.BestAchievementRate, 4);
+        }
+
+        [Theory]
+        [InlineData("NaN")]
+        [InlineData("Infinity")]
+        [InlineData("-Infinity")]
+        [InlineData("150")]
+        [InlineData("-5")]
+        [InlineData("not-a-number")]
+        public async Task Import_OutOfDomainPlaySkill_ShouldKeepStoredAchievementRate(string playSkill)
+        {
+            // A malformed or out-of-domain [HiSkill.Drums] PlaySkill must not
+            // poison the stored best: an Infinity/150 would otherwise become an
+            // unbeatable record and a NaN could break the SQLite write.
+            var chart = SeedChart();
+            SeedStoredRate(chart.Id, 77.0);
+
+            await MergePlaySkillIniAsync(chart, playSkill);
+
+            var s = Load(chart.Id);
+            Assert.Equal(77.0, s.BestAchievementRate);
+            Assert.Equal(SongRank.A, s.BestRankGrade);
+        }
+
+        [Fact]
+        public async Task Import_InvalidPlaySkill_ThenValidPlay_ShouldStillRaiseRate()
+        {
+            var chart = SeedChart();
+            SeedStoredRate(chart.Id, 77.0);
+
+            await MergePlaySkillIniAsync(chart, "Infinity");
+            Assert.Equal(77.0, Load(chart.Id).BestAchievementRate);
+
+            var summary = new PerformanceSummary
+            {
+                Score = 500000,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 80,
+                GreatCount = 20,
+                MaxCombo = 100,
+                PlayingSkill = 85.0,
+                GameSkill = 100.0,
+            };
+            using var database = new SongDatabase(_options);
+            var result = await new SongScoreStore(database)
+                .UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            Assert.True(result.IsSuccess);
+            var s = Load(chart.Id);
+            Assert.Equal(85.0, s.BestAchievementRate);
+            Assert.Equal(SongRank.S, s.BestRankGrade);
         }
 
         [Fact]

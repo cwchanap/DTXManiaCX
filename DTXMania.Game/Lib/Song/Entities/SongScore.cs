@@ -213,6 +213,17 @@ namespace DTXMania.Game.Lib.Song.Entities
                 HighSkill = SongSkill;
         }
 
+        /// <summary>
+        /// The persistent best-achievement-rate domain: a finite percentage,
+        /// inclusive 0 through 100. Score writers ignore candidates outside it
+        /// (NaN, ±∞, negative, &gt;100) instead of clamping them into the stored
+        /// best, where an Infinity or 150 would become an unbeatable record.
+        /// </summary>
+        public static bool IsValidAchievementRate(double achievementRate)
+            => double.IsFinite(achievementRate)
+                && achievementRate >= 0.0
+                && achievementRate <= 100.0;
+
         /// DTXManiaNX's rank table (CScoreIni.tCalculateRank). Grades the two-decimal
         /// value players see, so a rate shown as 73.00 is never a B.
         public static SongRank ComputeRank(double achievementRate)
