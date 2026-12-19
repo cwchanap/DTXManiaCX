@@ -58,6 +58,18 @@ public static class E2EFixtureBuilder
     public const string LiteralStarSongTitle = "* literal * star *";
     public const string LiteralStarSongArtist = "Punctuation Artist";
 
+    // HPA-1121 rank smoke: one song whose chart is 77 AutoPlay BD chips
+    // (channel 0x13 -> lane 5) followed by 23 manual SN chips (channel 0x12 ->
+    // lane 3), so the assisted run lands on exactly 77.00% Playing Skill.
+    public const string RankSongDirectoryName = "RankSmoke";
+    public const string RankChartFileName = "rank-smoke.dtx";
+    public const string RankSongTitle = "E2E Rank Smoke";
+
+    // AutoPlay lane sets for SeedConfigDatabase: every lane for the standard
+    // smokes, none for manual play, and only the BD lane (5) for the rank run.
+    private static readonly int[] AllAutoPlayLanes = Enumerable.Range(0, 10).ToArray();
+    private static readonly int[] BdAutoPlayLane = { 5 };
+
     // Minimal valid 8x32 white PNG shipped into the sandbox skin so it mirrors the
     // bundled System skin, which ships this same file at System/Graphics/hit_fx.png
     // (kept in sync by DTXMania.Test/Resources/DefaultSkinAssetsTests). Mirrors
@@ -109,7 +121,7 @@ public static class E2EFixtureBuilder
             apiPort,
             PlaySpeedRange.SnapAndClamp(playSpeedPercent),
             PitchRange.SnapAndClamp(pitchSemitones),
-            enableAutoPlayLanes,
+            enableAutoPlayLanes ? AllAutoPlayLanes : Array.Empty<int>(),
             noteDisplayStyle);
         File.WriteAllText(
             paths.ChartPath,
@@ -244,7 +256,7 @@ public static class E2EFixtureBuilder
             apiPort,
             PlaySpeedRange.SnapAndClamp(playSpeedPercent),
             PitchRange.SnapAndClamp(pitchSemitones),
-            enableAutoPlayLanes: true,
+            AllAutoPlayLanes,
             noteDisplayStyle);
 
         // Chart tails apply only to the primary song so its mid-song capture
@@ -277,6 +289,68 @@ public static class E2EFixtureBuilder
                 Path.Combine(paths.SkinRoot, "Graphics", "hit_fx.png"),
                 Convert.FromBase64String(HitEffectPngBase64));
         }
+
+        return new E2EFixture(
+            paths.RunRoot,
+            paths.AppDataRoot,
+            paths.SkinRoot,
+            paths.DtxRoot,
+            paths.SongDirectory,
+            paths.ConfigDatabasePath,
+            paths.ChartPath,
+            Path.Combine(paths.SongDirectory, AudioFileName),
+            paths.ArtifactRoot,
+            apiPort,
+            ApiKey);
+    }
+
+    /// <summary>
+    /// Builds the HPA-1121 rank smoke fixture: the bundled CX Neon skin so the
+    /// Result badge and song-select rank icons are the real 8_rank*.png art,
+    /// AutoPlay on the BD lane only (the run is assisted and never saved), and
+    /// a fresh app-data root. Like the typography fixture it refuses a run
+    /// root that already holds game databases instead of deleting anything
+    /// user-owned.
+    /// </summary>
+    public static E2EFixture BuildRankFixture(string runRoot, string repoRoot, int apiPort)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+
+        var paths = CreateRunPaths(runRoot, repoRoot, RankSongDirectoryName, RankChartFileName);
+
+        var existingDatabase = new[]
+            {
+                Path.Combine(paths.AppDataRoot, "songs.db"),
+                paths.ConfigDatabasePath,
+            }
+            .FirstOrDefault(File.Exists);
+        if (existingDatabase != null)
+        {
+            throw new InvalidOperationException(
+                $"Rank fixture requires a fresh run root, but '{existingDatabase}' already exists. " +
+                "Choose a new runRoot; the fixture never deletes existing data.");
+        }
+
+        Directory.CreateDirectory(paths.AppDataRoot);
+        // Bundled default skin: no sandbox skin directories are created and the
+        // seeded SkinPath is the "Default" token, exactly like a clean install.
+        Directory.CreateDirectory(paths.SongDirectory);
+        Directory.CreateDirectory(paths.ArtifactRoot);
+
+        SeedConfigDatabase(
+            paths.ConfigDatabasePath,
+            paths.DtxRoot,
+            ConfigManager.DefaultSkinPathToken,
+            Path.Combine(paths.AppDataRoot, "System"),
+            apiPort,
+            PlaySpeedRange.SnapAndClamp(PlaySpeedRange.Default),
+            PitchRange.SnapAndClamp(PitchRange.Default),
+            BdAutoPlayLane,
+            DrumsNoteDisplayStyle.Lanes);
+
+        File.WriteAllText(paths.ChartPath, BuildRankChart(), Encoding.UTF8);
+        WriteDeterministicWave(Path.Combine(paths.SongDirectory, AudioFileName));
 
         return new E2EFixture(
             paths.RunRoot,
@@ -327,10 +401,11 @@ public static class E2EFixtureBuilder
 
     /// <summary>
     /// Writes the fixture's complete canonical v1 snapshot in one transaction.
-    /// Sparse per-lane AutoPlay rows are generated from the lane index: full
-    /// AutoPlay is lanes 0..9, and a manual-play fixture simply omits every
-    /// row. Scalar bools use the game's canonical bool.ToString() form and the
-    /// sparse rows the lowercase form, mirroring a game-written snapshot.
+    /// Sparse per-lane AutoPlay rows are generated from the lane set: the full
+    /// smokes pass every lane 0..9, a manual-play fixture passes an empty set,
+    /// and the rank fixture passes only the BD lane. Scalar bools use the
+    /// game's canonical bool.ToString() form and the sparse rows the lowercase
+    /// form, mirroring a game-written snapshot.
     /// </summary>
     private static void SeedConfigDatabase(
         string configDatabasePath,
@@ -340,7 +415,7 @@ public static class E2EFixtureBuilder
         int apiPort,
         int playSpeedPercent,
         int pitchSemitones,
-        bool enableAutoPlayLanes,
+        IReadOnlyCollection<int> autoPlayLanes,
         DrumsNoteDisplayStyle noteDisplayStyle)
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -365,11 +440,8 @@ public static class E2EFixtureBuilder
             ["GameApiKey"] = ApiKey,
         };
 
-        if (enableAutoPlayLanes)
-        {
-            for (var lane = 0; lane < 10; lane++)
-                rows[$"AutoPlay.{lane}"] = "true";
-        }
+        foreach (var lane in autoPlayLanes)
+            rows[$"AutoPlay.{lane}"] = "true";
 
         new SqliteConfigStore(configDatabasePath).Save(rows);
     }
@@ -471,6 +543,56 @@ public static class E2EFixtureBuilder
         return string.Join('\n', lines);
     }
 
+    /// <summary>
+    /// HPA-1121 rank-smoke chart at 120 BPM: 77 BD chips (channel 0x13, lane 5
+    /// — the seeded AutoPlay lane) packed as 16ths across bars 0–4, then 23 SN
+    /// chips (channel 0x12, lane 3) filling the rest of bar 4 and bars 5–6.
+    /// Every SN chip lands after the last BD chip, so the run judges 77
+    /// Perfect with a max combo of 77 and 23 Miss: Playing Skill is
+    /// 77·0.85 + 77·0.15 = 77.00, which NX's rank table grades A. The last
+    /// chip sits at 12.375 s and the chart ends ~12.9 s later.
+    /// </summary>
+    private static string BuildRankChart()
+    {
+        var lines = new List<string>
+        {
+            $"#TITLE: {RankSongTitle}",
+            "#ARTIST: CI",
+            "#BPM: 120",
+            "#DLEVEL: 10",
+            $"#WAV01: {AudioFileName}",
+            $"#PREVIEW: {AudioFileName}",
+            string.Empty,
+            "; 77 AutoPlay BD 16ths then 23 manual SN 16ths: exactly 77.00% skill.",
+        };
+        for (var bar = 0; bar <= 3; bar++)
+        {
+            lines.Add($"#{bar:D3}13: {BuildRankRow(0, 16)}");
+        }
+        lines.Add($"#00413: {BuildRankRow(0, 13)}");
+        lines.Add($"#00412: {BuildRankRow(13, 3)}");
+        lines.Add($"#00512: {BuildRankRow(0, 16)}");
+        lines.Add($"#00612: {BuildRankRow(0, 4)}");
+        lines.Add(string.Empty);
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// One 16-cell measure row for the rank chart: each cell is a two-character
+    /// DTX pair, so 16 cells per row make every cell a 16th note at 120 BPM.
+    /// Cells [<paramref name="firstCell"/>, +<paramref name="cellCount"/>) carry
+    /// a chip ("01"); the rest stay blank ("00").
+    /// </summary>
+    private static string BuildRankRow(int firstCell, int cellCount)
+    {
+        var row = new StringBuilder(32);
+        for (var cell = 0; cell < 16; cell++)
+        {
+            row.Append(cell >= firstCell && cell < firstCell + cellCount ? "01" : "00");
+        }
+        return row.ToString();
+    }
+
     // Mixed-case render fixture (HPA-1020 §2d): the library half of the CLI
     // smoke proves exact-first fallback end to end. The chart reference stays
     // name-exact (backslash separators only) because prepared-chart lookup
@@ -540,7 +662,7 @@ public static class E2EFixtureBuilder
             apiPort,
             PlaySpeedRange.SnapAndClamp(PlaySpeedRange.Default),
             PitchRange.SnapAndClamp(PitchRange.Default),
-            enableAutoPlayLanes: true,
+            AllAutoPlayLanes,
             DrumsNoteDisplayStyle.Lanes);
 
         var previewReference = includePreviewAudio
