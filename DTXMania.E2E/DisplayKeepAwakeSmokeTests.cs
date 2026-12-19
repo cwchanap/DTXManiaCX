@@ -285,14 +285,22 @@ public sealed class DisplayKeepAwakeSmokeTests
             : $"{diagnosis}\nLast probe error: {probeError.GetType().Name}: {probeError.Message}";
     }
 
-    private static bool ListsGameExecutable(
+    /// <summary>
+    /// True only when the section holds a well-formed caller entry naming
+    /// the game executable. Reason/ordinary text lines are ignored even
+    /// when they mention the exe — Windows reason strings are arbitrary,
+    /// so only a <c>[PROCESS]</c>/<c>[SERVICE]</c>/<c>[DRIVER]</c> entry is
+    /// evidence the game holds a request.
+    /// </summary>
+    internal static bool ListsGameExecutable(
         IReadOnlyDictionary<string, IReadOnlyList<string>> requests,
         string section)
     {
         return requests.TryGetValue(section, out var entries)
-            && entries.Any(entry => entry.Contains(
-                GameExecutableName,
-                StringComparison.OrdinalIgnoreCase));
+            && entries.Any(entry => IsRequestEntry(entry)
+                && entry.Contains(
+                    GameExecutableName,
+                    StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -616,6 +624,46 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
         var displayEntry = Assert.Single(requests["DISPLAY"]);
         Assert.Contains("bogus reason", displayEntry, StringComparison.Ordinal);
         Assert.Empty(requests["SYSTEM"]);
+    }
+
+    [Fact]
+    public void ListsGameExecutable_ReasonTextMentioningExe_ShouldNotCount()
+    {
+        // Reason strings are arbitrary text: lines mentioning the exe —
+        // bracketed or not — are not evidence the game holds a request.
+        // Only a well-formed caller entry counts.
+        const string output = """
+            DISPLAY:
+            [PROCESS] \Device\HarddiskVolume3\ci\other-app.exe
+                Kept awake while \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe is active
+            [] DTXMania.Game.Windows.exe bogus reason:
+            SYSTEM:
+            [DRIVER] \Device\HarddiskVolume3\Windows\System32\drivers\other.sys
+                Reason text naming DTXMania.Game.Windows.exe
+            AWAYMODE:
+            None.
+            EXECUTION:
+            None.
+            PERFBOOST:
+            None.
+            """;
+
+        var requests = DisplayKeepAwakeSmokeTests.ParsePowerRequests(output, exitCode: 0);
+
+        Assert.False(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "DISPLAY"));
+        Assert.False(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "SYSTEM"));
+    }
+
+    [Fact]
+    public void ListsGameExecutable_ValidCallerEntryMentioningExe_ShouldCount()
+    {
+        var requests = DisplayKeepAwakeSmokeTests.ParsePowerRequests(
+            GoodPowerRequestsListing,
+            exitCode: 0);
+
+        Assert.True(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "DISPLAY"));
+        Assert.True(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "SYSTEM"));
+        Assert.False(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "AWAYMODE"));
     }
 
     [Fact]
