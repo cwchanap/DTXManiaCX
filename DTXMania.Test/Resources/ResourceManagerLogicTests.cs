@@ -286,7 +286,7 @@ namespace DTXMania.Test.Resources
             var textureCache = GetPrivateField<ConcurrentDictionary<string, ITexture>>(resourceManager, "_textureCache");
             var disposedTexture = CreateTextureMock();
             var reloadedTexture = CreateTextureMock();
-            var fallbackPath = Path.GetFullPath(Path.Combine(_defaultSkinRoot, "Graphics", "Fallback_Only.png"));
+            var fallbackPath = Path.GetFullPath(Path.Combine(_defaultSkinRoot, "Graphics", "fallback_only.png"));
             string? resolvedPath = null;
             TextureCreationParams? creationParams = null;
 
@@ -297,10 +297,10 @@ namespace DTXMania.Test.Resources
                 creationParams = parameters;
                 return reloadedTexture.Object;
             };
-            var disposedKey = $"{NormalizeFilePathForTest("Graphics/Fallback_Only.png")}|False";
+            var disposedKey = $"{NormalizeFilePathForTest("Graphics/fallback_only.png")}|False";
             textureCache[disposedKey] = disposedTexture.Object;
 
-            var loadedTexture = resourceManager.LoadTexture("Graphics/Fallback_Only.png");
+            var loadedTexture = resourceManager.LoadTexture("Graphics/fallback_only.png");
 
             Assert.Same(reloadedTexture.Object, loadedTexture);
             Assert.Equal(fallbackPath, resolvedPath);
@@ -603,6 +603,8 @@ namespace DTXMania.Test.Resources
         [InlineData(TexturePath.LaneStrips)]
         [InlineData(TexturePath.LongNotes)]
         [InlineData(TexturePath.PadCaps)]
+        [InlineData("Graphics/ScreenPlayDrums chip fire_RD.png")]
+        [InlineData("Graphics/ScreenPlayDrums chip star_SD.png")]
         public void GameplaySheets_ResolveOnlyAgainstActiveSkinAcrossSwitches(string path)
         {
             File.WriteAllText(Path.Combine(_defaultSkinRoot, path), "bundled");

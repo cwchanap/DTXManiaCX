@@ -617,13 +617,14 @@ namespace DTXMania.Game.Lib.Resources
         public bool ResourceExists(string relativePath) =>
             !string.IsNullOrEmpty(relativePath) && FindResource(relativePath) != null;
 
-        private static readonly HashSet<string> SkinLocalSheets = new(AppPaths.SkinPathComparer)
+        private static readonly HashSet<string> SkinLocalTextures = new(
+            TexturePath.GetLaneHitEffectPaths(), AppPaths.SkinPathComparer)
         {
             TexturePath.PadCaps, TexturePath.DrumChips, TexturePath.LongNotes, TexturePath.LaneStrips
         };
 
-        // Existence checks and loads must agree. These sheets encode the active
-        // skin's lane order and geometry. A bundled hit would mask alternate
+        // Existence checks and loads must agree. These assets encode the active
+        // skin's lane order, palette and geometry. A bundled hit would mask alternate
         // local pad paths and put CX ride art in the NX hi-hat column.
         private string? FindResource(string relativePath)
         {
@@ -631,7 +632,7 @@ namespace DTXMania.Game.Lib.Resources
             if (File.Exists(local))
                 return local;
 
-            if (SkinLocalSheets.Contains(NormalizeFilePath(relativePath)))
+            if (SkinLocalTextures.Contains(NormalizeFilePath(relativePath)))
                 return null;
 
             var fallback = ResolvePathWithSkin(relativePath, _fallbackSkinPath);
