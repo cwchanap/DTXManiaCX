@@ -116,6 +116,19 @@ namespace DTXMania.Test
             Assert.Null(BaseGame.CreateOfflineGraphicsRetrySettings(settings));
         }
 
+        [Theory]
+        [InlineData(false, true, false)]
+        [InlineData(false, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, false, false)]
+        public void ShouldUseFixedTimeStep_ShouldDrawPerRefreshOnlyForLivePlayWithVSync(
+            bool offlineRenderMode,
+            bool vsync,
+            bool expected)
+        {
+            Assert.Equal(expected, BaseGame.ShouldUseFixedTimeStep(offlineRenderMode, vsync));
+        }
+
         [Fact]
         public void PublishConfigurationContext_ShouldUseOnlyApprovedConcreteFields()
         {
@@ -694,6 +707,31 @@ namespace DTXMania.Test
             Assert.Contains(
                 diagnostics.Breadcrumbs.Events,
                 item => item.EventName == "graphics_settings_changed");
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void OnGraphicsSettingsChanged_ShouldApplyFramePacingFromVSync(bool vsync, bool expectedFixedTimeStep)
+        {
+            var config = new ConfigData { ScreenWidth = 640, ScreenHeight = 480, FullScreen = false, VSyncWait = true };
+            var game = CreateGameForLifecycle(config);
+            ReflectionHelpers.SetPrivateField(
+                game,
+                "_graphicsManager",
+                new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager()));
+            ReflectionHelpers.SetPrivateField(game, "_renderTarget", null);
+            game.IsFixedTimeStep = !expectedFixedTimeStep;
+
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "OnGraphicsSettingsChanged",
+                null!,
+                new GraphicsSettingsChangedEventArgs(
+                    new GraphicsSettings { Width = 640, Height = 480 },
+                    new GraphicsSettings { Width = 640, Height = 480, VSync = vsync }));
+
+            Assert.Equal(expectedFixedTimeStep, game.IsFixedTimeStep);
         }
 
         [Fact]
