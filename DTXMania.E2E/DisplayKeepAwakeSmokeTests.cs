@@ -139,14 +139,18 @@ public sealed class DisplayKeepAwakeSmokeTests
         sample.Foreground && sample.InDisplay && sample.InSystem;
 
     /// <summary>
-    /// Maps each <c>powercfg /requests</c> section header (a trimmed line
-    /// ending in ':') to the non-<c>None.</c> entry lines that follow it.
-    /// Throws <see cref="InvalidDataException"/> on a non-zero exit, a
-    /// missing DISPLAY/SYSTEM header, a required section with neither a
-    /// <c>None.</c> marker nor request entries, or a required section with a
-    /// bracket-prefixed line that is not a valid request entry — real
-    /// listings always mark an empty section and bracketed lines are caller
-    /// entries, so malformed output must never read as "no request held".
+    /// Maps each known <c>powercfg /requests</c> section header
+    /// (<c>DISPLAY:</c>, <c>SYSTEM:</c>, <c>AWAYMODE:</c>,
+    /// <c>EXECUTION:</c>, <c>PERFBOOST:</c>, <c>ACTIVELOCKSCREEN:</c>) to the
+    /// non-<c>None.</c> lines that follow it. Any other line is ordinary
+    /// section text — Windows reason strings are arbitrary, so a
+    /// bracket-prefixed line that is not a well-formed caller entry (even
+    /// one ending in ':') never opens a fake section and never counts as an
+    /// entry. Throws <see cref="InvalidDataException"/> on a non-zero exit,
+    /// a missing DISPLAY/SYSTEM header, or a required section with neither
+    /// a <c>None.</c> marker nor a well-formed caller entry
+    /// (<c>[PROCESS]</c>/<c>[SERVICE]</c>/<c>[DRIVER]</c> plus detail) —
+    /// malformed output must never read as "no request held".
     /// </summary>
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> ParsePowerRequests(
         string output,
@@ -168,7 +172,11 @@ public sealed class DisplayKeepAwakeSmokeTests
             if (line.Length == 0)
                 continue;
 
-            if (line.Length > 1 && line.EndsWith(':'))
+            // Only the known powercfg request-type headers open a section;
+            // an arbitrary line ending in ':' (for example a bracketed
+            // reason string) is section text, not a header.
+            if (line is "DISPLAY:" or "SYSTEM:" or "AWAYMODE:" or "EXECUTION:" or "PERFBOOST:"
+                or "ACTIVELOCKSCREEN:")
             {
                 currentSection = line[..^1];
                 if (!sections.TryGetValue(currentSection, out var sectionEntries))
@@ -200,17 +208,6 @@ public sealed class DisplayKeepAwakeSmokeTests
                     + "the listing is incomplete and cannot prove a request is absent.");
             }
 
-            var malformedEntry = requiredEntries.FirstOrDefault(
-                static line => line.StartsWith('[') && !IsRequestEntry(line));
-            if (malformedEntry is not null)
-            {
-                throw new InvalidDataException(
-                    $"powercfg /requests '{requiredSection}:' section contains the malformed "
-                    + $"request entry '{malformedEntry}'; bracketed lines must be valid "
-                    + "caller entries, so the listing is malformed and cannot prove a "
-                    + "request is absent.");
-            }
-
             if (!explicitNone.Contains(requiredSection) && !requiredEntries.Any(IsRequestEntry))
             {
                 throw new InvalidDataException(
@@ -229,8 +226,11 @@ public sealed class DisplayKeepAwakeSmokeTests
     /// True for lines shaped like a powercfg request entry: an opening
     /// bracket, a whitelisted caller tag (<c>PROCESS</c>, <c>SERVICE</c>, or
     /// <c>DRIVER</c> — the only tags <c>powercfg /requests</c> emits),
-    /// <c>] </c>, then a nonempty detail. Empty, unknown, or malformed tags
-    /// are not entries, so they cannot make a malformed section look valid.
+    /// <c>] </c>, then a nonempty detail. Lines failing this shape —
+    /// including bracket-prefixed reason strings, since Windows reason
+    /// text is arbitrary — are ordinary section text: they cannot satisfy
+    /// a required section's entry check, but they do not invalidate a
+    /// section that already has a <c>None.</c> marker or a valid entry.
     /// </summary>
     private static bool IsRequestEntry(string line)
     {
@@ -482,6 +482,8 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
         None.
         EXECUTION:
         None.
+        ACTIVELOCKSCREEN:
+        None.
         PERFBOOST:
         None.
 
@@ -518,6 +520,7 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
         Assert.Equal(3, requests["SYSTEM"].Count);
         Assert.Empty(requests["AWAYMODE"]);
         Assert.Empty(requests["EXECUTION"]);
+        Assert.Empty(requests["ACTIVELOCKSCREEN"]);
     }
 
     [Fact]
@@ -545,6 +548,7 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
     [InlineData("DISPLAY:\n[UNKNOWN] detail\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
     [InlineData("DISPLAY:\n[PROCESS]\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
     [InlineData("DISPLAY:\n[PROCESS]no-space-detail\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
+    [InlineData("DISPLAY:\n[] bogus\n[UNKNOWN] detail\n[PROCESS]\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
     public void ParsePowerRequests_RequiredSectionWithoutNoneOrRequestEntries_ShouldThrow(string output)
     {
         Assert.Throws<InvalidDataException>(() =>
@@ -552,15 +556,51 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
     }
 
     [Fact]
-    public void ParsePowerRequests_RequiredSectionWithMalformedEntryAlongsideValid_ShouldThrow()
+    public void ParsePowerRequests_ValidEntryFollowedByBracketedReason_ShouldKeepRealSections()
     {
-        // A valid entry must not launder a malformed bracketed line: real
-        // powercfg bracketed lines are always caller entries, so `[] bogus`
-        // is corrupt evidence even next to a good [PROCESS] entry.
+        // Windows reason strings are arbitrary text: a bracket-prefixed
+        // line that is not a well-formed caller entry — including one
+        // ending in ':' — is ordinary section text once the section has
+        // positive evidence, and must not open a fake section that
+        // swallows the entries after it.
         const string output = """
             DISPLAY:
             [PROCESS] \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe
-            [] bogus
+            [] bogus reason
+            [] bogus reason ending in a colon:
+            [SERVICE] Display KeepAwake Service
+            SYSTEM:
+            [PROCESS] \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe
+            AWAYMODE:
+            None.
+            EXECUTION:
+            None.
+            PERFBOOST:
+            None.
+            """;
+
+        var requests = DisplayKeepAwakeSmokeTests.ParsePowerRequests(output, exitCode: 0);
+
+        Assert.Equal(4, requests["DISPLAY"].Count);
+        Assert.Contains(
+            requests["DISPLAY"],
+            entry => entry.Contains("Display KeepAwake Service", StringComparison.Ordinal));
+        Assert.Single(requests["SYSTEM"]);
+        Assert.Contains(requests["SYSTEM"], MentionsGameExecutable);
+        Assert.DoesNotContain(
+            requests.Keys,
+            key => key.Contains("bogus", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ParsePowerRequests_ExplicitNoneAlongsideBracketedReason_ShouldParse()
+    {
+        // An explicit 'None.' is positive evidence on its own; bracketed
+        // reason text next to it is retained as ordinary section content.
+        const string output = """
+            DISPLAY:
+            None.
+            [] bogus reason ending in a colon:
             SYSTEM:
             None.
             AWAYMODE:
@@ -571,8 +611,11 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
             None.
             """;
 
-        Assert.Throws<InvalidDataException>(() =>
-            DisplayKeepAwakeSmokeTests.ParsePowerRequests(output, exitCode: 0));
+        var requests = DisplayKeepAwakeSmokeTests.ParsePowerRequests(output, exitCode: 0);
+
+        var displayEntry = Assert.Single(requests["DISPLAY"]);
+        Assert.Contains("bogus reason", displayEntry, StringComparison.Ordinal);
+        Assert.Empty(requests["SYSTEM"]);
     }
 
     [Fact]
