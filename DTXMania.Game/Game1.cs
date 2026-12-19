@@ -460,8 +460,9 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     /// HPA-1112 frame pacing. Live play with VSync draws once per monitor refresh,
     /// so the loop runs without MonoGame's fixed 1/60 s step: on Windows that step
     /// waits with a ~15.6 ms sleep, which lands frames on a coarse grid and holds
-    /// about one frame in ten for ~30 ms. Without VSync (also the E2E and recorder
-    /// sandboxes) the 60 Hz step keeps the loop capped. Offline render mode owns
+    /// about one frame in ten for ~30 ms. Without VSync (also the E2E fixture and the
+    /// dtx-video render sandbox) the 60 Hz step keeps the loop capped. Live OBS
+    /// recordings inherit the source config's VSync. Offline render mode owns
     /// its fixed clock and never uses the step.
     /// </summary>
     internal static bool ShouldUseFixedTimeStep(bool offlineRenderMode, bool vsync) =>
