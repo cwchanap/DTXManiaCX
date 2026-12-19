@@ -479,7 +479,10 @@ public class ManagedFontLogicTests
     // "ハッピー☆ラッキー", "Zeus：Ⅰ", "Freedom Dive ↓", "∫ -integral-") must be
     // real baked glyphs in both CJK faces, not the '*' default substitution.
     // U+03E2 (Coptic) sits inside the baked Greek block but neither face has
-    // it, so it bakes to .notdef and must stay unsupported.
+    // it, so it bakes to .notdef and must stay unsupported. The blank glyphs
+    // (space, NBSP, ideographic space) must stay supported: the wider blocks
+    // add more blank codepoints, which must not push a shared blank
+    // signature over the .notdef threshold.
 
     [Theory]
     [InlineData("NotoSerifJP")]
@@ -489,7 +492,7 @@ public class ManagedFontLogicTests
     {
         var font = CreateFontFromXnb(assetName);
 
-        foreach (var symbol in "α♪☆♡Ⅰ↓∫①※―\u3000")
+        foreach (var symbol in "α♪☆♡Ⅰ↓∫①※― \u00A0\u3000")
             Assert.True(font.SupportsCharacter(symbol), $"{assetName} lacks U+{(int)symbol:X4}");
         Assert.False(font.SupportsCharacter('\u03E2'));
     }

@@ -14,8 +14,10 @@
       </CharacterRegion>
       <!-- Symbol and non-Japanese script blocks the shipped face carries, so song
            titles such as "新世界のα" or "Ponchi♪" draw their real glyphs. Codepoints
-           a block holds but the face lacks bake to the shared .notdef glyph, which
-           ManagedFont drops from coverage, so whole blocks are safe here. -->
+           a block holds but the face lacks bake to the shared .notdef glyph:
+           ManagedFont drops them from coverage, so a display face still falls
+           back past them, but when drawn they show the .notdef box (as unmapped
+           kanji already do), not the '*' default character. -->
       <!-- Latin-1 Supplement, Latin Extended-A and -B -->
       <CharacterRegion>
         <Start>&#xA0;</Start>
