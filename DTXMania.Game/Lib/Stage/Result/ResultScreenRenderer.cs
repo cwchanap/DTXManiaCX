@@ -120,9 +120,11 @@ namespace DTXMania.Game.Lib.Stage.Result
 
             _backgroundTexture = LoadTextureIfAvailable(TexturePath.ResultBackground);
             _rankBackgroundTexture = LoadTextureIfAvailable(GetRankBackgroundPath(model.Rank));
-            var rankTexturePath = model.Rank == ResultRank.S && _resources.CurrentTheme.UsesArcadeArtwork()
-                ? TexturePath.ArcadeRankS : GetRankTexturePath(model.Rank);
+            var useArcadeRankS = model.Rank == ResultRank.S && _resources.CurrentTheme.UsesArcadeArtwork();
+            var rankTexturePath = useArcadeRankS ? TexturePath.ArcadeRankS : GetRankTexturePath(model.Rank);
             _rankTexture = LoadTextureIfAvailable(rankTexturePath);
+            if (useArcadeRankS && (_rankTexture == null || IsMissingTextureFallback(_rankTexture)))
+                _rankTexture = LoadTextureIfAvailable(GetRankTexturePath(model.Rank));
             _plateTexture = model.PlateKind == ResultPlateKind.Failed
                 ? null
                 : LoadTextureIfAvailable(GetPlateTexturePath(model.PlateKind));
@@ -204,6 +206,9 @@ namespace DTXMania.Game.Lib.Stage.Result
             ReleaseLoadedTextures();
             _disposed = true;
         }
+
+        private static bool IsMissingTextureFallback(ITexture texture) =>
+            texture.Width == 1 && texture.Height == 1;
 
         private ITexture? LoadTextureIfAvailable(string? path)
         {

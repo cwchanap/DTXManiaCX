@@ -438,6 +438,48 @@ public class ResultScreenRendererTests
     }
 
     [Fact]
+    public void Load_ArcadeSWithMissingArcadeBadge_ShouldFallBackToLegacyS()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "Arcade.Artwork=true" }));
+        resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+        resources.Setup(r => r.ResourceExists(TexturePath.ArcadeRankS)).Returns(false);
+        resources.Setup(r => r.LoadTexture(It.IsAny<string>())).Returns(new Mock<ITexture>().Object);
+        using var renderer = new ResultScreenRenderer(resources.Object, null, null, null);
+        var model = ResultScreenModel.Create(new PerformanceSummary { PlayingSkill = 90.0 }, null, 0, null, null);
+
+        renderer.Load(model);
+
+        resources.Verify(r => r.LoadTexture(TexturePath.ArcadeRankS), Times.Never);
+        resources.Verify(r => r.LoadTexture(TexturePath.ResultRankS), Times.Once);
+    }
+
+    [Fact]
+    public void Load_ArcadeSWithUndecodableArcadeBadge_ShouldFallBackToLegacyS()
+    {
+        var resources = new Mock<IResourceManager>();
+        var fallback = new Mock<ITexture>();
+        fallback.SetupGet(t => t.Width).Returns(1);
+        fallback.SetupGet(t => t.Height).Returns(1);
+        var legacy = new Mock<ITexture>();
+        legacy.SetupGet(t => t.Width).Returns(128);
+        legacy.SetupGet(t => t.Height).Returns(128);
+        resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(new[] { "Arcade.Artwork=true" }));
+        resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+        resources.Setup(r => r.LoadTexture(TexturePath.ArcadeRankS)).Returns(fallback.Object);
+        resources.Setup(r => r.LoadTexture(TexturePath.ResultRankS)).Returns(legacy.Object);
+        resources.Setup(r => r.LoadTexture(It.Is<string>(path => path != TexturePath.ArcadeRankS && path != TexturePath.ResultRankS)))
+            .Returns(new Mock<ITexture>().Object);
+        using var renderer = new ResultScreenRenderer(resources.Object, null, null, null);
+        var model = ResultScreenModel.Create(new PerformanceSummary { PlayingSkill = 90.0 }, null, 0, null, null);
+
+        renderer.Load(model);
+
+        resources.Verify(r => r.LoadTexture(TexturePath.ArcadeRankS), Times.Once);
+        resources.Verify(r => r.LoadTexture(TexturePath.ResultRankS), Times.Once);
+    }
+
+    [Fact]
     public void RankPathHelpers_ShouldReturnNoPathForUnknownRank()
     {
         var getRankTexturePath = typeof(ResultScreenRenderer).GetMethod(
