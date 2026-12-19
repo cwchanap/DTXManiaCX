@@ -63,7 +63,6 @@ namespace DTXMania.Test.Song
 
             Assert.Equal(10, node.Scores[0]!.PlayCount);
             Assert.Equal(950000, node.Scores[0]!.BestScore);
-            Assert.Equal(95, node.Scores[0]!.BestRank);
         }
 
         [Fact]
@@ -213,7 +212,8 @@ namespace DTXMania.Test.Song
 
             var s = node.Scores[0]!;
             Assert.Equal(15, s.PlayCount);
-            Assert.Equal(90, s.BestRank);
+            // BestRank is no longer copied into the slot (HPA-1121); it stays default.
+            Assert.Equal(0, s.BestRank);
             Assert.Equal(920000, s.BestScore);
             Assert.Equal(85.5, s.BestSkillPoint);
             Assert.Equal(92.0, s.BestAchievementRate);

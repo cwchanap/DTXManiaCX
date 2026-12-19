@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Globalization;
 using System.Linq;
 using DTXMania.Game.Lib.Song;
@@ -71,7 +72,7 @@ namespace DTXMania.Game.Lib.Song.Entities
         #region Performance Data
 
         public int BestScore { get; set; }
-        public int BestRank { get; set; } // Canonical rank bucket on the 0-100 scale.
+        public int BestRank { get; set; } // Unused since HPA-1121; drop at the next songs.db schema bump.
         public double BestSkillPoint { get; set; }
         public double BestAchievementRate { get; set; }
 
@@ -174,18 +175,6 @@ namespace DTXMania.Game.Lib.Song.Entities
         #region Calculated Properties (Legacy Compatibility)
 
         /// <summary>
-        /// Gets the rank name for display
-        /// </summary>
-        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-        public string RankName
-        {
-            get
-            {
-                return HasBeenPlayed ? RankString(NormalizeRankPercentage(BestRank)) : "---";
-            }
-        }
-
-        /// <summary>
         /// Gets whether this score has been played
         /// </summary>
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
@@ -200,60 +189,6 @@ namespace DTXMania.Game.Lib.Song.Entities
         #endregion
 
         #region Methods (Legacy Functionality)
-
-        /// <summary>
-        /// Updates the score with new performance data
-        /// </summary>
-        public bool UpdateScore(int score, int rank, bool fullCombo,
-            int perfect, int great, int good, int poor, int miss)
-        {
-            bool isNewBest = false;
-
-            // Update play statistics
-            bool hadPreviousPlays = PlayCount > 0; // capture before increment
-            PlayCount++;
-            LastPlayedAt = DateTime.UtcNow;
-            int normalizedRank = NormalizeRankPercentage(rank);
-            int currentBestRank = hadPreviousPlays ? NormalizeRankPercentage(BestRank) : 0;
-
-            // Normalize any stored percentage to its canonical bucket
-            if (hadPreviousPlays)
-                BestRank = currentBestRank;
-
-            // Check if this is a new best score
-            if (score > BestScore)
-            {
-                BestScore = score;
-                isNewBest = true;
-            }
-
-            // Check if this is a new best rank
-            if (!hadPreviousPlays || normalizedRank > currentBestRank)
-            {
-                BestRank = normalizedRank;
-                isNewBest = true;
-            }
-
-            // Update full combo status
-            if (fullCombo && !FullCombo)
-            {
-                FullCombo = true;
-                isNewBest = true;
-            }
-
-            // Update best note statistics if this is a better performance
-            if (isNewBest || score == BestScore)
-            {
-                BestPerfect = perfect;
-                BestGreat = great;
-                BestGood = good;
-                BestPoor = poor;
-                BestMiss = miss;
-            }
-
-            IsNewRecord = isNewBest;
-            return isNewBest;
-        }
 
         /// <summary>
         /// Recomputes SongSkill using the DTXManiaNX Game Skill formula.
@@ -278,53 +213,46 @@ namespace DTXMania.Game.Lib.Song.Entities
                 HighSkill = SongSkill;
         }
 
-        public static int ComputeRankIndex(int rankValue)
+        /// <summary>
+        /// The persistent best-achievement-rate domain: a finite percentage,
+        /// inclusive 0 through 100. Score writers ignore candidates outside it
+        /// (NaN, ±∞, negative, &gt;100) instead of clamping them into the stored
+        /// best, where an Infinity or 150 would become an unbeatable record.
+        /// </summary>
+        public static bool IsValidAchievementRate(double achievementRate)
+            => double.IsFinite(achievementRate)
+                && achievementRate >= 0.0
+                && achievementRate <= 100.0;
+
+        /// DTXManiaNX's rank table (CScoreIni.tCalculateRank). Grades the two-decimal
+        /// value players see, so a rate shown as 73.00 is never a B.
+        public static SongRank ComputeRank(double achievementRate)
         {
-            int percentage = NormalizeRankPercentage(rankValue);
-            return percentage switch
+            if (!double.IsFinite(achievementRate))
+                return SongRank.E;
+            var shown = decimal.Parse(
+                SkillValueFormatter.Format(Math.Clamp(achievementRate, 0.0, 100.0)),
+                CultureInfo.InvariantCulture);
+            return shown switch
             {
-                95 => 0,
-                90 => 1,
-                80 => 2,
-                70 => 3,
-                60 => 4,
-                50 => 5,
-                40 => 6,
-                _ => 7
+                >= 95 => SongRank.SS,
+                >= 80 => SongRank.S,
+                >= 73 => SongRank.A,
+                >= 63 => SongRank.B,
+                >= 53 => SongRank.C,
+                >= 45 => SongRank.D,
+                _ => SongRank.E
             };
         }
 
-        public static string RankString(int rankValue)
+        public static string RankString(SongRank rank) => rank switch
         {
-            return ComputeRankIndex(rankValue) switch
-            {
-                0 => "SS",
-                1 => "S",
-                2 => "A",
-                3 => "B",
-                4 => "C",
-                5 => "D",
-                6 => "E",
-                7 => "F",
-                _ => "---"
-            };
-        }
+            SongRank.SS => "SS", SongRank.S => "S", SongRank.A => "A", SongRank.B => "B",
+            SongRank.C => "C", SongRank.D => "D", SongRank.E => "E", _ => "---"
+        };
 
-        public static double RankMultiplier(int rankValue)
-        {
-            return ComputeRankIndex(rankValue) switch
-            {
-                0 => 1.0,
-                1 => 0.95,
-                2 => 0.9,
-                3 => 0.85,
-                4 => 0.8,
-                5 => 0.75,
-                6 => 0.7,
-                7 => 0.65,
-                _ => 0.5
-            };
-        }
+        [NotMapped]
+        public SongRank BestRankGrade => ComputeRank(BestAchievementRate);
 
         /// <summary>
         /// DTXManiaNX-faithful Playing Skill: Perfect%·0.85 + Great%·0.35 + Combo%·0.15.
@@ -357,35 +285,6 @@ namespace DTXMania.Game.Lib.Song.Entities
             return playingSkill * actualLevel * 0.2;
         }
 
-        public static int NormalizeRankPercentage(int rankValue)
-        {
-            int clampedRank = Math.Clamp(rankValue, 0, 100);
-            return clampedRank switch
-            {
-                >= 95 => 95,
-                >= 90 => 90,
-                >= 80 => 80,
-                >= 70 => 70,
-                >= 60 => 60,
-                >= 50 => 50,
-                >= 40 => 40,
-                _ => 0
-            };
-        }
-
-        /// <summary>
-        /// Grades the same two-decimal value shown to players. Finite values are clamped
-        /// to 0–100 before formatting; non-finite values use the F bucket.
-        /// </summary>
-        public static int RunRankBucket(double playingSkill)
-        {
-            if (!double.IsFinite(playingSkill))
-                return 0;
-
-            var displayedSkill = SkillValueFormatter.Format(Math.Clamp(playingSkill, 0.0, 100.0));
-            return NormalizeRankPercentage((int)decimal.Parse(displayedSkill, CultureInfo.InvariantCulture));
-        }
-
         /// <summary>
         /// Creates a copy of this score (legacy compatibility)
         /// </summary>
@@ -413,7 +312,6 @@ namespace DTXMania.Game.Lib.Song.Entities
                 DifficultyLevel = DifficultyLevel,
                 DifficultyLabel = DifficultyLabel,
                 BestScore = BestScore,
-                BestRank = NormalizeRankPercentage(BestRank),
                 FullCombo = FullCombo,
                 PlayCount = PlayCount,
                 LastPlayedAt = LastPlayedAt,

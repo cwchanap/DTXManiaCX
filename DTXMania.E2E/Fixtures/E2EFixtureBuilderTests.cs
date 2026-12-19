@@ -890,4 +890,108 @@ public sealed class E2EFixtureBuilderTests
                 Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task BuildRankFixture_ShouldSeedBdOnlyAutoPlayBundledSkinAndRankChart()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // HPA-1121 rank smoke: the bundled CX Neon skin (the rank art must
+            // be the real 8_rank*.png sprites), AutoPlay on the BD lane only,
+            // and a fresh app-data root.
+            var fixture = E2EFixtureBuilder.BuildRankFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080);
+
+            Assert.Equal(
+                Path.Combine(fixture.DtxRoot, E2EFixtureBuilder.RankSongDirectoryName),
+                fixture.SongDirectory);
+            Assert.Equal(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.RankChartFileName),
+                fixture.ChartPath);
+            Assert.Equal(
+                Path.Combine(fixture.SongDirectory, E2EFixtureBuilder.AudioFileName),
+                fixture.AudioPath);
+            Assert.False(Directory.Exists(fixture.SkinRoot));
+            Assert.False(File.Exists(Path.Combine(fixture.AppDataRoot, "songs.db")));
+
+            var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal(ConfigManager.DefaultSkinPathToken, seededRows["SkinPath"]);
+            Assert.Equal(
+                Path.Combine(fixture.AppDataRoot, "System"),
+                seededRows["SystemSkinRoot"]);
+            Assert.Equal("True", seededRows["NoFail"]);
+            Assert.Equal("true", seededRows["AutoPlay.5"]);
+            Assert.False(seededRows.ContainsKey("AutoPlay"));
+            Assert.DoesNotContain(
+                seededRows.Keys,
+                key => key.StartsWith("AutoPlay.", StringComparison.Ordinal)
+                    && !string.Equals(key, "AutoPlay.5", StringComparison.Ordinal));
+
+            var configManager = new ConfigManager(fixture.ConfigDatabasePath);
+            configManager.LoadConfig();
+            Assert.True(configManager.Config.AutoPlayLanes.SetEquals(new[] { 5 }));
+            Assert.True(configManager.Config.NoFail);
+
+            var (song, _) = await DTXChartParser.ParseSongEntitiesAsync(fixture.ChartPath);
+            Assert.Equal(E2EFixtureBuilder.RankSongTitle, song.Title);
+
+            var parsedChart = await DTXChartParser.ParseAsync(fixture.ChartPath);
+            var bdNotes = parsedChart.Notes.Where(note => note.Channel == 0x13).ToList();
+            var snNotes = parsedChart.Notes.Where(note => note.Channel == 0x12).ToList();
+            Assert.Equal(77, bdNotes.Count);
+            Assert.Equal(23, snNotes.Count);
+            Assert.Equal(100, parsedChart.TotalNotes);
+            // Channel 0x13 maps to lane 5 (the seeded AutoPlay lane) and 0x12 to
+            // lane 3: the assisted run's Perfect/Miss split depends on it.
+            Assert.All(bdNotes, note => Assert.Equal(5, note.LaneIndex));
+            Assert.All(snNotes, note => Assert.Equal(3, note.LaneIndex));
+            // Every SN chip lands after the last BD chip so the max combo is
+            // exactly the 77-chip BD streak (77*0.85 + 77*0.15 = 77.00 skill).
+            Assert.True(
+                snNotes.Min(note => note.TimeMs) > bdNotes.Max(note => note.TimeMs),
+                "Every SN chip must land after the last BD chip.");
+            // ~12.9 s at 120 BPM: last chip at 12.375 s plus the parser's
+            // 500 ms end buffer.
+            Assert.InRange(parsedChart.DurationMs, 12_000, 14_000);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildRankFixture_WithReusedRunRoot_ShouldThrow()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            // Same fresh-root contract as the typography fixture: the first
+            // build seeds config.db, so a second build on the same root must
+            // refuse rather than delete existing data.
+            E2EFixtureBuilder.BuildRankFixture(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080);
+
+            Assert.Throws<InvalidOperationException>(() =>
+                E2EFixtureBuilder.BuildRankFixture(
+                    root,
+                    Directory.GetCurrentDirectory(),
+                    apiPort: 18080));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
 }

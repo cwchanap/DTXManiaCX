@@ -29,7 +29,6 @@ namespace DTXMania.Test.Song
             Assert.Equal(2575, data.TotalChips);
             Assert.Equal(79, data.PlayCount);
             Assert.Equal(72, data.ClearCount);
-            Assert.Equal(1, data.BestRankOrdinal);
             Assert.True(data.UsedMidi);
             Assert.Equal(5, data.History.Count);
             Assert.True(data.HasDrumData);
@@ -44,6 +43,49 @@ namespace DTXMania.Test.Song
             Assert.NotNull(data.LastPlayedAt);
             Assert.Equal(new DateTime(2026, 5, 15), data.LastPlayedAt!.Value.Date);
             Assert.Equal(958247, data.LastScore);
+        }
+
+        [Fact]
+        public void DifferentPlaySkills_ShouldReadAchievementRateFromHiSkill()
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path,
+                    "[File]\nPlayCountDrums=1\n" +
+                    "[HiScore.Drums]\nScore=1000\nPlaySkill=65.00\n" +
+                    "[HiSkill.Drums]\nPlaySkill=77.00\n");
+
+                var data = NxScoreIniParser.Parse(path);
+                Assert.NotNull(data);
+                Assert.Equal(77.00, data.BestAchievementRate);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Theory]
+        [InlineData("NaN", double.NaN)]
+        [InlineData("Infinity", double.PositiveInfinity)]
+        [InlineData("-Infinity", double.NegativeInfinity)]
+        [InlineData("150", 150.0)]
+        [InlineData("-5", -5.0)]
+        public void OutOfDomainPlaySkill_ShouldParseVerbatim(string playSkill, double expected)
+        {
+            // The parser stays verbatim: non-finite and out-of-domain PlaySkill
+            // values reach the importer, which is responsible for ignoring them
+            // before they can poison the stored best achievement rate.
+            var path = Path.Combine(Path.GetTempPath(), $"playskill_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=1\n" +
+                "[HiScore.Drums]\nScore=1000\n" +
+                "[HiSkill.Drums]\nPlaySkill=" + playSkill + "\n");
+            try
+            {
+                var data = NxScoreIniParser.Parse(path);
+                Assert.NotNull(data);
+                Assert.Equal(expected, data!.BestAchievementRate);
+            }
+            finally { File.Delete(path); }
         }
 
         [Fact]
@@ -121,7 +163,6 @@ namespace DTXMania.Test.Song
                 Assert.Equal(0, data.BestPerfect);   // default fallback
                 Assert.Equal(0, data.BestGreat);     // default fallback
                 Assert.Equal(0, data.BestAchievementRate); // default fallback
-                Assert.Equal(99, data.BestRankOrdinal);    // default fallback
                 Assert.Equal(5, data.PlayCount);
                 Assert.Equal(0, data.ClearCount);    // missing key
             }

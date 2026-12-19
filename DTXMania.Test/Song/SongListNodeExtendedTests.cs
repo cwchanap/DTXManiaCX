@@ -547,7 +547,6 @@ namespace DTXMania.Test.Song
 
             // The persisted score should have been populated
             Assert.Equal(7, node.Scores[0]!.PlayCount);
-            Assert.Equal(80, node.Scores[0]!.BestRank);
             Assert.Equal(950000, node.Scores[0]!.BestScore);
             Assert.Equal(3, node.Scores[0]!.ClearCount);
             Assert.True(node.Scores[0]!.FullCombo);
@@ -606,12 +605,10 @@ namespace DTXMania.Test.Song
 
             // Drums - has persisted data
             Assert.Equal(5, node.Scores[0]!.PlayCount);
-            Assert.Equal(90, node.Scores[0]!.BestRank);
             Assert.Equal(800000, node.Scores[0]!.BestScore);
 
             // Guitar - has persisted data
             Assert.Equal(2, node.Scores[1]!.PlayCount);
-            Assert.Equal(70, node.Scores[1]!.BestRank);
             Assert.Equal(600000, node.Scores[1]!.BestScore);
 
             // Bass - no persisted data, stays default
@@ -669,9 +666,7 @@ namespace DTXMania.Test.Song
 
             // Each slot should match the persisted score with the same instrument AND difficulty level
             Assert.Equal(10, node.Scores[0]!.PlayCount);
-            Assert.Equal(95, node.Scores[0]!.BestRank);
             Assert.Equal(25, node.Scores[1]!.PlayCount);
-            Assert.Equal(88, node.Scores[1]!.BestRank);
         }
 
         [Fact]
@@ -706,7 +701,6 @@ namespace DTXMania.Test.Song
 
             // Slot 0 matches chart1's persisted score (same instrument + level 60)
             Assert.Equal(10, node.Scores[0]!.PlayCount);
-            Assert.Equal(95, node.Scores[0]!.BestRank);
             // Slot 1 has no matching persisted score (level 80, no data) — stays default
             Assert.Equal(0, node.Scores[1]!.PlayCount);
             Assert.Equal(0, node.Scores[1]!.BestRank);
@@ -804,11 +798,9 @@ namespace DTXMania.Test.Song
             // Each slot should match the persisted score for its own instrument
             Assert.Equal(8, node.Scores[0]!.PlayCount);
             Assert.Equal(950000, node.Scores[0]!.BestScore);
-            Assert.Equal(90, node.Scores[0]!.BestRank);
 
             Assert.Equal(3, node.Scores[1]!.PlayCount);
             Assert.Equal(600000, node.Scores[1]!.BestScore);
-            Assert.Equal(70, node.Scores[1]!.BestRank);
         }
 
         #endregion

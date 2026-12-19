@@ -147,7 +147,7 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public async Task UpdateScoreAsync_GameSkillNotHigher_ShouldPreserveBestAchievementRate()
+        public async Task UpdateScoreAsync_LowerRate_ShouldPreserveBestAchievementRate()
         {
             var chart = await SeedChartAsync();
             await SeedScoreAsync(chart.Id, new SongScore
@@ -165,7 +165,7 @@ namespace DTXMania.Test.Song
                 MissCount = 60,
                 TotalNotes = 100,
                 PlayingSkill = 36.0,  // worse playing skill
-                GameSkill = 60.0,     // < stored HighSkill (180) → not a new skill record
+                GameSkill = 60.0,
                 ChartLevel = 78,
                 ChartLevelDec = 33
             };
@@ -175,6 +175,27 @@ namespace DTXMania.Test.Song
             var saved = await LoadSavedScoreAsync(chart.Id);
             Assert.Equal(180.0, saved.HighSkill, 4);
             Assert.Equal(95.0, saved.BestAchievementRate, 4); // preserved, not regressed
+        }
+
+        [Theory]
+        [InlineData(180.0)]
+        [InlineData(150.0)]
+        public async Task UpdateScoreAsync_HigherRateWithoutNewSkillRecord_ShouldOnlyRaiseBestAchievementRate(double gameSkill)
+        {
+            var chart = await SeedChartAsync();
+            await SeedScoreAsync(chart.Id, new SongScore
+            {
+                HighSkill = 180.0,
+                BestAchievementRate = 77.0,
+                PlayCount = 2
+            });
+
+            var summary = new PerformanceSummary { PlayingSkill = 85.0, GameSkill = gameSkill };
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(85.0, saved.BestAchievementRate);
+            Assert.Equal(180.0, saved.HighSkill);
         }
 
         [Fact]
@@ -343,8 +364,8 @@ namespace DTXMania.Test.Song
         }
 
         [Theory]
-        [InlineData(0.345, "F", "0.35")]
-        [InlineData(78.625, "B", "78.63")]
+        [InlineData(0.345, "E", "0.35")]
+        [InlineData(78.625, "A", "78.63")]
         public async Task UpdateScoreAsync_WithPerformanceSummary_ShouldFormatHistorySkillToTwoDecimals(
             double skill, string rank, string expectedText)
         {

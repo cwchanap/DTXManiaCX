@@ -252,7 +252,7 @@ namespace DTXMania.Test.Song.Filtering
             Assert.Equal(new[] { "Mid" }, result.Select(r => r.Node.DisplayTitle));
         }
 
-        private static SongListNode ScoreWith(string title, int playCount, int bestRank, int clearCount = 0)
+        private static SongListNode ScoreWith(string title, int playCount, int bestRank, int clearCount = 0, double bestAchievementRate = 0)
         {
             var node = new SongListNode { Type = NodeType.Score, Title = title };
             node.Scores[0] = new DTXMania.Game.Lib.Song.Entities.SongScore
@@ -260,6 +260,7 @@ namespace DTXMania.Test.Song.Filtering
                 DifficultyLevel = 50,
                 PlayCount = playCount,
                 BestRank = bestRank,
+                BestAchievementRate = bestAchievementRate,
                 ClearCount = clearCount
             };
             return node;
@@ -351,13 +352,14 @@ namespace DTXMania.Test.Song.Filtering
         }
 
         [Fact]
-        public void PlayedStatusCleared_WhenFiltering_ShouldRequirePlayCountAndNonFRank()
+        public void PlayedStatusCleared_WhenFiltering_ShouldRequirePlayCountAndClear()
         {
             var roots = new List<SongListNode>
             {
-                ScoreWith("Untouched", playCount: 0, bestRank: 0),
-                ScoreWith("Failed",    playCount: 5, bestRank: 0),    // F bucket
-                ScoreWith("Cleared",   playCount: 1, bestRank: 80)    // A bucket
+                ScoreWith("Untouched",         playCount: 0, bestRank: 0),
+                ScoreWith("InconsistentClear", playCount: 0, bestRank: 0, clearCount: 1),
+                ScoreWith("Failed",            playCount: 5, bestRank: 0),    // played, never cleared
+                ScoreWith("Cleared",           playCount: 1, bestRank: 80, clearCount: 1)
             };
             var criteria = SongFilterCriteria.Default with { PlayedStatus = PlayedStatus.Cleared };
 
@@ -385,39 +387,19 @@ namespace DTXMania.Test.Song.Filtering
         }
 
         [Fact]
-        public void PlayedStatusCleared_WithRankBasedClearAndNoClearCount_ShouldStillWork()
+        public void PlayedStatusCleared_WithHighRateAndNoClearCount_ShouldNotMatch()
         {
-            // In-memory update path sets BestRank but not ClearCount
+            // HPA-1121: Cleared is ClearCount-driven only; a 99% rate (and a high
+            // legacy BestRank bucket) without a clear does not count.
             var roots = new List<SongListNode>
             {
-                ScoreWith("RankClear",    playCount: 1, bestRank: 70, clearCount: 0),
-                ScoreWith("RankClearA",   playCount: 1, bestRank: 80, clearCount: 0),
-                ScoreWith("Failed",       playCount: 5, bestRank: 0,  clearCount: 0)
+                ScoreWith("HighRateNoClear", playCount: 3, bestRank: 95, clearCount: 0, bestAchievementRate: 99)
             };
             var criteria = SongFilterCriteria.Default with { PlayedStatus = PlayedStatus.Cleared };
 
             var result = _svc.Apply(roots, criteria);
 
-            Assert.Equal(new[] { "RankClear", "RankClearA" }, result.Select(r => r.Node.DisplayTitle));
-        }
-
-        [Fact]
-        public void PlayedStatusCleared_WithSubBucketAndOrdinalLikeBestRank_ShouldNormalizeAsPercentages()
-        {
-            var roots = new List<SongListNode>
-            {
-                ScoreWith("SubBucketA",  playCount: 1, bestRank: 82),
-                ScoreWith("ModernA",     playCount: 1, bestRank: 80),  // canonical A bucket
-                ScoreWith("OrdinalLike", playCount: 1, bestRank: 2),
-                ScoreWith("Failed",      playCount: 3, bestRank: 0)    // F bucket
-            };
-            var criteria = SongFilterCriteria.Default with { PlayedStatus = PlayedStatus.Cleared };
-
-            var result = _svc.Apply(roots, criteria);
-
-            Assert.Equal(
-                new[] { "ModernA", "SubBucketA" },
-                result.Select(r => r.Node.DisplayTitle).OrderBy(title => title));
+            Assert.Empty(result);
         }
 
         [Fact]

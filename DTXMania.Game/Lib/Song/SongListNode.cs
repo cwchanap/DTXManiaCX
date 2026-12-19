@@ -181,7 +181,7 @@ namespace DTXMania.Game.Lib.Song
         #region EF Core Integration Methods
 
         /// <summary>
-        /// Copies play history (PlayCount, BestRank, BestScore, etc.) from persisted
+        /// Copies play history (PlayCount, BestScore, BestAchievementRate, etc.) from persisted
         /// SongScore entities attached to each chart into the corresponding entries of
         /// the <see cref="Scores"/> array.
         /// Charts are matched to score slots by <see cref="SongScore.ChartId"/> when
@@ -222,7 +222,6 @@ namespace DTXMania.Game.Lib.Song
                 if (persisted == null) continue;
 
                 score.PlayCount = persisted.PlayCount;
-                score.BestRank = persisted.BestRank;
                 score.BestScore = persisted.BestScore;
                 score.BestSkillPoint = persisted.BestSkillPoint;
                 score.BestAchievementRate = persisted.BestAchievementRate;

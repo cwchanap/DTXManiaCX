@@ -39,13 +39,13 @@ namespace DTXMania.Test.Song
 
         public void Dispose() { _connection.Dispose(); }
 
-        private async Task<SongChart> SeedChartAsync()
+        private async Task<SongChart> SeedChartAsync(int level = 78, int levelDec = 33)
         {
             var ctx = new SongDbContext(_options);
             try
             {
                 var song = new SongEntity { Title = "Test Song" };
-                var chart = new SongChart { Song = song, FilePath = "test.dtx", DrumLevel = 78, DrumLevelDec = 33 };
+                var chart = new SongChart { Song = song, FilePath = "test.dtx", DrumLevel = level, DrumLevelDec = levelDec };
                 ctx.SongCharts.Add(chart);
                 await ctx.SaveChangesAsync();
                 return chart;
@@ -157,7 +157,7 @@ namespace DTXMania.Test.Song
             await SeedScoreAsync(chart.Id, new SongScore
             {
                 BestScore = 900000,
-                BestRank = 50,
+                BestAchievementRate = 50,
                 MaxCombo = 50,
                 FullCombo = false,
                 PlayCount = 1
@@ -179,7 +179,8 @@ namespace DTXMania.Test.Song
 
             var saved = await LoadSavedScoreAsync(chart.Id);
             Assert.Equal(900000, saved.BestScore);
-            Assert.Equal(90, saved.BestRank);
+            Assert.Equal(90.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.S, saved.BestRankGrade);
             Assert.Equal(100, saved.MaxCombo);
             Assert.True(saved.FullCombo);
         }
@@ -204,7 +205,8 @@ namespace DTXMania.Test.Song
 
             var saved = await LoadSavedScoreAsync(chart.Id);
             Assert.Equal(0, saved.BestScore);
-            Assert.Equal(70, saved.BestRank);
+            Assert.Equal(70.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.B, saved.BestRankGrade);
             Assert.Equal(100, saved.TotalNotes);
             Assert.Equal(70, saved.BestPerfect);
             Assert.Equal(30, saved.BestMiss);
@@ -383,7 +385,7 @@ namespace DTXMania.Test.Song
                 BestGood = 0,
                 BestPoor = 0,
                 BestMiss = 0,
-                BestRank = 90,
+                BestAchievementRate = 90,
                 TotalNotes = 100,
                 MaxCombo = 95,
                 HighSkill = 180.0,
@@ -419,9 +421,8 @@ namespace DTXMania.Test.Song
             Assert.Equal(100, saved.TotalNotes);
             Assert.Equal(95, saved.MaxCombo);
             Assert.Equal(180.0, saved.HighSkill, 4);
-            // BestRank must keep the imported 90, not be overwritten by the
-            // worse run's 60.
-            Assert.Equal(90, saved.BestRank);
+            Assert.Equal(90.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.S, saved.BestRankGrade);
             // Last-play fields reflect the new CX play.
             Assert.Equal(600000, saved.LastScore);
             Assert.Equal(95.0, saved.LastSkillPoint, 4);
@@ -444,7 +445,7 @@ namespace DTXMania.Test.Song
                 BestScore = 500000,
                 BestPerfect = 50,
                 BestGreat = 50,
-                BestRank = 50,
+                BestAchievementRate = 50,
                 TotalNotes = 100,
                 MaxCombo = 50,
                 HighSkill = 80.0,
@@ -471,37 +472,49 @@ namespace DTXMania.Test.Song
             Assert.Equal(900000, saved.BestScore);
             Assert.Equal(90, saved.BestPerfect);
             Assert.Equal(10, saved.BestGreat);
-            Assert.Equal(90, saved.BestRank);
+            Assert.Equal(90.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.S, saved.BestRankGrade);
             Assert.Equal(90, saved.MaxCombo);
             Assert.Equal(150.0, saved.HighSkill, 4);
             Assert.Equal(1, saved.PlayCount);
         }
 
-        [Theory]
-        [InlineData(100.0, 95, "SS")]
-        [InlineData(95.0, 95, "SS")]
-        [InlineData(94.995, 95, "SS")]
-        [InlineData(94.99, 90, "S")]
-        [InlineData(90.0, 90, "S")]
-        [InlineData(89.995, 90, "S")]
-        [InlineData(89.99, 80, "A")]
-        [InlineData(85.0, 80, "A")]
-        [InlineData(80.0, 80, "A")]
-        [InlineData(79.995, 80, "A")]
-        [InlineData(79.99, 70, "B")]
-        [InlineData(70.0, 70, "B")]
-        [InlineData(69.99, 60, "C")]
-        [InlineData(60.0, 60, "C")]
-        [InlineData(59.99, 50, "D")]
-        [InlineData(50.0, 50, "D")]
-        [InlineData(49.99, 40, "E")]
-        [InlineData(40.0, 40, "E")]
-        [InlineData(39.99, 0, "F")]
-        [InlineData(0.0, 0, "F")]
-        public async Task UpdateScoreAsync_NewRun_ShouldStoreSharedClassifierBucketAndHistoryRank(
-            double playingSkill, int expectedBucket, string expectedRankLetter)
+        [Fact]
+        public async Task UpdateScoreAsync_LevelZeroChart_ShouldRecordAchievementRate()
         {
-            await AssertNewRunRankAsync(playingSkill, expectedBucket, expectedRankLetter);
+            var chart = await SeedChartAsync(level: 0, levelDec: 0);
+            var summary = new PerformanceSummary { PlayingSkill = 77.0, GameSkill = 0.0 };
+
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(77.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.A, saved.BestRankGrade);
+            Assert.Equal(0.0, saved.HighSkill);
+        }
+
+        [Theory]
+        [InlineData(100.0, SongRank.SS, "SS: 100.00")]
+        [InlineData(95.0, SongRank.SS, "SS: 95.00")]
+        [InlineData(94.995, SongRank.SS, "SS: 95.00")]
+        [InlineData(94.99, SongRank.S, "S: 94.99")]
+        [InlineData(80.0, SongRank.S, "S: 80.00")]
+        [InlineData(79.995, SongRank.S, "S: 80.00")]
+        [InlineData(79.99, SongRank.A, "A: 79.99")]
+        [InlineData(77.0, SongRank.A, "A: 77.00")]
+        [InlineData(73.0, SongRank.A, "A: 73.00")]
+        [InlineData(72.99, SongRank.B, "B: 72.99")]
+        [InlineData(63.0, SongRank.B, "B: 63.00")]
+        [InlineData(62.99, SongRank.C, "C: 62.99")]
+        [InlineData(53.0, SongRank.C, "C: 53.00")]
+        [InlineData(52.99, SongRank.D, "D: 52.99")]
+        [InlineData(45.0, SongRank.D, "D: 45.00")]
+        [InlineData(44.99, SongRank.E, "E: 44.99")]
+        [InlineData(0.0, SongRank.E, "E: 0.00")]
+        public async Task UpdateScoreAsync_NewRun_ShouldStoreRateAndHistoryRank(
+            double playingSkill, SongRank expectedGrade, string expectedHistory)
+        {
+            await AssertNewRunRankAsync(playingSkill, expectedGrade, expectedHistory);
         }
 
         [Fact]
@@ -509,10 +522,10 @@ namespace DTXMania.Test.Song
         {
             var skill = SongScore.CalculatePlayingSkill(500, 7, 483, 500);
             Assert.True(skill < 50);
-            await AssertNewRunRankAsync(skill, 50, "D");
+            await AssertNewRunRankAsync(skill, SongRank.D, "D: 50.00");
         }
 
-        private async Task AssertNewRunRankAsync(double playingSkill, int expectedBucket, string expectedRankLetter)
+        private async Task AssertNewRunRankAsync(double playingSkill, SongRank expectedGrade, string expectedHistory)
         {
             var chart = await SeedChartAsync();
             var summary = new PerformanceSummary
@@ -530,26 +543,28 @@ namespace DTXMania.Test.Song
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
 
             var saved = await LoadSavedScoreAsync(chart.Id);
-            Assert.Equal(expectedBucket, saved.BestRank);
+            Assert.Equal(playingSkill, saved.BestAchievementRate);
+            Assert.Equal(expectedGrade, saved.BestRankGrade);
 
             var ctx = new SongDbContext(_options);
             try
             {
                 var row = await ctx.PerformanceHistory.AsNoTracking()
                     .SingleAsync(p => p.SongScoreId == saved.Id);
-                Assert.Contains($"({expectedRankLetter}: ", row.HistoryLine);
+                Assert.Contains($"({expectedHistory})", row.HistoryLine);
             }
             finally { ctx.Dispose(); }
         }
 
         [Fact]
-        public async Task UpdateScoreAsync_WorseRunThanStoredBest_ShouldKeepBestRankButHistoryShowsRunRank()
+        public async Task UpdateScoreAsync_WorseRunThanStoredBest_ShouldKeepBestRateButHistoryShowsRunRank()
         {
             var chart = await SeedChartAsync();
             await SeedScoreAsync(chart.Id, new SongScore
             {
                 BestScore = 900000,
-                BestRank = 90,
+                BestRank = 90, // Legacy bucket disagrees with the stored rate.
+                BestAchievementRate = 77.0,
                 HighSkill = 170.0,
                 PlayCount = 3
             });
@@ -569,16 +584,59 @@ namespace DTXMania.Test.Song
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
 
             var saved = await LoadSavedScoreAsync(chart.Id);
-            Assert.Equal(90, saved.BestRank);
+            Assert.Equal(77.0, saved.BestAchievementRate);
+            Assert.Equal(SongRank.A, saved.BestRankGrade);
 
             var ctx = new SongDbContext(_options);
             try
             {
                 var row = await ctx.PerformanceHistory.AsNoTracking()
                     .SingleAsync(p => p.SongScoreId == saved.Id);
-                Assert.Contains("(F: ", row.HistoryLine);
+                Assert.Contains(" (E: 30.00)", row.HistoryLine);
             }
             finally { ctx.Dispose(); }
+        }
+
+        /// <summary>
+        /// Regression guard: BestAchievementRate only accepts the persistent
+        /// domain — a finite percentage from 0 through 100. A non-finite or
+        /// out-of-domain PlayingSkill must not become the stored maximum (an
+        /// Infinity would be unbeatable; a NaN could break the SQLite write).
+        /// The rest of the run is still saved normally.
+        /// </summary>
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        [InlineData(150.0)]
+        [InlineData(-5.0)]
+        public async Task UpdateScoreAsync_OutOfDomainPlayingSkill_ShouldNotWriteBestAchievementRate(double playingSkill)
+        {
+            var chart = await SeedChartAsync();
+            await SeedScoreAsync(chart.Id, new SongScore
+            {
+                BestAchievementRate = 77.0,
+                PlayCount = 1,
+            });
+
+            var summary = new PerformanceSummary
+            {
+                Score = 100000,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 10,
+                MissCount = 90,
+                MaxCombo = 5,
+                PlayingSkill = playingSkill,
+                GameSkill = 10.0
+            };
+
+            var result = await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            Assert.True(result.IsSuccess);
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(77.0, saved.BestAchievementRate);
+            Assert.Equal(2, saved.PlayCount); // the run itself is still recorded
         }
     }
 }

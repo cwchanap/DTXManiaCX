@@ -61,9 +61,9 @@ namespace DTXMania.Test.UI
                 DatabaseChart = _testChart,
                 Scores = new SongScore[]
                 {
-                    new SongScore { Instrument = EInstrumentPart.DRUMS, DifficultyLevel = 85, BestScore = 950000, BestRank = 92, FullCombo = true, PlayCount = 15, HighSkill = 85.5 },
-                    new SongScore { Instrument = EInstrumentPart.GUITAR, DifficultyLevel = 78, BestScore = 890000, BestRank = 88, FullCombo = false, PlayCount = 8, HighSkill = 72.3 },
-                    new SongScore { Instrument = EInstrumentPart.BASS, DifficultyLevel = 65, BestScore = 820000, BestRank = 85, FullCombo = false, PlayCount = 5, HighSkill = 68.1 }
+                    new SongScore { Instrument = EInstrumentPart.DRUMS, DifficultyLevel = 85, BestScore = 950000, BestRank = 92, BestAchievementRate = 90, FullCombo = true, PlayCount = 15, HighSkill = 85.5 },
+                    new SongScore { Instrument = EInstrumentPart.GUITAR, DifficultyLevel = 78, BestScore = 890000, BestRank = 88, BestAchievementRate = 75, FullCombo = false, PlayCount = 8, HighSkill = 72.3 },
+                    new SongScore { Instrument = EInstrumentPart.BASS, DifficultyLevel = 65, BestScore = 820000, BestRank = 85, BestAchievementRate = 75, FullCombo = false, PlayCount = 5, HighSkill = 68.1 }
                 }
             };
         }

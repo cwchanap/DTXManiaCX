@@ -165,27 +165,25 @@ public class ResultScreenModelTests
     }
 
     [Theory]
-    [InlineData(100.0, ResultRank.SS, "SS")]
-    [InlineData(95.0, ResultRank.SS, "SS")]
-    [InlineData(94.995, ResultRank.SS, "SS")]
-    [InlineData(94.99, ResultRank.S, "S")]
-    [InlineData(90.0, ResultRank.S, "S")]
-    [InlineData(89.995, ResultRank.S, "S")]
-    [InlineData(89.99, ResultRank.A, "A")]
-    [InlineData(85.0, ResultRank.A, "A")]
-    [InlineData(80.0, ResultRank.A, "A")]
-    [InlineData(79.995, ResultRank.A, "A")]
-    [InlineData(79.99, ResultRank.B, "B")]
-    [InlineData(70.0, ResultRank.B, "B")]
-    [InlineData(69.99, ResultRank.C, "C")]
-    [InlineData(60.0, ResultRank.C, "C")]
-    [InlineData(59.99, ResultRank.D, "D")]
-    [InlineData(50.0, ResultRank.D, "D")]
-    [InlineData(49.99, ResultRank.E, "E")]
-    [InlineData(40.0, ResultRank.E, "E")]
-    [InlineData(39.99, ResultRank.F, "F")]
-    [InlineData(0.0, ResultRank.F, "F")]
-    public void Create_ShouldComputeCXRankFromPlayingSkill(double skill, ResultRank expectedRank, string expectedLabel)
+    [InlineData(100.00, SongRank.SS, "SS")]
+    [InlineData(95.00, SongRank.SS, "SS")]
+    [InlineData(94.995, SongRank.SS, "SS")]
+    [InlineData(94.99, SongRank.S, "S")]
+    [InlineData(80.00, SongRank.S, "S")]
+    [InlineData(79.995, SongRank.S, "S")]
+    [InlineData(79.99, SongRank.A, "A")]
+    [InlineData(77.00, SongRank.A, "A")]
+    [InlineData(73.00, SongRank.A, "A")]
+    [InlineData(72.995, SongRank.A, "A")]
+    [InlineData(72.99, SongRank.B, "B")]
+    [InlineData(63.00, SongRank.B, "B")]
+    [InlineData(62.99, SongRank.C, "C")]
+    [InlineData(53.00, SongRank.C, "C")]
+    [InlineData(52.99, SongRank.D, "D")]
+    [InlineData(45.00, SongRank.D, "D")]
+    [InlineData(44.99, SongRank.E, "E")]
+    [InlineData(0.00, SongRank.E, "E")]
+    public void Create_ShouldComputeNXRankFromPlayingSkill(double skill, SongRank expectedRank, string expectedLabel)
     {
         var model = ResultScreenModel.Create(
             Summary(playingSkill: skill, totalNotes: 100),
@@ -196,24 +194,18 @@ public class ResultScreenModelTests
 
         Assert.Equal(expectedRank, model.Rank);
         Assert.Equal(expectedLabel, model.RankLabel);
-        Assert.Equal(SongScore.RankString(SongScore.RunRankBucket(skill)), model.RankLabel);
+        Assert.Equal(SongScore.RankString(SongScore.ComputeRank(skill)), model.RankLabel);
     }
 
     [Fact]
-    public void GetRankLabel_WhenGivenUnknownRank_ShouldReturnPlaceholder()
+    public void Create_CalculatedSkillJustBelowFortyFive_ShouldShowE()
     {
-        Assert.Equal("---", ResultScreenModel.GetRankLabel((ResultRank)99));
-    }
-
-    [Fact]
-    public void Create_CalculatedSkillJustBelowFifty_ShouldShowD()
-    {
-        var skill = SongScore.CalculatePlayingSkill(500, 7, 483, 500);
-        Assert.True(skill < 50);
+        var skill = SongScore.CalculatePlayingSkill(1000, 0, 997, 673);
+        Assert.Equal(44.99, skill, 2);
         var model = ResultScreenModel.Create(Summary(playingSkill: skill), null, 0, null, null);
 
-        Assert.Equal(ResultRank.D, model.Rank);
-        Assert.Equal("D", model.RankLabel);
+        Assert.Equal(SongRank.E, model.Rank);
+        Assert.Equal("E", model.RankLabel);
     }
 
     [Fact]

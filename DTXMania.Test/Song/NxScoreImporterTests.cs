@@ -1,8 +1,10 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Performance;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
@@ -61,7 +63,6 @@ namespace DTXMania.Test.Song
             HighSkill = 154.77,
             PlayCount = 79,
             ClearCount = 72,
-            BestRankOrdinal = 1,
             LastScore = 958247,
             LastSkill = 154.77,
             LastPlayedAt = new DateTime(2026, 5, 15, 17, 54, 24),
@@ -97,6 +98,34 @@ namespace DTXMania.Test.Song
             await _importer.MergeAsync(ctx, tracked, data);
         }
 
+        private void SeedStoredRate(int chartId, double achievementRate)
+        {
+            using var ctx = new SongDbContext(_options);
+            ctx.SongScores.Add(new SongScore
+            {
+                ChartId = chartId,
+                Instrument = EInstrumentPart.DRUMS,
+                BestAchievementRate = achievementRate,
+            });
+            ctx.SaveChanges();
+        }
+
+        private async Task MergePlaySkillIniAsync(SongChart chart, string playSkill)
+        {
+            var path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path,
+                    "[File]\nPlayCountDrums=1\n" +
+                    "[HiScore.Drums]\nScore=1000\n" +
+                    "[HiSkill.Drums]\nPlaySkill=" + playSkill + "\n");
+                var data = NxScoreIniParser.Parse(path);
+                Assert.NotNull(data);
+                await Merge(chart, data);
+            }
+            finally { File.Delete(path); }
+        }
+
         [Fact]
         public async Task FirstImport_ShouldSeedScoreAndSnapshot()
         {
@@ -111,8 +140,8 @@ namespace DTXMania.Test.Song
             Assert.Equal(72, s.ClearCount);
             Assert.Equal(79, s.NxImportedPlayCount);
             Assert.Equal(72, s.NxImportedClearCount);
-            Assert.Equal(90, s.BestRank);            // ordinal 1 -> bucket 90
-            Assert.Equal("S", SongScore.RankString(s.BestRank));
+            Assert.Equal(94.37, s.BestAchievementRate, 2);
+            Assert.Equal(SongRank.S, s.BestRankGrade);
             Assert.Equal(154.77, s.SongSkill, 2);    // mirrors CX: SongSkill = last skill
             Assert.True(s.UsedMidi);
             // Mas() does not set these flags, so the OR-merge must leave them at their default.
@@ -259,32 +288,41 @@ namespace DTXMania.Test.Song
         }
 
         [Theory]
-        [InlineData(0, 95, "SS")]
-        [InlineData(1, 90, "S")]
-        [InlineData(2, 80, "A")]
-        [InlineData(6, 40, "E")]
-        public async Task MapsNxRankOrdinal_ShouldMapToBucket(int ordinal, int bucket, string label)
+        [InlineData("full", 77.74, SongRank.A)]
+        [InlineData("ext", 80.78, SongRank.S)]
+        [InlineData("mas", 94.37, SongRank.S)]
+        public async Task Import_ShouldShowTheRankNxShowed(string fixture, double rate, SongRank rank)
         {
-            var chart = SeedChart(file: $"r{ordinal}.dtx");
-            var data = Mas();
-            data.BestRankOrdinal = ordinal;
+            var path = Path.Combine(AppContext.BaseDirectory, "TestData", "NxScores", $"{fixture}.dtx.score.ini");
+            var data = NxScoreIniParser.Parse(path);
+            Assert.NotNull(data);
+            var chart = SeedChart();
             await Merge(chart, data);
 
             var s = Load(chart.Id);
-            Assert.Equal(bucket, s.BestRank);
-            Assert.Equal(label, SongScore.RankString(s.BestRank));
+            Assert.Equal(rate, s.BestAchievementRate, 2);
+            Assert.Equal(rank, s.BestRankGrade);
         }
 
         [Fact]
-        public async Task UnknownRank_ShouldLeaveRankUnchanged()
+        public async Task FileRankDisagreesWithHiSkill_ShouldRankFromHiSkill()
         {
-            var chart = SeedChart();
-            var data = Mas();
-            data.BestRankOrdinal = 99;
-            await Merge(chart, data);
+            var path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path,
+                    "[File]\nPlayCountDrums=1\nBestRankDrums=0\n" +
+                    "[HiScore.Drums]\nScore=1000\nPlaySkill=99.00\n" +
+                    "[HiSkill.Drums]\nPlaySkill=77.00\n");
 
-            var s = Load(chart.Id);
-            Assert.Equal(0, s.BestRank); // never raised from default
+                var data = NxScoreIniParser.Parse(path);
+                Assert.NotNull(data);
+                var chart = SeedChart();
+                await Merge(chart, data);
+
+                Assert.Equal(SongRank.A, Load(chart.Id).BestRankGrade);
+            }
+            finally { File.Delete(path); }
         }
 
         [Fact]
@@ -733,12 +771,8 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public async Task CxHigherScoreWithHigherNxAchievementRate_ShouldKeepCxRate()
+        public async Task CxHigherScoreWithHigherNxAchievementRate_ShouldUseNxRate()
         {
-            // Regression guard for the BestAchievementRate consistency fix:
-            // achievement rate is a function of the note breakdown, so when CX's
-            // best play is retained, CX's rate must be retained too — we must not
-            // pair CX's note stats with NX's rate from a different play.
             var chart = SeedChart();
             using (var ctx = new SongDbContext(_options))
             {
@@ -762,14 +796,12 @@ namespace DTXMania.Test.Song
             var s = Load(chart.Id);
             Assert.Equal(999999, s.BestScore);   // CX best kept
             Assert.Equal(9, s.BestPerfect);      // CX best block kept
-            Assert.Equal(50.0, s.BestAchievementRate, 4); // CX rate kept (NX's higher rate not independently maxed)
+            Assert.Equal(99.9, s.BestAchievementRate, 4);
         }
 
         [Fact]
-        public async Task NxHigherScore_ShouldOverwriteAchievementRateAlongsideNoteStats()
+        public async Task NxHigherScore_ShouldUpdateNoteStatsAndKeepHigherCxRate()
         {
-            // The other half of the consistency contract: when NX wins on BestScore,
-            // its BestAchievementRate replaces the CX rate, not the max of the two.
             var chart = SeedChart();
             using (var ctx = new SongDbContext(_options))
             {
@@ -783,13 +815,65 @@ namespace DTXMania.Test.Song
                 ctx.SaveChanges();
             }
 
-            // NX has the higher BestScore, so its rate must replace (not max with) CX's.
             var data = Mas(); // BestScore=958247, BestAchievementRate=94.37
             await Merge(chart, data);
 
             var s = Load(chart.Id);
             Assert.Equal(958247, s.BestScore);
-            Assert.Equal(94.37, s.BestAchievementRate, 4);
+            Assert.Equal(2293, s.BestPerfect);
+            Assert.Equal(99.0, s.BestAchievementRate, 4);
+        }
+
+        [Theory]
+        [InlineData("NaN")]
+        [InlineData("Infinity")]
+        [InlineData("-Infinity")]
+        [InlineData("150")]
+        [InlineData("-5")]
+        [InlineData("not-a-number")]
+        public async Task Import_OutOfDomainPlaySkill_ShouldKeepStoredAchievementRate(string playSkill)
+        {
+            // A malformed or out-of-domain [HiSkill.Drums] PlaySkill must not
+            // poison the stored best: an Infinity/150 would otherwise become an
+            // unbeatable record and a NaN could break the SQLite write.
+            var chart = SeedChart();
+            SeedStoredRate(chart.Id, 77.0);
+
+            await MergePlaySkillIniAsync(chart, playSkill);
+
+            var s = Load(chart.Id);
+            Assert.Equal(77.0, s.BestAchievementRate);
+            Assert.Equal(SongRank.A, s.BestRankGrade);
+        }
+
+        [Fact]
+        public async Task Import_InvalidPlaySkill_ThenValidPlay_ShouldStillRaiseRate()
+        {
+            var chart = SeedChart();
+            SeedStoredRate(chart.Id, 77.0);
+
+            await MergePlaySkillIniAsync(chart, "Infinity");
+            Assert.Equal(77.0, Load(chart.Id).BestAchievementRate);
+
+            var summary = new PerformanceSummary
+            {
+                Score = 500000,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 70,
+                GreatCount = 30,
+                MaxCombo = 100,
+                PlayingSkill = 85.0,
+                GameSkill = 100.0,
+            };
+            using var database = new SongDatabase(_options);
+            var result = await new SongScoreStore(database)
+                .UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            Assert.True(result.IsSuccess);
+            var s = Load(chart.Id);
+            Assert.Equal(85.0, s.BestAchievementRate);
+            Assert.Equal(SongRank.S, s.BestRankGrade);
         }
 
         [Fact]

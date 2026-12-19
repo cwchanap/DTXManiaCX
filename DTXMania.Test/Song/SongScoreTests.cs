@@ -106,183 +106,106 @@ namespace DTXMania.Test.Song
 
         #region Rank Tests
 
-        [Fact]
-        public void RankName_WhenPlayedWithSSRank_ShouldReturnSS()
+        [Theory]
+        [InlineData(95.00, SongRank.SS)]
+        [InlineData(94.99, SongRank.S)]
+        [InlineData(80.00, SongRank.S)]
+        [InlineData(79.99, SongRank.A)]
+        [InlineData(73.00, SongRank.A)]
+        [InlineData(72.99, SongRank.B)]
+        [InlineData(63.00, SongRank.B)]
+        [InlineData(62.99, SongRank.C)]
+        [InlineData(53.00, SongRank.C)]
+        [InlineData(52.99, SongRank.D)]
+        [InlineData(45.00, SongRank.D)]
+        [InlineData(44.99, SongRank.E)]
+        [InlineData(77.00, SongRank.A)]
+        [InlineData(100, SongRank.SS)]
+        [InlineData(0, SongRank.E)]
+        [InlineData(-5, SongRank.E)]
+        [InlineData(150, SongRank.SS)]
+        [InlineData(double.NaN, SongRank.E)]
+        [InlineData(double.PositiveInfinity, SongRank.E)]
+        [InlineData(double.NegativeInfinity, SongRank.E)]
+        public void ComputeRank_ShouldUseNxRankTable(double achievementRate, SongRank expectedRank)
         {
-            var score = new SongScore { PlayCount = 1, BestRank = 95 };
-            Assert.Equal("SS", score.RankName);
+            Assert.Equal(expectedRank, SongScore.ComputeRank(achievementRate));
         }
 
         [Fact]
-        public void RankName_WhenPlayedWithSRank_ShouldReturnS()
+        public void ComputeRank_ShouldGradeDisplayedAchievementRate()
         {
-            var score = new SongScore { PlayCount = 1, BestRank = 90 };
-            Assert.Equal("S", score.RankName);
+            Assert.Equal("73.00", SkillValueFormatter.Format(72.995));
+            Assert.Equal(SongRank.A, SongScore.ComputeRank(72.995));
         }
 
         [Fact]
-        public void RankName_WhenPlayedWithARank_ShouldReturnA()
+        public void ComputeRank_WhenCultureUsesCommaSeparator_ShouldClassifyDisplayedSkill()
         {
-            var score = new SongScore { PlayCount = 1, BestRank = 80 };
-            Assert.Equal("A", score.RankName);
+            var originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+                Assert.Equal(SongRank.A, SongScore.ComputeRank(72.995));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = originalCulture;
+            }
+        }
+
+        [Theory]
+        [InlineData(44.99499999999995, "44.99", SongRank.E)]
+        [InlineData(52.99499999999995, "52.99", SongRank.D)]
+        [InlineData(62.99499999999995, "62.99", SongRank.C)]
+        [InlineData(72.99499999999995, "72.99", SongRank.B)]
+        [InlineData(79.99499999999995, "79.99", SongRank.A)]
+        [InlineData(94.99499999999995, "94.99", SongRank.S)]
+        public void ComputeRank_WhenBinaryRoundingIsNearBoundary_ShouldMatchDisplayedSkill(
+            double achievementRate, string expectedText, SongRank expectedRank)
+        {
+            Assert.Equal(expectedText, SkillValueFormatter.Format(achievementRate));
+            Assert.Equal(expectedRank, SongScore.ComputeRank(achievementRate));
+        }
+
+        [Theory]
+        [InlineData(SongRank.SS, "SS")]
+        [InlineData(SongRank.S, "S")]
+        [InlineData(SongRank.A, "A")]
+        [InlineData(SongRank.B, "B")]
+        [InlineData(SongRank.C, "C")]
+        [InlineData(SongRank.D, "D")]
+        [InlineData(SongRank.E, "E")]
+        [InlineData((SongRank)99, "---")]
+        public void RankString_ShouldFormatSongRank(SongRank rank, string expected)
+        {
+            Assert.Equal(expected, SongScore.RankString(rank));
         }
 
         [Fact]
-        public void RankName_WhenPlayedWithBRank_ShouldReturnB()
+        public void BestRankGrade_ShouldRankBestAchievementRate_NotBestRank()
         {
-            var score = new SongScore { PlayCount = 1, BestRank = 70 };
-            Assert.Equal("B", score.RankName);
+            var score = new SongScore { BestRank = 70, BestAchievementRate = 77 };
+            Assert.Equal(SongRank.A, score.BestRankGrade);
         }
 
-        [Fact]
-        public void RankName_WhenPlayedWithCRank_ShouldReturnC()
+        [Theory]
+        [InlineData(0.0, true)]
+        [InlineData(77.0, true)]
+        [InlineData(100.0, true)]
+        [InlineData(-0.1, false)]
+        [InlineData(100.1, false)]
+        [InlineData(double.NaN, false)]
+        [InlineData(double.PositiveInfinity, false)]
+        [InlineData(double.NegativeInfinity, false)]
+        public void IsValidAchievementRate_ShouldMatchPersistentDomain(double achievementRate, bool expected)
         {
-            var score = new SongScore { PlayCount = 1, BestRank = 60 };
-            Assert.Equal("C", score.RankName);
-        }
-
-        [Fact]
-        public void RankName_WhenPlayedWithDRank_ShouldReturnD()
-        {
-            var score = new SongScore { PlayCount = 1, BestRank = 50 };
-            Assert.Equal("D", score.RankName);
-        }
-
-        [Fact]
-        public void RankName_WhenPlayedWithERank_ShouldReturnE()
-        {
-            var score = new SongScore { PlayCount = 1, BestRank = 40 };
-            Assert.Equal("E", score.RankName);
-        }
-
-        [Fact]
-        public void RankName_WhenPlayedWithFRank_ShouldReturnF()
-        {
-            var score = new SongScore { PlayCount = 1, BestRank = 0 };
-            Assert.Equal("F", score.RankName);
+            Assert.Equal(expected, SongScore.IsValidAchievementRate(achievementRate));
         }
 
         #endregion
 
         #region Score Update Tests
-
-        [Fact]
-        public void UpdateScore_WithBetterScore_ShouldReturnTrueAndUpdateValues()
-        {
-            // Arrange
-            var score = new SongScore
-            {
-                BestScore = 800000,
-                BestRank = 70,
-                PlayCount = 5
-            };
-
-            // Act
-            var result = score.UpdateScore(900000, 80, false, 80, 15, 5, 0, 0);
-
-            // Assert
-            Assert.True(result);
-            Assert.Equal(900000, score.BestScore);
-            Assert.Equal(80, score.BestRank);
-            Assert.Equal(6, score.PlayCount);
-            Assert.NotNull(score.LastPlayedAt);
-            Assert.True(score.IsNewRecord);
-        }
-
-        [Fact]
-        public void UpdateScore_WithWorseScore_ShouldReturnFalseButUpdatePlayCount()
-        {
-            // Arrange
-            var score = new SongScore
-            {
-                BestScore = 900000,
-                BestRank = 80,
-                PlayCount = 5
-            };
-
-            // Act
-            var result = score.UpdateScore(800000, 70, false, 70, 20, 10, 0, 0);
-
-            // Assert
-            Assert.False(result);
-            Assert.Equal(900000, score.BestScore); // Should not change
-            Assert.Equal(80, score.BestRank); // Should not change
-            Assert.Equal(6, score.PlayCount); // Should increment
-            Assert.NotNull(score.LastPlayedAt);
-            Assert.False(score.IsNewRecord);
-        }
-
-        [Fact]
-        public void UpdateScore_WithFullCombo_ShouldSetFullComboFlag()
-        {
-            // Arrange
-            var score = new SongScore
-            {
-                BestScore = 800000,
-                FullCombo = false
-            };
-
-            // Act
-            var result = score.UpdateScore(850000, 80, true, 100, 0, 0, 0, 0);
-
-            // Assert
-            Assert.True(result);
-            Assert.True(score.FullCombo);
-            Assert.True(score.IsNewRecord);
-        }
-
-        [Fact]
-        public void UpdateScore_WithPercentageRank_ShouldStoreNormalizedRankBucket()
-        {
-            var score = new SongScore();
-
-            var result = score.UpdateScore(900000, 92, false, 90, 5, 3, 1, 1);
-
-            Assert.True(result);
-            Assert.Equal(90, score.BestRank);
-        }
-
-        [Fact]
-        public void UpdateScore_FirstPlay_WithFailingRank_ShouldStoreZeroBucket()
-        {
-            var score = new SongScore(); // PlayCount = 0, fresh record
-
-            var result = score.UpdateScore(300000, 20, false, 50, 30, 20, 10, 10);
-
-            Assert.True(result); // first play is always a new best
-            Assert.Equal(0, score.BestRank);  // 20% normalizes to F bucket (0)
-            Assert.Equal(1, score.PlayCount);
-        }
-
-        [Theory]
-        [InlineData(40, 40)]  // E bucket boundary (exact)
-        [InlineData(95, 95)]  // SS bucket boundary (exact)
-        [InlineData(39, 0)]   // just below E → F bucket
-        public void UpdateScore_FirstPlay_AtBucketBoundaries_ShouldNormalizeCorrectly(int rawRank, int expectedBucket)
-        {
-            var score = new SongScore();
-
-            score.UpdateScore(500000, rawRank, false, 50, 20, 10, 5, 5);
-
-            Assert.Equal(expectedBucket, score.BestRank);
-        }
-
-        [Fact]
-        public void UpdateScore_WithSubBucketStoredBestRank_ShouldNormalizeBeforeComparing()
-        {
-            var score = new SongScore
-            {
-                BestScore = 900000,
-                BestRank = 39,
-                PlayCount = 5
-            };
-
-            var result = score.UpdateScore(850000, 70, false, 70, 20, 10, 0, 0);
-
-            Assert.True(result);
-            Assert.Equal(70, score.BestRank);
-            Assert.Equal(6, score.PlayCount);
-        }
 
         [Theory]
         // DTXManiaNX formula: SongSkill = PlayingSkill * actualLevel * 0.2
@@ -317,121 +240,6 @@ namespace DTXMania.Test.Song
             }
         }
 
-        [Theory]
-        [InlineData(92, 1, "S", 0.95)]
-        [InlineData(80, 2, "A", 0.9)]
-        [InlineData(2, 7, "F", 0.65)]    // 2 is a percentage (2%), NOT a legacy ordinal — NormalizeRankPercentage maps it to F bucket
-        [InlineData(95, 0, "SS", 1.0)]   // SS boundary
-        [InlineData(100, 0, "SS", 1.0)]  // above SS
-        [InlineData(40, 6, "E", 0.7)]    // E bucket
-        [InlineData(0, 7, "F", 0.65)]    // F bucket (new scale — below 40)
-        [InlineData(39, 7, "F", 0.65)]   // just below E
-        public void RankHelpers_ShouldUseNormalizedPercentageDomain(int rankValue, int expectedRankIndex, string expectedRankName, double expectedMultiplier)
-        {
-            Assert.Equal(expectedRankIndex, SongScore.ComputeRankIndex(rankValue));
-            Assert.Equal(expectedRankName, SongScore.RankString(rankValue));
-            Assert.Equal(expectedMultiplier, SongScore.RankMultiplier(rankValue), 3);
-        }
-
-        [Theory]
-        [InlineData(100.0, 95)]
-        [InlineData(150.0, 95)]
-        [InlineData(95.0, 95)]
-        [InlineData(94.99, 90)]
-        [InlineData(90.0, 90)]
-        [InlineData(89.99, 80)]
-        [InlineData(89.995, 90)]
-        [InlineData(85.0, 80)]
-        [InlineData(80.0, 80)]
-        [InlineData(79.995, 80)]
-        [InlineData(79.994, 70)]
-        [InlineData(79.99, 70)]
-        [InlineData(70.0, 70)]
-        [InlineData(69.995, 70)]
-        [InlineData(69.99, 60)]
-        [InlineData(60.0, 60)]
-        [InlineData(59.995, 60)]
-        [InlineData(59.99, 50)]
-        [InlineData(50.0, 50)]
-        [InlineData(49.995, 50)]
-        [InlineData(49.994, 40)]
-        [InlineData(49.99, 40)]
-        [InlineData(40.0, 40)]
-        [InlineData(39.995, 40)]
-        [InlineData(39.994, 0)]
-        [InlineData(39.99, 0)]
-        [InlineData(0.0, 0)]
-        [InlineData(-5.0, 0)]
-        public void RunRankBucket_ShouldRoundDisplayedSkillThenNormalizeToPersistedBucket(double playingSkill, int expectedBucket)
-        {
-            Assert.Equal(expectedBucket, SongScore.RunRankBucket(playingSkill));
-        }
-
-        [Theory]
-        [InlineData(double.NaN, 0)]
-        [InlineData(double.PositiveInfinity, 0)]
-        [InlineData(double.NegativeInfinity, 0)]
-        [InlineData(1e300, 95)]
-        [InlineData(-1e300, 0)]
-        public void RunRankBucket_WithExtremeValues_ShouldNotOverflow(double playingSkill, int expectedBucket)
-        {
-            Assert.Equal(expectedBucket, SongScore.RunRankBucket(playingSkill));
-        }
-
-        [Theory]
-        [InlineData(39.99499999999995, "39.99", 0)]
-        [InlineData(49.99499999999995, "49.99", 40)]
-        [InlineData(59.99499999999995, "59.99", 50)]
-        [InlineData(69.99499999999995, "69.99", 60)]
-        [InlineData(79.99499999999995, "79.99", 70)]
-        [InlineData(89.99499999999995, "89.99", 80)]
-        [InlineData(94.99499999999995, "94.99", 90)]
-        public void RunRankBucket_WhenBinaryRoundingIsNearBoundary_ShouldMatchDisplayedSkill(
-            double playingSkill, string expectedText, int expectedBucket)
-        {
-            Assert.Equal(expectedText, SkillValueFormatter.Format(playingSkill));
-            Assert.Equal(expectedBucket, SongScore.RunRankBucket(playingSkill));
-        }
-
-        [Fact]
-        public void RunRankBucket_WhenCultureUsesCommaSeparator_ShouldClassifyDisplayedSkill()
-        {
-            var originalCulture = CultureInfo.CurrentCulture;
-            try
-            {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-                Assert.Equal(40, SongScore.RunRankBucket(39.995));
-            }
-            finally
-            {
-                CultureInfo.CurrentCulture = originalCulture;
-            }
-        }
-
-        [Fact]
-        public void RunRankBucket_WithExactBoundaryFloatInaccuracy_ShouldGradeExpectedBucket()
-        {
-            // 500 notes: 7 Perfect, 483 Great, full combo = 50.0 theoretically, but produces 49.99999999999999 in double
-            double rawSkill = SongScore.CalculatePlayingSkill(totalNotes: 500, perfect: 7, great: 483, maxCombo: 500);
-            Assert.True(rawSkill < 50.0 && rawSkill > 49.9999);
-            Assert.Equal(50, SongScore.RunRankBucket(rawSkill));
-            Assert.Equal("D", SongScore.RankString(SongScore.RunRankBucket(rawSkill)));
-        }
-
-        [Fact]
-        public void RankName_WhenNotPlayed_ShouldReturnDashes()
-        {
-            var score = new SongScore { PlayCount = 0, BestRank = 95 };
-            Assert.Equal("---", score.RankName);
-        }
-
-        [Fact]
-        public void RankName_WhenPlayedWithARankBucket_ShouldReturnA()
-        {
-            var score = new SongScore { PlayCount = 1, BestRank = 80 };
-            Assert.Equal("A", score.RankName);
-        }
-
         #endregion
 
         #region HasBeenPlayed Tests
@@ -453,14 +261,6 @@ namespace DTXMania.Test.Song
         #endregion
 
         #region Clone Tests
-
-        [Fact]
-        public void Clone_ShouldNormalizeBestRankToBucket()
-        {
-            var score = new SongScore { BestRank = 85, PlayCount = 3 };
-            var clone = score.Clone();
-            Assert.Equal(80, clone.BestRank);
-        }
 
         [Fact]
         public void Clone_ShouldPreserveAllFields()
@@ -505,7 +305,8 @@ namespace DTXMania.Test.Song
             Assert.Equal(score.Instrument, clone.Instrument);
             Assert.Equal(score.DifficultyLabel, clone.DifficultyLabel);
             Assert.Equal(score.BestScore, clone.BestScore);
-            Assert.Equal(score.BestRank, clone.BestRank);
+            // BestRank is no longer copied into clones (HPA-1121); it stays default.
+            Assert.Equal(0, clone.BestRank);
             Assert.Equal(score.BestSkillPoint, clone.BestSkillPoint);
             Assert.Equal(score.BestAchievementRate, clone.BestAchievementRate);
             Assert.Equal(score.PlayCount, clone.PlayCount);

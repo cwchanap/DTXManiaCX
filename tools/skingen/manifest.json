@@ -1150,22 +1150,6 @@
               31,
               28
             ],
-            "color": "#E9453A",
-            "h": 53,
-            "panel": true,
-            "size": 0.62,
-            "text": "F",
-            "w": 35,
-            "x": 245,
-            "y": 0
-          },
-          {
-            "box": [
-              2,
-              2,
-              31,
-              28
-            ],
             "color": "#DF5AE4",
             "h": 53,
             "panel": true,
@@ -2938,15 +2922,6 @@
       "optional": false,
       "recipe": {
         "source": "8_rankE.png",
-        "type": "copy"
-      },
-      "width": 274
-    },
-    "Graphics/8_rankF.png": {
-      "height": 274,
-      "optional": false,
-      "recipe": {
-        "source": "8_rankF.png",
         "type": "copy"
       },
       "width": 274

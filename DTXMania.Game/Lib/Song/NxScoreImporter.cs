@@ -16,22 +16,6 @@ namespace DTXMania.Game.Lib.Song
     public sealed class NxScoreImporter
     {
         /// <summary>
-        /// Maps an NX ERANK ordinal (SS=0..E=6, UNKNOWN=99) to the CX percentage bucket.
-        /// Returns -1 for "no rank" (unknown / out of range) meaning "leave rank unchanged".
-        /// </summary>
-        public static int MapNxRankToBucket(int ordinal) => ordinal switch
-        {
-            0 => 95,
-            1 => 90,
-            2 => 80,
-            3 => 70,
-            4 => 60,
-            5 => 50,
-            6 => 40,
-            _ => -1,
-        };
-
-        /// <summary>
         /// Applies the merge using the caller's tracked context. The chart's Id and
         /// SongId are read for score lookup and history merge. Persists all changes
         /// via SaveChangesAsync.
@@ -66,12 +50,7 @@ namespace DTXMania.Game.Lib.Song
                     ctx.SongScores.Add(score);
                 }
 
-                // Best fields (idempotent max).  Note stat block + BestAchievementRate are
-                // written together: achievement rate is a function of the note breakdown,
-                // so pairing a different play's rate with these note stats would produce
-                // an inconsistent "best".  HighSkill stays as Math.Max because it is
-                // computed from a different formula and is not derivable from the
-                // note breakdown.
+                // Note stats follow the best score. NX tracks the best achievement rate independently in HiSkill.
                 if (data.BestScore > score.BestScore)
                 {
                     score.BestScore = data.BestScore;
@@ -80,6 +59,13 @@ namespace DTXMania.Game.Lib.Song
                     score.BestGood = data.BestGood;
                     score.BestPoor = data.BestPoor;
                     score.BestMiss = data.BestMiss;
+                }
+                // HiSkill PlaySkill is a 0-100 percentage; only a finite in-domain
+                // value may raise the stored best - malformed ini values are
+                // ignored, never clamped into an unbeatable record.
+                if (SongScore.IsValidAchievementRate(data.BestAchievementRate)
+                    && data.BestAchievementRate > score.BestAchievementRate)
+                {
                     score.BestAchievementRate = data.BestAchievementRate;
                 }
                 score.TotalNotes = Math.Max(score.TotalNotes, data.TotalChips);
@@ -101,10 +87,6 @@ namespace DTXMania.Game.Lib.Song
                         || (hasBest && nxSkillRecord && nxReached == storedReached))
                         score.ProgressBar = candidate;
                 }
-
-                int existingNorm = SongScore.NormalizeRankPercentage(score.BestRank);
-                int nxBucket = MapNxRankToBucket(data.BestRankOrdinal);
-                score.BestRank = nxBucket >= 0 ? Math.Max(existingNorm, nxBucket) : existingNorm;
 
                 // Full combo means the player hit every chip in the chart without missing.
                 // Comparing BestMaxCombo against the sum of the judgment counts is wrong:

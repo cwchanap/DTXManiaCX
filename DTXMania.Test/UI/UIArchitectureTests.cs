@@ -327,6 +327,7 @@ namespace DTXMania.Test.UI
                         Instrument = EInstrumentPart.DRUMS,
                         BestScore = 950000,
                         BestRank = 85,
+                        BestAchievementRate = 75,
                         HighSkill = 87.42,
                         PlayCount = 5,
                         FullCombo = false

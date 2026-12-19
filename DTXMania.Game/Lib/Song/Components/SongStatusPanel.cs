@@ -1595,9 +1595,8 @@ namespace DTXMania.Game.Lib.Song.Components
             int rankY = y - RankIconOffsetY;
             int iconH = _skillIconTexture.Height;
 
-            // Rank symbol (clamp to valid range 0-7: SS through F)
-            int normalizedBestRank = SongScore.NormalizeRankPercentage(score.BestRank);
-            int rankIndex = SongScore.ComputeRankIndex(normalizedBestRank);
+            // Rank symbol (sprite-sheet column 0–6: SS through E (NX ERANK))
+            int rankIndex = (int)score.BestRankGrade;
             _skillIconTexture.Draw(spriteBatch, new Vector2(x + RankIconOffsetX, rankY),
                 new Rectangle(RankIconWidth * rankIndex, 0, RankIconWidth, iconH));
 
