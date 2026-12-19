@@ -56,7 +56,7 @@ public sealed class GameplayRankSmokeTests
             ArtifactRoot = Path.Combine(fixture.ArtifactRoot, "rank-smoke")
         };
 
-        await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
+        E2EClientBundle? bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
         E2EClientBundle? relaunchBundle = null;
@@ -91,7 +91,9 @@ public sealed class GameplayRankSmokeTests
 
             // Shut the first game down so songs.db is released before the
             // in-process write that stands in for the unassisted 77% run.
-            await bundle.DisposeAsync();
+            var firstRun = bundle;
+            bundle = null;
+            await DisposeAndWriteProcessLogsAsync(firstRun, fixture, "rank-first-run");
 
             // === In-process write: the unassisted 77% row via the production store ===
             var songsDbPath = Path.Combine(fixture.AppDataRoot, "songs.db");
@@ -206,14 +208,7 @@ public sealed class GameplayRankSmokeTests
                 relaunchClient, fixture, "songselect-regraded.png", cancellation.Token);
             var relaunch = relaunchBundle;
             relaunchBundle = null;
-            try
-            {
-                await relaunch.DisposeAsync();
-            }
-            finally
-            {
-                await WriteProcessLogsAsync(fixture, relaunch.Process, "rank-relaunch");
-            }
+            await DisposeAndWriteProcessLogsAsync(relaunch, fixture, "rank-relaunch");
 
             // No play happened on relaunch: the score row is untouched.
             await using (var context = new SongDbContext(dbOptions))
@@ -243,18 +238,17 @@ public sealed class GameplayRankSmokeTests
             {
                 var relaunch = relaunchBundle;
                 relaunchBundle = null;
-                try
-                {
-                    await relaunch.DisposeAsync();
-                }
-                finally
-                {
-                    await WriteProcessLogsAsync(fixture, relaunch.Process, "rank-relaunch");
-                }
+                await DisposeAndWriteProcessLogsAsync(relaunch, fixture, "rank-relaunch");
+            }
+
+            if (bundle is not null)
+            {
+                var firstRun = bundle;
+                bundle = null;
+                await DisposeAndWriteProcessLogsAsync(firstRun, fixture, "rank-first-run");
             }
 
             E2EArtifactWriter.CopyFixtureFiles(fixture);
-            await WriteProcessLogsAsync(fixture, process, "rank-first-run");
         }
     }
 
@@ -278,6 +272,21 @@ public sealed class GameplayRankSmokeTests
         await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellationToken);
         await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
         await WaitForStageAsync(client, "SongSelect", TimeSpan.FromSeconds(45), cancellationToken);
+    }
+
+    private static async Task DisposeAndWriteProcessLogsAsync(
+        E2EClientBundle bundle,
+        E2EFixture fixture,
+        string artifactPrefix)
+    {
+        try
+        {
+            await bundle.DisposeAsync();
+        }
+        finally
+        {
+            await WriteProcessLogsAsync(fixture, bundle.Process, artifactPrefix);
+        }
     }
 
     private static async Task WriteProcessLogsAsync(
