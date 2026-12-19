@@ -34,7 +34,8 @@ public sealed class DisplayKeepAwakeSmokeTests
         var process = bundle.Process;
         var client = bundle.Client;
         var samples = new List<KeepAwakeSample>();
-        var foregroundSightings = 0;
+        var foregroundReads = 0;
+        Exception? lastProbeError = null;
 
         try
         {
@@ -60,12 +61,12 @@ public sealed class DisplayKeepAwakeSmokeTests
                 "The game health endpoint did not report its process id.");
             using var game = Process.GetProcessById(health.ProcessId.Value);
 
-            bool TryRecordForegroundSighting(int before, int after)
+            int ReadForegroundPid()
             {
-                var isForeground = before == game.Id && after == game.Id;
-                if (isForeground)
-                    foregroundSightings++;
-                return isForeground;
+                var pid = GetForegroundProcessId();
+                if (pid == game.Id)
+                    foregroundReads++;
+                return pid;
             }
 
             async Task<KeepAwakeSample> SampleOnceAsync(CancellationToken token)
@@ -75,7 +76,7 @@ public sealed class DisplayKeepAwakeSmokeTests
                 // reads can observe it. The result is ignored on purpose —
                 // Windows may refuse the steal.
                 _ = SetForegroundWindow(game.MainWindowHandle);
-                var foregroundBefore = GetForegroundProcessId();
+                var foregroundBefore = ReadForegroundPid();
 
                 IReadOnlyDictionary<string, IReadOnlyList<string>> requests;
                 try
@@ -83,22 +84,21 @@ public sealed class DisplayKeepAwakeSmokeTests
                     var (output, exitCode) = await RunPowerRequestsAsync(token);
                     requests = ParsePowerRequests(output, exitCode);
                 }
-                catch (Exception)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // The listing is unusable: still take the second
-                    // foreground read so the timeout diagnosis can tell
-                    // "game was foreground but powercfg failed" apart from
-                    // "game never became foreground", then rethrow with the
-                    // original error and stack intact for Eventually's retry.
-                    TryRecordForegroundSighting(foregroundBefore, GetForegroundProcessId());
+                    // Retain the underlying error outside Eventually, which
+                    // clears its own lastException after any later successful
+                    // probe; still take this probe's second foreground read so
+                    // a single matching read counts as diagnosis evidence,
+                    // then rethrow with the original stack for the retry.
+                    lastProbeError = ex;
+                    ReadForegroundPid();
                     throw;
                 }
 
-                var foreground = TryRecordForegroundSighting(
-                    foregroundBefore,
-                    GetForegroundProcessId());
+                var foregroundAfter = ReadForegroundPid();
                 var sample = new KeepAwakeSample(
-                    foreground,
+                    foregroundBefore == game.Id && foregroundAfter == game.Id,
                     ListsGameExecutable(requests, "DISPLAY"),
                     ListsGameExecutable(requests, "SYSTEM"));
                 samples.Add(sample);
@@ -117,7 +117,8 @@ public sealed class DisplayKeepAwakeSmokeTests
             }
             catch (TimeoutException ex)
             {
-                Assert.Fail($"{DescribeMissingEvidence(samples, foregroundSightings)}\n{ex.Message}");
+                Assert.Fail(
+                    $"{DescribeMissingEvidence(samples, foregroundReads, lastProbeError)}\n{ex.Message}");
             }
 
             Assert.True(game.CloseMainWindow(), "CloseMainWindow was refused by the game process.");
@@ -245,41 +246,63 @@ public sealed class DisplayKeepAwakeSmokeTests
     }
 
     /// <summary>
-    /// True for lines shaped like a powercfg request entry
-    /// (<c>[PROCESS] ...</c>, <c>[SERVICE] ...</c>, <c>[DRIVER] ...</c>): an
-    /// opening bracket and a closing bracket followed by a space and the
-    /// request detail.
+    /// True for lines shaped like a powercfg request entry: an opening
+    /// bracket, a whitelisted caller tag (<c>PROCESS</c>, <c>SERVICE</c>, or
+    /// <c>DRIVER</c> — the only tags <c>powercfg /requests</c> emits),
+    /// <c>] </c>, then a nonempty detail. Empty, unknown, or malformed tags
+    /// are not entries, so they cannot make a malformed section look valid.
     /// </summary>
-    private static bool IsRequestEntry(string line) =>
-        line.StartsWith('[') && line.Contains("] ", StringComparison.Ordinal);
+    private static bool IsRequestEntry(string line)
+    {
+        if (!line.StartsWith('['))
+            return false;
+
+        var closeBracket = line.IndexOf(']');
+        if (closeBracket <= 1
+            || closeBracket + 1 >= line.Length
+            || line[closeBracket + 1] != ' ')
+            return false;
+
+        var tag = line[1..closeBracket];
+        return tag is "PROCESS" or "SERVICE" or "DRIVER"
+            && closeBracket + 2 < line.Length;
+    }
 
     /// <summary>
-    /// Turns a polling timeout into the diagnoses the evidence supports:
-    /// foreground with a usable listing but no request (feature), foreground
-    /// sightings whose listings were all unusable (powercfg failure — the
-    /// underlying error rides along in the timeout message), or never
-    /// foreground at all (environment).
+    /// Turns a polling timeout into the diagnosis the evidence supports:
+    /// foreground with a usable listing but no request (feature), any
+    /// individual foreground read without a confirmed-foreground usable
+    /// listing (focus or powercfg — a retained probe error says which), or
+    /// never foreground at all (environment). A retained probe error is
+    /// appended whenever one exists, since Eventually clears its own
+    /// lastException after any later successful probe.
     /// </summary>
     internal static string DescribeMissingEvidence(
         IReadOnlyList<KeepAwakeSample> samples,
-        int foregroundSightings)
+        int foregroundReads,
+        Exception? probeError)
     {
+        string diagnosis;
         var lastForeground = samples.LastOrDefault(sample => sample.Foreground);
         if (lastForeground is not null)
         {
-            return "The game window was foreground, but the keep-awake request was missing "
+            diagnosis = "The game window was foreground, but the keep-awake request was missing "
                 + $"(DISPLAY={lastForeground.InDisplay}, SYSTEM={lastForeground.InSystem}).";
         }
-
-        if (foregroundSightings > 0)
+        else if (foregroundReads > 0)
         {
-            return "The game window was foreground, but powercfg /requests never produced "
-                + $"a usable request listing across {foregroundSightings} foreground "
-                + "observations, so the keep-awake request could not be checked.";
+            diagnosis = "The game window was seen on foreground reads, but was never confirmed "
+                + "foreground on both reads around a usable powercfg /requests listing.";
+        }
+        else
+        {
+            diagnosis = "The game window never became foreground on this runner, "
+                + "so the keep-awake request could not be observed.";
         }
 
-        return "The game window never became foreground on this runner, "
-            + "so the keep-awake request could not be observed.";
+        return probeError is null
+            ? diagnosis
+            : $"{diagnosis}\nLast probe error: {probeError.GetType().Name}: {probeError.Message}";
     }
 
     private static bool ListsGameExecutable(
@@ -391,6 +414,7 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
         SYSTEM:
         [PROCESS] \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe
         [DRIVER] \Device\HarddiskVolume3\Windows\System32\drivers\example.sys
+        [SERVICE] Example KeepAwake Service
         AWAYMODE:
         None.
         EXECUTION:
@@ -426,7 +450,7 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
             .ToArray();
         Assert.Equal(new[] { "DISPLAY", "SYSTEM" }, sectionsListingGame);
         Assert.Single(requests["DISPLAY"]);
-        Assert.Equal(2, requests["SYSTEM"].Count);
+        Assert.Equal(3, requests["SYSTEM"].Count);
         Assert.Empty(requests["AWAYMODE"]);
         Assert.Empty(requests["EXECUTION"]);
     }
@@ -452,6 +476,10 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
     [Theory]
     [InlineData("DISPLAY:\nSYSTEM:\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
     [InlineData("DISPLAY:\nthis is not a request entry\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
+    [InlineData("DISPLAY:\n[] bogus\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
+    [InlineData("DISPLAY:\n[UNKNOWN] detail\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
+    [InlineData("DISPLAY:\n[PROCESS]\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
+    [InlineData("DISPLAY:\n[PROCESS]no-space-detail\nSYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n")]
     public void ParsePowerRequests_RequiredSectionWithoutNoneOrRequestEntries_ShouldThrow(string output)
     {
         Assert.Throws<InvalidDataException>(() =>
@@ -491,7 +519,8 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
                 new KeepAwakeSample(Foreground: false, InDisplay: false, InSystem: false),
                 new KeepAwakeSample(Foreground: false, InDisplay: true, InSystem: true),
             },
-            foregroundSightings: 0);
+            foregroundReads: 0,
+            probeError: null);
 
         Assert.Contains("never became foreground", message, StringComparison.Ordinal);
     }
@@ -505,21 +534,46 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
                 new KeepAwakeSample(Foreground: false, InDisplay: false, InSystem: false),
                 new KeepAwakeSample(Foreground: true, InDisplay: true, InSystem: false),
             },
-            // Sightings alone never override a usable foreground sample: the
-            // request-missing diagnosis still wins when one exists.
-            foregroundSightings: 3);
+            // Read evidence alone never overrides a usable foreground
+            // sample: the request-missing diagnosis still wins when one
+            // exists.
+            foregroundReads: 3,
+            probeError: null);
 
         Assert.Contains("DISPLAY=True, SYSTEM=False", message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void DescribeMissingEvidence_ForegroundWithOnlyUnusableListings_ShouldReportListingFailure()
+    public void DescribeMissingEvidence_SingleReadSightingWithUnusableListing_ShouldNotReportNeverForeground()
     {
+        // One probe's first read saw the game but its listing failed: a
+        // single foreground read is still evidence, so the timeout must not
+        // claim the window never became foreground.
         var message = DisplayKeepAwakeSmokeTests.DescribeMissingEvidence(
             Array.Empty<KeepAwakeSample>(),
-            foregroundSightings: 4);
+            foregroundReads: 1,
+            probeError: new InvalidDataException(
+                "powercfg /requests output has no 'SYSTEM:' section"));
 
-        Assert.Contains("never produced a usable request listing", message, StringComparison.Ordinal);
+        Assert.Contains("seen on foreground reads", message, StringComparison.Ordinal);
+        Assert.Contains("no 'SYSTEM:' section", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("never became foreground", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeMissingEvidence_RetainedErrorSurvivesLaterBackgroundSample_ShouldKeepProbeError()
+    {
+        // Sequence: a probe fails (one read saw the game, error retained),
+        // then a later probe succeeds with a background sample — Eventually
+        // clears its own lastException, but the test-local error must still
+        // reach the timeout message.
+        var message = DisplayKeepAwakeSmokeTests.DescribeMissingEvidence(
+            new[] { new KeepAwakeSample(Foreground: false, InDisplay: false, InSystem: false) },
+            foregroundReads: 1,
+            probeError: new InvalidDataException("powercfg /requests exited with code 1"));
+
+        Assert.Contains("seen on foreground reads", message, StringComparison.Ordinal);
+        Assert.Contains("exited with code 1", message, StringComparison.Ordinal);
         Assert.DoesNotContain("never became foreground", message, StringComparison.Ordinal);
     }
 
