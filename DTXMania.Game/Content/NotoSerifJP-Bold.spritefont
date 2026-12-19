@@ -12,30 +12,39 @@
         <Start>&#32;</Start>
         <End>&#126;</End>
       </CharacterRegion>
-      <!-- Ranges verified against the shipped NotoSerifJP-Bold.otf cmap (HPA-736). -->
+      <!-- Symbol and non-Japanese script blocks the shipped face carries, so song
+           titles such as "新世界のα" or "Ponchi♪" draw their real glyphs. Codepoints
+           a block holds but the face lacks bake to the shared .notdef glyph, which
+           ManagedFont drops from coverage, so whole blocks are safe here. -->
+      <!-- Latin-1 Supplement, Latin Extended-A and -B -->
       <CharacterRegion>
         <Start>&#xA0;</Start>
-        <End>&#xFF;</End>
+        <End>&#x24F;</End>
       </CharacterRegion>
+      <!-- Greek and Cyrillic -->
       <CharacterRegion>
-        <Start>&#x2013;</Start>
-        <End>&#x2014;</End>
+        <Start>&#x370;</Start>
+        <End>&#x4FF;</End>
       </CharacterRegion>
+      <!-- General Punctuation -->
       <CharacterRegion>
-        <Start>&#x2018;</Start>
-        <End>&#x201A;</End>
+        <Start>&#x2010;</Start>
+        <End>&#x205E;</End>
       </CharacterRegion>
+      <!-- Letterlike, Number Forms (Ⅰ), Arrows, Mathematical Operators (∫) -->
       <CharacterRegion>
-        <Start>&#x201C;</Start>
-        <End>&#x201E;</End>
+        <Start>&#x2100;</Start>
+        <End>&#x22FF;</End>
       </CharacterRegion>
+      <!-- Enclosed Alphanumerics (①) -->
       <CharacterRegion>
-        <Start>&#x2020;</Start>
-        <End>&#x2022;</End>
+        <Start>&#x2460;</Start>
+        <End>&#x24FF;</End>
       </CharacterRegion>
+      <!-- Geometric Shapes, Miscellaneous Symbols (☆ ♡ ♪), Dingbats -->
       <CharacterRegion>
-        <Start>&#x2026;</Start>
-        <End>&#x2026;</End>
+        <Start>&#x25A0;</Start>
+        <End>&#x27BF;</End>
       </CharacterRegion>
       <CharacterRegion>
         <Start>&#12352;</Start>
@@ -46,7 +55,7 @@
         <End>&#12543;</End>
       </CharacterRegion>
       <CharacterRegion>
-        <Start>&#12289;</Start>
+        <Start>&#12288;</Start>
         <End>&#12351;</End>
       </CharacterRegion>
       <CharacterRegion>
@@ -60,11 +69,6 @@
       <CharacterRegion>
         <Start>&#65280;</Start>
         <End>&#65519;</End>
-      </CharacterRegion>
-      <!-- Bookmark star marker (★ U+2605) -->
-      <CharacterRegion>
-        <Start>&#9733;</Start>
-        <End>&#9733;</End>
       </CharacterRegion>
     </CharacterRegions>
   </Asset>

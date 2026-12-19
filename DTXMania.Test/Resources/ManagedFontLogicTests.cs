@@ -475,6 +475,25 @@ public class ManagedFontLogicTests
         Assert.True(font.SupportsCharacter('…'));
     }
 
+    // Symbols seen in real song titles and artists ("新世界のα", "Ponchi♪",
+    // "ハッピー☆ラッキー", "Zeus：Ⅰ", "Freedom Dive ↓", "∫ -integral-") must be
+    // real baked glyphs in both CJK faces, not the '*' default substitution.
+    // U+03E2 (Coptic) sits inside the baked Greek block but neither face has
+    // it, so it bakes to .notdef and must stay unsupported.
+
+    [Theory]
+    [InlineData("NotoSerifJP")]
+    [InlineData("NotoSerifJP-Bold")]
+    [InlineData("BIZUDPGothic")]
+    public void SupportsCharacter_WithRealCjkXnb_ShouldCoverSongTitleSymbols(string assetName)
+    {
+        var font = CreateFontFromXnb(assetName);
+
+        foreach (var symbol in "α♪☆♡Ⅰ↓∫①※―\u3000")
+            Assert.True(font.SupportsCharacter(symbol), $"{assetName} lacks U+{(int)symbol:X4}");
+        Assert.False(font.SupportsCharacter('\u03E2'));
+    }
+
     [Theory]
     [InlineData("Orbitron-24", false)]
     [InlineData("ShareTechMono-14", true)]
