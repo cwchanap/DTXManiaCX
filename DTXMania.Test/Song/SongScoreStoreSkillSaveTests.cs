@@ -518,11 +518,11 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public async Task UpdateScoreAsync_CalculatedSkillJustBelowFifty_ShouldSaveD()
+        public async Task UpdateScoreAsync_CalculatedSkillJustBelowFiftyThree_ShouldSaveC()
         {
-            var skill = SongScore.CalculatePlayingSkill(500, 7, 483, 500);
-            Assert.True(skill < 50);
-            await AssertNewRunRankAsync(skill, SongRank.D, "D: 50.00");
+            var skill = SongScore.CalculatePlayingSkill(500, 45, 434, 499);
+            Assert.True(skill < 53);
+            await AssertNewRunRankAsync(skill, SongRank.C, "C: 53.00");
         }
 
         private async Task AssertNewRunRankAsync(double playingSkill, SongRank expectedGrade, string expectedHistory)
