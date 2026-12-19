@@ -42,6 +42,19 @@ public sealed class DisplayKeepAwakeSmokeTests
         try
         {
             var startOptions = E2EGameLaunch.CreateOptions(fixture);
+            // powercfg /requests carries no PID: another copy of the game that
+            // already holds a request would make this test pass for the wrong process.
+            var existingGameProcesses = Process.GetProcessesByName(
+                Path.GetFileNameWithoutExtension(GameExecutableName));
+            try
+            {
+                Assert.Empty(existingGameProcesses);
+            }
+            finally
+            {
+                foreach (var existingGameProcess in existingGameProcesses)
+                    existingGameProcess.Dispose();
+            }
             process.Start(startOptions);
             await process.WaitForStartupAsync(
                 client.GetHealthAsync,

@@ -1019,6 +1019,52 @@ namespace DTXMania.Test
         }
 
         [Fact]
+        public void Update_WhenKeepAwakeAcquisitionFails_ShouldRetryWhileWindowStaysActive()
+        {
+            var stageManager = new Mock<IStageManager>();
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+            var graphicsManager = new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager());
+            var game = CreateGameForUpdate(inputManager, stageManager.Object, graphicsManager);
+            game.DisplayKeepAwakeResults = new Queue<bool>(new[] { false, true });
+            game.WindowActive = true;
+
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "Update",
+                new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(16)));
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "Update",
+                new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(32)));
+
+            Assert.Equal(new[] { true, true }, game.DisplayKeepAwakeCalls);
+        }
+
+        [Fact]
+        public void OnGameExiting_AfterKeepAwakeReleaseFails_ShouldRetryRelease()
+        {
+            var stageManager = new Mock<IStageManager>();
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+            var graphicsManager = new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager());
+            var game = CreateGameForUpdate(inputManager, stageManager.Object, graphicsManager);
+            game.DisplayKeepAwakeResults = new Queue<bool>(new[] { true, false, true });
+            game.WindowActive = true;
+
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "Update",
+                new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(16)));
+            game.WindowActive = false;
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "Update",
+                new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(32)));
+            ReflectionHelpers.InvokePrivateMethod(game, "OnGameExiting", null!, EventArgs.Empty);
+
+            Assert.Equal(new[] { true, false, false }, game.DisplayKeepAwakeCalls);
+        }
+
+        [Fact]
         public void DrainMainThreadActions_WhenActionsAreQueued_ShouldExecuteThemInOrder()
         {
             var game = CreateGameForLifecycle();
@@ -2322,7 +2368,15 @@ namespace DTXMania.Test
 
             internal override bool IsWindowActive => WindowActive;
 
-            internal override void ApplyDisplayKeepAwake(bool keepAwake) => DisplayKeepAwakeCalls.Add(keepAwake);
+            public Queue<bool>? DisplayKeepAwakeResults { get; set; }
+
+            internal override bool ApplyDisplayKeepAwake(bool keepAwake)
+            {
+                DisplayKeepAwakeCalls.Add(keepAwake);
+                return DisplayKeepAwakeResults?.Count > 0
+                    ? DisplayKeepAwakeResults.Dequeue()
+                    : true;
+            }
 
             internal override bool ShouldToggleFullscreen(KeyboardState keyboardState)
             {
