@@ -7,88 +7,118 @@
 
 ## Single-PR checklist
 
-Use TDD for each task: change or add the tests first, watch them fail, then change the code.
+Use TDD for each task: change or add the tests first, watch them fail, then change the code. The old rank helpers stay in place until Task 6. That way the solution builds and the touched suites pass at the end of every task. Each task ends with `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` and the test classes it names.
 
-### Task 1 — The rank function (`DTXMania.Game/Lib/Song/Entities/SongScore.cs`)
+### Task 1 — Add `SongRank` and the new helpers (old code untouched)
 
-- [ ] Add `RankIndex(double achievementRate)`, `RankString(int rankIndex)` (0–6, `"---"` otherwise) and `[NotMapped] BestRankIndex => RankIndex(BestAchievementRate)`, exactly as in the spec.
-- [ ] Delete `NormalizeRankPercentage`, `ComputeRankIndex`, `RankMultiplier`, `RunRankBucket`, `RankName` and the legacy `UpdateScore`. Stop copying `BestRank` in `Clone`. Keep the `BestRank` property with the comment `Unused since HPA-1121; drop at the next songs.db schema bump.`
-- [ ] `DTXMania.Test/Song/SongScoreTests.cs`: replace the bucket, `RankName` and `UpdateScore` tests with:
-  - A `RankIndex` theory for every boundary, at the value and just below it: 95.00→0, 94.99→1, 80.00→1, 79.99→2, 73.00→2, 72.99→3, 63.00→3, 62.99→4, 53.00→4, 52.99→5, 45.00→5, 44.99→6. Also 77.00→2, 100→0, 0→6, -5→6, 150→0, NaN→6 and ±∞→6.
-  - The display-rounding cases: 72.995 is shown as 73.00, so it is A (2). Keep the comma-culture test. Keep the binary-rounding-near-boundary test, with its values moved to the new thresholds.
-  - A `RankString` theory for 0..6 plus 7 and -1 → `"---"`.
-  - `BestRankIndex_ShouldRankBestAchievementRate_NotBestRank`: BestRank = 70, BestAchievementRate = 77 gives 2.
-  - The `Clone` test no longer expects `BestRank` to be normalized.
+- [ ] `DTXMania.Game/Lib/Song/Entities/Enums.cs`: add `public enum SongRank { SS = 0, S = 1, A = 2, B = 3, C = 4, D = 5, E = 6 }`, with the doc comment from the spec.
+- [ ] `SongScore.cs`: add `ComputeRank(double achievementRate) -> SongRank`, `RankString(SongRank)` and `[NotMapped] SongRank BestRankGrade`, exactly as in the spec. Keep every existing rank method for now.
+- [ ] `DTXMania.Test/Song/SongScoreTests.cs`: add these tests.
+  - A `ComputeRank` theory for every boundary, at the value and just below it: 95.00→SS, 94.99→S, 80.00→S, 79.99→A, 73.00→A, 72.99→B, 63.00→B, 62.99→C, 53.00→C, 52.99→D, 45.00→D, 44.99→E. Also 77.00→A, 100→SS, 0→E, -5→E, 150→SS, NaN→E and ±∞→E.
+  - The display-rounding case: 72.995 is shown as 73.00, so it is A.
+  - A comma-culture case, matching the existing `RunRankBucket` culture test.
+  - A `RankString(SongRank)` theory for SS..E, plus `(SongRank)99` → `"---"`.
+  - `BestRankGrade_ShouldRankBestAchievementRate_NotBestRank`: BestRank = 70, BestAchievementRate = 77 gives A.
 
-### Task 2 — Result screen
+### Task 2 — Result screen uses `SongRank`
 
-- [ ] `ResultScreenModel.cs`: remove `ResultRank.F`. `ComputeRank` becomes `(ResultRank)SongScore.RankIndex(playingSkill)`. `GetRankLabel` becomes `SongScore.RankString((int)rank)`.
-- [ ] `ResultScreenRenderer.cs`: drop the `ResultRank.F` cases in `GetRankTexturePath` and `GetRankBackgroundPath`.
-- [ ] `TexturePath.cs`: delete `ResultRankF` and its entry in `GetAllTexturePaths`.
-- [ ] Tests:
-  - `ResultScreenModelTests`: rank theory on the new table, including `77.00 → A, "A"`. Rename `Create_ShouldComputeCXRankFromPlayingSkill` to say NX. The test for just below 50 becomes 44.99 → E.
-  - `ResultScreenRendererTests`: delete `Load_FRankModel_ShouldLoadFBadgeAndEBackground`. The inline case `0.0 → ResultRankF` becomes `ResultRankE`.
-  - `ResultScreenRendererWarningTests`: use `ResultRankE` as the missing badge.
+- [ ] `ResultScreenModel.cs`: delete the `ResultRank` enum. `Rank` becomes a `SongRank`. `ComputeRank` returns `SongScore.ComputeRank(playingSkill)`. Delete `GetRankLabel`; set `RankLabel` from `SongScore.RankString(rank)`.
+- [ ] `ResultScreenRenderer.cs`: switch on `SongRank` (SS–E). Remove the F cases.
+- [ ] `TexturePath.cs`: delete `ResultRankF` and its `GetAllTexturePaths` entry. The renderer was its only user.
+- [ ] Tests (rename `ResultRank` to `SongRank` throughout):
+  - `ResultScreenModelTests`:
+    - The rank theory uses the new table, including `77.00 → A, "A"`.
+    - Rename `Create_ShouldComputeCXRankFromPlayingSkill` to say NX, and make its oracle `SongScore.RankString(SongScore.ComputeRank(skill))`.
+    - The test for just below 50 becomes 44.99 → E.
+    - Move the unknown-value check of `GetRankLabel_WhenGivenUnknownRank_ShouldReturnPlaceholder` into the `RankString` theory.
+  - `ResultScreenRendererTests`:
+    - Delete `Load_FRankModel_ShouldLoadFBadgeAndEBackground`.
+    - Re-point the `Load_EachRank_ShouldLoadItsBadge` inline data to the new thresholds: `80.0` is now **S**, so A uses e.g. `77.0`, and `0.0` maps to `ResultRankE`. Keep the arcade-S case on a value of 80 or more.
+    - In `Load_LoadTextureFailure_ShouldNotThrow`, `PlayingSkill = 80.0` is now S (it was A). Update anything that depends on that.
+  - `ResultScreenRendererWarningTests`: use `ResultRankE` (skill 0.0) as the missing badge.
   - `TexturePathTests`: drop the F asserts.
 
 ### Task 3 — Score writes (`SongScoreStore.UpdateScoreAsync`)
 
 - [ ] Delete the `normalizedRunRank`/`normalizedBestRank`/`score.BestRank` block.
 - [ ] Remove `score.BestAchievementRate = summary.PlayingSkill` from the `newSkillRecord` block. Add `if (summary.PlayingSkill > score.BestAchievementRate) score.BestAchievementRate = summary.PlayingSkill;` with the NX HiSkill comment from the spec. `HighSkill` and `ProgressBar` keep their current rule.
-- [ ] History line: `var rank = SongScoreEntity.RankString(SongScoreEntity.RankIndex(summary.PlayingSkill));`.
-- [ ] `SongScoreStoreSkillSaveTests`:
-  - Turn the `BestRank` asserts into `BestAchievementRate` asserts.
-  - A 77.00% run writes a history line containing `(A: 77.00)` and gives `BestRankIndex == 2`.
-  - A worse run keeps the higher rate and its history line shows the run's own rank.
-  - A level-0 chart run still records its rate (it used to stay 0).
-  - A row seeded with BestRank = 90 and a lower rate is ranked from the rate.
+- [ ] History line: `var rank = SongScoreEntity.RankString(SongScoreEntity.ComputeRank(summary.PlayingSkill));`.
+- [ ] Tests:
+  - `SongScoreStoreSkillSaveTests`:
+    - Turn the `BestRank` asserts into `BestAchievementRate` / `BestRankGrade` asserts.
+    - A 77.00% run writes a history line containing `(A: 77.00)` and gives `BestRankGrade == SongRank.A`.
+    - A worse run keeps the higher rate and its history line shows the run's own rank.
+    - A level-0 chart run still records its rate (it used to stay 0).
+    - A row seeded with BestRank = 90 and a lower rate is ranked from the rate.
+  - `SongScoreStoreHighSkillTests.UpdateScoreAsync_GameSkillNotHigher_ShouldPreserveBestAchievementRate` and `AchievementRateRoundTripTests.BuildSongListFromDatabasePublicAsync_AfterLowerGameSkill_ShouldNotOverwriteBestAchievementRate` are named after the old `GameSkill > HighSkill` gate. They only pass because their lower-game-skill runs also have a lower rate.
+    - Rename them and their comments around a lower **rate**.
+    - Add a case with a higher rate and an equal or lower game skill. The rate must rise and `HighSkill` must not.
 
 ### Task 4 — NX import
 
 - [ ] `NxScoreIniParser`: `BestAchievementRate = GetDouble(hiSkill, "PlaySkill")`. Remove the `BestRankOrdinal` line.
 - [ ] `NxScoreData`: delete `BestRankOrdinal`. Correct the comment on `BestAchievementRate` to `[HiSkill.Drums] PlaySkill`.
-- [ ] `NxScoreImporter`: delete `MapNxRankToBucket` and the `BestRank` merge. Move `BestAchievementRate` out of the `BestScore` block to `score.BestAchievementRate = Math.Max(score.BestAchievementRate, data.BestAchievementRate);`. Update the comment there.
+- [ ] `NxScoreImporter`: delete `MapNxRankToBucket` and the `BestRank` merge. Move `BestAchievementRate` out of the `BestScore` block to `score.BestAchievementRate = Math.Max(score.BestAchievementRate, data.BestAchievementRate);`. Update that comment; it replaces the old rule that tied the rate to the best score (see the spec).
 - [ ] Tests:
   - `NxScoreIniParserTests`: the rate comes from `[HiSkill.Drums]`. Use an inline ini where `HiScore` and `HiSkill` have different `PlaySkill` values. Drop the ordinal asserts.
-  - `NxScoreImporterTests`: delete the ordinal→bucket theory. Add `Import_ShouldShowTheRankNxShowed`, which imports each fixture ini and asserts `BestRankIndex` equals that ini's `BestRankDrums` (`full` → 2/A at 77.74, `ext` → 1, `mas` → 1). Also add a test that a lower NX rate never lowers a higher CX rate.
+  - `NxScoreImporterTests`, changes that replace the old rule:
+    - Delete the ordinal→bucket theory.
+    - `FirstImport_ShouldSeedScoreAndSnapshot`: replace `BestRank == 90` / `RankString(s.BestRank) == "S"` with asserts on `BestAchievementRate` and `BestRankGrade == SongRank.S`.
+    - `CxHigherScoreWithHigherNxAchievementRate_ShouldKeepCxRate`: flip to the new rule; the higher NX rate now wins even when CX has the higher score. Rename it to match.
+    - `NxHigherScore_ShouldOverwriteAchievementRateAlongsideNoteStats`: the note stats still follow the higher NX score, but a lower NX rate must not overwrite CX's rate. Rename it to match.
+  - `NxScoreImporterTests`, new tests:
+    - `Import_ShouldShowTheRankNxShowed` imports each fixture ini and asserts that `BestRankGrade` matches that ini's `BestRankDrums`: `full` → A at 77.74, `ext` → S, `mas` → S.
   - `SongManagerNxImportTests` and `ConfigStageNxImportTests` keep passing unchanged. Their `BestRankDrums=` ini lines become ignored data.
 
 ### Task 5 — Song select and filter
 
-- [ ] `SongStatusPanel.cs` (around line 1598): `int rankIndex = score.BestRankIndex;` with the comment `0–6: SS through E (NX ERANK)`.
-- [ ] `SongBarRenderer.cs` (around line 363): `score.BestRankIndex <= 2 ? ClearStatus.Clear : ClearStatus.Failed`.
+- [ ] `SongStatusPanel.cs` (around line 1598): `int rankIndex = (int)score.BestRankGrade;` with the comment `sprite-sheet column 0–6: SS through E (NX ERANK)`.
+- [ ] `SongBarRenderer.cs` (around line 363): `score.BestRankGrade <= SongRank.A ? ClearStatus.Clear : ClearStatus.Failed`. Add a one-line comment saying that the lamp keeps "A or better" per HPA-1121, while the Cleared filter uses `ClearCount`.
 - [ ] `SongListFilterService.cs`: `anyCleared = scores.Any(s => s.PlayCount > 0 && s.ClearCount > 0)`. Delete `ClearedRankThreshold`.
 - [ ] `SongListNode.PopulatePlayHistoryFromCharts`: stop copying `BestRank`. Update the XML summary.
 - [ ] Tests:
-  - `SongStatusPanelLogicTests`: seed `BestAchievementRate`. Add one test where BestRank = 70 and the rate is 77.00, and the panel draws icon column 2.
+  - `SongStatusPanelLogicTests`:
+    - Seed `BestAchievementRate`.
+    - The expected column comes from `(int)score.BestRankGrade`.
+    - Add one test where BestRank = 70 and the rate is 77.00, and the panel draws icon column 2.
   - `SongBarRendererLogicTests` / `SongBarRendererSpeedLogicTests`: seed rates. The lamp is Clear at 73.00 and Failed at 72.99. FC still wins.
-  - `SongListFilterServiceTests`: delete `PlayedStatusCleared_WithRankBasedClearAndNoClearCount_ShouldStillWork` and the sub-bucket/ordinal test. Keep the ClearCount test. Add a test that a played chart with ClearCount 0 and a 99% rate is not cleared.
+  - `SongStatusPanelTests`, `SongBarRendererTests` and `UIArchitectureTests` seed `BestRank = 85..92` with no rate. Where a test depends on the rank or the lamp, seed the matching `BestAchievementRate`.
+  - `SongListFilterServiceTests`:
+    - Delete `PlayedStatusCleared_WithRankBasedClearAndNoClearCount_ShouldStillWork` and the sub-bucket/ordinal test.
+    - Keep the ClearCount test.
+    - Add a test that a played chart with ClearCount 0 and a 99% rate is not cleared.
   - `SongFilterCriteriaTests`, `SongListNodePlayHistoryTests`, `SongListNodeExtendedTests`: drop the asserts that `BestRank` is copied. Seed `ClearCount` where a test expects "cleared".
   - Leave tests that only round-trip the column (`SongCatalogStoreBulkImportTests`, `SongDatabaseSchemaVersionTests`, `SongDbSeeder`) as they are. The column still exists.
 
-### Task 6 — Remove the F badge from the System pack
+### Task 6 — Delete the old helpers and the F badge
 
+- [ ] `SongScore.cs`: delete `NormalizeRankPercentage`, `ComputeRankIndex`, `RankMultiplier`, `RunRankBucket`, `RankString(int)`, `RankName` and the legacy `UpdateScore`. Stop copying `BestRank` in `Clone`. Keep the `BestRank` property with the comment `Unused since HPA-1121; drop at the next songs.db schema bump.`
+- [ ] `SongScoreTests`: delete the old bucket, `RankName`, `UpdateScore`, `RunRankBucket` and `Clone_ShouldNormalizeBestRankToBucket` tests. Move the binary-rounding-near-boundary case to `ComputeRank` at the new thresholds.
 - [ ] `tools/skingen/generate_source.py`: remove the `8_rankF.png` row from `rank_map`.
 - [ ] `tools/skingen/descriptors.json` and `tools/skingen/manifest.json`: remove the `Graphics/8_rankF.png` entries.
 - [ ] `git rm tools/skingen/source/8_rankF.png System/Graphics/8_rankF.png`.
 - [ ] Run `python3 tools/skingen/skingen.py prompts` to regenerate `PROMPTS.md`. Do not run `generate_source.py`.
-- [ ] `rg -n "rankF|ResultRank\.F|RunRankBucket|NormalizeRankPercentage|ComputeRankIndex|MapNxRankToBucket|BestRankOrdinal" --glob '!DTXManiaNX/**' --glob '!docs/**'` returns nothing.
+- [ ] `rg -n "rankF|ResultRankF|\bResultRank\b|RunRankBucket|NormalizeRankPercentage|ComputeRankIndex|RankMultiplier|MapNxRankToBucket|BestRankOrdinal|RankName\b" --glob '!DTXManiaNX/**' --glob '!docs/**'` returns nothing.
 
 ### Task 7 — E2E: a 77% run grades A everywhere
 
 - [ ] `DTXMania.E2E/Fixtures/E2EFixtureBuilder.cs`:
+  - `SeedConfigDatabase` takes the AutoPlay lane set (`IReadOnlyCollection<int>`). Existing `Build` callers pass all lanes or none, so their behaviour does not change. `NoFail=True` is already seeded for every fixture.
   - Add `BuildRankFixture(runRoot, repoRoot, apiPort)`, following the `BuildTypographyFixture` pattern.
-  - Its chart has 77 BD chips (channel 13) and then 23 SN chips (channel 12), with every SN chip after the last BD chip.
-  - AutoPlay is on only for the BD lane (lane 5 in the LC, HH, LP, SN, HT, BD… order; confirm against `AutoPlay.{lane}` handling).
-  - `SeedConfigDatabase` takes the AutoPlay lane set. Existing `Build` callers pass all lanes or none, so their behaviour does not change.
+  - It uses the bundled default skin (the `useBundledDefaultSkin` path), so `8_rankA.png` and the song select rank icons are the real art.
+  - AutoPlay is on only for lane 5 (BD).
+  - The chart has 77 BD chips (channel 13) packed as 16ths, then 23 SN chips (channel 12), with every SN chip after the last BD chip. The chart finishes in about 13 s.
+  - Like the typography fixture, it refuses a run root that already holds databases.
+- [ ] `DTXMania.E2E/Fixtures/E2EFixtureBuilderTests.cs` (`Category=E2E-Support`): `BuildRankFixture` seeds `AutoPlay.5=true` and no other AutoPlay row, `NoFail=True` and the bundled skin token. Its chart parses to 77 BD and 23 SN chips, with every SN chip after the last BD chip.
 - [ ] New `DTXMania.E2E/GameplayRankSmokeTests.cs`, `[Trait("Category", "E2E")]`, test `GameplayRank_77PercentRun_ShouldGradeAOnResultHistoryAndSongSelect`:
-  1. Launch → Title → Enter → SongSelect → Enter → Performance → wait for Result with `ScoreSaveStatus == "Saved"`. Reuse the `E2EStageHelpers` / `GameplayAutoPlaySmokeTests` helpers.
+  1. Launch → Title → Enter → SongSelect → Enter. Then wait directly for `StageType == "Result" && ScoreSaveStatus == "Saved"`. Use `requireAutoPlay: false` for any `E2EStageHelpers` Performance wait. With one AutoPlay lane, `AutoPlayEnabled` is `false`, because it is only true when all 10 lanes are on, so the default waits would time out.
   2. Assert the Result telemetry: `PerfectCount == 77`, `MissCount == 23`, `TotalNotes == 100`. If the game's judging of auto chips gives a different rate, adjust the BD/SN split so the run lands on exactly 77.00%, and record why in the fixture comment.
   3. `CaptureRequiredScreenshotAsync(..., "result-rank.png")`.
   4. Read songs.db, using the same evidence reader as the speed-bucket test. Assert one DRUMS row with `BestAchievementRate` within 0.001 of 77.00, and its newest history line contains `(A: 77.00)`.
   5. Return to SongSelect, wait until it settles, then `CaptureRequiredScreenshotAsync(..., "songselect-rank.png")`.
-  6. Shut the game down. Set that row's `BestRank = 70` with `Microsoft.Data.Sqlite`, to simulate a row the old code graded B. Relaunch on the same run root (as the speed-bucket test does). Reach SongSelect with no new play, assert PlayCount is still 1, and `CaptureRequiredScreenshotAsync(..., "songselect-regraded.png")`.
-  7. On failure, dump artifacts with `E2EArtifactWriter`. On success, copy `songs.db` into the artifacts.
+  6. Shut the game down. Set that row's `BestRank = 70` with `Microsoft.Data.Sqlite`, to simulate a row the old code graded B.
+  7. Relaunch against the **same** `E2EFixture` with `E2EGameLaunch.CreateClientBundle(fixture)` / `CreateOptions(fixture)`. Do not call `BuildRankFixture` again. Reach SongSelect with no new play, assert PlayCount is still 1, and `CaptureRequiredScreenshotAsync(..., "songselect-regraded.png")`.
+  8. On failure, dump artifacts with `E2EArtifactWriter`. On success, copy `songs.db` into the artifacts.
 
 ### Task 8 — Verify and open the PR
 
@@ -102,12 +132,12 @@ This is shared logic, so one platform is enough. Every check is run by the agent
 
 | # | Ticket criterion | Check | Pass condition |
 | -- | -- | -- | -- |
-| A1 | Every boundary unit-tested | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongScoreTests\|FullyQualifiedName~ResultScreenModelTests"` | Green. The `RankIndex` theory covers 95/80/73/63/53/45, each at the value and just below. |
+| A1 | Every boundary unit-tested | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongScoreTests\|FullyQualifiedName~ResultScreenModelTests\|FullyQualifiedName~ResultScreenRenderer"` | Green. The `ComputeRank` theory covers 95/80/73/63/53/45, each at the value and just below. |
 | A2 | 77.00% shows A on Result and in the history line | `DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "FullyQualifiedName~GameplayRankSmokeTests"` | Green: 77 Perfect / 23 Miss, rate 77.00, history line `(A: 77.00)`. |
-| A3 | 77.00% shows A on Result (visual) | The agent opens `TestResults/e2e/**/result-rank.png` | The rank badge is the **A** art, and the achievement figure reads 77.00. There is no F or B badge. |
+| A3 | 77.00% shows A on Result (visual) | The agent opens `TestResults/e2e/**/result-rank.png` | The rank badge is the CX Neon **A** art, and the achievement figure reads 77.00. There is no F or B badge. |
 | A4 | 77.00% shows A in song select (visual) | The agent opens `songselect-rank.png` | The status panel cell for the fixture chart shows the **A** rank icon and 77.00%. The song bar shows the Clear lamp. |
 | A5 | An existing row at 77% shows A without a new play; no wipe | The agent opens `songselect-regraded.png`; the A2 test asserts PlayCount stays 1 after the relaunch | After `BestRank` was forced to 70 and the game relaunched on the same songs.db, the cell still shows **A** and the play is still there. |
 | A6 | Imported NX scores keep their NX rank | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~NxScore\|FullyQualifiedName~NxImport"` | Green. `Import_ShouldShowTheRankNxShowed` matches each fixture's `BestRankDrums`. |
-| A7 | The "Cleared" filter is correct | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongListFilterService\|FullyQualifiedName~SongBarRenderer\|FullyQualifiedName~SongStatusPanel"` | Green. Charts with ClearCount > 0 are listed. Played charts with no clear are hidden, whatever their rate. |
+| A7 | The "Cleared" filter is correct | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongListFilterService\|FullyQualifiedName~SongBarRenderer\|FullyQualifiedName~SongStatusPanel\|FullyQualifiedName~SongScoreStore\|FullyQualifiedName~AchievementRateRoundTrip"` | Green. Charts with ClearCount > 0 are listed. Played charts with no clear are hidden, whatever their rate. |
 | A8 | No songs.db wipe | `git diff main -- DTXMania.Game/Lib/Song/Entities/SongDatabase.cs` and the `SongDatabaseSchemaVersionTests` suite | No version change, and the suite is green. A5 also shows the row survives a relaunch. |
-| A9 | No regressions; the System pack is still valid | `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj`, `dotnet test DTXMania.Test/DTXMania.Test.csproj`, `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate`, and the existing `Category=E2E` gameplay smoke | All green. `validate` reports no missing assets. |
+| A9 | No regressions; the System pack is still valid | `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj`, `dotnet test DTXMania.Test/DTXMania.Test.csproj`, `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate`, and the existing `Category=E2E` gameplay smoke | All green. `validate` reports no missing assets. |
