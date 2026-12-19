@@ -204,15 +204,16 @@ public sealed class GameplayRankSmokeTests
                 cancellation.Token);
             await CaptureRequiredScreenshotAsync(
                 relaunchClient, fixture, "songselect-regraded.png", cancellation.Token);
+            var relaunch = relaunchBundle;
+            relaunchBundle = null;
             try
             {
-                await relaunchBundle.DisposeAsync();
+                await relaunch.DisposeAsync();
             }
             finally
             {
-                await WriteProcessLogsAsync(fixture, relaunchBundle.Process, "rank-relaunch");
+                await WriteProcessLogsAsync(fixture, relaunch.Process, "rank-relaunch");
             }
-            relaunchBundle = null;
 
             // No play happened on relaunch: the score row is untouched.
             await using (var context = new SongDbContext(dbOptions))
@@ -240,13 +241,15 @@ public sealed class GameplayRankSmokeTests
         {
             if (relaunchBundle is not null)
             {
+                var relaunch = relaunchBundle;
+                relaunchBundle = null;
                 try
                 {
-                    await WriteProcessLogsAsync(fixture, relaunchBundle.Process, "rank-relaunch");
+                    await relaunch.DisposeAsync();
                 }
                 finally
                 {
-                    await relaunchBundle.DisposeAsync();
+                    await WriteProcessLogsAsync(fixture, relaunch.Process, "rank-relaunch");
                 }
             }
 
