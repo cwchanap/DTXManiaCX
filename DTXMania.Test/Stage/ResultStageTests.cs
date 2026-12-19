@@ -1431,6 +1431,8 @@ namespace DTXMania.Test.Stage
             {
             }
 
+            internal override bool IsWindowActive => false;
+
             internal override void CompleteBaseUpdate(GameTime gameTime)
             {
             }

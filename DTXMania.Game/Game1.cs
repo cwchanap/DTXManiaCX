@@ -120,6 +120,9 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     private OfflineCaptureSession? _offlineCapture;
     private OfflineSoundTransport? _offlineAudioTransport;
 
+    // HPA-1118: true while the Windows display-keep-awake request is held.
+    private bool _keepingDisplayAwake;
+
     /// <summary>
     /// Checks if enough time has passed since the last stage transition to allow a new one
     /// </summary>
@@ -701,6 +704,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             DrainMainThreadActions();
         }
 
+        UpdateDisplayKeepAwake(IsWindowActive);
+
         CompleteBaseUpdate(effectiveGameTime);
     }
 
@@ -709,6 +714,22 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         return (keyboardState.IsKeyDown(Keys.LeftAlt) || keyboardState.IsKeyDown(Keys.RightAlt)) &&
                InputManager?.IsKeyPressed((int)Keys.Enter) == true;
     }
+
+    /// <summary>Holds the Windows keep-awake request only while the window is active (HPA-1118);
+    /// calls the OS on transitions only.</summary>
+    internal void UpdateDisplayKeepAwake(bool windowActive)
+    {
+        if (windowActive == _keepingDisplayAwake)
+            return;
+        _keepingDisplayAwake = windowActive;
+        ApplyDisplayKeepAwake(windowActive);
+    }
+
+    [ExcludeFromCodeCoverage]
+    internal virtual bool IsWindowActive => IsActive;
+
+    [ExcludeFromCodeCoverage]
+    internal virtual void ApplyDisplayKeepAwake(bool keepAwake) => DisplayKeepAwake.Set(keepAwake);
 
     internal virtual void CompleteBaseUpdate(GameTime gameTime)
     {
@@ -1121,6 +1142,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
 
     private void OnGameExiting(object? sender, EventArgs e)
     {
+        // Release the Windows keep-awake request before the config flush; it is a
+        // no-op unless a frame already held it (HPA-1118).
+        UpdateDisplayKeepAwake(false);
+
         // Belt-and-suspenders: ensure any deferred config write (e.g. scroll-speed)
         // is flushed even if the normal stage-deactivation path is skipped.
         try
