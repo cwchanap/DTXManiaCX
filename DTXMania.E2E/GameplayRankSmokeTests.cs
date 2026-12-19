@@ -221,6 +221,8 @@ public sealed class GameplayRankSmokeTests
                             && s.PlaySpeedPercent == PlaySpeedRange.Default,
                         cancellation.Token);
                 Assert.Equal(1, score.PlayCount);
+                Assert.Equal(RankAchievementRate, score.BestAchievementRate, 3);
+                Assert.Equal(StaleLegacyBestRank, score.BestRank);
             }
 
             File.Copy(songsDbPath, Path.Combine(fixture.ArtifactRoot, "songs.db"), overwrite: true);
