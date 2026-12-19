@@ -32,9 +32,11 @@ namespace DTXMania.Game.Lib.Song.Entities
 
         /// <summary>
         /// Persists a complete PerformanceSummary into the SongScore for the given chart+instrument.
-        /// Updates best fields only when the new score exceeds the existing best. Always updates the
-        /// "last play" fields and increments PlayCount. The pre-computed summary.GameSkill is assigned
-        /// directly (not re-derived via score.CalculateSkill()), preserving level-decimal precision.
+        /// Updates the best score and its note breakdown only when the new score exceeds the existing
+        /// best score; max combo, full combo, progress, game skill and achievement rate merge
+        /// independently under their own best-record rules. Always updates the "last play" fields and
+        /// increments PlayCount. The pre-computed summary.GameSkill is assigned directly (not re-derived
+        /// via score.CalculateSkill()), preserving level-decimal precision.
         /// </summary>
         public async Task<ScoreSaveResult> UpdateScoreAsync(
             int chartId,
