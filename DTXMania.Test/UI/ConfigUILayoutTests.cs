@@ -394,23 +394,24 @@ public class ConfigUILayoutTests
     [Fact]
     public void DescriptionBodyLineOrigins_WithRealNotoSerifJP_ShouldResolveOppositeCaseBeforeDefault()
     {
-        // NotoSerifJP maps 'ÿ' (U+00FF) but not 'Ÿ' (U+0178): SpriteFont resolves the
-        // missing capital through its opposite case and draws ÿ — ink 7..28, bottom
-        // 28 — not the default '*' (ink 6..15, bottom 15). Six 'a' lines land the
-        // probe at y=610 where ÿ's ink bottom (638) escapes the panel but *'s
-        // (625) would not, so the fitted count proves which glyph bounded the line.
+        // NotoSerifJP maps 'ß' (U+00DF) but not capital 'ẞ' (U+1E9E, outside the baked
+        // ranges): SpriteFont resolves the missing capital through its opposite case and
+        // draws ß — ink 6..23, bottom 23 — not the default '*' (ink 6..15, bottom 15).
+        // Six 'a' lines land the probe at y=610 where ß's ink bottom (633) escapes the
+        // panel but *'s (625) would not, so the fitted count proves which glyph bounded
+        // the line.
         var spriteFont = LoadRealSpriteFont("NotoSerifJP");
         var font = new ManagedFont(spriteFont, "NotoSerifJP", 14);
-        Assert.False(spriteFont.GetGlyphs().ContainsKey('Ÿ'), "test premise: Ÿ must be unmapped");
-        Assert.True(spriteFont.GetGlyphs().ContainsKey('ÿ'), "test premise: ÿ must be mapped");
+        Assert.False(spriteFont.GetGlyphs().ContainsKey('ẞ'), "test premise: ẞ must be unmapped");
+        Assert.True(spriteFont.GetGlyphs().ContainsKey('ß'), "test premise: ß must be mapped");
 
-        var lines = Enumerable.Repeat("a", 6).Append("Ÿ").Append("z").ToList();
+        var lines = Enumerable.Repeat("a", 6).Append("ẞ").Append("z").ToList();
         var origins = ConfigUILayout.DescriptionBodyLineOrigins(font, lines);
 
         Assert.Equal(6, origins.Count);
-        // Control: the directly mapped ÿ resolves identically.
+        // Control: the directly mapped ß resolves identically.
         var control = ConfigUILayout.DescriptionBodyLineOrigins(font,
-            Enumerable.Repeat("a", 6).Append("ÿ").Append("z").ToList());
+            Enumerable.Repeat("a", 6).Append("ß").Append("z").ToList());
         Assert.Equal(origins.Count, control.Count);
     }
 

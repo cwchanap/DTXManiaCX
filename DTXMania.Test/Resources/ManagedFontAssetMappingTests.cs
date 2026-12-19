@@ -66,28 +66,46 @@ namespace DTXMania.Test.Resources
                 System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Content.mgcb")));
         }
 
-        /// <summary>
-        /// HPA-736: every BIZ UDPGothic bake carries the same Latin-1 and
-        /// punctuation ranges as the NotoSerifJP/ShareTechMono faces, so the
-        /// shared song-title face covers the playback middle dot (U+00B7),
-        /// dashes, quotes, bullets and ellipsis instead of substituting '*'.
-        /// Regions are parsed from the XML so decimal and hex entities both count.
-        /// </summary>
-        [Theory]
-        [InlineData("BIZUDPGothic.spritefont")]
-        [InlineData("BIZUDPGothic-24.spritefont")]
-        [InlineData("BIZUDPGothic-48.spritefont")]
-        public void BizUdpGothicSpriteFont_ShouldBakeHpaGlyphRanges(string spriteFont)
+        // The CJK-capable faces (song titles, artists and the serif fallback
+        // behind every display face). They share one set of glyph regions.
+        private static readonly string[] CjkSpriteFonts =
+        {
+            "NotoSerifJP.spritefont", "NotoSerifJP-24.spritefont", "NotoSerifJP-48.spritefont",
+            "NotoSerifJP-Bold.spritefont",
+            "BIZUDPGothic.spritefont", "BIZUDPGothic-24.spritefont", "BIZUDPGothic-48.spritefont"
+        };
+
+        private static System.Collections.Generic.List<(int Start, int End)> ReadRegions(string spriteFont)
         {
             var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
             // PreserveWhitespace keeps the '&#32;' space Start: the default
             // load drops whitespace-only text nodes and would lose it.
-            var doc = XDocument.Load(System.IO.Path.Combine(dir, spriteFont), LoadOptions.PreserveWhitespace);
-            var regions = doc.Descendants("CharacterRegion")
+            return XDocument.Load(System.IO.Path.Combine(dir, spriteFont), LoadOptions.PreserveWhitespace)
+                .Descendants("CharacterRegion")
                 .Select(region => (
                     Start: (int)region.Element("Start")!.Value[0],
                     End: (int)region.Element("End")!.Value[0]))
                 .ToList();
+        }
+
+        /// <summary>
+        /// Every CJK face bake carries the Latin-1/punctuation ranges (HPA-736)
+        /// and the symbol and script blocks real song titles use (Greek α,
+        /// ♪ ☆ ♡, Ⅰ, arrows, ∫, the ideographic space), so titles draw their
+        /// real glyphs instead of substituting '*'. Regions are parsed from
+        /// the XML so decimal and hex entities both count.
+        /// </summary>
+        [Theory]
+        [InlineData("NotoSerifJP.spritefont")]
+        [InlineData("NotoSerifJP-24.spritefont")]
+        [InlineData("NotoSerifJP-48.spritefont")]
+        [InlineData("NotoSerifJP-Bold.spritefont")]
+        [InlineData("BIZUDPGothic.spritefont")]
+        [InlineData("BIZUDPGothic-24.spritefont")]
+        [InlineData("BIZUDPGothic-48.spritefont")]
+        public void CjkSpriteFont_ShouldBakeSymbolAndScriptRanges(string spriteFont)
+        {
+            var regions = ReadRegions(spriteFont);
 
             bool Covers(int codepoint) =>
                 regions.Any(region => codepoint >= region.Start && codepoint <= region.End);
@@ -95,14 +113,20 @@ namespace DTXMania.Test.Resources
             foreach (var codepoint in new[]
             {
                 0x00A0, 0x00B7, 0x00E9,   // NBSP, middle dot, e-acute
+                0x014D,                   // o-macron (romanized Japanese)
                 0x2013, 0x2014,           // en/em dash
                 0x2018, 0x2019, 0x201A,   // single quotes
                 0x201C, 0x201D, 0x201E,   // double quotes
                 0x2020, 0x2021, 0x2022,   // dagger, double dagger, bullet
-                0x2026,                   // ellipsis
+                0x2026, 0x203B,           // ellipsis, reference mark
+                0x03B1, 0x0414,           // Greek alpha, Cyrillic De
+                0x2160, 0x2193, 0x222B,   // roman numeral one, down arrow, integral
+                0x2460,                   // circled digit one
+                0x2605, 0x2606,           // black star (bookmark marker), white star
+                0x2661, 0x266A,           // white heart, eighth note
+                0x3000,                   // ideographic space
                 0x3042,                   // hiragana
-                0x4E00,                   // kanji
-                0x2605                    // bookmark star
+                0x4E00                    // kanji
             })
             {
                 Assert.True(Covers(codepoint), $"{spriteFont} does not bake U+{codepoint:X4}");
@@ -110,22 +134,16 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
-        public void BizUdpGothicSpriteFonts_ShouldShareIdenticalGlyphRegions()
+        public void CjkSpriteFonts_ShouldShareIdenticalGlyphRegions()
         {
-            // The three bakes differ only in <Size>; a range added to one size
-            // but not the others would make coverage depend on the snapped asset.
-            var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
-            var regionSets = new[] { "BIZUDPGothic.spritefont", "BIZUDPGothic-24.spritefont", "BIZUDPGothic-48.spritefont" }
-                .Select(spriteFont => XDocument.Load(System.IO.Path.Combine(dir, spriteFont), LoadOptions.PreserveWhitespace)
-                    .Descendants("CharacterRegion")
-                    .Select(region => (
-                        Start: (int)region.Element("Start")!.Value[0],
-                        End: (int)region.Element("End")!.Value[0]))
-                    .ToList())
-                .ToList();
+            // The bakes differ only in face, <Size> and <Style>; a range added
+            // to one but not the others would make coverage depend on which
+            // asset a size or family snaps to.
+            var regionSets = CjkSpriteFonts.Select(ReadRegions).ToList();
 
-            Assert.Equal(regionSets[0], regionSets[1]);
-            Assert.Equal(regionSets[0], regionSets[2]);
+            for (var i = 1; i < regionSets.Count; i++)
+                Assert.True(regionSets[0].SequenceEqual(regionSets[i]),
+                    $"{CjkSpriteFonts[i]} glyph regions differ from {CjkSpriteFonts[0]}");
         }
 
         [Theory]
