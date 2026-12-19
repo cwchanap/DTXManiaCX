@@ -378,6 +378,29 @@ namespace DTXMania.Test.Stage.Performance
         }
 
         [Fact]
+        public void ComboDisplay_Update_AtDifferentFrameRates_ShouldReachSameScale()
+        {
+            float ScaleAfterHalfSecond(int framesPerSecond)
+            {
+                var display = CreateUninitialized<ComboDisplay>();
+                SetPrivateField(display, "_scale", 1.0f);
+                SetPrivateField(display, "_targetScale", 1.5f);
+                SetPrivateField(display, "_scaleVelocity", 0.0f);
+
+                for (var frame = 0; frame < framesPerSecond / 2; frame++)
+                    display.Update(1.0 / framesPerSecond);
+
+                return GetPrivateField<float>(display, "_scale");
+            }
+
+            var at60 = ScaleAfterHalfSecond(60);
+            var at165 = ScaleAfterHalfSecond(165);
+
+            Assert.InRange(at60, 1.0f, 1.1f);
+            Assert.Equal(at60, at165, 0.005f);
+        }
+
+        [Fact]
         public void ComboDisplay_Update_WhenActive_ShouldAdvanceAnimationTowardRestingScale()
         {
             var display = CreateUninitialized<ComboDisplay>();

@@ -176,6 +176,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 **Graphics** (`Lib/Graphics/`): Resolution and render target management
 - GraphicsManager: resolution, fullscreen toggle, render targets
 - Events: SettingsChanged, DeviceLost, DeviceReset
+- Frame pacing (`BaseGame.ShouldUseFixedTimeStep`): VSync on = `IsFixedTimeStep = false`, one draw per refresh; VSync off (E2E/recorder sandboxes) keeps the fixed 60 Hz step; offline render keeps its own clock. Scale per-frame logic by elapsed time
 
 **Input** (`Lib/Input/`): Layered input architecture
 - InputManager owns the keyboard/MIDI sources through InputRouter, system-command mapping/repeat, injected input and capture

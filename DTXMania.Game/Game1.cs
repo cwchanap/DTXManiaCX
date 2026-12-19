@@ -377,6 +377,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             }
         }
 
+        // ApplySettings raises no SettingsChanged for an unchanged VSync (and the
+        // event is not subscribed yet), so set the pacing from the applied state.
+        ApplyFramePacing(_graphicsManager.Settings.VSync);
+
         // Subscribe to graphics events
         _graphicsManager.SettingsChanged += OnGraphicsSettingsChanged;
         _graphicsManager.DeviceLost += OnGraphicsDeviceLost;
@@ -451,6 +455,20 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             settings.VSync = false;
         }
     }
+
+    /// <summary>
+    /// HPA-1112 frame pacing. Live play with VSync draws once per monitor refresh,
+    /// so the loop runs without MonoGame's fixed 1/60 s step: on Windows that step
+    /// waits with a ~15.6 ms sleep, which lands frames on a coarse grid and holds
+    /// about one frame in ten for ~30 ms. Without VSync (also the E2E and recorder
+    /// sandboxes) the 60 Hz step keeps the loop capped. Offline render mode owns
+    /// its fixed clock and never uses the step.
+    /// </summary>
+    internal static bool ShouldUseFixedTimeStep(bool offlineRenderMode, bool vsync) =>
+        !offlineRenderMode && !vsync;
+
+    private void ApplyFramePacing(bool vsync) =>
+        IsFixedTimeStep = ShouldUseFixedTimeStep(_fixedFrameClock != null, vsync);
 
     /// <summary>
     /// Render-mode capture reads the fixed virtual render target, so the fallback
@@ -1037,6 +1055,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             _graphicsManager.SetVSync(false);
             return;
         }
+
+        ApplyFramePacing(e.NewSettings.VSync);
 
         // Update configuration when graphics settings change. In render mode the
         // forced VSync=false is transient: keep the configured value so the override
