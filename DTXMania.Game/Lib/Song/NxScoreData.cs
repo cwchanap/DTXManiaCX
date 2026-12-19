@@ -27,16 +27,15 @@ namespace DTXMania.Game.Lib.Song
         public int BestMiss { get; set; }
         public int BestMaxCombo { get; set; }
         public int TotalChips { get; set; }
-        public double BestAchievementRate { get; set; } // [HiScore.Drums] PlaySkill
 
         // Best-by-skill ([HiSkill.Drums])
+        public double BestAchievementRate { get; set; } // [HiSkill.Drums] PlaySkill
         public double HighSkill { get; set; } // [HiSkill.Drums] Skill
         public string BestProgress { get; set; } = ""; // [HiSkill.Drums] Progress, NX's song select strip
 
         // [File]
         public int PlayCount { get; set; }
         public int ClearCount { get; set; }
-        public int BestRankOrdinal { get; set; } = 99; // NX ERANK; 99 == UNKNOWN
 
         // [LastPlay.Drums]
         public int LastScore { get; set; }
