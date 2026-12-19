@@ -721,15 +721,16 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     {
         if (windowActive == _keepingDisplayAwake)
             return;
-        _keepingDisplayAwake = windowActive;
-        ApplyDisplayKeepAwake(windowActive);
+        if (ApplyDisplayKeepAwake(windowActive))
+            _keepingDisplayAwake = windowActive;
     }
 
     [ExcludeFromCodeCoverage]
     internal virtual bool IsWindowActive => IsActive;
 
     [ExcludeFromCodeCoverage]
-    internal virtual void ApplyDisplayKeepAwake(bool keepAwake) => DisplayKeepAwake.Set(keepAwake);
+    internal virtual bool ApplyDisplayKeepAwake(bool keepAwake) =>
+        !OperatingSystem.IsWindows() || DisplayKeepAwake.Set(keepAwake) != 0;
 
     internal virtual void CompleteBaseUpdate(GameTime gameTime)
     {
