@@ -120,6 +120,9 @@ namespace DTXMania.Game.Lib.Stage
             _game.ResourceManager.CurrentTheme.UsesArcadeArtwork()
                 ? TexturePath.ArcadeTitle : base.GetBackgroundTexturePath();
 
+        protected override string? GetBackgroundTextureFallbackPath() =>
+            base.GetBackgroundTexturePath();
+
         protected override void OnActivate()
         {
 
