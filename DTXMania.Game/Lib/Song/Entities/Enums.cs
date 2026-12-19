@@ -22,6 +22,9 @@ namespace DTXMania.Game.Lib.Song.Entities
         BASS = 2
     }
 
+    /// NX ERANK ordinals; the values are also the rank icon sheet columns.
+    public enum SongRank { SS = 0, S = 1, A = 2, B = 3, C = 4, D = 5, E = 6 }
+
     /// <summary>
     /// Node type enumeration for song hierarchy
     /// Based on DTXManiaNX patterns
