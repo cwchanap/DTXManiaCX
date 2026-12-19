@@ -75,6 +75,9 @@ namespace DTXMania.Test.Resources
             "BIZUDPGothic.spritefont", "BIZUDPGothic-24.spritefont", "BIZUDPGothic-48.spritefont"
         };
 
+        public static System.Collections.Generic.IEnumerable<object[]> CjkSpriteFontCases =>
+            CjkSpriteFonts.Select(spriteFont => new object[] { spriteFont });
+
         private static System.Collections.Generic.List<(int Start, int End)> ReadRegions(string spriteFont)
         {
             var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
@@ -96,13 +99,7 @@ namespace DTXMania.Test.Resources
         /// the XML so decimal and hex entities both count.
         /// </summary>
         [Theory]
-        [InlineData("NotoSerifJP.spritefont")]
-        [InlineData("NotoSerifJP-24.spritefont")]
-        [InlineData("NotoSerifJP-48.spritefont")]
-        [InlineData("NotoSerifJP-Bold.spritefont")]
-        [InlineData("BIZUDPGothic.spritefont")]
-        [InlineData("BIZUDPGothic-24.spritefont")]
-        [InlineData("BIZUDPGothic-48.spritefont")]
+        [MemberData(nameof(CjkSpriteFontCases))]
         public void CjkSpriteFont_ShouldBakeSymbolAndScriptRanges(string spriteFont)
         {
             var regions = ReadRegions(spriteFont);
