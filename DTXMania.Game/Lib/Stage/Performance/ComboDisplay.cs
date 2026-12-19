@@ -155,7 +155,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             float scaleDiff = _targetScale - _scale;
             _scaleVelocity += scaleDiff * 8.0f * dt;
             // ScaleDamping is the loss per 1/60 s frame: scale it by elapsed time so the
-            // pop looks the same at any refresh rate (HPA-1112).
+            // fallback-text pop looks the same at any refresh rate (HPA-1112). Only the
+            // fallback font path in Draw uses _scale; the atlas glyphs ignore it.
             _scaleVelocity *= MathF.Pow(1.0f - ScaleDamping, dt * 60.0f);
 
             _scale += _scaleVelocity * dt;
