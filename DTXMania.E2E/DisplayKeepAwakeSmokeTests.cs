@@ -1,0 +1,428 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using DTXMania.Automation.Support;
+using DTXMania.E2E.Fixtures;
+using DTXMania.E2E.Support;
+using static DTXMania.E2E.Support.E2EStageHelpers;
+
+namespace DTXMania.E2E;
+
+/// <summary>
+/// HPA-1118 black-box proof of the real Windows keep-awake chain: while the
+/// game window is foreground, <c>SetThreadExecutionState</c> shows up in
+/// <c>powercfg /requests</c> under both DISPLAY and SYSTEM, and no request is
+/// left after the game exits. Needs an elevated Windows session (the
+/// gameplay-e2e-windows CI runner is elevated); everywhere else it skips.
+/// </summary>
+[Trait("Category", "E2E")]
+public sealed class DisplayKeepAwakeSmokeTests
+{
+    private const string GameExecutableName = "DTXMania.Game.Windows.exe";
+
+    [ElevatedWindowsFact(Timeout = 180_000)]
+    public async Task ActiveGameWindow_ShouldHoldDisplayAndSystemRequest_AndLeaveNoneAfterExit()
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var repoRoot = E2EGameLaunch.ResolveRepoRoot();
+        var runRoot = Path.Combine(
+            Path.GetTempPath(),
+            "dtxmaniacx-e2e-keepawake-" + Guid.NewGuid().ToString("N"));
+        var apiPort = E2EGameLaunch.ResolveApiPort();
+        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort);
+        await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
+        var process = bundle.Process;
+        var client = bundle.Client;
+        var samples = new List<KeepAwakeSample>();
+
+        try
+        {
+            var startOptions = E2EGameLaunch.CreateOptions(fixture);
+            process.Start(startOptions);
+            await process.WaitForStartupAsync(
+                client.GetHealthAsync,
+                TimeSpan.FromSeconds(60),
+                TimeSpan.FromMilliseconds(500),
+                cancellation.Token);
+
+            await WaitForStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
+
+            // E2E launches the project through `dotnet run`, so the driver's
+            // PID belongs to the launcher, which has no window. The game
+            // reports its own PID on /health; the foreground reads and
+            // CloseMainWindow below must target that process.
+            var health = await client.GetHealthAsync(cancellation.Token);
+            Assert.NotNull(health);
+            Assert.Equal(startOptions.LaunchToken, health.LaunchToken);
+            Assert.True(
+                health.ProcessId.HasValue,
+                "The game health endpoint did not report its process id.");
+            using var game = Process.GetProcessById(health.ProcessId.Value);
+
+            try
+            {
+                await Eventually.UntilAsync(
+                    async token =>
+                    {
+                        game.Refresh();
+                        // Best effort: nudge the window forward so the
+                        // foreground reads can observe it. The result is
+                        // ignored on purpose — Windows may refuse the steal.
+                        _ = SetForegroundWindow(game.MainWindowHandle);
+                        var foregroundBefore = GetForegroundProcessId();
+                        var (output, exitCode) = await RunPowerRequestsAsync(token);
+                        var requests = ParsePowerRequests(output, exitCode);
+                        var foregroundAfter = GetForegroundProcessId();
+
+                        var sample = new KeepAwakeSample(
+                            foregroundBefore == game.Id && foregroundAfter == game.Id,
+                            ListsGameExecutable(requests, "DISPLAY"),
+                            ListsGameExecutable(requests, "SYSTEM"));
+                        samples.Add(sample);
+                        return sample;
+                    },
+                    IsHeldWhileForeground,
+                    TimeSpan.FromSeconds(30),
+                    TimeSpan.FromMilliseconds(500),
+                    "display and system keep-awake requests while the game window is foreground",
+                    cancellation.Token);
+            }
+            catch (TimeoutException ex)
+            {
+                Assert.Fail($"{DescribeMissingEvidence(samples)}\n{ex.Message}");
+            }
+
+            Assert.True(game.CloseMainWindow(), "CloseMainWindow was refused by the game process.");
+            await game.WaitForExitAsync(cancellation.Token);
+            await process.WaitForExitAsync(TimeSpan.FromSeconds(30), cancellation.Token);
+
+            var (afterOutput, afterExitCode) = await RunPowerRequestsAsync(cancellation.Token);
+            var afterExitRequests = ParsePowerRequests(afterOutput, afterExitCode);
+            Assert.False(
+                ListsGameExecutable(afterExitRequests, "DISPLAY"),
+                $"{GameExecutableName} is still listed under DISPLAY: after the game exited.");
+            Assert.False(
+                ListsGameExecutable(afterExitRequests, "SYSTEM"),
+                $"{GameExecutableName} is still listed under SYSTEM: after the game exited.");
+        }
+        catch (Exception ex)
+        {
+            await E2EArtifactWriter.WriteTextAsync(fixture, "failure.txt", ex.ToString());
+            await E2EArtifactWriter.WriteTextAsync(
+                fixture,
+                "keep-awake-samples.txt",
+                string.Join(
+                    '\n',
+                    samples.Select(sample =>
+                        $"foreground={sample.Foreground} display={sample.InDisplay} system={sample.InSystem}")));
+            try
+            {
+                var failureState = await client.GetGameStateAsync(CancellationToken.None);
+                await E2EArtifactWriter.WriteJsonAsync(fixture, "failure-state.json", failureState);
+            }
+            catch
+            {
+            }
+            throw;
+        }
+        finally
+        {
+            E2EArtifactWriter.CopyFixtureFiles(fixture);
+            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stdout.log", process.StandardOutput);
+            await E2EArtifactWriter.WriteTextAsync(fixture, "game-stderr.log", process.StandardError);
+        }
+    }
+
+    /// <summary>
+    /// True only when both foreground reads saw the game PID and the exe was
+    /// listed under both sections. A background sample never satisfies the
+    /// wait, whatever the request listing shows.
+    /// </summary>
+    internal static bool IsHeldWhileForeground(KeepAwakeSample sample) =>
+        sample.Foreground && sample.InDisplay && sample.InSystem;
+
+    /// <summary>
+    /// Maps each <c>powercfg /requests</c> section header (a trimmed line
+    /// ending in ':') to the non-<c>None.</c> entry lines that follow it.
+    /// Throws <see cref="InvalidDataException"/> on a non-zero exit or a
+    /// missing DISPLAY/SYSTEM header, so a failed or non-elevated run can
+    /// never read as "no request held".
+    /// </summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> ParsePowerRequests(
+        string output,
+        int exitCode)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        if (exitCode != 0)
+        {
+            throw new InvalidDataException(
+                $"powercfg /requests exited with code {exitCode}; its output is not a request listing.");
+        }
+
+        var sections = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        string? currentSection = null;
+        foreach (var rawLine in output.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0)
+                continue;
+
+            if (line.Length > 1 && line.EndsWith(':'))
+            {
+                currentSection = line[..^1];
+                if (!sections.TryGetValue(currentSection, out var sectionEntries))
+                {
+                    sectionEntries = new List<string>();
+                    sections[currentSection] = sectionEntries;
+                }
+                continue;
+            }
+
+            if (currentSection is not null
+                && !string.Equals(line, "None.", StringComparison.Ordinal))
+            {
+                sections[currentSection].Add(line);
+            }
+        }
+
+        foreach (var requiredSection in new[] { "DISPLAY", "SYSTEM" })
+        {
+            if (!sections.ContainsKey(requiredSection))
+            {
+                throw new InvalidDataException(
+                    $"powercfg /requests output has no '{requiredSection}:' section; "
+                    + "the listing is incomplete and cannot prove a request is absent.");
+            }
+        }
+
+        return sections.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyList<string>)pair.Value,
+            StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Turns a polling timeout into the two diagnoses the spec requires: the
+    /// runner never gave the game focus (environment), or the game was
+    /// foreground but the request never appeared (feature).
+    /// </summary>
+    internal static string DescribeMissingEvidence(IReadOnlyList<KeepAwakeSample> samples)
+    {
+        var lastForeground = samples.LastOrDefault(sample => sample.Foreground);
+        if (lastForeground is null)
+        {
+            return "The game window never became foreground on this runner, "
+                + "so the keep-awake request could not be observed.";
+        }
+
+        return "The game window was foreground, but the keep-awake request was missing "
+            + $"(DISPLAY={lastForeground.InDisplay}, SYSTEM={lastForeground.InSystem}).";
+    }
+
+    private static bool ListsGameExecutable(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> requests,
+        string section)
+    {
+        return requests.TryGetValue(section, out var entries)
+            && entries.Any(entry => entry.Contains(
+                GameExecutableName,
+                StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Runs <c>powercfg /requests</c> and returns its combined output and exit
+    /// code. Callers must parse through <see cref="ParsePowerRequests"/>,
+    /// which rejects failed or incomplete listings.
+    /// </summary>
+    private static async Task<(string Output, int ExitCode)> RunPowerRequestsAsync(
+        CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "powercfg",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("/requests");
+
+        using var process = new Process { StartInfo = startInfo };
+        Assert.True(process.Start(), "Unable to start powercfg /requests.");
+        var standardOutput = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var standardError = process.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await Task.WhenAll(
+                    standardOutput,
+                    standardError,
+                    process.WaitForExitAsync(cancellationToken))
+                .WaitAsync(cancellationToken);
+        }
+        catch
+        {
+            MediaProbe.TryKill(process);
+            throw;
+        }
+
+        return ((await standardOutput) + (await standardError), process.ExitCode);
+    }
+
+    private static int GetForegroundProcessId()
+    {
+        var foregroundWindow = GetForegroundWindow();
+        if (foregroundWindow == IntPtr.Zero)
+            return 0;
+
+        _ = GetWindowThreadProcessId(foregroundWindow, out var processId);
+        return (int)processId;
+    }
+
+    /// <summary>
+    /// Runs the test only on an elevated Windows session:
+    /// <c>powercfg /requests</c> needs administrator privileges. The
+    /// gameplay-e2e-windows CI runner is elevated; everywhere else this
+    /// reports Skipped instead of failing inside the test body.
+    /// </summary>
+    public sealed class ElevatedWindowsFactAttribute : FactAttribute
+    {
+        public ElevatedWindowsFactAttribute()
+        {
+            if (!OperatingSystem.IsWindows()
+                || !new WindowsPrincipal(WindowsIdentity.GetCurrent())
+                    .IsInRole(WindowsBuiltInRole.Administrator))
+            {
+                Skip = "powercfg /requests needs an elevated Windows session.";
+            }
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+}
+
+/// <summary>
+/// One foreground/power-request observation from the keep-awake poll.
+/// </summary>
+internal sealed record KeepAwakeSample(bool Foreground, bool InDisplay, bool InSystem);
+
+/// <summary>
+/// Fast E2E-Support coverage for the keep-awake poll helpers: the parser must
+/// reject failed or incomplete powercfg listings (a non-elevated run would
+/// otherwise read as "no request held"), a background sample must never
+/// satisfy the wait, and the timeout message must separate "never became
+/// foreground" from "foreground but the request was missing".
+/// </summary>
+[Trait("Category", "E2E-Support")]
+public sealed class DisplayKeepAwakeSmokeTestsSupport
+{
+    private const string GoodPowerRequestsListing = """
+        DISPLAY:
+        [PROCESS] \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe
+        SYSTEM:
+        [PROCESS] \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe
+        [DRIVER] \Device\HarddiskVolume3\Windows\System32\drivers\example.sys
+        AWAYMODE:
+        None.
+        EXECUTION:
+        None.
+        PERFBOOST:
+        None.
+
+        ActivePowerScheme: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)
+        """;
+
+    private const string MissingSystemListing = """
+        DISPLAY:
+        [PROCESS] \Device\HarddiskVolume3\ci\DTXMania.Game.Windows.exe
+        AWAYMODE:
+        None.
+        EXECUTION:
+        None.
+        PERFBOOST:
+        None.
+        """;
+
+    [Fact]
+    public void ParsePowerRequests_GoodListing_ShouldMapEachSectionToItsEntries()
+    {
+        var requests = DisplayKeepAwakeSmokeTests.ParsePowerRequests(
+            GoodPowerRequestsListing,
+            exitCode: 0);
+
+        var sectionsListingGame = requests
+            .Where(pair => pair.Value.Any(MentionsGameExecutable))
+            .Select(pair => pair.Key)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(new[] { "DISPLAY", "SYSTEM" }, sectionsListingGame);
+        Assert.Single(requests["DISPLAY"]);
+        Assert.Equal(2, requests["SYSTEM"].Count);
+        Assert.Empty(requests["AWAYMODE"]);
+        Assert.Empty(requests["EXECUTION"]);
+    }
+
+    [Fact]
+    public void ParsePowerRequests_AdminPrivilegesError_ShouldThrow()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            DisplayKeepAwakeSmokeTests.ParsePowerRequests(
+                "This command requires administrator privileges and must be executed from an elevated command prompt.",
+                exitCode: 1));
+    }
+
+    [Fact]
+    public void ParsePowerRequests_MissingSystemSection_ShouldThrow()
+    {
+        Assert.Throws<InvalidDataException>(() =>
+            DisplayKeepAwakeSmokeTests.ParsePowerRequests(
+                MissingSystemListing,
+                exitCode: 0));
+    }
+
+    [Fact]
+    public void IsHeldWhileForeground_BackgroundThenActive_ShouldOnlyPassTheForegroundSample()
+    {
+        var results = new[]
+        {
+            new KeepAwakeSample(Foreground: false, InDisplay: true, InSystem: true),
+            new KeepAwakeSample(Foreground: false, InDisplay: false, InSystem: false),
+            new KeepAwakeSample(Foreground: true, InDisplay: true, InSystem: true),
+        }.Select(DisplayKeepAwakeSmokeTests.IsHeldWhileForeground).ToArray();
+
+        Assert.Equal(new[] { false, false, true }, results);
+    }
+
+    [Fact]
+    public void DescribeMissingEvidence_BackgroundOnly_ShouldReportNeverForeground()
+    {
+        var message = DisplayKeepAwakeSmokeTests.DescribeMissingEvidence(new[]
+        {
+            new KeepAwakeSample(Foreground: false, InDisplay: false, InSystem: false),
+            new KeepAwakeSample(Foreground: false, InDisplay: true, InSystem: true),
+        });
+
+        Assert.Contains("never became foreground", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DescribeMissingEvidence_ForegroundWithoutRequest_ShouldReportSectionFlags()
+    {
+        var message = DisplayKeepAwakeSmokeTests.DescribeMissingEvidence(new[]
+        {
+            new KeepAwakeSample(Foreground: false, InDisplay: false, InSystem: false),
+            new KeepAwakeSample(Foreground: true, InDisplay: true, InSystem: false),
+        });
+
+        Assert.Contains("DISPLAY=True, SYSTEM=False", message, StringComparison.Ordinal);
+    }
+
+    private static bool MentionsGameExecutable(string entry) =>
+        entry.Contains("DTXMania.Game.Windows.exe", StringComparison.OrdinalIgnoreCase);
+}
