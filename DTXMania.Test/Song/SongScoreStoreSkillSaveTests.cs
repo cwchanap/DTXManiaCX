@@ -596,5 +596,47 @@ namespace DTXMania.Test.Song
             }
             finally { ctx.Dispose(); }
         }
+
+        /// <summary>
+        /// Regression guard: BestAchievementRate only accepts the persistent
+        /// domain — a finite percentage from 0 through 100. A non-finite or
+        /// out-of-domain PlayingSkill must not become the stored maximum (an
+        /// Infinity would be unbeatable; a NaN could break the SQLite write).
+        /// The rest of the run is still saved normally.
+        /// </summary>
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        [InlineData(double.NegativeInfinity)]
+        [InlineData(150.0)]
+        [InlineData(-5.0)]
+        public async Task UpdateScoreAsync_OutOfDomainPlayingSkill_ShouldNotWriteBestAchievementRate(double playingSkill)
+        {
+            var chart = await SeedChartAsync();
+            await SeedScoreAsync(chart.Id, new SongScore
+            {
+                BestAchievementRate = 77.0,
+                PlayCount = 1,
+            });
+
+            var summary = new PerformanceSummary
+            {
+                Score = 100000,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 10,
+                MissCount = 90,
+                MaxCombo = 5,
+                PlayingSkill = playingSkill,
+                GameSkill = 10.0
+            };
+
+            var result = await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            Assert.True(result.IsSuccess);
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(77.0, saved.BestAchievementRate);
+            Assert.Equal(2, saved.PlayCount); // the run itself is still recorded
+        }
     }
 }

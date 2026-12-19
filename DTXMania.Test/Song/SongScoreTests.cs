@@ -189,6 +189,20 @@ namespace DTXMania.Test.Song
             Assert.Equal(SongRank.A, score.BestRankGrade);
         }
 
+        [Theory]
+        [InlineData(0.0, true)]
+        [InlineData(77.0, true)]
+        [InlineData(100.0, true)]
+        [InlineData(-0.1, false)]
+        [InlineData(100.1, false)]
+        [InlineData(double.NaN, false)]
+        [InlineData(double.PositiveInfinity, false)]
+        [InlineData(double.NegativeInfinity, false)]
+        public void IsValidAchievementRate_ShouldMatchPersistentDomain(double achievementRate, bool expected)
+        {
+            Assert.Equal(expected, SongScore.IsValidAchievementRate(achievementRate));
+        }
+
         #endregion
 
         #region Score Update Tests
