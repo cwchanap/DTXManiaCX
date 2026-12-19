@@ -76,6 +76,7 @@ public sealed class GameplayRankSmokeTests
             Assert.Equal(RankPerfectCount, resultState.PerfectCount);
             Assert.Equal(RankMissCount, resultState.MissCount);
             Assert.Equal(RankTotalNotes, resultState.TotalNotes);
+            Assert.Equal(RankMaxCombo, resultState.MaxCombo);
             Assert.Equal("SongComplete", resultState.CompletionReason);
             // The assisted run is never persisted: no save was attempted.
             Assert.Equal("NotStarted", resultState.ScoreSaveStatus);
@@ -203,7 +204,14 @@ public sealed class GameplayRankSmokeTests
                 cancellation.Token);
             await CaptureRequiredScreenshotAsync(
                 relaunchClient, fixture, "songselect-regraded.png", cancellation.Token);
-            await relaunchBundle.DisposeAsync();
+            try
+            {
+                await relaunchBundle.DisposeAsync();
+            }
+            finally
+            {
+                await WriteProcessLogsAsync(fixture, relaunchBundle.Process, "rank-relaunch");
+            }
             relaunchBundle = null;
 
             // No play happened on relaunch: the score row is untouched.

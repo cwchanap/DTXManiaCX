@@ -1049,7 +1049,7 @@ public class SongStatusPanelLogicTests
             DTXMania.Game.Lib.Config.PlaySpeedRange.Default);
 
         Assert.Single(sourceRects);
-        Assert.Equal(new Rectangle(35 * (int)SongRank.A, 0, 35, 20), sourceRects[0]);
+        Assert.Equal(new Rectangle(35 * 2, 0, 35, 20), sourceRects[0]);
     }
 
     [Fact]
