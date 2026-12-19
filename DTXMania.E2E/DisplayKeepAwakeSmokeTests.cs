@@ -107,7 +107,8 @@ public sealed class DisplayKeepAwakeSmokeTests
             }
 
             Assert.True(game.CloseMainWindow(), "CloseMainWindow was refused by the game process.");
-            await game.WaitForExitAsync(cancellation.Token);
+            await game.WaitForExitAsync(cancellation.Token)
+                .WaitAsync(TimeSpan.FromSeconds(30), cancellation.Token);
             Assert.Equal(0, game.ExitCode);
             var launcherExitCode = await process.WaitForExitAsync(TimeSpan.FromSeconds(30), cancellation.Token);
             Assert.Equal(0, launcherExitCode);
@@ -169,7 +170,10 @@ public sealed class DisplayKeepAwakeSmokeTests
     /// a missing DISPLAY/SYSTEM header, or a required section with neither
     /// a <c>None.</c> marker nor a well-formed caller entry
     /// (<c>[PROCESS]</c>/<c>[SERVICE]</c>/<c>[DRIVER]</c> plus detail) —
-    /// malformed output must never read as "no request held".
+    /// malformed output must never read as "no request held". The parser is
+    /// intentionally limited to en-US <c>powercfg</c> output, which is what
+    /// the GitHub-hosted Windows runner provides; localized empty-section
+    /// markers are rejected as unproven output instead of being guessed.
     /// </summary>
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> ParsePowerRequests(
         string output,
@@ -231,7 +235,8 @@ public sealed class DisplayKeepAwakeSmokeTests
             {
                 throw new InvalidDataException(
                     $"powercfg /requests '{requiredSection}:' section has neither a 'None.' marker "
-                    + "nor request entries; the listing is malformed and cannot prove a request is absent.");
+                    + "nor request entries; the listing is malformed or localized (this parser expects "
+                    + "en-US powercfg output) and cannot prove a request is absent.");
             }
         }
 
