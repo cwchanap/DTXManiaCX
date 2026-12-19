@@ -30,6 +30,10 @@ public sealed class DisplayKeepAwakeSmokeTests
             "dtxmaniacx-e2e-keepawake-" + Guid.NewGuid().ToString("N"));
         var apiPort = E2EGameLaunch.ResolveApiPort();
         var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort);
+        fixture = fixture with
+        {
+            ArtifactRoot = Path.Combine(fixture.ArtifactRoot, "keep-awake")
+        };
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
         var process = bundle.Process;
         var client = bundle.Client;
@@ -91,7 +95,9 @@ public sealed class DisplayKeepAwakeSmokeTests
 
             Assert.True(game.CloseMainWindow(), "CloseMainWindow was refused by the game process.");
             await game.WaitForExitAsync(cancellation.Token);
-            await process.WaitForExitAsync(TimeSpan.FromSeconds(30), cancellation.Token);
+            Assert.Equal(0, game.ExitCode);
+            var launcherExitCode = await process.WaitForExitAsync(TimeSpan.FromSeconds(30), cancellation.Token);
+            Assert.Equal(0, launcherExitCode);
 
             var (afterOutput, afterExitCode) = await RunPowerRequestsAsync(cancellation.Token);
             var afterExitRequests = ParsePowerRequests(afterOutput, afterExitCode);
@@ -286,11 +292,11 @@ public sealed class DisplayKeepAwakeSmokeTests
     }
 
     /// <summary>
-    /// True only when the section holds a well-formed caller entry naming
-    /// the game executable. Reason/ordinary text lines are ignored even
-    /// when they mention the exe — Windows reason strings are arbitrary,
-    /// so only a <c>[PROCESS]</c>/<c>[SERVICE]</c>/<c>[DRIVER]</c> entry is
-    /// evidence the game holds a request.
+    /// True only when the section holds a well-formed caller entry whose
+    /// executable file name is exactly the game executable. Reason/ordinary
+    /// text lines are ignored even when they mention the exe — Windows reason
+    /// strings are arbitrary, so only a <c>[PROCESS]</c>/<c>[SERVICE]</c>/<c>[DRIVER]</c>
+    /// entry is evidence the game holds a request.
     /// </summary>
     internal static bool ListsGameExecutable(
         IReadOnlyDictionary<string, IReadOnlyList<string>> requests,
@@ -298,9 +304,17 @@ public sealed class DisplayKeepAwakeSmokeTests
     {
         return requests.TryGetValue(section, out var entries)
             && entries.Any(entry => IsRequestEntry(entry)
-                && entry.Contains(
+                && string.Equals(
+                    GetRequestEntryFileName(entry),
                     GameExecutableName,
                     StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetRequestEntryFileName(string entry)
+    {
+        var detail = entry[(entry.IndexOf(']') + 2)..].Trim();
+        var separatorIndex = Math.Max(detail.LastIndexOf('\\'), detail.LastIndexOf('/'));
+        return separatorIndex >= 0 ? detail[(separatorIndex + 1)..] : detail;
     }
 
     /// <summary>
@@ -664,6 +678,24 @@ public sealed class DisplayKeepAwakeSmokeTestsSupport
         Assert.True(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "DISPLAY"));
         Assert.True(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "SYSTEM"));
         Assert.False(DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "AWAYMODE"));
+    }
+
+    [Theory]
+    [InlineData("DTXMania.Game.Windows.exe", true)]
+    [InlineData("dtxmania.game.windows.exe", true)]
+    [InlineData("OtherDTXMania.Game.Windows.exe", false)]
+    [InlineData("DTXMania.Game.Windows.exe.helper.exe", false)]
+    public void ListsGameExecutable_CallerEntryFileName_ShouldMatchExactly(
+        string fileName,
+        bool expected)
+    {
+        var output =
+            "DISPLAY:\n"
+            + "[PROCESS] \\Device\\HarddiskVolume3\\ci\\" + fileName + "\n"
+            + "SYSTEM:\nNone.\nAWAYMODE:\nNone.\nEXECUTION:\nNone.\nPERFBOOST:\nNone.\n";
+        var requests = DisplayKeepAwakeSmokeTests.ParsePowerRequests(output, exitCode: 0);
+
+        Assert.Equal(expected, DisplayKeepAwakeSmokeTests.ListsGameExecutable(requests, "DISPLAY"));
     }
 
     [Fact]
