@@ -161,7 +161,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _scale += _scaleVelocity * dt;
 
             // Reset target scale gradually
-            _targetScale = MathHelper.Lerp(_targetScale, 1.0f, dt * 5.0f);
+            // Capped so one long frame (up to 0.5 s after a hitch) cannot overshoot below 1.
+            _targetScale = MathHelper.Lerp(_targetScale, 1.0f, MathF.Min(1.0f, dt * 5.0f));
         }
 
         /// <summary>
