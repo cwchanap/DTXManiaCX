@@ -160,7 +160,7 @@ namespace DTXMania.Test.Song
             var summary = new PerformanceSummary
             {
                 Score = 500000,
-                ClearFlag = false,
+                ClearFlag = true,
                 PerfectCount = 40,
                 MissCount = 60,
                 TotalNotes = 100,
@@ -190,7 +190,7 @@ namespace DTXMania.Test.Song
                 PlayCount = 2
             });
 
-            var summary = new PerformanceSummary { PlayingSkill = 85.0, GameSkill = gameSkill };
+            var summary = new PerformanceSummary { ClearFlag = true, PlayingSkill = 85.0, GameSkill = gameSkill };
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
 
             var saved = await LoadSavedScoreAsync(chart.Id);
@@ -214,7 +214,7 @@ namespace DTXMania.Test.Song
             {
                 Score = 700000,
                 MaxCombo = 50,
-                ClearFlag = false,
+                ClearFlag = true,
                 PerfectCount = 50,
                 MissCount = 50,
                 TotalNotes = 100,

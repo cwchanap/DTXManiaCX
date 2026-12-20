@@ -131,6 +131,7 @@ namespace DTXMania.Test.Song
             {
                 Score = 500000,
                 MaxCombo = 50,
+                ClearFlag = true,
                 TotalNotes = 100,
                 PerfectCount = 50,
                 MissCount = 50,
@@ -193,7 +194,7 @@ namespace DTXMania.Test.Song
             {
                 Score = 0,
                 MaxCombo = 30,
-                ClearFlag = false,
+                ClearFlag = true,
                 TotalNotes = 100,
                 PerfectCount = 70,
                 MissCount = 30,
@@ -483,7 +484,7 @@ namespace DTXMania.Test.Song
         public async Task UpdateScoreAsync_LevelZeroChart_ShouldRecordAchievementRate()
         {
             var chart = await SeedChartAsync(level: 0, levelDec: 0);
-            var summary = new PerformanceSummary { PlayingSkill = 77.0, GameSkill = 0.0 };
+            var summary = new PerformanceSummary { ClearFlag = true, PlayingSkill = 77.0, GameSkill = 0.0 };
 
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
 
@@ -572,7 +573,7 @@ namespace DTXMania.Test.Song
             var summary = new PerformanceSummary
             {
                 Score = 400000,
-                ClearFlag = false,
+                ClearFlag = true,
                 TotalNotes = 100,
                 PerfectCount = 30,
                 MissCount = 70,
@@ -654,7 +655,7 @@ namespace DTXMania.Test.Song
             var summary = new PerformanceSummary
             {
                 Score = 100000,
-                ClearFlag = false,
+                ClearFlag = true,
                 TotalNotes = 100,
                 PerfectCount = 10,
                 MissCount = 90,
@@ -669,6 +670,148 @@ namespace DTXMania.Test.Song
             var saved = await LoadSavedScoreAsync(chart.Id);
             Assert.Equal(77.0, saved.BestAchievementRate);
             Assert.Equal(2, saved.PlayCount); // the run itself is still recorded
+        }
+
+        /// <summary>
+        /// HPA-734: the first play is not a best until it is cleared. A failed
+        /// run counts the play and records the last-attempt fields, the history
+        /// line and the progress record, but leaves every best field untouched.
+        /// </summary>
+        [Fact]
+        public async Task UpdateScoreAsync_FirstPlayFailed_ShouldCountPlayWithoutAnyBest()
+        {
+            var chart = await SeedChartAsync();
+            var progressRecord = new string('2', 10) + new string('0', NxProgressRecord.SectionCount - 10);
+
+            var summary = new PerformanceSummary
+            {
+                Score = 1000,
+                MaxCombo = 5,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 5,
+                PlayingSkill = 20.0,
+                GameSkill = 5.0,
+                ProgressRecord = progressRecord
+            };
+
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(1, saved.PlayCount);
+            Assert.Equal(0, saved.ClearCount);
+            Assert.Equal(0, saved.BestScore);
+            Assert.Equal(0, saved.BestPerfect);
+            Assert.Equal(0, saved.BestGreat);
+            Assert.Equal(0, saved.BestGood);
+            Assert.Equal(0, saved.BestPoor);
+            Assert.Equal(0, saved.BestMiss);
+            Assert.Equal(0, saved.TotalNotes);
+            Assert.Equal(0, saved.MaxCombo);
+            Assert.Equal(0.0, saved.HighSkill, 4);
+            Assert.Equal(0.0, saved.BestAchievementRate, 4);
+            Assert.False(saved.FullCombo);
+            Assert.Equal(1000, saved.LastScore);
+            Assert.Equal(5.0, saved.LastSkillPoint, 4);
+            Assert.Equal(5.0, saved.SongSkill, 4);
+            Assert.NotNull(saved.LastPlayedAt);
+            Assert.Equal(progressRecord, saved.ProgressBar);
+
+            var ctx = new SongDbContext(_options);
+            try
+            {
+                var row = await ctx.PerformanceHistory.AsNoTracking()
+                    .SingleAsync(p => p.SongScoreId == saved.Id);
+                Assert.Contains("Failed", row.HistoryLine);
+            }
+            finally { ctx.Dispose(); }
+        }
+
+        /// <summary>
+        /// HPA-734: a failed run that beats every stored best must still not
+        /// touch them — bests only move on a clear.
+        /// </summary>
+        [Fact]
+        public async Task UpdateScoreAsync_FailedAfterClear_ShouldKeepEveryBestAndClearRecord()
+        {
+            var chart = await SeedChartAsync();
+
+            // Seed one clean full-combo clear.
+            var clear = new PerformanceSummary
+            {
+                Score = 500,
+                MaxCombo = 50,
+                ClearFlag = true,
+                TotalNotes = 50,
+                PerfectCount = 50,
+                PlayingSkill = 80.0,
+                GameSkill = 40.0
+            };
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, clear);
+
+            // A failed run that beats every value.
+            var failed = new PerformanceSummary
+            {
+                Score = 900,
+                MaxCombo = 80,
+                ClearFlag = false,
+                TotalNotes = 50,
+                PerfectCount = 50,
+                PlayingSkill = 95.0,
+                GameSkill = 60.0
+            };
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, failed);
+
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(500, saved.BestScore);
+            Assert.Equal(50, saved.BestPerfect);
+            Assert.Equal(50, saved.TotalNotes);
+            Assert.Equal(50, saved.MaxCombo);
+            Assert.Equal(40.0, saved.HighSkill, 4);
+            Assert.Equal(80.0, saved.BestAchievementRate, 4);
+            Assert.True(saved.FullCombo);
+            Assert.Equal(1, saved.ClearCount);
+            Assert.Equal(2, saved.PlayCount);
+            Assert.Equal(900, saved.LastScore);
+        }
+
+        /// <summary>
+        /// HPA-734: first-clear initialization. A zero-score clear after a
+        /// failed run still seeds the note breakdown, because no cleared run
+        /// has recorded a best yet.
+        /// </summary>
+        [Fact]
+        public async Task UpdateScoreAsync_ZeroScoreClearAfterFailure_ShouldInitializeBestBreakdown()
+        {
+            var chart = await SeedChartAsync();
+
+            var failed = new PerformanceSummary
+            {
+                Score = 1000,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 100,
+                PlayingSkill = 90.0,
+                GameSkill = 50.0
+            };
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, failed);
+
+            var zeroScoreClear = new PerformanceSummary
+            {
+                Score = 0,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 70,
+                MissCount = 30,
+                PlayingSkill = 70.0,
+                GameSkill = 0.0
+            };
+            await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, zeroScoreClear);
+
+            var saved = await LoadSavedScoreAsync(chart.Id);
+            Assert.Equal(30, saved.BestMiss);
+            Assert.Equal(100, saved.TotalNotes);
+            Assert.Equal(1, saved.ClearCount);
         }
     }
 }
