@@ -725,6 +725,48 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void OnUpdate_WhenNewRecordSoundPlayReturnsNull_ShouldNotReportStartOrRetry()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var sound = new Mock<ISound>();
+            sound.Setup(s => s.Play()).Returns((ISoundInstance?)null);
+            var model = ResultScreenModel.Create(
+                new PerformanceSummary
+                {
+                    RunId = Guid.NewGuid(),
+                    CompletionReason = CompletionReason.SongComplete,
+                    ClearFlag = true,
+                    Score = 900000,
+                    GameSkill = 100.0
+                },
+                null,
+                0,
+                null,
+                new SongScore { PlayCount = 1, BestScore = 100, HighSkill = 1.0 });
+            var reveal = new ResultRevealState();
+
+            SetPrivateField(stage, "_inputManager", null);
+            SetPrivateField(stage, "_uiManager", new UIManager());
+            SetPrivateField(stage, "_elapsedTime", 0.0);
+            SetPrivateField(stage, "_resultModel", model);
+            SetPrivateField(stage, "_revealState", reveal);
+            SetPrivateField(stage, "_newRecordSound", sound.Object);
+            SetPrivateField(stage, "_newRecordSoundPlayed", false);
+
+            InvokePrivateMethod(stage, "OnUpdate", ResultRevealState.TotalRevealSeconds);
+            InvokePrivateMethod(stage, "OnUpdate", 0.1);
+            InvokePrivateMethod(stage, "OnUpdate", 0.1);
+
+            sound.Verify(s => s.Play(), Times.Once);
+
+            var afterReveal = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(afterReveal);
+            Assert.Equal(false, afterReveal.NewRecordSoundStarted);
+        }
+
+        [Fact]
         public void HandleInput_WhenQueueIsEmpty_ShouldNotChangeStage()
         {
             var stage = CreateUninitializedResultStageWithStageManager();
@@ -1029,6 +1071,13 @@ namespace DTXMania.Test.Stage
 
             Assert.Null(result);
             resourceManager.Verify(r => r.TryLoadSound("Sounds/Stage failed.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
+        }
+
+        [Fact]
+        public void ResultSoundPathFor_WithUnknownPlateKind_ShouldThrowArgumentOutOfRangeException()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ResultStage.ResultSoundPathFor((ResultPlateKind)999));
         }
 
         #endregion
@@ -2061,6 +2110,23 @@ namespace DTXMania.Test.Stage
             Assert.Null(telemetry.ResultSoundPath);
         }
 
+        [Fact]
+        public void PlayResultSound_WhenResultModelIsNull_ShouldNotPlaySound()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var sound = new Mock<ISound>();
+            sound.Setup(s => s.Play()).Returns(new Mock<ISoundInstance>().Object);
+
+            SetPrivateField(stage, "_resultSound", sound.Object);
+            SetPrivateField(stage, "_resultModel", null);
+
+            InvokePrivateMethod(stage, "PlayResultSound");
+
+            sound.Verify(s => s.Play(), Times.Never);
+            Assert.Null(GetPrivateField<string>(stage, "_resultSoundPath"));
+        }
 
         private sealed class InspectableNullInputResultStage : ResultStage
         {

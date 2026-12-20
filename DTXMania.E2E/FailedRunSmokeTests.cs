@@ -126,6 +126,7 @@ public sealed class FailedRunSmokeTests
                 Assert.Contains("Failed", newestHistory.HistoryLine);
             }
 
+            SqliteConnection.ClearAllPools();
             File.Copy(songsDbPath, Path.Combine(fixture.ArtifactRoot, "songs.db"), overwrite: true);
         }
         catch (Exception ex)

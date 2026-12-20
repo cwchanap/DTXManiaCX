@@ -920,7 +920,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void PlayResultSound()
         {
-            if (_resultSound?.Play() == null || _resultModel == null)
+            if (_resultModel == null || _resultSound?.Play() == null)
                 return;
 
             _resultSoundPath = ResultSoundPathFor(_resultModel.PlateKind);

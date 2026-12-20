@@ -182,12 +182,12 @@ namespace DTXMania.Game.Lib.Song.Entities
                 // no cleared best yet — either created in this transaction, or
                 // a placeholder row (ClearCount == 0 AND BestScore == 0).
                 // NX import can persist a BestScore > 0 with
-                // PlayCount == 0 (NxScoreData.HasDrumData allows that combination,
-                // and NxScoreImporter writes best fields without requiring
-                // PlayCount > 0). Using PlayCount == 0 alone as the "first clear"
-                // signal would treat that imported row as empty and overwrite the
-                // imported best even when the new CX result is worse. Compare each
-                // best field normally when the row already carries imported data.
+                // ClearCount == 0 because NxScoreImporter writes best-score
+                // fields even when the NX clear count is zero. Using
+                // ClearCount == 0 alone as the "first clear" signal would
+                // treat that imported row as empty and overwrite the imported
+                // best even when the new CX result is worse. Compare each best
+                // field normally when the row already carries imported data.
                 var hasNoClearedBest = score.ClearCount == 0 && score.BestScore == 0;
                 if (hasNoClearedBest || summary.Score > score.BestScore)
                 {
