@@ -53,7 +53,8 @@ public sealed class FailedRunSmokeTests
             Assert.Equal(E2EFixtureBuilder.SongTitle, resultState.SelectedSongTitle);
             Assert.Equal("PlayerFailed", resultState.CompletionReason);
             Assert.False(resultState.ClearFlag);
-            Assert.Equal(false, resultState.NewRecord);
+            // Null (missing telemetry) must fail here: Assert.False(bool?) throws on null.
+            Assert.False(resultState.NewRecord);
             // The bundled CX Neon has no fail cue, and the run must not have
             // started Stage Clear.ogg either.
             Assert.Null(resultState.ResultSoundPath);
@@ -74,7 +75,7 @@ public sealed class FailedRunSmokeTests
             // the reveal-time record-sound field only after it exists.
             var resultScreenshot = await WaitForResultScreenshotAsync(fixture, cancellation.Token);
             var revealedState = await client.GetGameStateAsync(cancellation.Token);
-            Assert.Equal(false, revealedState.NewRecordSoundStarted);
+            Assert.False(revealedState.NewRecordSoundStarted);
             await CopyValidatedPngAsync(
                 resultScreenshot, "failed-result.png", fixture.ArtifactRoot, cancellation.Token);
 
