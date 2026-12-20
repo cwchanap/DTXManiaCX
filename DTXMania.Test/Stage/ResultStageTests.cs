@@ -686,6 +686,7 @@ namespace DTXMania.Test.Stage
             var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
 #pragma warning restore SYSLIB0050
             var sound = new Mock<ISound>();
+            sound.Setup(s => s.Play()).Returns(new Mock<ISoundInstance>().Object);
             var model = ResultScreenModel.Create(
                 new PerformanceSummary
                 {
@@ -709,10 +710,13 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_newRecordSound", sound.Object);
             SetPrivateField(stage, "_newRecordSoundPlayed", false);
 
+            Assert.False(GetPrivateField<bool>(stage, "_newRecordSoundStarted"));
+
             InvokePrivateMethod(stage, "OnUpdate", ResultRevealState.TotalRevealSeconds);
             InvokePrivateMethod(stage, "OnUpdate", 0.1);
 
             sound.Verify(s => s.Play(), Times.Once);
+            Assert.True(GetPrivateField<bool>(stage, "_newRecordSoundStarted"));
         }
 
         [Fact]
@@ -967,42 +971,59 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void LoadSoundForPlate_FailedPlate_ShouldLoadStageClearSound()
+        public void LoadSoundForPlate_FailedPlate_ShouldLoadStageFailedSound()
         {
 #pragma warning disable SYSLIB0050
             var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
 #pragma warning restore SYSLIB0050
             var resourceManager = new Mock<IResourceManager>();
-            var sound = new Mock<ISound>();
-            resourceManager.Setup(r => r.ResourceExists("Sounds/Stage Clear.ogg")).Returns(true);
-            resourceManager.Setup(r => r.LoadSound("Sounds/Stage Clear.ogg")).Returns(sound.Object);
+            var sound = new Mock<ISound>().Object;
+            resourceManager.Setup(r => r.ResourceExists("Sounds/Stage failed.ogg")).Returns(true);
+            resourceManager.Setup(r => r.TryLoadSound("Sounds/Stage failed.ogg", out sound)).Returns(true);
             SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
             var result = InvokePrivateMethod<ISound>(stage, "LoadSoundForPlate", ResultPlateKind.Failed);
 
             Assert.NotNull(result);
-            resourceManager.Verify(r => r.LoadSound("Sounds/Stage Clear.ogg"), Times.Once);
+            resourceManager.Verify(r => r.TryLoadSound("Sounds/Stage failed.ogg", out It.Ref<ISound?>.IsAny), Times.Once);
+            resourceManager.Verify(r => r.TryLoadSound("Sounds/Stage Clear.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
         }
 
         [Theory]
         [InlineData(ResultPlateKind.Excellent, "Sounds/Excellent.ogg")]
         [InlineData(ResultPlateKind.FullCombo, "Sounds/Full Combo.ogg")]
         [InlineData(ResultPlateKind.StageCleared, "Sounds/Stage Clear.ogg")]
-        [InlineData(ResultPlateKind.Failed, "Sounds/Stage Clear.ogg")]
+        [InlineData(ResultPlateKind.Failed, "Sounds/Stage failed.ogg")]
         public void LoadSoundForPlate_ShouldMapPlateToCorrectSoundPath(ResultPlateKind plateKind, string expectedPath)
         {
 #pragma warning disable SYSLIB0050
             var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
 #pragma warning restore SYSLIB0050
             var resourceManager = new Mock<IResourceManager>();
-            var sound = new Mock<ISound>();
+            var sound = new Mock<ISound>().Object;
             resourceManager.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
-            resourceManager.Setup(r => r.LoadSound(It.IsAny<string>())).Returns(sound.Object);
+            resourceManager.Setup(r => r.TryLoadSound(It.IsAny<string>(), out sound)).Returns(true);
             SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
             InvokePrivateMethod<ISound>(stage, "LoadSoundForPlate", plateKind);
 
-            resourceManager.Verify(r => r.LoadSound(expectedPath), Times.Once);
+            resourceManager.Verify(r => r.TryLoadSound(expectedPath, out It.Ref<ISound?>.IsAny), Times.Once);
+        }
+
+        [Fact]
+        public void LoadSoundForPlate_FailedPlateWithoutFailSound_ShouldStaySilent()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var resourceManager = new Mock<IResourceManager>();
+            resourceManager.Setup(r => r.ResourceExists("Sounds/Stage failed.ogg")).Returns(false);
+            SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            var result = InvokePrivateMethod<ISound>(stage, "LoadSoundForPlate", ResultPlateKind.Failed);
+
+            Assert.Null(result);
+            resourceManager.Verify(r => r.TryLoadSound("Sounds/Stage failed.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
         }
 
         #endregion
@@ -1866,14 +1887,70 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void OnActivate_WhenResultFailed_ShouldLoadStageClearSound()
+        public void OnActivate_WhenResultFailed_ShouldPlayStageFailedSoundOnce()
         {
 #pragma warning disable SYSLIB0050
             var stage = (InspectableNullInputResultStage)FormatterServices.GetUninitializedObject(typeof(InspectableNullInputResultStage));
 #pragma warning restore SYSLIB0050
             var resources = new Mock<IResourceManager>();
+            var failedSound = new Mock<ISound>();
+            failedSound.Setup(s => s.Play()).Returns(new Mock<ISoundInstance>().Object);
+            var failedCue = failedSound.Object;
+            var clearSound = new Mock<ISound>().Object;
+            var newRecordSound = new Mock<ISound>().Object;
             resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
-            resources.Setup(r => r.LoadSound(It.IsAny<string>())).Returns(new Mock<ISound>().Object);
+            resources.Setup(r => r.TryLoadSound("Sounds/Stage failed.ogg", out failedCue)).Returns(true);
+            resources.Setup(r => r.TryLoadSound("Sounds/Stage Clear.ogg", out clearSound)).Returns(true);
+            resources.Setup(r => r.TryLoadSound("Sounds/New Record.ogg", out newRecordSound)).Returns(true);
+
+            SetPrivateField(stage, "_resourceManager", resources.Object);
+            SetPrivateField(stage, "_inputManager", null);
+            SetPrivateField(stage, "_uiManager", new UIManager());
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(new PerformanceSummary
+            {
+                Score = 123456,
+                ClearFlag = false,
+                PerfectCount = 5,
+                TotalNotes = 10,
+                PlayingSkill = 40.0,
+                GameSkill = 40.0
+            }, null, 0));
+
+            InvokePrivateMethod(stage, "OnActivate");
+
+            // Spec: a failed run plays the fail cue, not the stage-clear or NEW RECORD cue.
+            failedSound.Verify(s => s.Play(), Times.Once);
+            Mock.Get(clearSound).Verify(s => s.Play(), Times.Never);
+            Mock.Get(newRecordSound).Verify(s => s.Play(), Times.Never);
+            resources.Verify(r => r.TryLoadSound("Sounds/Stage Clear.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
+            resources.Verify(r => r.TryLoadSound("Sounds/New Record.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
+
+            // Drive the same reveal path the new-record test uses: none of that may
+            // change after the reveal completes, because a failed run never records.
+            InvokePrivateMethod(stage, "OnUpdate", ResultRevealState.TotalRevealSeconds);
+            InvokePrivateMethod(stage, "OnUpdate", 0.1);
+
+            failedSound.Verify(s => s.Play(), Times.Once);
+            Mock.Get(clearSound).Verify(s => s.Play(), Times.Never);
+            Mock.Get(newRecordSound).Verify(s => s.Play(), Times.Never);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Equal("Sounds/Stage failed.ogg", telemetry.ResultSoundPath);
+            Assert.False(telemetry.NewRecordSoundStarted);
+        }
+
+        [Fact]
+        public void OnActivate_WhenFailSoundIsSilentFallback_ShouldNotReportStart()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (InspectableNullInputResultStage)FormatterServices.GetUninitializedObject(typeof(InspectableNullInputResultStage));
+#pragma warning restore SYSLIB0050
+            var resources = new Mock<IResourceManager>();
+            var fallbackSound = new Mock<ISound>().Object;
+            resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+            resources.Setup(r => r.TryLoadSound(It.IsAny<string>(), out fallbackSound)).Returns(false);
 
             SetPrivateField(stage, "_resourceManager", resources.Object);
             SetPrivateField(stage, "_inputManager", null);
@@ -1889,8 +1966,49 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "OnActivate");
 
-            // Spec: "Otherwise cleared/failed -> stage-clear sound if available"
-            resources.Verify(r => r.LoadSound("Sounds/Stage Clear.ogg"), Times.Once);
+            // TryLoadSound hands back a silent fallback on failure: release it, play nothing.
+            Mock.Get(fallbackSound).Verify(s => s.RemoveReference(), Times.Once);
+            Mock.Get(fallbackSound).Verify(s => s.Play(), Times.Never);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Null(telemetry.ResultSoundPath);
+        }
+
+        [Fact]
+        public void OnActivate_WhenPlayReturnsNull_ShouldNotReportStart()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (InspectableNullInputResultStage)FormatterServices.GetUninitializedObject(typeof(InspectableNullInputResultStage));
+#pragma warning restore SYSLIB0050
+            var resources = new Mock<IResourceManager>();
+            var sound = new Mock<ISound>();
+            sound.Setup(s => s.Play()).Returns<ISoundInstance?>(null);
+            var loaded = sound.Object;
+            resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+            resources.Setup(r => r.TryLoadSound("Sounds/Stage failed.ogg", out loaded)).Returns(true);
+
+            SetPrivateField(stage, "_resourceManager", resources.Object);
+            SetPrivateField(stage, "_inputManager", null);
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(new PerformanceSummary
+            {
+                Score = 123456,
+                ClearFlag = false,
+                PerfectCount = 5,
+                TotalNotes = 10,
+                PlayingSkill = 40.0,
+                GameSkill = 40.0
+            }, null, 0));
+
+            InvokePrivateMethod(stage, "OnActivate");
+
+            sound.Verify(s => s.Play(), Times.Once);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Null(telemetry.ResultSoundPath);
         }
 
 

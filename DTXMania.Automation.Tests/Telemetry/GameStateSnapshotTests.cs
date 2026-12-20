@@ -46,7 +46,10 @@ public sealed class GameStateSnapshotTests
                   "lastLaneHitButtonId":"MIDI.36",
                   "lastLaneHitSongTimeMs":1230.5,
                   "clearFlag":true,
-                  "stageCompleted":true
+                  "stageCompleted":true,
+                  "resultSoundPath":"Sounds/Stage failed.ogg",
+                  "newRecord":false,
+                  "newRecordSoundStarted":true
                 }
               }
             }
@@ -84,6 +87,9 @@ public sealed class GameStateSnapshotTests
         Assert.Equal(1230.5, state.LastLaneHitSongTimeMs);
         Assert.True(state.ClearFlag);
         Assert.True(state.StageCompleted);
+        Assert.Equal("Sounds/Stage failed.ogg", state.ResultSoundPath);
+        Assert.False(state.NewRecord);
+        Assert.True(state.NewRecordSoundStarted);
     }
 
     [Fact]
@@ -121,6 +127,9 @@ public sealed class GameStateSnapshotTests
         Assert.Null(state.LastLaneHitSongTimeMs);
         Assert.False(state.ClearFlag);
         Assert.False(state.StageCompleted);
+        Assert.Null(state.ResultSoundPath);
+        Assert.Null(state.NewRecord);
+        Assert.Null(state.NewRecordSoundStarted);
     }
 
     [Fact]

@@ -92,6 +92,22 @@ public sealed class GameStateSnapshot
     /// </summary>
     public bool? SelectedPreviewImageReady => GetTelemetryBool("selectedPreviewImageReady");
 
+    /// <summary>
+    /// Result-stage cue that actually started; null when the game does not report it.
+    /// </summary>
+    public string? ResultSoundPath => GetTelemetryString("resultSoundPath");
+
+    /// <summary>
+    /// Whether this run set a new record; null when the game does not report it.
+    /// </summary>
+    public bool? NewRecord => GetTelemetryBool("newRecord");
+
+    /// <summary>
+    /// Whether the NEW RECORD cue actually started after the reveal; null when the
+    /// game does not report it.
+    /// </summary>
+    public bool? NewRecordSoundStarted => GetTelemetryBool("newRecordSoundStarted");
+
     public bool AutoPlayEnabled => GetTelemetryBool("autoPlayEnabled") ?? false;
 
     public double CurrentSongTimeMs => GetTelemetryDouble("currentSongTimeMs") ?? 0.0;
