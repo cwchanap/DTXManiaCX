@@ -153,6 +153,30 @@ public sealed class E2EFixtureBuilderTests
     }
 
     [Fact]
+    public void Build_WithNoFailDisabled_ShouldSeedNoFailFalse()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var fixture = E2EFixtureBuilder.Build(
+                root,
+                Directory.GetCurrentDirectory(),
+                apiPort: 18080,
+                noFail: false);
+
+            var seededRows = new SqliteConfigStore(fixture.ConfigDatabasePath).Load();
+            Assert.Equal("False", seededRows["NoFail"]);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Build_WithDrumNoteTailBars_ShouldExtendDrumNotesAndVideoRetriggers()
     {
         var root = Path.Combine(Path.GetTempPath(), "dtx-e2e-fixture-" + Guid.NewGuid().ToString("N"));

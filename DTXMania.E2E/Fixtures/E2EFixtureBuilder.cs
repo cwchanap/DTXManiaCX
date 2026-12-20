@@ -90,7 +90,8 @@ public static class E2EFixtureBuilder
         int extraChartBars = 0,
         int drumNoteTailBars = 0,
         bool includeTempoTail = false,
-        bool renderAudioMarkers = false)
+        bool renderAudioMarkers = false,
+        bool noFail = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
@@ -122,7 +123,8 @@ public static class E2EFixtureBuilder
             PlaySpeedRange.SnapAndClamp(playSpeedPercent),
             PitchRange.SnapAndClamp(pitchSemitones),
             enableAutoPlayLanes ? AllAutoPlayLanes : Array.Empty<int>(),
-            noteDisplayStyle);
+            noteDisplayStyle,
+            noFail);
         File.WriteAllText(
             paths.ChartPath,
             renderAudioMarkers
@@ -416,7 +418,8 @@ public static class E2EFixtureBuilder
         int playSpeedPercent,
         int pitchSemitones,
         IReadOnlyCollection<int> autoPlayLanes,
-        DrumsNoteDisplayStyle noteDisplayStyle)
+        DrumsNoteDisplayStyle noteDisplayStyle,
+        bool noFail = true)
     {
         var rows = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -433,7 +436,7 @@ public static class E2EFixtureBuilder
             ["PitchSemitones"] = pitchSemitones.ToString(System.Globalization.CultureInfo.InvariantCulture),
             // Canonical enum name: the game reads this key by name, case-insensitively.
             ["NoteDisplayStyle"] = noteDisplayStyle.ToString(),
-            ["NoFail"] = "True",
+            ["NoFail"] = noFail.ToString(),
             ["InputAdjustMs"] = "0",
             ["EnableGameApi"] = "True",
             ["GameApiPort"] = apiPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
