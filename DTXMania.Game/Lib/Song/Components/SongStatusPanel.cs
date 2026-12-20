@@ -1564,6 +1564,13 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
+        /// True when a score carries a rank worth drawing: any clear, or any rated
+        /// best. A failed-only best (PlayCount > 0, no clear, no rate) has none —
+        /// ComputeRank(0) would otherwise draw an E placeholder sprite (HPA-734).
+        /// </summary>
+        internal static bool HasRankToShow(SongScore score) => score.ClearCount > 0 || score.BestAchievementRate > 0;
+
+        /// <summary>
         /// Draws the rank/FC badge icons for a difficulty cell (D8: performance history).
         /// Matches NX: rank at nBoxX+7,nBoxY+5; FC badge at nBoxX+42,nBoxY+5.
         /// </summary>
@@ -1595,10 +1602,15 @@ namespace DTXMania.Game.Lib.Song.Components
             int rankY = y - RankIconOffsetY;
             int iconH = _skillIconTexture.Height;
 
-            // Rank symbol (sprite-sheet column 0–6: SS through E (NX ERANK))
-            int rankIndex = (int)score.BestRankGrade;
-            _skillIconTexture.Draw(spriteBatch, new Vector2(x + RankIconOffsetX, rankY),
-                new Rectangle(RankIconWidth * rankIndex, 0, RankIconWidth, iconH));
+            // Rank symbol (sprite-sheet column 0–6: SS through E (NX ERANK)) —
+            // hidden on a never-cleared, never-rated chart (HPA-734): PlayCount > 0
+            // with no clear and no rate would otherwise draw an E placeholder.
+            if (HasRankToShow(score))
+            {
+                int rankIndex = (int)score.BestRankGrade;
+                _skillIconTexture.Draw(spriteBatch, new Vector2(x + RankIconOffsetX, rankY),
+                    new Rectangle(RankIconWidth * rankIndex, 0, RankIconWidth, iconH));
+            }
 
             // FC badge (index 8) if full combo achieved
             if (score.FullCombo)
