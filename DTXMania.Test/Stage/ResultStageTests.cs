@@ -710,13 +710,20 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_newRecordSound", sound.Object);
             SetPrivateField(stage, "_newRecordSoundPlayed", false);
 
-            Assert.False(GetPrivateField<bool>(stage, "_newRecordSoundStarted"));
+            Assert.False(GetPrivateField<bool>(stage, "_newRecordSoundPlayed"));
+
+            var beforeReveal = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(beforeReveal);
+            Assert.Equal(false, beforeReveal.NewRecordSoundStarted);
 
             InvokePrivateMethod(stage, "OnUpdate", ResultRevealState.TotalRevealSeconds);
             InvokePrivateMethod(stage, "OnUpdate", 0.1);
 
             sound.Verify(s => s.Play(), Times.Once);
-            Assert.True(GetPrivateField<bool>(stage, "_newRecordSoundStarted"));
+
+            var afterReveal = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(afterReveal);
+            Assert.Equal(true, afterReveal.NewRecordSoundStarted);
         }
 
         [Fact]
@@ -1933,12 +1940,57 @@ namespace DTXMania.Test.Stage
             failedSound.Verify(s => s.Play(), Times.Once);
             Mock.Get(clearSound).Verify(s => s.Play(), Times.Never);
             Mock.Get(newRecordSound).Verify(s => s.Play(), Times.Never);
+            resources.Verify(r => r.TryLoadSound("Sounds/Stage Clear.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
+            resources.Verify(r => r.TryLoadSound("Sounds/New Record.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
 
             var telemetry = new GameTelemetrySnapshot();
             stage.PopulateTelemetry(telemetry);
 
             Assert.Equal("Sounds/Stage failed.ogg", telemetry.ResultSoundPath);
             Assert.False(telemetry.NewRecordSoundStarted);
+        }
+
+        // HPA-734 fix round 1: the Critical regression — an all-perfect failed
+        // summary must never route to the Excellent cue, fail cue or not.
+        [Fact]
+        public void OnActivate_WhenResultFailedAllPerfect_ShouldNeverLoadExcellentSound()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (InspectableNullInputResultStage)FormatterServices.GetUninitializedObject(typeof(InspectableNullInputResultStage));
+#pragma warning restore SYSLIB0050
+            var resources = new Mock<IResourceManager>();
+            var failedSound = new Mock<ISound>();
+            failedSound.Setup(s => s.Play()).Returns(new Mock<ISoundInstance>().Object);
+            var failedCue = failedSound.Object;
+            var excellentSound = new Mock<ISound>().Object;
+            resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+            resources.Setup(r => r.TryLoadSound("Sounds/Stage failed.ogg", out failedCue)).Returns(true);
+            resources.Setup(r => r.TryLoadSound("Sounds/Excellent.ogg", out excellentSound)).Returns(true);
+
+            SetPrivateField(stage, "_resourceManager", resources.Object);
+            SetPrivateField(stage, "_inputManager", null);
+            SetPrivateField(stage, "_uiManager", new UIManager());
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(new PerformanceSummary
+            {
+                Score = 123456,
+                ClearFlag = false,
+                PerfectCount = 100,
+                TotalNotes = 100,
+                PlayingSkill = 40.0,
+                GameSkill = 40.0
+            }, null, 0));
+
+            InvokePrivateMethod(stage, "OnActivate");
+
+            failedSound.Verify(s => s.Play(), Times.Once);
+            resources.Verify(r => r.TryLoadSound("Sounds/Stage failed.ogg", out It.Ref<ISound?>.IsAny), Times.Once);
+            resources.Verify(r => r.TryLoadSound("Sounds/Excellent.ogg", out It.Ref<ISound?>.IsAny), Times.Never);
+            Mock.Get(excellentSound).Verify(s => s.Play(), Times.Never);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Equal("Sounds/Stage failed.ogg", telemetry.ResultSoundPath);
         }
 
         [Fact]
