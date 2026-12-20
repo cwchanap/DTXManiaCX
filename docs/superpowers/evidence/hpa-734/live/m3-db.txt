@@ -1,0 +1,11 @@
+PlayCount|ClearCount|BestScore|BestPerfect|BestGreat|BestGood|BestPoor|BestMiss|TotalNotes|MaxCombo|FullCombo|HighSkill|BestAchievementRate|LastScore|LastSkillPoint|SongSkill|LastPlayedAt|ProgressBar
+0|0|0|0|0|0|0|0|0|0|0|0.0|0.0|0|0.0|0.0||
+0|0|0|0|0|0|0|0|0|0|0|0.0|0.0|0|0.0|0.0||
+0|0|0|0|0|0|0|0|0|0|0|0.0|0.0|0|0.0|0.0||
+0|0|0|0|0|0|0|0|0|0|0|0.0|0.0|0|0.0|0.0||
+3|1|0|0|0|0|0|128|128|0|0|0.0|0.0|11718|0.8984375|0.8984375|2026-12-20 04:57:42.094639|3333333211111111000000000000000000000000000000000000000000000000
+--- PerformanceHistory ---
+HistoryLine
+3.26/12/19 Failed (E: 0.90) [1.00x, 0 st]
+2.26/12/19 Cleared (E: 0.00) [1.00x, 0 st]
+1.26/12/19 Failed (E: 0.90) [1.00x, 0 st]

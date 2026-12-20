@@ -45,4 +45,122 @@ Implementation commits (11, oldest first):
 
 ## Live run (M1–M8)
 
-Populated by the live-run step.
+### Setup
+
+The ticket's journey (M1–M5) ran on one chart and one database in a real game (PR build, macOS, 2026-12-19 21:43–22:00 MST). Scratch root `$S = /tmp/hpa-734-live` (`DTXMANIA_APPDATA_ROOT`); API = direct HTTP JSON-RPC, `POST http://localhost:4693/jsonrpc`, header `X-Api-Key: $K`, methods `getGameState` / `sendInput` (`{"type":2,"data":"<key>"}` press, `3` release) / `takeScreenshot` (helpers committed as `live/api.py` (reads the key from `HPA734_API_KEY` env, never a literal) and `live/burst.py N`). The API key was generated at runtime (`openssl rand -hex 24`) and seeded into `$S/config.db` (`GameApiKey` row); it is never committed — `grep -rc` of the key value over everything copied into this repo: 0 hits. Config seed: `SongRoot.0=$S/Songs`, `SkinPath=Default` (bundled CX Neon), `EnableGameApi=True`, `GameApiPort=4693`, `ScreenWidth/Height=1280x720`, `FullScreen=False`, `VSyncWait=False`, `NoFail` toggled per step, and no `AutoPlay.N` row except M5(a). Launch: `DTXMANIA_APPDATA_ROOT=/tmp/hpa-734-live dotnet run --project DTXMania.Game/DTXMania.Game.Mac.csproj` in the background; only the launched PID was stopped between steps. Chart `live/probe.dtx`: `#TITLE: HPA-734 Probe`, 128 bass-drum 16ths (125 ms apart) over bars 001–008 after an empty bar 000; unattended it misses ~8 notes/s and the 17th miss fails the run ~2 s into the stream. NX skin path for M6–M8 (pending Task 6b-2): `/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System/` (not modified). Committed images are JPEG q90 at native 1280×720 (originals stay in scratch); every original PNG verified: 8-byte PNG signature + trailing `00 00 00 00 IEND` + CRC `AE 42 60 82`.
+
+### Result-PNG → step mapping (game-written `$S/Screenshots/result-*.png`, time order = run order)
+
+| Step | Original PNG | Bytes | Integrity | Corroboration |
+| --- | --- | --- | --- | --- |
+| M1 | `result-20261219-214943-678.png` | 1,322,919 | OK | DB `LastPlayedAt 2026-12-20 04:49:42 UTC` = 21:49:42 MST; PNG ts 21:49:43.678 |
+| M2 | `result-20261219-215703-972.png` | 1,234,429 | OK | `LastPlayedAt 04:57:02 UTC`; PNG ts 21:57:03.972 |
+| M3 | `result-20261219-215743-394.png` | 1,322,865 | OK | `LastPlayedAt 04:57:42 UTC`; PNG ts 21:57:43.394 |
+| M4 | `result-20261219-215847-526.png` | 1,234,722 | OK | `LastPlayedAt 04:58:46 UTC`; PNG ts 21:58:47.526 |
+| M5(a) | `result-20261219-215942-174.png` | 1,260,388 | OK | telemetry ts `2026-12-20T04:59:42Z`; PNG ts 21:59:42.174 |
+| M5(b) | none (Esc mid-song) | — | — | telemetry ts `2026-12-20T05:00:14Z`, PNG count still 5 |
+
+Song Select captures (`takeScreenshot`, 1280×720 decoded PNG → committed as q90 JPEG): `m1` 625,246 / `m2` 628,699 / `m3` 631,460 / `m4` 636,132 / `m5a` 636,132 / `m5b` 636,132 bytes; all integrity OK.
+
+### M1 — fresh failure counts but sets no best (NoFail off, `burst.py 4`, let it fail)
+
+Telemetry (`live/m1-telemetry.json`): `stageType: "Result"`, `completionReason: "PlayerFailed"`, `clearFlag: false`, `newRecord: false`, `newRecordSoundStarted: false`, `resultSoundPath: null`, `scoreSaveStatus: "Saved"`, `score: 11718`, `maxCombo: 2`.
+Probe row (`live/m1-db.txt`, last SongScores row; header `PlayCount|ClearCount|BestScore|BestPerfect|BestGreat|BestGood|BestPoor|BestMiss|TotalNotes|MaxCombo|FullCombo|HighSkill|BestAchievementRate|LastScore|LastSkillPoint|SongSkill|LastPlayedAt|ProgressBar`): `1|0|0|0|0|0|0|0|0|0|0|0.0|0.0|11718|0.8984375|0.8984375|2026-12-20 04:49:42.333687|3333333211111111000000000000000000000000000000000000000000000000`. Newest history: `1.26/12/19 Failed (E: 0.90) [1.00x, 0 st]`.
+
+| Clause (plan Pass condition) | Verdict |
+| --- | --- |
+| `completionReason == "PlayerFailed"` | pass |
+| `clearFlag == false` | pass |
+| `newRecord == false` | pass |
+| `resultSoundPath == null` | pass |
+| `newRecordSoundStarted == false` | pass |
+| DB `PlayCount 1` | pass |
+| DB `ClearCount 0` | pass |
+| DB every best `0` | pass |
+| DB `FullCombo 0` | pass |
+| DB `LastScore == telemetry score > 0` (11718) | pass |
+| DB `LastPlayedAt` set | pass |
+| DB `ProgressBar` non-empty | pass |
+| DB history `Failed` | pass |
+| Result PNG: no NEW RECORD badge | visual — pending final review |
+| Song Select: no rank icon, no achievement %, dimmed Failed lamp, play count 1 | visual — pending final review |
+
+Artifacts: `live/m1-telemetry.json`, `live/m1-db.txt`, `live/m1-result.jpg`, `live/m1-songselect.jpg`.
+
+### M2 — deliberate low clear (NoFail=True, no presses; song ends at 0 points)
+
+Telemetry (`live/m2-telemetry.json`): `stageType: "Result"`, `completionReason: "SongComplete"`, `clearFlag: true`, `newRecord: false`, `newRecordSoundStarted: false`, `resultSoundPath: "Sounds/Stage Clear.ogg"`, `scoreSaveStatus: "Saved"`, `score: 0`, `maxCombo: 0`.
+Probe row (`live/m2-db.txt`): `2|1|0|0|0|0|0|128|128|0|0|0.0|0.0|0|0.0|0.0|2026-12-20 04:57:02.663939|3333333211111111000000000000000000000000000000000000000000000000`. Newest history: `2.26/12/19 Cleared (E: 0.00) [1.00x, 0 st]`.
+
+| Clause (plan Pass condition) | Verdict |
+| --- | --- |
+| `clearFlag == true` | pass |
+| `resultSoundPath == "Sounds/Stage Clear.ogg"` | pass |
+| `newRecord == false` (0 does not beat 0) | pass |
+| DB `PlayCount 2` | pass |
+| DB `ClearCount 1` | pass |
+| DB `BestScore 0` | pass |
+| DB zero-score first clear initialized `BestMiss == TotalNotes == 128` | pass |
+| Song Select: rank icon now shows (E, a 0 % clear) | visual — pending final review |
+
+Artifacts: `live/m2-telemetry.json`, `live/m2-db.txt`, `live/m2-result.jpg`, `live/m2-songselect.jpg`.
+
+### M3 — fail again above the saved best; no best changes (NoFail=False, `burst.py 12`, let it fail)
+
+Evidence-counting precondition met: printed `score: 11718` and `maxCombo: 2` both above the M2 bests (0 and 0).
+Telemetry (`live/m3-telemetry.json`): `stageType: "Result"`, `completionReason: "PlayerFailed"`, `clearFlag: false`, `newRecord: false`, `newRecordSoundStarted: false`, `resultSoundPath: null`, `scoreSaveStatus: "Saved"`, `score: 11718`, `maxCombo: 2`.
+Probe row (`live/m3-db.txt`): `3|1|0|0|0|0|0|128|128|0|0|0.0|0.0|11718|0.8984375|0.8984375|2026-12-20 04:57:42.094639|3333333211111111000000000000000000000000000000000000000000000000`. Newest history: `3.26/12/19 Failed (E: 0.90) [1.00x, 0 st]`.
+
+| Clause (plan Pass condition) | Verdict |
+| --- | --- |
+| `newRecord == false` | pass |
+| `newRecordSoundStarted == false` | pass |
+| `resultSoundPath == null` | pass |
+| DB every best field unchanged from M2 (BestScore 0, BestPerfect 0, BestGreat 0, BestGood 0, BestPoor 0, BestMiss 128, TotalNotes 128, MaxCombo 0, HighSkill 0.0, BestAchievementRate 0.0) | pass |
+| DB `ClearCount 1` unchanged | pass |
+| DB `FullCombo 0` unchanged | pass |
+| DB `PlayCount` up by one per M3 attempt (3) | pass |
+| DB `LastScore` is the M3 score (11718) > `BestScore` (0) | pass |
+| DB `ProgressBar` follows the fail rule (identical to M1's fail-capped string; M4's completed run extends it) | pass |
+| DB newest history `Failed` | pass |
+| Result PNG: no NEW badge | visual — pending final review |
+| Song Select: same rank icon as after M2 | visual — pending final review |
+
+Artifacts: `live/m3-telemetry.json`, `live/m3-db.txt`, `live/m3-result.jpg`, `live/m3-songselect.jpg`.
+
+### M4 — later qualifying clear earns a record (NoFail=True, `burst.py 8`, song ends)
+
+Telemetry (`live/m4-telemetry.json`, read after the PNG appeared): `stageType: "Result"`, `completionReason: "SongComplete"`, `clearFlag: true`, `newRecord: true`, `newRecordSoundStarted: true`, `resultSoundPath: "Sounds/Stage Clear.ogg"`, `scoreSaveStatus: "Saved"`, `score: 11718`, `maxCombo: 2`.
+Probe row (`live/m4-db.txt`): `4|2|11718|1|0|1|0|126|128|2|0|0.8984375|0.8984375|11718|0.8984375|0.8984375|2026-12-20 04:58:46.200545|3333333211111111111111111111111111111111111111111111111111111111`. Newest history: `4.26/12/19 Cleared (E: 0.90) [1.00x, 0 st]`.
+
+| Clause (plan Pass condition) | Verdict |
+| --- | --- |
+| `newRecord == true` | pass |
+| `newRecordSoundStarted == true` (read after the PNG: telemetry ts 04:58:48.111Z > PNG mtime 21:58:47.5 MST) | pass |
+| `resultSoundPath` is a clear cue (`"Sounds/Stage Clear.ogg"`) | pass |
+| DB `ClearCount 2` | pass |
+| DB `BestScore == this run's score > 0` (11718) | pass |
+| DB `MaxCombo` (2), `HighSkill` (0.8984375) and `BestAchievementRate` (0.8984375) from this run | pass |
+| DB `PlayCount` up by one (4) | pass |
+| Result PNG: NEW RECORD badge | visual — pending final review |
+
+Artifacts: `live/m4-telemetry.json`, `live/m4-db.txt`, `live/m4-result.jpg`, `live/m4-songselect.jpg`.
+
+### M5 — exclusions unchanged (same `$S`; (a) `AutoPlay.5=true`, run finishes; (b) removed, run started, Esc mid-song)
+
+M5(a) telemetry (`live/m5a-telemetry.json`): `stageType: "Result"`, `completionReason: "SongComplete"`, `clearFlag: true`, `newRecord: false`, `newRecordSoundStarted: false`, `resultSoundPath: "Sounds/Excellent.ogg"`, `scoreSaveStatus: "NotStarted"`, `score: 999936`, `maxCombo: 128`. Probe row (`live/m5a-db.txt`; score rows only — history proven unchanged by M5(b)'s capture below): byte-identical to M4's row.
+M5(b) telemetry (`live/m5b-telemetry.json`): `stageType: "SongSelect"`, `completionReason: null` (no Result stage). Probe row and all 4 history lines (`live/m5b-db.txt`) byte-identical to M4's.
+
+| Clause (plan Pass condition) | Verdict |
+| --- | --- |
+| (a) reaches its own end state from step 6 (`stageType == "Result"`, `scoreSaveStatus == "NotStarted"`, one new result PNG) | pass |
+| (a) `PlayCount` and every other column unchanged from M4 | pass |
+| (b) reaches its own end state from step 6 (`stageType == "SongSelect"` straight from Performance, no Result stage, no new PNG) | pass |
+| (b) `PlayCount` and every other column unchanged from M4 (row and history identical to M4's) | pass |
+| Result PNGs / Song Select captures (visual) | visual — pending final review |
+
+Artifacts: `live/m5a-telemetry.json`, `live/m5a-db.txt`, `live/m5a-result.jpg`, `live/m5a-songselect.jpg`, `live/m5b-telemetry.json`, `live/m5b-db.txt`, `live/m5b-songselect.jpg`.
+
+### M6 / M7 / M8 — skin comparison (baseline `main`, PR-on-NX, paired visual compare)
+
+pending (Task 6b-2).
