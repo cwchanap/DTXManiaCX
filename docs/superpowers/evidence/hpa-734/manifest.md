@@ -205,7 +205,7 @@ Probe row (`live/m7-pr-nx-db.txt`, last SongScores row; first four rows = bundle
 
 Artifacts: `live/m7-pr-nx-telemetry.json`, `live/m7-pr-nx-db.txt`, `live/m7-pr-nx-probe-state.json`, `live/m7-pr-nx-result.jpg`, `live/m7-pr-nx-songselect.jpg`.
 
-### M8 — paired visual compare (PR vs `main` per skin; NOT judged here — pending final review)
+### M8 — paired visual compare (PR vs `main` per skin)
 
 Four pairs (committed JPEG ↔ committed JPEG; full-resolution PNG originals stay in scratch):
 
@@ -216,4 +216,4 @@ Four pairs (committed JPEG ↔ committed JPEG; full-resolution PNG originals sta
 | 3. result, NX | `m7-pr-nx-result.jpg` — original `/tmp/hpa-734-pr-nx/Screenshots/result-20261220-004712-242.png` | `m6-main-nx-result.jpg` — original `/tmp/hpa-734-main-nx/Screenshots/result-20261220-004632-804.png` |
 | 4. Song Select, NX | `m7-pr-nx-songselect.jpg` — original `/tmp/hpa-734-pr-nx/m7-pr-nx-songselect.png` | `m6-main-nx-songselect.jpg` — original `/tmp/hpa-734-main-nx/m6-main-nx-songselect.png` |
 
-Verdict: **visual — pending final review** (allowed differences: the numbers, the NEW badge — gone after the fix — and the Song Select rank icon, gone on a failed-only chart). Machine-checkable corroboration already recorded above: on both skins `main` polluted the failure into the bests while the PR kept every best `0`. On the fail-cue audio the skins differ: on CX Neon the PR's failed run is silent (`resultSoundPath` is null because the skin chain has no fail cue); on NX (M7) it plays `Sounds/Stage failed.ogg`. `main` publishes none of the three result telemetry fields — the keys are absent from its telemetry JSON, not null — so main's audio feedback is shown by the code and the captures, not by telemetry.
+Verdict: **visual — pass** (only the allowed differences appear: the numbers, the NEW badge — gone after the fix — and the Song Select rank icon, gone on a failed-only chart). Machine-checkable corroboration already recorded above: on both skins `main` polluted the failure into the bests while the PR kept every best `0`. On the fail-cue audio the skins differ: on CX Neon the PR's failed run is silent (`resultSoundPath` is null because the skin chain has no fail cue); on NX (M7) it plays `Sounds/Stage failed.ogg`. `main` publishes none of the three result telemetry fields — the keys are absent from its telemetry JSON, not null — so main's audio feedback is shown by the code and the captures, not by telemetry.
