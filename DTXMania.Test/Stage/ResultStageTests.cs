@@ -2034,7 +2034,7 @@ namespace DTXMania.Test.Stage
 #pragma warning restore SYSLIB0050
             var resources = new Mock<IResourceManager>();
             var sound = new Mock<ISound>();
-            sound.Setup(s => s.Play()).Returns<ISoundInstance?>(null);
+            sound.Setup(s => s.Play()).Returns((ISoundInstance?)null);
             var loaded = sound.Object;
             resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
             resources.Setup(r => r.TryLoadSound("Sounds/Stage failed.ogg", out loaded)).Returns(true);

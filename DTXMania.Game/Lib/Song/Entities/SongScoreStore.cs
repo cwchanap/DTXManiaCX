@@ -35,7 +35,9 @@ namespace DTXMania.Game.Lib.Song.Entities
         /// Only a cleared run writes best fields: the best score and its note breakdown are
         /// overwritten when the run is the first clear or beats the stored best; max combo, full
         /// combo, high skill, achievement rate and clear count merge under their own best-record
-        /// rules. A failed run updates only play count, history, last-attempt fields and progress.
+        /// rules. Exception: an imported row with BestScore > 0 and ClearCount == 0 compares
+        /// normally, so the breakdown is overwritten only when the stored best is 0 or the run
+        /// scores higher. A failed run updates only play count, history, last-attempt fields and progress.
         /// Always updates the "last play" fields and increments PlayCount. The pre-computed
         /// summary.GameSkill is assigned directly (not re-derived via score.CalculateSkill()),
         /// preserving level-decimal precision.

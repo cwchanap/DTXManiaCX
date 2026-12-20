@@ -2,10 +2,12 @@
 
 All automated acceptance suites from the implementation plan's Task 6 "Automated suites" table (A1–A4), run on macOS from the repository root on the HPA-734 branch. Complete command output is kept in the git-ignored `.superpowers/sdd/2026-12-19-hpa-734-implementation-plan/` directory as `6a-*.log` files. No `ALSOFT_DRIVERS` override was needed: every game launch reached the audio device. `DTXMANIACX_ENABLE_GRAPHICS_TESTS` was never set, which is why the 63 graphics-device tests report Skipped in A4's full unit run — that is the expected opt-in behavior on macOS.
 
+**Fix wave:** the A1 and A2a rows in the table below were refreshed (re-run) after the final-review fix wave; the other rows are from the original Task 6 run.
+
 | Check | Command | Result summary | Log |
 | --- | --- | --- | --- |
-| A1 | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongScoreStore\|FullyQualifiedName~SongManagerUpdateScore\|FullyQualifiedName~PlaybackSpeedScorePersistence\|FullyQualifiedName~NxScoreImporter\|FullyQualifiedName~SongStatusPanel"` | `Passed!  - Failed:     0, Passed:   375, Skipped:     0, Total:   375, Duration: 1 s - DTXMania.Test.dll (net10.0)` | `6a-a1.log` |
-| A2a | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~ResultScreenModel\|FullyQualifiedName~ResultStage\|FullyQualifiedName~GameTelemetrySnapshot"` | `Passed!  - Failed:     0, Passed:   193, Skipped:     0, Total:   193, Duration: 989 ms - DTXMania.Test.dll (net10.0)` | `6a-a2a.log` |
+| A1 | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~SongScoreStore\|FullyQualifiedName~SongManagerUpdateScore\|FullyQualifiedName~PlaybackSpeedScorePersistence\|FullyQualifiedName~NxScoreImporter\|FullyQualifiedName~SongStatusPanel"` | `Passed!  - Failed:     0, Passed:   375, Skipped:     0, Total:   375, Duration: 1 s - DTXMania.Test.dll (net10.0)` — re-run after fix wave (this commit), log `fix-a1.log`; original run `6a-a1.log` | `6a-a1.log` |
+| A2a | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~ResultScreenModel\|FullyQualifiedName~ResultStage\|FullyQualifiedName~GameTelemetrySnapshot"` | `Passed!  - Failed:     0, Passed:   193, Skipped:     0, Total:   193, Duration: 1 s - DTXMania.Test.dll (net10.0)` — re-run after fix wave (this commit), log `fix-a2a.log`; original run `6a-a2a.log` (989 ms) | `6a-a2a.log` |
 | A2b | `dotnet test DTXMania.Automation.Tests/DTXMania.Automation.Tests.csproj` | `Passed!  - Failed:     0, Passed:    75, Skipped:     0, Total:    75, Duration: 15 s - DTXMania.Automation.Tests.dll (net10.0)` | `6a-a2b.log` |
 | A3 | `DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "FullyQualifiedName~FailedRunSmokeTests" -p:EnableWindowsTargeting=true` | `Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 25 s - DTXMania.E2E.dll (net10.0)` | `6a-a3.log` |
 | A4 build | `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` | `Build succeeded.` / `    0 Warning(s)` / `    0 Error(s)` | `6a-a4-build.log` |
@@ -40,7 +42,7 @@ Implementation commits (11, oldest first):
 ## Hygiene
 
 - `git diff main --stat -- DTXMania.Game/Lib/Song/Entities/SongDatabase.cs DTXMania.Game/Lib/Resources/SoundPath.cs` printed nothing: no schema bump, no pack inventory change.
-- All 11 commit subjects above are Conventional Commits (`fix:`/`test:`), each 52–72 characters, under the 72-character limit.
+- All 17 branch commit subjects (the 11 listed above plus the 6 evidence/docs commits after them) are Conventional Commits (`fix:`/`test:`/`docs:`). The longest subject, `f10c939e` ("test: assert every best breakdown in the fail-after-clear test (HPA-734)"), is exactly 72 characters — at the limit, not under it. History was left as-is; for the merge a squash-merge subject under 72 characters is recommended, e.g. `fix: keep failed runs out of personal bests (HPA-734)`.
 - `git status --porcelain` was empty before this manifest was added; the `6a-*.log` files live under the git-ignored `.superpowers/` directory and are not committed.
 
 ## Live run (M1–M8)
@@ -174,7 +176,7 @@ Telemetry (both sub-runs, raw JSON as-is): `stageType: "Result"`, `scoreSaveStat
 
 **Baseline bug evidence — what `main` wrote to the DB on a failure (verbatim probe row, last SongScores row; first four rows are the bundled unplayed rows, all-zero with empty `LastPlayedAt`/`ProgressBar`).** Header `PlayCount|ClearCount|BestScore|BestPerfect|BestGreat|BestGood|BestPoor|BestMiss|TotalNotes|MaxCombo|FullCombo|HighSkill|BestAchievementRate|LastScore|LastSkillPoint|SongSkill|LastPlayedAt|ProgressBar`:
 
-- M6-Neon: `1|0|11718|1|0|1|0|18|128|2|0|0.8984375|0.8984375|11718|0.8984375|0.8984375|2026-12-20 07:45:35.813603|3333333211111111000000000000000000000000000000000000000000000000` — on a failed run (`ClearCount 0`) `main` polluted the bests: `BestScore 11718`, `BestPerfect 1`, `BestGreat 1`, `BestGood 1`, `BestMiss 18`, `TotalNotes 128`, `MaxCombo 2`, `HighSkill 0.8984375`, `BestAchievementRate 0.8984375` all written. History: `1.26/12/20 Failed (E: 0.90) [1.00x, 0 st]`.
+- M6-Neon: `1|0|11718|1|0|1|0|18|128|2|0|0.8984375|0.8984375|11718|0.8984375|0.8984375|2026-12-20 07:45:35.813603|3333333211111111000000000000000000000000000000000000000000000000` — on a failed run (`ClearCount 0`) `main` polluted the bests: `BestScore 11718`, `BestPerfect 1`, `BestGreat 0`, `BestGood 1`, `BestMiss 18`, `TotalNotes 128`, `MaxCombo 2`, `HighSkill 0.8984375`, `BestAchievementRate 0.8984375` all written. History: `1.26/12/20 Failed (E: 0.90) [1.00x, 0 st]`.
 - M6-NX: `1|0|11718|1|0|1|0|18|128|2|0|0.8984375|0.8984375|11718|0.8984375|0.8984375|2026-12-20 07:46:31.500653|3333333211111111000000000000000000000000000000000000000000000000` — same pollution pattern. History: `1.26/12/20 Failed (E: 0.90) [1.00x, 0 st]`.
 
 | Clause (plan Pass condition) | M6-Neon | M6-NX |
@@ -214,4 +216,4 @@ Four pairs (committed JPEG ↔ committed JPEG; full-resolution PNG originals sta
 | 3. result, NX | `m7-pr-nx-result.jpg` — original `/tmp/hpa-734-pr-nx/Screenshots/result-20261220-004712-242.png` | `m6-main-nx-result.jpg` — original `/tmp/hpa-734-main-nx/Screenshots/result-20261220-004632-804.png` |
 | 4. Song Select, NX | `m7-pr-nx-songselect.jpg` — original `/tmp/hpa-734-pr-nx/m7-pr-nx-songselect.png` | `m6-main-nx-songselect.jpg` — original `/tmp/hpa-734-main-nx/m6-main-nx-songselect.png` |
 
-Verdict: **visual — pending final review** (allowed differences: the numbers, the NEW badge — gone after the fix — and the Song Select rank icon, gone on a failed-only chart). Machine-checkable corroboration already recorded above: on both skins `main` polluted the failure into the bests while the PR kept every best `0` and played `Sounds/Stage failed.ogg` (absent/`null`-equivalent on `main`, where the three telemetry fields do not exist).
+Verdict: **visual — pending final review** (allowed differences: the numbers, the NEW badge — gone after the fix — and the Song Select rank icon, gone on a failed-only chart). Machine-checkable corroboration already recorded above: on both skins `main` polluted the failure into the bests while the PR kept every best `0`. On the fail-cue audio the skins differ: on CX Neon the PR's failed run is silent (`resultSoundPath` is null because the skin chain has no fail cue); on NX (M7) it plays `Sounds/Stage failed.ogg`. `main` publishes none of the three result telemetry fields — the keys are absent from its telemetry JSON, not null — so main's audio feedback is shown by the code and the captures, not by telemetry.

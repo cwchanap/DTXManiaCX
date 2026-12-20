@@ -882,7 +882,8 @@ namespace DTXMania.Game.Lib.Stage
                 ResultPlateKind.Excellent => ExcellentSoundPath,
                 ResultPlateKind.FullCombo => FullComboSoundPath,
                 ResultPlateKind.StageCleared => StageClearSoundPath,
-                ResultPlateKind.Failed => StageFailedSoundPath
+                ResultPlateKind.Failed => StageFailedSoundPath,
+                _ => throw new ArgumentOutOfRangeException(nameof(plateKind))
             };
         }
 

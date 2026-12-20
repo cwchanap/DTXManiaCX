@@ -252,13 +252,10 @@ namespace DTXMania.Game.Lib.Stage.Result
             if (IsExcellent(summary))
                 return ResultPlateKind.Excellent;
 
-            if (summary.ClearFlag && Math.Max(0, summary.PoorCount) == 0 && Math.Max(0, summary.MissCount) == 0)
+            if (Math.Max(0, summary.PoorCount) == 0 && Math.Max(0, summary.MissCount) == 0)
                 return ResultPlateKind.FullCombo;
 
-            if (summary.ClearFlag)
-                return ResultPlateKind.StageCleared;
-
-            return ResultPlateKind.Failed;
+            return ResultPlateKind.StageCleared;
         }
 
         public static string FormatScore(int score)
