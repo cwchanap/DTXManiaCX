@@ -47,7 +47,7 @@ Implementation commits (11, oldest first):
 
 ### Setup
 
-The ticket's journey (M1–M5) ran on one chart and one database in a real game (PR build, macOS, 2026-12-19 21:43–22:00 MST). Scratch root `$S = /tmp/hpa-734-live` (`DTXMANIA_APPDATA_ROOT`); API = direct HTTP JSON-RPC, `POST http://localhost:4693/jsonrpc`, header `X-Api-Key: $K`, methods `getGameState` / `sendInput` (`{"type":2,"data":"<key>"}` press, `3` release) / `takeScreenshot` (helpers committed as `live/api.py` (reads the key from `HPA734_API_KEY` env, never a literal) and `live/burst.py N`). The API key was generated at runtime (`openssl rand -hex 24`) and seeded into `$S/config.db` (`GameApiKey` row); it is never committed — `grep -rc` of the key value over everything copied into this repo: 0 hits. Config seed: `SongRoot.0=$S/Songs`, `SkinPath=Default` (bundled CX Neon), `EnableGameApi=True`, `GameApiPort=4693`, `ScreenWidth/Height=1280x720`, `FullScreen=False`, `VSyncWait=False`, `NoFail` toggled per step, and no `AutoPlay.N` row except M5(a). Launch: `DTXMANIA_APPDATA_ROOT=/tmp/hpa-734-live dotnet run --project DTXMania.Game/DTXMania.Game.Mac.csproj` in the background; only the launched PID was stopped between steps. Chart `live/probe.dtx`: `#TITLE: HPA-734 Probe`, 128 bass-drum 16ths (125 ms apart) over bars 001–008 after an empty bar 000; unattended it misses ~8 notes/s and the 17th miss fails the run ~2 s into the stream. NX skin path for M6–M8 (pending Task 6b-2): `/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System/` (not modified). Committed images are JPEG q90 at native 1280×720 (originals stay in scratch); every original PNG verified: 8-byte PNG signature + trailing `00 00 00 00 IEND` + CRC `AE 42 60 82`.
+The ticket's journey (M1–M5) ran on one chart and one database in a real game (PR build, macOS, 2026-12-19 21:43–22:00 MST). Scratch root `$S = /tmp/hpa-734-live` (`DTXMANIA_APPDATA_ROOT`); API = direct HTTP JSON-RPC, `POST http://localhost:4693/jsonrpc`, header `X-Api-Key: $K`, methods `getGameState` / `sendInput` (`{"type":2,"data":"<key>"}` press, `3` release) / `takeScreenshot` (helpers committed as `live/api.py` (reads the key from `HPA734_API_KEY` env, never a literal) and `live/burst.py N`). The API key was generated at runtime (`openssl rand -hex 24`) and seeded into `$S/config.db` (`GameApiKey` row); it is never committed — `grep -rc` of the key value over everything copied into this repo: 0 hits. Config seed: `SongRoot.0=$S/Songs`, `SkinPath=Default` (bundled CX Neon), `EnableGameApi=True`, `GameApiPort=4693`, `ScreenWidth/Height=1280x720`, `FullScreen=False`, `VSyncWait=False`, `NoFail` toggled per step, and no `AutoPlay.N` row except M5(a). Launch: `DTXMANIA_APPDATA_ROOT=/tmp/hpa-734-live dotnet run --project DTXMania.Game/DTXMania.Game.Mac.csproj` in the background; only the launched PID was stopped between steps. Chart `live/probe.dtx`: `#TITLE: HPA-734 Probe`, 128 bass-drum 16ths (125 ms apart) over bars 001–008 after an empty bar 000; unattended it misses ~8 notes/s and the 17th miss fails the run ~2 s into the stream. NX skin path for M6–M8: `/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System/` (not modified). Committed images are JPEG q90 at native 1280×720 (originals stay in scratch); every original PNG verified: 8-byte PNG signature + trailing `00 00 00 00 IEND` + CRC `AE 42 60 82`.
 
 ### Result-PNG → step mapping (game-written `$S/Screenshots/result-*.png`, time order = run order)
 
@@ -161,6 +161,57 @@ M5(b) telemetry (`live/m5b-telemetry.json`): `stageType: "SongSelect"`, `complet
 
 Artifacts: `live/m5a-telemetry.json`, `live/m5a-db.txt`, `live/m5a-result.jpg`, `live/m5a-songselect.jpg`, `live/m5b-telemetry.json`, `live/m5b-db.txt`, `live/m5b-songselect.jpg`.
 
-### M6 / M7 / M8 — skin comparison (baseline `main`, PR-on-NX, paired visual compare)
+### M6 — baseline `main` fresh failure, CX Neon and NX (one fresh `$S` per skin, `main` d9dc4e8a, M1 input)
 
-pending (Task 6b-2).
+Ran 2026-12-20 00:45–00:47 MST. `main` was checked out in scratch worktree `/tmp/hpa-734-main` (d9dc4e8a) and built; each case launched the built apphost directly (`DTXMANIA_APPDATA_ROOT=$S ./bin/Debug/net10.0/DTXMania.Game.Mac`), fresh scratch per skin, unassisted (no `AutoPlay` rows, `NoFail False`), M1 input (`burst.py 4`, let it fail). Each case: nav Title → probe selected → run → Result + `Saved` + exactly one new complete result PNG → raw telemetry saved as-is → sqlite verbatim → Enter back to Song Select (probe re-verified selected) → capture.
+
+| Sub-run | Scratch `$S` | SkinPath accepted (telemetry `skinPath`, `P-probe-state.json`) | Result PNG | Bytes | Integrity |
+| --- | --- | --- | --- | --- | --- |
+| M6-Neon | `/tmp/hpa-734-main-neon` | `/private/tmp/hpa-734-main/DTXMania.Game/bin/Debug/net10.0/System/` (`Default` → bundled skin next to main's executable) | `result-20261220-004537-109.png` | 1,323,706 | OK |
+| M6-NX | `/tmp/hpa-734-main-nx` | `/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System/` (seeded `/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System`) | `result-20261220-004632-804.png` | 1,606,797 | OK |
+
+Telemetry (both sub-runs, raw JSON as-is): `stageType: "Result"`, `scoreSaveStatus: "Saved"`, `completionReason: "PlayerFailed"`, `clearFlag: false`, `score: 11718`, `maxCombo: 2`. **`newRecord`, `newRecordSoundStarted`, `resultSoundPath` are ABSENT on `main`** — the keys do not exist in the saved telemetry JSON (`m6-main-neon-telemetry.json` / `m6-main-nx-telemetry.json`; only `completionReason` and `scoreSaveStatus` of the five fix fields appear).
+
+**Baseline bug evidence — what `main` wrote to the DB on a failure (verbatim probe row, last SongScores row; first four rows are the bundled unplayed rows, all-zero with empty `LastPlayedAt`/`ProgressBar`).** Header `PlayCount|ClearCount|BestScore|BestPerfect|BestGreat|BestGood|BestPoor|BestMiss|TotalNotes|MaxCombo|FullCombo|HighSkill|BestAchievementRate|LastScore|LastSkillPoint|SongSkill|LastPlayedAt|ProgressBar`:
+
+- M6-Neon: `1|0|11718|1|0|1|0|18|128|2|0|0.8984375|0.8984375|11718|0.8984375|0.8984375|2026-12-20 07:45:35.813603|3333333211111111000000000000000000000000000000000000000000000000` — on a failed run (`ClearCount 0`) `main` polluted the bests: `BestScore 11718`, `BestPerfect 1`, `BestGreat 1`, `BestGood 1`, `BestMiss 18`, `TotalNotes 128`, `MaxCombo 2`, `HighSkill 0.8984375`, `BestAchievementRate 0.8984375` all written. History: `1.26/12/20 Failed (E: 0.90) [1.00x, 0 st]`.
+- M6-NX: `1|0|11718|1|0|1|0|18|128|2|0|0.8984375|0.8984375|11718|0.8984375|0.8984375|2026-12-20 07:46:31.500653|3333333211111111000000000000000000000000000000000000000000000000` — same pollution pattern. History: `1.26/12/20 Failed (E: 0.90) [1.00x, 0 st]`.
+
+| Clause (plan Pass condition) | M6-Neon | M6-NX |
+| --- | --- | --- |
+| Run reaches its terminal state (Result + `Saved` + one new complete result PNG) | pass | pass |
+| `main` captures show each skin's current layout | visual — pending final review | visual — pending final review |
+| On `main` the fresh failure shows the NEW badge (the bug) | visual — pending final review | visual — pending final review |
+
+Artifacts: `live/m6-main-neon-telemetry.json`, `live/m6-main-neon-db.txt`, `live/m6-main-neon-probe-state.json`, `live/m6-main-neon-result.jpg`, `live/m6-main-neon-songselect.jpg`; same set for `m6-main-nx`.
+
+### M7 — PR build on NX, fresh failure (fresh `$S`, M1 input)
+
+Ran 2026-12-20 00:47 MST. PR working tree build (HEAD ec5f2316), scratch `/tmp/hpa-734-pr-nx`, `SkinPath=/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System` — accepted as `/Users/chanwaichan/workspace/DTXManiaNX/Runtime/System/` (`m7-pr-nx-probe-state.json`). Same flow as M6; terminal state: Result + `Saved` + one new complete PNG (`result-20261220-004712-242.png`, 1,604,978 bytes, integrity OK).
+
+Telemetry (`live/m7-pr-nx-telemetry.json`): `stageType: "Result"`, `scoreSaveStatus: "Saved"`, `completionReason: "PlayerFailed"`, `clearFlag: false`, `newRecord: false`, `newRecordSoundStarted: false`, `resultSoundPath: "Sounds/Stage failed.ogg"`, `score: 11718`, `maxCombo: 2`.
+
+Probe row (`live/m7-pr-nx-db.txt`, last SongScores row; first four rows = bundled unplayed, all-zero): `1|0|0|0|0|0|0|0|0|0|0|0.0|0.0|11718|0.8984375|0.8984375|2026-12-20 07:47:10.942098|3333333211111111000000000000000000000000000000000000000000000000` — every best `0`, `ClearCount 0`, `FullCombo 0`, `LastScore 11718 > 0`, `LastPlayedAt` set, `ProgressBar` non-empty. Newest history: `1.26/12/20 Failed (E: 0.90) [1.00x, 0 st]`.
+
+| Clause (plan Pass condition) | Verdict |
+| --- | --- |
+| `resultSoundPath == "Sounds/Stage failed.ogg"` | pass |
+| `newRecord == false` | pass |
+| `newRecordSoundStarted == false` | pass |
+| DB rules as in M1 (`PlayCount 1`, `ClearCount 0`, every best `0`, `FullCombo 0`, `LastScore == telemetry score > 0` (11718), `LastPlayedAt` set, `ProgressBar` non-empty, history `Failed`) | pass |
+| NX layout parity (result PNG + Song Select vs `main` M6-NX) | visual — pending final review |
+
+Artifacts: `live/m7-pr-nx-telemetry.json`, `live/m7-pr-nx-db.txt`, `live/m7-pr-nx-probe-state.json`, `live/m7-pr-nx-result.jpg`, `live/m7-pr-nx-songselect.jpg`.
+
+### M8 — paired visual compare (PR vs `main` per skin; NOT judged here — pending final review)
+
+Four pairs (committed JPEG ↔ committed JPEG; full-resolution PNG originals stay in scratch):
+
+| Pair | PR side | `main` side |
+| --- | --- | --- |
+| 1. result, CX Neon | `m1-result.jpg` — original `/tmp/hpa-734-live/Screenshots/result-20261219-214943-678.png` | `m6-main-neon-result.jpg` — original `/tmp/hpa-734-main-neon/Screenshots/result-20261220-004537-109.png` |
+| 2. Song Select, CX Neon | `m1-songselect.jpg` — original `/tmp/hpa-734-live/m1-songselect.png` | `m6-main-neon-songselect.jpg` — original `/tmp/hpa-734-main-neon/m6-main-neon-songselect.png` |
+| 3. result, NX | `m7-pr-nx-result.jpg` — original `/tmp/hpa-734-pr-nx/Screenshots/result-20261220-004712-242.png` | `m6-main-nx-result.jpg` — original `/tmp/hpa-734-main-nx/Screenshots/result-20261220-004632-804.png` |
+| 4. Song Select, NX | `m7-pr-nx-songselect.jpg` — original `/tmp/hpa-734-pr-nx/m7-pr-nx-songselect.png` | `m6-main-nx-songselect.jpg` — original `/tmp/hpa-734-main-nx/m6-main-nx-songselect.png` |
+
+Verdict: **visual — pending final review** (allowed differences: the numbers, the NEW badge — gone after the fix — and the Song Select rank icon, gone on a failed-only chart). Machine-checkable corroboration already recorded above: on both skins `main` polluted the failure into the bests while the PR kept every best `0` and played `Sounds/Stage failed.ogg` (absent/`null`-equivalent on `main`, where the three telemetry fields do not exist).
