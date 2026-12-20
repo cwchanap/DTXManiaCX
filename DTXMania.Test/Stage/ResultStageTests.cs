@@ -710,8 +710,6 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_newRecordSound", sound.Object);
             SetPrivateField(stage, "_newRecordSoundPlayed", false);
 
-            Assert.False(GetPrivateField<bool>(stage, "_newRecordSoundPlayed"));
-
             var beforeReveal = new GameTelemetrySnapshot();
             stage.PopulateTelemetry(beforeReveal);
             Assert.Equal(false, beforeReveal.NewRecordSoundStarted);
