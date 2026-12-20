@@ -32,11 +32,13 @@ namespace DTXMania.Game.Lib.Song.Entities
 
         /// <summary>
         /// Persists a complete PerformanceSummary into the SongScore for the given chart+instrument.
-        /// Updates the best score and its note breakdown only when the new score exceeds the existing
-        /// best score; max combo, full combo, progress, game skill and achievement rate merge
-        /// independently under their own best-record rules. Always updates the "last play" fields and
-        /// increments PlayCount. The pre-computed summary.GameSkill is assigned directly (not re-derived
-        /// via score.CalculateSkill()), preserving level-decimal precision.
+        /// Only a cleared run writes best fields: the best score and its note breakdown are
+        /// overwritten when the run is the first clear or beats the stored best; max combo, full
+        /// combo, high skill, achievement rate and clear count merge under their own best-record
+        /// rules. A failed run updates only play count, history, last-attempt fields and progress.
+        /// Always updates the "last play" fields and increments PlayCount. The pre-computed
+        /// summary.GameSkill is assigned directly (not re-derived via score.CalculateSkill()),
+        /// preserving level-decimal precision.
         /// </summary>
         public async Task<ScoreSaveResult> UpdateScoreAsync(
             int chartId,
@@ -152,7 +154,6 @@ namespace DTXMania.Game.Lib.Song.Entities
                         && s.PlaySpeedPercent == summary.PlaySpeedPercent,
                     cancellationToken)
                 .ConfigureAwait(false);
-            bool wasNewlyCreated = false;
             if (score == null)
             {
                 var chart = await context.SongCharts.FirstOrDefaultAsync(
@@ -168,52 +169,56 @@ namespace DTXMania.Game.Lib.Song.Entities
                     PlaySpeedPercent = summary.PlaySpeedPercent
                 };
                 context.SongScores.Add(score);
-                wasNewlyCreated = true;
             }
 
-            // Only force-overwrite the best fields when the score row is
-            // genuinely empty — either created in this transaction, or a
-            // placeholder row (PlayCount == 0 AND BestScore == 0).
-            // NX import can persist a BestScore > 0 with
-            // PlayCount == 0 (NxScoreData.HasDrumData allows that combination,
-            // and NxScoreImporter writes best fields without requiring
-            // PlayCount > 0). Using PlayCount == 0 alone as the "first play"
-            // signal would treat that imported row as empty and overwrite the
-            // imported best even when the new CX result is worse. Compare each
-            // best field normally when the row already carries imported data.
-            var isFirstPlay = wasNewlyCreated
-                || (score.PlayCount == 0 && score.BestScore == 0);
-            if (isFirstPlay || summary.Score > score.BestScore)
+            // HPA-734: a failed run never writes bests — it updates only play
+            // count, history, last-attempt fields and the progress record.
+            var newSkillRecord = summary.ClearFlag && summary.GameSkill > score.HighSkill;
+            if (summary.ClearFlag)
             {
-                score.BestScore = summary.Score;
-                score.BestPerfect = summary.PerfectCount;
-                score.BestGreat = summary.GreatCount;
-                score.BestGood = summary.GoodCount;
-                score.BestPoor = summary.PoorCount;
-                score.BestMiss = summary.MissCount;
-                score.TotalNotes = summary.TotalNotes;
+                // Only force-overwrite the best fields when the score row has
+                // no cleared best yet — either created in this transaction, or
+                // a placeholder row (ClearCount == 0 AND BestScore == 0).
+                // NX import can persist a BestScore > 0 with
+                // PlayCount == 0 (NxScoreData.HasDrumData allows that combination,
+                // and NxScoreImporter writes best fields without requiring
+                // PlayCount > 0). Using PlayCount == 0 alone as the "first clear"
+                // signal would treat that imported row as empty and overwrite the
+                // imported best even when the new CX result is worse. Compare each
+                // best field normally when the row already carries imported data.
+                var hasNoClearedBest = score.ClearCount == 0 && score.BestScore == 0;
+                if (hasNoClearedBest || summary.Score > score.BestScore)
+                {
+                    score.BestScore = summary.Score;
+                    score.BestPerfect = summary.PerfectCount;
+                    score.BestGreat = summary.GreatCount;
+                    score.BestGood = summary.GoodCount;
+                    score.BestPoor = summary.PoorCount;
+                    score.BestMiss = summary.MissCount;
+                    score.TotalNotes = summary.TotalNotes;
+                }
+
+                score.MaxCombo = Math.Max(score.MaxCombo, summary.MaxCombo);
+                score.FullCombo = score.FullCombo ||
+                    (summary.MissCount == 0 &&
+                     summary.PoorCount == 0);
+
+                if (newSkillRecord)
+                    score.HighSkill = summary.GameSkill;
+
+                // NX's HiSkill record is the best playing skill (CStageResult compares dbPerformanceSkill).
+                // Only a finite 0-100 candidate may replace the stored best; anything else is ignored.
+                if (SongScoreEntity.ShouldReplaceBestAchievementRate(
+                    summary.PlayingSkill,
+                    score.BestAchievementRate))
+                    score.BestAchievementRate = summary.PlayingSkill;
+
+                score.ClearCount++;
             }
 
-            score.MaxCombo = Math.Max(score.MaxCombo, summary.MaxCombo);
-            score.FullCombo = score.FullCombo ||
-                (summary.ClearFlag &&
-                 summary.MissCount == 0 &&
-                 summary.PoorCount == 0);
-
-            var newSkillRecord = summary.GameSkill > score.HighSkill;
             // The song select strip shows the best progress record, kept by NX's rules.
             if (NxProgressRecord.ShouldReplace(score.ProgressBar, summary.ProgressRecord, summary.ClearFlag, newSkillRecord))
                 score.ProgressBar = summary.ProgressRecord;
-
-            if (newSkillRecord)
-                score.HighSkill = summary.GameSkill;
-
-            // NX's HiSkill record is the best playing skill (CStageResult compares dbPerformanceSkill).
-            // Only a finite 0-100 candidate may replace the stored best; anything else is ignored.
-            if (SongScoreEntity.ShouldReplaceBestAchievementRate(
-                summary.PlayingSkill,
-                score.BestAchievementRate))
-                score.BestAchievementRate = summary.PlayingSkill;
 
             score.SongSkill = summary.GameSkill;
 
@@ -222,7 +227,6 @@ namespace DTXMania.Game.Lib.Song.Entities
             var nowUtc = DateTime.UtcNow;
             score.LastPlayedAt = nowUtc;
             score.PlayCount++;
-            if (summary.ClearFlag) score.ClearCount++;
 
             await context.SaveChangesAsync(cancellationToken)
                 .ConfigureAwait(false);

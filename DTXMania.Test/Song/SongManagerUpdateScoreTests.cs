@@ -294,7 +294,7 @@ public class SongManagerUpdateScoreTests : IDisposable
             return stored.ProgressBar;
         }
 
-        Assert.Equal(Reached(20), await SaveAsync(false, 30.0, Reached(20)));
+        Assert.Equal(Reached(20), await SaveAsync(true, 30.0, Reached(20)));
         // A failed run that got less far keeps the record; one that got further takes it.
         Assert.Equal(Reached(20), await SaveAsync(false, 20.0, Reached(10)));
         Assert.Equal(Reached(30), await SaveAsync(false, 20.0, Reached(30)));
