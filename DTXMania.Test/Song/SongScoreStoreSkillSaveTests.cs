@@ -874,8 +874,19 @@ namespace DTXMania.Test.Song
             var after1 = await RunAttemptAsync(failed1, expectedNewRecord: false);
             Assert.Equal(1, after1.PlayCount);
             Assert.Equal(0, after1.ClearCount);
+            // A fresh failure leaves EVERY best field untouched, not just the
+            // score: none of these may carry attempt 1's numbers.
             Assert.Equal(0, after1.BestScore);
+            Assert.Equal(0, after1.BestPerfect);
+            Assert.Equal(0, after1.BestGreat);
+            Assert.Equal(0, after1.BestGood);
+            Assert.Equal(0, after1.BestPoor);
+            Assert.Equal(0, after1.BestMiss);
+            Assert.Equal(0, after1.TotalNotes);
+            Assert.Equal(0, after1.MaxCombo);
             Assert.Equal(0.0, after1.HighSkill, 4);
+            Assert.Equal(0.0, after1.BestAchievementRate, 4);
+            Assert.False(after1.FullCombo);
             Assert.Contains("Failed", Assert.Single(after1.PerformanceHistory).HistoryLine);
 
             // Attempt 2: first clear (below the failure's score) — the first
@@ -898,31 +909,48 @@ namespace DTXMania.Test.Song
             Assert.Equal(500, after2.BestScore);
             Assert.Equal(1, after2.ClearCount);
             Assert.Equal(40.0, after2.HighSkill, 4);
+            // `after2` is the bests snapshot attempt 3 is compared against.
 
             // Attempt 3: failure beating every stored best (score, MaxCombo,
-            // GameSkill, PlayingSkill) — still no NEW and no best change.
+            // GameSkill, PlayingSkill) — still no NEW and no best change. Its
+            // breakdown differs from attempt 2's in every field so an
+            // accidental best overwrite cannot go undetected.
             var failed2 = new PerformanceSummary
             {
                 RunId = Guid.NewGuid(),
                 CompletionReason = CompletionReason.PlayerFailed,
                 Score = 900,
                 ClearFlag = false,
-                TotalNotes = 100,
-                PerfectCount = 90,
+                TotalNotes = 90,
+                PerfectCount = 60,
+                GreatCount = 10,
+                GoodCount = 5,
+                PoorCount = 5,
+                MissCount = 10,
                 MaxCombo = 80,
-                PlayingSkill = 90.0,
+                PlayingSkill = 95.0,
                 GameSkill = 60.0,
                 ProgressRecord = Reached(30)
             };
             var after3 = await RunAttemptAsync(failed2, expectedNewRecord: false);
-            Assert.Equal(500, after3.BestScore);
-            Assert.Equal(50, after3.BestPerfect);
-            Assert.Equal(100, after3.TotalNotes);
-            Assert.Equal(50, after3.MaxCombo);
-            Assert.Equal(40.0, after3.HighSkill, 4);
-            Assert.Equal(1, after3.ClearCount);
+            // Every best still equals attempt 2's snapshot, field by field.
+            Assert.Equal(after2.BestScore, after3.BestScore);
+            Assert.Equal(after2.BestPerfect, after3.BestPerfect);
+            Assert.Equal(after2.BestGreat, after3.BestGreat);
+            Assert.Equal(after2.BestGood, after3.BestGood);
+            Assert.Equal(after2.BestPoor, after3.BestPoor);
+            Assert.Equal(after2.BestMiss, after3.BestMiss);
+            Assert.Equal(after2.TotalNotes, after3.TotalNotes);
+            Assert.Equal(after2.MaxCombo, after3.MaxCombo);
+            Assert.Equal(after2.HighSkill, after3.HighSkill, 4);
+            Assert.Equal(after2.BestAchievementRate, after3.BestAchievementRate, 4);
+            Assert.Equal(after2.FullCombo, after3.FullCombo);
+            Assert.Equal(after2.ClearCount, after3.ClearCount);
             Assert.Equal(3, after3.PlayCount);
             Assert.Equal(900, after3.LastScore);
+            Assert.Equal(3, after3.PerformanceHistory.Count);
+            Assert.Equal(2, after3.PerformanceHistory.Count(h => h.HistoryLine.Contains("Failed")));
+            Assert.Single(after3.PerformanceHistory, h => h.HistoryLine.Contains("Cleared"));
             // Failed-run progress rule (NxProgressRecord.ShouldReplace): the
             // stored record reaches 20 of 64 sections (not complete) and this
             // failed run reached 30 >= 20, so its record takes over.
