@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Support;
@@ -56,8 +57,11 @@ public sealed class FailedRunSmokeTests
             // Null (missing telemetry) must fail here: Assert.False(bool?) throws on null.
             Assert.False(resultState.NewRecord);
             // The bundled CX Neon has no fail cue, and the run must not have
-            // started Stage Clear.ogg either.
-            Assert.Null(resultState.ResultSoundPath);
+            // started Stage Clear.ogg either. Require an explicit null so a
+            // missing telemetry key cannot pass as silence.
+            Assert.Equal(
+                JsonValueKind.Null,
+                resultState.Telemetry.GetProperty("resultSoundPath").ValueKind);
             await E2EArtifactWriter.WriteJsonAsync(fixture, "result-state.json", resultState);
 
             // The save only commits for savable runs; wait for it so songs.db
