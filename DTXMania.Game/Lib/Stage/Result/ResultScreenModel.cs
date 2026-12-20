@@ -244,6 +244,11 @@ namespace DTXMania.Game.Lib.Stage.Result
 
         public static ResultPlateKind ComputePlateKind(PerformanceSummary summary)
         {
+            // A failed run never gets a clear-family plate (and never the clear
+            // audio): IsExcellent must not outrank the fail rule (HPA-734).
+            if (!summary.ClearFlag)
+                return ResultPlateKind.Failed;
+
             if (IsExcellent(summary))
                 return ResultPlateKind.Excellent;
 

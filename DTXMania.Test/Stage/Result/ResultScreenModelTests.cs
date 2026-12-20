@@ -283,6 +283,21 @@ public class ResultScreenModelTests
         Assert.Equal(ResultPlateKind.Failed, model.PlateKind);
     }
 
+    // HPA-734 fix round 1: a failed run always gets the Failed plate — even an
+    // all-perfect one — so the failed audio rule holds by construction.
+    [Fact]
+    public void Create_FailedAllPerfectRun_ShouldSelectFailedPlate()
+    {
+        var model = ResultScreenModel.Create(
+            Summary(perfect: 100, totalNotes: 100, clear: false, completionReason: CompletionReason.PlayerFailed),
+            null,
+            0,
+            null,
+            null);
+
+        Assert.Equal(ResultPlateKind.Failed, model.PlateKind);
+    }
+
     [Fact]
     public void Create_ShouldFormatCoreValues()
     {
