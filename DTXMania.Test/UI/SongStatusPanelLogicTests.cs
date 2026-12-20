@@ -958,6 +958,18 @@ public class SongStatusPanelLogicTests
             Times.Exactly(2));
     }
 
+    [Theory]
+    [InlineData(0, 0.0, false)]   // failed-only: never cleared, no rate
+    [InlineData(1, 0.0, true)]    // 0% clear
+    [InlineData(0, 77.0, true)]   // NX-imported rate without a clear
+    public void HasRankToShow_WhenDerivedFromClearCountAndRate_ShouldMatchExpected(
+        int clearCount, double bestAchievementRate, bool expected)
+    {
+        var score = new SongScore { ClearCount = clearCount, BestAchievementRate = bestAchievementRate };
+
+        Assert.Equal(expected, SongStatusPanel.HasRankToShow(score));
+    }
+
     [Fact]
     public void DrawRankSymbol_WhenScoreHasRankAndFullCombo_ShouldDrawRankAndBadge()
     {
@@ -1003,6 +1015,99 @@ public class SongStatusPanelLogicTests
         Assert.Equal(2, sourceRects.Count);
         Assert.Equal(new Rectangle(35 * expectedRankIndex, 0, 35, 20), sourceRects[0]);
         Assert.Equal(new Rectangle(35 * 8, 0, 35, 20), sourceRects[1]);
+    }
+
+    [Fact]
+    public void DrawRankSymbol_WhenImportedFullComboWithoutRank_ShouldDrawBadgeOnly()
+    {
+        // HPA-734: an NX-imported FC row (PlayCount > 0, no clear, no rate) must
+        // draw only the FC badge, never a rank sprite from the E placeholder grade.
+        var panel = new SongStatusPanel();
+        var sourceRects = new List<Rectangle?>();
+        var skillIcon = new Mock<ITexture>();
+        skillIcon.SetupGet(x => x.Height).Returns(20);
+        skillIcon
+            .Setup(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Rectangle?>()))
+            .Callback<SpriteBatch, Vector2, Rectangle?>((_, _, sourceRect) => sourceRects.Add(sourceRect));
+
+        SetField(panel, "_skillIconTexture", skillIcon.Object);
+
+        var score = new SongScore
+        {
+            Instrument = EInstrumentPart.DRUMS,
+            PlayCount = 1,
+            ClearCount = 0,
+            BestAchievementRate = 0,
+            FullCombo = true
+        };
+        var chartInfo = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentColumn = 0,
+            InstrumentName = "DRUMS",
+            Chart = new SongChart
+            {
+                Scores = new List<SongScore> { score }
+            }
+        };
+
+        InvokePrivate<object?>(
+            panel,
+            "DrawRankSymbol",
+            null!,
+            10,
+            20,
+            chartInfo,
+            0,
+            DTXMania.Game.Lib.Config.PlaySpeedRange.Default);
+
+        Assert.Single(sourceRects);
+        Assert.Equal(new Rectangle(35 * 8, 0, 35, 20), sourceRects[0]);
+    }
+
+    [Fact]
+    public void DrawRankSymbol_WhenNeverClearedFailedOnly_ShouldDrawNothing()
+    {
+        // HPA-734: a chart played but never cleared and never rated hides the
+        // rank icon entirely (ComputeRank(0) would otherwise draw an E sprite).
+        var panel = new SongStatusPanel();
+        var sourceRects = new List<Rectangle?>();
+        var skillIcon = new Mock<ITexture>();
+        skillIcon.SetupGet(x => x.Height).Returns(20);
+        skillIcon
+            .Setup(x => x.Draw(It.IsAny<SpriteBatch>(), It.IsAny<Vector2>(), It.IsAny<Rectangle?>()))
+            .Callback<SpriteBatch, Vector2, Rectangle?>((_, _, sourceRect) => sourceRects.Add(sourceRect));
+
+        SetField(panel, "_skillIconTexture", skillIcon.Object);
+
+        var score = new SongScore
+        {
+            Instrument = EInstrumentPart.DRUMS,
+            PlayCount = 1,
+            ClearCount = 0,
+            BestAchievementRate = 0,
+            FullCombo = false
+        };
+        var chartInfo = new SongStatusPanel.ChartLevelInfo
+        {
+            InstrumentColumn = 0,
+            InstrumentName = "DRUMS",
+            Chart = new SongChart
+            {
+                Scores = new List<SongScore> { score }
+            }
+        };
+
+        InvokePrivate<object?>(
+            panel,
+            "DrawRankSymbol",
+            null!,
+            10,
+            20,
+            chartInfo,
+            0,
+            DTXMania.Game.Lib.Config.PlaySpeedRange.Default);
+
+        Assert.Empty(sourceRects);
     }
 
     [Fact]
