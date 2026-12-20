@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.Stage.Result;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
@@ -819,6 +820,132 @@ namespace DTXMania.Test.Song
             Assert.Equal(30, saved.BestMiss);
             Assert.Equal(100, saved.TotalNotes);
             Assert.Equal(1, saved.ClearCount);
+        }
+
+        /// <summary>
+        /// HPA-734: the ticket's full fail/clear/fail/clear sequence on one
+        /// chart. Only clears set the bests and the NEW RECORD badge; a failed
+        /// run — even one beating every stored best — records only play count,
+        /// history, last-attempt fields and the progress record. The NEW
+        /// assertions here need the ResultScreenModel.IsNewRecord ClearFlag
+        /// guard, which is why this test lands with the guard, not Task 1.
+        /// </summary>
+        [Fact]
+        public async Task UpdateScoreAsync_FailClearFailClear_ShouldOnlyLetClearsSetBestsAndNewRecord()
+        {
+            var chart = await SeedChartAsync();
+            // Unplayed placeholder row: attempt 1 gets a real non-null
+            // previousScore whose HasBeenPlayed is false, so the NEW check
+            // exercises the guard instead of the null suppression path.
+            await SeedScoreAsync(chart.Id, new SongScore { PlayCount = 0 });
+
+            static string Reached(int sections) =>
+                new string('2', sections) + new string('0', NxProgressRecord.SectionCount - sections);
+
+            async Task<SongScore> RunAttemptAsync(PerformanceSummary summary, bool expectedNewRecord)
+            {
+                Assert.True(summary.IsSavable);
+                var preSave = await new SongScoreStore(_svc)
+                    .GetScoreWithHistoryAsync(chart.Id, EInstrumentPart.DRUMS, 100);
+                var model = ResultScreenModel.Create(summary, null, 0, null, preSave);
+                Assert.Equal(expectedNewRecord, model.NewRecord);
+
+                await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, summary);
+
+                var saved = await new SongScoreStore(_svc)
+                    .GetScoreWithHistoryAsync(chart.Id, EInstrumentPart.DRUMS, 100);
+                Assert.NotNull(saved);
+                return saved!;
+            }
+
+            // Attempt 1: fresh failure with a real score — counts the play,
+            // leaves every best at zero, history line says Failed.
+            var failed1 = new PerformanceSummary
+            {
+                RunId = Guid.NewGuid(),
+                CompletionReason = CompletionReason.PlayerFailed,
+                Score = 1000,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 10,
+                PlayingSkill = 20.0,
+                GameSkill = 5.0
+            };
+            var after1 = await RunAttemptAsync(failed1, expectedNewRecord: false);
+            Assert.Equal(1, after1.PlayCount);
+            Assert.Equal(0, after1.ClearCount);
+            Assert.Equal(0, after1.BestScore);
+            Assert.Equal(0.0, after1.HighSkill, 4);
+            Assert.Contains("Failed", Assert.Single(after1.PerformanceHistory).HistoryLine);
+
+            // Attempt 2: first clear (below the failure's score) — the first
+            // cleared best is recorded and the skill record lands.
+            var clear1 = new PerformanceSummary
+            {
+                RunId = Guid.NewGuid(),
+                CompletionReason = CompletionReason.SongComplete,
+                Score = 500,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 50,
+                MissCount = 50,
+                MaxCombo = 50,
+                PlayingSkill = 50.0,
+                GameSkill = 40.0,
+                ProgressRecord = Reached(20)
+            };
+            var after2 = await RunAttemptAsync(clear1, expectedNewRecord: true);
+            Assert.Equal(500, after2.BestScore);
+            Assert.Equal(1, after2.ClearCount);
+            Assert.Equal(40.0, after2.HighSkill, 4);
+
+            // Attempt 3: failure beating every stored best (score, MaxCombo,
+            // GameSkill, PlayingSkill) — still no NEW and no best change.
+            var failed2 = new PerformanceSummary
+            {
+                RunId = Guid.NewGuid(),
+                CompletionReason = CompletionReason.PlayerFailed,
+                Score = 900,
+                ClearFlag = false,
+                TotalNotes = 100,
+                PerfectCount = 90,
+                MaxCombo = 80,
+                PlayingSkill = 90.0,
+                GameSkill = 60.0,
+                ProgressRecord = Reached(30)
+            };
+            var after3 = await RunAttemptAsync(failed2, expectedNewRecord: false);
+            Assert.Equal(500, after3.BestScore);
+            Assert.Equal(50, after3.BestPerfect);
+            Assert.Equal(100, after3.TotalNotes);
+            Assert.Equal(50, after3.MaxCombo);
+            Assert.Equal(40.0, after3.HighSkill, 4);
+            Assert.Equal(1, after3.ClearCount);
+            Assert.Equal(3, after3.PlayCount);
+            Assert.Equal(900, after3.LastScore);
+            // Failed-run progress rule (NxProgressRecord.ShouldReplace): the
+            // stored record reaches 20 of 64 sections (not complete) and this
+            // failed run reached 30 >= 20, so its record takes over.
+            Assert.Equal(Reached(30), after3.ProgressBar);
+
+            // Attempt 4: second clear — the best moves to 600 and the clear
+            // count reaches 2.
+            var clear2 = new PerformanceSummary
+            {
+                RunId = Guid.NewGuid(),
+                CompletionReason = CompletionReason.SongComplete,
+                Score = 600,
+                ClearFlag = true,
+                TotalNotes = 100,
+                PerfectCount = 60,
+                MissCount = 40,
+                MaxCombo = 60,
+                PlayingSkill = 60.0,
+                GameSkill = 45.0
+            };
+            var after4 = await RunAttemptAsync(clear2, expectedNewRecord: true);
+            Assert.Equal(600, after4.BestScore);
+            Assert.Equal(2, after4.ClearCount);
         }
     }
 }

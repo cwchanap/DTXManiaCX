@@ -364,6 +364,11 @@ namespace DTXMania.Game.Lib.Stage.Result
             if (!summary.IsSavable)
                 return false;
 
+            // HPA-734: bests only move on a clear, so a failed run is never a
+            // NEW RECORD — not even when it beats every stored best.
+            if (!summary.ClearFlag)
+                return false;
+
             if (previousScore == null)
                 return false;
 

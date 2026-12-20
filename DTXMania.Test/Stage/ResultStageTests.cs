@@ -691,6 +691,7 @@ namespace DTXMania.Test.Stage
                 {
                     RunId = Guid.NewGuid(),
                     CompletionReason = CompletionReason.SongComplete,
+                    ClearFlag = true,
                     Score = 900000,
                     GameSkill = 100.0
                 },
