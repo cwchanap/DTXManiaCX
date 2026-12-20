@@ -749,14 +749,17 @@ namespace DTXMania.Test.Song
             };
             await new SongScoreStore(_svc).UpdateScoreAsync(chart.Id, EInstrumentPart.DRUMS, clear);
 
-            // A failed run that beats every value.
+            // A failed run that beats every value, with a distinguishable
+            // breakdown (70/5/5 over 80 notes vs the seed's all-Perfect 50).
             var failed = new PerformanceSummary
             {
                 Score = 900,
                 MaxCombo = 80,
                 ClearFlag = false,
-                TotalNotes = 50,
-                PerfectCount = 50,
+                TotalNotes = 80,
+                PerfectCount = 70,
+                GreatCount = 5,
+                GoodCount = 5,
                 PlayingSkill = 95.0,
                 GameSkill = 60.0
             };
@@ -765,6 +768,10 @@ namespace DTXMania.Test.Song
             var saved = await LoadSavedScoreAsync(chart.Id);
             Assert.Equal(500, saved.BestScore);
             Assert.Equal(50, saved.BestPerfect);
+            Assert.Equal(0, saved.BestGreat);
+            Assert.Equal(0, saved.BestGood);
+            Assert.Equal(0, saved.BestPoor);
+            Assert.Equal(0, saved.BestMiss);
             Assert.Equal(50, saved.TotalNotes);
             Assert.Equal(50, saved.MaxCombo);
             Assert.Equal(40.0, saved.HighSkill, 4);
