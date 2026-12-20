@@ -369,8 +369,9 @@ namespace DTXMania.Test.Song
         /// The save path previously used PlayCount == 0 alone as the "first play"
         /// signal, which treated the imported row as empty and overwrote the
         /// imported best (and rank) even when the new CX result was worse.
-        /// The fix treats a row as a first play only when it is newly created
-        /// or a genuinely empty placeholder (PlayCount == 0 AND BestScore == 0).
+        /// The current save path treats a row as empty only when it has no
+        /// cleared best (ClearCount == 0 AND BestScore == 0), so the imported
+        /// best survives.
         /// </summary>
         [Fact]
         public async Task UpdateScoreAsync_ImportedBestWithZeroPlayCount_LowerScoreKeepsImportedBest()
