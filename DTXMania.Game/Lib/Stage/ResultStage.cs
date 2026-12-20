@@ -75,6 +75,8 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture? _whitePixelResource;
         private bool _newRecordSoundPlayed;
         private bool _resultScreenshotRequested;
+        private string? _resultSoundPath;
+        private bool _newRecordSoundStarted;
 
         // State
         private double _elapsedTime = 0.0;
@@ -93,6 +95,9 @@ namespace DTXMania.Game.Lib.Stage
         private const string FullComboSoundPath = SoundPath.FullCombo;
         private const string ExcellentSoundPath = SoundPath.Excellent;
         private const string NewRecordSoundPath = SoundPath.NewRecord;
+        // Not in SoundPath.cs on purpose: sfxgen scrapes that file into the CX Neon
+        // pack inventory, which has no fail sound (spec §3).
+        private const string StageFailedSoundPath = "Sounds/Stage failed.ogg";
 
         #endregion
 
@@ -155,6 +160,8 @@ namespace DTXMania.Game.Lib.Stage
             InitializeComponents();
             _revealState = new ResultRevealState();
             _newRecordSoundPlayed = false;
+            _resultSoundPath = null;
+            _newRecordSoundStarted = false;
             // StageManager caches this stage instance across plays: without the reset,
             // every result after the first would be silently skipped.
             _resultScreenshotRequested = false;
@@ -607,6 +614,8 @@ namespace DTXMania.Game.Lib.Stage
             _resultSound = null;
             _newRecordSound?.RemoveReference();
             _newRecordSound = null;
+            _resultSoundPath = null;
+            _newRecordSoundStarted = false;
         }
 
         internal virtual SongChart? ResolveSelectedChart()
@@ -866,14 +875,20 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Sound
 
-        private ISound? LoadSoundForPlate(ResultPlateKind plateKind)
+        internal static string ResultSoundPathFor(ResultPlateKind plateKind)
         {
             return plateKind switch
             {
-                ResultPlateKind.Excellent => TryLoadSound(ExcellentSoundPath),
-                ResultPlateKind.FullCombo => TryLoadSound(FullComboSoundPath),
-                _ => TryLoadSound(StageClearSoundPath)
+                ResultPlateKind.Excellent => ExcellentSoundPath,
+                ResultPlateKind.FullCombo => FullComboSoundPath,
+                ResultPlateKind.StageCleared => StageClearSoundPath,
+                ResultPlateKind.Failed => StageFailedSoundPath
             };
+        }
+
+        private ISound? LoadSoundForPlate(ResultPlateKind plateKind)
+        {
+            return TryLoadSound(ResultSoundPathFor(plateKind));
         }
 
         private ISound? TryLoadSound(string path)
@@ -886,7 +901,15 @@ namespace DTXMania.Game.Lib.Stage
                 if (!_resourceManager.ResourceExists(path))
                     return null;
 
-                return _resourceManager.LoadSound(path);
+                if (!_resourceManager.TryLoadSound(path, out var sound))
+                {
+                    // TryLoadSound reports the failure LoadSound hides behind its
+                    // silent fallback; a failed load releases the fallback it got.
+                    sound?.RemoveReference();
+                    return null;
+                }
+
+                return sound;
             }
             catch (Exception)
             {
@@ -896,7 +919,10 @@ namespace DTXMania.Game.Lib.Stage
 
         private void PlayResultSound()
         {
-            _resultSound?.Play();
+            if (_resultSound?.Play() == null || _resultModel == null)
+                return;
+
+            _resultSoundPath = ResultSoundPathFor(_resultModel.PlateKind);
         }
 
         private void PlayNewRecordSoundIfReady()
@@ -904,7 +930,8 @@ namespace DTXMania.Game.Lib.Stage
             if (_newRecordSoundPlayed || _resultModel?.NewRecord != true || _revealState?.IsComplete != true)
                 return;
 
-            _newRecordSound?.Play();
+            if (_newRecordSound?.Play() != null)
+                _newRecordSoundStarted = true;
             _newRecordSoundPlayed = true;
         }
 
@@ -965,6 +992,9 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.SelectedDifficulty = _selectedDifficulty;
             telemetry.PlaybackAnchorCapturedFrameCount = _playbackAnchorCapturedFrameCount;
             telemetry.PlaybackAnchorSongTimeMs = _playbackAnchorSongTimeMs;
+            telemetry.ResultSoundPath = _resultSoundPath;
+            telemetry.NewRecord = _resultModel?.NewRecord;
+            telemetry.NewRecordSoundStarted = _newRecordSoundStarted;
 
             if (_performanceSummary != null)
             {

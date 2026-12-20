@@ -30,6 +30,12 @@ public sealed class GameTelemetrySnapshot
     public double? PreparedPreviewDurationMs { get; set; }
     /// <summary>Song select's preview image has finished loading for the selection.</summary>
     public bool? SelectedPreviewImageReady { get; set; }
+    /// <summary>Result-stage cue that actually started (its Play returned an instance).</summary>
+    public string? ResultSoundPath { get; set; }
+    /// <summary>Whether this run set a new record (null before the result model exists).</summary>
+    public bool? NewRecord { get; set; }
+    /// <summary>Whether the NEW RECORD cue actually started after the reveal.</summary>
+    public bool? NewRecordSoundStarted { get; set; }
     public bool? AutoPlayEnabled { get; set; }
     public bool? StageCompleted { get; set; }
     public double? CurrentSongTimeMs { get; set; }

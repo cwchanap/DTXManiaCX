@@ -24,7 +24,10 @@ namespace DTXMania.Test.GameApi
                 LastLaneHitButtonId = "MIDI.38",
                 LastLaneHitSongTimeMs = 1490.0,
                 ScoreSaveStatus = "Failed",
-                ScoreSaveError = "database busy"
+                ScoreSaveError = "database busy",
+                ResultSoundPath = "Sounds/Stage failed.ogg",
+                NewRecord = true,
+                NewRecordSoundStarted = true
             };
 
             var json = JsonSerializer.Serialize(
@@ -50,6 +53,9 @@ namespace DTXMania.Test.GameApi
                 root.GetProperty("lastLaneHitSongTimeMs").GetDouble());
             Assert.Equal("Failed", root.GetProperty("scoreSaveStatus").GetString());
             Assert.Equal("database busy", root.GetProperty("scoreSaveError").GetString());
+            Assert.Equal("Sounds/Stage failed.ogg", root.GetProperty("resultSoundPath").GetString());
+            Assert.True(root.GetProperty("newRecord").GetBoolean());
+            Assert.True(root.GetProperty("newRecordSoundStarted").GetBoolean());
         }
 
         [Fact]
@@ -88,6 +94,9 @@ namespace DTXMania.Test.GameApi
             Assert.Equal(JsonValueKind.Null, root.GetProperty("effectiveBpm").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("currentMeasure").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("totalMeasures").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("resultSoundPath").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("newRecord").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("newRecordSoundStarted").ValueKind);
         }
     }
 }
