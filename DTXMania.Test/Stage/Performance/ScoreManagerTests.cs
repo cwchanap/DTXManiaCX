@@ -274,6 +274,16 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(ScoreManager.MaxScore, ScoreManager.CalculateScore(10, 20, 0, 0));
         }
 
+        [Theory]
+        [InlineData(-5, 3, 2, 370000)]
+        [InlineData(4, -5, 2, 500000)]
+        [InlineData(4, 3, -5, 670000)]
+        public void CalculateScore_NegativeCount_ShouldCountAsZero(int perfect, int great, int good, int expected)
+        {
+            // A malformed .score.ini count adds nothing; it never takes points from the others.
+            Assert.Equal(expected, ScoreManager.CalculateScore(10, perfect, great, good));
+        }
+
         #endregion
 
         #region Dispose Tests

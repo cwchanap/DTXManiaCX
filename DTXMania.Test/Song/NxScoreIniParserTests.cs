@@ -146,6 +146,27 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public void InputDevices_ShouldCountEitherRecord()
+        {
+            // The best can be either record, so a device used in either one is kept.
+            var path = Path.Combine(Path.GetTempPath(), $"devices_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=2\n" +
+                "[HiScore.Drums]\nPerfect=6\nGreat=2\nGood=2\nMaxCombo=10\nTotalChips=10\nUseKeyboard=1\n" +
+                "[HiSkill.Drums]\nPerfect=9\nMiss=1\nMaxCombo=6\nTotalChips=10\nUseMIDIIN=1\n");
+            try
+            {
+                var data = NxScoreIniParser.Parse(path)!;
+                Assert.Equal(9, data.BestPerfect); // HiSkill is the best record
+                Assert.True(data.UsedMidi);
+                Assert.True(data.UsedKeyboard);
+                Assert.False(data.UsedJoypad);
+                Assert.False(data.UsedMouse);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Fact]
         public void EqualOnCxScale_ShouldKeepTheHiScoreRecord()
         {
             var path = Path.Combine(Path.GetTempPath(), $"tie_{Guid.NewGuid()}.score.ini");

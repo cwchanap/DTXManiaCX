@@ -39,10 +39,13 @@ namespace DTXMania.Game.Lib.Song
             // comparable with CX's. Every score is re-derived on CX's scale from the
             // record's judgement counts. NX keeps two cleared records (best by NX score,
             // best by skill); the best on CX's scale is whichever re-derives higher.
-            var best = CxScore(hiSkill) > CxScore(hiScore) ? hiSkill : hiScore;
+            var hiScoreCx = CxScore(hiScore);
+            var hiSkillCx = CxScore(hiSkill);
+            var hiSkillWins = hiSkillCx > hiScoreCx;
+            var best = hiSkillWins ? hiSkill : hiScore;
             var data = new NxScoreData
             {
-                BestScore = CxScore(best),
+                BestScore = hiSkillWins ? hiSkillCx : hiScoreCx,
                 BestPerfect = GetInt(best, "Perfect"),
                 BestGreat = GetInt(best, "Great"),
                 BestGood = GetInt(best, "Good"),
@@ -60,10 +63,11 @@ namespace DTXMania.Game.Lib.Song
                 LastSkill = GetDouble(lastPlay, "Skill"),
                 LastPlayedAt = ParseDateTime(GetString(lastPlay, "DateTime")),
                 LastProgress = GetString(lastPlay, "Progress"),
-                UsedKeyboard = GetInt(hiScore, "UseKeyboard") != 0,
-                UsedMidi = GetInt(hiScore, "UseMIDIIN") != 0,
-                UsedJoypad = GetInt(hiScore, "UseJoypad") != 0,
-                UsedMouse = GetInt(hiScore, "UseMouse") != 0,
+                // Either cleared record may be the best, so a device used in either counts.
+                UsedKeyboard = UsedIn(hiScore, hiSkill, "UseKeyboard"),
+                UsedMidi = UsedIn(hiScore, hiSkill, "UseMIDIIN"),
+                UsedJoypad = UsedIn(hiScore, hiSkill, "UseJoypad"),
+                UsedMouse = UsedIn(hiScore, hiSkill, "UseMouse"),
                 History = ParseHistory(file),
             };
 
@@ -103,6 +107,9 @@ namespace DTXMania.Game.Lib.Song
             }
             return result;
         }
+
+        private static bool UsedIn(Dictionary<string, string> a, Dictionary<string, string> b, string key)
+            => GetInt(a, key) != 0 || GetInt(b, key) != 0;
 
         /// <summary>The score CX would have given the record's judgement counts.</summary>
         private static int CxScore(Dictionary<string, string> record)
