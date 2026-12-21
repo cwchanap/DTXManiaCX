@@ -102,14 +102,15 @@ namespace DTXMania.Game.Lib.Song
                     builder,
                     progress,
                     cancellationToken).ConfigureAwait(false);
-                // Same folder order as the warm rebuild, applied per root so roots
-                // keep their configured order (the bundled root stays last).
+                // Same folder order as the warm rebuild (sub-folders by folder name,
+                // then songs by title), applied per root so roots keep their
+                // configured order (the bundled root stays last).
                 // Sorting before FinalizePendingNodes is safe: removing a
                 // placeholder or an emptied BOX never reorders the rest.
                 if (rootBox != null)
-                    SongHierarchyBuilder.SortSiblingsByTitle(rootBox.Children);
+                    SongHierarchyBuilder.SortFolderChildren(rootBox.Children);
                 else
-                    SongHierarchyBuilder.SortSiblingsByTitle(builder.RootNodes, firstRootNode);
+                    SongHierarchyBuilder.SortFolderChildren(builder.RootNodes, firstRootNode);
                 if (rootBox != null && rootBox.Children.Count > 0)
                     AddNodeToBatch(builder, parent: null, rootBox);
             }
