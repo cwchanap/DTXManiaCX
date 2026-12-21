@@ -252,14 +252,12 @@ namespace DTXMania.Game.Lib.Song
             if (byTitle != 0)
                 return byTitle;
 
-            // Equal titles: fall back to where the node lives, then the exact title,
-            // so the order never flips between launches.
+            // Equal titles: fall back to where the node lives, so the order never
+            // flips between launches.
             var byPath = SongPathIdentity.CanonicalComparer.Compare(
                 GetSortPath(left),
                 GetSortPath(right));
-            return byPath != 0
-                ? byPath
-                : string.CompareOrdinal(left.DisplayTitle, right.DisplayTitle);
+            return byPath;
         }
 
         private static string GetSortPath(SongListNode node) =>

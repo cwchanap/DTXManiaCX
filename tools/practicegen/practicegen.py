@@ -99,7 +99,9 @@ ENDING = {"CY": "x", "BD": "x"}
 
 @dataclass(frozen=True)
 class Song:
-    slug: str  # song folder and chart file name; the prefix orders the box
+    # Song folder and chart file name. The numeric prefix only keeps folder names
+    # tidy; the game lists the box A-Z by title like every other folder.
+    slug: str
     title: str
     bpm: int
     dlevel: int
