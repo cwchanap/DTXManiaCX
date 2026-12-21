@@ -2792,6 +2792,47 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
+    public void DrawHeaderFooter_ShouldSwitchHintWhileEditing()
+    {
+        // HPA-1120: while a value is being edited the footer instructions switch to the
+        // edit hint (same draw path, same fit logic); otherwise the standard hint draws.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            var (themedFont, _) = RealMetricsBodyFont("NotoSerifJP-48");
+            var (compactFont, _) = RealMetricsBodyFont("NotoSerifJP");
+            var themedDraws = new List<(string Text, Vector2 Position)>();
+            var compactDraws = new List<(string Text, Vector2 Position)>();
+            themedFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => themedDraws.Add((text, pos)));
+            compactFont.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, _) => compactDraws.Add((text, pos)));
+            ReflectionHelpers.SetPrivateField(stage, "_bodyFont", themedFont.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_font", compactFont.Object);
+
+            ReflectionHelpers.SetPrivateField(stage, "_editingValue", true);
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter", spriteBatch);
+
+            Assert.Single(compactDraws, d => d.Text == ConfigUILayout.EditInstructionsText);
+            Assert.DoesNotContain(compactDraws, d => d.Text == ConfigUILayout.InstructionsText);
+            Assert.DoesNotContain(themedDraws, d => d.Text == ConfigUILayout.EditInstructionsText);
+
+            compactDraws.Clear();
+            themedDraws.Clear();
+            ReflectionHelpers.SetPrivateField(stage, "_editingValue", false);
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter", spriteBatch);
+
+            Assert.Contains(compactDraws, d => d.Text == ConfigUILayout.InstructionsText);
+            Assert.DoesNotContain(compactDraws, d => d.Text == ConfigUILayout.EditInstructionsText);
+        }
+    }
+
+    [Fact]
     public void DrawItemList_WhenItemBoxTexturesMissing_ShouldFallbackToItemBoxFill()
     {
         var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
@@ -2809,6 +2850,81 @@ public class ConfigStageLogicTests
                 ConfigUILayout.RowTopY(0, 0.0), ConfigUILayout.ItemBoxNormalWidth);
             Assert.Contains(stage.RectangleDrawCalls,
                 c => c.Rectangle == row0Rect && c.Color == new Color(34, 40, 68, 200));
+        }
+    }
+
+    [Fact]
+    public void DrawItemList_WhileEditing_ShouldDrawEditFrameAndArrowsInHighlightColour()
+    {
+        // HPA-1120: while the selected row is in value edit mode, the only SelectedNameText
+        // (255,238,120) FILLED rects are the edit frame (the four BorderRects of the box
+        // around the value) plus both triangle row sets — and the value text itself is
+        // drawn in that highlight colour at the value position.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+            SelectItemForEditing(stage, "Lane Display"); // Drums category, SelectedIndex = 1
+            ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 1.0);
+            ReflectionHelpers.SetPrivateField(stage, "_editingValue", true);
+            var (font, _) = RealMetricsBodyFont("NotoSerifJP");
+            var drawnTexts = new List<(string Text, Vector2 Pos, Color Color)>();
+            font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, color) => drawnTexts.Add((text, pos, color)));
+            ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
+
+            var yellow = new Color(255, 238, 120);
+            var fill = Assert.Single(stage.RectangleDrawCalls,
+                c => c.Color == new Color(8, 10, 22, 230));
+            var box = fill.Rectangle;
+            var (frameTop, frameBottom, frameLeft, frameRight) =
+                DTXMania.Game.Lib.UI.ChamferedBox.BorderRects(box, ConfigUILayout.ValueEditBorder);
+            var expected = new List<Rectangle> { frameTop, frameBottom, frameLeft, frameRight };
+            expected.AddRange(ConfigUILayout.ArrowRowRects(ConfigUILayout.UpArrowRect(box), up: true));
+            expected.AddRange(ConfigUILayout.ArrowRowRects(ConfigUILayout.DownArrowRect(box), up: false));
+            var actual = stage.RectangleDrawCalls
+                .Where(c => c.Color == yellow)
+                .Select(c => c.Rectangle)
+                .OrderBy(r => r.Y).ThenBy(r => r.X).ThenBy(r => r.Width)
+                .ToList();
+            Assert.Equal(
+                expected.OrderBy(r => r.Y).ThenBy(r => r.X).ThenBy(r => r.Width).ToList(),
+                actual);
+
+            var valuePos = ConfigUILayout.ItemValuePos(ConfigUILayout.RowTopY(1, 1.0));
+            Assert.Contains(drawnTexts, d => d.Pos == valuePos && d.Color == yellow);
+        }
+    }
+
+    [Fact]
+    public void DrawItemList_WhenNotEditing_ShouldNotDrawEditFrame()
+    {
+        // Outside value edit mode no edit box is drawn: no dark fill and no
+        // SelectedNameText (255,238,120) filled rectangles at all.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+            SelectItemForEditing(stage, "Lane Display");
+            ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 1.0);
+            ReflectionHelpers.SetPrivateField(stage, "_editingValue", false);
+            var (font, _) = RealMetricsBodyFont("NotoSerifJP");
+            ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
+
+            Assert.DoesNotContain(stage.RectangleDrawCalls,
+                c => c.Color == new Color(255, 238, 120));
+            Assert.DoesNotContain(stage.RectangleDrawCalls,
+                c => c.Color == new Color(8, 10, 22, 230));
         }
     }
 
@@ -3092,8 +3208,9 @@ public class ConfigStageLogicTests
         // HPA-1120 ruling R1: with the list still easing toward the cursor row, Enter starts
         // value edit mode and snaps the scroll to the selection before any further
         // UpdateItemScroll, so the edit UI draws on the cursor instead of one ease-step off.
-        // Task 2 extends this test with the RenderSpyConfigStage draw-half assertion.
-        var (stage, _, inputManager) = CreateStageWithConfig();
+        // The draw half renders one frame through RenderSpyConfigStage and asserts the
+        // edit box and its triangles sit inside ItemCursorRect on the snapped focus row.
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
         using (inputManager)
         {
             InitializeStageMenu(stage, includePanels: false);
@@ -3110,6 +3227,23 @@ public class ConfigStageLogicTests
 
             Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
             Assert.Equal(1.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
+
+            var spriteBatch = stage.InitializeDrawingState();
+            var (font, _) = RealMetricsBodyFont("NotoSerifJP");
+            ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
+
+            var fill = Assert.Single(stage.RectangleDrawCalls,
+                c => c.Color == new Color(8, 10, 22, 230));
+            var cursor = ConfigUILayout.ItemCursorRect;
+            Assert.True(cursor.Contains(fill.Rectangle),
+                "edit box must sit inside the selection cursor");
+            Assert.True(cursor.Contains(ConfigUILayout.UpArrowRect(fill.Rectangle)),
+                "up triangle must sit inside the selection cursor");
+            Assert.True(cursor.Contains(ConfigUILayout.DownArrowRect(fill.Rectangle)),
+                "down triangle must sit inside the selection cursor");
         }
     }
 
