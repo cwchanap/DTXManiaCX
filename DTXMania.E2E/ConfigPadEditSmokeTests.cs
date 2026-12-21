@@ -1,0 +1,266 @@
+using DTXMania.Automation.JsonRpc;
+using DTXMania.Automation.Process;
+using DTXMania.Automation.Support;
+using DTXMania.Automation.Telemetry;
+using DTXMania.E2E.Fixtures;
+using DTXMania.E2E.Support;
+using static DTXMania.E2E.Support.E2EStageHelpers;
+
+namespace DTXMania.E2E;
+
+/// <summary>
+/// Black-box pads-only Config smoke (HPA-1120): a player with only drum pads can
+/// take the item list from the category menu, navigate to Input Adjust, edit its
+/// value up and down in NX-style value-edit mode (CY starts/ends editing, HT
+/// raises, LT lowers), leave editing both via CY and LC while keeping item focus,
+/// flip the deferred VSync Wait toggle, and see VSync applied to the live window
+/// only when leaving Config for Title. Every pad hit is followed by an
+/// <see cref="Eventually.UntilAsync"/> wait on the telemetry value that hit
+/// changes, so two hits can never collapse into one frame on a slow runner.
+/// </summary>
+[Trait("Category", "E2E")]
+public sealed class ConfigPadEditSmokeTests
+{
+    // Pad lanes through the production DrumPadSystemKeys mapping (non-Performance stages):
+    // HT (lane 4) -> MoveUp, LT (lane 6) -> MoveDown, CY (lane 8) -> Activate,
+    // LC (lane 0) -> Back (Title excluded so a stray hit cannot open the quit prompt).
+    private const int HighTomNote = 48;
+    private const int LowTomNote = 45;
+    private const int CymbalNote = 49;
+    private const int LeftCymbalNote = 57;
+
+    [Fact(Timeout = 240_000)]
+    public async Task PadsOnly_ShouldEditInputAdjustBothWaysAndApplyVSyncOnLeave()
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var repoRoot = E2EGameLaunch.ResolveRepoRoot();
+        var runRoot = Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-config-pads-" + Guid.NewGuid().ToString("N"));
+        var apiPort = E2EGameLaunch.ResolveApiPort();
+        var fixture = E2EFixtureBuilder.Build(runRoot, repoRoot, apiPort, enableAutoPlayLanes: false);
+        // The fixture already seeds InputAdjustMs=0, VSyncWait=False, FullScreen=False.
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        E2EConfigPersistence.SeedRows(fixture, new Dictionary<string, string>
+        {
+            [$"MIDI.{HighTomNote}"] = 4.ToString(invariant),
+            [$"MIDI.{LowTomNote}"] = 6.ToString(invariant),
+            [$"MIDI.{CymbalNote}"] = 8.ToString(invariant),
+            [$"MIDI.{LeftCymbalNote}"] = 0.ToString(invariant),
+        });
+
+        await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
+        var process = bundle.Process;
+        var client = bundle.Client;
+
+        Task HitAsync(int note, CancellationToken token) =>
+            client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.FromMilliseconds(20), token);
+
+        try
+        {
+            process.Start(E2EGameLaunch.CreateOptions(fixture, enableSimulatedMidi: true));
+            await process.WaitForStartupAsync(
+                client.GetHealthAsync,
+                TimeSpan.FromSeconds(60),
+                TimeSpan.FromMilliseconds(500),
+                cancellation.Token);
+
+            // 1. Boot to a settled Title, then jump into Config through its DTXMania fade.
+            await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
+            await client.ChangeStageAsync("Config", cancellation.Token);
+            await WaitForSettledStageAsync(client, "Config", TimeSpan.FromSeconds(45), cancellation.Token);
+
+            // 2. CY takes the item list from the menu; it lands on the first item.
+            await HitAsync(CymbalNote, cancellation.Token);
+            var selectedItem = (await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => string.Equals(state.ConfigSelectedItem, "Screen Resolution", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "item list focus on 'Screen Resolution'",
+                cancellation.Token)).ConfigSelectedItem;
+
+            // 3. LT walks down one item per hit until Input Adjust (at most 20 hits);
+            // each hit waits for the selection to move off the previous item.
+            for (var hits = 0; hits < 20 && !string.Equals(selectedItem, "Input Adjust", StringComparison.Ordinal); hits++)
+            {
+                await HitAsync(LowTomNote, cancellation.Token);
+                var previous = selectedItem;
+                selectedItem = (await Eventually.UntilAsync(
+                    token => client.GetGameStateAsync(token),
+                    state => !string.Equals(state.ConfigSelectedItem, previous, StringComparison.Ordinal),
+                    TimeSpan.FromSeconds(10),
+                    TimeSpan.FromMilliseconds(20),
+                    $"item selection moves off '{previous}'",
+                    cancellation.Token)).ConfigSelectedItem;
+            }
+
+            Assert.Equal("Input Adjust", selectedItem);
+
+            // 4. CY on the integer item starts value editing; the value is unchanged.
+            await HitAsync(CymbalNote, cancellation.Token);
+            await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.ConfigValueEditing == true
+                    && string.Equals(state.ConfigSelectedValue, "0 ms", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "value editing starts with '0 ms'",
+                cancellation.Token);
+
+            // 5. HT raises (+1 step each) and LT lowers; wait on the value after every hit.
+            await HitAndWaitValueAsync(client, HighTomNote, "+1 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, HighTomNote, "+2 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, HighTomNote, "+3 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, LowTomNote, "+2 ms", cancellation.Token);
+
+            // 6. CY while editing ends editing; item focus and value are kept.
+            await HitAsync(CymbalNote, cancellation.Token);
+            var afterCommit = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.ConfigValueEditing == false,
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "CY ends value editing",
+                cancellation.Token);
+            Assert.Equal("Input Adjust", afterCommit.ConfigSelectedItem);
+            Assert.Equal("+2 ms", afterCommit.ConfigSelectedValue);
+
+            // 7. CY re-enters editing, then LC ends editing too — and keeps item focus,
+            // so the stage stays in Config with the list still focused on Input Adjust.
+            await HitAsync(CymbalNote, cancellation.Token);
+            await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.ConfigValueEditing == true,
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "value editing restarts",
+                cancellation.Token);
+            await HitAsync(LeftCymbalNote, cancellation.Token);
+            var afterBack = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.ConfigValueEditing == false
+                    && string.Equals(state.ConfigSelectedItem, "Input Adjust", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "LC ends editing while keeping the item focus",
+                cancellation.Token);
+            Assert.Equal("+2 ms", afterBack.ConfigSelectedValue);
+
+            // 8. HT moves to VSync Wait; CY flips the toggle without an edit mode.
+            // The change is deferred: the live window still runs without VSync.
+            await HitAsync(HighTomNote, cancellation.Token);
+            await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => string.Equals(state.ConfigSelectedItem, "VSync Wait", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "item selection on 'VSync Wait'",
+                cancellation.Token);
+            await HitAsync(CymbalNote, cancellation.Token);
+            var afterToggle = await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => string.Equals(state.ConfigSelectedValue, "ON", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "VSync Wait toggled to 'ON'",
+                cancellation.Token);
+            Assert.False(afterToggle.ConfigValueEditing);
+            Assert.False(afterToggle.DisplayVSync);
+
+            // 9. LC returns focus to the category menu, LC there exits to Title
+            // through ExitToTitle's 0.3 s crossfade (which also applies VSync).
+            await HitAsync(LeftCymbalNote, cancellation.Token);
+            await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.ConfigSelectedItem == null,
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromMilliseconds(20),
+                "menu focus (no selected item)",
+                cancellation.Token);
+            await HitAsync(LeftCymbalNote, cancellation.Token);
+            await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
+
+            // 10. The live window picked up the deferred VSync change on leaving Config.
+            await Eventually.UntilAsync(
+                token => client.GetGameStateAsync(token),
+                state => state.DisplayVSync == true,
+                TimeSpan.FromSeconds(15),
+                TimeSpan.FromMilliseconds(50),
+                "live window VSync applied after leaving Config",
+                cancellation.Token);
+        }
+        catch (Exception ex)
+        {
+            await WriteFailureArtifactsAsync(fixture, ex, client, "config-pads");
+            throw;
+        }
+        finally
+        {
+            E2EArtifactWriter.CopyFixtureFiles(fixture);
+            await WriteProcessLogsAsync(fixture, process, "config-pads");
+        }
+
+        // 11. Dispose the game, then read the authoritative rows: the edits were
+        // flushed on exit, so the database carries both persisted values.
+        await bundle.DisposeAsync();
+        var persistedRows = E2EConfigPersistence.LoadRows(fixture);
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            "config-pads-persisted-rows.txt",
+            string.Join('\n', persistedRows
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => $"{pair.Key}={pair.Value}")));
+        Assert.Equal("2", persistedRows["InputAdjustMs"]);
+        Assert.Equal("True", persistedRows["VSyncWait"]);
+    }
+
+    /// <summary>
+    /// One pad hit followed by a wait on the <c>ConfigSelectedValue</c> that hit
+    /// changes, so the next hit can never collapse into the same frame.
+    /// </summary>
+    private static async Task HitAndWaitValueAsync(
+        JsonRpcGameClient client,
+        int note,
+        string expectedValue,
+        CancellationToken cancellationToken)
+    {
+        await client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.FromMilliseconds(20), cancellationToken);
+        await Eventually.UntilAsync(
+            token => client.GetGameStateAsync(token),
+            state => string.Equals(state.ConfigSelectedValue, expectedValue, StringComparison.Ordinal),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(20),
+            $"ConfigSelectedValue becomes '{expectedValue}'",
+            cancellationToken);
+    }
+
+    private static async Task WriteFailureArtifactsAsync(
+        E2EFixture fixture,
+        Exception exception,
+        JsonRpcGameClient activeClient,
+        string artifactPrefix)
+    {
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            $"{artifactPrefix}-failure.txt",
+            exception.ToString());
+        await TryWriteScreenshotAsync(
+            activeClient,
+            fixture,
+            $"{artifactPrefix}-failure-screenshot.png");
+    }
+
+    private static async Task WriteProcessLogsAsync(
+        E2EFixture fixture,
+        GameProcessDriver process,
+        string artifactPrefix)
+    {
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            $"{artifactPrefix}-stdout.log",
+            process.StandardOutput);
+        await E2EArtifactWriter.WriteTextAsync(
+            fixture,
+            $"{artifactPrefix}-stderr.log",
+            process.StandardError);
+    }
+}
