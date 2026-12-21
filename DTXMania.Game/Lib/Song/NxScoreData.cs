@@ -29,6 +29,13 @@ namespace DTXMania.Game.Lib.Song
         public int BestMaxCombo { get; set; }
         public int TotalChips { get; set; }
 
+        /// <summary>
+        /// NX's full-combo rule: [HiScore.Drums] or [HiSkill.Drums] kept a combo across its
+        /// own whole chart. Judged per record, since the two can come from different chart
+        /// versions with different chip totals.
+        /// </summary>
+        public bool FullCombo { get; set; }
+
         // Best-by-skill ([HiSkill.Drums])
         public double BestAchievementRate { get; set; } // [HiSkill.Drums] PlaySkill
         public double HighSkill { get; set; } // [HiSkill.Drums] Skill

@@ -102,13 +102,7 @@ namespace DTXMania.Game.Lib.Song
                         score.ProgressBar = candidate;
                 }
 
-                // Full combo means the player hit every chip in the chart without missing.
-                // Comparing BestMaxCombo against the sum of the judgment counts is wrong:
-                // a partial play (e.g. 500/1000 chips with no misses) would satisfy
-                // BestMaxCombo == (Perfect+Great+Good+Poor+Miss) even though TotalChips
-                // is larger, incorrectly flagging the chart as full-comboed.
-                bool nxFullCombo = data.BestMaxCombo > 0 && data.BestMaxCombo == data.TotalChips;
-                score.FullCombo = score.FullCombo || nxFullCombo;
+                score.FullCombo = score.FullCombo || data.FullCombo;
 
                 score.UsedKeyboard |= data.UsedKeyboard;
                 score.UsedMidi |= data.UsedMidi;
