@@ -326,6 +326,24 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task ReimportSameLastPlay_ShouldMoveOldNxScaleLastScoreToCxScale()
+        {
+            // Rows imported before scores were re-derived hold NX's own LastScore.
+            // Importing the same NX last play again rewrites it on CX's scale.
+            var chart = SeedChart();
+            var oldImport = Mas();
+            await Merge(chart, oldImport);
+
+            var cxScale = Mas();
+            cxScale.LastScore = 986397;
+            await Merge(chart, cxScale);
+
+            var s = Load(chart.Id);
+            Assert.Equal(986397, s.LastScore);
+            Assert.Equal(79, s.PlayCount);
+        }
+
+        [Fact]
         public async Task CxLastPlayNewer_ShouldKeepCxLastPlay()
         {
             var chart = SeedChart();

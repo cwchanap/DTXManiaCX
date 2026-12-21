@@ -229,6 +229,53 @@ namespace DTXMania.Test.Stage.Performance
 
         #endregion
 
+        #region CalculateScore Tests
+
+        [Theory]
+        [InlineData(2575, 2293, 271, 11, 0, 0)]
+        [InlineData(5105, 4189, 802, 46, 9, 59)]
+        [InlineData(7, 3, 2, 1, 1, 0)]
+        public void CalculateScore_ShouldEqualTheScoreAPlayedRunEndsOn(
+            int totalNotes, int perfect, int great, int good, int poor, int miss)
+        {
+            var manager = new ScoreManager(totalNotes);
+            void Hit(JudgementType type, int count)
+            {
+                for (var i = 0; i < count; i++)
+                    manager.ProcessJudgement(new JudgementEvent(0, 0, 0.0, type));
+            }
+            Hit(JudgementType.Perfect, perfect);
+            Hit(JudgementType.Great, great);
+            Hit(JudgementType.Good, good);
+            Hit(JudgementType.Poor, poor);
+            Hit(JudgementType.Miss, miss);
+
+            Assert.Equal(manager.CurrentScore, ScoreManager.CalculateScore(totalNotes, perfect, great, good));
+        }
+
+        [Fact]
+        public void CalculateScore_KnownNxRecord_ShouldUseCxFormula()
+        {
+            // NX scored this run 958247; CX's linear formula gives more.
+            Assert.Equal(986397, ScoreManager.CalculateScore(2575, 2293, 271, 11));
+        }
+
+        [Theory]
+        [InlineData(0, 5, 0, 0)]
+        [InlineData(-1, 5, 0, 0)]
+        public void CalculateScore_NoNotes_ShouldBeZero(int totalNotes, int perfect, int great, int good)
+        {
+            Assert.Equal(0, ScoreManager.CalculateScore(totalNotes, perfect, great, good));
+        }
+
+        [Fact]
+        public void CalculateScore_ShouldCapAtMaxScore()
+        {
+            Assert.Equal(ScoreManager.MaxScore, ScoreManager.CalculateScore(10, 20, 0, 0));
+        }
+
+        #endregion
+
         #region Dispose Tests
 
         [Fact]

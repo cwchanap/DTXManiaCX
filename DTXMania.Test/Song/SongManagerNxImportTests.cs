@@ -40,7 +40,12 @@ namespace DTXMania.Test.Song
         private SongDatabase ManagerDatabaseService => _manager.Database;
 
 
-        private string WriteChartAndScore(string fileName, int playCount, int score, bool withScoreIni = true)
+        /// <summary>
+        /// Writes a chart with a sibling NX score.ini whose 10-chip records hit
+        /// <paramref name="perfect"/> Perfects. NX's own Score value is a fixed number
+        /// the import must not use: CX re-derives 100,000 points per Perfect here.
+        /// </summary>
+        private string WriteChartAndScore(string fileName, int playCount, int perfect, bool withScoreIni = true)
         {
             var dtxPath = Path.Combine(_root, fileName);
             File.WriteAllText(dtxPath, "; dummy chart");
@@ -50,10 +55,10 @@ namespace DTXMania.Test.Song
                     "[File]\n" +
                     $"PlayCountDrums={playCount}\nClearCountDrums={playCount}\nBestRankDrums=1\n" +
                     "[HiScore.Drums]\n" +
-                    $"Score={score}\nPerfect=10\nMaxCombo=10\nTotalChips=10\nUseMIDIIN=1\n" +
+                    $"Score=958247\nPerfect={perfect}\nMaxCombo={perfect}\nTotalChips=10\nUseMIDIIN=1\n" +
                     "[HiSkill.Drums]\nSkill=100.0\n" +
                     "[LastPlay.Drums]\n" +
-                    $"Score={score}\nSkill=100.0\nDateTime=5/15/2026 5:54:24 PM\n");
+                    $"Score=958247\nPerfect={perfect}\nTotalChips=10\nSkill=100.0\nDateTime=5/15/2026 5:54:24 PM\n");
             }
             return dtxPath;
         }
@@ -78,7 +83,7 @@ namespace DTXMania.Test.Song
         public async Task SiblingIniPresent_ShouldImportDrumScore()
         {
             Assert.True(await _manager.InitializeAsync());
-            var dtx = WriteChartAndScore("mas.dtx", playCount: 79, score: 958247);
+            var dtx = WriteChartAndScore("mas.dtx", playCount: 79, perfect: 9);
             var chartId = await SeedChartAsync(dtx, "Against The Wind");
 
             var result = await _manager.Scores.ImportNxScoresAsync();
@@ -88,7 +93,8 @@ namespace DTXMania.Test.Song
 
             using var ctx = ManagerDatabaseService!.CreateContext();
             var s = ctx.SongScores.AsNoTracking().First(x => x.ChartId == chartId);
-            Assert.Equal(958247, s.BestScore);
+            Assert.Equal(900000, s.BestScore); // CX scale, not NX's 958247
+            Assert.Equal(900000, s.LastScore);
             Assert.Equal(79, s.PlayCount);
         }
 
@@ -110,7 +116,7 @@ namespace DTXMania.Test.Song
         public async Task RepeatedRun_ShouldNotInflatePlayCount()
         {
             Assert.True(await _manager.InitializeAsync());
-            var dtx = WriteChartAndScore("mas.dtx", playCount: 79, score: 958247);
+            var dtx = WriteChartAndScore("mas.dtx", playCount: 79, perfect: 9);
             var chartId = await SeedChartAsync(dtx, "Against The Wind");
 
             await _manager.Scores.ImportNxScoresAsync();
@@ -160,7 +166,7 @@ namespace DTXMania.Test.Song
         {
             // Simulate a chart whose .dtx was deleted but .score.ini remains on disk.
             Assert.True(await _manager.InitializeAsync());
-            var dtx = WriteChartAndScore("stale.dtx", playCount: 30, score: 70000);
+            var dtx = WriteChartAndScore("stale.dtx", playCount: 30, perfect: 7);
             await SeedChartAsync(dtx, "Deleted Song");
 
             // Delete the chart file but leave the .score.ini
@@ -196,7 +202,7 @@ namespace DTXMania.Test.Song
         public async Task ProgressReporter_ShouldReceiveUpdates()
         {
             Assert.True(await _manager.InitializeAsync());
-            var dtx = WriteChartAndScore("prog.dtx", playCount: 10, score: 50000);
+            var dtx = WriteChartAndScore("prog.dtx", playCount: 10, perfect: 5);
             await SeedChartAsync(dtx, "Progress Song");
 
             var progress = new ImmediateProgress();
@@ -217,9 +223,9 @@ namespace DTXMania.Test.Song
             // Verify that ChangeTracker.Clear() after each successful merge
             // does not break multi-chart imports.
             Assert.True(await _manager.InitializeAsync());
-            var dtx1 = WriteChartAndScore("chart1.dtx", playCount: 10, score: 50000);
-            var dtx2 = WriteChartAndScore("chart2.dtx", playCount: 20, score: 60000);
-            var dtx3 = WriteChartAndScore("chart3.dtx", playCount: 30, score: 70000);
+            var dtx1 = WriteChartAndScore("chart1.dtx", playCount: 10, perfect: 5);
+            var dtx2 = WriteChartAndScore("chart2.dtx", playCount: 20, perfect: 6);
+            var dtx3 = WriteChartAndScore("chart3.dtx", playCount: 30, perfect: 7);
             var id1 = await SeedChartAsync(dtx1, "Song A");
             var id2 = await SeedChartAsync(dtx2, "Song B");
             var id3 = await SeedChartAsync(dtx3, "Song C");
@@ -234,9 +240,9 @@ namespace DTXMania.Test.Song
             var s1 = ctx.SongScores.AsNoTracking().First(x => x.ChartId == id1);
             var s2 = ctx.SongScores.AsNoTracking().First(x => x.ChartId == id2);
             var s3 = ctx.SongScores.AsNoTracking().First(x => x.ChartId == id3);
-            Assert.Equal(50000, s1.BestScore);
-            Assert.Equal(60000, s2.BestScore);
-            Assert.Equal(70000, s3.BestScore);
+            Assert.Equal(500000, s1.BestScore);
+            Assert.Equal(600000, s2.BestScore);
+            Assert.Equal(700000, s3.BestScore);
             Assert.Equal(10, s1.PlayCount);
             Assert.Equal(20, s2.PlayCount);
             Assert.Equal(30, s3.PlayCount);

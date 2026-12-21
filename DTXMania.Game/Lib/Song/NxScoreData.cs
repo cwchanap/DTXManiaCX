@@ -18,7 +18,8 @@ namespace DTXMania.Game.Lib.Song
     /// </summary>
     public sealed class NxScoreData
     {
-        // Best-by-score ([HiScore.Drums])
+        // Best record on CX's score scale: [HiScore.Drums] or [HiSkill.Drums], whichever
+        // re-derives higher. Scores are CX-scale, never NX's own Score values.
         public int BestScore { get; set; }
         public int BestPerfect { get; set; }
         public int BestGreat { get; set; }
@@ -38,7 +39,7 @@ namespace DTXMania.Game.Lib.Song
         public int ClearCount { get; set; }
 
         // [LastPlay.Drums]
-        public int LastScore { get; set; }
+        public int LastScore { get; set; } // CX scale
         public double LastSkill { get; set; }
         public DateTime? LastPlayedAt { get; set; }
         public string LastProgress { get; set; } = "";

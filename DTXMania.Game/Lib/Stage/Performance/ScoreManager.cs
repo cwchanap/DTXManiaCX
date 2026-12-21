@@ -141,6 +141,25 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
+        /// The score a run with these judgement counts ends on: each hit adds the same
+        /// floored share of the per-note base as <see cref="ProcessJudgement"/>, capped at
+        /// <see cref="MaxScore"/>. Poor and Miss add nothing. Used to store imported
+        /// DTXManiaNX records on CX's scale, because NX scores with its own combo-weighted formula.
+        /// </summary>
+        public static int CalculateScore(int totalNotes, int perfect, int great, int good)
+        {
+            if (totalNotes <= 0)
+                return 0;
+
+            var baseScore = MaxScore / totalNotes;
+            long score = 0;
+            score += (long)Math.Max(0, perfect) * (int)Math.Floor(baseScore * GetScoreMultiplierStatic(JudgementType.Perfect));
+            score += (long)Math.Max(0, great) * (int)Math.Floor(baseScore * GetScoreMultiplierStatic(JudgementType.Great));
+            score += (long)Math.Max(0, good) * (int)Math.Floor(baseScore * GetScoreMultiplierStatic(JudgementType.Good));
+            return (int)Math.Min(score, MaxScore);
+        }
+
+        /// <summary>
         /// Calculates the theoretical score for a specific judgement type
         /// </summary>
         /// <param name="judgementType">Judgement type</param>
