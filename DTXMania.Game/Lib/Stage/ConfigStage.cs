@@ -400,6 +400,18 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
+            // Config owns Alt+Enter while active (HPA-1120): flip FullScreen through the typed
+            // setter, deferred like the Fullscreen item, and consume the press so it never also
+            // reaches Activate or the panel. ExitToTitle applies it with the other pending
+            // screen edits in one display pass, so the live window never overwrites them.
+            if ((_currentKeyboardState.IsKeyDown(Keys.LeftAlt) || _currentKeyboardState.IsKeyDown(Keys.RightAlt)) &&
+                _currentKeyboardState.IsKeyDown(Keys.Enter) &&
+                !_previousKeyboardState.IsKeyDown(Keys.Enter))
+            {
+                _configManager.Set(ConfigSettings.FullScreen, !_configManager.Config.FullScreen);
+                return;
+            }
+
             if (_activePanel?.IsActive == true)
             {
                 _activePanel.Update(deltaTime, _currentKeyboardState, _previousKeyboardState);
@@ -1878,7 +1890,26 @@ namespace DTXMania.Game.Lib.Stage
         {
             Logger.LogDebug("Config: Returning to Title stage");
             FlushPendingSaveSafely();
+            ApplyScreenSettings();
             ChangeStage(StageType.Title, new CrossfadeTransition(0.3));
+        }
+
+        private void ApplyScreenSettings()
+        {
+            var graphics = _game.GraphicsManager;
+            if (graphics == null)
+                return; // headless tests
+
+            var config = _configManager.Config;
+            var target = graphics.Settings.Clone();
+            target.Width = config.ScreenWidth;
+            target.Height = config.ScreenHeight;
+            target.IsFullscreen = config.FullScreen;
+            target.VSync = config.VSyncWait;
+
+            if (!graphics.ApplySettings(target))
+                Logger.LogWarning("Config: could not apply screen settings {W}x{H} fullscreen={F} vsync={V}",
+                    target.Width, target.Height, target.IsFullscreen, target.VSync);
         }
 
         private bool IsConfigNavigationCommandPressed(InputCommandType command)

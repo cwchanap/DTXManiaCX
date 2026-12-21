@@ -708,9 +708,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
             PublishMidiDeviceCountIfChanged();
         }
 
-        // Handle Alt+Enter for fullscreen toggle
+        // Handle Alt+Enter for fullscreen toggle; Config owns the chord while it is the active
+        // stage (HPA-1120) so the live window cannot overwrite pending Config screen edits.
         var keyboardState = Keyboard.GetState();
-        if (ShouldToggleFullscreen(keyboardState))
+        if (ShouldToggleFullscreen(keyboardState) && StageManager?.CurrentStage?.Type != StageType.Config)
         {
             _graphicsManager?.ToggleFullscreen();
         }

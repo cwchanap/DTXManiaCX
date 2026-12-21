@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game;
 using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
@@ -2189,6 +2190,313 @@ public class ConfigStageLogicTests
             Assert.Same(stage, stageManager.CurrentStage);
             // Ease still ran: the scroll snapped to the selected row (delta > 1.5 snaps).
             Assert.Equal(3.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
+        }
+    }
+
+    [Fact]
+    public void ExitToTitle_WithFullscreenOn_ShouldApplyFullscreenKeepingOtherSettings()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.FullScreen = true;
+            configManager.Config.VSyncWait = false; // matches the live window; must be kept
+            InitializeStageMenu(stage, includePanels: false);
+            var graphics = AttachGraphicsManager(stage, new GraphicsSettings
+            {
+                Width = 1280,
+                Height = 720,
+                IsFullscreen = false,
+                VSync = false
+            });
+            graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>())).Returns(true);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            graphics.Verify(
+                g => g.ApplySettings(It.Is<GraphicsSettings>(s =>
+                    s.Width == 1280 && s.Height == 720 && s.IsFullscreen && !s.VSync)),
+                Times.Once);
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.Title, It.Is<IStageTransition>(t => t is CrossfadeTransition)),
+                Times.Once);
+        }
+    }
+
+    [Fact]
+    public void ExitToTitle_WithChangedResolutionAndVSync_ShouldApplyBothInOneCall()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.ScreenWidth = 1920;
+            configManager.Config.ScreenHeight = 1080;
+            configManager.Config.VSyncWait = false;
+            InitializeStageMenu(stage, includePanels: false);
+            var graphics = AttachGraphicsManager(stage, new GraphicsSettings
+            {
+                Width = 1280,
+                Height = 720,
+                IsFullscreen = false,
+                VSync = false
+            });
+            graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>())).Returns(true);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            // Both pending edits ride in exactly ONE ApplySettings call.
+            graphics.Verify(
+                g => g.ApplySettings(It.Is<GraphicsSettings>(s =>
+                    s.Width == 1920 && s.Height == 1080 && !s.IsFullscreen && !s.VSync)),
+                Times.Once);
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.Title, It.IsAny<IStageTransition>()),
+                Times.Once);
+        }
+    }
+
+    [Fact]
+    public void ExitToTitle_WhenApplyFails_ShouldStillTransitionToTitle()
+    {
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var graphics = AttachGraphicsManager(stage, new GraphicsSettings
+            {
+                Width = 1280,
+                Height = 720,
+                IsFullscreen = false,
+                VSync = false
+            });
+            graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>())).Returns(false);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.Title, It.Is<IStageTransition>(t => t is CrossfadeTransition)),
+                Times.Once);
+        }
+    }
+
+    [Fact]
+    public void ExitToTitle_WithoutGraphicsManager_ShouldNotThrow()
+    {
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.Title, It.Is<IStageTransition>(t => t is CrossfadeTransition)),
+                Times.Once);
+        }
+    }
+
+    [Fact]
+    public void OpeningDrumKeyMapping_ShouldNotApplyScreenSettings()
+    {
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var graphics = AttachGraphicsManager(stage, new GraphicsSettings
+            {
+                Width = 1280,
+                Height = 720,
+                IsFullscreen = false,
+                VSync = false
+            });
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            SelectItemForEditing(stage, "Drum Key Mapping");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.DrumConfig, It.IsAny<IStageTransition>()),
+                Times.Once);
+            graphics.Verify(g => g.ApplySettings(It.IsAny<GraphicsSettings>()), Times.Never);
+        }
+    }
+
+    [Fact]
+    public void InputDuringExitFade_ShouldNotChangeAppliedOrSavedSettings()
+    {
+        // Exit applies the pending screen settings once during ExitToTitle; the 0.3s exit
+        // crossfade keeps Config updating, and Enters fed during the fade must not flip a
+        // value that OnDeactivate would then save (diverging the saved config from what was
+        // applied). The exit leaves focus on the System menu with VSync Wait selected, so an
+        // UNGUARDED menu Enter moves focus to the item list and a second Enter toggles
+        // VSyncWait — both observable. Reached through the REAL exit path (Esc on the menu
+        // -> ExitToTitle -> StageManager.ChangeStage -> OnTransitionOut), like
+        // FadeOut_ShouldIgnoreInput.
+        var configManager = new ConfigManager();
+        configManager.Config.VSyncWait = false; // the value the exit must apply and keep
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
+        var game = ReflectionHelpers.CreateGame();
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+        var stage = new LifecycleConfigStage(game);
+        var graphics = new Mock<IGraphicsManager>();
+        graphics.SetupGet(g => g.Settings).Returns(new GraphicsSettings
+        {
+            Width = 1280,
+            Height = 720,
+            IsFullscreen = false,
+            VSync = false
+        });
+        graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>())).Returns(true);
+        ReflectionHelpers.SetPrivateField(game, "_graphicsManager", graphics.Object);
+        using (inputManager)
+        using (var stageManager = new StageManager(game))
+        {
+            var titleStage = new NoOpStage(StageType.Title);
+            var stages = ReflectionHelpers.GetPrivateField<Dictionary<StageType, IStage>>(
+                stageManager, "_stages");
+            Assert.NotNull(stages);
+            stages![StageType.Config] = stage;
+            stages[StageType.Title] = titleStage;
+            stage.StageManager = stageManager;
+            titleStage.StageManager = stageManager;
+
+            stageManager.ChangeStage(StageType.Config, new InstantTransition());
+            Assert.Same(stage, stageManager.CurrentStage);
+            Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+
+            // Select VSync Wait on the item side, go back to the menu, then exit. The exit
+            // applies the screen settings ONCE and saves VSyncWait as-is.
+            SelectItemForEditing(stage, "VSync Wait");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.True(stageManager.IsTransitioning);
+            Assert.Equal(StagePhase.FadeOut, stage.CurrentPhase);
+            Assert.False(configManager.Config.VSyncWait);
+            graphics.Verify(g => g.ApplySettings(It.IsAny<GraphicsSettings>()), Times.Once);
+
+            // Two Enters during the exit fade: unguarded, the first moves focus to the item
+            // list (System has items, VSync Wait selected) and the second toggles VSyncWait.
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            // The guard drops both Enters: focus stayed on the menu, VSyncWait untouched.
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            Assert.False(configManager.Config.VSyncWait);
+
+            // Headless lifecycle: null the fake graphics stand-ins so OnDeactivate's dispose
+            // path is a no-op (mirrors the persisted-metronome test and DrumConfigStage).
+            ReflectionHelpers.SetPrivateField(stage, "_spriteBatch", null);
+            ReflectionHelpers.SetPrivateField(stage, "_whitePixel", null);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnDeactivate");
+
+            // Exactly one apply happened, and what was saved equals what was applied.
+            graphics.Verify(g => g.ApplySettings(It.Is<GraphicsSettings>(s => !s.VSync)), Times.Once);
+            Assert.False(configManager.Config.VSyncWait);
+        }
+    }
+
+    [Fact]
+    public void AltEnter_WithPendingResolutionAndVSync_ShouldKeepEditsAndApplyAllOnExit()
+    {
+        // Config owns Alt+Enter while active: the chord flips FullScreen through the typed
+        // setter (deferred like the Fullscreen item) and is consumed, so it must not start
+        // editing the focused item. ExitToTitle then applies fullscreen together with any
+        // pending resolution/VSync edits in one ApplySettings call.
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.VSyncWait = false; // flipped back on below
+            InitializeStageMenu(stage, includePanels: false);
+            var graphics = AttachGraphicsManager(stage, new GraphicsSettings
+            {
+                Width = 1280,
+                Height = 720,
+                IsFullscreen = false,
+                VSync = false
+            });
+            graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>())).Returns(true);
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+
+            // Set Screen Resolution to 1920x1080 through the NX edit mode.
+            SelectItemForEditing(stage, "Screen Resolution");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+            SetKeyboardStates(stage, new KeyboardState(Keys.Right), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // step to 1920x1080
+            Assert.Equal(1920, configManager.Config.ScreenWidth);
+            Assert.Equal(1080, configManager.Config.ScreenHeight);
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // commit
+
+            // Flip VSync Wait (bool items toggle on Activate).
+            SelectItemForEditing(stage, "VSync Wait");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.True(configManager.Config.VSyncWait);
+
+            // Focus the Input Adjust item, then feed Alt+Enter through OnUpdate (the chord
+            // lives after the merge/FadeOut guard, before the panel branch).
+            SelectItemForEditing(stage, "Input Adjust");
+            Assert.True(inputManager.InjectButton("Key.LeftAlt", isPressed: true));
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            Assert.True(configManager.Config.FullScreen);
+            Assert.Equal(1920, configManager.Config.ScreenWidth);
+            Assert.Equal(1080, configManager.Config.ScreenHeight);
+            Assert.True(configManager.Config.VSyncWait);
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue")); // Enter consumed
+
+            // Exit: Esc to the menu, then Esc exits; all three edits apply in one call.
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            graphics.Verify(
+                g => g.ApplySettings(It.Is<GraphicsSettings>(s =>
+                    s.Width == 1920 && s.Height == 1080 && s.IsFullscreen && s.VSync)),
+                Times.Once);
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.Title, It.IsAny<IStageTransition>()),
+                Times.Once);
         }
     }
 
@@ -4561,6 +4869,21 @@ public class ConfigStageLogicTests
     {
         ReflectionHelpers.SetPrivateField(stage, "_currentKeyboardState", current);
         ReflectionHelpers.SetPrivateField(stage, "_previousKeyboardState", previous);
+    }
+
+    /// <summary>
+    /// Attaches a mocked IGraphicsManager reporting the given live-window settings to the
+    /// stage's game, so ApplyScreenSettings (HPA-1120) has a graphics manager to clone from
+    /// and a mock to verify against.
+    /// </summary>
+    private static Mock<IGraphicsManager> AttachGraphicsManager(ConfigStage stage, GraphicsSettings settings)
+    {
+        var graphics = new Mock<IGraphicsManager>();
+        graphics.SetupGet(g => g.Settings).Returns(settings);
+        var game = ReflectionHelpers.GetPrivateField<BaseGame>(stage, "_game");
+        Assert.NotNull(game);
+        ReflectionHelpers.SetPrivateField(game!, "_graphicsManager", graphics.Object);
+        return graphics;
     }
 
     // HPA-736: Config body text prefers the theme's body face per string;
