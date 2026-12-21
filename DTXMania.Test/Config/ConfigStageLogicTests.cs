@@ -4988,6 +4988,70 @@ public class ConfigStageLogicTests
         }
     }
 
+    [Fact]
+    public void PopulateTelemetry_AfterAltEnterChord_ShouldPublishFlippedFullscreenValue()
+    {
+        // Ruling R8: the Alt+Enter chord path returns early, bypassing the telemetry
+        // publish — after ONE chord update the snapshot must already report the flipped
+        // value, not the stale pre-chord one (and Enter must not read as editing).
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.FullScreen = false;
+            var telemetry = new GameTelemetrySnapshot();
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Fullscreen");
+
+            // Premise: before the chord the published snapshot reports OFF.
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Fullscreen", telemetry.ConfigSelectedItem);
+            Assert.Equal("OFF", telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+
+            // Alt+Enter in ONE OnUpdate: the chord flips FullScreen and must publish
+            // the flipped value in that same update.
+            Assert.True(inputManager.InjectButton("Key.LeftAlt", isPressed: true));
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            Assert.True(configManager.Config.FullScreen); // the flip happened
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Fullscreen", telemetry.ConfigSelectedItem);
+            Assert.Equal("ON", telemetry.ConfigSelectedValue); // stale snapshot still says OFF
+            Assert.False(telemetry.ConfigValueEditing);        // Enter consumed, not an edit
+        }
+    }
+
+    [Fact]
+    public void PopulateTelemetry_WhilePanelActive_ShouldStillPublish()
+    {
+        // Ruling R8: the active-panel path also returns early, so panel frames never
+        // publish and telemetry reports nulls by omission. One panel-active update must
+        // still publish the selection held before the panel opened.
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            var telemetry = new GameTelemetrySnapshot();
+            InitializeStageMenu(stage, includePanels: true);
+            SelectItemForEditing(stage, "VSync Wait"); // selection held before the panel opens
+
+            var panel = ReflectionHelpers.GetPrivateField<SystemKeyAssignPanel>(stage, "_systemPanel");
+            Assert.NotNull(panel);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OpenPanel", panel!);
+            SetKeyboardStates(stage, new KeyboardState(), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            stage.PopulateTelemetry(telemetry);
+            Assert.Same(panel, ReflectionHelpers.GetPrivateField<IConfigOverlayPanel>(stage, "_activePanel"));
+            Assert.Equal("VSync Wait", telemetry.ConfigSelectedItem); // RED: null (never published)
+            Assert.Equal("ON", telemetry.ConfigSelectedValue);        // VSyncWait defaults to true
+            Assert.False(telemetry.ConfigValueEditing);
+        }
+    }
+
     private static Mock<IFont> FontWithLineSpacing(float lineSpacing)
     {
         var font = new Mock<IFont>();
