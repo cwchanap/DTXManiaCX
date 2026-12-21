@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Stage
     /// the pending save and leaves — there is no working copy. Two focus states mirror the NX
     /// bFocusIsOnMenu pattern.
     /// </summary>
-    public class ConfigStage : BaseStage
+    public class ConfigStage : BaseStage, IStageTelemetryProvider
     {
         #region Private Fields
 
@@ -2547,6 +2547,38 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             spriteBatch.Draw(_whitePixel, destinationRectangle, color);
+        }
+
+        #endregion
+
+        #region Telemetry
+
+        /// <summary>
+        /// The selected config item for automation telemetry, or null on menu focus or an
+        /// out-of-range category index. State is copied into locals and every access is
+        /// guarded because PopulateTelemetry runs on the HTTP thread while the game thread
+        /// may be mutating these fields.
+        /// </summary>
+        private IConfigItem? TryGetSelectedItemForTelemetry()
+        {
+            var categories = _categories;
+            var currentCategoryIndex = _currentCategoryIndex;
+            var focusOnMenu = _focusOnMenu;
+
+            if (focusOnMenu || currentCategoryIndex < 0 || currentCategoryIndex >= categories.Count)
+                return null;
+
+            return categories[currentCategoryIndex].SelectedItem;
+        }
+
+        public void PopulateTelemetry(GameTelemetrySnapshot telemetry)
+        {
+            ArgumentNullException.ThrowIfNull(telemetry);
+
+            var item = TryGetSelectedItemForTelemetry();
+            telemetry.ConfigSelectedItem = item?.Name;
+            telemetry.ConfigSelectedValue = item == null ? null : GetItemValueText(item);
+            telemetry.ConfigValueEditing = _editingValue;
         }
 
         #endregion

@@ -51,6 +51,17 @@ public sealed class GameTelemetrySnapshot
     public bool? MidiAvailable { get; set; }
     public string? NoteDisplayStyle { get; set; }
 
+    /// <summary>Config stage selection facts (HPA-1120); null outside Config or on menu focus.</summary>
+    public string? ConfigSelectedItem { get; set; }
+    public string? ConfigSelectedValue { get; set; }
+    public bool? ConfigValueEditing { get; set; }
+
+    /// <summary>Live window facts from GraphicsManager.Settings (HPA-1120), not config values; null without a graphics manager.</summary>
+    public int? DisplayWidth { get; set; }
+    public int? DisplayHeight { get; set; }
+    public bool? DisplayFullscreen { get; set; }
+    public bool? DisplayVSync { get; set; }
+
     public int? PerfectCount { get; set; }
     public int? GreatCount { get; set; }
     public int? GoodCount { get; set; }

@@ -217,6 +217,16 @@ public class GameApiImplementation : IGameApi, IDisposable
         var effectiveSkinPath = _game.ResourceManager?.GetCurrentEffectiveSkinPath();
         telemetry.SkinPath = string.IsNullOrEmpty(effectiveSkinPath) ? null : Path.GetFullPath(effectiveSkinPath);
 
+        // HPA-1120: automation verifies Config's apply-on-exit against the LIVE window
+        // facts, not config rows. Settings clones on every read, so read it once and
+        // take all four values from that one snapshot — separate reads could disagree
+        // across a concurrent ApplySettings.
+        var display = _game.GraphicsManager?.Settings;
+        telemetry.DisplayWidth = display?.Width;
+        telemetry.DisplayHeight = display?.Height;
+        telemetry.DisplayFullscreen = display?.IsFullscreen;
+        telemetry.DisplayVSync = display?.VSync;
+
         // HPA-1019: capture state and captured frame count are game-owned and
         // independent of the current stage. Disabled represents live play.
         var captureSnapshot = _game.OfflineCapture?.GetSnapshot()

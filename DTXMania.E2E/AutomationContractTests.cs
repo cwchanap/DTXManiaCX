@@ -195,6 +195,13 @@ public sealed class AutomationContractTests
             GoodCount = 3,
             PoorCount = 1,
             NoteDisplayStyle = "Tab",
+            ConfigSelectedItem = "VSync",
+            ConfigSelectedValue = "ON",
+            ConfigValueEditing = true,
+            DisplayWidth = 1920,
+            DisplayHeight = 1080,
+            DisplayFullscreen = true,
+            DisplayVSync = false,
         };
 
         var camelCase = new JsonSerializerOptions
@@ -253,6 +260,13 @@ public sealed class AutomationContractTests
         Assert.Equal("synthetic-save-error", state.ScoreSaveError);
         Assert.Equal("Tab", state.NoteDisplayStyle);
         Assert.Equal(200, state.TotalJudgements);
+        Assert.Equal("VSync", state.ConfigSelectedItem);
+        Assert.Equal("ON", state.ConfigSelectedValue);
+        Assert.True(state.ConfigValueEditing);
+        Assert.Equal(1920, state.DisplayWidth);
+        Assert.Equal(1080, state.DisplayHeight);
+        Assert.True(state.DisplayFullscreen);
+        Assert.False(state.DisplayVSync);
     }
 
     [Fact]

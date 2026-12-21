@@ -139,6 +139,25 @@ public sealed class GameStateSnapshot
     public string? SkinPath => GetTelemetryString("skinPath");
 
     /// <summary>
+    /// Config stage facts (HPA-1120): which item is selected, its value text and whether
+    /// it is being edited; null outside Config or on menu focus.
+    /// </summary>
+    public string? ConfigSelectedItem => GetTelemetryString("configSelectedItem");
+
+    public string? ConfigSelectedValue => GetTelemetryString("configSelectedValue");
+
+    public bool? ConfigValueEditing => GetTelemetryBool("configValueEditing");
+
+    /// <summary>Live window size/fullscreen/VSync from the graphics manager (HPA-1120).</summary>
+    public int? DisplayWidth => GetTelemetryInt("displayWidth");
+
+    public int? DisplayHeight => GetTelemetryInt("displayHeight");
+
+    public bool? DisplayFullscreen => GetTelemetryBool("displayFullscreen");
+
+    public bool? DisplayVSync => GetTelemetryBool("displayVSync");
+
+    /// <summary>
     /// Offline capture lifecycle (HPA-1019): Disabled, Ready, Capturing,
     /// Finalizing, Done or Failed. Disabled represents live play.
     /// </summary>
