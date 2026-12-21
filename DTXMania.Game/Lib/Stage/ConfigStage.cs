@@ -1905,10 +1905,10 @@ namespace DTXMania.Game.Lib.Stage
             Logger.LogDebug("Config: Returning to Title stage");
             FlushPendingSaveSafely();
             ApplyScreenSettings();
-            // The display now follows the in-memory values; name the consequence when those
-            // values are not durable yet (every later flush still retries the write).
+            // Unsaved values are not durable yet (every later flush still retries the write).
+            // Do not claim the live display state here: ApplyScreenSettings may have failed.
             if (_configManager.HasPendingSave)
-                Logger.LogWarning("Config: leaving with unsaved changes; the live display follows the in-memory screen settings and reverts to the last saved mode on restart unless a later flush succeeds");
+                Logger.LogWarning("Config: leaving with unsaved changes; screen settings revert to the last saved mode on restart unless a later flush succeeds");
             ChangeStage(StageType.Title, new CrossfadeTransition(0.3));
         }
 
