@@ -2518,6 +2518,12 @@ public class ConfigStageLogicTests
             inputManager.Update(0.016);
             ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
+            // The chord is deferred like the Fullscreen item: nothing applies while Config
+            // is active — the display pass happens once, on exit.
+            graphics.Verify(
+                g => g.ApplySettings(It.IsAny<GraphicsSettings>()),
+                Times.Never);
+
             Assert.True(configManager.Config.FullScreen);
             Assert.Equal(1920, configManager.Config.ScreenWidth);
             Assert.Equal(1080, configManager.Config.ScreenHeight);
@@ -2534,6 +2540,9 @@ public class ConfigStageLogicTests
             graphics.Verify(
                 g => g.ApplySettings(It.Is<GraphicsSettings>(s =>
                     s.Width == 1920 && s.Height == 1080 && s.IsFullscreen && s.VSync)),
+                Times.Once);
+            graphics.Verify(
+                g => g.ApplySettings(It.IsAny<GraphicsSettings>()),
                 Times.Once);
             stageManager.Verify(
                 m => m.ChangeStage(StageType.Title, It.IsAny<IStageTransition>()),
@@ -3176,7 +3185,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_editingValue", false);
             ReflectionHelpers.InvokePrivateMethod(stage, "DrawHeaderFooter", spriteBatch);
 
-            Assert.Contains(compactDraws, d => d.Text == ConfigUILayout.InstructionsText);
+            Assert.Single(compactDraws, d => d.Text == ConfigUILayout.InstructionsText);
             Assert.DoesNotContain(compactDraws, d => d.Text == ConfigUILayout.EditInstructionsText);
         }
     }
