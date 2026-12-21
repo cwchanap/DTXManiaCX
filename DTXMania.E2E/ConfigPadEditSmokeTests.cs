@@ -262,13 +262,17 @@ public sealed class ConfigPadEditSmokeTests
             else
             {
                 // A failure is already in flight; a cleanup write throwing here
-                // would replace it. Swallow — but never silently.
+                // would replace it. Swallow — but never silently: collect every
+                // suppressed exception and record it durably as an artifact too
+                // (Console.Error alone is invisible at default VSTest verbosity).
+                var suppressed = new List<(string Write, Exception Exception)>();
                 try
                 {
                     E2EArtifactWriter.CopyFixtureFiles(fixture);
                 }
                 catch (Exception cleanup)
                 {
+                    suppressed.Add(("CopyFixtureFiles", cleanup));
                     Console.Error.WriteLine($"[config-pads] cleanup failure suppressed (CopyFixtureFiles): {cleanup}");
                 }
                 try
@@ -277,7 +281,28 @@ public sealed class ConfigPadEditSmokeTests
                 }
                 catch (Exception cleanup)
                 {
+                    suppressed.Add(("process logs", cleanup));
                     Console.Error.WriteLine($"[config-pads] cleanup failure suppressed (process logs): {cleanup}");
+                }
+                if (suppressed.Count > 0)
+                {
+                    var report = string.Join(
+                        "\n\n",
+                        suppressed.Select(entry => $"[{entry.Write}] {entry.Exception}"));
+                    // Guarded too: the artifact write must never replace the
+                    // original failure either.
+                    try
+                    {
+                        await E2EArtifactWriter.WriteTextAsync(
+                            fixture,
+                            "config-pads-cleanup-suppressed.txt",
+                            "Suppressed cleanup failures (the original test failure is still the one reported):\n\n"
+                            + report + "\n");
+                    }
+                    catch (Exception write)
+                    {
+                        Console.Error.WriteLine($"[config-pads] cleanup failure suppressed (suppressed-exceptions artifact): {write}");
+                    }
                 }
             }
         }
