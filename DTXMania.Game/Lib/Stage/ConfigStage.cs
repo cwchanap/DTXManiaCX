@@ -142,6 +142,8 @@ namespace DTXMania.Game.Lib.Stage
         private static readonly Color ValueDarkText = new(24, 24, 32);
         // Selected name / nav marker sit on a dark cell -> bright warm highlight.
         private static readonly Color SelectedNameText = new(255, 238, 120);
+        // Value edit box fill (HPA-1120): near-black backing behind the framed value.
+        private static readonly Color ValueEditBoxFill = new(8, 10, 22, 230);
         // Selected value sits on the white cell -> dark warm highlight (readable on white).
         private static readonly Color SelectedValueText = new(168, 52, 0);
         // Selected menu label fallback for unthemed NX skins whose cursor bar is light.
@@ -2057,6 +2059,27 @@ namespace DTXMania.Game.Lib.Stage
                             // Every value (including the nav ">" marker) sits on the itembox value cell;
                             // the color is theme-resolved (NX: dark on the white cell, CX Neon: light on dark).
                             Color valueColor = ResolveValueColor(selected, _resourceManager?.CurrentTheme ?? SkinTheme.Empty);
+                            if (selected && _editingValue)
+                            {
+                                // HPA-1120: while the player edits this value, frame it with the
+                                // NX-style edit box — dark fill, yellow frame and HT/LT triangles —
+                                // measured with the same font/truncated text that is drawn, anchored
+                                // at this row's value position.
+                                var box = ConfigUILayout.ValueEditBoxRect(
+                                    valuePos, valueFont.MeasureString(displayValue));
+                                DrawFilledRectangle(spriteBatch, box, ValueEditBoxFill);
+                                var (frameTop, frameBottom, frameLeft, frameRight) =
+                                    ChamferedBox.BorderRects(box, ConfigUILayout.ValueEditBorder);
+                                DrawFilledRectangle(spriteBatch, frameTop, SelectedNameText);
+                                DrawFilledRectangle(spriteBatch, frameBottom, SelectedNameText);
+                                DrawFilledRectangle(spriteBatch, frameLeft, SelectedNameText);
+                                DrawFilledRectangle(spriteBatch, frameRight, SelectedNameText);
+                                foreach (var row in ConfigUILayout.ArrowRowRects(ConfigUILayout.UpArrowRect(box), up: true))
+                                    DrawFilledRectangle(spriteBatch, row, SelectedNameText);
+                                foreach (var row in ConfigUILayout.ArrowRowRects(ConfigUILayout.DownArrowRect(box), up: false))
+                                    DrawFilledRectangle(spriteBatch, row, SelectedNameText);
+                                valueColor = SelectedNameText;
+                            }
                             valueFont.DrawString(spriteBatch, displayValue, valuePos, valueColor);
                         }
                     }
@@ -2423,7 +2446,8 @@ namespace DTXMania.Game.Lib.Stage
             else
                 DrawFilledRectangle(spriteBatch, ConfigUILayout.FooterRect, PanelFallbackColor);
 
-            var instructionsFont = SelectTextFont(ConfigUILayout.InstructionsText, bold: false);
+            var hint = _editingValue ? ConfigUILayout.EditInstructionsText : ConfigUILayout.InstructionsText;
+            var instructionsFont = SelectTextFont(hint, bold: false);
             if (instructionsFont != null)
             {
                 var compactFont = _font ?? _boldFont;
@@ -2431,7 +2455,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (!ReferenceEquals(instructionsFont, compactFont))
                 {
                     var fittedPos = ConfigUILayout.ResolveInstructionsDrawPosition(
-                        instructionsFont, ConfigUILayout.InstructionsText);
+                        instructionsFont, hint);
                     if (fittedPos.HasValue)
                     {
                         instructionsPos = fittedPos.Value;
@@ -2446,7 +2470,7 @@ namespace DTXMania.Game.Lib.Stage
                     }
                 }
 
-                instructionsFont?.DrawString(spriteBatch, ConfigUILayout.InstructionsText,
+                instructionsFont?.DrawString(spriteBatch, hint,
                     instructionsPos, LightText);
             }
         }

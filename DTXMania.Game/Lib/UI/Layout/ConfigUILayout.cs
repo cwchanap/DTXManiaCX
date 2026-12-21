@@ -188,6 +188,61 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static Vector2 ItemValuePos(int rowTopY) =>
             new(ItemListX + ItemValueOffsetX, rowTopY + ItemTextOffsetY);
 
+        // ---- HPA-1120 value edit mode ----
+        // While the player edits an integer/list value with HT/LT, the selected value is
+        // framed by a dark box with up/down triangles instead of the plain value cell,
+        // and the footer hint switches to EditInstructionsText.
+        public const string EditInstructionsText = "UP/DOWN or HT/LT change value   ENTER/CY or ESC/LC done";
+        internal const int ValueEditPadX = 8;
+        internal const int ValueEditPadY = 6;
+        internal const int ValueEditBorder = 2;
+        internal const int ValueEditArrowHeight = 8;
+        internal const int ValueEditArrowGap = 2;
+
+        /// <summary>
+        /// Frame box around the value being edited: the text bounds grown by the pads,
+        /// with the width capped at the value-cell budget (<see cref="ItemValueMaxWidth"/>)
+        /// plus both pads so a wide value never paints over the name column or past the
+        /// selection cursor.
+        /// </summary>
+        public static Rectangle ValueEditBoxRect(Vector2 valuePos, Vector2 textSize) =>
+            new(
+                (int)valuePos.X - ValueEditPadX,
+                (int)valuePos.Y - ValueEditPadY,
+                System.Math.Min(
+                    (int)System.Math.Ceiling(textSize.X) + 2 * ValueEditPadX,
+                    ItemValueMaxWidth + 2 * ValueEditPadX),
+                (int)System.Math.Ceiling(textSize.Y) + 2 * ValueEditPadY);
+
+        internal static Rectangle UpArrowRect(Rectangle box) =>
+            new(
+                box.X + (box.Width - (2 * ValueEditArrowHeight - 1)) / 2,
+                box.Y - ValueEditArrowGap - ValueEditArrowHeight,
+                2 * ValueEditArrowHeight - 1,
+                ValueEditArrowHeight);
+
+        internal static Rectangle DownArrowRect(Rectangle box) =>
+            new(
+                box.X + (box.Width - (2 * ValueEditArrowHeight - 1)) / 2,
+                box.Bottom + ValueEditArrowGap,
+                2 * ValueEditArrowHeight - 1,
+                ValueEditArrowHeight);
+
+        /// <summary>
+        /// The 1px rows of one triangle filling <paramref name="box"/>: row <c>i</c> is
+        /// <c>2*i+1</c> px wide and centred, with the apex pointing away from the edit
+        /// box (up: apex at the top; down: apex at the bottom). The union of the rows is
+        /// exactly the box; drawing and tests share this one formula.
+        /// </summary>
+        internal static IEnumerable<Rectangle> ArrowRowRects(Rectangle box, bool up)
+        {
+            for (int i = 0; i < box.Height; i++)
+            {
+                int width = up ? 2 * i + 1 : 2 * (box.Height - 1 - i) + 1;
+                yield return new Rectangle(box.X + (box.Width - width) / 2, box.Y + i, width, 1);
+            }
+        }
+
         // Description (help) panel — art is white (top) over black (bottom); use both cells.
         public static Rectangle DescriptionPanelRect => new(HelpColumnX, 270, HelpColumnWidth, 360);
         public const int DescriptionTextInsetX = 18;

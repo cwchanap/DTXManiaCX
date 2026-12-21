@@ -567,4 +567,113 @@ public class ConfigUILayoutTests
     {
         Assert.Equal(new Vector2(16, 692), ConfigUILayout.InstructionsPos);
     }
+
+    // ---- HPA-1120 value edit mode layout ----
+
+    [Fact]
+    public void ValueEditBoxRect_ShouldPadTextAndCapWidth()
+    {
+        var valuePos = new Vector2(605, 213);
+
+        var box = ConfigUILayout.ValueEditBoxRect(valuePos, new Vector2(100, 15));
+
+        Assert.Equal(
+            new Rectangle(
+                605 - ConfigUILayout.ValueEditPadX,
+                213 - ConfigUILayout.ValueEditPadY,
+                100 + 2 * ConfigUILayout.ValueEditPadX,
+                15 + 2 * ConfigUILayout.ValueEditPadY),
+            box);
+
+        // A value wider than the cell budget is capped at ItemValueMaxWidth + both pads;
+        // the box still grows rightward from the padded left edge.
+        var capped = ConfigUILayout.ValueEditBoxRect(valuePos, new Vector2(10000, 15));
+        Assert.Equal(ConfigUILayout.ItemValueMaxWidth + 2 * ConfigUILayout.ValueEditPadX, capped.Width);
+        Assert.Equal(box.X, capped.X);
+        Assert.Equal(box.Y, capped.Y);
+    }
+
+    [Fact]
+    public void ValueEditBox_AndArrows_AtFocusRow_ShouldStayInsideCursorAndClearOfNameColumn()
+    {
+        // Widest possible value (the full ItemValueMaxWidth budget) at the focus row,
+        // measured with the real NotoSerifJP line height: the box and both triangles
+        // must stay inside the selection cursor and the item-list clip, and the box
+        // must clear the name column.
+        var spriteFont = LoadRealSpriteFont("NotoSerifJP");
+        Assert.Equal(27f, spriteFont.LineSpacing); // test premise: the real NotoSerifJP line height
+        var valuePos = ConfigUILayout.ItemValuePos(ConfigUILayout.ItemFocusRowTopY);
+        var textSize = new Vector2(ConfigUILayout.ItemValueMaxWidth, spriteFont.LineSpacing);
+
+        var box = ConfigUILayout.ValueEditBoxRect(valuePos, textSize);
+        var up = ConfigUILayout.UpArrowRect(box);
+        var down = ConfigUILayout.DownArrowRect(box);
+
+        Assert.True(
+            box.Left >= ConfigUILayout.ItemListX + ConfigUILayout.ItemNameOffsetX + ConfigUILayout.ItemNameMaxWidth,
+            "edit box must clear the name column");
+        Assert.True(ConfigUILayout.ItemCursorRect.Contains(box), "edit box escapes the selection cursor");
+        Assert.True(ConfigUILayout.ItemCursorRect.Contains(up), "up triangle escapes the selection cursor");
+        Assert.True(ConfigUILayout.ItemCursorRect.Contains(down), "down triangle escapes the selection cursor");
+        Assert.True(ConfigUILayout.ItemListClipRect.Contains(box), "edit box escapes the item-list clip");
+        Assert.True(ConfigUILayout.ItemListClipRect.Contains(up), "up triangle escapes the item-list clip");
+        Assert.True(ConfigUILayout.ItemListClipRect.Contains(down), "down triangle escapes the item-list clip");
+    }
+
+    [Fact]
+    public void ArrowRowRects_ShouldFillExactlyTheArrowBounds()
+    {
+        var box = new Rectangle(100, 200,
+            2 * ConfigUILayout.ValueEditArrowHeight - 1, ConfigUILayout.ItemBoxHeight);
+        var up = ConfigUILayout.UpArrowRect(box);
+        var down = ConfigUILayout.DownArrowRect(box);
+
+        var upRows = ConfigUILayout.ArrowRowRects(up, up: true).ToList();
+        var downRows = ConfigUILayout.ArrowRowRects(down, up: false).ToList();
+
+        Assert.Equal(up.Height, upRows.Count);
+        Assert.Equal(down.Height, downRows.Count);
+        // The base row is the full triangle base: 2 * height - 1 px wide.
+        Assert.Equal(2 * ConfigUILayout.ValueEditArrowHeight - 1, upRows.Max(r => r.Width));
+        Assert.Equal(2 * ConfigUILayout.ValueEditArrowHeight - 1, downRows.Max(r => r.Width));
+        // The union of the 1px rows is exactly the triangle bounding box.
+        Assert.Equal(up, UnionOfRows(upRows));
+        Assert.Equal(down, UnionOfRows(downRows));
+        // The apex points away from the edit box: the single 1px row sits at the far edge.
+        Assert.Equal(up.Y, upRows.Single(r => r.Width == 1).Y);
+        Assert.Equal(down.Bottom - 1, downRows.Single(r => r.Width == 1).Y);
+    }
+
+    private static Rectangle UnionOfRows(IReadOnlyList<Rectangle> rows) =>
+        new(
+            rows.Min(r => r.X),
+            rows.Min(r => r.Y),
+            rows.Max(r => r.Right) - rows.Min(r => r.X),
+            rows.Max(r => r.Bottom) - rows.Min(r => r.Y));
+
+    [Fact]
+    public void EditInstructionsText_ShouldFitFooter_WithRealFonts()
+    {
+        // The edit hint replaces the footer instructions while editing, so it must
+        // actually resolve on both real faces — three-space sentence gap included —
+        // and its measured width must end inside FooterRect.
+        var editHint = ConfigUILayout.EditInstructionsText;
+        Assert.Contains("   ", editHint, StringComparison.Ordinal);
+
+        foreach (var assetName in new[] { "NotoSerifJP", "ShareTechMono-14" })
+        {
+            var font = new ManagedFont(LoadRealSpriteFont(assetName), assetName, 14);
+
+            var position = ConfigUILayout.ResolveInstructionsDrawPosition(font, editHint);
+
+            Assert.True(position.HasValue, $"{assetName} cannot fit the edit hint inside the footer");
+            var end = position.Value.X + font.MeasureString(editHint).X;
+            Assert.True(end <= ConfigUILayout.FooterRect.Right,
+                $"{assetName} edit hint ends outside the footer");
+            Assert.True(
+                position.Value.Y >= ConfigUILayout.FooterRect.Top
+                    && position.Value.Y <= ConfigUILayout.FooterRect.Bottom,
+                $"{assetName} edit hint origin sits outside the footer band");
+        }
+    }
 }
