@@ -106,13 +106,15 @@ namespace DTXMania.Test.Song
         public async Task Roots_WithHeaders_ShouldKeepConfiguredRootOrderAndBundledRootLast()
         {
             // Root order is Zeta, Alpha (not alphabetical): the headers must not
-            // be reordered, but everything inside each header is sorted.
+            // be reordered, but everything inside each header is sorted by title.
+            // Inside each root the folder (path) order is the opposite of the title
+            // order, so only a real title sort puts the songs right.
             var zeta = NewRoot("Zeta");
-            WriteChart(zeta, "b/song.dtx", "Zebra Song");
-            WriteChart(zeta, "a/song.dtx", "apple song");
+            WriteChart(zeta, "a/song.dtx", "Zebra Song");
+            WriteChart(zeta, "b/song.dtx", "apple song");
             var alpha = NewRoot("Alpha");
-            WriteChart(alpha, "b/song.dtx", "yak song");
-            WriteChart(alpha, "a/song.dtx", "Aardvark Song");
+            WriteChart(alpha, "a/song.dtx", "yak song");
+            WriteChart(alpha, "b/song.dtx", "Aardvark Song");
             var bundled = NewRoot("Bundled");
             WriteBoxDef(bundled, "Practice", "Practice");
             WriteChart(bundled, "Practice/pop/song.dtx", "Practice Song");
