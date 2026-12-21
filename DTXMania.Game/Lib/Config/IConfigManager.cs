@@ -106,6 +106,13 @@ namespace DTXMania.Game.Lib.Config
         void SetSkinPath(string skinPath);
 
         /// <summary>
+        /// True while a deferred save has not yet landed in the store (edited but never
+        /// flushed, or a flush that failed and will be retried). In-memory values remain
+        /// the truth meanwhile.
+        /// </summary>
+        bool HasPendingSave { get; }
+
+        /// <summary>
         /// Flushes any deferred config changes to disk. Call this on stage exit
         /// or game shutdown to ensure pending writes are persisted.
         /// </summary>
