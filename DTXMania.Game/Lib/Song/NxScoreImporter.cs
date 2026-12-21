@@ -62,15 +62,17 @@ namespace DTXMania.Game.Lib.Song
                     score.BestPoor = data.BestPoor;
                     score.BestMiss = data.BestMiss;
                 }
-                else if (score.BestPerfect == data.BestPerfect
+                else if (data.TotalChips > 0
+                    && score.TotalNotes == data.TotalChips
+                    && score.BestPerfect == data.BestPerfect
                     && score.BestGreat == data.BestGreat
                     && score.BestGood == data.BestGood
                     && score.BestPoor == data.BestPoor
                     && score.BestMiss == data.BestMiss)
                 {
-                    // The stored best is this same NX run. Rows imported before scores were
-                    // re-derived hold NX's own number, which for near-perfect runs can sit
-                    // above CX's; restate it on CX's scale.
+                    // The stored best is this same NX run on the same chart. Rows imported
+                    // before scores were re-derived hold NX's own number, which for
+                    // near-perfect runs can sit above CX's; restate it on CX's scale.
                     score.BestScore = data.BestScore;
                 }
                 // HiSkill PlaySkill is a 0-100 percentage; only a finite in-domain
@@ -120,13 +122,11 @@ namespace DTXMania.Game.Lib.Song
 
                 // Last play (newest wins).  NX timestamps are local wall-clock (Unspecified);
                 // CX timestamps are UTC.  Normalize both to UTC before comparing / storing so
-                // that the comparison is not skewed by the local UTC offset.  An equal
-                // timestamp is the same NX play imported again: rewriting it is a no-op that
-                // also moves a LastScore stored on NX's old scale onto CX's.
+                // that the comparison is not skewed by the local UTC offset.
                 if (data.LastPlayedAt.HasValue)
                 {
                     var nxUtc = ToUtc(data.LastPlayedAt.Value);
-                    if (!score.LastPlayedAt.HasValue || nxUtc >= score.LastPlayedAt.Value)
+                    if (!score.LastPlayedAt.HasValue || nxUtc > score.LastPlayedAt.Value)
                     {
                         score.LastScore = data.LastScore;
                         score.LastSkillPoint = data.LastSkill;
