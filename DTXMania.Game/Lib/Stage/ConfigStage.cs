@@ -415,21 +415,23 @@ namespace DTXMania.Game.Lib.Stage
             // setter, deferred like the Fullscreen item, and consume the press so it never also
             // reaches Activate or the panel. ExitToTitle applies it with the other pending
             // screen edits in one display pass, so the live window never overwrites them.
+            // The chord and panel branches fall through instead of returning early (ruling
+            // R8), so every non-FadeOut update publishes the telemetry snapshot exactly once.
             if ((_currentKeyboardState.IsKeyDown(Keys.LeftAlt) || _currentKeyboardState.IsKeyDown(Keys.RightAlt)) &&
                 _currentKeyboardState.IsKeyDown(Keys.Enter) &&
                 !_previousKeyboardState.IsKeyDown(Keys.Enter))
             {
                 _configManager.Set(ConfigSettings.FullScreen, !_configManager.Config.FullScreen);
-                return;
             }
-
-            if (_activePanel?.IsActive == true)
+            else if (_activePanel?.IsActive == true)
             {
                 _activePanel.Update(deltaTime, _currentKeyboardState, _previousKeyboardState);
-                return;
+            }
+            else
+            {
+                HandleInput();
             }
 
-            HandleInput();
             PublishTelemetryState();
             UpdateItemScroll(deltaTime);
         }
