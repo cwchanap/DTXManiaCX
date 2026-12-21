@@ -29,6 +29,9 @@ public sealed class ConfigPadEditSmokeTests
     private const int CymbalNote = 49;
     private const int LeftCymbalNote = 57;
 
+    // Steps 9–11 apply VSync to the live window; on macOS the DesktopGL swap blocks
+    // until a vblank arrives, so these steps time out when the display is asleep —
+    // run unattended sessions under `caffeinate -u -t <seconds>`.
     [Fact(Timeout = 240_000)]
     public async Task PadsOnly_ShouldEditInputAdjustBothWaysAndApplyVSyncOnLeave()
     {
