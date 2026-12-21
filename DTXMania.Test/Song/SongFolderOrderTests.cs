@@ -226,6 +226,131 @@ namespace DTXMania.Test.Song
             Assert.Equal(expected, warm);
         }
 
+        [Fact]
+        public async Task Boxes_ShouldSortByOwnFolderNameWhateverTheirDepth()
+        {
+            // Plain folders (no box.def) flatten into the nearest box, so
+            // "Extra/01 Arcade" and "Pack/SubBox" sit beside "02 Console" and "Pack2".
+            // Each box sorts by its own folder name, never by the path leading to it
+            // (whose separator sorts differently per OS); equal names fall back to
+            // the full path. Titles run the opposite way round to the folder names.
+            var root = NewRoot("Songs");
+            WriteBoxDef(root, "Extra/01 Arcade", "F Arcade");
+            WriteChart(root, "Extra/01 Arcade/song/song.dtx", "Arcade Song");
+            WriteBoxDef(root, "02 Console", "E Console");
+            WriteChart(root, "02 Console/song/song.dtx", "Console Song");
+            WriteBoxDef(root, "Pack2", "D Pack Two");
+            WriteChart(root, "Pack2/song/song.dtx", "Pack Two Song");
+            WriteBoxDef(root, "Pack/SubBox", "C Sub Box");
+            WriteChart(root, "Pack/SubBox/song/song.dtx", "Sub Box Song");
+            WriteBoxDef(root, "Same", "B Same Top");
+            WriteChart(root, "Same/song/song.dtx", "Same Top Song");
+            WriteBoxDef(root, "Zed/Same", "A Same Zed");
+            WriteChart(root, "Zed/Same/song/song.dtx", "Same Zed Song");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(new[] { root });
+
+            var expected = new[]
+            {
+                "[box] F Arcade",
+                "  Arcade Song",
+                "[box] E Console",
+                "  Console Song",
+                "[box] D Pack Two",
+                "  Pack Two Song",
+                "[box] B Same Top",
+                "  Same Top Song",
+                "[box] A Same Zed",
+                "  Same Zed Song",
+                "[box] C Sub Box",
+                "  Sub Box Song",
+            };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task DtxFilesFolders_ShouldMixWithBoxDefFoldersByFolderName()
+        {
+            // A DTXFiles.* folder is a box without a box.def and shows its folder
+            // name as the title. The box.def folders' titles would sort first.
+            var root = NewRoot("Songs");
+            WriteChart(root, "DTXFiles.Zed/song/song.dtx", "Zed Song");
+            WriteChart(root, "DTXFiles.alpha/song/song.dtx", "Alpha Song");
+            WriteBoxDef(root, "Middle", "Aaa Middle");
+            WriteChart(root, "Middle/song/song.dtx", "Middle Song");
+            WriteBoxDef(root, "Extra/Cover", "Zzz Cover");
+            WriteChart(root, "Extra/Cover/song/song.dtx", "Cover Song");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(new[] { root });
+
+            var expected = new[]
+            {
+                "[box] Zzz Cover",
+                "  Cover Song",
+                "[box] DTXFiles.alpha",
+                "  Alpha Song",
+                "[box] DTXFiles.Zed",
+                "  Zed Song",
+                "[box] Aaa Middle",
+                "  Middle Song",
+            };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task SetDefSongs_ShouldSortBySetTitleAlongsideLooseSongs()
+        {
+            var root = NewRoot("Songs");
+            WriteChart(root, "m-loose/song.dtx", "Mike");
+            WriteChart(root, "a-loose/song.dtx", "Zulu");
+            WriteChart(root, "Zed Set/basic.dtx", "Ignored Basic");
+            WriteChart(root, "Zed Set/extreme.dtx", "Ignored Extreme");
+            File.WriteAllText(
+                Path.Combine(root, "Zed Set", "set.def"),
+                "#TITLE Alpha Set\n#L1LABEL BASIC\n#L1FILE basic.dtx\n#L2LABEL EXTREME\n#L2FILE extreme.dtx\n",
+                Encoding.UTF8);
+
+            var (cold, warm) = await ScanColdAndWarmAsync(
+                new[] { root },
+                describe: node => $"{node.DisplayTitle} ({node.ExistingCharts!.Length} charts)");
+
+            var expected = new[] { "Alpha Set (2 charts)", "Mike (1 charts)", "Zulu (1 charts)" };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task EqualTitleSongs_ShouldOrderByLowestChartPathWhateverTheDatabaseRowOrder()
+        {
+            // Songs X and Y share a title and a folder. X's second chart is added by a
+            // rescan: it sorts before X's first one but its database row is newer.
+            // The cold scan and the warm rebuild see X's charts in different orders,
+            // yet both must rank X by its lowest path (a-new.dtx), ahead of Y.
+            var root = NewRoot("Songs");
+            WriteChart(root, "Twin/m-old.dtx", "Twin", artist: "X");
+            WriteChart(root, "Twin/f.dtx", "Twin", artist: "Y");
+            var dbPath = Path.Combine(_testRoot, "db", "twins", "songs.db");
+            using (var library = new SongLibrary(new SongDatabase(dbPath)))
+            {
+                Assert.True(await library.InitializeAsync());
+                await library.EnumerateAndImportSongsAsync(new[] { root });
+            }
+
+            WriteChart(root, "Twin/a-new.dtx", "Twin", artist: "X");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(
+                new[] { root },
+                describe: node => $"{node.DisplayTitle} by {node.DatabaseSong!.Artist} " +
+                    $"({node.ExistingCharts!.Length} charts)",
+                dbPath: dbPath);
+
+            var expected = new[] { "Twin by X (2 charts)", "Twin by Y (1 charts)" };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
         private string NewRoot(string name)
         {
             var root = Path.Combine(_testRoot, name);
@@ -243,13 +368,17 @@ namespace DTXMania.Test.Song
                 Encoding.UTF8);
         }
 
-        private static void WriteChart(string root, string relativePath, string title)
+        private static void WriteChart(
+            string root,
+            string relativePath,
+            string title,
+            string artist = "CI")
         {
             var path = Path.Combine(root, relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, $"""
                 #TITLE: {title}
-                #ARTIST: CI
+                #ARTIST: {artist}
                 #BPM: 120
                 #DLEVEL: 10
                 #00011:01010101
@@ -264,12 +393,13 @@ namespace DTXMania.Test.Song
         private async Task<(List<string> Cold, List<string> Warm)> ScanColdAndWarmAsync(
             string[] roots,
             string? bundledRoot = null,
-            Func<SongListNode, string>? describe = null)
+            Func<SongListNode, string>? describe = null,
+            string? dbPath = null)
         {
             describe ??= node => node.Type == NodeType.Box
                 ? $"[box] {node.DisplayTitle}"
                 : node.DisplayTitle;
-            var dbPath = Path.Combine(_testRoot, "db", Guid.NewGuid().ToString("N"), "songs.db");
+            dbPath ??= Path.Combine(_testRoot, "db", Guid.NewGuid().ToString("N"), "songs.db");
 
             List<string> cold;
             using (var library = new SongLibrary(new SongDatabase(dbPath), bundledSongsRoot: bundledRoot))

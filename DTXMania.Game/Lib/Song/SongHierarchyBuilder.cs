@@ -113,6 +113,7 @@ namespace DTXMania.Game.Lib.Song
                     newRootNodes.Add(rootBox);
                 }
 
+                SortLibraryTree(newRootNodes, availableRoots);
                 return new SongDatabaseHierarchy(
                     newRootNodes,
                     availableRoots,
@@ -216,7 +217,6 @@ namespace DTXMania.Game.Lib.Song
                 }
             }
 
-            SortFolderChildren(rootNodes);
             return rootNodes;
         }
 
@@ -226,19 +226,55 @@ namespace DTXMania.Game.Lib.Song
         /// nodes) first, in folder-name order ignoring case (not by box.def title,
         /// so numbered folders such as "01 Arcade" keep their order as in NX), then
         /// songs A-Z by display title with the comparison search uses. Applied
-        /// recursively through every BOX. Only the siblings from
-        /// <paramref name="start"/> on are sorted, which lets a root without a header
-        /// order its own contribution to the shared top level and leave earlier
-        /// roots where they are.
+        /// recursively through every BOX.
         /// </summary>
-        internal static void SortFolderChildren(List<SongListNode> siblings, int start = 0)
+        internal static void SortFolderChildren(List<SongListNode> siblings)
         {
             // OrderBy is stable, so nodes that compare fully equal keep their build order.
-            var sorted = siblings.Skip(start).OrderBy(node => node, SiblingOrder).ToList();
-            siblings.RemoveRange(start, sorted.Count);
+            var sorted = siblings.OrderBy(node => node, SiblingOrder).ToList();
+            siblings.Clear();
             siblings.AddRange(sorted);
             foreach (var box in sorted.Where(node => node.Type == NodeType.Box))
                 SortFolderChildren(box.Children);
+        }
+
+        /// <summary>
+        /// Sorts a finished library tree (run after the cold scan finalizes its
+        /// songs and at the end of the warm rebuild). Top-level nodes stay grouped
+        /// by the active root they live under, in root order, so a root header keeps
+        /// its configured place and the bundled root stays last; each group is then
+        /// ordered by <see cref="SortFolderChildren"/>.
+        /// </summary>
+        internal static void SortLibraryTree(
+            List<SongListNode> rootNodes,
+            IReadOnlyList<string> activeRoots)
+        {
+            var roots = activeRoots.Select(SongPathIdentity.Normalize).ToArray();
+            int RootIndex(SongListNode node)
+            {
+                var path = node.Type == NodeType.Box
+                    ? node.DirectoryPath
+                    : node.DatabaseChart?.FilePath;
+                if (SongPathIdentity.TryNormalize(path, out var normalized))
+                {
+                    for (var index = 0; index < roots.Length; index++)
+                    {
+                        if (SongPathIdentity.IsUnderNormalizedRoot(normalized, roots[index]))
+                            return index;
+                    }
+                }
+
+                return roots.Length;
+            }
+
+            var groups = rootNodes.GroupBy(RootIndex).OrderBy(group => group.Key).ToList();
+            rootNodes.Clear();
+            foreach (var group in groups)
+            {
+                var siblings = group.ToList();
+                SortFolderChildren(siblings);
+                rootNodes.AddRange(siblings);
+            }
         }
 
         private static int CompareSiblings(SongListNode left, SongListNode right)
@@ -249,30 +285,56 @@ namespace DTXMania.Game.Lib.Song
 
             if (leftIsBox)
             {
-                // Siblings share their parent path, so comparing the full folder
-                // path orders them by folder name. The ordinal tie-break keeps two
-                // folders that differ only in case (Linux) in a fixed order.
-                var byFolder = string.Compare(
-                    left.DirectoryPath,
-                    right.DirectoryPath,
+                // Plain folders are flattened into their nearest BOX, so sibling
+                // BOXes can sit at different depths: compare each folder's own name,
+                // then its full path to settle equal names.
+                var byName = string.Compare(
+                    GetFolderName(left),
+                    GetFolderName(right),
                     StringComparison.OrdinalIgnoreCase);
-                return byFolder != 0
-                    ? byFolder
-                    : SongPathIdentity.CanonicalComparer.Compare(left.DirectoryPath, right.DirectoryPath);
+                if (byName != 0)
+                    return byName;
+
+                var leftPath = SlashSeparated(left.DirectoryPath);
+                var rightPath = SlashSeparated(right.DirectoryPath);
+                var byPath = string.Compare(leftPath, rightPath, StringComparison.OrdinalIgnoreCase);
+                return byPath != 0
+                    ? byPath
+                    : SongPathIdentity.CanonicalComparer.Compare(leftPath, rightPath);
             }
 
             var byTitle = string.Compare(
                 left.DisplayTitle,
                 right.DisplayTitle,
                 StringComparison.OrdinalIgnoreCase);
-            if (byTitle != 0)
-                return byTitle;
+            return byTitle != 0
+                ? byTitle
+                : SongPathIdentity.CanonicalComparer.Compare(
+                    GetFirstChartPath(left),
+                    GetFirstChartPath(right));
+        }
 
-            // Equal titles: fall back to where the song lives, so the order never
-            // flips between launches.
-            return SongPathIdentity.CanonicalComparer.Compare(
-                left.DatabaseChart?.FilePath ?? "",
-                right.DatabaseChart?.FilePath ?? "");
+        private static string GetFolderName(SongListNode box) =>
+            Path.GetFileName(Path.TrimEndingDirectorySeparator(box.DirectoryPath ?? ""));
+
+        // The comparison keys use '/' on every platform: '\' sorts after digits
+        // and letters while '/' sorts before them, which would otherwise order
+        // "Pack/Sub" against "Pack2" differently on Windows.
+        private static string SlashSeparated(string? path) =>
+            (path ?? "").Replace(Path.DirectorySeparatorChar, '/');
+
+        /// <summary>
+        /// The song's lowest chart path: the same on both paths however the song's
+        /// charts were discovered or ordered in the database.
+        /// </summary>
+        private static string GetFirstChartPath(SongListNode song)
+        {
+            var chartPaths = song.ExistingCharts is { Length: > 0 } charts
+                ? charts.Select(chart => chart.FilePath)
+                : new[] { song.DatabaseChart?.FilePath ?? "" };
+            return chartPaths
+                .Select(SlashSeparated)
+                .Min(SongPathIdentity.CanonicalComparer) ?? "";
         }
 
         /// <summary>
@@ -401,8 +463,9 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>
         /// Fills the cold scan's temporary song placeholders with their persisted
         /// charts after the database import commits. Placeholder identity, parent,
-        /// position, breadcrumb and slot layout survive untouched, so the published
-        /// tree equals what a cached database reload would rebuild.
+        /// breadcrumb and slot layout survive untouched, and the finished tree is
+        /// sorted like a cached database reload, so the published tree equals what
+        /// that reload would rebuild.
         /// </summary>
         internal void FinalizePendingNodes(
             SongEnumerationBatch batch,
@@ -461,6 +524,10 @@ namespace DTXMania.Game.Lib.Song
                 placeholder.ExistingCharts = resolvedCharts.ToArray();
                 HydrateScoreVariants(placeholder, resolvedCharts);
             }
+
+            // Last, once every song holds its final charts: the order must not
+            // depend on which placeholders were dropped or reassigned above.
+            SortLibraryTree(batch.RootNodes, batch.ActiveRoots);
         }
 
         private static void RemovePlaceholder(
