@@ -19,7 +19,8 @@ namespace DTXMania.Test.Song
         {
             var data = NxScoreIniParser.Parse(Fixture("mas.dtx.score.ini"));
             Assert.NotNull(data);
-            Assert.Equal(958247, data!.BestScore);
+            // CX's score for 2293/271/11 of 2575 chips, not NX's own 958247.
+            Assert.Equal(986397, data!.BestScore);
             Assert.Equal(2293, data.BestPerfect);
             Assert.Equal(271, data.BestGreat);
             Assert.Equal(11, data.BestGood);
@@ -42,7 +43,7 @@ namespace DTXMania.Test.Song
             Assert.Equal(94.3747572815534, data.BestAchievementRate, 4);
             Assert.NotNull(data.LastPlayedAt);
             Assert.Equal(new DateTime(2026, 5, 15), data.LastPlayedAt!.Value.Date);
-            Assert.Equal(958247, data.LastScore);
+            Assert.Equal(986397, data.LastScore);
         }
 
         [Fact]
@@ -105,7 +106,7 @@ namespace DTXMania.Test.Song
         {
             var data = NxScoreIniParser.Parse(Fixture("ext.dtx.score.ini"));
             Assert.NotNull(data);
-            Assert.Equal(811924, data!.BestScore);
+            Assert.Equal(966901, data!.BestScore); // NX's own Score is 811924
             Assert.Equal(1, data.PlayCount);
             Assert.Equal(1, data.ClearCount);
             Assert.Single(data.History);
@@ -116,8 +117,64 @@ namespace DTXMania.Test.Song
         {
             var data = NxScoreIniParser.Parse(Fixture("full.dtx.score.ini"));
             Assert.NotNull(data);
-            Assert.Equal(707780, data!.BestScore);
+            Assert.Equal(961667, data!.BestScore); // NX's own Score is 707780
             Assert.Equal(9, data.PlayCount);
+        }
+
+        [Fact]
+        public void HiSkillRecordHigherOnCxScale_ShouldBeTheBestRecord()
+        {
+            // NX's HiScore record wins on NX's combo-weighted score, but its HiSkill
+            // record has more Perfects, so it is the better run on CX's scale.
+            var path = Path.Combine(Path.GetTempPath(), $"records_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=2\n" +
+                "[HiScore.Drums]\nScore=900000\nPerfect=6\nGreat=2\nGood=2\nMaxCombo=10\nTotalChips=10\n" +
+                "[HiSkill.Drums]\nScore=700000\nPerfect=9\nMiss=1\nMaxCombo=6\nTotalChips=10\n");
+            try
+            {
+                var data = NxScoreIniParser.Parse(path)!;
+                Assert.Equal(900000, data.BestScore); // HiScore would be 880000 on CX's scale
+                Assert.Equal(9, data.BestPerfect);
+                Assert.Equal(0, data.BestGreat);
+                Assert.Equal(0, data.BestGood);
+                Assert.Equal(1, data.BestMiss);
+                Assert.Equal(10, data.BestMaxCombo); // longest combo of either record
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public void EqualOnCxScale_ShouldKeepTheHiScoreRecord()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"tie_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=2\n" +
+                "[HiScore.Drums]\nScore=900000\nPerfect=9\nPoor=1\nMaxCombo=9\nTotalChips=10\n" +
+                "[HiSkill.Drums]\nScore=800000\nPerfect=9\nMiss=1\nMaxCombo=5\nTotalChips=10\n");
+            try
+            {
+                var data = NxScoreIniParser.Parse(path)!;
+                Assert.Equal(900000, data.BestScore);
+                Assert.Equal(1, data.BestPoor);
+                Assert.Equal(0, data.BestMiss);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public void LastPlay_ShouldBeScoredOnCxScale()
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"last_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=1\n" +
+                "[LastPlay.Drums]\nScore=123\nPerfect=3\nGreat=2\nGood=2\nTotalChips=10\n");
+            try
+            {
+                // 3 x 100000 + 2 x 90000 + 2 x 50000
+                Assert.Equal(580000, NxScoreIniParser.Parse(path)!.LastScore);
+            }
+            finally { File.Delete(path); }
         }
 
         [Fact]
@@ -159,7 +216,7 @@ namespace DTXMania.Test.Song
             {
                 var data = NxScoreIniParser.Parse(path);
                 Assert.NotNull(data);
-                Assert.Equal(1000, data!.BestScore);
+                Assert.Equal(0, data!.BestScore);     // no counts to score; NX's Score is not read
                 Assert.Equal(0, data.BestPerfect);   // default fallback
                 Assert.Equal(0, data.BestGreat);     // default fallback
                 Assert.Equal(0, data.BestAchievementRate); // default fallback
@@ -455,7 +512,7 @@ namespace DTXMania.Test.Song
                 Assert.NotNull(data);
                 Assert.Equal(5, data!.PlayCount);
                 Assert.Equal(3, data.ClearCount);
-                Assert.Equal(1000, data.BestScore);
+                Assert.Equal(1000000, data.BestScore);
             }
             finally { File.Delete(path); }
         }

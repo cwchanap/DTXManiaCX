@@ -11,7 +11,9 @@ namespace DTXMania.Game.Lib.Song
     /// <summary>
     /// Merges a parsed <see cref="NxScoreData"/> into the DRUMS SongScore for one chart,
     /// plus the per-score PerformanceHistory. Best fields use idempotent max; PlayCount /
-    /// ClearCount use snapshot-delta; last-play uses newest-wins. See the design spec.
+    /// ClearCount use snapshot-delta; last-play uses newest-wins, so re-importing the same
+    /// files changes nothing. The parser already put every score on CX's scale, so imported
+    /// and CX-played scores compare directly.
     /// </summary>
     public sealed class NxScoreImporter
     {
@@ -113,11 +115,13 @@ namespace DTXMania.Game.Lib.Song
 
                 // Last play (newest wins).  NX timestamps are local wall-clock (Unspecified);
                 // CX timestamps are UTC.  Normalize both to UTC before comparing / storing so
-                // that the comparison is not skewed by the local UTC offset.
+                // that the comparison is not skewed by the local UTC offset.  An equal
+                // timestamp is the same NX play imported again: rewriting it is a no-op that
+                // also moves a LastScore stored on NX's old scale onto CX's.
                 if (data.LastPlayedAt.HasValue)
                 {
                     var nxUtc = ToUtc(data.LastPlayedAt.Value);
-                    if (!score.LastPlayedAt.HasValue || nxUtc > score.LastPlayedAt.Value)
+                    if (!score.LastPlayedAt.HasValue || nxUtc >= score.LastPlayedAt.Value)
                     {
                         score.LastScore = data.LastScore;
                         score.LastSkillPoint = data.LastSkill;

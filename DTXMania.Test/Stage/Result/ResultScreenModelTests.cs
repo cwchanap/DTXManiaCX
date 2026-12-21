@@ -585,6 +585,32 @@ public class ResultScreenModelTests
     }
 
     [Fact]
+    public void Create_RunLessAccurateThanImportedNxBest_ShouldNotMarkNewRecord()
+    {
+        // NX scored its best run 958247 with its own formula. Stored on that scale, any
+        // fair CX run outscored it and showed NEW RECORD. The import now stores CX's score.
+        var nx = NxScoreIniParser.Parse(
+            Path.Combine(AppContext.BaseDirectory, "TestData", "NxScores", "mas.dtx.score.ini"))!;
+        var previous = new SongScore
+        {
+            PlayCount = nx.PlayCount,
+            BestScore = nx.BestScore,
+            HighSkill = nx.HighSkill
+        };
+        var worseRun = ScoreManager.CalculateScore(2575, perfect: 2250, great: 300, good: 20);
+        Assert.True(worseRun > 958247);
+
+        var model = ResultScreenModel.Create(
+            Summary(score: worseRun, gameSkill: nx.HighSkill - 1.0),
+            null,
+            0,
+            null,
+            previous);
+
+        Assert.False(model.NewRecord);
+    }
+
+    [Fact]
     public void Create_WithAutoPlayRunBeatingPreviousScore_ShouldNotMarkNewRecord()
     {
         var previous = new SongScore

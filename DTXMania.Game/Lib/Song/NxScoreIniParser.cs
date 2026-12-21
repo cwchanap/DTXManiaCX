@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using DTXMania.Game.Lib.Stage.Performance;
 
 namespace DTXMania.Game.Lib.Song
 {
@@ -13,7 +14,8 @@ namespace DTXMania.Game.Lib.Song
     /// has no drum data. Throws on I/O or decode failures so the caller can
     /// distinguish them from a legitimate absent-file skip.
     /// Only ASCII-valued fields are consumed, so a non-ASCII Title is
-    /// never decoded/depended upon.
+    /// never decoded/depended upon. Scores are re-derived on CX's scale (see
+    /// <see cref="ScoreManager.CalculateScore"/>); NX's own Score values are not read.
     /// </summary>
     public static class NxScoreIniParser
     {
@@ -33,22 +35,27 @@ namespace DTXMania.Game.Lib.Song
             var hiSkill = Section(sections, "HiSkill.Drums");
             var lastPlay = Section(sections, "LastPlay.Drums");
 
+            // NX scores with its own combo-weighted formula, so its Score values are not
+            // comparable with CX's. Every score is re-derived on CX's scale from the
+            // record's judgement counts. NX keeps two cleared records (best by NX score,
+            // best by skill); the best on CX's scale is whichever re-derives higher.
+            var best = CxScore(hiSkill) > CxScore(hiScore) ? hiSkill : hiScore;
             var data = new NxScoreData
             {
-                BestScore = GetInt(hiScore, "Score"),
-                BestPerfect = GetInt(hiScore, "Perfect"),
-                BestGreat = GetInt(hiScore, "Great"),
-                BestGood = GetInt(hiScore, "Good"),
-                BestPoor = GetInt(hiScore, "Poor"),
-                BestMiss = GetInt(hiScore, "Miss"),
-                BestMaxCombo = GetInt(hiScore, "MaxCombo"),
-                TotalChips = GetInt(hiScore, "TotalChips"),
+                BestScore = CxScore(best),
+                BestPerfect = GetInt(best, "Perfect"),
+                BestGreat = GetInt(best, "Great"),
+                BestGood = GetInt(best, "Good"),
+                BestPoor = GetInt(best, "Poor"),
+                BestMiss = GetInt(best, "Miss"),
+                BestMaxCombo = Math.Max(GetInt(hiScore, "MaxCombo"), GetInt(hiSkill, "MaxCombo")),
+                TotalChips = GetInt(best, "TotalChips"),
                 BestAchievementRate = GetDouble(hiSkill, "PlaySkill"),
                 HighSkill = GetDouble(hiSkill, "Skill"),
                 BestProgress = GetString(hiSkill, "Progress"),
                 PlayCount = GetInt(file, "PlayCountDrums"),
                 ClearCount = GetInt(file, "ClearCountDrums"),
-                LastScore = GetInt(lastPlay, "Score"),
+                LastScore = CxScore(lastPlay),
                 LastSkill = GetDouble(lastPlay, "Skill"),
                 LastPlayedAt = ParseDateTime(GetString(lastPlay, "DateTime")),
                 LastProgress = GetString(lastPlay, "Progress"),
@@ -95,6 +102,14 @@ namespace DTXMania.Game.Lib.Song
             }
             return result;
         }
+
+        /// <summary>The score CX would have given the record's judgement counts.</summary>
+        private static int CxScore(Dictionary<string, string> record)
+            => ScoreManager.CalculateScore(
+                GetInt(record, "TotalChips"),
+                GetInt(record, "Perfect"),
+                GetInt(record, "Great"),
+                GetInt(record, "Good"));
 
         private static Dictionary<string, string> Section(
             Dictionary<string, Dictionary<string, string>> sections, string name)
