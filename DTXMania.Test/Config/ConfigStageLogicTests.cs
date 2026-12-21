@@ -2364,18 +2364,29 @@ public class ConfigStageLogicTests
         // FadeOut_ShouldIgnoreInput.
         // Isolated SQLite store: the exit's FlushPendingSaveSafely writes config.db
         // HERE and the closing assertions reload the SAVED VSyncWait back out of it.
-        // Preset the paths LoadConfig normalization would ensure so first-create
-        // writes stay inside the tracked temp root instead of the real app-data
-        // directories (mirrors ConfigManagerSqlitePersistenceTests).
+        // LoadConfig CLEARS SongRoots before normalizing, so presetting roots cannot
+        // keep first-create inside the temp root: normalization would fall back to
+        // the managed default under the REAL app-data root and create <appdata>/DTXFiles.
+        // Scope the app-data override instead (same seam as
+        // OnDeactivate_ShouldFlushDirtyConfigToDisk / ConfigManagerSqlitePersistenceTests)
+        // so SystemSkinRoot and the managed songs root land in the tracked temp root.
         var root = Path.Combine(
             Path.GetTempPath(),
             "dtx-config-stage-fade-" + Guid.NewGuid().ToString("N"));
         TestTempArtifactTracker.RegisterDirectory(root);
         Directory.CreateDirectory(root);
-        var configManager = new ConfigManager(Path.Combine(root, "config.db"));
-        configManager.Config.SystemSkinRoot = Path.Combine(root, "System");
-        configManager.Config.SongRoots.Add(root);
-        configManager.LoadConfig(); // first-create persists defaults (VSyncWait=true)
+        var previousAppDataRoot = Environment.GetEnvironmentVariable("DTXMANIA_APPDATA_ROOT");
+        Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", root);
+        ConfigManager configManager;
+        try
+        {
+            configManager = new ConfigManager(Path.Combine(root, "config.db"));
+            configManager.LoadConfig(); // first-create persists defaults (VSyncWait=true)
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DTXMANIA_APPDATA_ROOT", previousAppDataRoot);
+        }
         configManager.Set(ConfigSettings.VSyncWait, false); // real edit path: marks the deferred save the exit must flush
         var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
