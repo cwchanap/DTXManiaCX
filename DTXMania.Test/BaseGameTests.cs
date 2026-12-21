@@ -946,6 +946,32 @@ namespace DTXMania.Test
         }
 
         [Fact]
+        public void Update_WhenConfigIsCurrentStage_ShouldNotToggleFullscreen()
+        {
+            // Config owns Alt+Enter while active (HPA-1120): with Config as the current stage
+            // the toggle request is suppressed so the live window cannot overwrite pending
+            // Config screen edits. ConfigStage applies them itself on exit.
+            var configStage = new Mock<IStage>();
+            configStage.SetupGet(value => value.Type).Returns(StageType.Config);
+            var stageManager = new Mock<IStageManager>();
+            stageManager.SetupGet(value => value.CurrentStage).Returns(configStage.Object);
+            var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+            var graphicsManager = new StubGraphicsManager(isDeviceAvailable: true, CreateFailingRenderTargetManager());
+            var game = CreateGameForUpdate(inputManager, stageManager.Object, graphicsManager);
+            game.ShouldToggleFullscreenResult = true;
+
+            ReflectionHelpers.InvokePrivateMethod(
+                game,
+                "Update",
+                new GameTime(TimeSpan.Zero, TimeSpan.FromMilliseconds(16)));
+
+            Assert.True(game.ShouldToggleFullscreenCalled);
+            Assert.Equal(0, graphicsManager.ToggleFullscreenCallCount);
+            // The rest of the update still ran: the stage manager was updated.
+            stageManager.Verify(value => value.Update(0.016), Times.Once);
+        }
+
+        [Fact]
         public void Update_WhenMidiDeviceCountChanges_ShouldPublishOnlyTheCount()
         {
             var stageManager = new Mock<IStageManager>();
