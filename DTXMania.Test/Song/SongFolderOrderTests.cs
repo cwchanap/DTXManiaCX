@@ -335,7 +335,8 @@ namespace DTXMania.Test.Song
             using (var library = new SongLibrary(new SongDatabase(dbPath)))
             {
                 Assert.True(await library.InitializeAsync());
-                await library.EnumerateAndImportSongsAsync(new[] { root });
+                var first = await library.EnumerateAndImportSongsAsync(new[] { root });
+                Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, first.Outcome);
             }
 
             WriteChart(root, "Twin/a-new.dtx", "Twin", artist: "X");

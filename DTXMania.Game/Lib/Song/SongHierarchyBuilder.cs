@@ -310,16 +310,16 @@ namespace DTXMania.Game.Lib.Song
             return byTitle != 0
                 ? byTitle
                 : SongPathIdentity.CanonicalComparer.Compare(
-                    GetFirstChartPath(left),
-                    GetFirstChartPath(right));
+                    GetLowestChartPath(left),
+                    GetLowestChartPath(right));
         }
 
         private static string GetFolderName(SongListNode box) =>
             Path.GetFileName(Path.TrimEndingDirectorySeparator(box.DirectoryPath ?? ""));
 
-        // The comparison keys use '/' on every platform: '\' sorts after digits
-        // and letters while '/' sorts before them, which would otherwise order
-        // "Pack/Sub" against "Pack2" differently on Windows.
+        // Path tie-breaks use '/' on every platform: '\' sorts after digits and
+        // letters while '/' sorts before them, so equal names under "A/" and "A2/"
+        // would otherwise order differently on Windows.
         private static string SlashSeparated(string? path) =>
             (path ?? "").Replace(Path.DirectorySeparatorChar, '/');
 
@@ -327,7 +327,7 @@ namespace DTXMania.Game.Lib.Song
         /// The song's lowest chart path: the same on both paths however the song's
         /// charts were discovered or ordered in the database.
         /// </summary>
-        private static string GetFirstChartPath(SongListNode song)
+        private static string GetLowestChartPath(SongListNode song)
         {
             var chartPaths = song.ExistingCharts is { Length: > 0 } charts
                 ? charts.Select(chart => chart.FilePath)
