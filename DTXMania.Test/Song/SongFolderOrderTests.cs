@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Entities;
+
+namespace DTXMania.Test.Song
+{
+    /// <summary>
+    /// Songs inside a folder are ordered by title, not by on-disk path: sub-folders
+    /// (BOX nodes) first, then songs, A-Z ignoring case (the comparison search uses),
+    /// and a cached launch lists them exactly like the scan that enumerated them.
+    /// Each test runs a real cold scan, then a fresh library over the same database
+    /// for the warm rebuild, and compares both against the expected order.
+    /// </summary>
+    [Trait("Category", "Unit")]
+    public sealed class SongFolderOrderTests : IDisposable
+    {
+        private readonly string _testRoot = Path.Combine(
+            Path.GetTempPath(),
+            "DTXManiaCX_Tests",
+            "SongFolderOrderTests",
+            Guid.NewGuid().ToString("N"));
+
+        public SongFolderOrderTests()
+        {
+            Directory.CreateDirectory(_testRoot);
+        }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(_testRoot))
+            {
+                try
+                {
+                    Directory.Delete(_testRoot, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+
+        [Fact]
+        public async Task Folder_ShouldListSubFoldersFirstThenSongsByTitleIgnoringCase()
+        {
+            var root = NewRoot("Songs");
+            // Mixed case, a digit-first and a bracketed name, a song in a plain
+            // (non-box) sub-folder, a chart file sitting directly in the box, and
+            // two sub-boxes (one lowercase) with songs of their own.
+            WriteBoxDef(root, "Pack");
+            WriteChart(root, "Pack/zebra/song.dtx", "zebra");
+            WriteChart(root, "Pack/Apple/song.dtx", "Apple");
+            WriteChart(root, "Pack/banana/song.dtx", "banana");
+            WriteChart(root, "Pack/[X] Remix/song.dtx", "[X] Remix");
+            WriteChart(root, "Pack/3rd Strike/song.dtx", "3rd Strike");
+            WriteChart(root, "Pack/Loose/Cherry/song.dtx", "Cherry");
+            WriteChart(root, "Pack/mango.dtx", "mango");
+            WriteBoxDef(root, "Pack/Nested", "Nested");
+            WriteChart(root, "Pack/Nested/yak/song.dtx", "yak");
+            WriteChart(root, "Pack/Nested/Aardvark/song.dtx", "Aardvark");
+            WriteBoxDef(root, "Pack/other", "apple box");
+            WriteChart(root, "Pack/other/Song/song.dtx", "Inside Apple Box");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(new[] { root });
+
+            var expected = new[]
+            {
+                "[box] Pack",
+                "  [box] apple box",
+                "    Inside Apple Box",
+                "  [box] Nested",
+                "    Aardvark",
+                "    yak",
+                "  3rd Strike",
+                "  Apple",
+                "  banana",
+                "  Cherry",
+                "  mango",
+                "  zebra",
+                "  [X] Remix",
+            };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task Songs_ShouldSortByTitleNotFolderName()
+        {
+            var root = NewRoot("Songs");
+            WriteChart(root, "a-folder/song.dtx", "Zulu");
+            WriteChart(root, "z-folder/song.dtx", "alpha");
+            WriteChart(root, "m-folder/song.dtx", "Mike");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(new[] { root });
+
+            var expected = new[] { "alpha", "Mike", "Zulu" };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task Roots_WithHeaders_ShouldKeepConfiguredRootOrderAndBundledRootLast()
+        {
+            // Root order is Zeta, Alpha (not alphabetical): the headers must not
+            // be reordered, but everything inside each header is sorted.
+            var zeta = NewRoot("Zeta");
+            WriteChart(zeta, "b/song.dtx", "Zebra Song");
+            WriteChart(zeta, "a/song.dtx", "apple song");
+            var alpha = NewRoot("Alpha");
+            WriteChart(alpha, "b/song.dtx", "yak song");
+            WriteChart(alpha, "a/song.dtx", "Aardvark Song");
+            var bundled = NewRoot("Bundled");
+            WriteBoxDef(bundled, "Practice", "Practice");
+            WriteChart(bundled, "Practice/pop/song.dtx", "Practice Song");
+            WriteChart(bundled, "Aaa/song.dtx", "Aaa Bundled Song");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(
+                new[] { zeta, alpha, bundled },
+                bundledRoot: bundled);
+
+            var expected = new[]
+            {
+                "[box] Zeta",
+                "  apple song",
+                "  Zebra Song",
+                "[box] Alpha",
+                "  Aardvark Song",
+                "  yak song",
+                "[box] Practice",
+                "  Practice Song",
+                "Aaa Bundled Song",
+            };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task Roots_WithoutHeaders_ShouldSortEachRootAndKeepBundledRootLast()
+        {
+            // One configured root plus the bundled root: no headers, so each
+            // root's own nodes are sorted and the bundled nodes stay after them
+            // even though "Aardvark" would sort first overall.
+            var songs = NewRoot("Songs");
+            WriteChart(songs, "a/song.dtx", "Zulu");
+            WriteChart(songs, "z/song.dtx", "Mike");
+            var bundled = NewRoot("Bundled");
+            WriteChart(bundled, "a/song.dtx", "Zed Practice");
+            WriteChart(bundled, "z/song.dtx", "Aardvark Practice");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(
+                new[] { songs, bundled },
+                bundledRoot: bundled);
+
+            var expected = new[] { "Mike", "Zulu", "Aardvark Practice", "Zed Practice" };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task Songs_WithEqualTitles_ShouldKeepAStableOrderByPath()
+        {
+            // Titles equal ignoring case: the path decides, never the exact
+            // spelling, so the order is the same on every launch.
+            var root = NewRoot("Songs");
+            WriteChart(root, "c-dir/song.dtx", "Same");
+            WriteChart(root, "a-dir/song.dtx", "same");
+            WriteChart(root, "b-dir/song.dtx", "SAME");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(
+                new[] { root },
+                describe: node => node.Type == NodeType.Box
+                    ? $"[box] {node.DisplayTitle}"
+                    : $"{node.DisplayTitle}@{Path.GetFileName(Path.GetDirectoryName(node.DatabaseChart!.FilePath))}");
+
+            var expected = new[] { "same@a-dir", "SAME@b-dir", "Same@c-dir" };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        private string NewRoot(string name)
+        {
+            var root = Path.Combine(_testRoot, name);
+            Directory.CreateDirectory(root);
+            return root;
+        }
+
+        private static void WriteBoxDef(string root, string relativeFolder, string? title = null)
+        {
+            var folder = Path.Combine(root, relativeFolder);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(
+                Path.Combine(folder, "box.def"),
+                $"#TITLE: {title ?? relativeFolder}\n",
+                Encoding.UTF8);
+        }
+
+        private static void WriteChart(string root, string relativePath, string title)
+        {
+            var path = Path.Combine(root, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"""
+                #TITLE: {title}
+                #ARTIST: CI
+                #BPM: 120
+                #DLEVEL: 10
+                #00011:01010101
+                """, Encoding.UTF8);
+        }
+
+        /// <summary>
+        /// Publishes the roots with a cold scan, then rebuilds them from the same
+        /// database in a fresh library (a cached launch), returning each tree
+        /// flattened to indented lines.
+        /// </summary>
+        private async Task<(List<string> Cold, List<string> Warm)> ScanColdAndWarmAsync(
+            string[] roots,
+            string? bundledRoot = null,
+            Func<SongListNode, string>? describe = null)
+        {
+            describe ??= node => node.Type == NodeType.Box
+                ? $"[box] {node.DisplayTitle}"
+                : node.DisplayTitle;
+            var dbPath = Path.Combine(_testRoot, "db", Guid.NewGuid().ToString("N"), "songs.db");
+
+            List<string> cold;
+            using (var library = new SongLibrary(new SongDatabase(dbPath), bundledSongsRoot: bundledRoot))
+            {
+                Assert.True(await library.InitializeAsync());
+                var result = await library.EnumerateAndImportSongsAsync(roots);
+                Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, result.Outcome);
+                cold = Describe(library.RootSongs, describe);
+            }
+
+            List<string> warm;
+            using (var library = new SongLibrary(new SongDatabase(dbPath), bundledSongsRoot: bundledRoot))
+            {
+                Assert.True(await library.InitializeAsync());
+                await library.BuildHierarchyFromDatabaseOnceAsync(roots);
+                warm = Describe(library.RootSongs, describe);
+            }
+
+            return (cold, warm);
+        }
+
+        private static List<string> Describe(
+            IEnumerable<SongListNode> nodes,
+            Func<SongListNode, string> describe,
+            string indent = "")
+        {
+            var lines = new List<string>();
+            foreach (var node in nodes)
+            {
+                lines.Add(indent + describe(node));
+                lines.AddRange(Describe(node.Children, describe, indent + "  "));
+            }
+
+            return lines;
+        }
+    }
+}
