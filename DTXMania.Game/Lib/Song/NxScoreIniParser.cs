@@ -50,6 +50,7 @@ namespace DTXMania.Game.Lib.Song
                 BestMiss = GetInt(best, "Miss"),
                 BestMaxCombo = Math.Max(GetInt(hiScore, "MaxCombo"), GetInt(hiSkill, "MaxCombo")),
                 TotalChips = GetInt(best, "TotalChips"),
+                FullCombo = IsFullCombo(hiScore) || IsFullCombo(hiSkill),
                 BestAchievementRate = GetDouble(hiSkill, "PlaySkill"),
                 HighSkill = GetDouble(hiSkill, "Skill"),
                 BestProgress = GetString(hiSkill, "Progress"),
@@ -110,6 +111,16 @@ namespace DTXMania.Game.Lib.Song
                 GetInt(record, "Perfect"),
                 GetInt(record, "Great"),
                 GetInt(record, "Good"));
+
+        /// <summary>
+        /// The record's combo covered its whole chart. Comparing MaxCombo with the sum of the
+        /// judgement counts is wrong: a partial play with no misses would pass.
+        /// </summary>
+        private static bool IsFullCombo(Dictionary<string, string> record)
+        {
+            var maxCombo = GetInt(record, "MaxCombo");
+            return maxCombo > 0 && maxCombo == GetInt(record, "TotalChips");
+        }
 
         private static Dictionary<string, string> Section(
             Dictionary<string, Dictionary<string, string>> sections, string name)

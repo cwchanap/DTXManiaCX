@@ -28,6 +28,7 @@ namespace DTXMania.Test.Song
             Assert.Equal(0, data.BestMiss);
             Assert.Equal(2575, data.BestMaxCombo);
             Assert.Equal(2575, data.TotalChips);
+            Assert.True(data.FullCombo);
             Assert.Equal(79, data.PlayCount);
             Assert.Equal(72, data.ClearCount);
             Assert.True(data.UsedMidi);
@@ -158,6 +159,28 @@ namespace DTXMania.Test.Song
                 Assert.Equal(900000, data.BestScore);
                 Assert.Equal(1, data.BestPoor);
                 Assert.Equal(0, data.BestMiss);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Theory]
+        // Codex review case: neither record is a full combo, but HiScore's MaxCombo (9)
+        // equals HiSkill's chip total (9), and HiSkill scores higher so it is the best.
+        [InlineData("Perfect=8\nGood=1\nMiss=1\nMaxCombo=9\nTotalChips=10", "Perfect=8\nMiss=1\nMaxCombo=8\nTotalChips=9", false)]
+        [InlineData("Perfect=9\nMiss=1\nMaxCombo=5\nTotalChips=10", "Perfect=10\nMaxCombo=10\nTotalChips=10", true)]
+        [InlineData("Perfect=10\nMaxCombo=10\nTotalChips=10", "Perfect=9\nMiss=1\nMaxCombo=5\nTotalChips=10", true)]
+        // Partial play with no misses: the combo is every judged chip but not the chart.
+        [InlineData("Perfect=500\nMaxCombo=500\nTotalChips=1000", "", false)]
+        public void FullCombo_ShouldBeJudgedPerRecord(string hiScore, string hiSkill, bool expected)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"fc_{Guid.NewGuid()}.score.ini");
+            File.WriteAllText(path,
+                "[File]\nPlayCountDrums=2\n" +
+                "[HiScore.Drums]\n" + hiScore + "\n" +
+                "[HiSkill.Drums]\n" + hiSkill + "\n");
+            try
+            {
+                Assert.Equal(expected, NxScoreIniParser.Parse(path)!.FullCombo);
             }
             finally { File.Delete(path); }
         }

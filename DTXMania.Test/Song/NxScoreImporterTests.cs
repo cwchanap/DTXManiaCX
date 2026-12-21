@@ -64,6 +64,7 @@ namespace DTXMania.Test.Song
             PlayCount = 79,
             ClearCount = 72,
             LastScore = 986397,
+            FullCombo = true,
             LastSkill = 154.77,
             LastPlayedAt = new DateTime(2026, 5, 15, 17, 54, 24),
             LastProgress = "2222",
@@ -148,7 +149,7 @@ namespace DTXMania.Test.Song
             Assert.False(s.UsedKeyboard);
             Assert.False(s.UsedJoypad);
             Assert.False(s.UsedMouse);
-            // Mas() satisfies BestMaxCombo == TotalChips (2575 == 2575), so FullCombo must be set.
+            // Mas() is a full combo, so FullCombo must be set.
             Assert.True(s.FullCombo);
         }
 
@@ -774,7 +775,7 @@ namespace DTXMania.Test.Song
         {
             var chart = SeedChart();
             var data = Mas();
-            data.BestMaxCombo = 10; // less than total notes (2575)
+            data.FullCombo = false;
             await Merge(chart, data);
 
             var s = Load(chart.Id);
@@ -784,9 +785,6 @@ namespace DTXMania.Test.Song
         [Fact]
         public async Task NxFullComboTrue_ShouldSetFullCombo()
         {
-            // Mas() satisfies the new formula: BestMaxCombo (2575) == TotalChips (2575)
-            // and the BestPerfect + BestGreat + BestGood (2293+271+11 == 2575) is the
-            // whole chart, so the result is a legitimate full combo.
             var chart = SeedChart();
             await Merge(chart, Mas());
 
@@ -797,10 +795,8 @@ namespace DTXMania.Test.Song
         [Fact]
         public async Task NxPartialPlayWithoutMisses_ShouldNotSetFullCombo()
         {
-            // Regression guard: the old "sum of judgments" formula wrongly flagged
-            // a partial play (e.g. player quits with no misses) as full combo,
-            // because BestMaxCombo (500) equalled BestPerfect+BestGreat+...+BestMiss
-            // (500) while TotalChips was 1000.  The new formula rejects this.
+            // A partial play (player quits with no misses) is not a full combo; the
+            // parser decides that per record (see NxScoreIniParserTests).
             var chart = SeedChart();
             await Merge(chart, PartialPlay());
 
