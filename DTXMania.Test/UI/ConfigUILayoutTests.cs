@@ -621,6 +621,25 @@ public class ConfigUILayoutTests
     }
 
     [Fact]
+    public void ValueEditArrowsFit_ShouldAcceptBundledGeometryAndRejectLowerArrowOverflow()
+    {
+        // Ruling R4′: the shared draw/test decision — the bundled 27px line height leaves
+        // room for both triangles inside the selection cursor; a tall value font's box
+        // pushes the lower arrow past the cursor bottom and must report false.
+        var valuePos = ConfigUILayout.ItemValuePos(ConfigUILayout.ItemFocusRowTopY);
+
+        var bundled = ConfigUILayout.ValueEditBoxRect(valuePos, new Vector2(100, 27f));
+        Assert.True(ConfigUILayout.ItemCursorRect.Contains(ConfigUILayout.DownArrowRect(bundled)));
+        Assert.True(ConfigUILayout.ValueEditArrowsFit(bundled));
+
+        var tall = ConfigUILayout.ValueEditBoxRect(valuePos, new Vector2(100, 48f));
+        Assert.False(ConfigUILayout.ValueEditArrowsFit(tall));
+        Assert.False(
+            ConfigUILayout.ItemCursorRect.Contains(ConfigUILayout.DownArrowRect(tall)),
+            "test premise: the tall box's lower arrow exceeds the cursor");
+    }
+
+    [Fact]
     public void ArrowRowRects_ShouldFillExactlyTheArrowBounds()
     {
         // The helper takes the EDIT box (ValueEditBoxRect output) and derives the
