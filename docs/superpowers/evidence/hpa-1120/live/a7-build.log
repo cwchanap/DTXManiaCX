@@ -1,0 +1,22 @@
+  Determining projects to restore...
+  Restoring dotnet tools
+  Tool 'dotnet-mgcb' (version '3.8.6.1') was restored. Available commands: mgcb
+  Tool 'dotnet-mgcb-editor' (version '3.8.6.1') was restored. Available commands: mgcb-editor
+  Tool 'dotnet-mgcb-editor-linux' (version '3.8.6.1') was restored. Available commands: mgcb-editor-linux
+  Tool 'dotnet-mgcb-editor-windows' (version '3.8.6.1') was restored. Available commands: mgcb-editor-windows
+  Tool 'dotnet-mgcb-editor-mac' (version '3.8.6.1') was restored. Available commands: mgcb-editor-mac
+  
+  Restore was successful.
+  All projects are up-to-date for restore.
+/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/Lib/Song/SongSelectionTab.cs(22,24): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(DTXMania.Game.Lib.Song.SongSelectionTab)3' is not covered. [/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/DTXMania.Game.Mac.csproj]
+/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/Lib/Stage/SongSelectionStage.cs(1088,30): warning CS0168: The variable 'reconciliationFailure' is declared but never used [/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/DTXMania.Game.Mac.csproj]
+  DTXMania.Game.Mac -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/bin/Debug/net10.0/DTXMania.Game.Mac.dll
+
+Build succeeded.
+
+/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/Lib/Song/SongSelectionTab.cs(22,24): warning CS8524: The switch expression does not handle some values of its input type (it is not exhaustive) involving an unnamed enum value. For example, the pattern '(DTXMania.Game.Lib.Song.SongSelectionTab)3' is not covered. [/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/DTXMania.Game.Mac.csproj]
+/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/Lib/Stage/SongSelectionStage.cs(1088,30): warning CS0168: The variable 'reconciliationFailure' is declared but never used [/Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/DTXMania.Game.Mac.csproj]
+    2 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.20

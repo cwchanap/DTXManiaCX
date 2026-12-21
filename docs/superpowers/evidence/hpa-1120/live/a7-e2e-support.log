@@ -1,0 +1,13 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  DTXMania.Automation -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Automation/bin/Debug/net10.0/DTXMania.Automation.dll
+  DTXMania.VideoRecorder -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.VideoRecorder/bin/Debug/net10.0/dtx-video.dll
+  DTXMania.Game.Mac -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/bin/Debug/net10.0/DTXMania.Game.Mac.dll
+  DTXMania.E2E -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.E2E/bin/Debug/net10.0-windows7.0/DTXMania.E2E.dll
+Test run for /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.E2E/bin/Debug/net10.0-windows7.0/DTXMania.E2E.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (arm64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    92, Skipped:     0, Total:    92, Duration: 834 ms - DTXMania.E2E.dll (net10.0)
