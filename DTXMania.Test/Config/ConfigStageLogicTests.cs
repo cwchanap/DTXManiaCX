@@ -2304,6 +2304,39 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
+    public void ExitToTitle_WhenApplyThrowsUnexpectedException_ShouldStillTransitionToTitle()
+    {
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var graphics = AttachGraphicsManager(stage, new GraphicsSettings
+            {
+                Width = 1280,
+                Height = 720,
+                IsFullscreen = false,
+                VSync = false
+            });
+            graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>()))
+                .Throws(new Exception("swap chain failure"));
+            var stageManager = new Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            var exception = Record.Exception(() =>
+                ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"));
+
+            Assert.Null(exception);
+            graphics.Verify(g => g.ApplySettings(It.IsAny<GraphicsSettings>()), Times.Once);
+            stageManager.Verify(
+                m => m.ChangeStage(StageType.Title, It.Is<IStageTransition>(t => t is CrossfadeTransition)),
+                Times.Once);
+        }
+    }
+
+    [Fact]
     public void ExitToTitle_WithoutGraphicsManager_ShouldNotThrow()
     {
         var (stage, _, inputManager) = CreateStageWithConfig();
