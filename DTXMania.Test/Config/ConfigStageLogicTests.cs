@@ -2222,6 +2222,7 @@ public class ConfigStageLogicTests
                 g => g.ApplySettings(It.Is<GraphicsSettings>(s =>
                     s.Width == 1280 && s.Height == 720 && s.IsFullscreen && !s.VSync)),
                 Times.Once);
+            graphics.Verify(g => g.ApplySettings(It.IsAny<GraphicsSettings>()), Times.Once);
             stageManager.Verify(
                 m => m.ChangeStage(StageType.Title, It.Is<IStageTransition>(t => t is CrossfadeTransition)),
                 Times.Once);
@@ -2236,7 +2237,7 @@ public class ConfigStageLogicTests
         {
             configManager.Config.ScreenWidth = 1920;
             configManager.Config.ScreenHeight = 1080;
-            configManager.Config.VSyncWait = false;
+            configManager.Config.VSyncWait = true; // opposite the live window's VSync=false
             InitializeStageMenu(stage, includePanels: false);
             var graphics = AttachGraphicsManager(stage, new GraphicsSettings
             {
@@ -2254,11 +2255,14 @@ public class ConfigStageLogicTests
 
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
-            // Both pending edits ride in exactly ONE ApplySettings call.
+            // Both pending edits ride in exactly ONE ApplySettings call: the new
+            // resolution AND the flipped VSync (pending true vs live false) in the
+            // same settings object.
             graphics.Verify(
                 g => g.ApplySettings(It.Is<GraphicsSettings>(s =>
-                    s.Width == 1920 && s.Height == 1080 && !s.IsFullscreen && !s.VSync)),
+                    s.Width == 1920 && s.Height == 1080 && !s.IsFullscreen && s.VSync)),
                 Times.Once);
+            graphics.Verify(g => g.ApplySettings(It.IsAny<GraphicsSettings>()), Times.Once);
             stageManager.Verify(
                 m => m.ChangeStage(StageType.Title, It.IsAny<IStageTransition>()),
                 Times.Once);
@@ -2287,6 +2291,10 @@ public class ConfigStageLogicTests
             SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
 
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            // The failed apply must still have been ATTEMPTED exactly once — without
+            // this the test passes even if ApplyScreenSettings is removed altogether.
+            graphics.Verify(g => g.ApplySettings(It.IsAny<GraphicsSettings>()), Times.Once);
 
             stageManager.Verify(
                 m => m.ChangeStage(StageType.Title, It.Is<IStageTransition>(t => t is CrossfadeTransition)),
@@ -2354,8 +2362,21 @@ public class ConfigStageLogicTests
         // VSyncWait — both observable. Reached through the REAL exit path (Esc on the menu
         // -> ExitToTitle -> StageManager.ChangeStage -> OnTransitionOut), like
         // FadeOut_ShouldIgnoreInput.
-        var configManager = new ConfigManager();
-        configManager.Config.VSyncWait = false; // the value the exit must apply and keep
+        // Isolated SQLite store: the exit's FlushPendingSaveSafely writes config.db
+        // HERE and the closing assertions reload the SAVED VSyncWait back out of it.
+        // Preset the paths LoadConfig normalization would ensure so first-create
+        // writes stay inside the tracked temp root instead of the real app-data
+        // directories (mirrors ConfigManagerSqlitePersistenceTests).
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "dtx-config-stage-fade-" + Guid.NewGuid().ToString("N"));
+        TestTempArtifactTracker.RegisterDirectory(root);
+        Directory.CreateDirectory(root);
+        var configManager = new ConfigManager(Path.Combine(root, "config.db"));
+        configManager.Config.SystemSkinRoot = Path.Combine(root, "System");
+        configManager.Config.SongRoots.Add(root);
+        configManager.LoadConfig(); // first-create persists defaults (VSyncWait=true)
+        configManager.Set(ConfigSettings.VSyncWait, false); // real edit path: marks the deferred save the exit must flush
         var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
         ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
@@ -2369,7 +2390,10 @@ public class ConfigStageLogicTests
             IsFullscreen = false,
             VSync = false
         });
-        graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>())).Returns(true);
+        var appliedSettings = new List<GraphicsSettings>();
+        graphics.Setup(g => g.ApplySettings(It.IsAny<GraphicsSettings>()))
+            .Returns(true)
+            .Callback<GraphicsSettings>(s => appliedSettings.Add(s));
         ReflectionHelpers.SetPrivateField(game, "_graphicsManager", graphics.Object);
         using (inputManager)
         using (var stageManager = new StageManager(game))
@@ -2422,9 +2446,14 @@ public class ConfigStageLogicTests
             ReflectionHelpers.SetPrivateField(stage, "_whitePixel", null);
             ReflectionHelpers.InvokePrivateMethod(stage, "OnDeactivate");
 
-            // Exactly one apply happened, and what was saved equals what was applied.
+            // Exactly one apply happened, and what was PERSISTED equals what was
+            // applied: reload the saved setting from the isolated store instead of
+            // trusting the in-memory config.
             graphics.Verify(g => g.ApplySettings(It.Is<GraphicsSettings>(s => !s.VSync)), Times.Once);
-            Assert.False(configManager.Config.VSyncWait);
+            var applied = Assert.Single(appliedSettings);
+            var reloaded = new ConfigManager(Path.Combine(root, "config.db"));
+            reloaded.LoadConfig();
+            Assert.Equal(applied.VSync, reloaded.Config.VSyncWait);
         }
     }
 
