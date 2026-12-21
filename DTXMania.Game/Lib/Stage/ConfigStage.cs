@@ -72,6 +72,10 @@ namespace DTXMania.Game.Lib.Stage
         private int _currentCategoryIndex = 0;
         private bool _focusOnMenu = true;
 
+        // HPA-1120 value edit mode: while true, Up/Right step the selected value forward and
+        // Down/Left step it back (drum pads have no Left/Right arrows); Enter/Escape commit.
+        private bool _editingValue;
+
         // Eased scroll position (fractional item index currently at the focus row). Tracks the
         // selected item; snaps on a wrap/jump so last<->first never scrolls the whole list.
         private double _itemScroll;
@@ -349,6 +353,7 @@ namespace DTXMania.Game.Lib.Stage
 
             _currentCategoryIndex = 0;
             _focusOnMenu = true;
+            _editingValue = false;
             _itemScroll = 0;
 
             // Clear any status left over from a previous visit. Any queued updates of
@@ -382,6 +387,16 @@ namespace DTXMania.Game.Lib.Stage
             // into the shared input manager rather than the hardware keyboard, so fold them in here.
             (_currentKeyboardState, _previousKeyboardState) = InjectedKeyboardState.Merge(
                 Keyboard.GetState(), _currentKeyboardState, _game.InputManager);
+
+            // StageManager keeps updating Config through the 0.3s exit crossfade; drop all input
+            // (panel update and HandleInput) so a late press can't flip a value after the display
+            // apply that OnDeactivate would save. Scroll easing still runs so the list never
+            // freezes mid-move.
+            if (CurrentPhase == StagePhase.FadeOut)
+            {
+                UpdateItemScroll(deltaTime);
+                return;
+            }
 
             if (_activePanel?.IsActive == true)
             {
@@ -978,6 +993,7 @@ namespace DTXMania.Game.Lib.Stage
 
             _currentCategoryIndex = 0;
             _focusOnMenu = true;
+            _editingValue = false;
         }
 
         private string GetPlaybackModifierWarning(FfmpegRuntimeAvailability availability)
@@ -1758,9 +1774,48 @@ namespace DTXMania.Game.Lib.Stage
         {
             var category = _categories[_currentCategoryIndex];
 
+            // HPA-1120 value edit mode: one press does exactly one thing, so this branch always
+            // returns. NX-style pads lower a value with Down/Left and raise it with Up/Right.
+            // Placed before the Back handling so Escape while editing only commits/cancels the
+            // edit instead of also returning focus to the category menu.
+            if (_editingValue)
+            {
+                var editingItem = category.SelectedItem;
+                if (editingItem == null || !IsEditableValue(editingItem))
+                {
+                    // Defensive: the edit target vanished (list rebuilt under the flag).
+                    _editingValue = false;
+                    return;
+                }
+
+                if (IsConfigNavigationCommandPressed(InputCommandType.Activate) ||
+                    IsConfigNavigationCommandPressed(InputCommandType.Back))
+                {
+                    _editingValue = false;
+                }
+                else if (IsConfigNavigationCommandPressed(InputCommandType.MoveUp))
+                {
+                    editingItem.NextValue();
+                }
+                else if (IsConfigNavigationCommandPressed(InputCommandType.MoveDown))
+                {
+                    editingItem.PreviousValue();
+                }
+                else if (IsConfigNavigationCommandPressed(InputCommandType.MoveLeft))
+                {
+                    editingItem.PreviousValue();
+                }
+                else if (IsConfigNavigationCommandPressed(InputCommandType.MoveRight))
+                {
+                    editingItem.NextValue();
+                }
+                return;
+            }
+
             if (IsConfigNavigationCommandPressed(InputCommandType.Back))
             {
                 _focusOnMenu = true;
+                _editingValue = false;
                 return;
             }
 
@@ -1799,9 +1854,23 @@ namespace DTXMania.Game.Lib.Stage
             }
             else if (IsConfigNavigationCommandPressed(InputCommandType.Activate))
             {
-                item.ToggleValue();
+                if (IsEditableValue(item))
+                {
+                    _editingValue = true;
+                    // Snap the eased scroll to the cursor row: without this, entering edit mode
+                    // one update after a move draws the edit UI ~38px off the cursor while the
+                    // list is still easing.
+                    _itemScroll = category.SelectedIndex;
+                }
+                else
+                {
+                    item.ToggleValue();
+                }
             }
         }
+
+        private static bool IsEditableValue(IConfigItem item) =>
+            item is IntegerConfigItem or DropdownConfigItem;
 
         private void ExitToTitle()
         {

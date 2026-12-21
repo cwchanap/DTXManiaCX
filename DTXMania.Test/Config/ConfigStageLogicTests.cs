@@ -498,6 +498,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.True(configManager.Config.FullScreen);
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
         }
     }
 
@@ -1510,16 +1511,12 @@ public class ConfigStageLogicTests
     [Theory]
     [InlineData(DrumsLaneDisplayMode.AllOn, Keys.Left, DrumsLaneDisplayMode.AllOff)]
     [InlineData(DrumsLaneDisplayMode.AllOn, Keys.Right, DrumsLaneDisplayMode.LaneOff)]
-    [InlineData(DrumsLaneDisplayMode.AllOn, Keys.Enter, DrumsLaneDisplayMode.LaneOff)]
     [InlineData(DrumsLaneDisplayMode.LaneOff, Keys.Left, DrumsLaneDisplayMode.AllOn)]
     [InlineData(DrumsLaneDisplayMode.LaneOff, Keys.Right, DrumsLaneDisplayMode.LineOff)]
-    [InlineData(DrumsLaneDisplayMode.LaneOff, Keys.Enter, DrumsLaneDisplayMode.LineOff)]
     [InlineData(DrumsLaneDisplayMode.LineOff, Keys.Left, DrumsLaneDisplayMode.LaneOff)]
     [InlineData(DrumsLaneDisplayMode.LineOff, Keys.Right, DrumsLaneDisplayMode.AllOff)]
-    [InlineData(DrumsLaneDisplayMode.LineOff, Keys.Enter, DrumsLaneDisplayMode.AllOff)]
     [InlineData(DrumsLaneDisplayMode.AllOff, Keys.Left, DrumsLaneDisplayMode.LineOff)]
     [InlineData(DrumsLaneDisplayMode.AllOff, Keys.Right, DrumsLaneDisplayMode.AllOn)]
-    [InlineData(DrumsLaneDisplayMode.AllOff, Keys.Enter, DrumsLaneDisplayMode.AllOn)]
     public void LaneDisplayItem_WhenAdjusted_ShouldDispatchLabelToEnumSetter(
         DrumsLaneDisplayMode startingMode,
         Keys key,
@@ -1537,6 +1534,42 @@ public class ConfigStageLogicTests
         mockConfig.Verify(
             manager => manager.Set(ConfigSettings.LaneDisplayMode, expectedMode),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData(DrumsLaneDisplayMode.AllOn, DrumsLaneDisplayMode.LaneOff)]
+    [InlineData(DrumsLaneDisplayMode.LaneOff, DrumsLaneDisplayMode.LineOff)]
+    [InlineData(DrumsLaneDisplayMode.LineOff, DrumsLaneDisplayMode.AllOff)]
+    [InlineData(DrumsLaneDisplayMode.AllOff, DrumsLaneDisplayMode.AllOn)]
+    public void LaneDisplayItem_EnterThenUp_ShouldEditToNextEntry(
+        DrumsLaneDisplayMode startingMode,
+        DrumsLaneDisplayMode expectedMode)
+    {
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
+        var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
+        mockConfig.Object.Config.LaneDisplayMode = startingMode;
+        InitializeStageMenu(stage, includePanels: false);
+        SelectItemForEditing(stage, "Lane Display");
+
+        // Enter enters value edit mode without dispatching a value change.
+        SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+        ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+        Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+        mockConfig.Verify(
+            manager => manager.Set(ConfigSettings.LaneDisplayMode, Moq.It.IsAny<DrumsLaneDisplayMode>()),
+            Moq.Times.Never);
+
+        // Up selects the next entry while editing.
+        SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState());
+        ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+        mockConfig.Verify(
+            manager => manager.Set(ConfigSettings.LaneDisplayMode, expectedMode),
+            Moq.Times.Once);
+
+        // Enter commits and leaves edit mode.
+        SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+        ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+        Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
     }
 
     [Theory]
@@ -1562,10 +1595,8 @@ public class ConfigStageLogicTests
     [Theory]
     [InlineData(DrumsNoteDisplayStyle.Lanes, Keys.Left, DrumsNoteDisplayStyle.Tab)]
     [InlineData(DrumsNoteDisplayStyle.Lanes, Keys.Right, DrumsNoteDisplayStyle.Tab)]
-    [InlineData(DrumsNoteDisplayStyle.Lanes, Keys.Enter, DrumsNoteDisplayStyle.Tab)]
     [InlineData(DrumsNoteDisplayStyle.Tab, Keys.Left, DrumsNoteDisplayStyle.Lanes)]
     [InlineData(DrumsNoteDisplayStyle.Tab, Keys.Right, DrumsNoteDisplayStyle.Lanes)]
-    [InlineData(DrumsNoteDisplayStyle.Tab, Keys.Enter, DrumsNoteDisplayStyle.Lanes)]
     public void NoteDisplayItem_WhenAdjusted_ShouldDispatchLabelToEnumSetter(
         DrumsNoteDisplayStyle startingStyle,
         Keys key,
@@ -1583,6 +1614,40 @@ public class ConfigStageLogicTests
         mockConfig.Verify(
             manager => manager.Set(ConfigSettings.NoteDisplayStyle, expectedStyle),
             Times.Once);
+    }
+
+    [Theory]
+    [InlineData(DrumsNoteDisplayStyle.Lanes, DrumsNoteDisplayStyle.Tab)]
+    [InlineData(DrumsNoteDisplayStyle.Tab, DrumsNoteDisplayStyle.Lanes)]
+    public void NoteDisplayItem_EnterThenUp_ShouldEditToNextEntry(
+        DrumsNoteDisplayStyle startingStyle,
+        DrumsNoteDisplayStyle expectedStyle)
+    {
+        using var inputManager = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
+        var (stage, mockConfig) = CreateStageWithMockConfig(inputManager);
+        mockConfig.Object.Config.NoteDisplayStyle = startingStyle;
+        InitializeStageMenu(stage, includePanels: false);
+        SelectItemForEditing(stage, "Note Display");
+
+        // Enter enters value edit mode without dispatching a value change.
+        SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+        ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+        Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+        mockConfig.Verify(
+            manager => manager.Set(ConfigSettings.NoteDisplayStyle, Moq.It.IsAny<DrumsNoteDisplayStyle>()),
+            Moq.Times.Never);
+
+        // Up selects the next entry while editing.
+        SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState());
+        ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+        mockConfig.Verify(
+            manager => manager.Set(ConfigSettings.NoteDisplayStyle, expectedStyle),
+            Moq.Times.Once);
+
+        // Enter commits and leaves edit mode.
+        SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+        ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+        Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
     }
 
     [Fact]
@@ -1839,6 +1904,245 @@ public class ConfigStageLogicTests
             stageManager.Verify(
                 m => m.ChangeStage(Moq.It.IsAny<StageType>(), Moq.It.IsAny<IStageTransition>()),
                 Moq.Times.Never);
+        }
+    }
+
+    [Fact]
+    public void NotEditing_Escape_ShouldReturnFocusToMenu()
+    {
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+        }
+    }
+
+    [Fact]
+    public void EnterOnInputAdjust_ShouldStartEditingWithoutChangingValue()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = 5;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+            Assert.Equal(5, configManager.Config.InputAdjustMs);
+        }
+    }
+
+    [Fact]
+    public void EditingInputAdjust_UpThenDown_ShouldRaiseAndLowerByOneStep()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = 0;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.Equal(1, configManager.Config.InputAdjustMs);
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Down), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.Equal(0, configManager.Config.InputAdjustMs);
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Down), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.Equal(-1, configManager.Config.InputAdjustMs);
+        }
+    }
+
+    [Theory]
+    [InlineData(-99, Keys.Down)]
+    [InlineData(99, Keys.Up)]
+    public void EditingInputAdjust_AtMinOrMax_ShouldClampNotWrap(int limit, Keys key)
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = limit;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+
+            SetKeyboardStates(stage, new KeyboardState(key), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(limit, configManager.Config.InputAdjustMs);
+        }
+    }
+
+    [Fact]
+    public void EditingValue_UpDown_ShouldNotMoveSelection()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = 0;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
+            var selectionBefore = categories[0].SelectedIndex;
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Down), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(selectionBefore, categories[0].SelectedIndex);
+            Assert.Equal(0, configManager.Config.InputAdjustMs); // Up+Down cancel out: both presses stepped the value
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+        }
+    }
+
+    [Fact]
+    public void EditingValue_Enter_ShouldEndEditingAndKeepItemFocus()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = 3;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            Assert.Equal(3, configManager.Config.InputAdjustMs); // the commit press must not step the value
+        }
+    }
+
+    [Fact]
+    public void EditingValue_Escape_ShouldEndEditingAndStayInItemList()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = 0;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
+            var selectionBefore = categories[0].SelectedIndex;
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            Assert.Equal(selectionBefore, categories[0].SelectedIndex);
+        }
+    }
+
+    [Fact]
+    public void EnterOnDropdown_ShouldStartEditingAndUpShouldSelectNextEntry()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.DamageLevel = GaugeDamageLevel.Low;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Damage Level");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+            Assert.Equal(GaugeDamageLevel.Low, configManager.Config.DamageLevel);
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(GaugeDamageLevel.Normal, configManager.Config.DamageLevel);
+        }
+    }
+
+    [Fact]
+    public void OnActivate_ShouldClearEditingState()
+    {
+        // StageManager reuses this instance, so a value edit left open by a previous visit
+        // must not survive re-entry into Config.
+        var configManager = new ConfigManager();
+        var (stage, inputManager) = CreateLifecycleStage(configManager);
+        using (inputManager)
+        {
+            ReflectionHelpers.SetPrivateField(stage, "_editingValue", true);
+
+            stage.InstallTestBackgroundScope();
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnActivate");
+
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+        }
+    }
+
+    [Fact]
+    public void FadeOut_ShouldIgnoreInput()
+    {
+        // The exit crossfade keeps Config updating for 0.3s after ExitToTitle; a late press
+        // must not exit again, enter edit mode, flip a value or move the selection. Only the
+        // scroll ease keeps running.
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var stageManager = new Moq.Mock<IStageManager>();
+            stage.StageManager = stageManager.Object;
+            configManager.Config.InputAdjustMs = 0;
+            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.FadeOut);
+
+            // Update 1: Enter on the menu would exit to Title.
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            stageManager.Verify(
+                m => m.ChangeStage(Moq.It.IsAny<StageType>(), Moq.It.IsAny<IStageTransition>()),
+                Moq.Times.Never);
+
+            // Update 2: Enter on an editable item would enter value edit mode.
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            categories[0].SelectedIndex = 3; // Input Adjust
+            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+            ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 0.0);
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+            Assert.Equal(0, configManager.Config.InputAdjustMs);
+            Assert.Equal(3, categories[0].SelectedIndex);
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            // Ease still ran: the scroll snapped to the selected row (delta > 1.5 snaps).
+            Assert.Equal(3.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
         }
     }
 
@@ -2720,19 +3024,25 @@ public class ConfigStageLogicTests
     public void UpdateItemScroll_SmallDelta_SmallDeltaTime_ShouldEasePartially()
     {
         // |delta| <= 1.5 eases: factor = min(1, dt*15). dt=0.04 -> factor=0.6, delta=1.0 ->
-        // scroll advances by 0.6 and does NOT yet reach the target.
+        // scroll advances by 0.6 and does NOT yet reach the target. HPA-1120: entering value
+        // edit mode on that row then snaps the eased scroll to the cursor before any further
+        // UpdateItemScroll, so the edit UI draws on the cursor row instead of one ease-step off.
         var (stage, _, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
             InitializeStageMenu(stage, includePanels: false);
-            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
-            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
-            categories[0].SelectedIndex = 1;
             ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 0.0);
+            SelectItemForEditing(stage, "Lane Display"); // Drums category, SelectedIndex = 1
 
             ReflectionHelpers.InvokePrivateMethod(stage, "UpdateItemScroll", 0.04);
 
             Assert.Equal(0.6, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"), precision: 6);
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(1.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
         }
     }
 
