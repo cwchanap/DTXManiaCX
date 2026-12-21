@@ -78,7 +78,7 @@ namespace DTXMania.Test.Stage
         #region Telemetry Tests
 
         [Fact]
-        public void PopulateTelemetry_WhenPerformanceSummaryExists_ShouldExposeResultSummary()
+        public void PopulateTelemetry_BeforeSharedDataExtraction_ShouldUseImmutablePerformanceResult()
         {
 #pragma warning disable SYSLIB0050
             var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
@@ -97,9 +97,10 @@ namespace DTXMania.Test.Stage
                 PitchSemitones = -4
             };
 
-            SetPrivateField(stage, "_selectedSong", selectedSong);
-            SetPrivateField(stage, "_selectedDifficulty", 0);
-            SetPrivateField(stage, "_performanceSummary", summary);
+            // StageManager exposes the activating stage before OnActivate copies the
+            // payload into the live fields, so telemetry must not depend on that copy.
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(
+                summary, selectedSong, 0, EInstrumentPart.DRUMS, 123, 45.6));
             SetPrivateField(stage, "_scoreSaveState", ResultSaveState.Failed);
             SetPrivateField(stage, "_scoreSaveError", "database busy");
 
@@ -119,6 +120,8 @@ namespace DTXMania.Test.Stage
             Assert.Equal(75, telemetry.PlaySpeedPercent);
             Assert.Equal(-4, telemetry.PitchSemitones);
             Assert.True(telemetry.PlaybackProfileFrozen);
+            Assert.Equal(123, telemetry.PlaybackAnchorCapturedFrameCount);
+            Assert.Equal(45.6, telemetry.PlaybackAnchorSongTimeMs);
             Assert.Equal("Failed", telemetry.ScoreSaveStatus);
             Assert.Equal("database busy", telemetry.ScoreSaveError);
         }

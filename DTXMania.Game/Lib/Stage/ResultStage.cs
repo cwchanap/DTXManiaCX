@@ -989,19 +989,24 @@ namespace DTXMania.Game.Lib.Stage
         {
             ArgumentNullException.ThrowIfNull(telemetry);
 
-            telemetry.SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title;
-            telemetry.SelectedDifficulty = _selectedDifficulty;
-            telemetry.PlaybackAnchorCapturedFrameCount = _playbackAnchorCapturedFrameCount;
-            telemetry.PlaybackAnchorSongTimeMs = _playbackAnchorSongTimeMs;
+            // StageManager exposes the stage before OnActivate copies the payload;
+            // run facts must come from the immutable payload so polls cannot tear them.
+            if (_transitionPayload is PerformanceResult result)
+            {
+                telemetry.SelectedSongTitle = result.Song?.DisplayTitle ?? result.Song?.Title;
+                telemetry.SelectedDifficulty = result.Difficulty;
+                telemetry.PlaybackAnchorCapturedFrameCount = result.PlaybackAnchorCapturedFrameCount;
+                telemetry.PlaybackAnchorSongTimeMs = result.PlaybackAnchorSongTimeMs;
+                if (result.Summary is { } summary)
+                {
+                    telemetry.ApplyPerformanceSummary(summary);
+                    telemetry.StageCompleted = true;
+                }
+            }
+
             telemetry.ResultSoundPath = _resultSoundPath;
             telemetry.NewRecord = _resultModel?.NewRecord;
             telemetry.NewRecordSoundStarted = _newRecordSoundStarted;
-
-            if (_performanceSummary != null)
-            {
-                telemetry.ApplyPerformanceSummary(_performanceSummary);
-                telemetry.StageCompleted = true;
-            }
 
             telemetry.ScoreSaveStatus = _scoreSaveState.ToString();
             telemetry.ScoreSaveError = _scoreSaveError;
