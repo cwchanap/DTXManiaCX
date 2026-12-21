@@ -11,8 +11,9 @@ namespace DTXMania.Test.Song
 {
     /// <summary>
     /// Songs inside a folder are ordered by title, not by on-disk path: sub-folders
-    /// (BOX nodes) first, then songs, A-Z ignoring case (the comparison search uses),
-    /// and a cached launch lists them exactly like the scan that enumerated them.
+    /// (BOX nodes) first, in folder-name order (not box.def title), then songs,
+    /// A-Z ignoring case (the comparison search uses), and a cached launch lists
+    /// them exactly like the scan that enumerated them.
     /// Each test runs a real cold scan, then a fresh library over the same database
     /// for the warm rebuild, and compares both against the expected order.
     /// </summary>
@@ -50,7 +51,8 @@ namespace DTXMania.Test.Song
             var root = NewRoot("Songs");
             // Mixed case, a digit-first and a bracketed name, a song in a plain
             // (non-box) sub-folder, a chart file sitting directly in the box, and
-            // two sub-boxes (one lowercase) with songs of their own.
+            // two sub-boxes with songs of their own. The boxes follow their folder
+            // names (Nested, other), not their titles (Nested, "apple box").
             WriteBoxDef(root, "Pack");
             WriteChart(root, "Pack/zebra/song.dtx", "zebra");
             WriteChart(root, "Pack/Apple/song.dtx", "Apple");
@@ -70,11 +72,11 @@ namespace DTXMania.Test.Song
             var expected = new[]
             {
                 "[box] Pack",
-                "  [box] apple box",
-                "    Inside Apple Box",
                 "  [box] Nested",
                 "    Aardvark",
                 "    yak",
+                "  [box] apple box",
+                "    Inside Apple Box",
                 "  3rd Strike",
                 "  Apple",
                 "  banana",
@@ -82,6 +84,47 @@ namespace DTXMania.Test.Song
                 "  mango",
                 "  zebra",
                 "  [X] Remix",
+            };
+            Assert.Equal(expected, cold);
+            Assert.Equal(expected, warm);
+        }
+
+        [Fact]
+        public async Task SubFolders_ShouldFollowFolderNamesIgnoringCaseNotBoxTitles()
+        {
+            // Numbered/mixed-case folders whose box.def titles drop the prefix and
+            // would sort the other way round by title (Alpha < beta < Zeta): NX
+            // orders boxes by folder path, so only the folder names decide.
+            var root = NewRoot("Songs");
+            WriteBoxDef(root, "03 beta", "Alpha");
+            WriteChart(root, "03 beta/song/song.dtx", "Beta Song");
+            WriteBoxDef(root, "01 Zeta", "beta");
+            WriteChart(root, "01 Zeta/song/song.dtx", "Zeta Song");
+            WriteBoxDef(root, "02 alpha", "Zeta");
+            WriteChart(root, "02 alpha/song/song.dtx", "Alpha Song");
+            WriteBoxDef(root, "Pack", "Pack");
+            WriteBoxDef(root, "Pack/C-folder", "Aaa");
+            WriteChart(root, "Pack/C-folder/song/song.dtx", "C Song");
+            WriteBoxDef(root, "Pack/b-folder", "Zzz");
+            WriteChart(root, "Pack/b-folder/song/song.dtx", "B Song");
+            WriteChart(root, "Pack/aaa-loose/song.dtx", "Aaa Loose");
+
+            var (cold, warm) = await ScanColdAndWarmAsync(new[] { root });
+
+            var expected = new[]
+            {
+                "[box] beta",
+                "  Zeta Song",
+                "[box] Zeta",
+                "  Alpha Song",
+                "[box] Alpha",
+                "  Beta Song",
+                "[box] Pack",
+                "  [box] Zzz",
+                "    B Song",
+                "  [box] Aaa",
+                "    C Song",
+                "  Aaa Loose",
             };
             Assert.Equal(expected, cold);
             Assert.Equal(expected, warm);

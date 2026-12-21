@@ -216,34 +216,50 @@ namespace DTXMania.Game.Lib.Song
                 }
             }
 
-            SortSiblingsByTitle(rootNodes);
+            SortFolderChildren(rootNodes);
             return rootNodes;
         }
 
         /// <summary>
         /// The one folder order shared by the cold scan and the warm rebuild, so a
-        /// cached launch lists songs exactly like the scan did: sub-folders (BOX
-        /// nodes) first, then songs, each A-Z by display title with the comparison
-        /// search uses, recursively through every BOX. Only the siblings from
+        /// cached launch lists a folder exactly like the scan did: sub-folders (BOX
+        /// nodes) first, in folder-name order ignoring case (not by box.def title,
+        /// so numbered folders such as "01 Arcade" keep their order as in NX), then
+        /// songs A-Z by display title with the comparison search uses. Applied
+        /// recursively through every BOX. Only the siblings from
         /// <paramref name="start"/> on are sorted, which lets a root without a header
         /// order its own contribution to the shared top level and leave earlier
         /// roots where they are.
         /// </summary>
-        internal static void SortSiblingsByTitle(List<SongListNode> siblings, int start = 0)
+        internal static void SortFolderChildren(List<SongListNode> siblings, int start = 0)
         {
             // OrderBy is stable, so nodes that compare fully equal keep their build order.
             var sorted = siblings.Skip(start).OrderBy(node => node, SiblingOrder).ToList();
             siblings.RemoveRange(start, sorted.Count);
             siblings.AddRange(sorted);
             foreach (var box in sorted.Where(node => node.Type == NodeType.Box))
-                SortSiblingsByTitle(box.Children);
+                SortFolderChildren(box.Children);
         }
 
         private static int CompareSiblings(SongListNode left, SongListNode right)
         {
-            var byKind = (left.Type != NodeType.Box).CompareTo(right.Type != NodeType.Box);
-            if (byKind != 0)
-                return byKind;
+            var leftIsBox = left.Type == NodeType.Box;
+            if (leftIsBox != (right.Type == NodeType.Box))
+                return leftIsBox ? -1 : 1;
+
+            if (leftIsBox)
+            {
+                // Siblings share their parent path, so comparing the full folder
+                // path orders them by folder name. The ordinal tie-break keeps two
+                // folders that differ only in case (Linux) in a fixed order.
+                var byFolder = string.Compare(
+                    left.DirectoryPath,
+                    right.DirectoryPath,
+                    StringComparison.OrdinalIgnoreCase);
+                return byFolder != 0
+                    ? byFolder
+                    : SongPathIdentity.CanonicalComparer.Compare(left.DirectoryPath, right.DirectoryPath);
+            }
 
             var byTitle = string.Compare(
                 left.DisplayTitle,
@@ -252,16 +268,12 @@ namespace DTXMania.Game.Lib.Song
             if (byTitle != 0)
                 return byTitle;
 
-            // Equal titles: fall back to where the node lives, so the order never
+            // Equal titles: fall back to where the song lives, so the order never
             // flips between launches.
-            var byPath = SongPathIdentity.CanonicalComparer.Compare(
-                GetSortPath(left),
-                GetSortPath(right));
-            return byPath;
+            return SongPathIdentity.CanonicalComparer.Compare(
+                left.DatabaseChart?.FilePath ?? "",
+                right.DatabaseChart?.FilePath ?? "");
         }
-
-        private static string GetSortPath(SongListNode node) =>
-            (node.Type == NodeType.Box ? node.DirectoryPath : node.DatabaseChart?.FilePath) ?? "";
 
         /// <summary>
         /// Returns the folder above <paramref name="directory"/> (from
