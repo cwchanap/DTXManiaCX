@@ -49,7 +49,14 @@ public sealed class GameStateSnapshotTests
                   "stageCompleted":true,
                   "resultSoundPath":"Sounds/Stage failed.ogg",
                   "newRecord":false,
-                  "newRecordSoundStarted":true
+                  "newRecordSoundStarted":true,
+                  "configSelectedItem":"VSync",
+                  "configSelectedValue":"ON",
+                  "configValueEditing":true,
+                  "displayWidth":1920,
+                  "displayHeight":1080,
+                  "displayFullscreen":true,
+                  "displayVSync":false
                 }
               }
             }
@@ -90,6 +97,13 @@ public sealed class GameStateSnapshotTests
         Assert.Equal("Sounds/Stage failed.ogg", state.ResultSoundPath);
         Assert.False(state.NewRecord);
         Assert.True(state.NewRecordSoundStarted);
+        Assert.Equal("VSync", state.ConfigSelectedItem);
+        Assert.Equal("ON", state.ConfigSelectedValue);
+        Assert.True(state.ConfigValueEditing);
+        Assert.Equal(1920, state.DisplayWidth);
+        Assert.Equal(1080, state.DisplayHeight);
+        Assert.True(state.DisplayFullscreen);
+        Assert.False(state.DisplayVSync);
     }
 
     [Fact]
@@ -130,6 +144,13 @@ public sealed class GameStateSnapshotTests
         Assert.Null(state.ResultSoundPath);
         Assert.Null(state.NewRecord);
         Assert.Null(state.NewRecordSoundStarted);
+        Assert.Null(state.ConfigSelectedItem);
+        Assert.Null(state.ConfigSelectedValue);
+        Assert.Null(state.ConfigValueEditing);
+        Assert.Null(state.DisplayWidth);
+        Assert.Null(state.DisplayHeight);
+        Assert.Null(state.DisplayFullscreen);
+        Assert.Null(state.DisplayVSync);
     }
 
     [Fact]

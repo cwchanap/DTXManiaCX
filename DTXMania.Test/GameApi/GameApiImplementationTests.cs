@@ -1,5 +1,6 @@
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
@@ -141,6 +142,54 @@ namespace DTXMania.Test.GameApi
             Assert.NotEqual("Error", state.CurrentStage);
             var telemetry = Assert.IsType<GameTelemetrySnapshot>(state.CustomData["telemetry"]);
             Assert.Null(telemetry.SkinPath);
+        }
+
+        [Fact]
+        public async Task GetGameState_ShouldReportLiveDisplaySettings()
+        {
+            // HPA-1120: automation verifies Config's apply-on-exit against the LIVE window
+            // facts (GraphicsManager.Settings), never the persisted config rows, and the
+            // Settings read must happen once because each read clones the settings.
+            var stage = new Mock<IStage>();
+            stage.SetupGet(s => s.Type).Returns(StageType.Config);
+            stage.SetupGet(s => s.CurrentPhase).Returns(StagePhase.Normal);
+
+            var stageManager = new Mock<IStageManager>();
+            stageManager.SetupGet(sm => sm.CurrentStage).Returns(stage.Object);
+
+            var configManager = new Mock<IConfigManager>();
+            configManager.SetupGet(cm => cm.Config).Returns(new ConfigData
+            {
+                ScreenWidth = 640,
+                ScreenHeight = 480,
+                FullScreen = false,
+                VSyncWait = true
+            });
+
+            var graphicsManager = new Mock<IGraphicsManager>();
+            graphicsManager.SetupGet(g => g.Settings).Returns(new GraphicsSettings
+            {
+                Width = 1920,
+                Height = 1080,
+                IsFullscreen = true,
+                VSync = false
+            });
+
+            var gameContext = new Mock<IGameContext>();
+            gameContext.SetupGet(g => g.StageManager).Returns(stageManager.Object);
+            gameContext.SetupGet(g => g.ConfigManager).Returns(configManager.Object);
+            gameContext.SetupGet(g => g.GraphicsManager).Returns(graphicsManager.Object);
+
+            var api = new GameApiImplementation(gameContext.Object);
+
+            var state = await api.GetGameStateAsync();
+
+            var telemetry = Assert.IsType<GameTelemetrySnapshot>(state.CustomData["telemetry"]);
+            Assert.Equal(1920, telemetry.DisplayWidth);
+            Assert.Equal(1080, telemetry.DisplayHeight);
+            Assert.True(telemetry.DisplayFullscreen);
+            Assert.False(telemetry.DisplayVSync);
+            graphicsManager.VerifyGet(g => g.Settings, Times.Once);
         }
 
         [Fact]

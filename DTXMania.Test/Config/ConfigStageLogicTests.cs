@@ -8,6 +8,7 @@ using System.Runtime.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game;
+using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.Input;
@@ -4777,6 +4778,62 @@ public class ConfigStageLogicTests
         font.Setup(f => f.MeasureString(It.IsAny<string>()))
             .Returns<string>(s => new Vector2(s.Length * 8f, 14f));
         return font;
+    }
+
+    [Fact]
+    public void PopulateTelemetry_ShouldReportSelectedItemValueAndEditingState()
+    {
+        // HPA-1120: automation reads which Config item is selected, its value text and
+        // whether it is being edited, so the pad smoke test can verify edit mode without
+        // reading pixels. Menu focus reports no item at all.
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            var telemetry = new GameTelemetrySnapshot();
+
+            InitializeStageMenu(stage, includePanels: false);
+            stage.PopulateTelemetry(telemetry);
+            Assert.Null(telemetry.ConfigSelectedItem);
+            Assert.Null(telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+
+            SelectItemForEditing(stage, "Input Adjust");
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
+            Assert.Equal("0 ms", telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
+            Assert.Equal("0 ms", telemetry.ConfigSelectedValue);
+            Assert.True(telemetry.ConfigValueEditing);
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState(Keys.Enter));
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("+1 ms", telemetry.ConfigSelectedValue);
+        }
+    }
+
+    [Fact]
+    public void PopulateTelemetry_BeforeSetup_ShouldReportNullsWithoutThrowing()
+    {
+        // PopulateTelemetry runs on the HTTP thread, so it must tolerate a stage that
+        // has not built its category list yet instead of throwing and degrading the
+        // whole game-state response.
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            var telemetry = new GameTelemetrySnapshot();
+
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Null(telemetry.ConfigSelectedItem);
+            Assert.Null(telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+        }
     }
 
     private static Mock<IFont> FontWithLineSpacing(float lineSpacing)
