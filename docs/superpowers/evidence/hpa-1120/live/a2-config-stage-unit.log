@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  DTXMania.Game.Mac -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Game/bin/Debug/net10.0/DTXMania.Game.Mac.dll
+  DTXMania.Test -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Test/bin/Debug/net10.0/DTXMania.Test.dll
+Test run for /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Test/bin/Debug/net10.0/DTXMania.Test.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (arm64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:   233, Skipped:     0, Total:   233, Duration: 507 ms - DTXMania.Test.dll (net10.0)

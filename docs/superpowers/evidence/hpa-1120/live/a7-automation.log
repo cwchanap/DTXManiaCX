@@ -1,0 +1,11 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  DTXMania.Automation -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Automation/bin/Debug/net10.0/DTXMania.Automation.dll
+  DTXMania.Automation.Tests -> /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Automation.Tests/bin/Debug/net10.0/DTXMania.Automation.Tests.dll
+Test run for /Users/<user>/orca/workspaces/DTXmaniaCX/hpa-1120-design-spec-and-implementation-plan-con-2/DTXMania.Automation.Tests/bin/Debug/net10.0/DTXMania.Automation.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (arm64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    75, Skipped:     0, Total:    75, Duration: 15 s - DTXMania.Automation.Tests.dll (net10.0)
