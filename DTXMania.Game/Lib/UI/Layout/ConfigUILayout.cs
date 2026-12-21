@@ -229,17 +229,20 @@ namespace DTXMania.Game.Lib.UI.Layout
                 ValueEditArrowHeight);
 
         /// <summary>
-        /// The 1px rows of one triangle filling <paramref name="box"/>: row <c>i</c> is
-        /// <c>2*i+1</c> px wide and centred, with the apex pointing away from the edit
-        /// box (up: apex at the top; down: apex at the bottom). The union of the rows is
-        /// exactly the box; drawing and tests share this one formula.
+        /// The 1px rows of the triangle for the edit box <paramref name="box"/>: the
+        /// bounds are derived internally (<see cref="UpArrowRect"/> above it when
+        /// <paramref name="up"/>, <see cref="DownArrowRect"/> below otherwise) and row
+        /// <c>i</c> is <c>2*i+1</c> px wide and centred, with the apex pointing away
+        /// from the edit box. The union of the rows is exactly the derived arrow
+        /// bounds; drawing and tests share this one formula.
         /// </summary>
         internal static IEnumerable<Rectangle> ArrowRowRects(Rectangle box, bool up)
         {
-            for (int i = 0; i < box.Height; i++)
+            var bounds = up ? UpArrowRect(box) : DownArrowRect(box);
+            for (int i = 0; i < bounds.Height; i++)
             {
-                int width = up ? 2 * i + 1 : 2 * (box.Height - 1 - i) + 1;
-                yield return new Rectangle(box.X + (box.Width - width) / 2, box.Y + i, width, 1);
+                int width = up ? 2 * i + 1 : 2 * (bounds.Height - 1 - i) + 1;
+                yield return new Rectangle(bounds.X + (bounds.Width - width) / 2, bounds.Y + i, width, 1);
             }
         }
 
