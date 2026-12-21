@@ -1957,14 +1957,17 @@ public class ConfigStageLogicTests
             SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState());
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
             Assert.Equal(1, configManager.Config.InputAdjustMs);
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue")); // edit stays active across steps
 
             SetKeyboardStates(stage, new KeyboardState(Keys.Down), new KeyboardState());
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
             Assert.Equal(0, configManager.Config.InputAdjustMs);
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
 
             SetKeyboardStates(stage, new KeyboardState(Keys.Down), new KeyboardState());
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
             Assert.Equal(-1, configManager.Config.InputAdjustMs);
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
         }
     }
 
@@ -1986,6 +1989,7 @@ public class ConfigStageLogicTests
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.Equal(limit, configManager.Config.InputAdjustMs);
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue")); // clamp keeps editing active
         }
     }
 
@@ -2105,27 +2109,49 @@ public class ConfigStageLogicTests
     {
         // The exit crossfade keeps Config updating for 0.3s after ExitToTitle; a late press
         // must not exit again, enter edit mode, flip a value or move the selection. Only the
-        // scroll ease keeps running.
-        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        // scroll ease keeps running. FadeOut is reached through the REAL exit path (Back on
+        // the menu -> ExitToTitle -> StageManager.ChangeStage -> OnTransitionOut), not by
+        // writing the phase directly, so a broken exit path fails this test too.
+        var configManager = new ConfigManager();
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
+        var game = ReflectionHelpers.CreateGame();
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+        var stage = new LifecycleConfigStage(game);
         using (inputManager)
+        using (var stageManager = new StageManager(game))
         {
-            InitializeStageMenu(stage, includePanels: false);
-            var stageManager = new Moq.Mock<IStageManager>();
-            stage.StageManager = stageManager.Object;
-            configManager.Config.InputAdjustMs = 0;
-            ReflectionHelpers.SetPrivateField(stage, "_currentPhase", StagePhase.FadeOut);
+            var titleStage = new NoOpStage(StageType.Title);
+            var stages = ReflectionHelpers.GetPrivateField<Dictionary<StageType, IStage>>(
+                stageManager, "_stages");
+            Assert.NotNull(stages);
+            stages![StageType.Config] = stage;
+            stages[StageType.Title] = titleStage;
+            stage.StageManager = stageManager;
+            titleStage.StageManager = stageManager;
 
-            // Update 1: Enter on the menu would exit to Title.
+            configManager.Config.InputAdjustMs = 0;
+            stageManager.ChangeStage(StageType.Config, new InstantTransition());
+            Assert.Same(stage, stageManager.CurrentStage);
+            Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+
+            // Real exit: Back (Escape) on the menu -> ExitToTitle -> 0.3s crossfade; the
+            // manager calls OnTransitionOut, putting Config into FadeOut.
+            SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.True(stageManager.IsTransitioning);
+            Assert.Equal(StagePhase.FadeOut, stage.CurrentPhase);
+
+            // Update 1: Enter on the menu would exit to Title again.
             ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
-            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", true);
             Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
             inputManager.Update(0.016);
             ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
             Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
-            stageManager.Verify(
-                m => m.ChangeStage(Moq.It.IsAny<StageType>(), Moq.It.IsAny<IStageTransition>()),
-                Moq.Times.Never);
+            Assert.Same(stage, stageManager.CurrentStage);
 
             // Update 2: Enter on an editable item would enter value edit mode.
             var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
@@ -3024,15 +3050,35 @@ public class ConfigStageLogicTests
     public void UpdateItemScroll_SmallDelta_SmallDeltaTime_ShouldEasePartially()
     {
         // |delta| <= 1.5 eases: factor = min(1, dt*15). dt=0.04 -> factor=0.6, delta=1.0 ->
-        // scroll advances by 0.6 and does NOT yet reach the target. HPA-1120: entering value
-        // edit mode on that row then snaps the eased scroll to the cursor before any further
-        // UpdateItemScroll, so the edit UI draws on the cursor row instead of one ease-step off.
+        // scroll advances by 0.6 and does NOT yet reach the target.
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
+            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
+            categories[0].SelectedIndex = 1;
+            ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 0.0);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "UpdateItemScroll", 0.04);
+
+            Assert.Equal(0.6, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"), precision: 6);
+        }
+    }
+
+    [Fact]
+    public void EnterEdit_WhileListStillEasing_ShouldSnapScrollToSelection()
+    {
+        // HPA-1120 ruling R1: with the list still easing toward the cursor row, Enter starts
+        // value edit mode and snaps the scroll to the selection before any further
+        // UpdateItemScroll, so the edit UI draws on the cursor instead of one ease-step off.
+        // Task 2 extends this test with the RenderSpyConfigStage draw-half assertion.
         var (stage, _, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
             InitializeStageMenu(stage, includePanels: false);
             ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 0.0);
-            SelectItemForEditing(stage, "Lane Display"); // Drums category, SelectedIndex = 1
+            SelectItemForEditing(stage, "Lane Display"); // Drums category, SelectedIndex = 1 (editable dropdown)
 
             ReflectionHelpers.InvokePrivateMethod(stage, "UpdateItemScroll", 0.04);
 
@@ -3042,6 +3088,7 @@ public class ConfigStageLogicTests
 
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
             Assert.Equal(1.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
         }
     }
