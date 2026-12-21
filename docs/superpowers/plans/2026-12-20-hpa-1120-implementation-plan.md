@@ -23,7 +23,9 @@ No change to `ConfigItems.cs`, `NavigationConfigItem.cs`, `DrumPadSystemKeys.cs`
     - MoveLeft → `PreviousValue()`.
     - MoveRight → `NextValue()`.
   - If the selected item is null or not `IsEditableValue`, clear the flag. This is a defensive guard.
-- [ ] In the existing Activate path, for value items: `if (IsEditableValue(item)) _editingValue = true; else item.ToggleValue();`. Toggle items still flip. The Navigation branch above does not change.
+- [ ] In the existing Activate path, for value items: `if (IsEditableValue(item)) { _editingValue = true; _itemScroll = category.SelectedIndex; } else item.ToggleValue();`. Toggle items still flip. The Navigation branch above does not change.
+  - The scroll snap matters because the list eases after each move while the cursor stays fixed. Without it, CY one update after a move draws the edit box about 38 px off the cursor.
+- [ ] `OnUpdate`: after the keyboard-state merge, when `CurrentPhase == StagePhase.FadeOut`, skip all input (the Task 3 fullscreen chord, the overlay panel update and `HandleInput`) and only run `UpdateItemScroll`. `StageManager` keeps updating Config during the 0.3 s exit crossfade, so without this guard a late CY could flip a value after the display apply, and `OnDeactivate` would save it.
 - [ ] Tests in `DTXMania.Test/Config/ConfigStageLogicTests.cs`. Use the existing `CreateStageWithConfig`, `InitializeStageMenu`, `SelectItemForEditing`, `SetKeyboardStates` and `InvokePrivateMethod(stage, "HandleInput")`. Each new test asserts `_editingValue` through `ReflectionHelpers.GetPrivateField<bool>`.
   - `EnterOnInputAdjust_ShouldStartEditingWithoutChangingValue`
   - `EditingInputAdjust_UpThenDown_ShouldRaiseAndLowerByOneStep`: 0 → Up → 1 → Down, Down → -1.
@@ -35,6 +37,8 @@ No change to `ConfigItems.cs`, `NavigationConfigItem.cs`, `DrumPadSystemKeys.cs`
   - `EnterOnDropdown_ShouldStartEditingAndUpShouldSelectNextEntry`: Damage Level Low → Enter → Up → Normal.
   - `EnterOnToggle_ShouldFlipWithoutEditing`: extend `ActivatePressedOnToggleItem_ShouldMutateConfigViaSetter` with `Assert.False(editing)`.
   - `OnActivate_ShouldClearEditingState`
+  - `EnterEdit_WhileListStillEasing_ShouldSnapScrollToSelection`: extend the `UpdateItemScroll_SmallDelta_SmallDeltaTime_ShouldEasePartially` setup. Set `SelectedIndex = 1` and `_itemScroll = 0.6`, press Enter on that item, and assert `_itemScroll == 1.0` before any `UpdateItemScroll`. Then draw one frame through `RenderSpyConfigStage` and assert that the edit box sits inside `ItemCursorRect`.
+  - `FadeOut_ShouldIgnoreInput`: exit to Title (phase FadeOut). Then feed Enter on the menu and Enter on an item over two updates. Focus, selection and config values do not change.
 - [ ] Existing tests that press **Enter** on a Dropdown item and expect `NextValue` now enter edit mode instead:
   - The `Keys.Enter` rows of `LaneDisplayItem_WhenAdjusted_ShouldDispatchLabelToEnumSetter` (4 rows).
   - The `Keys.Enter` rows of `NoteDisplayItem_WhenAdjusted_ShouldDispatchLabelToEnumSetter` (2 rows).
@@ -82,6 +86,23 @@ No change to `ConfigItems.cs`, `NavigationConfigItem.cs`, `DrumPadSystemKeys.cs`
   - `ExitToTitle_WhenApplyFails_ShouldStillTransitionToTitle`: the mock returns false, and the stage still changes to Title.
   - `ExitToTitle_WithoutGraphicsManager_ShouldNotThrow`
   - `OpeningDrumKeyMapping_ShouldNotApplyScreenSettings`: activating the DrumConfig navigation item never calls `ApplySettings`.
+  - `InputDuringExitFade_ShouldNotChangeAppliedOrSavedSettings`:
+    - Set VSync Wait as the selected item, then go back to the menu and exit (one `ApplySettings`, VSync unchanged).
+    - Feed two Enter presses during FadeOut, then deactivate.
+    - `ApplySettings` was called exactly once, and the saved `VSyncWait` equals the applied VSync.
+- [ ] **Alt+Enter while Config is active** (spec §3). This keeps pending screen edits from being overwritten by the live window.
+  - `Game1.cs` `Update`: change the toggle to `if (ShouldToggleFullscreen(keyboardState) && StageManager?.CurrentStage?.Type != StageType.Config)`. Keep `ShouldToggleFullscreen` as it is, because tests override it.
+  - `ConfigStage.OnUpdate`: after the merge and the FadeOut guard, and before the panel branch, handle the chord.
+    - The chord is LeftAlt or RightAlt down plus `Enter` down now and up in `_previousKeyboardState`.
+    - On the chord, call `_configManager.Set(ConfigSettings.FullScreen, !_configManager.Config.FullScreen)` and `return`. That consumes Enter, so it never also reaches Activate or the panel.
+- [ ] Tests:
+  - `BaseGameTests`, next to `Update_WhenFullscreenToggleRequested_…`:
+    - `Update_WhenConfigIsCurrentStage_ShouldNotToggleFullscreen`: the chord with Config as the current stage leaves `ToggleFullscreen` uncalled.
+    - The existing test still toggles for other stages.
+  - `ConfigStageLogicTests.AltEnter_WithPendingResolutionAndVSync_ShouldKeepEditsAndApplyAllOnExit`:
+    - With a mocked graphics manager at 1280x720, windowed, VSync off, set Screen Resolution to 1920x1080 and flip VSync Wait.
+    - Select Input Adjust, then feed Alt+Enter. `FullScreen` flipped, `ScreenWidth == 1920` and `VSyncWait == true` survive, and `_editingValue` is still false (no Activate).
+    - Exit: one `ApplySettings` with 1920x1080, fullscreen and VSync on.
 
 ### Task 4 — Automation telemetry
 
@@ -121,7 +142,7 @@ Follow `MidiGameplaySmokeTests` (simulated MIDI) and `DrumMappingStageSmokeTests
   5. HT → `"+1 ms"`; HT → `"+2 ms"`; HT → `"+3 ms"`; LT → `"+2 ms"`. Wait on `ConfigSelectedValue` after each hit.
   6. CY → `ConfigValueEditing == false`, the selection is still "Input Adjust" and the value is still `"+2 ms"`.
   7. CY → editing, then LC → `ConfigValueEditing == false` and `ConfigSelectedItem == "Input Adjust"`. The stage is still Config: LC while editing stays in the list.
-  8. HT → `ConfigSelectedItem == "VSync Wait"`. CY → `ConfigSelectedValue == "ON"`, and `ConfigValueEditing` stays false.
+  8. HT → `ConfigSelectedItem == "VSync Wait"`. CY → `ConfigSelectedValue == "ON"`, `ConfigValueEditing` stays false, and `DisplayVSync` is still **false**. This proves the change is deferred, not applied at once.
   9. LC → `ConfigSelectedItem == null` (menu focus). LC → `WaitForSettledStageAsync(client, "Title", …)`. `ExitToTitle` uses a 0.3 s crossfade.
   10. `Eventually` until `DisplayVSync == true`. This is the live window, applied on leaving.
   11. Dispose the game. `E2EConfigPersistence.LoadRows`: `InputAdjustMs == "2"` and `VSyncWait == "True"`.
@@ -139,14 +160,27 @@ Follow `MidiGameplaySmokeTests` (simulated MIDI) and `DrumMappingStageSmokeTests
 
 Platform: macOS only. The change is shared Config/graphics logic with no platform-specific code. Windows CI also runs the E2E test from Task 5.
 
-All checks are automated. An agent runs them with the `dotnet` CLI and the `dtxmania` MCP tools (`game_launch`, `game_change_stage`, `game_send_key`, `game_get_state`, `game_screenshot`). Use a sandboxed app-data root (`DTXMANIA_APPDATA_ROOT`), so the player's real config.db is never changed.
+All checks are automated. An agent runs them with the `dotnet` CLI, the `dtxmania` MCP tools (`game_change_stage`, `game_send_key`, `game_get_state`, `game_screenshot`) and a scratch window probe. Nothing below is committed except the PR evidence.
+
+**Sandbox setup (MCP checks A3–A6).** This follows the HPA-805 acceptance recipe. Do **not** use `game_launch`: it inherits the MCP server's environment, and an unseeded app-data root starts with the API disabled.
+
+1. In a temporary local harness (not committed), call `E2EFixtureBuilder.Build(runRoot: <fresh temp dir>, repoRoot: <repo>, apiPort: <the port in .mcp.json DTXMANIA_API_URL>, useBundledDefaultSkin: true)`.
+2. Then `E2EConfigPersistence.SeedRows(fixture, { ["GameApiKey"] = <DTXMANIA_API_KEY from .mcp.json> })`. The already-running MCP server keeps its own URL and key, so the sandbox must match them. Setting variables in another shell does not redirect it.
+3. Make sure nothing else listens on that port. Start the game in the background: `DTXMANIA_APPDATA_ROOT=<fixture.AppDataRoot> dotnet run --project DTXMania.Game/DTXMania.Game.Mac.csproj`.
+4. `curl http://localhost:<port>/health`. Its `processId` must equal the launched game's PID; that PID identifies the window in A5/A6.
+5. The fixture seeds `InputAdjustMs=0`, `FullScreen=False`, `VSyncWait=False` and 1280x720, so every check starts from known values. Delete the run root afterwards.
+
+**Window probe (A5/A6).** `GraphicsManager.Settings` caches the requested settings and never reads the window back. A screenshot is of the fixed 1280x720 virtual target. Neither one proves the OS window changed. So use a scratch Swift script (`swift <scratchpad>/window-probe.swift <pid>`, not committed) that prints:
+- the `kCGWindowBounds` of the on-screen window whose `kCGWindowOwnerPID` is the game PID (`CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)`);
+- each `NSScreen` frame and its `backingScaleFactor`.
+
+Bounds are in points, and the title bar is included when windowed. So take a baseline `(W0, H0)` at 1280x720 windowed and derive `s = W0 / 1280`. Compare later bounds against it; this needs no assumption about HiDPI scaling or the title-bar height. Bounds and owner PID need no Screen Recording permission.
 
 | # | Ticket AC | Check | Pass condition |
 | -- | -- | -- | -- |
 | A1 | Pads only: raise with HT, lower with LT, end with CY, saved value right. LC while editing stays in the list. | `DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "FullyQualifiedName~ConfigPadEditSmokeTests" -p:EnableWindowsTargeting=true` (the E2E project targets `net10.0-windows7.0`) | Test passes (steps 1–11 of Task 5) |
 | A2 | Keyboard Enter/Up/Down/Esc same as CY/HT/LT/LC; Left/Right still work | `dotnet test DTXMania.Test/DTXMania.Test.csproj --filter "FullyQualifiedName~ConfigStageLogicTests"` | All Task 1 tests pass, plus the existing Left/Right tests |
-| A3 | Keyboard path in the live game | MCP: `game_change_stage Config`. `game_send_key Enter` (menu to items). `Down` until `game_get_state` telemetry `configSelectedItem == "Input Adjust"`. `Enter` → `configValueEditing == true`. `Down` ×12, checking `game_get_state` after each key until `configSelectedValue` reads `-1 ms` … `-12 ms`. `Enter` → `configValueEditing == false`. | Telemetry matches at each step |
-| A4 | The editing state matches the mockup | MCP: as in A3, but stop once `configSelectedValue == "-12 ms"` while still editing, then take a `game_screenshot`. Compare it with the ticket's mockup (lower panel). Then `Escape`, take a second `game_screenshot`, and compare it with the upper panel. Afterwards reset Input Adjust: `Enter`, `Up` ×12, `Enter`. | Editing shot: the "Input Adjust" row shows `-12 ms` in yellow inside a yellow-framed dark box with ▲ above and ▼ below, and the footer reads `UP/DOWN or HT/LT change value   ENTER/CY or ESC/LC done`. Non-editing shot: no box or arrows, and the footer reads `UP/DOWN select   LEFT/RIGHT change   ENTER choose   ESC back (saves automatically)`. Both shots go in the PR as evidence. |
-| A5 | Fullscreen ON applies when leaving, OFF switches back | MCP: in Config, select `Fullscreen` and press `Enter` (flips to ON). `Escape` twice → Title. Then `game_get_state`. Repeat to turn it OFF. | After ON: `displayFullscreen == true` and the stage is Title, and the `game_screenshot` is taken in fullscreen. After OFF: `displayFullscreen == false`. No restart in between. |
-| A6 | Screen Resolution and VSync Wait apply on leaving | MCP: select `Screen Resolution`, `Enter`, `Up` (→ 1920x1080), `Enter`. Select `VSync Wait`, `Enter`. Leave to Title, then `game_get_state`. Restore both afterwards. | `displayWidth == 1920`, `displayHeight == 1080`, and `displayVSync` is the flipped value |
+| A3 + A4 | Keyboard path in the live game; the editing state matches the mockup | MCP, one pass from the seeded 0 ms. `game_change_stage Config`. `game_send_key Enter` (menu to items). `Down` until `configSelectedItem == "Input Adjust"`. `Enter` → `configValueEditing == true`. `Down` ×12, checking `game_get_state` after each key, until `configSelectedValue` has read `-1 ms` … `-12 ms`. **While still editing**, take a `game_screenshot` (A4 editing shot). `Escape` → `configValueEditing == false` and `configSelectedItem == "Input Adjust"`; take a second `game_screenshot` (A4 normal shot). | Telemetry matches at each step. Editing shot matches the mockup's lower panel: the "Input Adjust" row shows `-12 ms` in yellow inside a yellow-framed dark box, ▲ above and ▼ below, inside the selection cursor, and the footer reads `UP/DOWN or HT/LT change value   ENTER/CY or ESC/LC done`. Normal shot matches the upper panel: no box or arrows, and the footer reads `UP/DOWN select   LEFT/RIGHT change   ENTER choose   ESC back (saves automatically)`. Both shots go in the PR as evidence. |
+| A5 | Fullscreen ON applies when leaving, OFF switches back | Baseline probe at Title: windowed `(W0, H0)`. In Config, select `Fullscreen`, press `Enter` (value `ON`), then `Escape` twice, and wait for a settled Title (`isTransitioning == false`). Probe again. Repeat to turn Fullscreen OFF, and probe at the settled Title. | After ON: the window bounds size equals the frame size of the `NSScreen` that contains it, and `displayFullscreen == true`. After OFF: the bounds are `(W0, H0)` ±1 pt and `displayFullscreen == false`. No restart in between. |
+| A6 | Screen Resolution and VSync Wait apply on leaving | Before starting, check from the baseline that a `1920·s` × `1080·s` window fits the screen. If it does not, report the check as blocked by the display, not passed. In Config: `Screen Resolution`, `Enter`, `Up` (`configSelectedValue == "1920x1080"`), `Enter`. `VSync Wait`, `Enter` (value `ON`). Leave to a settled Title, then probe and `game_get_state`. Restore 1280x720 and VSync OFF the same way, and probe again. | After: bounds width `1920·s` ±1 pt and height `H0 + 360·s` ±1 pt (the title bar cancels out), `displayWidth == 1920`, `displayHeight == 1080` and `displayVSync == true`. After restore: `(W0, H0)` ±1 pt and `displayVSync == false`. |
 | A7 | No regression | Task 6 gates | All green |
