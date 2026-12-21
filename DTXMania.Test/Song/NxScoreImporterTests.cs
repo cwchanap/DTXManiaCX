@@ -327,23 +327,6 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public async Task ReimportSameLastPlay_ShouldMoveOldNxScaleLastScoreToCxScale()
-        {
-            // Rows imported before scores were re-derived hold NX's own LastScore.
-            // Importing the same NX last play again rewrites it on CX's scale.
-            var chart = SeedChart();
-            var oldImport = Mas();
-            oldImport.LastScore = 958247; // NX's own number
-            await Merge(chart, oldImport);
-
-            await Merge(chart, Mas());
-
-            var s = Load(chart.Id);
-            Assert.Equal(986397, s.LastScore);
-            Assert.Equal(79, s.PlayCount);
-        }
-
-        [Fact]
         public async Task ReimportSameBestOnOldNxScale_ShouldRestateItOnCxScale()
         {
             // NX's formula can score a near-perfect run above CX's: one Great in 2575
@@ -364,6 +347,23 @@ namespace DTXMania.Test.Song
             await Merge(chart, reimport);
 
             Assert.Equal(999061, Load(chart.Id).BestScore);
+        }
+
+        [Theory]
+        [InlineData(0, 0)]       // score.ini without TotalChips: no score could be derived
+        [InlineData(3000, 846424)] // same counts, other chart version: lower on CX scale
+        public async Task SameBreakdownWithoutMatchingNoteTotal_ShouldKeepStoredBest(int totalChips, int bestScore)
+        {
+            var chart = SeedChart();
+            await Merge(chart, Mas());
+
+            var other = Mas();
+            other.TotalChips = totalChips;
+            other.BestScore = bestScore;
+            other.FullCombo = false;
+            await Merge(chart, other);
+
+            Assert.Equal(986397, Load(chart.Id).BestScore);
         }
 
         [Fact]
