@@ -231,9 +231,11 @@ namespace DTXMania.Test.Song
         {
             // Plain folders (no box.def) flatten into the nearest box, so
             // "Extra/01 Arcade" and "Pack/SubBox" sit beside "02 Console" and "Pack2".
-            // Each box sorts by its own folder name, never by the path leading to it
-            // (whose separator sorts differently per OS); equal names fall back to
-            // the full path. Titles run the opposite way round to the folder names.
+            // Each box sorts by its own folder name, never by the path leading to it;
+            // equal names fall back to the full path with '/' separators. "A/Same"
+            // comes before "A2/Same" because '/' sorts before '2'; a raw Windows
+            // path would flip them, since '\' sorts after '2'. Titles run the
+            // opposite way round to the folder names.
             var root = NewRoot("Songs");
             WriteBoxDef(root, "Extra/01 Arcade", "F Arcade");
             WriteChart(root, "Extra/01 Arcade/song/song.dtx", "Arcade Song");
@@ -243,10 +245,10 @@ namespace DTXMania.Test.Song
             WriteChart(root, "Pack2/song/song.dtx", "Pack Two Song");
             WriteBoxDef(root, "Pack/SubBox", "C Sub Box");
             WriteChart(root, "Pack/SubBox/song/song.dtx", "Sub Box Song");
-            WriteBoxDef(root, "Same", "B Same Top");
-            WriteChart(root, "Same/song/song.dtx", "Same Top Song");
-            WriteBoxDef(root, "Zed/Same", "A Same Zed");
-            WriteChart(root, "Zed/Same/song/song.dtx", "Same Zed Song");
+            WriteBoxDef(root, "A/Same", "B Same A");
+            WriteChart(root, "A/Same/song/song.dtx", "Same A Song");
+            WriteBoxDef(root, "A2/Same", "A Same A2");
+            WriteChart(root, "A2/Same/song/song.dtx", "Same A2 Song");
 
             var (cold, warm) = await ScanColdAndWarmAsync(new[] { root });
 
@@ -258,10 +260,10 @@ namespace DTXMania.Test.Song
                 "  Console Song",
                 "[box] D Pack Two",
                 "  Pack Two Song",
-                "[box] B Same Top",
-                "  Same Top Song",
-                "[box] A Same Zed",
-                "  Same Zed Song",
+                "[box] B Same A",
+                "  Same A Song",
+                "[box] A Same A2",
+                "  Same A2 Song",
                 "[box] C Sub Box",
                 "  Sub Box Song",
             };
