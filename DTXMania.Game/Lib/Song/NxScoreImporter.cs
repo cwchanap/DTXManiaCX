@@ -62,6 +62,17 @@ namespace DTXMania.Game.Lib.Song
                     score.BestPoor = data.BestPoor;
                     score.BestMiss = data.BestMiss;
                 }
+                else if (score.BestPerfect == data.BestPerfect
+                    && score.BestGreat == data.BestGreat
+                    && score.BestGood == data.BestGood
+                    && score.BestPoor == data.BestPoor
+                    && score.BestMiss == data.BestMiss)
+                {
+                    // The stored best is this same NX run. Rows imported before scores were
+                    // re-derived hold NX's own number, which for near-perfect runs can sit
+                    // above CX's; restate it on CX's scale.
+                    score.BestScore = data.BestScore;
+                }
                 // HiSkill PlaySkill is a 0-100 percentage; only a finite in-domain
                 // candidate may replace the stored best - malformed ini values are
                 // ignored, never clamped into an unbeatable record.

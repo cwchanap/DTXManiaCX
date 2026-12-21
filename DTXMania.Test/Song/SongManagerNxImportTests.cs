@@ -99,6 +99,50 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
+        public async Task Reimport_ShouldGiveTheBestBackToTheNxRunAWorseCxRunTook()
+        {
+            // Before scores were re-derived, a worse CX clear (850000 on CX's scale)
+            // beat the imported NX best stored on NX's lower scale and took it over.
+            Assert.True(await _manager.InitializeAsync());
+            var dtx = WriteChartAndScore("taken.dtx", playCount: 3, perfect: 9);
+            var chartId = await SeedChartAsync(dtx, "Taken Over");
+            var cxPlayedAt = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+            using (var seed = ManagerDatabaseService!.CreateContext())
+            {
+                seed.SongScores.Add(new SongScore
+                {
+                    ChartId = chartId,
+                    Instrument = EInstrumentPart.DRUMS,
+                    BestScore = 850000,
+                    BestPerfect = 8,
+                    BestGood = 1,
+                    BestMiss = 1,
+                    PlayCount = 4,
+                    ClearCount = 4,
+                    NxImportedPlayCount = 3,
+                    NxImportedClearCount = 3,
+                    LastScore = 850000,
+                    LastPlayedAt = cxPlayedAt,
+                });
+                await seed.SaveChangesAsync();
+            }
+
+            await _manager.Scores.ImportNxScoresAsync();
+            await _manager.Scores.ImportNxScoresAsync();
+
+            using var ctx = ManagerDatabaseService!.CreateContext();
+            var s = ctx.SongScores.AsNoTracking().Single(x => x.ChartId == chartId);
+            Assert.Equal(900000, s.BestScore);
+            Assert.Equal(9, s.BestPerfect);
+            Assert.Equal(0, s.BestGood);
+            Assert.Equal(0, s.BestMiss);
+            Assert.Equal(4, s.PlayCount);       // nothing counted twice
+            Assert.Equal(4, s.ClearCount);
+            Assert.Equal(850000, s.LastScore);  // the newer CX play stays the last play
+            Assert.Equal(cxPlayedAt, DateTime.SpecifyKind(s.LastPlayedAt!.Value, DateTimeKind.Utc));
+        }
+
+        [Fact]
         public async Task ChartsWithoutScoreIni_ShouldBeSkipped()
         {
             Assert.True(await _manager.InitializeAsync());
