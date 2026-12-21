@@ -31,7 +31,7 @@ public sealed class ConfigPadEditSmokeTests
 
     // Steps 9–11 apply VSync to the live window; on macOS the DesktopGL swap blocks
     // until a vblank arrives, so these steps time out when the display is asleep —
-    // run unattended sessions under `caffeinate -u -t <seconds>`.
+    // run unattended sessions under `caffeinate -d -u -t <seconds>`.
     [Fact(Timeout = 240_000)]
     public async Task PadsOnly_ShouldEditInputAdjustBothWaysAndApplyVSyncOnLeave()
     {
@@ -70,6 +70,10 @@ public sealed class ConfigPadEditSmokeTests
             lastState = state;
             return state;
         }
+
+        // Set only after every assertion passed; while false, the finally cleanup
+        // writes are best-effort so they cannot replace the in-flight failure.
+        var succeeded = false;
 
         try
         {
@@ -240,6 +244,7 @@ public sealed class ConfigPadEditSmokeTests
                     .Select(pair => $"{pair.Key}={pair.Value}")));
             Assert.Equal("2", persistedRows["InputAdjustMs"]);
             Assert.Equal("True", persistedRows["VSyncWait"]);
+            succeeded = true;
         }
         catch (Exception ex)
         {
@@ -249,8 +254,32 @@ public sealed class ConfigPadEditSmokeTests
         }
         finally
         {
-            E2EArtifactWriter.CopyFixtureFiles(fixture);
-            await WriteProcessLogsAsync(fixture, process, "config-pads");
+            if (succeeded)
+            {
+                E2EArtifactWriter.CopyFixtureFiles(fixture);
+                await WriteProcessLogsAsync(fixture, process, "config-pads");
+            }
+            else
+            {
+                // A failure is already in flight; a cleanup write throwing here
+                // would replace it. Swallow — but never silently.
+                try
+                {
+                    E2EArtifactWriter.CopyFixtureFiles(fixture);
+                }
+                catch (Exception cleanup)
+                {
+                    Console.Error.WriteLine($"[config-pads] cleanup failure suppressed (CopyFixtureFiles): {cleanup}");
+                }
+                try
+                {
+                    await WriteProcessLogsAsync(fixture, process, "config-pads");
+                }
+                catch (Exception cleanup)
+                {
+                    Console.Error.WriteLine($"[config-pads] cleanup failure suppressed (process logs): {cleanup}");
+                }
+            }
         }
     }
 
