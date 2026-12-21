@@ -53,7 +53,7 @@ namespace DTXMania.Test.Song
 
         private static NxScoreData Mas() => new()
         {
-            BestScore = 958247,
+            BestScore = 986397, // CX scale; NX's own Score for this run is 958247
             BestPerfect = 2293,
             BestGreat = 271,
             BestGood = 11,
@@ -63,7 +63,7 @@ namespace DTXMania.Test.Song
             HighSkill = 154.77,
             PlayCount = 79,
             ClearCount = 72,
-            LastScore = 958247,
+            LastScore = 986397,
             LastSkill = 154.77,
             LastPlayedAt = new DateTime(2026, 5, 15, 17, 54, 24),
             LastProgress = "2222",
@@ -133,7 +133,7 @@ namespace DTXMania.Test.Song
             await Merge(chart, Mas());
 
             var s = Load(chart.Id);
-            Assert.Equal(958247, s.BestScore);
+            Assert.Equal(986397, s.BestScore);
             Assert.Equal(2293, s.BestPerfect);
             Assert.Equal(2575, s.MaxCombo);
             Assert.Equal(79, s.PlayCount);
@@ -332,15 +332,37 @@ namespace DTXMania.Test.Song
             // Importing the same NX last play again rewrites it on CX's scale.
             var chart = SeedChart();
             var oldImport = Mas();
+            oldImport.LastScore = 958247; // NX's own number
             await Merge(chart, oldImport);
 
-            var cxScale = Mas();
-            cxScale.LastScore = 986397;
-            await Merge(chart, cxScale);
+            await Merge(chart, Mas());
 
             var s = Load(chart.Id);
             Assert.Equal(986397, s.LastScore);
             Assert.Equal(79, s.PlayCount);
+        }
+
+        [Fact]
+        public async Task ReimportSameBestOnOldNxScale_ShouldRestateItOnCxScale()
+        {
+            // NX's formula can score a near-perfect run above CX's: one Great in 2575
+            // chips is 999185 in NX and 999061 in CX. The same breakdown is the same run.
+            var chart = SeedChart();
+            var oldImport = Mas();
+            oldImport.BestScore = 999185;
+            oldImport.BestPerfect = 2574;
+            oldImport.BestGreat = 1;
+            oldImport.BestGood = 0;
+            await Merge(chart, oldImport);
+
+            var reimport = Mas();
+            reimport.BestScore = 999061;
+            reimport.BestPerfect = 2574;
+            reimport.BestGreat = 1;
+            reimport.BestGood = 0;
+            await Merge(chart, reimport);
+
+            Assert.Equal(999061, Load(chart.Id).BestScore);
         }
 
         [Fact]
@@ -833,11 +855,11 @@ namespace DTXMania.Test.Song
                 ctx.SaveChanges();
             }
 
-            var data = Mas(); // BestScore=958247, BestAchievementRate=94.37
+            var data = Mas(); // BestScore=986397, BestAchievementRate=94.37
             await Merge(chart, data);
 
             var s = Load(chart.Id);
-            Assert.Equal(958247, s.BestScore);
+            Assert.Equal(986397, s.BestScore);
             Assert.Equal(2293, s.BestPerfect);
             Assert.Equal(99.0, s.BestAchievementRate, 4);
         }
@@ -1055,7 +1077,7 @@ namespace DTXMania.Test.Song
 
             // Verify chart1's persisted data is unchanged.
             var s1 = Load(chart1.Id);
-            Assert.Equal(958247, s1.BestScore);
+            Assert.Equal(986397, s1.BestScore);
             Assert.Equal(79, s1.PlayCount);
 
             // Verify chart2 has no persisted score.
