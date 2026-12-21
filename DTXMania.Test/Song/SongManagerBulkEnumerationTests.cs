@@ -872,7 +872,7 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
     {
         // Startup loads the cached library instead of rescanning when nothing changed,
         // so a cached launch must show exactly what the scan published. Folder names
-        // and titles sort in opposite orders to catch title-ordered rebuilds. The gate
+        // and titles sort in opposite orders to catch path-ordered rebuilds. The gate
         // covers two configured roots (each boxed, headers carrying box.def skin and
         // colour), the bundled root's top-level merge, SET.def songs and nested BOXes.
         WriteChart("Songs/Zeta Folder/zeta.dtx", "Alpha Title", 10);

@@ -24,6 +24,9 @@ namespace DTXMania.Game.Lib.Song
     /// </summary>
     internal sealed class SongHierarchyBuilder
     {
+        private static readonly Comparer<SongListNode> SiblingOrder =
+            Comparer<SongListNode>.Create(CompareSiblings);
+
         private readonly SongCatalogStore _catalog;
         private readonly SongDefinitionReader _definitions;
         private readonly SongRootPolicy _rootPolicy;
@@ -158,15 +161,8 @@ namespace DTXMania.Game.Lib.Song
 
             // Persisted Song.Id is the grouping authority. Title/artist are display
             // metadata and can legitimately collide across different directories.
-            // Groups follow the order a scan publishes them in, so a cached launch
-            // lists songs exactly like the launch that enumerated them.
             var songGroups = charts
                 .GroupBy(item => item.song.Id)
-                .OrderBy(
-                    group => group
-                        .Select(item => GetScanOrderKey(searchPath, item.chart.FilePath))
-                        .Min(SongPathIdentity.CanonicalComparer),
-                    SongPathIdentity.CanonicalComparer)
                 .ToList();
 
             foreach (var songGroup in songGroups)
@@ -220,28 +216,54 @@ namespace DTXMania.Game.Lib.Song
                 }
             }
 
+            SortSiblingsByTitle(rootNodes);
             return rootNodes;
         }
 
         /// <summary>
-        /// Sort key reproducing the cold scan's visit order: in every folder,
-        /// subfolders (ordinal) come before the folder's own chart files (ordinal),
-        /// so directory segments are tagged "0" and the file segment "1". The
-        /// separator sorts below any path character, keeping a folder ahead of a
-        /// longer sibling that shares its name as a prefix.
+        /// The one folder order shared by the cold scan and the warm rebuild, so a
+        /// cached launch lists songs exactly like the scan did: sub-folders (BOX
+        /// nodes) first, then songs, each A-Z by display title with the comparison
+        /// search uses, recursively through every BOX. Only the siblings from
+        /// <paramref name="start"/> on are sorted, which lets a root without a header
+        /// order its own contribution to the shared top level and leave earlier
+        /// roots where they are.
         /// </summary>
-        private static string GetScanOrderKey(string root, string? chartPath)
+        internal static void SortSiblingsByTitle(List<SongListNode> siblings, int start = 0)
         {
-            if (string.IsNullOrEmpty(chartPath))
-                return string.Empty;
-
-            var segments = Path.GetRelativePath(root, chartPath)
-                .Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar });
-            return string.Join(
-                '\0',
-                segments.Select((segment, index) =>
-                    (index < segments.Length - 1 ? "0" : "1") + segment));
+            // OrderBy is stable, so nodes that compare fully equal keep their build order.
+            var sorted = siblings.Skip(start).OrderBy(node => node, SiblingOrder).ToList();
+            siblings.RemoveRange(start, sorted.Count);
+            siblings.AddRange(sorted);
+            foreach (var box in sorted.Where(node => node.Type == NodeType.Box))
+                SortSiblingsByTitle(box.Children);
         }
+
+        private static int CompareSiblings(SongListNode left, SongListNode right)
+        {
+            var byKind = (left.Type != NodeType.Box).CompareTo(right.Type != NodeType.Box);
+            if (byKind != 0)
+                return byKind;
+
+            var byTitle = string.Compare(
+                left.DisplayTitle,
+                right.DisplayTitle,
+                StringComparison.OrdinalIgnoreCase);
+            if (byTitle != 0)
+                return byTitle;
+
+            // Equal titles: fall back to where the node lives, then the exact title,
+            // so the order never flips between launches.
+            var byPath = SongPathIdentity.CanonicalComparer.Compare(
+                GetSortPath(left),
+                GetSortPath(right));
+            return byPath != 0
+                ? byPath
+                : string.CompareOrdinal(left.DisplayTitle, right.DisplayTitle);
+        }
+
+        private static string GetSortPath(SongListNode node) =>
+            (node.Type == NodeType.Box ? node.DirectoryPath : node.DatabaseChart?.FilePath) ?? "";
 
         /// <summary>
         /// Returns the folder above <paramref name="directory"/> (from
