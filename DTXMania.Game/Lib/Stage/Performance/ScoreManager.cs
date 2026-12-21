@@ -91,8 +91,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_disposed || judgementEvent == null)
                 return;
 
-            var multiplier = GetScoreMultiplier(judgementEvent.Type);
-            var scoreToAdd = (int)Math.Floor(_baseScore * multiplier);
+            var scoreToAdd = PointsPerHit(_baseScore, judgementEvent.Type);
 
             var previousScore = _currentScore;
             _currentScore += scoreToAdd;
@@ -153,9 +152,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var baseScore = MaxScore / totalNotes;
             long score = 0;
-            score += (long)Math.Max(0, perfect) * (int)Math.Floor(baseScore * GetScoreMultiplierStatic(JudgementType.Perfect));
-            score += (long)Math.Max(0, great) * (int)Math.Floor(baseScore * GetScoreMultiplierStatic(JudgementType.Great));
-            score += (long)Math.Max(0, good) * (int)Math.Floor(baseScore * GetScoreMultiplierStatic(JudgementType.Good));
+            score += (long)Math.Max(0, perfect) * PointsPerHit(baseScore, JudgementType.Perfect);
+            score += (long)Math.Max(0, great) * PointsPerHit(baseScore, JudgementType.Great);
+            score += (long)Math.Max(0, good) * PointsPerHit(baseScore, JudgementType.Good);
             return (int)Math.Min(score, MaxScore);
         }
 
@@ -166,9 +165,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <returns>Score points that would be awarded</returns>
         public int CalculateScoreForJudgement(JudgementType judgementType)
         {
-            var multiplier = GetScoreMultiplier(judgementType);
-            return (int)Math.Floor(_baseScore * multiplier);
+            return PointsPerHit(_baseScore, judgementType);
         }
+
+        /// <summary>
+        /// The one per-hit rounding rule shared by live play and <see cref="CalculateScore"/>,
+        /// so imported and live scores stay on the same scale.
+        /// </summary>
+        private static int PointsPerHit(int baseScore, JudgementType judgementType)
+            => (int)Math.Floor(baseScore * GetScoreMultiplierStatic(judgementType));
 
         /// <summary>
         /// Gets scoring statistics
