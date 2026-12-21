@@ -100,17 +100,20 @@ public sealed class ConfigPadEditSmokeTests
                 cancellation.Token)).ConfigSelectedItem;
 
             // 3. LT walks down one item per hit until Input Adjust (at most 20 hits);
-            // each hit waits for the selection to move off the previous item.
+            // each hit waits for a NON-NULL selection that CHANGED from the previous one —
+            // "not equal to old" alone would also be satisfied by losing the selection
+            // (e.g. focus snapping back to the menu) instead of a real item move.
             for (var hits = 0; hits < 20 && !string.Equals(selectedItem, "Input Adjust", StringComparison.Ordinal); hits++)
             {
                 await HitAsync(LowTomNote, cancellation.Token);
                 var previous = selectedItem;
                 selectedItem = (await Eventually.UntilAsync(
                     token => ProbeAsync(token),
-                    state => !string.Equals(state.ConfigSelectedItem, previous, StringComparison.Ordinal),
+                    state => state.ConfigSelectedItem != null
+                        && !string.Equals(state.ConfigSelectedItem, previous, StringComparison.Ordinal),
                     TimeSpan.FromSeconds(10),
                     TimeSpan.FromMilliseconds(20),
-                    $"item selection moves off '{previous}'",
+                    $"item selection moves off '{previous}' to another item",
                     cancellation.Token)).ConfigSelectedItem;
             }
 
@@ -188,14 +191,19 @@ public sealed class ConfigPadEditSmokeTests
             Assert.False(afterToggle.DisplayVSync);
 
             // 9. LC returns focus to the category menu, LC there exits to Title
-            // through ExitToTitle's 0.3 s crossfade (which also applies VSync).
+            // through ExitToTitle's 0.3 s crossfade (which also applies VSync). The wait
+            // requires the CONFIG stage settled (not transitioning) with no selected
+            // item — a regression where the first LC exits to Title must not satisfy it
+            // (on Title the selection is null too, but the stage is not Config).
             await HitAsync(LeftCymbalNote, cancellation.Token);
             await Eventually.UntilAsync(
                 token => ProbeAsync(token),
-                state => state.ConfigSelectedItem == null,
+                state => state.ConfigSelectedItem == null
+                    && string.Equals(state.StageType, "Config", StringComparison.Ordinal)
+                    && !state.IsTransitioning,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
-                "menu focus (no selected item)",
+                "menu focus (no selected item) while Config is settled",
                 cancellation.Token);
             await HitAsync(LeftCymbalNote, cancellation.Token);
             lastState = await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
@@ -364,8 +372,9 @@ public sealed class ConfigPadEditSmokeTests
                 await E2EArtifactWriter.WriteJsonAsync(
                     fixture, $"{artifactPrefix}-failure-state.json", failureState);
             }
-            catch
+            catch (Exception write)
             {
+                notes.Add($"Game-state JSON write failed: {write}");
             }
         }
         else
@@ -382,9 +391,11 @@ public sealed class ConfigPadEditSmokeTests
                 $"{artifactPrefix}-failure-screenshot.png",
                 CancellationToken.None) is not null;
         }
-        catch
+        catch (Exception captureOrWrite)
         {
-            // The game is gone or disposed; fall back to the pre-dispose capture.
+            // Transport failure means the game is gone; a write failure inside the save
+            // must surface as the actual error, not as "game unavailable".
+            notes.Add($"Live failure screenshot capture/save failed: {captureOrWrite.Message}");
         }
         if (!screenshotWritten && preDisposeScreenshot is not null)
         {
@@ -396,8 +407,9 @@ public sealed class ConfigPadEditSmokeTests
                     preDisposeScreenshot);
                 screenshotWritten = true;
             }
-            catch
+            catch (Exception write)
             {
+                notes.Add($"Pre-dispose screenshot file write failed: {write}");
             }
         }
         if (!screenshotWritten)
