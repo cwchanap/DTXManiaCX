@@ -139,8 +139,10 @@ public sealed class GameStateSnapshot
     public string? SkinPath => GetTelemetryString("skinPath");
 
     /// <summary>
-    /// Config stage facts (HPA-1120): which item is selected, its value text and whether
-    /// it is being edited; null outside Config or on menu focus.
+    /// Config stage facts (HPA-1120): which item is selected and its value text —
+    /// null both on menu focus AND outside Config; <see cref="ConfigValueEditing"/> is
+    /// false on menu focus (and before the stage's first update) and null outside
+    /// Config (the snapshot only carries Config fields while a Config provider ran).
     /// </summary>
     public string? ConfigSelectedItem => GetTelemetryString("configSelectedItem");
 

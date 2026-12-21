@@ -4854,7 +4854,9 @@ public class ConfigStageLogicTests
     {
         // HPA-1120: automation reads which Config item is selected, its value text and
         // whether it is being edited, so the pad smoke test can verify edit mode without
-        // reading pixels. Menu focus reports no item at all.
+        // reading pixels. Menu focus reports no item at all. PopulateTelemetry copies the
+        // update thread's published snapshot (ruling R5′), so the test drives OnUpdate,
+        // which runs input handling and the publish in one update.
         var (stage, _, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
@@ -4867,20 +4869,25 @@ public class ConfigStageLogicTests
             Assert.False(telemetry.ConfigValueEditing);
 
             SelectItemForEditing(stage, "Input Adjust");
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
             stage.PopulateTelemetry(telemetry);
             Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
             Assert.Equal("0 ms", telemetry.ConfigSelectedValue);
             Assert.False(telemetry.ConfigValueEditing);
 
-            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
-            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
             stage.PopulateTelemetry(telemetry);
             Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
             Assert.Equal("0 ms", telemetry.ConfigSelectedValue);
             Assert.True(telemetry.ConfigValueEditing);
 
-            SetKeyboardStates(stage, new KeyboardState(Keys.Up), new KeyboardState(Keys.Enter));
-            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: false));
+            inputManager.Update(0.016);
+            Assert.True(inputManager.InjectButton("Key.Up", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
             stage.PopulateTelemetry(telemetry);
             Assert.Equal("+1 ms", telemetry.ConfigSelectedValue);
         }
@@ -4891,7 +4898,8 @@ public class ConfigStageLogicTests
     {
         // PopulateTelemetry runs on the HTTP thread, so it must tolerate a stage that
         // has not built its category list yet instead of throwing and degrading the
-        // whole game-state response.
+        // whole game-state response. Before the first OnUpdate no snapshot has been
+        // published, so the copy reports the same nulls/false as before setup.
         var (stage, _, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
@@ -4902,6 +4910,72 @@ public class ConfigStageLogicTests
             Assert.Null(telemetry.ConfigSelectedItem);
             Assert.Null(telemetry.ConfigSelectedValue);
             Assert.False(telemetry.ConfigValueEditing);
+        }
+    }
+
+    [Fact]
+    public void PopulateTelemetry_ShouldNotTouchLiveItemsOnTheHttpThread()
+    {
+        // Ruling R5′: PopulateTelemetry runs on the HTTP thread and item getters touch
+        // collections (e.g. AutoPlayLanes, a HashSet the game thread mutates) — so it
+        // must be a pure copy of the update thread's published snapshot. With the live
+        // state made hostile after the publish, it still returns the published values
+        // without touching (or throwing on) the live items.
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            var telemetry = new GameTelemetrySnapshot();
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
+            Assert.Equal("0 ms", telemetry.ConfigSelectedValue);
+
+            // Hostile live state: the selected category's item list is replaced with a
+            // spy whose value getter throws (the AutoPlayLanes-style hazard: a value
+            // getter the game thread mutates while the HTTP thread reads it). A live
+            // read in PopulateTelemetry throws instead of reporting the snapshot.
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories");
+            var currentIndex = ReflectionHelpers.GetPrivateField<int>(stage, "_currentCategoryIndex");
+            var spy = new Mock<IConfigItem>();
+            spy.SetupGet(i => i.Name).Returns("Input Adjust");
+            spy.SetupGet(i => i.Description).Returns("");
+            spy.Setup(i => i.GetDisplayText()).Throws(new InvalidOperationException("hostile live read"));
+            categories![currentIndex] = new ConfigCategory(
+                categories[currentIndex].Name,
+                categories[currentIndex].Description,
+                new List<IConfigItem> { spy.Object });
+
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
+            Assert.Equal("0 ms", telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+        }
+    }
+
+    [Fact]
+    public void PopulateTelemetry_AfterUpdate_ShouldReportOneCoherentUpdate()
+    {
+        // Ruling R5′: name, value and editing flag must come from the SAME update — a
+        // single OnUpdate that starts editing publishes all three consistent with that
+        // update (never a selection from one update next to a flag from another).
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            var telemetry = new GameTelemetrySnapshot();
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal("Input Adjust", telemetry.ConfigSelectedItem);
+            Assert.Equal("0 ms", telemetry.ConfigSelectedValue); // Activate starts editing; value unchanged
+            Assert.True(telemetry.ConfigValueEditing);
         }
     }
 

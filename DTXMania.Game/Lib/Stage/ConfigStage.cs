@@ -76,6 +76,13 @@ namespace DTXMania.Game.Lib.Stage
         // Down/Left step it back (drum pads have no Left/Right arrows); Enter/Escape commit.
         private bool _editingValue;
 
+        // Ruling R5′: the HTTP-thread telemetry provider must never touch live getters or
+        // collections (item getters read AutoPlayLanes, a HashSet the game thread mutates).
+        // The update thread publishes one immutable snapshot per normal update and
+        // PopulateTelemetry is a pure copy of it.
+        private sealed record ConfigTelemetryState(string? ItemName, string? ValueText, bool Editing);
+        private volatile ConfigTelemetryState? _telemetryState;
+
         // Eased scroll position (fractional item index currently at the focus row). Tracks the
         // selected item; snaps on a wrap/jump so last<->first never scrolls the whole list.
         private double _itemScroll;
@@ -358,6 +365,10 @@ namespace DTXMania.Game.Lib.Stage
             _editingValue = false;
             _itemScroll = 0;
 
+            // No snapshot from a previous activation survives: a reactivated stage reports
+            // nulls until its first update publishes again.
+            _telemetryState = null;
+
             // Clear any status left over from a previous visit. Any queued updates of
             // the previous activation's scope were dropped synchronously on deactivation,
             // so they can never resurface here.
@@ -419,6 +430,7 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             HandleInput();
+            PublishTelemetryState();
             UpdateItemScroll(deltaTime);
         }
 
@@ -2561,10 +2573,11 @@ namespace DTXMania.Game.Lib.Stage
         #region Telemetry
 
         /// <summary>
-        /// The selected config item for automation telemetry, or null on menu focus or an
-        /// out-of-range category index. State is copied into locals and every access is
-        /// guarded because PopulateTelemetry runs on the HTTP thread while the game thread
-        /// may be mutating these fields.
+        /// The selected config item for telemetry, or null on menu focus or an out-of-range
+        /// category index. State is copied into locals and every access is bounds-checked.
+        /// It runs on the UPDATE thread (called from <see cref="PublishTelemetryState"/>),
+        /// the same thread that already calls <c>GetItemValueText</c> for drawing every
+        /// frame — never on the HTTP thread.
         /// </summary>
         private IConfigItem? TryGetSelectedItemForTelemetry()
         {
@@ -2578,14 +2591,35 @@ namespace DTXMania.Game.Lib.Stage
             return categories[currentCategoryIndex].SelectedItem;
         }
 
+        /// <summary>
+        /// Publishes one immutable telemetry snapshot from the update thread (called on the
+        /// normal <c>OnUpdate</c> path right after input handling), so name, value and
+        /// editing flag always come from the SAME update.
+        /// </summary>
+        private void PublishTelemetryState()
+        {
+            var item = TryGetSelectedItemForTelemetry();
+            _telemetryState = new ConfigTelemetryState(
+                item?.Name,
+                item == null ? null : GetItemValueText(item),
+                _editingValue);
+        }
+
+        /// <summary>
+        /// Pure copy of the update thread's last published snapshot. The HTTP thread must
+        /// never touch live getters/collections (item getters read AutoPlayLanes, a HashSet
+        /// the game thread mutates), so this reads only the immutable
+        /// <see cref="_telemetryState"/> reference — never <c>_categories</c>,
+        /// <c>_editingValue</c> or an item getter.
+        /// </summary>
         public void PopulateTelemetry(GameTelemetrySnapshot telemetry)
         {
             ArgumentNullException.ThrowIfNull(telemetry);
 
-            var item = TryGetSelectedItemForTelemetry();
-            telemetry.ConfigSelectedItem = item?.Name;
-            telemetry.ConfigSelectedValue = item == null ? null : GetItemValueText(item);
-            telemetry.ConfigValueEditing = _editingValue;
+            var state = _telemetryState;
+            telemetry.ConfigSelectedItem = state?.ItemName;
+            telemetry.ConfigSelectedValue = state?.ValueText;
+            telemetry.ConfigValueEditing = state?.Editing ?? false;
         }
 
         #endregion
