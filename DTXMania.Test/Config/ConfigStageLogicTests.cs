@@ -2113,9 +2113,10 @@ public class ConfigStageLogicTests
         // exit path (Back on the menu -> ExitToTitle -> StageManager.ChangeStage ->
         // OnTransitionOut), not by writing the phase directly, so a broken exit path fails
         // this test too. The exit leaves the System category (has items; the editable Input
-        // Adjust integer selected) highlighted: Esc exits from ANY category, and an
-        // UNGUARDED menu Enter would visibly move focus to the item list, with a second
-        // press starting an edit — both observable, so the guard assertions have teeth.
+        // Adjust integer selected) highlighted: Esc exits from ANY category, so an
+        // UNGUARDED menu Enter would visibly move focus to the item list; the second Enter
+        // is fed on the ITEM side (setup focuses Input Adjust directly), where unguarded it
+        // would start an edit — both observable, so the guard assertions have teeth.
         var configManager = new ConfigManager();
         var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
@@ -2165,19 +2166,26 @@ public class ConfigStageLogicTests
             Assert.Equal(0, configManager.Config.InputAdjustMs);
             Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
 
-            // Update 2: another menu Enter — if the guard were gone, update 1 would already
-            // have moved focus to the item list, so this press would start editing Input
-            // Adjust. Assert editing did not start and nothing else moved; only the scroll
-            // ease still ran (delta > 1.5 snaps).
+            // Between the updates the SETUP (not simulated input) puts focus directly on the
+            // editable Input Adjust item: with the guard working, the first menu Enter is
+            // ignored, so a second menu Enter would never reach the item side and a regression
+            // that ignores menu input but still processes item input would pass unnoticed.
+            SelectItemForEditing(stage, "Input Adjust");
+
+            // Update 2: Enter on the ITEM — under the guard this press is dropped; unguarded,
+            // it would start editing Input Adjust (_editingValue = true, see
+            // EnterOnInputAdjust_ShouldStartEditingWithoutChangingValue). Assert the edit did
+            // not start and nothing else moved; only the scroll ease still ran (delta > 1.5
+            // snaps).
             ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 0.0);
             Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
             inputManager.Update(0.016);
             ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
-            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
             Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
-            Assert.Equal(0, configManager.Config.InputAdjustMs);
             Assert.Equal(3, categories[0].SelectedIndex);
+            Assert.Equal(0, configManager.Config.InputAdjustMs);
             Assert.Same(stage, stageManager.CurrentStage);
             // Ease still ran: the scroll snapped to the selected row (delta > 1.5 snaps).
             Assert.Equal(3.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
