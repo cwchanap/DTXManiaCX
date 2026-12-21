@@ -2108,10 +2108,14 @@ public class ConfigStageLogicTests
     public void FadeOut_ShouldIgnoreInput()
     {
         // The exit crossfade keeps Config updating for 0.3s after ExitToTitle; a late press
-        // must not exit again, enter edit mode, flip a value or move the selection. Only the
-        // scroll ease keeps running. FadeOut is reached through the REAL exit path (Back on
-        // the menu -> ExitToTitle -> StageManager.ChangeStage -> OnTransitionOut), not by
-        // writing the phase directly, so a broken exit path fails this test too.
+        // must not exit again, move focus, enter edit mode, flip a value or change the
+        // selection. Only the scroll ease keeps running. FadeOut is reached through the REAL
+        // exit path (Back on the menu -> ExitToTitle -> StageManager.ChangeStage ->
+        // OnTransitionOut), not by writing the phase directly, so a broken exit path fails
+        // this test too. The exit leaves the System category (has items; the editable Input
+        // Adjust integer selected) highlighted: Esc exits from ANY category, and an
+        // UNGUARDED menu Enter would visibly move focus to the item list, with a second
+        // press starting an edit — both observable, so the guard assertions have teeth.
         var configManager = new ConfigManager();
         var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
         var game = ReflectionHelpers.CreateGame();
@@ -2136,37 +2140,45 @@ public class ConfigStageLogicTests
             Assert.Equal(StagePhase.Normal, stage.CurrentPhase);
             Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
 
+            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
+            categories[0].SelectedIndex = 3; // Input Adjust (editable integer)
+
             // Real exit: Back (Escape) on the menu -> ExitToTitle -> 0.3s crossfade; the
-            // manager calls OnTransitionOut, putting Config into FadeOut.
+            // manager calls OnTransitionOut, putting Config into FadeOut. Esc exits from ANY
+            // category, so the exit leaves the non-Exit System category (index 0) selected.
             SetKeyboardStates(stage, new KeyboardState(Keys.Escape), new KeyboardState());
             ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
 
             Assert.True(stageManager.IsTransitioning);
             Assert.Equal(StagePhase.FadeOut, stage.CurrentPhase);
+            Assert.Equal(0, ReflectionHelpers.GetPrivateField<int>(stage, "_currentCategoryIndex"));
 
-            // Update 1: Enter on the menu would exit to Title again.
-            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 2); // Exit
+            // Update 1: menu Enter over System — unguarded, Activate would move focus to the
+            // item list (System has items). Assert nothing moved.
             Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
             inputManager.Update(0.016);
             ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
             Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
             Assert.Same(stage, stageManager.CurrentStage);
+            Assert.Equal(3, categories[0].SelectedIndex);
+            Assert.Equal(0, configManager.Config.InputAdjustMs);
+            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
 
-            // Update 2: Enter on an editable item would enter value edit mode.
-            var categories = ReflectionHelpers.GetPrivateField<List<ConfigCategory>>(stage, "_categories")!;
-            ReflectionHelpers.SetPrivateField(stage, "_currentCategoryIndex", 0);
-            categories[0].SelectedIndex = 3; // Input Adjust
-            ReflectionHelpers.SetPrivateField(stage, "_focusOnMenu", false);
+            // Update 2: another menu Enter — if the guard were gone, update 1 would already
+            // have moved focus to the item list, so this press would start editing Input
+            // Adjust. Assert editing did not start and nothing else moved; only the scroll
+            // ease still ran (delta > 1.5 snaps).
             ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 0.0);
             Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
             inputManager.Update(0.016);
             ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
 
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
             Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
             Assert.Equal(0, configManager.Config.InputAdjustMs);
             Assert.Equal(3, categories[0].SelectedIndex);
-            Assert.False(ReflectionHelpers.GetPrivateField<bool>(stage, "_focusOnMenu"));
+            Assert.Same(stage, stageManager.CurrentStage);
             // Ease still ran: the scroll snapped to the selected row (delta > 1.5 snaps).
             Assert.Equal(3.0, ReflectionHelpers.GetPrivateField<double>(stage, "_itemScroll"));
         }
