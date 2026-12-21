@@ -2098,6 +2098,10 @@ namespace DTXMania.Game.Lib.Stage
                                 // at this row's value position.
                                 var box = ConfigUILayout.ValueEditBoxRect(
                                     valuePos, valueFont.MeasureString(displayValue));
+                                // Ruling R4′: a tall custom theme font grows the measured box past the
+                                // cursor bottom — clamp the box (fill and frame derive from it) and drop
+                                // the triangles when they would not fit inside the cursor.
+                                box = Rectangle.Intersect(box, ConfigUILayout.ItemCursorRect);
                                 DrawFilledRectangle(spriteBatch, box, ValueEditBoxFill);
                                 var (frameTop, frameBottom, frameLeft, frameRight) =
                                     ChamferedBox.BorderRects(box, ConfigUILayout.ValueEditBorder);
@@ -2105,10 +2109,13 @@ namespace DTXMania.Game.Lib.Stage
                                 DrawFilledRectangle(spriteBatch, frameBottom, SelectedNameText);
                                 DrawFilledRectangle(spriteBatch, frameLeft, SelectedNameText);
                                 DrawFilledRectangle(spriteBatch, frameRight, SelectedNameText);
-                                foreach (var row in ConfigUILayout.ArrowRowRects(box, up: true))
-                                    DrawFilledRectangle(spriteBatch, row, SelectedNameText);
-                                foreach (var row in ConfigUILayout.ArrowRowRects(box, up: false))
-                                    DrawFilledRectangle(spriteBatch, row, SelectedNameText);
+                                if (ConfigUILayout.ValueEditArrowsFit(box))
+                                {
+                                    foreach (var row in ConfigUILayout.ArrowRowRects(box, up: true))
+                                        DrawFilledRectangle(spriteBatch, row, SelectedNameText);
+                                    foreach (var row in ConfigUILayout.ArrowRowRects(box, up: false))
+                                        DrawFilledRectangle(spriteBatch, row, SelectedNameText);
+                                }
                                 valueColor = SelectedNameText;
                             }
                             valueFont.DrawString(spriteBatch, displayValue, valuePos, valueColor);

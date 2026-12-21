@@ -3251,6 +3251,75 @@ public class ConfigStageLogicTests
         }
     }
 
+    [Theory]
+    [InlineData(27f)]   // bundled NotoSerifJP line height: arrows still fit
+    [InlineData(40f)]
+    [InlineData(48f)]
+    public void DrawItemList_WhileEditing_WithTallValueFont_ShouldKeepDecorationsInsideCursor(float textHeight)
+    {
+        // Ruling R4′: Config supports custom body/bold fonts; a tall value font grows the
+        // measured edit box (and its lower arrow) past the selection cursor. Every yellow
+        // decoration rectangle and the dark fill must stay inside ItemCursorRect, and the
+        // triangles must be drawn only while both fit (the footer hint still names HT/LT).
+        var (stage, inputManager) = CreateRenderSpyStageWithGraphicsDevice();
+        using (inputManager)
+        {
+            var spriteBatch = stage.InitializeDrawingState();
+            ReflectionHelpers.InvokePrivateMethod(stage, "SetupConfigItems");
+            SelectItemForEditing(stage, "Lane Display"); // Drums category, SelectedIndex = 1
+            ReflectionHelpers.SetPrivateField(stage, "_itemScroll", 1.0);
+            ReflectionHelpers.SetPrivateField(stage, "_editingValue", true);
+            var font = new Mock<IFont>();
+            font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns(new Vector2(100f, textHeight));
+            var drawnTexts = new List<(string Text, Vector2 Pos, Color Color)>();
+            font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(),
+                    It.IsAny<Vector2>(), It.IsAny<Color>()))
+                .Callback<SpriteBatch, string, Vector2, Color>(
+                    (_, text, pos, color) => drawnTexts.Add((text, pos, color)));
+            ReflectionHelpers.SetPrivateField(stage, "_font", font.Object);
+            ReflectionHelpers.SetPrivateField(stage, "_boldFont", font.Object);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "DrawItemList", spriteBatch);
+
+            var yellow = new Color(255, 238, 120);
+            var fill = Assert.Single(stage.RectangleDrawCalls,
+                c => c.Color == new Color(8, 10, 22, 230));
+            Assert.True(ConfigUILayout.ItemCursorRect.Contains(fill.Rectangle),
+                $"edit box fill {fill.Rectangle} escapes the selection cursor {ConfigUILayout.ItemCursorRect}");
+
+            // The exact drawn set: the four clamped-box border rects, plus both triangle
+            // row sets only when the shared fit decision says they fit.
+            var box = fill.Rectangle;
+            var (frameTop, frameBottom, frameLeft, frameRight) =
+                DTXMania.Game.Lib.UI.ChamferedBox.BorderRects(box, ConfigUILayout.ValueEditBorder);
+            var expected = new List<Rectangle> { frameTop, frameBottom, frameLeft, frameRight };
+            if (ConfigUILayout.ValueEditArrowsFit(box))
+            {
+                expected.AddRange(ConfigUILayout.ArrowRowRects(box, up: true));
+                expected.AddRange(ConfigUILayout.ArrowRowRects(box, up: false));
+            }
+
+            var actual = stage.RectangleDrawCalls
+                .Where(c => c.Color == yellow)
+                .Select(c => c.Rectangle)
+                .OrderBy(r => r.Y).ThenBy(r => r.X).ThenBy(r => r.Width)
+                .ToList();
+            Assert.Equal(
+                expected.OrderBy(r => r.Y).ThenBy(r => r.X).ThenBy(r => r.Width).ToList(),
+                actual);
+            Assert.All(actual, r => Assert.True(
+                ConfigUILayout.ItemCursorRect.Contains(r),
+                $"SelectedNameText rectangle {r} escapes the selection cursor {ConfigUILayout.ItemCursorRect}"));
+            Assert.Equal(ConfigUILayout.ValueEditArrowsFit(box),
+                actual.Intersect(ConfigUILayout.ArrowRowRects(box, up: true)).Any());
+
+            var valuePos = ConfigUILayout.ItemValuePos(ConfigUILayout.RowTopY(1, 1.0));
+            Assert.Contains(drawnTexts, d => d.Pos == valuePos && d.Color == yellow);
+        }
+    }
+
     [Fact]
     public void DrawItemList_WhenNotEditing_ShouldNotDrawEditFrame()
     {

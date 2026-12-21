@@ -229,6 +229,16 @@ namespace DTXMania.Game.Lib.UI.Layout
                 ValueEditArrowHeight);
 
         /// <summary>
+        /// True when both edit triangles of <paramref name="box"/> fit inside
+        /// <see cref="ItemCursorRect"/> (ruling R4′: a tall custom theme font grows the
+        /// measured box until the lower arrow would cross the cursor bottom). Drawing
+        /// skips the triangles when this is false; tests share the decision so the
+        /// drawn set and the expected set can never disagree.
+        /// </summary>
+        internal static bool ValueEditArrowsFit(Rectangle box) =>
+            ItemCursorRect.Contains(UpArrowRect(box)) && ItemCursorRect.Contains(DownArrowRect(box));
+
+        /// <summary>
         /// The 1px rows of the triangle for the edit box <paramref name="box"/>: the
         /// bounds are derived internally (<see cref="UpArrowRect"/> above it when
         /// <paramref name="up"/>, <see cref="DownArrowRect"/> below otherwise) and row
