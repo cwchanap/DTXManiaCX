@@ -1292,7 +1292,7 @@ Key.Bad=abc
             // The pending marker survived — proves the flush genuinely failed
             // and the edit will be retried (the directory itself is gone, so
             // File.Exists would be trivially false and prove nothing).
-            Assert.True(ReflectionHelpers.GetPrivateField<bool>(manager, "_hasPendingSave"));
+            Assert.True(manager.HasPendingSave);
 
             // Fix the filesystem at <dir>: remove the blocking file so the
             // retry can recreate the directory and write the database at the
@@ -1301,6 +1301,7 @@ Key.Bad=abc
 
             // Second flush: retries the retained pending save and succeeds.
             manager.FlushPendingSave();
+            Assert.False(manager.HasPendingSave);
         }
 
         // The edit now persists on retry.

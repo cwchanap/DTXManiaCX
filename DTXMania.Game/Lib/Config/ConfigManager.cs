@@ -969,6 +969,9 @@ namespace DTXMania.Game.Lib.Config
         }
 
         /// <inheritdoc/>
+        public bool HasPendingSave => _hasPendingSave;
+
+        /// <inheritdoc/>
         public void FlushPendingSave()
         {
             if (!_hasPendingSave)

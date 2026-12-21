@@ -56,7 +56,12 @@ public sealed class GameTelemetrySnapshot
     public string? ConfigSelectedValue { get; set; }
     public bool? ConfigValueEditing { get; set; }
 
-    /// <summary>Live window facts from GraphicsManager.Settings (HPA-1120), not config values; null without a graphics manager.</summary>
+    /// <summary>
+    /// Applied graphics settings from GraphicsManager.Settings (HPA-1120): back-buffer
+    /// width/height in pixels, fullscreen and VSync. Not config.db rows, and not measured
+    /// native-window bounds (a macOS fullscreen window spans the display while these keep
+    /// the back-buffer size). Null without a graphics manager.
+    /// </summary>
     public int? DisplayWidth { get; set; }
     public int? DisplayHeight { get; set; }
     public bool? DisplayFullscreen { get; set; }

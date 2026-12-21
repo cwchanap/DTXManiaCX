@@ -150,7 +150,11 @@ public sealed class GameStateSnapshot
 
     public bool? ConfigValueEditing => GetTelemetryBool("configValueEditing");
 
-    /// <summary>Live window size/fullscreen/VSync from the graphics manager (HPA-1120).</summary>
+    /// <summary>
+    /// Applied graphics settings (HPA-1120): back-buffer width/height in pixels, fullscreen
+    /// and VSync from the graphics manager. Not config.db rows, and not measured native-window
+    /// bounds (a macOS fullscreen window spans the display while these keep the back-buffer size).
+    /// </summary>
     public int? DisplayWidth => GetTelemetryInt("displayWidth");
 
     public int? DisplayHeight => GetTelemetryInt("displayHeight");
