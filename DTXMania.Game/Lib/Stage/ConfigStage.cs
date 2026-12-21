@@ -1904,7 +1904,14 @@ namespace DTXMania.Game.Lib.Stage
         {
             Logger.LogDebug("Config: Returning to Title stage");
             FlushPendingSaveSafely();
-            ApplyScreenSettings();
+            try
+            {
+                ApplyScreenSettings();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Config: failed to apply screen settings; continuing to Title");
+            }
             // Unsaved values are not durable yet (every later flush still retries the write).
             // Do not claim the live display state here: ApplyScreenSettings may have failed.
             if (_configManager.HasPendingSave)
