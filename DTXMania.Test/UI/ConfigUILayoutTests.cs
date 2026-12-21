@@ -623,13 +623,15 @@ public class ConfigUILayoutTests
     [Fact]
     public void ArrowRowRects_ShouldFillExactlyTheArrowBounds()
     {
-        var box = new Rectangle(100, 200,
-            2 * ConfigUILayout.ValueEditArrowHeight - 1, ConfigUILayout.ItemBoxHeight);
+        // The helper takes the EDIT box (ValueEditBoxRect output) and derives the
+        // triangle bounds itself; the union of its rows must be exactly the
+        // UpArrowRect/DownArrowRect of that same edit box.
+        var box = new Rectangle(100, 200, 120, ConfigUILayout.ItemBoxHeight);
+
+        var upRows = ConfigUILayout.ArrowRowRects(box, up: true).ToList();
+        var downRows = ConfigUILayout.ArrowRowRects(box, up: false).ToList();
         var up = ConfigUILayout.UpArrowRect(box);
         var down = ConfigUILayout.DownArrowRect(box);
-
-        var upRows = ConfigUILayout.ArrowRowRects(up, up: true).ToList();
-        var downRows = ConfigUILayout.ArrowRowRects(down, up: false).ToList();
 
         Assert.Equal(up.Height, upRows.Count);
         Assert.Equal(down.Height, downRows.Count);

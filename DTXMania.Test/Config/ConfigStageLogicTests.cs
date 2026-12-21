@@ -2886,8 +2886,8 @@ public class ConfigStageLogicTests
             var (frameTop, frameBottom, frameLeft, frameRight) =
                 DTXMania.Game.Lib.UI.ChamferedBox.BorderRects(box, ConfigUILayout.ValueEditBorder);
             var expected = new List<Rectangle> { frameTop, frameBottom, frameLeft, frameRight };
-            expected.AddRange(ConfigUILayout.ArrowRowRects(ConfigUILayout.UpArrowRect(box), up: true));
-            expected.AddRange(ConfigUILayout.ArrowRowRects(ConfigUILayout.DownArrowRect(box), up: false));
+            expected.AddRange(ConfigUILayout.ArrowRowRects(box, up: true));
+            expected.AddRange(ConfigUILayout.ArrowRowRects(box, up: false));
             var actual = stage.RectangleDrawCalls
                 .Where(c => c.Color == yellow)
                 .Select(c => c.Rectangle)

@@ -2074,9 +2074,9 @@ namespace DTXMania.Game.Lib.Stage
                                 DrawFilledRectangle(spriteBatch, frameBottom, SelectedNameText);
                                 DrawFilledRectangle(spriteBatch, frameLeft, SelectedNameText);
                                 DrawFilledRectangle(spriteBatch, frameRight, SelectedNameText);
-                                foreach (var row in ConfigUILayout.ArrowRowRects(ConfigUILayout.UpArrowRect(box), up: true))
+                                foreach (var row in ConfigUILayout.ArrowRowRects(box, up: true))
                                     DrawFilledRectangle(spriteBatch, row, SelectedNameText);
-                                foreach (var row in ConfigUILayout.ArrowRowRects(ConfigUILayout.DownArrowRect(box), up: false))
+                                foreach (var row in ConfigUILayout.ArrowRowRects(box, up: false))
                                     DrawFilledRectangle(spriteBatch, row, SelectedNameText);
                                 valueColor = SelectedNameText;
                             }
