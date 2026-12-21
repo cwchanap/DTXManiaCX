@@ -57,6 +57,20 @@ public sealed class ConfigPadEditSmokeTests
         Task HitAsync(int note, CancellationToken token) =>
             client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.FromMilliseconds(20), token);
 
+        // The last state observed during the run and the screenshot taken right
+        // before disposal, so failure artifacts survive a game that is already
+        // gone (post-dispose persistence checks, crashed process).
+        GameStateSnapshot? lastState = null;
+        byte[]? preDisposeScreenshot = null;
+
+        // Same probe the waits already run; it just remembers the freshest answer.
+        async Task<GameStateSnapshot> ProbeAsync(CancellationToken token)
+        {
+            var state = await client.GetGameStateAsync(token);
+            lastState = state;
+            return state;
+        }
+
         try
         {
             process.Start(E2EGameLaunch.CreateOptions(fixture, enableSimulatedMidi: true));
@@ -67,14 +81,14 @@ public sealed class ConfigPadEditSmokeTests
                 cancellation.Token);
 
             // 1. Boot to a settled Title, then jump into Config through its DTXMania fade.
-            await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
+            lastState = await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
             await client.ChangeStageAsync("Config", cancellation.Token);
-            await WaitForSettledStageAsync(client, "Config", TimeSpan.FromSeconds(45), cancellation.Token);
+            lastState = await WaitForSettledStageAsync(client, "Config", TimeSpan.FromSeconds(45), cancellation.Token);
 
             // 2. CY takes the item list from the menu; it lands on the first item.
             await HitAsync(CymbalNote, cancellation.Token);
             var selectedItem = (await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => string.Equals(state.ConfigSelectedItem, "Screen Resolution", StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
@@ -88,7 +102,7 @@ public sealed class ConfigPadEditSmokeTests
                 await HitAsync(LowTomNote, cancellation.Token);
                 var previous = selectedItem;
                 selectedItem = (await Eventually.UntilAsync(
-                    token => client.GetGameStateAsync(token),
+                    token => ProbeAsync(token),
                     state => !string.Equals(state.ConfigSelectedItem, previous, StringComparison.Ordinal),
                     TimeSpan.FromSeconds(10),
                     TimeSpan.FromMilliseconds(20),
@@ -101,7 +115,7 @@ public sealed class ConfigPadEditSmokeTests
             // 4. CY on the integer item starts value editing; the value is unchanged.
             await HitAsync(CymbalNote, cancellation.Token);
             await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => state.ConfigValueEditing == true
                     && string.Equals(state.ConfigSelectedValue, "0 ms", StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10),
@@ -110,15 +124,15 @@ public sealed class ConfigPadEditSmokeTests
                 cancellation.Token);
 
             // 5. HT raises (+1 step each) and LT lowers; wait on the value after every hit.
-            await HitAndWaitValueAsync(client, HighTomNote, "+1 ms", cancellation.Token);
-            await HitAndWaitValueAsync(client, HighTomNote, "+2 ms", cancellation.Token);
-            await HitAndWaitValueAsync(client, HighTomNote, "+3 ms", cancellation.Token);
-            await HitAndWaitValueAsync(client, LowTomNote, "+2 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, ProbeAsync, HighTomNote, "+1 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, ProbeAsync, HighTomNote, "+2 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, ProbeAsync, HighTomNote, "+3 ms", cancellation.Token);
+            await HitAndWaitValueAsync(client, ProbeAsync, LowTomNote, "+2 ms", cancellation.Token);
 
             // 6. CY while editing ends editing; item focus and value are kept.
             await HitAsync(CymbalNote, cancellation.Token);
             var afterCommit = await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => state.ConfigValueEditing == false,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
@@ -131,7 +145,7 @@ public sealed class ConfigPadEditSmokeTests
             // so the stage stays in Config with the list still focused on Input Adjust.
             await HitAsync(CymbalNote, cancellation.Token);
             await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => state.ConfigValueEditing == true,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
@@ -139,7 +153,7 @@ public sealed class ConfigPadEditSmokeTests
                 cancellation.Token);
             await HitAsync(LeftCymbalNote, cancellation.Token);
             var afterBack = await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => state.ConfigValueEditing == false
                     && string.Equals(state.ConfigSelectedItem, "Input Adjust", StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10),
@@ -152,7 +166,7 @@ public sealed class ConfigPadEditSmokeTests
             // The change is deferred: the live window still runs without VSync.
             await HitAsync(HighTomNote, cancellation.Token);
             await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => string.Equals(state.ConfigSelectedItem, "VSync Wait", StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
@@ -160,7 +174,7 @@ public sealed class ConfigPadEditSmokeTests
                 cancellation.Token);
             await HitAsync(CymbalNote, cancellation.Token);
             var afterToggle = await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => string.Equals(state.ConfigSelectedValue, "ON", StringComparison.Ordinal),
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
@@ -173,27 +187,64 @@ public sealed class ConfigPadEditSmokeTests
             // through ExitToTitle's 0.3 s crossfade (which also applies VSync).
             await HitAsync(LeftCymbalNote, cancellation.Token);
             await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => state.ConfigSelectedItem == null,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(20),
                 "menu focus (no selected item)",
                 cancellation.Token);
             await HitAsync(LeftCymbalNote, cancellation.Token);
-            await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
+            lastState = await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
 
             // 10. The live window picked up the deferred VSync change on leaving Config.
             await Eventually.UntilAsync(
-                token => client.GetGameStateAsync(token),
+                token => ProbeAsync(token),
                 state => state.DisplayVSync == true,
                 TimeSpan.FromSeconds(15),
                 TimeSpan.FromMilliseconds(50),
                 "live window VSync applied after leaving Config",
                 cancellation.Token);
+
+            // 11. Dispose the game, then read the authoritative rows: the edits were
+            // flushed on exit, so the database carries both persisted values. Keep the
+            // last live state and a screenshot from before disposal so a persistence
+            // failure keeps its diagnostics once the game is gone.
+            try
+            {
+                lastState = await client.GetGameStateAsync(CancellationToken.None);
+            }
+            catch
+            {
+                // Best-effort: the run's probes already populated lastState.
+            }
+            try
+            {
+                using var preDisposeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var imageData = await client.TakeScreenshotBase64Async(preDisposeTimeout.Token);
+                if (!string.IsNullOrWhiteSpace(imageData))
+                {
+                    preDisposeScreenshot = Convert.FromBase64String(imageData);
+                }
+            }
+            catch
+            {
+                // Best-effort: the failure artifacts note when no capture exists.
+            }
+            await bundle.DisposeAsync();
+            var persistedRows = E2EConfigPersistence.LoadRows(fixture);
+            await E2EArtifactWriter.WriteTextAsync(
+                fixture,
+                "config-pads-persisted-rows.txt",
+                string.Join('\n', persistedRows
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => $"{pair.Key}={pair.Value}")));
+            Assert.Equal("2", persistedRows["InputAdjustMs"]);
+            Assert.Equal("True", persistedRows["VSyncWait"]);
         }
         catch (Exception ex)
         {
-            await WriteFailureArtifactsAsync(fixture, ex, client, "config-pads");
+            await WriteFailureArtifactsAsync(
+                fixture, ex, client, "config-pads", lastState, preDisposeScreenshot);
             throw;
         }
         finally
@@ -201,19 +252,6 @@ public sealed class ConfigPadEditSmokeTests
             E2EArtifactWriter.CopyFixtureFiles(fixture);
             await WriteProcessLogsAsync(fixture, process, "config-pads");
         }
-
-        // 11. Dispose the game, then read the authoritative rows: the edits were
-        // flushed on exit, so the database carries both persisted values.
-        await bundle.DisposeAsync();
-        var persistedRows = E2EConfigPersistence.LoadRows(fixture);
-        await E2EArtifactWriter.WriteTextAsync(
-            fixture,
-            "config-pads-persisted-rows.txt",
-            string.Join('\n', persistedRows
-                .OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => $"{pair.Key}={pair.Value}")));
-        Assert.Equal("2", persistedRows["InputAdjustMs"]);
-        Assert.Equal("True", persistedRows["VSyncWait"]);
     }
 
     /// <summary>
@@ -222,13 +260,14 @@ public sealed class ConfigPadEditSmokeTests
     /// </summary>
     private static async Task HitAndWaitValueAsync(
         JsonRpcGameClient client,
+        Func<CancellationToken, Task<GameStateSnapshot>> probe,
         int note,
         string expectedValue,
         CancellationToken cancellationToken)
     {
         await client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.FromMilliseconds(20), cancellationToken);
         await Eventually.UntilAsync(
-            token => client.GetGameStateAsync(token),
+            probe,
             state => string.Equals(state.ConfigSelectedValue, expectedValue, StringComparison.Ordinal),
             TimeSpan.FromSeconds(10),
             TimeSpan.FromMilliseconds(20),
@@ -236,20 +275,95 @@ public sealed class ConfigPadEditSmokeTests
             cancellationToken);
     }
 
+    /// <summary>
+    /// Failure artifacts covering the WHOLE run, including the post-dispose
+    /// persistence checks: final state JSON (fetched live while the game still
+    /// answers, otherwise the last state observed during the run), the exception
+    /// text, and a screenshot (live capture, else the capture taken right before
+    /// disposal, else a note). Every write is individually guarded so artifact
+    /// collection can never hide the original failure.
+    /// </summary>
     private static async Task WriteFailureArtifactsAsync(
         E2EFixture fixture,
         Exception exception,
-        JsonRpcGameClient activeClient,
-        string artifactPrefix)
+        JsonRpcGameClient client,
+        string artifactPrefix,
+        GameStateSnapshot? lastObservedState,
+        byte[]? preDisposeScreenshot)
     {
-        await E2EArtifactWriter.WriteTextAsync(
-            fixture,
-            $"{artifactPrefix}-failure.txt",
-            exception.ToString());
-        await TryWriteScreenshotAsync(
-            activeClient,
-            fixture,
-            $"{artifactPrefix}-failure-screenshot.png");
+        var notes = new List<string>();
+
+        GameStateSnapshot? failureState = null;
+        try
+        {
+            failureState = await client.GetGameStateAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // The game is gone or disposed; fall back to the last observed state.
+        }
+        failureState ??= lastObservedState;
+        if (failureState is not null)
+        {
+            try
+            {
+                await E2EArtifactWriter.WriteJsonAsync(
+                    fixture, $"{artifactPrefix}-failure-state.json", failureState);
+            }
+            catch
+            {
+            }
+        }
+        else
+        {
+            notes.Add("No game-state JSON available: the game never answered a probe.");
+        }
+
+        var screenshotWritten = false;
+        try
+        {
+            screenshotWritten = await SaveScreenshotAsync(
+                client,
+                fixture,
+                $"{artifactPrefix}-failure-screenshot.png",
+                CancellationToken.None) is not null;
+        }
+        catch
+        {
+            // The game is gone or disposed; fall back to the pre-dispose capture.
+        }
+        if (!screenshotWritten && preDisposeScreenshot is not null)
+        {
+            try
+            {
+                Directory.CreateDirectory(fixture.ArtifactRoot);
+                await File.WriteAllBytesAsync(
+                    Path.Combine(fixture.ArtifactRoot, $"{artifactPrefix}-failure-screenshot.png"),
+                    preDisposeScreenshot);
+                screenshotWritten = true;
+            }
+            catch
+            {
+            }
+        }
+        if (!screenshotWritten)
+        {
+            notes.Add("No screenshot available: the game was not alive and no pre-dispose capture succeeded.");
+        }
+
+        try
+        {
+            await E2EArtifactWriter.WriteTextAsync(
+                fixture,
+                $"{artifactPrefix}-failure.txt",
+                notes.Count == 0
+                    ? exception.ToString()
+                    : exception.ToString() + "\n\n" + string.Join('\n', notes));
+        }
+        catch
+        {
+            // Failure artifacts must never hide the original failure.
+        }
     }
 
     private static async Task WriteProcessLogsAsync(
