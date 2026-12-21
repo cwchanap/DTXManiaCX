@@ -362,8 +362,11 @@ namespace DTXMania.Test.Song
             other.BestScore = bestScore;
             other.FullCombo = false;
             await Merge(chart, other);
+            await Merge(chart, other); // a rejected import must not unlock the next one
 
-            Assert.Equal(986397, Load(chart.Id).BestScore);
+            var s = Load(chart.Id);
+            Assert.Equal(986397, s.BestScore);
+            Assert.Equal(Mas().TotalChips, s.TotalNotes); // the best record's note total
         }
 
         [Fact]
@@ -803,7 +806,7 @@ namespace DTXMania.Test.Song
             var s = Load(chart.Id);
             Assert.False(s.FullCombo);
             Assert.Equal(500, s.MaxCombo);    // NX combo is still recorded
-            Assert.Equal(1000, s.TotalNotes); // TotalChips still wins (it is the only TotalNotes source)
+            Assert.Equal(1000, s.TotalNotes); // the best record's note total
         }
 
         [Fact]

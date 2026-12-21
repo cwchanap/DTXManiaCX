@@ -52,7 +52,8 @@ namespace DTXMania.Game.Lib.Song
                     ctx.SongScores.Add(score);
                 }
 
-                // Note stats follow the best score. NX tracks the best achievement rate independently in HiSkill.
+                // Note stats and the note total follow the best score, as on CX's own save
+                // path. NX tracks the best achievement rate independently in HiSkill.
                 if (data.BestScore > score.BestScore)
                 {
                     score.BestScore = data.BestScore;
@@ -61,6 +62,7 @@ namespace DTXMania.Game.Lib.Song
                     score.BestGood = data.BestGood;
                     score.BestPoor = data.BestPoor;
                     score.BestMiss = data.BestMiss;
+                    score.TotalNotes = data.TotalChips;
                 }
                 else if (data.TotalChips > 0
                     && score.TotalNotes == data.TotalChips
@@ -84,7 +86,6 @@ namespace DTXMania.Game.Lib.Song
                 {
                     score.BestAchievementRate = data.BestAchievementRate;
                 }
-                score.TotalNotes = Math.Max(score.TotalNotes, data.TotalChips);
                 score.MaxCombo = Math.Max(score.MaxCombo, data.BestMaxCombo);
                 var nxSkillRecord = data.HighSkill > score.HighSkill;
                 score.HighSkill = Math.Max(score.HighSkill, data.HighSkill);
