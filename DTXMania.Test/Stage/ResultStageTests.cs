@@ -78,7 +78,7 @@ namespace DTXMania.Test.Stage
         #region Telemetry Tests
 
         [Fact]
-        public void PopulateTelemetry_BeforeSharedDataExtraction_ShouldUseImmutablePerformanceResult()
+        public void PopulateTelemetry_BeforeSharedDataExtraction_ShouldUseImmutablePerformanceResultWithoutStaleState()
         {
 #pragma warning disable SYSLIB0050
             var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
@@ -97,12 +97,15 @@ namespace DTXMania.Test.Stage
                 PitchSemitones = -4
             };
 
-            // StageManager exposes the activating stage before OnActivate copies the
-            // payload into the live fields, so telemetry must not depend on that copy.
+            // StageManager exposes the activating stage before OnActivate initializes the
+            // new run's presentation/save state. Payload run facts may publish in that
+            // window, but state left by the previous activation must not be attributed to it.
             SetPrivateField(stage, "_transitionPayload", new PerformanceResult(
                 summary, selectedSong, 0, EInstrumentPart.DRUMS, 123, 45.6));
             SetPrivateField(stage, "_scoreSaveState", ResultSaveState.Failed);
             SetPrivateField(stage, "_scoreSaveError", "database busy");
+            SetPrivateField(stage, "_resultSoundPath", "Sounds/previous-result.ogg");
+            SetPrivateField(stage, "_newRecordSoundStarted", true);
 
             var telemetry = new GameTelemetrySnapshot();
 
@@ -122,8 +125,95 @@ namespace DTXMania.Test.Stage
             Assert.True(telemetry.PlaybackProfileFrozen);
             Assert.Equal(123, telemetry.PlaybackAnchorCapturedFrameCount);
             Assert.Equal(45.6, telemetry.PlaybackAnchorSongTimeMs);
-            Assert.Equal("Failed", telemetry.ScoreSaveStatus);
-            Assert.Equal("database busy", telemetry.ScoreSaveError);
+            Assert.Equal("NotStarted", telemetry.ScoreSaveStatus);
+            Assert.Null(telemetry.ScoreSaveError);
+            Assert.Null(telemetry.ResultSoundPath);
+            Assert.Null(telemetry.NewRecord);
+            Assert.False(telemetry.NewRecordSoundStarted);
+        }
+
+        [Fact]
+        public void PopulateTelemetry_WithNullPayload_ShouldNotReportCompletedRunMetrics()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            SetPrivateField(stage, "_transitionPayload", null);
+            InvokePrivateMethod(stage, "ExtractSharedData");
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.NotNull(GetPrivateField<PerformanceSummary>(stage, "_performanceSummary"));
+            Assert.Null(telemetry.SelectedSongTitle);
+            Assert.Null(telemetry.StageCompleted);
+            Assert.Null(telemetry.Score);
+            Assert.Null(telemetry.CompletionReason);
+        }
+
+        [Fact]
+        public void PopulateTelemetry_WithNullSummaryFallback_ShouldNotReportCompletedRunMetrics()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var song = new SongListNode { Title = "Fallback Song" };
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(
+                null!, song, 2, EInstrumentPart.DRUMS, 123, 45.6));
+            InvokePrivateMethod(stage, "ExtractSharedData");
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.NotNull(GetPrivateField<PerformanceSummary>(stage, "_performanceSummary"));
+            // Identity/anchor facts still belong to the payload, but the default summary
+            // created for the fallback screen is not evidence of a completed run.
+            Assert.Equal("Fallback Song", telemetry.SelectedSongTitle);
+            Assert.Equal(2, telemetry.SelectedDifficulty);
+            Assert.Equal(123, telemetry.PlaybackAnchorCapturedFrameCount);
+            Assert.Equal(45.6, telemetry.PlaybackAnchorSongTimeMs);
+            Assert.Null(telemetry.StageCompleted);
+            Assert.Null(telemetry.Score);
+            Assert.Null(telemetry.CompletionReason);
+        }
+
+        [Fact]
+        public void PopulateTelemetry_AfterDeactivate_ShouldClearPublishedState()
+        {
+#pragma warning disable SYSLIB0050
+            var stage = (ResultStage)FormatterServices.GetUninitializedObject(typeof(ResultStage));
+#pragma warning restore SYSLIB0050
+            var selectedSong = new SongListNode { Title = "Reused Stage Song" };
+            var summary = new PerformanceSummary
+            {
+                Score = 1000000,
+                ClearFlag = true,
+                CompletionReason = CompletionReason.SongComplete
+            };
+            SetPrivateField(stage, "_transitionPayload", new PerformanceResult(
+                summary, selectedSong, 0, EInstrumentPart.DRUMS));
+            SetPrivateField(stage, "_resultSoundPath", "Sounds/Stage clear.ogg");
+            SetPrivateField(stage, "_newRecordSoundStarted", true);
+            SetPrivateField(stage, "_scoreSaveState", ResultSaveState.Failed);
+            SetPrivateField(stage, "_scoreSaveError", "database busy");
+            InvokePrivateMethod(stage, "PublishTelemetry");
+
+            var activeTelemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(activeTelemetry);
+            Assert.Equal("Sounds/Stage clear.ogg", activeTelemetry.ResultSoundPath);
+            Assert.Equal("Failed", activeTelemetry.ScoreSaveStatus);
+
+            SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+            stage.Deactivate();
+
+            var inactiveTelemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(inactiveTelemetry);
+            Assert.Null(inactiveTelemetry.SelectedSongTitle);
+            Assert.Null(inactiveTelemetry.Score);
+            Assert.Null(inactiveTelemetry.ResultSoundPath);
+            Assert.False(inactiveTelemetry.NewRecordSoundStarted);
+            Assert.Equal("NotStarted", inactiveTelemetry.ScoreSaveStatus);
+            Assert.Null(inactiveTelemetry.ScoreSaveError);
         }
 
         #endregion

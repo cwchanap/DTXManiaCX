@@ -1973,6 +1973,26 @@ public class ConfigStageLogicTests
         }
     }
 
+    [Fact]
+    public void EditingInputAdjust_Left_ShouldLowerByOneStep()
+    {
+        var (stage, configManager, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            configManager.Config.InputAdjustMs = 0;
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            SetKeyboardStates(stage, new KeyboardState(Keys.Enter), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput"); // enter edit mode
+
+            SetKeyboardStates(stage, new KeyboardState(Keys.Left), new KeyboardState());
+            ReflectionHelpers.InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(-1, configManager.Config.InputAdjustMs);
+            Assert.True(ReflectionHelpers.GetPrivateField<bool>(stage, "_editingValue"));
+        }
+    }
+
     [Theory]
     [InlineData(-99, Keys.Down)]
     [InlineData(99, Keys.Up)]
@@ -4956,6 +4976,31 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
+    public void PopulateTelemetry_AfterDeactivate_ShouldClearPublishedSnapshot()
+    {
+        // StageManager exposes the reused instance before OnActivate on re-entry. Clearing
+        // the snapshot on deactivation means that window cannot republish the prior visit.
+        var (stage, _, inputManager) = CreateStageWithConfig();
+        using (inputManager)
+        {
+            InitializeStageMenu(stage, includePanels: false);
+            SelectItemForEditing(stage, "Input Adjust");
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+            var beforeDeactivate = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(beforeDeactivate);
+            Assert.Equal("Input Adjust", beforeDeactivate.ConfigSelectedItem);
+
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnDeactivate");
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Null(telemetry.ConfigSelectedItem);
+            Assert.Null(telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+        }
+    }
+
+    [Fact]
     public void PopulateTelemetry_ShouldNotTouchLiveItemsOnTheHttpThread()
     {
         // Ruling R5′: PopulateTelemetry runs on the HTTP thread and item getters touch
@@ -5024,9 +5069,9 @@ public class ConfigStageLogicTests
     [Fact]
     public void PopulateTelemetry_AfterAltEnterChord_ShouldPublishFlippedFullscreenValue()
     {
-        // Ruling R8: the Alt+Enter chord path returns early, bypassing the telemetry
-        // publish — after ONE chord update the snapshot must already report the flipped
-        // value, not the stale pre-chord one (and Enter must not read as editing).
+        // Ruling R8: the Alt+Enter chord path consumes the press but still reaches the
+        // telemetry publish — after ONE chord update the snapshot must already report the
+        // flipped value, not the pre-chord one (and Enter must not read as editing).
         var (stage, configManager, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
@@ -5052,7 +5097,7 @@ public class ConfigStageLogicTests
             Assert.True(configManager.Config.FullScreen); // the flip happened
             stage.PopulateTelemetry(telemetry);
             Assert.Equal("Fullscreen", telemetry.ConfigSelectedItem);
-            Assert.Equal("ON", telemetry.ConfigSelectedValue); // stale snapshot still says OFF
+            Assert.Equal("ON", telemetry.ConfigSelectedValue); // chord publishes in the same update
             Assert.False(telemetry.ConfigValueEditing);        // Enter consumed, not an edit
         }
     }
@@ -5060,9 +5105,8 @@ public class ConfigStageLogicTests
     [Fact]
     public void PopulateTelemetry_WhilePanelActive_ShouldStillPublish()
     {
-        // Ruling R8: the active-panel path also returns early, so panel frames never
-        // publish and telemetry reports nulls by omission. One panel-active update must
-        // still publish the selection held before the panel opened.
+        // Ruling R8: the active-panel path also reaches the telemetry publish, so one
+        // panel-active update still publishes the selection held before the panel opened.
         var (stage, _, inputManager) = CreateStageWithConfig();
         using (inputManager)
         {
@@ -5079,7 +5123,7 @@ public class ConfigStageLogicTests
 
             stage.PopulateTelemetry(telemetry);
             Assert.Same(panel, ReflectionHelpers.GetPrivateField<IConfigOverlayPanel>(stage, "_activePanel"));
-            Assert.Equal("VSync Wait", telemetry.ConfigSelectedItem); // RED: null (never published)
+            Assert.Equal("VSync Wait", telemetry.ConfigSelectedItem); // panel updates still publish
             Assert.Equal("ON", telemetry.ConfigSelectedValue);        // VSyncWait defaults to true
             Assert.False(telemetry.ConfigValueEditing);
         }

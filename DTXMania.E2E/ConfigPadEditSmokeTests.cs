@@ -223,7 +223,8 @@ public sealed class ConfigPadEditSmokeTests
             // failure keeps its diagnostics once the game is gone.
             try
             {
-                lastState = await client.GetGameStateAsync(CancellationToken.None);
+                using var stateTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                lastState = await client.GetGameStateAsync(stateTimeout.Token);
             }
             catch
             {
@@ -358,7 +359,8 @@ public sealed class ConfigPadEditSmokeTests
         GameStateSnapshot? failureState = null;
         try
         {
-            failureState = await client.GetGameStateAsync(CancellationToken.None);
+            using var stateTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            failureState = await client.GetGameStateAsync(stateTimeout.Token);
         }
         catch
         {
@@ -385,11 +387,12 @@ public sealed class ConfigPadEditSmokeTests
         var screenshotWritten = false;
         try
         {
+            using var screenshotTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             screenshotWritten = await SaveScreenshotAsync(
                 client,
                 fixture,
                 $"{artifactPrefix}-failure-screenshot.png",
-                CancellationToken.None) is not null;
+                screenshotTimeout.Token) is not null;
         }
         catch (Exception captureOrWrite)
         {

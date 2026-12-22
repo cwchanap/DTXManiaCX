@@ -76,6 +76,21 @@ namespace DTXMania.Game.Lib.Stage
         private string? _resultSoundPath;
         private bool _newRecordSoundStarted;
 
+        private sealed record ResultTelemetrySnapshot(
+            string? ResultSoundPath,
+            bool? NewRecord,
+            bool NewRecordSoundStarted,
+            ResultSaveState ScoreSaveState,
+            string? ScoreSaveError);
+
+        private static readonly ResultTelemetrySnapshot InactiveTelemetry = new(
+            null,
+            null,
+            false,
+            ResultSaveState.NotStarted,
+            null);
+        private volatile ResultTelemetrySnapshot? _telemetrySnapshot;
+
         // State
         private double _elapsedTime = 0.0;
         private SongChart? _scoreSaveChart;
@@ -136,6 +151,13 @@ namespace DTXMania.Game.Lib.Stage
 
         protected override void OnActivate()
         {
+            // No presentation/save fact from a previous activation may be attributed to
+            // this payload while the new run is still initializing.
+            _telemetrySnapshot = null;
+            _resultModel = null;
+            _resultSoundPath = null;
+            _newRecordSoundStarted = false;
+
             ExtractSharedData();
             _scoreSaveChart = null;
             _scoreSaveInstrument = EInstrumentPart.DRUMS;
@@ -158,12 +180,11 @@ namespace DTXMania.Game.Lib.Stage
             InitializeComponents();
             _revealState = new ResultRevealState();
             _newRecordSoundPlayed = false;
-            _resultSoundPath = null;
-            _newRecordSoundStarted = false;
             // StageManager caches this stage instance across plays: without the reset,
             // every result after the first would be silently skipped.
             _resultScreenshotRequested = false;
             PlayResultSound();
+            PublishTelemetry();
 
             // Clear any pending input commands to prevent auto-transition
             if (_inputManager != null)
@@ -176,10 +197,17 @@ namespace DTXMania.Game.Lib.Stage
 
         protected override void OnDeactivate()
         {
+            // The stage instance is reused; after teardown only the inactive defaults may
+            // be visible until the next activation publishes its own initialized state.
+            _telemetrySnapshot = null;
+
             ObserveOutstandingSaveTask();
 
             // Clean up components
             CleanupComponents();
+            _resultModel = null;
+            _scoreSaveState = ResultSaveState.NotStarted;
+            _scoreSaveError = null;
         }
 
         protected override void OnUpdate(double deltaTime)
@@ -777,6 +805,7 @@ namespace DTXMania.Game.Lib.Stage
                 : null;
             _resultModel?.SetSavePresentation(
                 new ResultSavePresentation(_scoreSaveState, _scoreSaveError));
+            PublishTelemetry();
         }
 
         private void ObserveOutstandingSaveTask()
@@ -918,6 +947,7 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             _resultSoundPath = ResultSoundPathFor(_resultModel.PlateKind);
+            PublishTelemetry();
         }
 
         private void PlayNewRecordSoundIfReady()
@@ -926,7 +956,10 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             if (_newRecordSound?.Play() != null)
+            {
                 _newRecordSoundStarted = true;
+                PublishTelemetry();
+            }
             _newRecordSoundPlayed = true;
         }
 
@@ -979,6 +1012,16 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Telemetry
 
+        private void PublishTelemetry()
+        {
+            _telemetrySnapshot = new ResultTelemetrySnapshot(
+                _resultSoundPath,
+                _resultModel?.NewRecord,
+                _newRecordSoundStarted,
+                _scoreSaveState,
+                _scoreSaveError);
+        }
+
         public void PopulateTelemetry(GameTelemetrySnapshot telemetry)
         {
             ArgumentNullException.ThrowIfNull(telemetry);
@@ -998,12 +1041,15 @@ namespace DTXMania.Game.Lib.Stage
                 }
             }
 
-            telemetry.ResultSoundPath = _resultSoundPath;
-            telemetry.NewRecord = _resultModel?.NewRecord;
-            telemetry.NewRecordSoundStarted = _newRecordSoundStarted;
-
-            telemetry.ScoreSaveStatus = _scoreSaveState.ToString();
-            telemetry.ScoreSaveError = _scoreSaveError;
+            // Presentation and save facts are copied as one update-thread publication.
+            // Before activation publishes (or after deactivation clears it), the inactive
+            // defaults cannot attribute a previous run's state to the payload above.
+            var state = _telemetrySnapshot ?? InactiveTelemetry;
+            telemetry.ResultSoundPath = state.ResultSoundPath;
+            telemetry.NewRecord = state.NewRecord;
+            telemetry.NewRecordSoundStarted = state.NewRecordSoundStarted;
+            telemetry.ScoreSaveStatus = state.ScoreSaveState.ToString();
+            telemetry.ScoreSaveError = state.ScoreSaveError;
         }
 
         #endregion

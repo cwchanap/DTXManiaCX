@@ -495,6 +495,11 @@ namespace DTXMania.Game.Lib.Stage
         {
             Logger.LogDebug("Deactivating Config Stage");
 
+            // StageManager reuses this instance and exposes it before OnActivate on re-entry;
+            // an old snapshot must not survive the transition out.
+            _editingValue = false;
+            _telemetryState = null;
+
             CancelSongOperationForDeactivation();
             FlushPendingSaveSafely();
 
