@@ -740,7 +740,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="columnIndex">Sprite sheet column index (0-11)</param>
         /// <returns>Sprite width in pixels</returns>
-        private int GetSpriteWidthForColumn(int columnIndex)
+        internal static int GetSpriteWidthForColumn(int columnIndex)
         {
             return columnIndex switch
             {
@@ -849,7 +849,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="columnIndex">Sprite sheet column index (0-11)</param>
         /// <returns>Source rectangle for the sprite</returns>
-        private Rectangle GetCustomSpriteSourceRectangleForColumn(int columnIndex)
+        internal static Rectangle GetCustomSpriteSourceRectangleForColumn(int columnIndex)
         {
             if (columnIndex < 0 || columnIndex >= 12)
                 return new Rectangle(0, 0, 64, DrumChipsSpriteHeight); // Default
