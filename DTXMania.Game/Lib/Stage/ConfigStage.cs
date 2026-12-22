@@ -417,6 +417,7 @@ namespace DTXMania.Game.Lib.Stage
             // screen edits in one display pass, so the live window never overwrites them.
             // The chord and panel branches fall through instead of returning early (ruling
             // R8), so every non-FadeOut update publishes the telemetry snapshot exactly once.
+            var activeAtEntry = CurrentPhase != StagePhase.Inactive;
             if ((_currentKeyboardState.IsKeyDown(Keys.LeftAlt) || _currentKeyboardState.IsKeyDown(Keys.RightAlt)) &&
                 _currentKeyboardState.IsKeyDown(Keys.Enter) &&
                 !_previousKeyboardState.IsKeyDown(Keys.Enter))
@@ -431,6 +432,13 @@ namespace DTXMania.Game.Lib.Stage
             {
                 HandleInput();
             }
+
+            // A navigation item (Drum Key Mapping) completes its InstantTransition
+            // synchronously inside the input branch: OnDeactivate — which clears the
+            // telemetry snapshot — has already run when execution resumes here, and
+            // republishing would resurrect the previous selection underneath it.
+            if (activeAtEntry && CurrentPhase == StagePhase.Inactive)
+                return;
 
             PublishTelemetryState();
             UpdateItemScroll(deltaTime);

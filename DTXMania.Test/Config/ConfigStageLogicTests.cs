@@ -5001,6 +5001,61 @@ public class ConfigStageLogicTests
     }
 
     [Fact]
+    public void PopulateTelemetry_AfterInstantNavigationAway_ShouldNotRepublishSnapshot()
+    {
+        // Drum Key Mapping navigates on an InstantTransition, so the real StageManager
+        // deactivates Config synchronously INSIDE the same OnUpdate whose input handling
+        // triggered the navigation. Execution then resumes in that OnUpdate — the publish
+        // must not resurrect the snapshot OnDeactivate just cleared, because StageManager
+        // exposes this reused instance before OnActivate finishes on re-entry, and a poll
+        // in that window would read the previous visit's selection.
+        var configManager = new ConfigManager();
+        var inputManager = new InputManager(configManager, new TestMidiDeviceBackend());
+        var game = ReflectionHelpers.CreateGame();
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.ConfigManager), configManager);
+        ReflectionHelpers.SetProperty(game, nameof(BaseGame.InputManager), inputManager);
+        var stage = new LifecycleConfigStage(game);
+        using (inputManager)
+        using (var stageManager = new StageManager(game))
+        {
+            var drumConfigStage = new NoOpStage(StageType.DrumConfig);
+            var stages = ReflectionHelpers.GetPrivateField<Dictionary<StageType, IStage>>(
+                stageManager, "_stages");
+            Assert.NotNull(stages);
+            stages![StageType.Config] = stage;
+            stages[StageType.DrumConfig] = drumConfigStage;
+            stage.StageManager = stageManager;
+            drumConfigStage.StageManager = stageManager;
+
+            // Real entry: activation builds the item list; one keyless update publishes
+            // the Drum Key Mapping selection so a snapshot exists to resurrect.
+            stageManager.ChangeStage(StageType.Config, new InstantTransition());
+            Assert.Same(stage, stageManager.CurrentStage);
+            SelectItemForEditing(stage, "Drum Key Mapping");
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+            var beforeNavigation = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(beforeNavigation);
+            Assert.Equal("Drum Key Mapping", beforeNavigation.ConfigSelectedItem);
+
+            // One Enter update: HandleInput activates the navigation item, the instant
+            // transition completes synchronously (Config deactivated mid-OnUpdate), and
+            // execution resumes in the same OnUpdate.
+            Assert.True(inputManager.InjectButton("Key.Enter", isPressed: true));
+            inputManager.Update(0.016);
+            ReflectionHelpers.InvokePrivateMethod(stage, "OnUpdate", 0.016);
+
+            Assert.Same(drumConfigStage, stageManager.CurrentStage);
+            Assert.Equal(StagePhase.Inactive, stage.CurrentPhase);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Null(telemetry.ConfigSelectedItem);
+            Assert.Null(telemetry.ConfigSelectedValue);
+            Assert.False(telemetry.ConfigValueEditing);
+        }
+    }
+
+    [Fact]
     public void PopulateTelemetry_ShouldNotTouchLiveItemsOnTheHttpThread()
     {
         // Ruling R5′: PopulateTelemetry runs on the HTTP thread and item getters touch
