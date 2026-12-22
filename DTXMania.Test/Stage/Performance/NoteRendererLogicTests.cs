@@ -476,9 +476,7 @@ public class NoteRendererLogicTests
     [InlineData(99, 64)]
     public void GetSpriteWidthForColumn_ShouldReturnExpectedWidths(int columnIndex, int expectedWidth)
     {
-        var renderer = CreateRenderer();
-
-        var result = ReflectionHelpers.InvokePrivateMethod<int>(renderer, "GetSpriteWidthForColumn", columnIndex);
+        var result = NoteRenderer.GetSpriteWidthForColumn(columnIndex);
 
         Assert.Equal(expectedWidth, result);
     }
@@ -521,9 +519,7 @@ public class NoteRendererLogicTests
     [InlineData(11, 662, 58)]
     public void GetCustomSpriteSourceRectangleForColumn_ShouldUseExpectedOffsetsAndWidths(int columnIndex, int expectedX, int expectedWidth)
     {
-        var renderer = CreateRenderer();
-
-        var result = ReflectionHelpers.InvokePrivateMethod<Rectangle>(renderer, "GetCustomSpriteSourceRectangleForColumn", columnIndex);
+        var result = NoteRenderer.GetCustomSpriteSourceRectangleForColumn(columnIndex);
 
         Assert.Equal(expectedX, result.X);
         Assert.Equal(expectedWidth, result.Width);

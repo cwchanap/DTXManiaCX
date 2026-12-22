@@ -84,7 +84,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal static void PrepareFirstHit()
         {
             FirstHitWarmup.Compile<NxAttackEffectManager>(nameof(Spawn), nameof(SpawnStars), nameof(SpawnChipFragments),
-                nameof(SpawnWaves), nameof(GetArtLane), nameof(GetChipColumn), nameof(GetChipFragmentSource), nameof(GetDrumChipColumnX),
+                nameof(SpawnWaves), nameof(GetArtLane), nameof(GetChipCell), nameof(GetChipFragmentSource),
                 nameof(DrawPrimarySpark), nameof(DrawParticle), nameof(CenteredDestination), nameof(RotationDrawDestination));
             FirstHitWarmup.Compile<PrimarySparkInstance>(nameof(PrimarySparkInstance.GetNxStaticFirePosition),
                 nameof(PrimarySparkInstance.GetNxStaticFireScale));
@@ -93,10 +93,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private const int ChipFragmentSourceY = 640;
         private const int ChipFragmentSourceHeight = 64;
-        private static readonly int[] DrumChipColumnWidths =
-        {
-            70, 58, 64, 56, 56, 56, 74, 48, 58, 74, 48, 56
-        };
 
         // Skins have no left bass spark or star art; its chip is the bass drum's purple, so
         // it uses BD's.
@@ -446,7 +442,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void SpawnChipFragments(int lane, int channel, bool colorCodedLeftBass, Vector2 origin)
         {
-            if (_chipTexture == null || GetChipColumn(channel, colorCodedLeftBass, _nxChipSheet) is not { } column)
+            if (_chipTexture == null || GetChipCell(channel, colorCodedLeftBass, _nxChipSheet) is not { } chipCell)
                 return;
 
             for (var i = 0; i < _settings.ChipFragmentCount; i++)
@@ -456,7 +452,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     direction * NextFloat(_settings.ChipVelocityXMin, _settings.ChipVelocityXMax),
                     NextFloat(_settings.ChipVelocityYMin, _settings.ChipVelocityYMax));
 
-                var source = GetChipFragmentSource(column, i, _chipTexture.Width, _chipTexture.Height);
+                var source = GetChipFragmentSource(chipCell, i, _chipTexture.Width, _chipTexture.Height);
                 if (source == Rectangle.Empty)
                     continue;
 
@@ -610,24 +606,24 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// The column <see cref="NoteRenderer"/> draws a channel's chip from, or null for a
+        /// The sheet cell <see cref="NoteRenderer"/> draws a channel's chip from, or null for a
         /// channel without a chip.
         /// </summary>
-        private static (int X, int Width)? GetChipColumn(int channel, bool colorCodedLeftBass, bool nxChipSheet)
+        private static Rectangle? GetChipCell(int channel, bool colorCodedLeftBass, bool nxChipSheet)
         {
             if (nxChipSheet)
-                return NoteRenderer.GetNxChipCell(channel, colorCodedLeftBass) is { } cell ? (cell.X, cell.Width) : null;
+                return NoteRenderer.GetNxChipCell(channel, colorCodedLeftBass);
 
             var column = NoteRenderer.GetSpriteColumnForChannel(channel, colorCodedLeftBass);
-            return column < 0 ? null : (GetDrumChipColumnX(column), DrumChipColumnWidths[column]);
+            return column < 0 ? null : NoteRenderer.GetCustomSpriteSourceRectangleForColumn(column);
         }
 
-        private static Rectangle GetChipFragmentSource((int X, int Width) column, int side, int sheetWidth, int sheetHeight)
+        private static Rectangle GetChipFragmentSource(Rectangle chipCell, int side, int sheetWidth, int sheetHeight)
         {
             if (sheetHeight < ChipFragmentSourceY + ChipFragmentSourceHeight)
                 return Rectangle.Empty;
 
-            var (columnX, columnWidth) = column;
+            var (columnX, columnWidth) = (chipCell.X, chipCell.Width);
             var fragmentWidth = Math.Max(8, columnWidth / 2);
             var fragmentX = side % 2 == 0
                 ? columnX
@@ -650,17 +646,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 ChipFragmentSourceY,
                 fragmentWidth,
                 ChipFragmentSourceHeight);
-        }
-
-        private static int GetDrumChipColumnX(int column)
-        {
-            var x = 0;
-            for (var i = 0; i < column; i++)
-            {
-                x += DrumChipColumnWidths[i];
-            }
-
-            return x;
         }
 
         private ITexture? LoadArt(IResourceManager resourceManager, Func<int, string> getPath, int artLane)
