@@ -10,10 +10,10 @@ All fixture edits are in `DTXMania.Test/Helpers/AudioTestAttributes.cs`.
 
 ## 1. Add the failing regression test
 
-- [ ] In `PlayingSoundInstance`, replace `s_silencePcm` and its comment. The test needs the constant to compile:
+- [ ] In `PlayingSoundInstance`, replace `s_silencePcm` and its comment. The test needs the constant to compile. Keep the length at one second for now, so a short stall cannot end the unlooped sound before the test reaches its first check:
 
   ```csharp
-  internal const int BufferDurationMs = 100;
+  internal const int BufferDurationMs = 1000;
 
   // Mono PCM16 silence: a real source needs a real buffer. Create() loops
   // it, so playback never ends on its own during a slow test.
@@ -56,6 +56,7 @@ All fixture edits are in `DTXMania.Test/Helpers/AudioTestAttributes.cs`.
 
 ## 2. Fix the fixture
 
+- [ ] Change `BufferDurationMs` from `1000` to `100`.
 - [ ] Replace the body of `PlayingSoundInstance.Create()`. It now loops the instance and disposes it on every failure:
 
   ```csharp
@@ -88,6 +89,15 @@ All fixture edits are in `DTXMania.Test/Helpers/AudioTestAttributes.cs`.
   return true;
   ```
 
+- [ ] In `AudioTestGate`, skip the probe under the null driver:
+
+  ```csharp
+  // CI selects the null driver, which needs no audio hardware. A failure
+  // there is a real bug, so run the tests and let them fail, not skip.
+  private static readonly Lazy<bool> s_isAvailable = new(() =>
+      Environment.GetEnvironmentVariable("ALSOFT_DRIVERS") == "null" || ProbeAvailability());
+  ```
+
 - [ ] Change `CreateEffect()` from `internal` to `private`.
 - [ ] Rerun the test from step 1 and confirm it passes.
 
@@ -100,6 +110,7 @@ All fixture edits are in `DTXMania.Test/Helpers/AudioTestAttributes.cs`.
 Every check is automated and run by the agent. This ticket changes test code only, so the game MCP tools have nothing to exercise and no screenshot check applies. The end-to-end flow here is the unit suite in CI, read through the GitHub MCP tools or `gh`.
 
 - [ ] **Regression test:** `Create_WhenTestStallsPastBufferLength_ShouldStillBePlaying` fails before step 2 and passes after it.
+- [ ] **A broken fixture fails, not skips:** temporarily delete `instance.Play();` from `Create()` and run the command from step 1 under `ALSOFT_DRIVERS=null`. The test must be reported as Failed with `SoundEffectInstance did not reach the Playing state.` Restore the line and confirm the test passes.
 - [ ] **Repeated macOS runs, as the ticket asks:** run the new test and the three affected tests 20 times. The script exits non-zero if any run fails, crashes or skips a test:
 
   ```bash
@@ -115,5 +126,5 @@ Every check is automated and run by the agent. This ticket changes test code onl
 
 - [ ] **Full unit suite on macOS:** `ALSOFT_DRIVERS=null dotnet test DTXMania.Test/DTXMania.Test.csproj` reports zero failures.
 - [ ] **Formatting:** `dotnet format --verify-no-changes`, run from the repo root as in CI, exits 0.
-- [ ] **CI:** `build-and-test-macos` and `build-and-test-windows` pass on the final PR commit, and the four tests above are reported as Passed, not Skipped, in the macOS log.
+- [ ] **CI:** mark the PR ready for review, because both desktop jobs skip draft PRs. `build-and-test-macos` and `build-and-test-windows` then pass on the final commit, and both logs report the four tests above as Passed, not Skipped.
 - [ ] **Scope:** `git diff --stat origin/main -- DTXMania.Game` prints nothing.
