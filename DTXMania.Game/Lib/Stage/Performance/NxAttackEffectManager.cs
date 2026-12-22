@@ -148,6 +148,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         internal int ActivePrimarySparkCountForTesting => _primarySparks.Count;
 
+        internal IReadOnlyList<ParticleInstance> ActiveParticlesForTesting => _particles;
+
         internal int ActiveParticleCountForTesting => _particles.Count;
 
         // The following test hooks record Spawn() *invocations*, not successful
@@ -661,22 +663,25 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (hiHat?.Texture is not { IsDisposed: false } source)
                 return hiHat;
 
+            Texture2D? texture = null;
             try
             {
                 var pixels = hiHat.GetColorData();
                 ConvertToGrey(pixels);
-                var texture = new Texture2D(source.GraphicsDevice, source.Width, source.Height);
+                texture = new Texture2D(source.GraphicsDevice, source.Width, source.Height);
                 texture.SetData(pixels);
-                var grey = new ManagedTexture(source.GraphicsDevice, texture, hiHat.SourcePath)
+                var grey = new ManagedTexture(source.GraphicsDevice, texture, hiHat.SourcePath + "_grey")
                 {
                     DisposeWhenUnreferenced = true
                 };
+                texture = null; // grey owns it now
                 grey.AddReference();
                 hiHat.RemoveReference();
                 return grey;
             }
             catch (Exception)
             {
+                texture?.Dispose();
                 return hiHat;
             }
         }
