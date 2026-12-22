@@ -6,10 +6,10 @@ namespace DTXMania.Test.Helpers
 {
     /// <summary>
     /// Capability probe for tests that need a real playing
-    /// <see cref="SoundEffectInstance"/>. The canonical suite runs under
-    /// ALSOFT_DRIVERS=null, which provides a working OpenAL context; where no
-    /// context can be created the dependent tests report Skipped instead of
-    /// fabricating playback state.
+    /// <see cref="SoundEffectInstance"/>. Locally, where no OpenAL context can
+    /// be created, the dependent tests report Skipped instead of fabricating
+    /// playback state. Under ALSOFT_DRIVERS=null (CI) they always run, and a
+    /// broken fixture fails them rather than skipping.
     /// </summary>
     public static class AudioTestGate
     {

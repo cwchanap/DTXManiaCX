@@ -127,4 +127,4 @@ Every check is automated and run by the agent. This ticket changes test code onl
 - [ ] **Full unit suite on macOS:** `ALSOFT_DRIVERS=null dotnet test DTXMania.Test/DTXMania.Test.csproj` reports zero failures.
 - [ ] **Formatting:** `dotnet format --verify-no-changes`, run from the repo root as in CI, exits 0.
 - [ ] **CI:** mark the PR ready for review, because both desktop jobs skip draft PRs. `build-and-test-macos` and `build-and-test-windows` then pass on the final commit, and both logs report the four tests above as Passed, not Skipped.
-- [ ] **Scope:** `git diff --stat origin/main -- DTXMania.Game` prints nothing.
+- [ ] **Scope:** `git diff --stat origin/main...HEAD -- DTXMania.Game` prints nothing.
