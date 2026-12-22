@@ -22,7 +22,7 @@ namespace DTXMania.Game.Lib.Stage
         protected StagePhase _currentPhase = StagePhase.Inactive;
         protected bool _disposed = false;
         protected bool _isFirstUpdate = true;
-        protected StageTransitionPayload? _transitionPayload;
+        protected volatile StageTransitionPayload? _transitionPayload;
 
         private ILogger? _logger;
 
