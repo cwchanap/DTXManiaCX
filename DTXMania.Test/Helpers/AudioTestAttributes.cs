@@ -16,7 +16,10 @@ namespace DTXMania.Test.Helpers
         public const string SkipReason =
             "Requires a working OpenAL context (e.g. ALSOFT_DRIVERS=null or a real audio device).";
 
-        private static readonly Lazy<bool> s_isAvailable = new(ProbeAvailability);
+        // CI selects the null driver, which needs no audio hardware. A failure
+        // there is a real bug, so run the tests and let them fail, not skip.
+        private static readonly Lazy<bool> s_isAvailable = new(() =>
+            Environment.GetEnvironmentVariable("ALSOFT_DRIVERS") == "null" || ProbeAvailability());
 
         public static bool IsAvailable => s_isAvailable.Value;
 
@@ -24,10 +27,8 @@ namespace DTXMania.Test.Helpers
         {
             try
             {
-                using var effect = PlayingSoundInstance.CreateEffect();
-                using var instance = effect.CreateInstance();
-                instance.Play();
-                return instance.State == SoundState.Playing;
+                using var playing = PlayingSoundInstance.Create();
+                return true;
             }
             catch
             {
@@ -73,9 +74,11 @@ namespace DTXMania.Test.Helpers
     /// </summary>
     public sealed class PlayingSoundInstance : IDisposable
     {
-        // One second of mono PCM16 silence: a real source needs a real buffer,
-        // and the duration outlives any test assertion window.
-        private static readonly byte[] s_silencePcm = new byte[88200];
+        internal const int BufferDurationMs = 100;
+
+        // Mono PCM16 silence: a real source needs a real buffer. Create() loops
+        // it, so playback never ends on its own during a slow test.
+        private static readonly byte[] s_silencePcm = new byte[44100 * 2 * BufferDurationMs / 1000];
 
         private readonly SoundEffect _effect;
 
@@ -87,7 +90,7 @@ namespace DTXMania.Test.Helpers
 
         public SoundEffectInstance Instance { get; }
 
-        internal static SoundEffect CreateEffect()
+        private static SoundEffect CreateEffect()
             => new(s_silencePcm, 44100, AudioChannels.Mono);
 
         /// <summary>
@@ -98,13 +101,14 @@ namespace DTXMania.Test.Helpers
         public static PlayingSoundInstance Create()
         {
             var effect = CreateEffect();
+            SoundEffectInstance? instance = null;
             try
             {
-                var instance = effect.CreateInstance();
+                instance = effect.CreateInstance();
+                instance.IsLooped = true;
                 instance.Play();
                 if (instance.State != SoundState.Playing)
                 {
-                    instance.Dispose();
                     throw new InvalidOperationException(
                         "SoundEffectInstance did not reach the Playing state.");
                 }
@@ -112,6 +116,7 @@ namespace DTXMania.Test.Helpers
             }
             catch
             {
+                instance?.Dispose();
                 effect.Dispose();
                 throw;
             }
