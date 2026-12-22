@@ -53,6 +53,12 @@ namespace DTXMania.Game.Lib.Song.Entities
         public int Lane { get; set; }
 
         /// <summary>
+        /// DTX channel of the judged note, which tells apart notes that share a lane
+        /// (left pedal 0x1B and left bass 0x1C); 0 when unknown
+        /// </summary>
+        public int Channel { get; set; }
+
+        /// <summary>
         /// Timing delta in milliseconds (positive = late, negative = early)
         /// </summary>
         public double DeltaMs { get; set; }
@@ -87,12 +93,14 @@ namespace DTXMania.Game.Lib.Song.Entities
         /// <param name="lane">Lane where judgement occurred</param>
         /// <param name="deltaMs">Timing delta in milliseconds</param>
         /// <param name="type">Type of judgement</param>
-        public JudgementEvent(int noteRef, int lane, double deltaMs, JudgementType type)
+        /// <param name="channel">DTX channel of the judged note</param>
+        public JudgementEvent(int noteRef, int lane, double deltaMs, JudgementType type, int channel = 0)
         {
             NoteRef = noteRef;
             Lane = lane;
             DeltaMs = deltaMs;
             Type = type;
+            Channel = channel;
             Timestamp = DateTime.UtcNow;
         }
 

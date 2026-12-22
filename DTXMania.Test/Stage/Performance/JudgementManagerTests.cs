@@ -70,6 +70,32 @@ namespace DTXMania.Test.Stage.Performance
             Assert.Equal(JudgementType.Perfect, captured.Type);
         }
 
+        [Theory]
+        [InlineData(0x1B)]
+        [InlineData(0x1C)]
+        public void Judgement_ShouldCarryTheNotesChannel(int channel)
+        {
+            var chart = new ParsedChart("pedals.dtx") { Bpm = 120 };
+            chart.AddNote(new Note(2, 0, 0, channel, "01"));
+            chart.AddNote(new Note(2, 1, 0, channel, "01"));
+            chart.AddNote(new Note(2, 2, 0, channel, "01"));
+            chart.FinalizeChart();
+            var compat = CreateMockInputManagerWithEvents();
+            var chartManager = new ChartManager(chart);
+            var judgementManager = new JudgementManager(compat, chartManager);
+            var judgements = new List<JudgementEvent>();
+            judgementManager.JudgementMade += (_, e) => judgements.Add(e);
+
+            compat.TriggerLaneHit(2);
+            judgementManager.Update(chart.Notes[0].TimeMs);
+            judgementManager.ResolveAutoHit(chart.Notes[1].Id);
+            judgementManager.Update(chart.Notes[2].TimeMs + 1000);
+
+            Assert.Equal(new[] { JudgementType.Perfect, JudgementType.Perfect, JudgementType.Miss },
+                judgements.ConvertAll(judgement => judgement.Type));
+            Assert.All(judgements, judgement => Assert.Equal(channel, judgement.Channel));
+        }
+
         [Fact]
         public void Update_WhenLaneHitEventQueued_ProcessesGoodHit()
         {

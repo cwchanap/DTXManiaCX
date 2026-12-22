@@ -287,7 +287,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 noteData.NoteId,
                 noteData.Note.LaneIndex,
                 0.0, // Perfect timing — autoplay hits at exact note time
-                JudgementType.Perfect
+                JudgementType.Perfect,
+                noteData.Note.Channel
             );
 
             noteData.Status = NoteStatus.Hit;
@@ -410,7 +411,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 nearestNote.NoteId,
                 nearestNote.Note.LaneIndex,
                 deltaMs,
-                judgementType
+                judgementType,
+                nearestNote.Note.Channel
             );
 
             nearestNote.Status = NoteStatus.Hit;
@@ -520,7 +522,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     noteData.NoteId,
                     noteData.Note.LaneIndex,
                     timeSinceNote,
-                    JudgementType.Miss
+                    JudgementType.Miss,
+                    noteData.Note.Channel
                 );
 
                 noteData.Status = NoteStatus.Missed;

@@ -19,6 +19,32 @@ namespace DTXMania.Test.Stage.Performance;
 public class LanesPlayfieldConcreteTests
 {
     [Theory]
+    [InlineData(true, 0x1C, 5)]  // Type B left bass: purple chip, purple (BD) effect
+    [InlineData(true, 0x1B, 2)]  // left pedal keeps its own effect
+    [InlineData(false, 0x1C, 2)] // Type A left bass: LP chip, LP effect
+    public void OnJudgement_ShouldSpawnTheHitEffectInTheChipsColour(bool colorCodeLeftBass, int channel, int artLane)
+    {
+        var resources = CreateResources(out _);
+        foreach (var path in new[] { TexturePath.GetDrumChipFireLanePath(2), TexturePath.GetDrumChipFireLanePath(5) })
+        {
+            resources.Setup(r => r.ResourceExists(path)).Returns(true);
+            resources.Setup(r => r.LoadTexture(path)).Returns(Mock.Of<ITexture>());
+        }
+        var visuals = new RecordingVisuals(resources.Object);
+        using var field = new LanesPlayfield(resources.Object,
+            new ConfigData { ColorCodeLeftBass = colorCodeLeftBass }, visuals);
+
+        field.OnJudgement(new JudgementEvent(1, 2, 0, JudgementType.Perfect, channel), default, false);
+
+        Assert.NotEmpty(visuals.Effects.ActivePrimarySparksForTesting);
+        Assert.All(visuals.Effects.ActivePrimarySparksForTesting, spark =>
+        {
+            Assert.Equal(2, spark.Lane);
+            Assert.Equal(artLane, spark.ArtLane);
+        });
+    }
+
+    [Theory]
     [InlineData(DrumsLaneDisplayMode.AllOn, DrumsLaneDisplayMode.AllOff, true, true, true, true)]
     [InlineData(DrumsLaneDisplayMode.AllOff, DrumsLaneDisplayMode.AllOn, false, false, false, false)]
     [InlineData(DrumsLaneDisplayMode.LaneOff, DrumsLaneDisplayMode.LineOff, false, true, true, false)]

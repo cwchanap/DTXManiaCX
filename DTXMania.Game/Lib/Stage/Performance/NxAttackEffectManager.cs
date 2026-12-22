@@ -108,6 +108,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
             9, 10, 11, 2, 3, 0, 4, 5, 1, 6
         };
 
+        // The left bass drum shares the LP lane but has its own chip column. Skins have no
+        // left bass spark or star art; its chip is the bass drum's purple, so it uses BD's.
+        private const int LeftBassArtLane = (int)PerformanceUILayout.LaneType.DB;
+        private const int LeftBassDrumChipColumn = 8;
+
         private readonly NxAttackEffectSettings _settings;
         private readonly Random _random;
         private readonly IResourceManager? _resourceManager;
@@ -168,7 +173,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         internal bool SuppressSpawnForTesting { get; set; }
 
-        public void Spawn(int lane, JudgementType judgementType)
+        /// <param name="lane">Lane the effect plays on</param>
+        /// <param name="judgementType">Judgement of the hit; a miss spawns nothing</param>
+        /// <param name="leftBass">Draws the effect in the left bass chip's colour instead of the lane's</param>
+        public void Spawn(int lane, JudgementType judgementType, bool leftBass = false)
         {
             SpawnCallCountForTesting++;
             LastSpawnLaneForTesting = lane;
@@ -186,7 +194,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(lane);
-            if (_laneSparkTextures[lane] != null)
+            var artLane = leftBass ? LeftBassArtLane : lane;
+            if (_laneSparkTextures[artLane] != null)
             {
                 _primarySparks.RemoveAll(spark => spark.Lane == lane);
                 var baseAngle = NextFloat(0f, MathHelper.TwoPi);
@@ -197,12 +206,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         judgementType,
                         origin,
                         baseAngle + (i * MathF.PI / 2f),
-                        _settings));
+                        _settings)
+                    {
+                        ArtLane = artLane
+                    });
                 }
             }
 
-            SpawnStars(lane, origin);
-            SpawnChipFragments(lane, origin);
+            SpawnStars(artLane, origin);
+            SpawnChipFragments(lane, leftBass, origin);
             SpawnWaves(lane, origin);
         }
 
@@ -426,7 +438,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        private void SpawnChipFragments(int lane, Vector2 origin)
+        private void SpawnChipFragments(int lane, bool leftBass, Vector2 origin)
         {
             if (_chipTexture == null)
                 return;
@@ -438,7 +450,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     direction * NextFloat(_settings.ChipVelocityXMin, _settings.ChipVelocityXMax),
                     NextFloat(_settings.ChipVelocityYMin, _settings.ChipVelocityYMax));
 
-                var source = GetChipFragmentSource(lane, i, _chipTexture.Width, _chipTexture.Height);
+                var source = GetChipFragmentSource(lane, leftBass, i, _chipTexture.Width, _chipTexture.Height);
                 if (source == Rectangle.Empty)
                     continue;
 
@@ -470,7 +482,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private void DrawPrimarySpark(SpriteBatch spriteBatch, PrimarySparkInstance spark)
         {
-            var texture = _laneSparkTextures[spark.Lane];
+            var texture = _laneSparkTextures[spark.ArtLane];
             if (texture == null || texture.IsDisposed)
                 return;
 
@@ -591,7 +603,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 height);
         }
 
-        private static Rectangle GetChipFragmentSource(int lane, int side, int sheetWidth, int sheetHeight)
+        private static Rectangle GetChipFragmentSource(int lane, bool leftBass, int side, int sheetWidth, int sheetHeight)
         {
             if (lane < 0 || lane >= LaneToDrumChipColumn.Length)
                 return Rectangle.Empty;
@@ -599,7 +611,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (sheetHeight < ChipFragmentSourceY + ChipFragmentSourceHeight)
                 return Rectangle.Empty;
 
-            var column = LaneToDrumChipColumn[lane];
+            var column = leftBass ? LeftBassDrumChipColumn : LaneToDrumChipColumn[lane];
             var columnX = GetDrumChipColumnX(column);
             var columnWidth = DrumChipColumnWidths[column];
             var fragmentWidth = Math.Max(8, columnWidth / 2);
@@ -670,6 +682,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 NxAttackEffectSettings? settings = null)
             {
                 Lane = lane;
+                ArtLane = lane;
                 JudgementType = judgementType;
                 Position = position;
                 AngleRadians = angleRadians;
@@ -677,6 +690,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             public int Lane { get; }
+
+            /// <summary>Lane whose spark texture is drawn; differs from <see cref="Lane"/> for the left bass drum.</summary>
+            public int ArtLane { get; init; }
 
             public JudgementType JudgementType { get; }
 
