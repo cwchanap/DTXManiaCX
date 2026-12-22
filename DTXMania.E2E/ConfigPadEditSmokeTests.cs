@@ -196,7 +196,7 @@ public sealed class ConfigPadEditSmokeTests
             // item — a regression where the first LC exits to Title must not satisfy it
             // (on Title the selection is null too, but the stage is not Config).
             await HitAsync(LeftCymbalNote, cancellation.Token);
-            await Eventually.UntilAsync(
+            var menuState = await Eventually.UntilAsync(
                 token => ProbeAsync(token),
                 state => state.ConfigSelectedItem == null
                     && string.Equals(state.StageType, "Config", StringComparison.Ordinal)
@@ -205,6 +205,7 @@ public sealed class ConfigPadEditSmokeTests
                 TimeSpan.FromMilliseconds(20),
                 "menu focus (no selected item) while Config is settled",
                 cancellation.Token);
+            Assert.False(menuState.DisplayVSync);
             await HitAsync(LeftCymbalNote, cancellation.Token);
             lastState = await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellation.Token);
 
