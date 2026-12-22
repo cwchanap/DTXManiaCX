@@ -15,9 +15,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// <summary>Owns the Lanes visual components; gameplay and the white pixel are borrowed.</summary>
     public sealed class LanesPlayfield : IPerformancePlayfield
     {
+        private const int LeftBassChannel = 0x1C;
+
         private readonly IResourceManager _resources;
         private readonly Action<SpriteBatch, Rectangle, Color, float>? _drawWhite;
-        private readonly bool _hideLaneBackground, _hideMeasureLines, _hideJudgementLine, _hideCombo, _laneFlush;
+        private readonly bool _hideLaneBackground, _hideMeasureLines, _hideJudgementLine, _hideCombo, _laneFlush, _colorCodedLeftBass;
         private readonly LaneBackgroundRenderer _lanes;
         private readonly ILanesJudgementLine _line;
         private readonly ILanesNoteRenderer _notes;
@@ -58,6 +60,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _hideJudgementLine = !config.ShowJudgementLine;
             _hideCombo = !config.ShowCombo;
             _laneFlush = config.EnableLaneFlush;
+            _colorCodedLeftBass = config.ColorCodeLeftBass;
             _scrollSpeedPercent = config.ScrollSpeed;
             _allAutoPlay = AllLanesAutoPlay(config.AutoPlayLanes);
             try
@@ -69,7 +72,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _skillPanel = visuals.CreateSkillPanel();
                 _skillMeter = visuals.CreateSkillMeter();
                 _notes = visuals.CreateNotes();
-                _notes.SetColorCodedLeftBass(config.ColorCodeLeftBass);
+                _notes.SetColorCodedLeftBass(_colorCodedLeftBass);
                 _effects = visuals.CreateEffects();
                 _fontPopups = visuals.CreateFontPopups();
                 _spritePopups = visuals.CreateSpritePopups(e => _fontPopups.SpawnPopup(e));
@@ -138,7 +141,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _sectionBar?.Record(judgement.NoteRef, judgement.Type);
             if (judgement.IsHit())
             {
-                _effects.Spawn(judgement.Lane, judgement.Type);
+                // The hit effect takes the colour the left bass chip is drawn in.
+                _effects.Spawn(judgement.Lane, judgement.Type,
+                    leftBass: _colorCodedLeftBass && judgement.Channel == LeftBassChannel);
                 _pads.TriggerPadPress(judgement.Lane, true);
                 if (_laneFlush) _notes.TriggerLaneFlash(judgement.Lane);
             }

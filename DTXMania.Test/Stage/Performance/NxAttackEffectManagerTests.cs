@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Resources;
@@ -92,6 +93,64 @@ public class NxAttackEffectManagerTests
             Assert.Equal(0, spark.FrameIndex);
             Assert.Equal(JudgementType.Great, spark.JudgementType);
         });
+    }
+
+    [Theory]
+    [InlineData(false, 2, 662)] // LP art and the LP chip column
+    [InlineData(true, 5, 482)]  // BD art (the purple of the left bass chip) and the left bass chip column
+    public void Spawn_OnPedalLane_ShouldDrawEffectInTheChipsOwnColour(bool leftBass, int artLane, int chipSourceX)
+    {
+        var draws = new List<(string Path, Rectangle Destination, Rectangle? Source)>();
+        var resourceManager = new Mock<IResourceManager>();
+        resourceManager.Setup(x => x.ResourceExists(It.IsAny<string>()))
+            .Returns<string>(path => path != TexturePath.ChipWave);
+        resourceManager.Setup(x => x.LoadTexture(It.IsAny<string>())).Returns<string>(path =>
+        {
+            var texture = CreateTexture(width: 718, height: 776);
+            texture.Setup(x => x.Draw(
+                    It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(),
+                    It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
+                    (_, destination, source, _, _, _, _, _) => draws.Add((path, destination, source)));
+            return texture.Object;
+        });
+        var manager = new NxAttackEffectManager(resourceManager.Object, random: new Random(0));
+
+        manager.Spawn(2, JudgementType.Perfect, leftBass);
+        // Stand-in textures have no Texture2D, so skip the device-loss reload pass.
+        typeof(NxAttackEffectManager).GetField("_reloadAttempted", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(manager, true);
+        manager.Draw((SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
+
+        Assert.Equal(
+            new[]
+            {
+                TexturePath.GetDrumChipFireLanePath(artLane),
+                TexturePath.GetDrumChipStarLanePath(artLane),
+                TexturePath.DrumChips
+            }.OrderBy(path => path, StringComparer.Ordinal),
+            draws.Select(draw => draw.Path).Distinct().OrderBy(path => path, StringComparer.Ordinal));
+        Assert.Equal(chipSourceX,
+            draws.Where(draw => draw.Path == TexturePath.DrumChips).Min(draw => draw.Source!.Value.X));
+
+        // Whatever the colour, the effect stays on the pedal lane.
+        var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(2);
+        Assert.All(draws.Where(draw => draw.Path == TexturePath.GetDrumChipFireLanePath(artLane)),
+            draw => Assert.InRange(draw.Destination.Center.X, origin.X - 1, origin.X + 1));
+    }
+
+    [Fact]
+    public void Spawn_LeftBass_ShouldRestartThePedalLaneAndLeaveBassDrumSparks()
+    {
+        var manager = CreateManager(perLaneFallbackAvailable: true);
+        manager.Spawn(5, JudgementType.Perfect);
+        manager.Spawn(2, JudgementType.Perfect);
+
+        manager.Spawn(2, JudgementType.Great, leftBass: true);
+
+        Assert.Equal(new[] { 5, 5, 2, 2 }, manager.ActivePrimarySparksForTesting.Select(spark => spark.Lane));
+        Assert.All(manager.ActivePrimarySparksForTesting.Skip(2),
+            spark => Assert.Equal(JudgementType.Great, spark.JudgementType));
     }
 
     [Fact]
@@ -476,11 +535,11 @@ public class NxAttackEffectManagerTests
             "GetChipFragmentSource",
             BindingFlags.Static | BindingFlags.NonPublic,
             null,
-            new[] { typeof(int), typeof(int), typeof(int), typeof(int) },
+            new[] { typeof(int), typeof(bool), typeof(int), typeof(int), typeof(int) },
             null);
 
         Assert.NotNull(method);
-        return (Rectangle)method!.Invoke(null, new object[] { lane, side, sheetWidth, sheetHeight })!;
+        return (Rectangle)method!.Invoke(null, new object[] { lane, false, side, sheetWidth, sheetHeight })!;
     }
 
     [Theory]
