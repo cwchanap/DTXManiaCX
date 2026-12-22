@@ -678,8 +678,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             try
             {
-                var pixels = new Color[source.Width * source.Height];
-                source.GetData(pixels);
+                var pixels = hiHat.GetColorData();
                 ConvertToGrey(pixels);
                 var texture = new Texture2D(source.GraphicsDevice, source.Width, source.Height);
                 texture.SetData(pixels);
