@@ -89,13 +89,17 @@ All fixture edits are in `DTXMania.Test/Helpers/AudioTestAttributes.cs`.
   return true;
   ```
 
-- [ ] In `AudioTestGate`, skip the probe under the null driver:
+- [ ] In `AudioTestGate`, skip the probe when a positive `null` entry is configured. OpenAL Soft trims whitespace around comma-separated driver entries, and backend names are case-sensitive:
 
   ```csharp
   // CI selects the null driver, which needs no audio hardware. A failure
   // there is a real bug, so run the tests and let them fail, not skip.
   private static readonly Lazy<bool> s_isAvailable = new(() =>
-      Environment.GetEnvironmentVariable("ALSOFT_DRIVERS") == "null" || ProbeAvailability());
+      IsNullDriverConfigured(Environment.GetEnvironmentVariable("ALSOFT_DRIVERS")) || ProbeAvailability());
+
+  internal static bool IsNullDriverConfigured(string? drivers)
+      => drivers?.Split(',', StringSplitOptions.TrimEntries)
+          .Any(static entry => entry == "null") == true;
   ```
 
 - [ ] Change `CreateEffect()` from `internal` to `private`.

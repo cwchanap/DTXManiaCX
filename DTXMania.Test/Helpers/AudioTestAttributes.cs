@@ -19,9 +19,13 @@ namespace DTXMania.Test.Helpers
         // CI selects the null driver, which needs no audio hardware. A failure
         // there is a real bug, so run the tests and let them fail, not skip.
         private static readonly Lazy<bool> s_isAvailable = new(() =>
-            Environment.GetEnvironmentVariable("ALSOFT_DRIVERS") == "null" || ProbeAvailability());
+            IsNullDriverConfigured(Environment.GetEnvironmentVariable("ALSOFT_DRIVERS")) || ProbeAvailability());
 
         public static bool IsAvailable => s_isAvailable.Value;
+
+        internal static bool IsNullDriverConfigured(string? drivers)
+            => drivers?.Split(',', StringSplitOptions.TrimEntries)
+                .Any(static entry => entry == "null") == true;
 
         private static bool ProbeAvailability()
         {
