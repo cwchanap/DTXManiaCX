@@ -18,49 +18,40 @@ namespace DTXMania.Test.Stage.Performance;
 public class NxAttackEffectManagerTests
 {
     [Theory]
-    [InlineData(5, 0, 720, 0, 35)]
-    [InlineData(0, 0, 720, 540, 37)]
-    [InlineData(0, 1, 720, 577, 37)]
-    [InlineData(3, 0, 720, 128, 32)]
-    [InlineData(8, 0, 720, 70, 29)]
-    [InlineData(9, 0, 720, 360, 37)]
-    [InlineData(2, 1, 718, 690, 28)]
-    public void GetChipFragmentSource_ShouldUseDrumChipSpriteSheetColumns(
-        int lane,
-        int side,
-        int sheetWidth,
-        int expectedX,
-        int expectedWidth)
+    // Each fragment is half of the chip NoteRenderer draws for the note, on either sheet layout.
+    [InlineData("nx", 1, 0x11, 70, 28)]  // closed hi-hat
+    [InlineData("nx", 1, 0x18, 612, 24)] // open hi-hat
+    [InlineData("nx", 8, 0x16, 358, 37)] // crash
+    [InlineData("nx", 9, 0x19, 432, 24)] // ride
+    [InlineData("nx", 5, 0x13, 0, 35)]   // bass drum
+    [InlineData("cx", 1, 0x11, 434, 24)]
+    [InlineData("cx", 1, 0x18, 614, 24)]
+    [InlineData("cx", 8, 0x16, 360, 37)]
+    [InlineData("cx", 9, 0x19, 70, 29)]
+    [InlineData("cx", 5, 0x13, 0, 35)]
+    public void Spawn_ShouldThrowFragmentsOfTheHitNotesChip(
+        string sheetLayout, int lane, int channel, int expectedX, int expectedWidth)
     {
-        var source = GetChipFragmentSource(lane, side, sheetWidth);
+        var draws = SpawnAndCaptureDraws(lane, channel, sheetLayout: sheetLayout);
 
-        Assert.Equal(new Rectangle(expectedX, 640, expectedWidth, 64), source);
-    }
-
-    [Fact]
-    public void GetChipFragmentSource_WhenMappedColumnStartsBeyondSheetWidth_ShouldReturnEmpty()
-    {
-        var source = GetChipFragmentSource(lane: 0, side: 0, sheetWidth: 500);
-
-        Assert.Equal(Rectangle.Empty, source);
-    }
-
-    [Fact]
-    public void GetChipFragmentSource_WhenSideSpecificFragmentStartsBeyondSheetWidth_ShouldReturnEmpty()
-    {
-        var source = GetChipFragmentSource(lane: 0, side: 1, sheetWidth: 560);
-
-        Assert.Equal(Rectangle.Empty, source);
+        var sources = draws.Where(draw => draw.Path == TexturePath.DrumChips)
+            .Select(draw => draw.Source!.Value).ToList();
+        Assert.Equal(new Rectangle(expectedX, 640, expectedWidth, 64), sources.MinBy(source => source.X));
     }
 
     [Theory]
-    [InlineData(703, true)]
-    [InlineData(704, false)]
-    public void GetChipFragmentSource_ShouldValidateSheetHeight(int sheetHeight, bool shouldBeEmpty)
+    [InlineData(7, 776)]   // narrower than any fragment
+    [InlineData(538, 776)] // the left crash column starts past the sheet
+    [InlineData(560, 776)] // its fragments run past the sheet
+    [InlineData(718, 703)] // the fragment row is cut off
+    public void Spawn_WhenChipSheetLacksTheFragment_ShouldSkipIt(int sheetWidth, int sheetHeight)
     {
-        var source = GetChipFragmentSource(lane: 2, side: 1, sheetWidth: 718, sheetHeight);
+        var manager = CreateManager(
+            chipTextureAvailable: true, chipTextureWidth: sheetWidth, chipTextureHeight: sheetHeight);
 
-        Assert.Equal(shouldBeEmpty, source == Rectangle.Empty);
+        manager.Spawn(0, JudgementType.Perfect, 0x1A);
+
+        Assert.Equal(0, manager.ActiveParticleCountForTesting);
     }
 
     [Theory]
@@ -96,31 +87,11 @@ public class NxAttackEffectManagerTests
     }
 
     [Theory]
-    [InlineData(false, 2, 662)] // LP art and the LP chip column
-    [InlineData(true, 5, 482)]  // BD art (the purple of the left bass chip) and the left bass chip column
-    public void Spawn_OnPedalLane_ShouldDrawEffectInTheChipsOwnColour(bool leftBass, int artLane, int chipSourceX)
+    [InlineData(false, 2, 660)] // LP art and the LP chip column
+    [InlineData(true, 5, 480)]  // BD art (the purple of the left bass chip) and the left bass chip column
+    public void Spawn_LeftBass_ShouldDrawEffectInTheChipsOwnColour(bool colorCodedLeftBass, int artLane, int chipSourceX)
     {
-        var draws = new List<(string Path, Rectangle Destination, Rectangle? Source)>();
-        var resourceManager = new Mock<IResourceManager>();
-        resourceManager.Setup(x => x.ResourceExists(It.IsAny<string>()))
-            .Returns<string>(path => path != TexturePath.ChipWave);
-        resourceManager.Setup(x => x.LoadTexture(It.IsAny<string>())).Returns<string>(path =>
-        {
-            var texture = CreateTexture(width: 718, height: 776);
-            texture.Setup(x => x.Draw(
-                    It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(),
-                    It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
-                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
-                    (_, destination, source, _, _, _, _, _) => draws.Add((path, destination, source)));
-            return texture.Object;
-        });
-        var manager = new NxAttackEffectManager(resourceManager.Object, random: new Random(0));
-
-        manager.Spawn(2, JudgementType.Perfect, leftBass);
-        // Stand-in textures have no Texture2D, so skip the device-loss reload pass.
-        typeof(NxAttackEffectManager).GetField("_reloadAttempted", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(manager, true);
-        manager.Draw((SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
+        var draws = SpawnAndCaptureDraws(2, 0x1C, colorCodedLeftBass);
 
         Assert.Equal(
             new[]
@@ -139,6 +110,35 @@ public class NxAttackEffectManagerTests
             draw => Assert.InRange(draw.Destination.Center.X, origin.X - 1, origin.X + 1));
     }
 
+    [Theory]
+    [InlineData("nx", 0x18, 10)] // the grey copy: NX skins draw the open hi-hat chip grey
+    [InlineData("nx", 0x11, 1)]
+    [InlineData("cx", 0x18, 1)]  // CX Neon draws both hi-hat chips blue
+    [InlineData("cx", 0x11, 1)]
+    public void Spawn_HiHat_ShouldUseTheArtOfTheChipsColour(string sheetLayout, int channel, int artLane)
+    {
+        var manager = CreateManager(perLaneFallbackAvailable: true, sheetLayout: sheetLayout);
+
+        manager.Spawn(1, JudgementType.Perfect, channel);
+
+        Assert.Equal(2, manager.ActivePrimarySparkCountForTesting);
+        Assert.All(manager.ActivePrimarySparksForTesting, spark =>
+        {
+            Assert.Equal(1, spark.Lane);
+            Assert.Equal(artLane, spark.ArtLane);
+        });
+    }
+
+    [Fact]
+    public void ConvertToGrey_ShouldDropTheHueAndKeepBrightnessAndAlpha()
+    {
+        var pixels = new[] { new Color(59, 76, 140, 255), new Color(200, 10, 0, 128), Color.Transparent };
+
+        NxAttackEffectManager.ConvertToGrey(pixels);
+
+        Assert.Equal(new[] { new Color(140, 140, 140, 255), new Color(200, 200, 200, 128), Color.Transparent }, pixels);
+    }
+
     [Fact]
     public void Spawn_LeftBass_ShouldRestartThePedalLaneAndLeaveBassDrumSparks()
     {
@@ -146,7 +146,7 @@ public class NxAttackEffectManagerTests
         manager.Spawn(5, JudgementType.Perfect);
         manager.Spawn(2, JudgementType.Perfect);
 
-        manager.Spawn(2, JudgementType.Great, leftBass: true);
+        manager.Spawn(2, JudgementType.Great, 0x1C, colorCodedLeftBass: true);
 
         Assert.Equal(new[] { 5, 5, 2, 2 }, manager.ActivePrimarySparksForTesting.Select(spark => spark.Lane));
         Assert.All(manager.ActivePrimarySparksForTesting.Skip(2),
@@ -162,43 +162,10 @@ public class NxAttackEffectManagerTests
             chipTextureAvailable: true,
             waveAvailable: true);
 
-        manager.Spawn(0, JudgementType.Perfect);
+        manager.Spawn(0, JudgementType.Perfect, 0x1A);
 
         Assert.Equal(2, manager.ActivePrimarySparkCountForTesting);
         Assert.True(manager.ActiveParticleCountForTesting > 0);
-    }
-
-    [Fact]
-    public void Spawn_WhenChipTextureTooNarrowForFragment_ShouldSkipChipFragments()
-    {
-        var manager = CreateManager(
-            chipTextureAvailable: true,
-            chipTextureWidth: 7,
-            settings: new NxAttackEffectSettings
-            {
-                ChipFragmentCount = 2
-            });
-
-        manager.Spawn(2, JudgementType.Perfect);
-
-        Assert.Equal(0, manager.ActiveParticleCountForTesting);
-    }
-
-    [Fact]
-    public void Spawn_WhenChipTextureTooShortForFragment_ShouldSkipChipFragments()
-    {
-        var manager = CreateManager(
-            chipTextureAvailable: true,
-            chipTextureWidth: 718,
-            chipTextureHeight: 703,
-            settings: new NxAttackEffectSettings
-            {
-                ChipFragmentCount = 2
-            });
-
-        manager.Spawn(2, JudgementType.Perfect);
-
-        Assert.Equal(0, manager.ActiveParticleCountForTesting);
     }
 
     [Fact]
@@ -352,7 +319,7 @@ public class NxAttackEffectManagerTests
         resourceManager.Setup(x => x.ResourceExists(TexturePath.ChipWave)).Returns(true);
         resourceManager.Setup(x => x.LoadTexture(TexturePath.ChipWave)).Returns(waveTexture.Object);
         var manager = new NxAttackEffectManager(resourceManager.Object, random: new Random(0));
-        manager.Spawn(0, JudgementType.Perfect);
+        manager.Spawn(0, JudgementType.Perfect, 0x1A);
         var spriteBatch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
 
         manager.Draw(spriteBatch);
@@ -421,7 +388,7 @@ public class NxAttackEffectManagerTests
         resourceManager.Setup(x => x.LoadTexture(TexturePath.ChipWave)).Returns(waveTexture.Object);
 
         var manager = new NxAttackEffectManager(resourceManager.Object, random: new Random(0));
-        manager.Spawn(0, JudgementType.Perfect);
+        manager.Spawn(0, JudgementType.Perfect, 0x1A);
         var spriteBatch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
 
         manager.Draw(spriteBatch);
@@ -481,9 +448,11 @@ public class NxAttackEffectManagerTests
         bool waveAvailable = false,
         int chipTextureWidth = 718,
         int chipTextureHeight = 776,
-        NxAttackEffectSettings? settings = null)
+        NxAttackEffectSettings? settings = null,
+        string sheetLayout = "nx")
     {
         var resourceManager = new Mock<IResourceManager>();
+        resourceManager.Setup(x => x.CurrentTheme).Returns(CreateTheme(sheetLayout));
         resourceManager.Setup(x => x.ResourceExists(It.IsAny<string>())).Returns(false);
 
         if (perLaneFallbackAvailable)
@@ -529,17 +498,40 @@ public class NxAttackEffectManagerTests
         return texture;
     }
 
-    private static Rectangle GetChipFragmentSource(int lane, int side, int sheetWidth = 720, int sheetHeight = 704)
+    /// <summary>Spawns one hit with every texture but the wave available and records what it draws.</summary>
+    private static List<(string Path, Rectangle Destination, Rectangle? Source)> SpawnAndCaptureDraws(
+        int lane, int channel, bool colorCodedLeftBass = false, string sheetLayout = "nx")
     {
-        var method = typeof(NxAttackEffectManager).GetMethod(
-            "GetChipFragmentSource",
-            BindingFlags.Static | BindingFlags.NonPublic,
-            null,
-            new[] { typeof(int), typeof(bool), typeof(int), typeof(int), typeof(int) },
-            null);
+        var draws = new List<(string Path, Rectangle Destination, Rectangle? Source)>();
+        var resourceManager = new Mock<IResourceManager>();
+        resourceManager.Setup(x => x.CurrentTheme).Returns(CreateTheme(sheetLayout));
+        resourceManager.Setup(x => x.ResourceExists(It.IsAny<string>()))
+            .Returns<string>(path => path != TexturePath.ChipWave);
+        resourceManager.Setup(x => x.LoadTexture(It.IsAny<string>())).Returns<string>(path =>
+        {
+            var texture = CreateTexture(width: 718, height: 776);
+            texture.Setup(x => x.Draw(
+                    It.IsAny<SpriteBatch>(), It.IsAny<Rectangle>(), It.IsAny<Rectangle?>(), It.IsAny<Color>(),
+                    It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
+                .Callback<SpriteBatch, Rectangle, Rectangle?, Color, float, Vector2, SpriteEffects, float>(
+                    (_, destination, source, _, _, _, _, _) => draws.Add((path, destination, source)));
+            return texture.Object;
+        });
+        var manager = new NxAttackEffectManager(resourceManager.Object, random: new Random(0));
 
-        Assert.NotNull(method);
-        return (Rectangle)method!.Invoke(null, new object[] { lane, false, side, sheetWidth, sheetHeight })!;
+        manager.Spawn(lane, JudgementType.Perfect, channel, colorCodedLeftBass);
+        // Stand-in textures have no Texture2D, so skip the device-loss reload pass.
+        typeof(NxAttackEffectManager).GetField("_reloadAttempted", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(manager, true);
+        manager.Draw((SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
+        return draws;
+    }
+
+    private static ISkinTheme CreateTheme(string sheetLayout)
+    {
+        var theme = new Mock<ISkinTheme>();
+        theme.Setup(x => x.GetString("Performance.ChipSheetLayout", It.IsAny<string>())).Returns(sheetLayout);
+        return theme.Object;
     }
 
     [Theory]
@@ -608,7 +600,7 @@ public class NxAttackEffectManagerTests
             perLaneFallbackAvailable: true,
             starsAvailable: true,
             chipTextureAvailable: true);
-        manager.Spawn(0, JudgementType.Perfect);
+        manager.Spawn(0, JudgementType.Perfect, 0x1A);
         manager.Spawn(3, JudgementType.Great);
         Assert.True(manager.ActivePrimarySparkCountForTesting > 0);
         Assert.True(manager.ActiveParticleCountForTesting > 0);

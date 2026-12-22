@@ -84,7 +84,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal static void PrepareFirstHit()
         {
             FirstHitWarmup.Compile<NxAttackEffectManager>(nameof(Spawn), nameof(SpawnStars), nameof(SpawnChipFragments),
-                nameof(SpawnWaves), nameof(GetChipFragmentSource), nameof(GetDrumChipColumnX),
+                nameof(SpawnWaves), nameof(GetArtLane), nameof(GetChipColumn), nameof(GetChipFragmentSource), nameof(GetDrumChipColumnX),
                 nameof(DrawPrimarySpark), nameof(DrawParticle), nameof(CenteredDestination), nameof(RotationDrawDestination));
             FirstHitWarmup.Compile<PrimarySparkInstance>(nameof(PrimarySparkInstance.GetNxStaticFirePosition),
                 nameof(PrimarySparkInstance.GetNxStaticFireScale));
@@ -98,28 +98,26 @@ namespace DTXMania.Game.Lib.Stage.Performance
             70, 58, 64, 56, 56, 56, 74, 48, 58, 74, 48, 56
         };
 
-        // Maps a gameplay lane index (0-9, in PerformanceUILayout.LaneType order:
-        // LC, HH, LP, SN, HT, BD, LT, FT, CY, RD) to the column index within the
-        // 12-column DrumChips sprite sheet (TexturePath.DrumChips). The sheet's
-        // column order differs from gameplay lane order, so this indirection is
-        // required to pick the correct chip fragment source rectangle per lane.
-        private static readonly int[] LaneToDrumChipColumn =
-        {
-            9, 10, 11, 2, 3, 0, 4, 5, 1, 6
-        };
-
-        // The left bass drum shares the LP lane but has its own chip column. Skins have no
-        // left bass spark or star art; its chip is the bass drum's purple, so it uses BD's.
+        // Skins have no left bass spark or star art; its chip is the bass drum's purple, so
+        // it uses BD's.
         private const int LeftBassArtLane = (int)PerformanceUILayout.LaneType.DB;
-        private const int LeftBassDrumChipColumn = 8;
+
+        // NX skins draw the open hi-hat chip grey but have no art for its hit effect either,
+        // so a grey copy of the hi-hat art is kept in one slot past the lanes.
+        private const int OpenHiHatArtLane = PerformanceUILayout.LaneCount;
+        private const int ArtLaneCount = PerformanceUILayout.LaneCount + 1;
+
+        private const int OpenHiHatChannel = 0x18;
+        private const int LeftBassChannel = 0x1C;
 
         private readonly NxAttackEffectSettings _settings;
         private readonly Random _random;
         private readonly IResourceManager? _resourceManager;
         private readonly List<PrimarySparkInstance> _primarySparks = new List<PrimarySparkInstance>();
         private readonly List<ParticleInstance> _particles = new List<ParticleInstance>();
-        private readonly ITexture?[] _laneSparkTextures = new ITexture?[PerformanceUILayout.LaneCount];
-        private readonly ITexture?[] _laneStarTextures = new ITexture?[PerformanceUILayout.LaneCount];
+        private readonly ITexture?[] _laneSparkTextures = new ITexture?[ArtLaneCount];
+        private readonly ITexture?[] _laneStarTextures = new ITexture?[ArtLaneCount];
+        private readonly bool _nxChipSheet;
         private ITexture? _chipTexture;
         private ITexture? _waveTexture;
         private bool _disposed;
@@ -137,16 +135,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // sessions. Tests inject an explicit Random (e.g. new Random(0)) for determinism.
             _random = random ?? new Random();
             _resourceManager = resourceManager;
+            _nxChipSheet = NoteRenderer.UsesNxChipSheet(resourceManager.CurrentTheme ?? SkinTheme.Empty);
 
-            for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            for (var lane = 0; lane < ArtLaneCount; lane++)
             {
-                _laneSparkTextures[lane] = LoadOptionalTexture(
-                    resourceManager,
-                    TexturePath.GetDrumChipFireLanePath(lane));
+                _laneSparkTextures[lane] = LoadArt(resourceManager, TexturePath.GetDrumChipFireLanePath, lane);
 
-                _laneStarTextures[lane] = LoadOptionalTexture(
-                    resourceManager,
-                    TexturePath.GetDrumChipStarLanePath(lane));
+                _laneStarTextures[lane] = LoadArt(resourceManager, TexturePath.GetDrumChipStarLanePath, lane);
             }
 
             _chipTexture = LoadOptionalTexture(resourceManager, TexturePath.DrumChips);
@@ -175,8 +170,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <param name="lane">Lane the effect plays on</param>
         /// <param name="judgementType">Judgement of the hit; a miss spawns nothing</param>
-        /// <param name="leftBass">Draws the effect in the left bass chip's colour instead of the lane's</param>
-        public void Spawn(int lane, JudgementType judgementType, bool leftBass = false)
+        /// <param name="channel">
+        /// DTX channel of the hit note. Notes that share a lane have their own chip, and the
+        /// effect takes that chip's colour; 0 (unknown) plays the lane's effect without fragments.
+        /// </param>
+        /// <param name="colorCodedLeftBass">Whether left bass chips are drawn in their own colour (LBD Graphics type B)</param>
+        public void Spawn(int lane, JudgementType judgementType, int channel = 0, bool colorCodedLeftBass = false)
         {
             SpawnCallCountForTesting++;
             LastSpawnLaneForTesting = lane;
@@ -194,7 +193,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(lane);
-            var artLane = leftBass ? LeftBassArtLane : lane;
+            var artLane = GetArtLane(lane, channel, colorCodedLeftBass);
             if (_laneSparkTextures[artLane] != null)
             {
                 _primarySparks.RemoveAll(spark => spark.Lane == lane);
@@ -214,9 +213,16 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             SpawnStars(artLane, origin);
-            SpawnChipFragments(lane, leftBass, origin);
+            SpawnChipFragments(lane, channel, colorCodedLeftBass, origin);
             SpawnWaves(lane, origin);
         }
+
+        private int GetArtLane(int lane, int channel, bool colorCodedLeftBass) => channel switch
+        {
+            LeftBassChannel when colorCodedLeftBass => LeftBassArtLane,
+            OpenHiHatChannel when _nxChipSheet => OpenHiHatArtLane,
+            _ => lane
+        };
 
         public void Update(double deltaTime)
         {
@@ -271,7 +277,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             var anyDisposed = false;
 
-            for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            for (var lane = 0; lane < ArtLaneCount; lane++)
             {
                 if (IsTextureInvalid(_laneSparkTextures[lane]) || IsTextureInvalid(_laneStarTextures[lane]))
                 {
@@ -316,7 +322,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// surrounding reload pass. Mirrors <see cref="SpriteJudgementTextPopupManager"/>'s
         /// <c>ReleaseHeldSpriteTexture</c> pattern.
         /// </summary>
-        private static void ReleaseTexture(ITexture? texture, string path)
+        private static void ReleaseTexture(ITexture? texture)
         {
             if (texture == null)
                 return;
@@ -338,32 +344,32 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             _reloadAttempted = true;
 
-            for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            for (var lane = 0; lane < ArtLaneCount; lane++)
             {
                 if (IsTextureInvalid(_laneSparkTextures[lane]))
                 {
-                    ReleaseTexture(_laneSparkTextures[lane], TexturePath.GetDrumChipFireLanePath(lane));
-                    _laneSparkTextures[lane] = LoadOptionalTexture(
-                        _resourceManager, TexturePath.GetDrumChipFireLanePath(lane));
+                    ReleaseTexture(_laneSparkTextures[lane]);
+                    _laneSparkTextures[lane] = LoadArt(
+                        _resourceManager, TexturePath.GetDrumChipFireLanePath, lane);
                 }
 
                 if (IsTextureInvalid(_laneStarTextures[lane]))
                 {
-                    ReleaseTexture(_laneStarTextures[lane], TexturePath.GetDrumChipStarLanePath(lane));
-                    _laneStarTextures[lane] = LoadOptionalTexture(
-                        _resourceManager, TexturePath.GetDrumChipStarLanePath(lane));
+                    ReleaseTexture(_laneStarTextures[lane]);
+                    _laneStarTextures[lane] = LoadArt(
+                        _resourceManager, TexturePath.GetDrumChipStarLanePath, lane);
                 }
             }
 
             if (IsTextureInvalid(_chipTexture))
             {
-                ReleaseTexture(_chipTexture, TexturePath.DrumChips);
+                ReleaseTexture(_chipTexture);
                 _chipTexture = LoadOptionalTexture(_resourceManager, TexturePath.DrumChips);
             }
 
             if (IsTextureInvalid(_waveTexture))
             {
-                ReleaseTexture(_waveTexture, TexturePath.ChipWave);
+                ReleaseTexture(_waveTexture);
                 _waveTexture = LoadOptionalTexture(_resourceManager, TexturePath.ChipWave);
             }
 
@@ -377,7 +383,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private bool AnyTextureStillInvalid()
         {
-            for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            for (var lane = 0; lane < ArtLaneCount; lane++)
             {
                 if (IsTextureInvalid(_laneSparkTextures[lane]))
                     return true;
@@ -407,7 +413,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _waveTexture?.RemoveReference();
             _waveTexture = null;
 
-            for (var lane = 0; lane < PerformanceUILayout.LaneCount; lane++)
+            for (var lane = 0; lane < ArtLaneCount; lane++)
             {
                 _laneSparkTextures[lane]?.RemoveReference();
                 _laneSparkTextures[lane] = null;
@@ -438,9 +444,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        private void SpawnChipFragments(int lane, bool leftBass, Vector2 origin)
+        private void SpawnChipFragments(int lane, int channel, bool colorCodedLeftBass, Vector2 origin)
         {
-            if (_chipTexture == null)
+            if (_chipTexture == null || GetChipColumn(channel, colorCodedLeftBass, _nxChipSheet) is not { } column)
                 return;
 
             for (var i = 0; i < _settings.ChipFragmentCount; i++)
@@ -450,7 +456,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     direction * NextFloat(_settings.ChipVelocityXMin, _settings.ChipVelocityXMax),
                     NextFloat(_settings.ChipVelocityYMin, _settings.ChipVelocityYMax));
 
-                var source = GetChipFragmentSource(lane, leftBass, i, _chipTexture.Width, _chipTexture.Height);
+                var source = GetChipFragmentSource(column, i, _chipTexture.Width, _chipTexture.Height);
                 if (source == Rectangle.Empty)
                     continue;
 
@@ -603,17 +609,25 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 height);
         }
 
-        private static Rectangle GetChipFragmentSource(int lane, bool leftBass, int side, int sheetWidth, int sheetHeight)
+        /// <summary>
+        /// The column <see cref="NoteRenderer"/> draws a channel's chip from, or null for a
+        /// channel without a chip.
+        /// </summary>
+        private static (int X, int Width)? GetChipColumn(int channel, bool colorCodedLeftBass, bool nxChipSheet)
         {
-            if (lane < 0 || lane >= LaneToDrumChipColumn.Length)
-                return Rectangle.Empty;
+            if (nxChipSheet)
+                return NoteRenderer.GetNxChipCell(channel, colorCodedLeftBass) is { } cell ? (cell.X, cell.Width) : null;
 
+            var column = NoteRenderer.GetSpriteColumnForChannel(channel, colorCodedLeftBass);
+            return column < 0 ? null : (GetDrumChipColumnX(column), DrumChipColumnWidths[column]);
+        }
+
+        private static Rectangle GetChipFragmentSource((int X, int Width) column, int side, int sheetWidth, int sheetHeight)
+        {
             if (sheetHeight < ChipFragmentSourceY + ChipFragmentSourceHeight)
                 return Rectangle.Empty;
 
-            var column = leftBass ? LeftBassDrumChipColumn : LaneToDrumChipColumn[lane];
-            var columnX = GetDrumChipColumnX(column);
-            var columnWidth = DrumChipColumnWidths[column];
+            var (columnX, columnWidth) = column;
             var fragmentWidth = Math.Max(8, columnWidth / 2);
             var fragmentX = side % 2 == 0
                 ? columnX
@@ -647,6 +661,50 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
 
             return x;
+        }
+
+        private ITexture? LoadArt(IResourceManager resourceManager, Func<int, string> getPath, int artLane)
+        {
+            if (artLane != OpenHiHatArtLane)
+                return LoadOptionalTexture(resourceManager, getPath(artLane));
+
+            // Other skins colour the open hi-hat chip like the closed one, which plays the lane's art.
+            if (!_nxChipSheet)
+                return null;
+
+            var hiHat = LoadOptionalTexture(resourceManager, getPath((int)PerformanceUILayout.LaneType.HH));
+            if (hiHat?.Texture is not { IsDisposed: false } source)
+                return hiHat;
+
+            try
+            {
+                var pixels = new Color[source.Width * source.Height];
+                source.GetData(pixels);
+                ConvertToGrey(pixels);
+                var texture = new Texture2D(source.GraphicsDevice, source.Width, source.Height);
+                texture.SetData(pixels);
+                var grey = new ManagedTexture(source.GraphicsDevice, texture, hiHat.SourcePath)
+                {
+                    DisposeWhenUnreferenced = true
+                };
+                grey.AddReference();
+                hiHat.RemoveReference();
+                return grey;
+            }
+            catch (Exception)
+            {
+                return hiHat;
+            }
+        }
+
+        /// <summary>Drops the hue but keeps the brightness, so the grey art glows as strongly as the original.</summary>
+        internal static void ConvertToGrey(Span<Color> pixels)
+        {
+            foreach (ref var pixel in pixels)
+            {
+                var value = Math.Max(pixel.R, Math.Max(pixel.G, pixel.B));
+                pixel = new Color(value, value, value, pixel.A);
+            }
         }
 
         private static ITexture? LoadOptionalTexture(IResourceManager resourceManager, string path)
@@ -691,7 +749,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             public int Lane { get; }
 
-            /// <summary>Lane whose spark texture is drawn; differs from <see cref="Lane"/> for the left bass drum.</summary>
+            /// <summary>Lane whose spark texture is drawn; differs from <see cref="Lane"/> for the left bass drum and open hi-hat.</summary>
             public int ArtLane { get; init; }
 
             public JudgementType JudgementType { get; }
@@ -772,8 +830,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             public ParticleKind Kind { get; }
 
             /// <summary>
-            /// Lane the particle was spawned for. Stars hold their art lane here, which is
-            /// BD's for a left bass hit in its own colour.
+            /// Lane the particle was spawned for. Stars hold their art lane here, which
+            /// differs for a left bass or open hi-hat hit in its own colour.
             /// </summary>
             public int Lane { get; }
 
