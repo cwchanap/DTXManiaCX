@@ -15,8 +15,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// <summary>Owns the Lanes visual components; gameplay and the white pixel are borrowed.</summary>
     public sealed class LanesPlayfield : IPerformancePlayfield
     {
-        private const int LeftBassChannel = 0x1C;
-
         private readonly IResourceManager _resources;
         private readonly Action<SpriteBatch, Rectangle, Color, float>? _drawWhite;
         private readonly bool _hideLaneBackground, _hideMeasureLines, _hideJudgementLine, _hideCombo, _laneFlush, _colorCodedLeftBass;
@@ -141,9 +139,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _sectionBar?.Record(judgement.NoteRef, judgement.Type);
             if (judgement.IsHit())
             {
-                // The hit effect takes the colour the left bass chip is drawn in.
-                _effects.Spawn(judgement.Lane, judgement.Type,
-                    leftBass: _colorCodedLeftBass && judgement.Channel == LeftBassChannel);
+                _effects.Spawn(judgement.Lane, judgement.Type, judgement.Channel, _colorCodedLeftBass);
                 _pads.TriggerPadPress(judgement.Lane, true);
                 if (_laneFlush) _notes.TriggerLaneFlash(judgement.Lane);
             }
