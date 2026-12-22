@@ -117,7 +117,7 @@ public class NxAttackEffectManagerTests
     [InlineData("cx", 0x11, 1)]
     public void Spawn_HiHat_ShouldUseTheArtOfTheChipsColour(string sheetLayout, int channel, int artLane)
     {
-        var manager = CreateManager(perLaneFallbackAvailable: true, sheetLayout: sheetLayout);
+        var manager = CreateManager(perLaneFallbackAvailable: true, starsAvailable: true, sheetLayout: sheetLayout);
 
         manager.Spawn(1, JudgementType.Perfect, channel);
 
@@ -127,6 +127,31 @@ public class NxAttackEffectManagerTests
             Assert.Equal(1, spark.Lane);
             Assert.Equal(artLane, spark.ArtLane);
         });
+        // A star's lane is the lane whose art it draws.
+        Assert.NotEmpty(manager.ActiveParticlesForTesting);
+        Assert.All(manager.ActiveParticlesForTesting, star => Assert.Equal(artLane, star.Lane));
+    }
+
+    [Fact]
+    public void Constructor_WhenGreyCopyCannotBeCreated_ShouldKeepTheHiHatArt()
+    {
+        // This Texture2D has no graphics device, so creating the copy throws.
+        var source = (Texture2D)RuntimeHelpers.GetUninitializedObject(typeof(Texture2D));
+        GC.SuppressFinalize(source);
+        var hiHat = CreateTexture(width: 1, height: 1);
+        hiHat.Setup(x => x.Texture).Returns(source);
+        hiHat.Setup(x => x.GetColorData()).Returns(new[] { Color.Blue });
+        var manager = new NxAttackEffectManager(CreateHiHatSparkResources(hiHat.Object).Object);
+
+        hiHat.Verify(x => x.GetColorData(), Times.Once);
+        hiHat.Verify(x => x.RemoveReference(), Times.Never);
+
+        manager.Spawn(1, JudgementType.Perfect, 0x18);
+        Assert.Equal(2, manager.ActivePrimarySparkCountForTesting);
+
+        // Closed and open hi-hat each hold one reference to the shared art.
+        manager.Dispose();
+        hiHat.Verify(x => x.RemoveReference(), Times.Exactly(2));
     }
 
     [Fact]
@@ -525,6 +550,20 @@ public class NxAttackEffectManagerTests
             .SetValue(manager, true);
         manager.Draw((SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch)));
         return draws;
+    }
+
+    internal static Mock<IResourceManager> CreateHiHatSparkResources(ITexture hiHat)
+    {
+        var path = TexturePath.GetDrumChipFireLanePath((int)PerformanceUILayout.LaneType.HH);
+        var resourceManager = new Mock<IResourceManager>();
+        resourceManager.Setup(x => x.CurrentTheme).Returns(CreateTheme("nx"));
+        resourceManager.Setup(x => x.ResourceExists(path)).Returns(true);
+        resourceManager.Setup(x => x.LoadTexture(path)).Returns(() =>
+        {
+            hiHat.AddReference();
+            return hiHat;
+        });
+        return resourceManager;
     }
 
     private static ISkinTheme CreateTheme(string sheetLayout)
