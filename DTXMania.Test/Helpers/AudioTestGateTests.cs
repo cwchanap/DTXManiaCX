@@ -1,5 +1,6 @@
 namespace DTXMania.Test.Helpers;
 
+[Trait("Category", "Unit")]
 public class AudioTestGateTests
 {
     [Theory]
