@@ -419,9 +419,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _disposed = true;
         }
 
-        private void SpawnStars(int lane, Vector2 origin)
+        private void SpawnStars(int artLane, Vector2 origin)
         {
-            if (_laneStarTextures[lane] == null)
+            if (_laneStarTextures[artLane] == null)
                 return;
 
             for (var i = 0; i < _settings.StarParticleCount; i++)
@@ -430,7 +430,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var speed = NextFloat(_settings.StarSpeedMin, _settings.StarSpeedMax);
                 var velocity = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * speed;
                 _particles.Add(ParticleInstance.CreateStar(
-                    lane,
+                    artLane,
                     origin,
                     velocity,
                     _settings.StarLifetimeSeconds,
@@ -771,6 +771,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             public ParticleKind Kind { get; }
 
+            /// <summary>
+            /// Lane the particle was spawned for. Stars hold their art lane here, which is
+            /// BD's for a left bass hit in its own colour.
+            /// </summary>
             public int Lane { get; }
 
             public Vector2 Position { get; private set; }
