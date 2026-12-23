@@ -12,7 +12,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     internal enum NeonContentKind { None, Song, Folder, Back, Random }
 
     /// <summary>One difficulty card. <paramref name="Tier"/> (0..4) picks the card colour.</summary>
-    internal readonly record struct NeonChartCard(string Name, string Level, int Tier, string Rate);
+    internal readonly record struct NeonChartCard(string Name, string Level, int Tier, string Rate, bool Played);
 
     /// <summary>The record strip of the chart that will start.</summary>
     internal sealed record NeonRecord(string BadgePath, string BestScore, string Skill, string MaxCombo, string Clears);
@@ -71,11 +71,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 .Take(node.Scores.Length)
                 .ToList();
             int selected = node.ResolveEffectiveDifficultyIndex(difficulty);
+            var (title, artist) = NeonRowModel.MoveRecentSpeed(
+                node, content.Title, node.DatabaseSong?.Artist ?? string.Empty);
 
             return content with
             {
                 Kind = NeonContentKind.Song,
-                Artist = node.DatabaseSong?.Artist ?? string.Empty,
+                Title = title,
+                Artist = artist,
                 IsBookmarked = SongBookmarkIndicator.ShouldShow(node),
                 Bpm = chart is { Bpm: > 0 } ? chart.Bpm.ToString("F0", CultureInfo.InvariantCulture) : Dash,
                 Duration = SongStatusPanel.FormatDuration(chart?.Duration ?? 0),
@@ -91,15 +94,18 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             var (level, levelDec) = SongChartHelper.GetDrumSlotLevel(chart);
             var score = SongStatusPanel.ResolveChartScore(chart, EInstrumentPart.DRUMS, playSpeedPercent);
-            var rate = SongStatusPanel.ClassifyAchievementRate(score) == SongStatusPanel.AchievementRateMode.Skip
-                ? Dash
-                : Math.Clamp(score!.BestAchievementRate, 0.0, 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "%";
+            bool played =
+                SongStatusPanel.ClassifyAchievementRate(score) != SongStatusPanel.AchievementRateMode.Skip;
+            var rate = played
+                ? Math.Clamp(score!.BestAchievementRate, 0.0, 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "%"
+                : Dash;
 
             return new NeonChartCard(
                 SongChartHelper.GetDisplayName(chart),
                 ChartLevelFormatter.Format(level, levelDec),
                 TierOf(chart),
-                rate);
+                rate,
+                played);
         }
 
         private static NeonRecord RecordFor(SongScore? score)

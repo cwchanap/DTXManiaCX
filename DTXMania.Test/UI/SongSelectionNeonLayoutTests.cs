@@ -67,6 +67,43 @@ namespace DTXMania.Test.UI
             Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6 }, rows.Select(row => row.SongIndex));
         }
 
+        [Theory]
+        [InlineData(true, true, 272)]
+        [InlineData(true, false, 329)]
+        [InlineData(false, true, 273)]
+        [InlineData(false, false, 308)]
+        public void TitleMaxWidth_ShouldUseTheSelectedPlateOrTheNarrowestRestingRow(
+            bool selected, bool bookmarked, int expected)
+        {
+            Assert.Equal(expected, Layout.Rows.TitleMaxWidth(selected, bookmarked));
+        }
+
+        [Theory]
+        [InlineData(0f, false, 888, 116)]
+        [InlineData(0.5f, false, 948, 116)]
+        [InlineData(1f, false, 1008, 116)]
+        [InlineData(1.25f, false, 1038, 116)]
+        [InlineData(2f, false, 1128, 116)]
+        [InlineData(1.5f, true, 987, 170)]
+        public void TabHighlight_ShouldSlideBetweenTheSlots(float position, bool captions, int left, int width)
+        {
+            Assert.Equal(new Rectangle(left, 0, width, 74), Layout.Tabs.Highlight(position, captions));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void HeaderControls_ShouldShowExactlyWhenTheyCanBeClicked(bool overlayOpen)
+        {
+            var targets = Layout.ClickTargets(
+                keyboardHints: false, captions: false, allSongs: true, overlayOpen);
+
+            Assert.Equal(
+                Layout.Header.ControlsShown(overlayOpen),
+                targets.Any(target => target.Kind is NeonTargetKind.Tab or NeonTargetKind.DrumHints));
+            Assert.Equal(!overlayOpen, Layout.Header.ControlsShown(overlayOpen));
+        }
+
         [Fact]
         public void SelectedRowArt_ShouldPutItsPlateOnTheSelectedBounds()
         {

@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 
@@ -9,14 +11,19 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         string Title, string Artist, bool IsSong, bool IsBookmarked, int Tier, string Level, string Tag)
     {
         /// <summary>A song shows the chart that <paramref name="difficulty"/> would start on it.</summary>
-        public static NeonRowModel From(SongListNode node, int difficulty)
+        /// <param name="brushTitle">The title is drawn in the brush font, as on the selected plate.</param>
+        public static NeonRowModel From(SongListNode node, int difficulty, bool brushTitle = false)
         {
             if (node.Type != NodeType.Score)
                 return new(SongBarRenderer.GetDisplayText(node), "", false, false, 0, "", "");
 
+            var title = SongBarRenderer.GetDisplayText(node);
+            var artist = node.DatabaseSong?.Artist ?? "";
+            if (brushTitle)
+                (title, artist) = MoveRecentSpeed(node, title, artist);
+
             var row = new NeonRowModel(
-                SongBarRenderer.GetDisplayText(node), node.DatabaseSong?.Artist ?? "",
-                true, SongBookmarkIndicator.ShouldShow(node), 0, "", "");
+                title, artist, true, SongBookmarkIndicator.ShouldShow(node), 0, "", "");
 
             var chart = node.GetCurrentDifficultyChart(difficulty);
             if (chart == null)
@@ -28,8 +35,24 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             {
                 Tier = NeonSongSelectContent.TierOf(chart),
                 Level = ChartLevelFormatter.Format(level, levelDec),
-                Tag = name[..System.Math.Min(3, name.Length)].ToUpperInvariant()
+                Tag = name[..Math.Min(3, name.Length)].ToUpperInvariant()
             };
+        }
+
+        /// <summary>
+        /// The brush font writes 1 and 0 like I and O, so where a brush title is drawn a
+        /// Recent row's play speed goes before the artist instead.
+        /// </summary>
+        public static (string Title, string Artist) MoveRecentSpeed(SongListNode node, string title, string artist)
+        {
+            if (node.RecentPlaySpeedPercent is not { } percent)
+                return (title, artist);
+
+            var speed = $"[{PlaySpeedRange.Format(percent)}]";
+            if (!title.EndsWith(" " + speed, StringComparison.Ordinal))
+                return (title, artist);
+
+            return (title[..^(speed.Length + 1)], artist.Length == 0 ? speed : $"{speed} {artist}");
         }
     }
 
