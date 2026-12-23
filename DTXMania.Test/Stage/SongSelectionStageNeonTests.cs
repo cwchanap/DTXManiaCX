@@ -464,6 +464,24 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         }, TimeSpan.FromSeconds(10)), screen.ViewState.Message);
     }
 
+    [Fact]
+    public void ViewState_OnAnEmptyLibrary_ShouldCarryTheWholeRecoveryMessage()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        screen.Activate(withSongs: false);
+        // 10 px a letter makes the text wider than the NX song bar that classic cuts it to.
+        var font = new Mock<IFont>();
+        font.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns<string>(text => new Vector2(text.Length * 10f, 16f));
+        SetPrivateField(screen.Stage, "_font", font.Object);
+
+        screen.Frame();
+
+        Assert.Equal(0, screen.VisibleRows);
+        Assert.Equal("No usable song folder - see CONFIG > Song Folders", screen.ViewState.Message);
+    }
+
     private Screen Enter(NeonSkinMock? skin = null, bool neon = true)
     {
         var screen = new Screen(skin ?? new NeonSkinMock(), neon);
@@ -551,13 +569,19 @@ public sealed class SongSelectionStageNeonTests : IDisposable
 
         public T? Field<T>(string name) => GetPrivateField<T>(Stage, name);
 
-        public void Activate()
+        public void Activate(bool withSongs = true)
         {
             Stage.Activate();
             var cursor = new Mock<ISound>();
             cursor.Setup(s => s.Play(It.IsAny<float>())).Callback(() => CursorSounds++);
             SetPrivateField(Stage, "_cursorMoveSound", cursor.Object);
+            if (withSongs)
+                EnterSongFolder();
+            Frame();
+        }
 
+        private void EnterSongFolder()
+        {
             var box = new SongListNode
             {
                 Type = NodeType.Box,
@@ -567,7 +591,6 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             SetPrivateField(Stage, "_currentSongList", new List<SongListNode> { box });
             InvokePrivateMethod(Stage, "NavigateIntoBox", box);
             Display.SelectedIndex = 1;
-            Frame();
         }
 
         public void Frame()

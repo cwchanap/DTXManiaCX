@@ -5725,6 +5725,24 @@ namespace DTXMania.Test.Stage
             Assert.Equal(expectedDrawsBeforeTabBar, drawsBeforeTabBar);
         }
 
+        [Fact]
+        public void DrawStatusMessage_LibraryRecoveryText_ShouldBeCutToTheSongBar()
+        {
+            var stage = CreateStatusScenarioStage(StatusMessageScenario.EmptyLibrary);
+            var font = new Mock<IFont>();
+            font.Setup(value => value.MeasureString(It.IsAny<string>()))
+                .Returns<string>(text => new Vector2(text.Length * 10f, 14f));
+            SetPrivateField(stage, "_font", font.Object);
+
+            InvokePrivateMethod(stage, "DrawStatusMessage",
+                null!, stage.ResolveCurrentStatusMessage().Message!);
+
+            // 41 letters of 10 px are all that fit the 410 px the song bar leaves.
+            font.Verify(value => value.DrawString(
+                null!, "No usable song folder - see CONFIG > S...", It.IsAny<Vector2>(), It.IsAny<Color>()),
+                Times.Once);
+        }
+
         // Headless stage with core UI attached, a measuring mock font, and a live
         // background scope so flat-tab loads can complete on the update thread.
         private static void PrepareStatusScenarioStage(SongSelectionStage stage)
