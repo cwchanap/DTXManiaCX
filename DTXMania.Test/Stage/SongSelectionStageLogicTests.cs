@@ -5757,91 +5757,91 @@ namespace DTXMania.Test.Stage
             switch (scenario)
             {
                 case StatusMessageScenario.RecentEmpty:
-                {
-                    var (stage, tabs) = CreateStageWithTabs(
-                        loadRecentPlaysAsync: () => Task.FromResult(new List<SongListNode>()));
-                    PrepareStatusScenarioStage(stage);
-                    InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
-                    Assert.True(UpdateUntilStatusReady(stage, () => tabs.ShowEmptyRecentMessage),
-                        "the empty recent-plays load was not applied on the update thread");
-                    return stage;
-                }
+                    {
+                        var (stage, tabs) = CreateStageWithTabs(
+                            loadRecentPlaysAsync: () => Task.FromResult(new List<SongListNode>()));
+                        PrepareStatusScenarioStage(stage);
+                        InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+                        Assert.True(UpdateUntilStatusReady(stage, () => tabs.ShowEmptyRecentMessage),
+                            "the empty recent-plays load was not applied on the update thread");
+                        return stage;
+                    }
 
                 case StatusMessageScenario.RecentFailed:
-                {
-                    var (stage, tabs) = CreateStageWithTabs(
-                        loadRecentPlaysAsync: () => Task.FromException<List<SongListNode>>(
-                            new InvalidOperationException("recent plays unavailable")));
-                    PrepareStatusScenarioStage(stage);
-                    InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
-                    Assert.True(UpdateUntilStatusReady(stage, () => tabs.RecentPlaysLoadFailed),
-                        "the failed recent-plays load was not applied on the update thread");
-                    return stage;
-                }
+                    {
+                        var (stage, tabs) = CreateStageWithTabs(
+                            loadRecentPlaysAsync: () => Task.FromException<List<SongListNode>>(
+                                new InvalidOperationException("recent plays unavailable")));
+                        PrepareStatusScenarioStage(stage);
+                        InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+                        Assert.True(UpdateUntilStatusReady(stage, () => tabs.RecentPlaysLoadFailed),
+                            "the failed recent-plays load was not applied on the update thread");
+                        return stage;
+                    }
 
                 case StatusMessageScenario.BookmarksEmpty:
-                {
-                    var (stage, tabs) = CreateStageWithTabs(
-                        loadBookmarkedNodesAsync: () => Task.FromResult(new List<SongListNode>()));
-                    PrepareStatusScenarioStage(stage);
-                    InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
-                    Assert.True(UpdateUntilStatusReady(stage, () => tabs.ShowEmptyBookmarksMessage),
-                        "the empty bookmarks load was not applied on the update thread");
-                    return stage;
-                }
+                    {
+                        var (stage, tabs) = CreateStageWithTabs(
+                            loadBookmarkedNodesAsync: () => Task.FromResult(new List<SongListNode>()));
+                        PrepareStatusScenarioStage(stage);
+                        InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
+                        Assert.True(UpdateUntilStatusReady(stage, () => tabs.ShowEmptyBookmarksMessage),
+                            "the empty bookmarks load was not applied on the update thread");
+                        return stage;
+                    }
 
                 case StatusMessageScenario.BookmarksFailed:
-                {
-                    var (stage, tabs) = CreateStageWithTabs(
-                        loadBookmarkedNodesAsync: () => Task.FromException<List<SongListNode>>(
-                            new InvalidOperationException("bookmarks unavailable")));
-                    PrepareStatusScenarioStage(stage);
-                    InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
-                    Assert.True(UpdateUntilStatusReady(stage, () => tabs.BookmarksLoadFailed),
-                        "the failed bookmarks load was not applied on the update thread");
-                    return stage;
-                }
+                    {
+                        var (stage, tabs) = CreateStageWithTabs(
+                            loadBookmarkedNodesAsync: () => Task.FromException<List<SongListNode>>(
+                                new InvalidOperationException("bookmarks unavailable")));
+                        PrepareStatusScenarioStage(stage);
+                        InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
+                        Assert.True(UpdateUntilStatusReady(stage, () => tabs.BookmarksLoadFailed),
+                            "the failed bookmarks load was not applied on the update thread");
+                        return stage;
+                    }
 
                 case StatusMessageScenario.NoFilterMatch:
-                {
-                    var stage = CreateStage();
-                    PrepareStatusScenarioStage(stage);
-                    SetPrivateField(stage, "_filteredView", new List<FilteredSongResult>());
-                    SetPrivateField(stage, "_showEmptyFilterMessage", true);
-                    return stage;
-                }
+                    {
+                        var stage = CreateStage();
+                        PrepareStatusScenarioStage(stage);
+                        SetPrivateField(stage, "_filteredView", new List<FilteredSongResult>());
+                        SetPrivateField(stage, "_showEmptyFilterMessage", true);
+                        return stage;
+                    }
 
                 case StatusMessageScenario.EmptyLibrary:
-                {
-                    var (stage, intake) = CreateStageWithIntake();
-                    PrepareStatusScenarioStage(stage);
-                    intake.Install(new SongLibrarySnapshot(
-                        version: 1,
-                        rootSongs: Array.Empty<SongListNode>(),
-                        activeRoots: Array.Empty<string>(),
-                        enumeratedFileCount: 0,
-                        discoveredScoreCount: 0));
-                    return stage;
-                }
+                    {
+                        var (stage, intake) = CreateStageWithIntake();
+                        PrepareStatusScenarioStage(stage);
+                        intake.Install(new SongLibrarySnapshot(
+                            version: 1,
+                            rootSongs: Array.Empty<SongListNode>(),
+                            activeRoots: Array.Empty<string>(),
+                            enumeratedFileCount: 0,
+                            discoveredScoreCount: 0));
+                        return stage;
+                    }
 
                 case StatusMessageScenario.SongsAvailable:
-                {
-                    var stage = CreateStage();
-                    PrepareStatusScenarioStage(stage);
-                    return stage;
-                }
+                    {
+                        var stage = CreateStage();
+                        PrepareStatusScenarioStage(stage);
+                        return stage;
+                    }
 
                 case StatusMessageScenario.OverlayOpen:
-                {
-                    var stage = CreateStage();
-                    PrepareStatusScenarioStage(stage);
-                    SetPrivateField(stage, "_filteredView", new List<FilteredSongResult>());
-                    SetPrivateField(stage, "_showEmptyFilterMessage", true);
-                    var popup = new QuickSettingsPopup();
-                    popup.Open(Array.Empty<IConfigItem>());
-                    SetPrivateField(stage, "_quickSettingsPopup", popup);
-                    return stage;
-                }
+                    {
+                        var stage = CreateStage();
+                        PrepareStatusScenarioStage(stage);
+                        SetPrivateField(stage, "_filteredView", new List<FilteredSongResult>());
+                        SetPrivateField(stage, "_showEmptyFilterMessage", true);
+                        var popup = new QuickSettingsPopup();
+                        popup.Open(Array.Empty<IConfigItem>());
+                        SetPrivateField(stage, "_quickSettingsPopup", popup);
+                        return stage;
+                    }
 
                 default:
                     throw new ArgumentException($"unknown scenario: {scenario}", nameof(scenario));
