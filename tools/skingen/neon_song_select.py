@@ -446,17 +446,19 @@ def background() -> Image.Image:
 
     canvas.mist([(.16 * 1280, .27 * 720, .19, "#00ccff44"),
                  (.73 * 1280, .49 * 720, .33, "#00ffff31")])
-    image = canvas.image.reduce(canvas.SCALE).convert("RGBA")
+    return canvas.image.reduce(canvas.SCALE).convert("RGBA")
 
-    # The soft dark plate behind title, facts and graph (#meta:before).
+
+def song_plate() -> Image.Image:
+    """The soft dark plate behind a song's title, facts and graph (#meta:before).
+    Its own file: a row without them must not show it."""
     plate = Art(332, 87, 364, 283)
     box = (332, 87.5, 364, 282)
     fade = plate.gradient(box, 90, [(0, "transparent"), (.06, "white"), (.88, "white"),
                                     (1, "transparent")]).getchannel("A")
     plate.paint(plate.gradient(box, 100, [(0, "#050b2c84"), (1, "#06093596")]),
                 ImageChops.multiply(plate.rect(*box), fade))
-    image.alpha_composite(plate.finish(), (plate.left, plate.top))
-    return image
+    return plate.finish()
 
 
 # --- header and footers ----------------------------------------------------
@@ -963,6 +965,7 @@ def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.I
     """(file name under Graphics/, builder) for every neon asset."""
     builders: List[Tuple[str, Callable[[], Image.Image]]] = [
         ("background.png", background),
+        ("song_plate.png", song_plate),
         ("header.png", header),
         ("footer_pads.png", lambda: footer_pads(lane_colors)),
         ("footer_keys.png", footer_keys),
