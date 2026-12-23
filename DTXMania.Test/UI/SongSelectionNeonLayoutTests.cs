@@ -1,6 +1,12 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.UI.Layout;
+using Microsoft.Xna.Framework;
 using Xunit;
+using Layout = DTXMania.Game.Lib.UI.Layout.SongSelectionNeonLayout;
 
 namespace DTXMania.Test.UI
 {
@@ -40,6 +46,377 @@ namespace DTXMania.Test.UI
             var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.ShowTabs=true" });
 
             Assert.Equal(SongSelectLayoutKind.Classic, SongSelectionNeonLayout.ResolveLayout(theme));
+        }
+
+        private static readonly Rectangle Screen = new(0, 0, 1280, 720);
+
+        [Fact]
+        public void ResolveRows_AtRest_ShouldSitWhereTheMockupPutsThem()
+        {
+            var rows = Layout.Rows.Resolve(scrollCounter: 300, songCount: 9, atRest: true);
+
+            Assert.Equal(
+                new[]
+                {
+                    new Rectangle(747, 125, 495, 65), new Rectangle(736, 196, 506, 65),
+                    new Rectangle(729, 267, 513, 65), new Rectangle(705, 338, 537, 86),
+                    new Rectangle(729, 430, 513, 65), new Rectangle(736, 501, 506, 65),
+                    new Rectangle(747, 572, 495, 65)
+                },
+                rows.Select(row => row.Bounds));
+            Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6 }, rows.Select(row => row.SongIndex));
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(6)]
+        [InlineData(7)]
+        [InlineData(8)]
+        [InlineData(12)]
+        [InlineData(13)]
+        [InlineData(100)]
+        public void ResolveRows_AtRest_ShouldSelectTheFourthRowWithoutRepeatingSongs(int songCount)
+        {
+            var rows = Layout.Rows.Resolve(500, songCount, atRest: true);
+
+            var plate = Assert.Single(rows, row => row.Selected);
+            Assert.Equal(Layout.Rows.SelectedBounds, plate.Bounds);
+            Assert.Equal(5 % songCount, plate.SongIndex);
+            Assert.Equal(Math.Min(songCount, 7), rows.Count);
+            Assert.Equal(rows.Count, rows.Select(row => row.SongIndex).Distinct().Count());
+            Assert.All(rows, row => Assert.Equal(1f, row.Alpha));
+            Assert.Equal(Math.Min(3, (songCount - 1) / 2), rows.Count(row => row.Bounds.Y < plate.Bounds.Y));
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(6)]
+        [InlineData(7)]
+        [InlineData(8)]
+        [InlineData(12)]
+        [InlineData(13)]
+        [InlineData(100)]
+        public void ResolveRows_HalfwayBetweenRows_ShouldFadeInsideTheListOnlyForShortLists(int songCount)
+        {
+            var rows = Layout.Rows.Resolve(550, songCount, atRest: false);
+
+            Assert.DoesNotContain(rows, row => row.Selected);
+            Assert.Equal(Math.Min(songCount + 1, 8), rows.Count);
+            Assert.Equal(rows.OrderBy(row => row.Bounds.Y), rows);
+            Assert.All(rows, row => Assert.Equal(65, row.Bounds.Height));
+
+            // The list area runs from the first resting row to the end of the seventh.
+            static bool Inside(NeonRow row) => row.Bounds.Top >= 125 && row.Bounds.Bottom <= 637;
+            Assert.All(rows.Where(row => !Inside(row)), row => Assert.InRange(row.Alpha, 0.01f, 0.5f));
+            if (songCount < 7)
+            {
+                Assert.True(Inside(rows[0]));
+                Assert.Equal(0.5f, rows[0].Alpha, 3);
+            }
+            else
+            {
+                Assert.All(rows.Where(Inside), row => Assert.Equal(1f, row.Alpha));
+                Assert.Equal(0.5f, rows[0].Alpha, 3);
+                Assert.Equal(0.5f, rows[^1].Alpha, 3);
+            }
+        }
+
+        [Fact]
+        public void ResolveRows_NoSongs_ShouldBeEmpty()
+        {
+            Assert.Empty(Layout.Rows.Resolve(0, 0, atRest: true));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RowParts_ShouldStayInTheRowWithTheTitleClearOfTheBookmark(bool selected)
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[selected ? 3 : 1];
+
+            var parts = Layout.Rows.Parts(row, captions: false, bookmarked: true);
+            var marks = Layout.Rows.TierMarks(row, tier: 4);
+
+            Assert.True(row.Bounds.Contains(parts.Jacket));
+            Assert.True(row.Bounds.Contains(parts.Bookmark));
+            Assert.True(parts.TitleLeft.X > parts.Jacket.Right);
+            Assert.True(parts.TitleLeft.X + parts.TitleMaxWidth < parts.Bookmark.X);
+            Assert.True(Layout.Rows.Parts(row, captions: false, bookmarked: false).TitleMaxWidth > parts.TitleMaxWidth);
+            Assert.Equal(5, marks.Count);
+            Assert.All(marks, mark => Assert.True(row.Bounds.Contains(mark)));
+            AssertDisjointOnScreen(marks);
+            Assert.Equal(marks.OrderBy(mark => mark.X), marks);
+        }
+
+        [Fact]
+        public void ScrollbarThumb_ListThatFits_ShouldBeHidden()
+        {
+            Assert.Null(Layout.Scrollbar.Thumb(selectedIndex: 3, songCount: 7));
+        }
+
+        [Fact]
+        public void ScrollbarThumb_LongList_ShouldTravelTheTrackAndWrapWithTheList()
+        {
+            var track = Layout.Scrollbar.Track;
+            var first = Layout.Scrollbar.Thumb(0, 9)!.Value;
+            var last = Layout.Scrollbar.Thumb(8, 9)!.Value;
+
+            Assert.Equal(track.Top, first.Top);
+            Assert.Equal(track.Bottom, last.Bottom);
+            Assert.Equal(first, Layout.Scrollbar.Thumb(9, 9));
+            Assert.Equal(last, Layout.Scrollbar.Thumb(-1, 9));
+            Assert.Equal(12, Layout.Scrollbar.Thumb(0, 1000)!.Value.Height);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TabSlots_ShouldHoldEveryTabAndEndAtTheRightEdge(bool captions)
+        {
+            var slots = Enumerable.Range(0, Layout.Tabs.Order.Count)
+                .Select(index => Layout.Tabs.Slot(index, captions))
+                .ToList();
+
+            Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Order);
+            Assert.Equal(1244, slots[^1].Right);
+            AssertDisjointOnScreen(slots);
+            if (!captions)
+                Assert.Equal(new[] { 888, 1008, 1128 }, slots.Select(slot => slot.X));
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void CardsRowsAndClickTargets_ShouldStayOnScreenWithoutOverlapping(bool keyboardHints, bool captions)
+        {
+            var rectangles = Layout.Cards.Resolve(5, 4)
+                .Concat(Layout.Rows.Resolve(0, 100, atRest: true).Select(row => row.Bounds))
+                .Concat(Layout.ClickTargets(keyboardHints, captions, allSongs: true, overlayOpen: false)
+                    .Select(target => target.Bounds));
+
+            AssertDisjointOnScreen(rectangles);
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        public void HitTest_AtEachTarget_ShouldReportIt(bool keyboardHints, bool captions)
+        {
+            var targets = Layout.ClickTargets(keyboardHints, captions, allSongs: true, overlayOpen: false);
+
+            Assert.All(targets, target => Assert.Equal(
+                target, Layout.HitTest(target.Bounds.Center, keyboardHints, captions, allSongs: true, overlayOpen: false)));
+            var tabs = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
+            Assert.Equal(Layout.Tabs.Order, tabs.Select(target => target.Tab));
+            Assert.Equal(
+                Enumerable.Range(0, tabs.Count).Select(index => Layout.Tabs.Slot(index, captions)),
+                tabs.Select(target => target.Bounds));
+            Assert.Equal(
+                new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Help },
+                targets.Where(target => target.Kind != NeonTargetKind.Tab).Select(target => target.Kind));
+            Assert.Null(Layout.HitTest(new Point(5, 300), keyboardHints, captions, allSongs: true, overlayOpen: false));
+        }
+
+        [Fact]
+        public void ClickTargets_UnderAnOverlay_ShouldDropTheTabsAndTheHintSwitch()
+        {
+            var targets = Layout.ClickTargets(keyboardHints: false, captions: false, allSongs: true, overlayOpen: true);
+
+            Assert.Equal(new[] { NeonTargetKind.Search, NeonTargetKind.Help }, targets.Select(target => target.Kind));
+        }
+
+        [Fact]
+        public void ClickTargets_OutsideAllSongs_ShouldDropSearch()
+        {
+            var targets = Layout.ClickTargets(keyboardHints: false, captions: false, allSongs: false, overlayOpen: false);
+
+            Assert.DoesNotContain(targets, target => target.Kind == NeonTargetKind.Search);
+        }
+
+        [Fact]
+        public void Cards_Four_ShouldMatchTheMockup()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    new Rectangle(31, 432, 150, 114), new Rectangle(190, 432, 150, 114),
+                    new Rectangle(349, 421, 174, 135), new Rectangle(531, 432, 150, 114)
+                },
+                Layout.Cards.Resolve(4, 2));
+        }
+
+        [Fact]
+        public void Cards_Five_ShouldUseTheNarrowerSet()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    new Rectangle(31, 421, 138, 135), new Rectangle(178, 432, 119, 114),
+                    new Rectangle(306, 432, 119, 114), new Rectangle(434, 432, 119, 114),
+                    new Rectangle(562, 432, 119, 114)
+                },
+                Layout.Cards.Resolve(5, 0));
+        }
+
+        [Fact]
+        public void Cards_One_ShouldBeOneWideCard()
+        {
+            Assert.Equal(new Rectangle(31, 421, 650, 135), Assert.Single(Layout.Cards.Resolve(1, 0)));
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        public void Cards_AnySelection_ShouldFillTheStripWithTheSelectedCardRaised(int count)
+        {
+            for (int selected = 0; selected < count; selected++)
+            {
+                var cards = Layout.Cards.Resolve(count, selected);
+
+                Assert.Equal(count, cards.Count);
+                Assert.Equal(31, cards[0].X);
+                Assert.InRange(cards[^1].Right, 680, 682);
+                AssertDisjointOnScreen(cards);
+                Assert.All(cards, card => Assert.Equal(card == cards[selected] ? 135 : 114, card.Height));
+            }
+        }
+
+        [Fact]
+        public void Cards_None_ShouldBeEmpty()
+        {
+            Assert.Empty(Layout.Cards.Resolve(0, -1));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CardText_ShouldRunDownTheMiddleOfTheCard(bool selected)
+        {
+            var card = Layout.Cards.Resolve(4, 2)[selected ? 2 : 0];
+
+            var text = Layout.Cards.Text(card, selected);
+
+            var anchors = new[] { text.NameCenter, text.LevelCenter, text.RateCenter };
+            Assert.All(anchors, anchor => Assert.Equal(card.Center.X, anchor.X));
+            Assert.All(anchors, anchor => Assert.InRange(anchor.Y, card.Top, card.Bottom));
+            Assert.Equal(anchors.OrderBy(anchor => anchor.Y), anchors);
+            Assert.InRange(text.DecimalsY, text.LevelCenter.Y, text.RateCenter.Y);
+            Assert.InRange(text.NameMaxWidth, 1, card.Width);
+        }
+
+        [Fact]
+        public void SingleCardText_ShouldSpaceNameLevelAndRateEvenly()
+        {
+            var card = Assert.Single(Layout.Cards.Resolve(1, 0));
+
+            var text = Layout.Cards.SingleText(card, nameWidth: 100f, levelWidth: 150f, rateWidth: 80f);
+
+            float before = text.NameCenter.X - 50f - card.Left;
+            Assert.Equal(before, text.LevelCenter.X - 75f - (text.NameCenter.X + 50f), 3);
+            Assert.Equal(before, text.RateCenter.X - 40f - (text.LevelCenter.X + 75f), 3);
+            Assert.Equal(before, card.Right - (text.RateCenter.X + 40f), 3);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void GraphBars_ShouldScaleCountsUpToThreeHundredWithTheRideInMint(bool captions)
+        {
+            var counts = new[] { 0, 1, 150, 300, 301, 5000, 299, 0, 2, 7 };
+            var area = Layout.Graph.Area(captions);
+
+            var bars = Layout.Graph.Bars(counts, captions);
+
+            Assert.Equal(
+                new[] { 0, 2, area.Height / 2, area.Height, area.Height, area.Height, area.Height - 1 },
+                bars.Take(7).Select(bar => bar.Bounds.Height));
+            Assert.Equal(Enumerable.Range(0, 10), bars.Select(bar => bar.Lane));
+            Assert.All(bars, bar => Assert.Equal(area.Bottom, bar.Bounds.Bottom));
+            Assert.All(bars, bar => Assert.True(bar.Bounds.Left >= area.Left && bar.Bounds.Right <= area.Right));
+            AssertDisjointOnScreen(bars.Where(bar => bar.Bounds.Height > 0).Select(bar => bar.Bounds));
+            Assert.Equal(new Color(53, 245, 180), bars[9].Color);
+        }
+
+        [Fact]
+        public void GraphBars_NoLaneCounts_ShouldBeEmpty()
+        {
+            Assert.Empty(Layout.Graph.Bars(Array.Empty<int>(), captions: false));
+        }
+
+        [Fact]
+        public void IconSource_ShouldFollowTheSheetFourToARow()
+        {
+            Assert.Equal(new Rectangle(288, 96, 96, 96), Layout.IconSource(NeonIcon.Drums));
+        }
+
+        [Fact]
+        public void CenterIconText_ShouldCentreTheIconAndTextAsOneGroup()
+        {
+            var (icon, textLeft) = Layout.CenterIconText(new Vector2(400, 210), iconSize: 30, textWidth: 65f);
+
+            Assert.Equal(new Rectangle(350, 195, 30, 30), icon);
+            Assert.Equal(new Vector2(385, 210), textLeft);
+            Assert.Equal(new Rectangle(385, 195, 30, 30), Layout.CenterIconText(new Vector2(400, 210), 30, 0f).Icon);
+        }
+
+        [Fact]
+        public void PadFooter_PadsIconsAndHelp_ShouldNotOverlap()
+        {
+            var parts = Layout.PadFooter.Pads.Select(pad => pad.Bounds)
+                .Concat(Layout.PadFooter.Icons.Select(icon => icon.Bounds))
+                .Append(Layout.Help.Ring(keyboardHints: false, captions: false));
+
+            AssertDisjointOnScreen(parts);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void KeyFooter_ShouldOfferSearchOnlyOnAllSongsAndKeepItsPartsApart(bool captions)
+        {
+            var hints = Layout.KeyFooter.Hints(captions, allSongs: true);
+
+            Assert.Equal(new[] { "TAB", "B", "BKSP" }, hints.Select(hint => hint.Key));
+            Assert.Equal(new[] { "TAB", "B" }, Layout.KeyFooter.Hints(captions, allSongs: false).Select(hint => hint.Key));
+            var parts = hints.Select(hint => hint.Keycap).Append(Layout.Help.Ring(keyboardHints: true, captions));
+            if (captions)
+                Assert.All(hints, hint => Assert.True(hint.CaptionLeft.X > hint.Keycap.Right));
+            else
+                parts = parts.Concat(hints.Select(hint => hint.IconBounds));
+            AssertDisjointOnScreen(parts);
+        }
+
+        [Fact]
+        public void DrumGuide_ShouldKeepItsLegendAndKitInsideThePanel()
+        {
+            var rows = Enumerable.Range(0, Layout.DrumGuide.Legend.Count)
+                .Select(Layout.DrumGuide.LegendRow)
+                .ToList();
+
+            AssertDisjointOnScreen(rows);
+            for (int index = 0; index < rows.Count; index++)
+            {
+                Assert.True(Layout.DrumGuide.Panel.Contains(rows[index]));
+                Assert.True(rows[index].Contains(Layout.DrumGuide.LegendPad(index)));
+                Assert.True(rows[index].Contains(Layout.DrumGuide.LegendIcon(index)));
+            }
+            Assert.True(Layout.DrumGuide.Panel.Contains(Layout.DrumGuide.Kit));
+            Assert.All(Layout.DrumGuide.KitPads, pad => Assert.True(Layout.DrumGuide.Kit.Contains(pad.Bounds)));
+            Assert.All(Layout.DrumGuide.Legend, row =>
+                Assert.Contains(Layout.DrumGuide.KitPads, pad => pad.Lane == row.Lane));
+        }
+
+        private static void AssertDisjointOnScreen(IEnumerable<Rectangle> rectangles)
+        {
+            var list = rectangles.ToList();
+            Assert.All(list, rectangle => Assert.True(Screen.Contains(rectangle), rectangle.ToString()));
+            for (int i = 0; i < list.Count; i++)
+                for (int j = i + 1; j < list.Count; j++)
+                    Assert.False(list[i].Intersects(list[j]), $"{list[i]} overlaps {list[j]}");
         }
     }
 }
