@@ -7,9 +7,6 @@ using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout
 {
-    /// <summary>Which song select screen a skin asks for.</summary>
-    internal enum SongSelectLayoutKind { Classic, Neon }
-
     /// <summary>The cells of ui_icons.png the Neon layout draws, in sheet order.</summary>
     internal enum NeonIcon
     {
@@ -59,9 +56,9 @@ namespace DTXMania.Game.Lib.UI.Layout
         private const int IconGap = 5;
 
         /// <summary>Neon only when the skin's theme asks for it by name.</summary>
-        public static SongSelectLayoutKind ResolveLayout(ISkinTheme theme) =>
-            string.Equals(theme.GetString("SongSelect.Layout", "classic")?.Trim(), "neon", StringComparison.OrdinalIgnoreCase)
-                ? SongSelectLayoutKind.Neon : SongSelectLayoutKind.Classic;
+        internal static bool UsesNeonLayout(ISkinTheme theme) =>
+            string.Equals(theme.GetString("SongSelect.Layout", "classic"), "neon",
+                StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The source cell of an icon in ui_icons.png, four to a row.</summary>
         public static Rectangle IconSource(NeonIcon icon)
