@@ -852,7 +852,7 @@ def build_all() -> Dict[str, str]:
     put("Graphics/7_panel_icons.jpg", icons)
 
     # --- CX Neon song select (HPA-1107) ---
-    neon_song_select.build(put)
+    neon_song_select.build(put, LANE_COLORS)
 
     return sources
 

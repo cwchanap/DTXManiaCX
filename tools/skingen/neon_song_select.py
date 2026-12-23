@@ -30,17 +30,18 @@ TIERS = (
     ("master", "#cf65ff"),
     ("encore", "#4effc3"),
 )
-# Drum footer pad caps: left edge, pad colour, and whether it sits on the strike panel.
+# Drum footer pad caps: left edge, lane (an index into generate_source.LANE_COLORS)
+# and whether the cap sits on the strike panel.
 FOOTER_CAPS = (
-    (23, "#db7093", False),   # left cymbal
-    (151, "#008000", False),  # high tom
-    (271, "#ff0000", False),  # low tom
-    (393, "#00bfff", False),  # hi-hat
-    (543, "#ffa500", False),  # floor tom
-    (679, "#ffa500", False),  # floor tom, twice
-    (831, "#9370db", False),  # bass drum
-    (1044, "#00bfff", True),  # right cymbal
-    (1121, "#35f5b4", True),  # ride
+    (23, 0, False),    # left cymbal
+    (151, 4, False),   # high tom
+    (271, 6, False),   # low tom
+    (393, 1, False),   # hi-hat
+    (543, 7, False),   # floor tom
+    (679, 7, False),   # floor tom, twice
+    (831, 5, False),   # bass drum
+    (1044, 8, True),   # right cymbal
+    (1121, 9, True),   # ride
 )
 
 Color = Tuple[int, int, int, int]
@@ -200,19 +201,19 @@ def _tinted(alpha: Image.Image, color) -> Image.Image:
     return layer
 
 
-def box_shadow(mask, color, sigma: float = 0, dx: float = 0, dy: float = 0) -> Image.Image:
+def box_shadow(mask, color, sigma: float = 0, dy: float = 0) -> Image.Image:
     """CSS box-shadow of the mask's shape: visible outside the shape only.
     sigma is half the CSS blur radius."""
-    alpha = _blur(_shift(mask, dx, dy), sigma)
+    alpha = _blur(_shift(mask, 0, dy), sigma)
     return _tinted(ImageChops.multiply(alpha, ImageChops.invert(mask)), color)
 
 
-def inset_shadow(mask, color, sigma: float = 0, dx: float = 0, dy: float = 0) -> Image.Image:
+def inset_shadow(mask, color, sigma: float = 0, dy: float = 0) -> Image.Image:
     """CSS inset box-shadow inside the mask's shape."""
     pad = int(3 * sigma * SUPERSAMPLE) + 4 * SUPERSAMPLE
     outside = Image.new("L", (mask.width + 2 * pad, mask.height + 2 * pad), 255)
     outside.paste(ImageChops.invert(mask), (pad, pad))
-    alpha = _blur(_shift(outside, dx, dy, outside=255), sigma)
+    alpha = _blur(_shift(outside, 0, dy, outside=255), sigma)
     alpha = alpha.crop((pad, pad, pad + mask.width, pad + mask.height))
     return _tinted(ImageChops.multiply(alpha, mask), color)
 
@@ -499,7 +500,7 @@ def header() -> Image.Image:
     return art.finish()
 
 
-def _pad_cap(art: Art, x: float, color: str, on_strike: bool) -> None:
+def _pad_cap(art: Art, x: float, color: Color, on_strike: bool) -> None:
     """The slanted key behind a footer pad picture (.cap:before)."""
     box = (x, 665, 57, 45)
     shape = art.rounded(*box, 7)
@@ -518,7 +519,7 @@ def _pad_cap(art: Art, x: float, color: str, on_strike: bool) -> None:
     art.add(skew(art, cap, -10, 687.5))
 
 
-def footer_pads() -> Image.Image:
+def footer_pads(lane_colors: Sequence[Color]) -> Image.Image:
     art = Art(0, 645, 1280, 75)
     bar = (0, 655, 1280, 65)
     art.paint(art.gradient(bar, 108, [(0, "#151f52"), (.52, "#060c26"), (1, "#14154a")]),
@@ -531,8 +532,8 @@ def footer_pads() -> Image.Image:
         (.823, "#0096eb"), (.85, "#0096eb"), (.854, "#31ecff"), (.87, "#31ecff"),
         (.874, "#00aeff")]),
         art.polygon([(1030, 655), (1280, 655), (1280, 720), (1005, 720)]))
-    for x, color, on_strike in FOOTER_CAPS:
-        _pad_cap(art, x, color, on_strike)
+    for x, lane, on_strike in FOOTER_CAPS:
+        _pad_cap(art, x, lane_colors[lane], on_strike)
 
     for x in (137, 379, 528, 661, 816):
         art.paint("#42528c", art.polygon(slanted_bar(x, 674, 1, 27, 9)))
@@ -948,12 +949,12 @@ def rank_badge(rank: str) -> Image.Image:
 
 # --- registry --------------------------------------------------------------
 
-def pieces() -> List[Tuple[str, Callable[[], Image.Image]]]:
+def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.Image]]]:
     """(file name under Graphics/, builder) for every neon asset."""
     builders: List[Tuple[str, Callable[[], Image.Image]]] = [
         ("background.png", background),
         ("header.png", header),
-        ("footer_pads.png", footer_pads),
+        ("footer_pads.png", lambda: footer_pads(lane_colors)),
         ("footer_keys.png", footer_keys),
         ("keycap.png", keycap),
         ("help.png", lambda: help_button(False)),
@@ -982,6 +983,6 @@ def pieces() -> List[Tuple[str, Callable[[], Image.Image]]]:
     return [("Graphics/5_neon_" + name, builder) for name, builder in builders]
 
 
-def build(put: Callable[[str, Image.Image], None]) -> None:
-    for rel, builder in pieces():
+def build(put: Callable[[str, Image.Image], None], lane_colors: Sequence[Color]) -> None:
+    for rel, builder in pieces(lane_colors):
         put(rel, builder())

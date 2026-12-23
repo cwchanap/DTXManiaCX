@@ -16,36 +16,36 @@ namespace DTXMania.Test.UI
         [Theory]
         [InlineData("neon")]
         [InlineData(" Neon ")]
-        public void ResolveLayout_NeonValue_ShouldSelectNeon(string value)
+        public void UsesNeonLayout_NeonValue_ShouldBeTrue(string value)
         {
             var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.Layout=" + value });
 
-            Assert.Equal(SongSelectLayoutKind.Neon, SongSelectionNeonLayout.ResolveLayout(theme));
+            Assert.True(SongSelectionNeonLayout.UsesNeonLayout(theme));
         }
 
         [Theory]
         [InlineData("")]
         [InlineData("classic")]
         [InlineData("neon2")]
-        public void ResolveLayout_AnyOtherValue_ShouldSelectClassic(string value)
+        public void UsesNeonLayout_AnyOtherValue_ShouldBeFalse(string value)
         {
             var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.Layout=" + value });
 
-            Assert.Equal(SongSelectLayoutKind.Classic, SongSelectionNeonLayout.ResolveLayout(theme));
+            Assert.False(SongSelectionNeonLayout.UsesNeonLayout(theme));
         }
 
         [Fact]
-        public void ResolveLayout_EmptyTheme_ShouldSelectClassic()
+        public void UsesNeonLayout_EmptyTheme_ShouldBeFalse()
         {
-            Assert.Equal(SongSelectLayoutKind.Classic, SongSelectionNeonLayout.ResolveLayout(SkinTheme.Empty));
+            Assert.False(SongSelectionNeonLayout.UsesNeonLayout(SkinTheme.Empty));
         }
 
         [Fact]
-        public void ResolveLayout_ThemeWithoutTheKey_ShouldSelectClassic()
+        public void UsesNeonLayout_ThemeWithoutTheKey_ShouldBeFalse()
         {
             var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.ShowTabs=true" });
 
-            Assert.Equal(SongSelectLayoutKind.Classic, SongSelectionNeonLayout.ResolveLayout(theme));
+            Assert.False(SongSelectionNeonLayout.UsesNeonLayout(theme));
         }
 
         private static readonly Rectangle Screen = new(0, 0, 1280, 720);

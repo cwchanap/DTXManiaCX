@@ -36,7 +36,7 @@ namespace DTXMania.Test.Resources
         {
             var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
 
-            Assert.Equal(SongSelectLayoutKind.Neon, SongSelectionNeonLayout.ResolveLayout(theme));
+            Assert.True(SongSelectionNeonLayout.UsesNeonLayout(theme));
         }
 
         /// <summary>

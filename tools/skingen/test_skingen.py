@@ -76,7 +76,8 @@ class NeonSongSelectArtTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.built = {rel: builder() for rel, builder in neon_song_select.pieces()}
+        cls.built = {rel: builder()
+                     for rel, builder in neon_song_select.pieces(generate_source.LANE_COLORS)}
 
     def test_every_piece_has_a_texture_constant(self):
         self.assertEqual(
