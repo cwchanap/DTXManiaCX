@@ -119,7 +119,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Difficulty = difficulty,
                 Captions = _captions,
                 Bookmarked = bookmarked,
-                Title = _fonts.Label(selected ? NeonFace.Marker23 : NeonFace.Bold18, model.Title, titleWidth),
+                Title = _fonts.Label(
+                    selected ? NeonFace.Marker23 : NeonFace.Bold18, model.Title, titleWidth,
+                    selected ? SelectedTitleSpacing : 0f),
                 Artist = selected ? _fonts.Label(NeonFace.Medium13, model.Artist, titleWidth) : null,
                 Level = _fonts.Label(selected ? NeonFace.Oxanium23 : NeonFace.Oxanium18, model.Level),
                 Tag = _captions ? _fonts.Label(NeonFace.Bold11, model.Tag) : null,
