@@ -2403,10 +2403,22 @@ namespace DTXMania.Game.Lib.Stage
             if (_cornerTabs != null && !IsOverlayOpen)
                 _cornerTabs.Draw(spriteBatch, _tabs.ActiveTab);
 
+            // Draw the tab bar (skip while the search modal is open to avoid overlap).
+            // Prefer the shared body font, but still draw when only the tab face loaded.
+            if ((_tabIcons != null || _font != null || _tabFont != null)
+                && !IsOverlayOpen
+                && ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null))
+            {
+                DrawTabBar(spriteBatch);
+            }
+
             // HPA-1165: one consolidated status message (filter-empty, library recovery,
             // Recent, Bookmarks). With the corner-tab control (light GALAXY WAVE
             // background) an opaque dark strip goes behind the text; other skins keep
-            // today's drawing exactly.
+            // today's drawing exactly. Drawn AFTER the tab bar because the old
+            // Recent/Bookmarks blocks drew there (the last old block's position), so a
+            // skin placing the tab strip (SongSelect.TabsX/TabsY) over the text cannot
+            // cover it — the text kept drawing on top of the tab bar.
             if (statusMessage != null && _font != null)
             {
                 var textPosition = new Vector2(
@@ -2422,15 +2434,6 @@ namespace DTXMania.Game.Lib.Stage
 
                 _font.DrawString(spriteBatch, statusMessage, textPosition,
                     ResolveStatusTextColor(CurrentTheme));
-            }
-
-            // Draw the tab bar (skip while the search modal is open to avoid overlap).
-            // Prefer the shared body font, but still draw when only the tab face loaded.
-            if ((_tabIcons != null || _font != null || _tabFont != null)
-                && !IsOverlayOpen
-                && ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null))
-            {
-                DrawTabBar(spriteBatch);
             }
 
             spriteBatch.End();
