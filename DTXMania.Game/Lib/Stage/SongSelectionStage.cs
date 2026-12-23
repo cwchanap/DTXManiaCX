@@ -114,6 +114,15 @@ namespace DTXMania.Game.Lib.Stage
         private Microsoft.Xna.Framework.Point? _sampledMouseClick;
         private SongSelectionCornerTabs? _cornerTabs;
 
+        // CX Neon (HPA-1107): the view that draws the screen in place of the NX components,
+        // null on the classic layout, and what its left side was last built from.
+        private NeonSongSelectView? _neonView;
+        private (SongListNode? Node, int Difficulty, int PlaySpeed, bool Bookmarked) _neonContentKey;
+        private bool _guideOpen;
+        // The stage is cached and nothing resets these two, so they last until the game closes.
+        private bool _keyboardHints;
+        private bool _captions;
+
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
         private int _quickSettingsPlaySpeedAtOpen;
@@ -421,6 +430,7 @@ namespace DTXMania.Game.Lib.Stage
             // The stage is cached and its clock restarts, so a hit left over from the
             // last visit must not pair with the first hit of this one.
             _lastDoubleHitPadLane = -1;
+            _guideOpen = false;
             // HPA-1165: seed the previous mouse state so a button still held from the
             // previous stage produces no click edge on the first update.
             SeedMouseState();
@@ -450,6 +460,8 @@ namespace DTXMania.Game.Lib.Stage
 
             // Clean up UI
             _uiManager?.Dispose();
+            _neonView?.Release();
+            _neonView = null;
 
             // Unsubscribe from GameWindow.TextInput so the modal's adapter doesn't
             // keep firing into a deactivated stage.
@@ -703,12 +715,6 @@ namespace DTXMania.Game.Lib.Stage
                 _songListDisplay.SetEnhancedRendering(false);
             }
 
-            // HPA-1165: corner tab icons load only when the song list header really
-            // loaded; the stage instance is cached, so a control from a previous
-            // activation is released before this skin's load replaces it.
-            _cornerTabs?.Release();
-            _cornerTabs = SongSelectionCornerTabs.TryLoad(_resourceManager, _songListDisplay.HasListHeader, Logger);
-
             // Create DTXManiaNX-style status panel
             // Position using centralized layout constants
             _statusPanel = new SongStatusPanel
@@ -731,6 +737,22 @@ namespace DTXMania.Game.Lib.Stage
                 ActiveSongRootPaths = Array.Empty<string>(),
                 AssetLoader = _assetLoader
             };
+
+            // The Neon view sets the list's jacket size, so it is made before the list is filled.
+            _neonView?.Release();
+            _neonView = SongSelectionNeonLayout.UsesNeonLayout(CurrentTheme)
+                ? NeonSongSelectView.TryCreate(_resourceManager, _game.GraphicsDevice, _game.GraphicsManager,
+                    _songListDisplay, _previewImagePanel, Logger)
+                : null;
+            _neonContentKey = default;
+
+            // HPA-1165: corner tab icons load only when the song list header really
+            // loaded; the stage instance is cached, so a control from a previous
+            // activation is released before this skin's load replaces it.
+            _cornerTabs?.Release();
+            _cornerTabs = _neonView == null
+                ? SongSelectionCornerTabs.TryLoad(_resourceManager, _songListDisplay.HasListHeader, Logger)
+                : null;
 
             // Initialize graphics generator for status panel
             _statusPanel.InitializeGraphicsGenerator(_game.GraphicsDevice, _stageRenderTarget);
@@ -781,15 +803,27 @@ namespace DTXMania.Game.Lib.Stage
             _songListDisplay.SongActivated += OnSongActivated;
             _songListDisplay.DifficultyChanged += OnDifficultyChanged;
 
-            // Add components to panel. The breadcrumb goes after the full-screen song-list
-            // display so its text is not covered by the list's 70%-black background wash.
-            _mainPanel.AddChild(_titleLabel);
-            _mainPanel.AddChild(_songListDisplay);
-            _mainPanel.AddChild(_breadcrumbLabel);
-            _mainPanel.AddChild(_statusPanel);
-            _mainPanel.AddChild(_playHistoryPanel);
-            _mainPanel.AddChild(_previewImagePanel);
-            _mainPanel.AddChild(_playbackProfileLabel);
+            // The NX components share one container. The Neon view hides it; hidden, it
+            // still updates them, so list motion and jacket loading go on.
+            var nxPanel = new UIPanel
+            {
+                Size = _mainPanel.Size,
+                LayoutMode = PanelLayoutMode.Manual,
+                Visible = _neonView == null
+            };
+            if (_neonView != null)
+                _mainPanel.BackgroundColor = Color.Transparent;
+
+            // The breadcrumb goes after the full-screen song-list display so its text is
+            // not covered by the list's 70%-black background wash.
+            nxPanel.AddChild(_titleLabel);
+            nxPanel.AddChild(_songListDisplay);
+            nxPanel.AddChild(_breadcrumbLabel);
+            nxPanel.AddChild(_statusPanel);
+            nxPanel.AddChild(_playHistoryPanel);
+            nxPanel.AddChild(_previewImagePanel);
+            nxPanel.AddChild(_playbackProfileLabel);
+            _mainPanel.AddChild(nxPanel);
 
             // Search/filter modal (guarded: text input is unavailable in headless/test environments)
             try
@@ -2321,19 +2355,30 @@ namespace DTXMania.Game.Lib.Stage
 
             // Update UI (PreviewImagePanel will handle its own timing)
             _uiManager?.Update(deltaTime);
+            UpdateNeonView(deltaTime);
 
             RepairPreparedSelectionStatePairing();
         }
 
-        /// <summary>True while Search &amp; Filter or Quick Settings covers the stage.</summary>
+        /// <summary>True while Search &amp; Filter, Quick Settings or the drum guide covers the stage.</summary>
         private bool IsOverlayOpen =>
-            _searchFilterModal?.IsOpen == true || _quickSettingsPopup?.IsOpen == true;
+            _searchFilterModal?.IsOpen == true || _quickSettingsPopup?.IsOpen == true || _guideOpen;
 
         protected override void OnDraw(double deltaTime)
         {
             var spriteBatch = _spriteBatch;
             if (spriteBatch == null)
                 return;
+
+            if (_neonView != null)
+            {
+                // The view covers the screen; only the overlays show from the UI tree.
+                _neonView.Draw(spriteBatch);
+                spriteBatch.Begin();
+                _uiManager?.Draw(spriteBatch, deltaTime);
+                spriteBatch.End();
+                return;
+            }
 
             spriteBatch.Begin();
 
@@ -2460,6 +2505,17 @@ namespace DTXMania.Game.Lib.Stage
             // HPA-1165: sample the mouse ONCE per update, before anything consumes it.
             SampleMouseClick();
 
+            // Any key, command or click closes the drum guide and does nothing else.
+            if (_guideOpen)
+            {
+                // Shift only modifies "?": counting it would close the guide for "/" to reopen it.
+                bool keyPressed = _inputManager.ConsumePressedButtons()
+                    .Any(button => button.Id is not ("Key.LeftShift" or "Key.RightShift"));
+                if (keyPressed || _sampledMouseClick != null || _inputManager.GetInputCommands().Count > 0)
+                    CloseDrumGuide();
+                return;
+            }
+
             if (_quickSettingsPopup != null && _quickSettingsPopup.IsOpen)
             {
                 var commands = _inputManager.GetInputCommands();
@@ -2480,24 +2536,110 @@ namespace DTXMania.Game.Lib.Stage
             DetectOpenSearchKey();
             DetectTabSwitchKey();
             DetectBookmarkKey();
+            DetectNeonKeys();
 
-            // HPA-1165: the corner tabs take the sampled click only when no overlay is
-            // open (a Backspace that opened the modal this frame suppresses the click).
-            // A click on the active icon is a no-op; a click on another icon switches
-            // once with the cursor sound.
-            if (_sampledMouseClick is { } click && !IsOverlayOpen
-                && _cornerTabs?.HitTest(click) is SongSelectionTab tab && tab != _tabs.ActiveTab)
-            {
-                SwitchToTab(tab);
-            }
+            // An open overlay takes the click instead (a Backspace that opened the modal
+            // this frame suppresses it).
+            if (_sampledMouseClick is { } click && !IsOverlayOpen)
+                HandleClick(click);
 
-            // If the modal was just opened this frame, skip processing normal
+            // If an overlay was just opened this frame, skip processing normal
             // input commands so queued navigation/Back inputs don't leak through
-            // underneath the modal on the same frame.
-            if (_searchFilterModal != null && _searchFilterModal.IsOpen)
+            // underneath it on the same frame.
+            if (IsOverlayOpen)
                 return;
 
             ProcessInputCommands();
+        }
+
+        /// <summary>The visible layout's click targets.</summary>
+        private void HandleClick(Microsoft.Xna.Framework.Point point)
+        {
+            SongSelectionTab? tab = null;
+            if (_neonView == null)
+            {
+                tab = _cornerTabs?.HitTest(point);
+            }
+            else if (_neonView.HitTest(point) is { } target)
+            {
+                switch (target.Kind)
+                {
+                    case NeonTargetKind.Tab: tab = target.Tab; break;
+                    case NeonTargetKind.DrumHints: _keyboardHints = false; break;
+                    case NeonTargetKind.KeyboardHints: _keyboardHints = true; break;
+                    case NeonTargetKind.Search: OpenSearchFilterModal(); break;
+                    case NeonTargetKind.Help: PressHelp(); break;
+                }
+            }
+
+            // The active tab does nothing; another one switches once, with the cursor sound.
+            if (tab is { } clicked && clicked != _tabs.ActiveTab)
+                SwitchToTab(clicked);
+        }
+
+        // F2, H and ? belong to the Neon layout. Polled raw like Tab, so injected keys count.
+        private void DetectNeonKeys()
+        {
+            if (_neonView == null || _inputManager == null || IsOverlayOpen)
+                return;
+
+            if (_inputManager.IsKeyPressed((int)Keys.F2))
+                _keyboardHints = !_keyboardHints;
+            if (_inputManager.IsKeyPressed((int)Keys.H))
+                _captions = !_captions;
+            if (_inputManager.IsKeyPressed((int)Keys.OemQuestion))
+                PressHelp();
+        }
+
+        // The "?" button and key: the drum guide with the pad hints, captions with the key hints.
+        private void PressHelp()
+        {
+            if (_keyboardHints)
+            {
+                _captions = !_captions;
+                return;
+            }
+
+            _guideOpen = true;
+            // Anything already queued would close it again on the next update.
+            _inputManager?.ClearPendingCommands();
+        }
+
+        private void CloseDrumGuide()
+        {
+            _guideOpen = false;
+            _inputManager?.ClearPendingCommands();
+            _inputManager?.ResetKeyRepeatStates();
+        }
+
+        /// <summary>
+        /// Feeds the Neon view once an update. Its left side follows the row the list rests
+        /// on, as the status panel does. Comparing here covers every source of a change,
+        /// a rolled-back bookmark write included, which raises no event.
+        /// </summary>
+        private void UpdateNeonView(double deltaTime)
+        {
+            if (_neonView == null)
+                return;
+
+            if (_songListDisplay.IsScrollComplete)
+            {
+                var key = (Node: _selectedSong, Difficulty: _currentDifficulty,
+                    PlaySpeed: _statusPanel.PlaySpeedPercent,
+                    Bookmarked: SongBookmarkIndicator.ShouldShow(_selectedSong));
+                if (key != _neonContentKey)
+                {
+                    _neonContentKey = key;
+                    _neonView.SetContent(
+                        NeonSongSelectContent.Create(key.Node, key.Difficulty, key.PlaySpeed));
+                }
+            }
+
+            string playSpeed = _playbackProfileLabel.Text;
+            _neonView.Update(deltaTime, new NeonViewState(
+                _tabs.ActiveTab, _keyboardHints, _captions, _guideOpen, IsOverlayOpen,
+                SummarizeFilter(_filterCriteria), ResolveCurrentStatusMessage().Message,
+                string.IsNullOrEmpty(playSpeed) ? null : playSpeed));
         }
 
         /// <summary>
@@ -3507,6 +3649,14 @@ namespace DTXMania.Game.Lib.Stage
             // matching the Tab-key path (suppressed by HandleInput's modal early-return).
             if (!e.Button.IsPressed || DTXMania.Game.Lib.Input.KeyBindings.IsKeyboardButtonId(e.Button.Id))
                 return;
+            // A pad hit arrives before HandleInput, and some pads have already queued a
+            // command: drop it, so that the hit that closes the guide does nothing else.
+            if (_guideOpen)
+            {
+                CloseDrumGuide();
+                _lastDoubleHitPadLane = -1;
+                return;
+            }
             if (_searchFilterModal != null && _searchFilterModal.IsOpen)
                 return;
 
