@@ -1593,6 +1593,37 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void UpdateBarCache_WithALargerThumbnailSize_ShouldLoadJacketsThatLarge()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader, ThumbnailSize = 72 };
+        var songs = CreateSongsWithJackets(2);
+        display.CurrentList = songs;
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.NotEmpty(loader.TextureRequests);
+        Assert.All(loader.TextureRequests, request => Assert.Equal(72, request.ThumbnailSize));
+        Assert.Same(songs[0], display.GetCachedBar(songs[0])!.SongNode);
+        Assert.Null(display.GetCachedBar(new SongListNode { Type = NodeType.Score, Title = "Elsewhere" }));
+    }
+
+    [Fact]
+    public void UpdateBarCache_WithTitleTexturesOff_ShouldNotRenderNxTitles()
+    {
+        var display = new SongListDisplay { RenderTitleTextures = false };
+        // With both in place a title render is attempted, and remembered, unless it is off.
+        SetField(display, "_barRenderer", RuntimeHelpers.GetUninitializedObject(typeof(SongBarRenderer)));
+        SetField(display, "_font", RuntimeHelpers.GetUninitializedObject(typeof(SpriteFont)));
+        var folder = new SongListNode { Type = NodeType.Box, Title = "Folder" };
+        display.CurrentList = new List<SongListNode> { folder };
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.False(display.GetCachedBar(folder)!.TitleRenderAttempted);
+    }
+
+    [Fact]
     public void UpdateBarCache_AtRest_ShouldLoadVisibleJacketsOffThread()
     {
         var loader = new FakeBackgroundAssetLoader();

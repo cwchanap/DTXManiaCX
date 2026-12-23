@@ -1093,6 +1093,34 @@ public class PreviewImagePanelTests
     private static string ResolveDirectory(PreviewImagePanel panel, string songDirectory)
         => InvokeStatic<string>("ResolveSongDirectoryPath", songDirectory, panel.ActiveSongRootPaths);
 
+    [Fact]
+    public void ShownPreview_ShouldAppearOnceTheSelectedJacketLoads()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var panel = new PreviewImagePanel { AssetLoader = loader };
+        var image = new Mock<ITexture>();
+        panel.UpdateSelectedSong(CreateScoreNodeInDirectory(Path.GetTempPath()));
+        panel.Update(PreviewImageWait);
+        Assert.Null(panel.ShownPreview);
+
+        Assert.True(Assert.Single(loader.TextureRequests).Complete(image.Object));
+
+        Assert.Same(image.Object, panel.ShownPreview);
+    }
+
+    [Fact]
+    public void ShownPreview_ForAFolder_ShouldBeNullWhileTheDefaultStaysReadable()
+    {
+        var panel = new PreviewImagePanel();
+        var defaultTexture = new Mock<ITexture>();
+        SetField(panel, "_defaultPreviewTexture", defaultTexture.Object);
+
+        panel.UpdateSelectedSong(new SongListNode { Type = NodeType.Box, Title = "Folder" });
+
+        Assert.Null(panel.ShownPreview);
+        Assert.Same(defaultTexture.Object, panel.DefaultPreview);
+    }
+
     private const double PreviewImageWait = DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Timing.PreviewImageWaitSeconds;
 
     private static SongListNode CreateScoreNodeInDirectory(string directory)

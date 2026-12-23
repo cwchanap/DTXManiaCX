@@ -376,6 +376,13 @@ namespace DTXMania.Game.Lib.Song.Components
         public bool IsPreviewImageSettled =>
             _currentSong?.Type != NodeType.Score || _loadComplete;
 
+        /// <summary>The selected song's jacket once it has loaded, else null (HPA-1107).</summary>
+        internal ITexture? ShownPreview =>
+            ShouldDisplayPreview() ? _currentPreviewTexture ?? _defaultPreviewTexture : null;
+
+        /// <summary>The skin's default jacket, if it has one.</summary>
+        internal ITexture? DefaultPreview => _defaultPreviewTexture;
+
         /// <summary>
         /// Check if preview should be displayed (once its load has finished)
         /// </summary>
