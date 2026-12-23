@@ -70,10 +70,6 @@ class ArcadeSheetTests(unittest.TestCase):
 class NeonSongSelectArtTests(unittest.TestCase):
     """HPA-1107 song select art: new 5_neon_* files only, sized as registered."""
 
-    # FreeType versions hint the variable Orbitron differently, which moves the
-    # header's "DTXManiaCX" caption by up to 2 px.
-    HINTED_TEXT = {"Graphics/5_neon_header.png": (396, 28, 512, 46)}
-
     @classmethod
     def setUpClass(cls):
         cls.built = {rel: builder()
@@ -101,8 +97,6 @@ class NeonSongSelectArtTests(unittest.TestCase):
                 # Premultiplied, so the colour of transparent pixels is ignored.
                 diff = ImageChops.difference(
                     committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
-                if rel in self.HINTED_TEXT:
-                    diff.paste((0, 0, 0, 0), self.HINTED_TEXT[rel])
                 # Resampling may round a level or two differently elsewhere.
                 self.assertLessEqual(
                     max(high for _, high in diff.getextrema()), 2,
@@ -826,6 +820,18 @@ class PromptsTests(unittest.TestCase):
         out = os.path.join(self.tmp.name, "PROMPTS.md")
         missing = skingen.render_prompts(manifest, descriptors, "S", out)
         self.assertEqual(missing, [])
+
+    def test_prompts_skips_the_art_that_code_draws(self):
+        rel = "Graphics/5_neon_header.png"
+        manifest = self._write("manifest.json", {"assets": {
+            rel: {"width": 1280, "height": 112, "optional": False,
+                  "recipe": {"type": "copy", "source": "5_neon_header.png"}}}})
+        descriptors = self._write("descriptors.json", {"families": {}, "assets": {}})
+        out = os.path.join(self.tmp.name, "PROMPTS.md")
+        missing = skingen.render_prompts(manifest, descriptors, "S", out)
+        self.assertEqual(missing, [])
+        with open(out, encoding="utf-8") as f:
+            self.assertNotIn(rel, f.read())
 
     def test_prompts_reports_uncovered_required_assets(self):
         manifest = self._write("manifest.json", {"assets": {

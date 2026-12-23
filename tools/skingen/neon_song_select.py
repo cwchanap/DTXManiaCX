@@ -22,6 +22,9 @@ CAPTION_FONT = os.path.join(HERE, "fonts", "Orbitron.ttf")
 RANK_DIR = os.path.join(HERE, "source", "neon_ranks")
 
 SUPERSAMPLE = 4
+# Units per em of both header fonts. FreeType releases hint smaller text differently
+# (Pillow 11 against 13 moves it by 2 px); at this size there is nothing to round.
+EM = 1000
 RANKS = ("ss", "s", "a", "b", "c", "d", "e")
 TIERS = (
     ("basic", "#38b4ff"),
@@ -265,21 +268,28 @@ def slanted_bar(x: float, y: float, w: float, h: float, degrees: float) -> List[
     return [(x + lean, y), (x + w + lean, y), (x + w - lean, y + h), (x - lean, y + h)]
 
 
-def text_mask(art: Art, text: str, font, x: float, baseline: float,
+def text_mask(art: Art, text: str, font, size: float, x: float, baseline: float,
               tracking: float) -> Image.Image:
+    """Text of a CSS font size from x on the baseline; font comes from _font."""
+    scale = size * SUPERSAMPLE / EM
+    advances = [font.getlength(char) + tracking * EM / size for char in text]
+    line = Image.new("L", (math.ceil(sum(advances)) + 2 * EM, 2 * EM))
+    draw = ImageDraw.Draw(line)
+    pen, line_baseline = EM, 1.5 * EM
+    for char, advance in zip(text, advances):
+        draw.text((pen, line_baseline), char, font=font, fill=255, anchor="ls")
+        pen += advance
+    small = line.resize((round(line.width * scale), round(line.height * scale)),
+                        Image.Resampling.LANCZOS)
+    left, bottom = art.point(x, baseline)
     mask = art.mask()
-    draw = ImageDraw.Draw(mask)
-    pen = x
-    for char in text:
-        draw.text(art.point(pen, baseline), char, font=font, fill=255, anchor="ls")
-        pen += font.getlength(char) / SUPERSAMPLE + tracking
+    mask.paste(small, (round(left - EM * scale), round(bottom - line_baseline * scale)))
     return mask
 
 
-def _font(path: str, size: float, variation: str = None):
+def _font(path: str, variation: str = None):
     # Basic layout keeps the output the same with or without libraqm.
-    font = ImageFont.truetype(path, round(size * SUPERSAMPLE),
-                              layout_engine=ImageFont.Layout.BASIC)
+    font = ImageFont.truetype(path, EM, layout_engine=ImageFont.Layout.BASIC)
     if variation:
         font.set_variation_by_name(variation)
     return font
@@ -473,15 +483,15 @@ def header() -> Image.Image:
               art.polygon([(0, 0), (82, 0), (82 * .57, 74), (0, 74)]))
 
     # "SONG SELECT", placed from the mockup's glyph boxes.
-    font = _font(WORDMARK_FONT, 44)
+    font = _font(WORDMARK_FONT)
     top, height, baseline = 16.1, 41.8, 52.1
     words = art.layer()
     art.paint(art.gradient((77, top, 119.5, height), 180, [
         (.2, "white"), (.48, "#e1f2ff"), (.52, "#96bdff"), (.8, "white")]),
-        text_mask(art, "SONG", font, 79, baseline, -.25), words)
+        text_mask(art, "SONG", font, 44, 79, baseline, -.25), words)
     art.paint(art.gradient((205.5, top, 152, height), 178, [
         (.05, "white"), (.38, "#69ffff"), (.52, "#17f5ff"), (.55, "#06adff"), (.78, "#57efff")]),
-        text_mask(art, "SELECT", font, 207.5, baseline, -.25), words)
+        text_mask(art, "SELECT", font, 44, 207.5, baseline, -.25), words)
     words = drop_shadow(words, "#132560", dy=2)
     words = drop_shadow(words, "#1d91ff", dx=-1, dy=2)
     words = drop_shadow(words, "#010335", sigma=2, dy=4)
@@ -490,10 +500,10 @@ def header() -> Image.Image:
     # "| DTXManiaCX"
     mode = art.layer()
     art.paint("#607cd4", art.rect(378.5, 27.5, 2, 19), mode)
-    font = _font(CAPTION_FONT, 15, "Black")
-    name = text_mask(art, "DTXMania", font, 399.5, 42.5, -.4)
+    font = _font(CAPTION_FONT, "Black")
+    name = text_mask(art, "DTXMania", font, 15, 399.5, 42.5, -.4)
     art.paint("#c9dbff", name, mode)
-    art.paint("#59f9ff", text_mask(art, "CX", font, 480.8, 42.5, -.4), mode)
+    art.paint("#59f9ff", text_mask(art, "CX", font, 15, 480.8, 42.5, -.4), mode)
     art.add(skew(art, mode, -12, 37))
 
     _neon_line(art, 72)
