@@ -730,6 +730,52 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         #endregion
 
+        #region Corner Tab Layout
+
+        /// <summary>
+        /// Optional song-select corner tab icons and sliding ring (HPA-1165), drawn over
+        /// the song list header at the top-right of song select. Coordinates are in the
+        /// stage's 1280x720 design space. The control exists only when the skin ships
+        /// the header plus all four tab files (SongSelectionCornerTabs.TryLoad);
+        /// these constants describe that geometry.
+        /// </summary>
+        public static class CornerTabs
+        {
+            // Slot centres: the icons (and their hit areas) are centred on these x
+            // positions; the last hit area ends at x 1078, clear of FREE STAGE (~1138).
+            public const float AllSongsCentreX = 841f;
+            public const float RecentCentreX = 936f;
+            public const float BookmarksCentreX = 1031f;
+
+            // Icons are centred on their slot at this y.
+            public const float IconCentreY = 51.5f;
+
+            // Active icon draws at 1.0, inactive at 0.9.
+            public const float ActiveIconScale = 1.0f;
+            public const float InactiveIconScale = 0.9f;
+
+            // Ring top-left offset relative to the slot centre (120x93 ring).
+            public const float RingOffsetX = -60f;
+            public const float RingOffsetY = 0f;
+
+            // Half-open hit rectangle [centre - HitWidth/2, centre + HitWidth/2) x [0, HitHeight).
+            public const float HitWidth = 94f;
+            public const int HitHeight = 93;
+
+            // Ring slide duration in milliseconds, eased with EaseOutQuad and scaled by
+            // elapsed time so the motion looks the same at any refresh rate.
+            public const double SlideMilliseconds = 150.0;
+
+            // Task 5 (status messages): opaque dark navy strip drawn behind the song-select
+            // status text while corner tabs are on. Unused by the corner-tab control itself;
+            // the plan places the strip constants here for the status-strip task.
+            public static readonly Color StripColor = new Color(18, 24, 52);
+            public const int StripPaddingX = 12;
+            public const int StripPaddingY = 6;
+        }
+
+        #endregion
+
         #region Search Filter Modal Layout
 
         /// <summary>

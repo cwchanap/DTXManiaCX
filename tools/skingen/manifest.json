@@ -813,6 +813,34 @@
       "recipe": null,
       "width": null
     },
+    "Graphics/5_tab all.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: All Songs icon (67x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
+    "Graphics/5_tab bookmarks.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: Bookmarks icon (72x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
+    "Graphics/5_tab cursor.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: selection ring with arrows (120x93), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
+    "Graphics/5_tab recent.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: Recent icon (72x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
     "Graphics/5_level number.png": {
       "height": 28,
       "optional": false,
