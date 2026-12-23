@@ -99,6 +99,28 @@ public sealed class NeonFontSetTests
     }
 
     [Fact]
+    public void Write_WhenDrawingThrows_ShouldGiveTheSharedFaceItsSpacingBack()
+    {
+        // A face of its own: the test would otherwise change one the other tests measure with.
+        var face = SpriteFontXnb.ReadSpriteFont(
+            Path.Combine(AppContext.BaseDirectory, "Content", Asset("Kanit-Medium", 13) + ".xnb"));
+        var own = face.Spacing;
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(face);
+        font.Setup(f => f.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),
+                It.IsAny<float>()))
+            .Throws(new InvalidOperationException("bad glyph"));
+        var label = new NeonLabel(new NeonRun(font.Object, "x", Vector2.One), Vector2.One, 0f);
+
+        Assert.Throws<InvalidOperationException>(() => NeonCanvas.Write(
+            null!, label, Vector2.Zero, Color.White, 0f, Vector2.Zero, 1.5f));
+
+        Assert.Equal(own, face.Spacing);
+    }
+
+    [Fact]
     public void Label_WiderThanItsRoom_ShouldBeNarrowed()
     {
         var label = Fonts().Label(NeonFace.Bold18, "A rather long row title", maxWidth: 150)!.Value;

@@ -34,17 +34,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         };
 
         private readonly Dictionary<string, ITexture> _textures;
-        private readonly Rectangle[] _padArt;
+        private ITexture? _white;
+        private Rectangle[] _padArt = Array.Empty<Rectangle>();
 
-        private NeonViewArt(Dictionary<string, ITexture> textures, ITexture white)
-        {
-            _textures = textures;
-            White = white;
-            _padArt = FindPadArt(textures[TexturePath.PadCaps]);
-        }
+        private NeonViewArt(Dictionary<string, ITexture> textures) => _textures = textures;
 
         /// <summary>A white pixel for plain rectangles.</summary>
-        public ITexture White { get; }
+        public ITexture White => _white!;
 
         public ITexture this[string path] => _textures[path];
 
@@ -80,7 +76,17 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 return null;
             }
 
-            return new NeonViewArt(textures, resources.CreateTextureFromColor(Color.White));
+            return new NeonViewArt(textures);
+        }
+
+        /// <summary>
+        /// Call once after loading: makes the white pixel and finds the pads in their cells.
+        /// It can throw; <see cref="Release"/> then drops what is held.
+        /// </summary>
+        public void Prepare(IResourceManager resources)
+        {
+            _white = resources.CreateTextureFromColor(Color.White);
+            _padArt = FindPadArt(_textures[TexturePath.PadCaps]);
         }
 
         /// <summary>A lane's pad picture in 7_pads.png, without the margin of its cell.</summary>
@@ -91,7 +97,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             foreach (var texture in _textures.Values)
                 texture.RemoveReference();
             _textures.Clear();
-            White.RemoveReference();
+            _white?.RemoveReference();
         }
 
         private static Rectangle[] FindPadArt(ITexture sheet)

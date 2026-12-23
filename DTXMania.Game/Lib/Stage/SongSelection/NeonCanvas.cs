@@ -124,7 +124,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             text.Draw(Pass(true), text.Position, 0f, shift);
         }
 
-        private static void Write(
+        internal static void Write(
             SpriteBatch batch, NeonLabel text, Vector2 position, Color color, float rotation, Vector2 origin,
             float spacing = 0f)
         {
@@ -134,10 +134,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             float own = face?.Spacing ?? 0f;
             if (face != null)
                 face.Spacing = own + (spacing / text.Run.Scale.X);
-            text.Run.Font.DrawString(
-                batch, text.Run.Text, position, color, rotation, origin, text.Run.Scale, SpriteEffects.None, 0f);
-            if (face != null)
-                face.Spacing = own;
+            try
+            {
+                text.Run.Font.DrawString(
+                    batch, text.Run.Text, position, color, rotation, origin, text.Run.Scale, SpriteEffects.None, 0f);
+            }
+            finally
+            {
+                if (face != null)
+                    face.Spacing = own;
+            }
         }
 
         // Whole pixels keep the baked glyphs sharp.

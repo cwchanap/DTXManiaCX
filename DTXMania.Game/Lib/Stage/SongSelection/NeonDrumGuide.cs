@@ -10,10 +10,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     internal sealed class NeonDrumGuide
     {
         private const int PanelBands = 96;
-        private const string Note = "Hit the same pad twice within ";
-
-        /// <summary>The mockup sets this line a shade wider than the baked face.</summary>
-        private const float NoteSpacing = 0.4f;
 
         private readonly NeonLabel? _title;
         private readonly NeonLabel? _close;
@@ -30,7 +26,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _title = fonts.Label(NeonFace.Black19, "DRUM CONTROLS");
             _close = fonts.Label(NeonFace.Oxanium23, "×");
             _timesTwo = fonts.Label(NeonFace.Oxanium12, "×2");
-            _note = fonts.Label(NeonFace.Medium13, Note);
+            _note = fonts.Label(NeonFace.Medium13, "Hit the same pad twice within ");
             _noteTime = fonts.Label(NeonFace.Bold13, "500 ms.");
             _firstLine = fonts.Label(
                 NeonFace.Medium13, "The first floor tom hit switches tabs. A second opens Search & Filter in", width);
@@ -64,10 +60,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             var noteLeft = SongSelectionNeonLayout.DrumGuide.NoteLeft;
             canvas.Text(_timesTwo, SongSelectionNeonLayout.DrumGuide.NoteTimesLeft, NeonPalette.GuideTwice);
-            canvas.Text(_note, noteLeft, Color.White, spacing: NoteSpacing);
-            float noteWidth = (_note?.Size.X ?? 0f) + (NoteSpacing * Note.Length);
-            canvas.Text(
-                _noteTime, noteLeft + new Vector2(noteWidth, 0f), NeonPalette.GuideTwice, spacing: NoteSpacing);
+            canvas.Text(_note, noteLeft, Color.White);
+            canvas.Text(_noteTime, noteLeft + new Vector2(_note?.Size.X ?? 0f, 0f), NeonPalette.GuideTwice);
             canvas.Text(
                 _firstLine, SongSelectionNeonLayout.DrumGuide.ParagraphFirstLineLeft, NeonPalette.GuideParagraph);
             canvas.Text(
