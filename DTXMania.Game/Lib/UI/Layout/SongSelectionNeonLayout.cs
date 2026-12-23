@@ -297,6 +297,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public static readonly Vector2 TitleLeft = new(348, 120);
             public const int TitleMaxWidth = 269;
+
+            /// <summary>Rows that cannot be bookmarked have the bookmark's place too.</summary>
+            public const int PlainTitleMaxWidth = 333;
+
             public const float TitleRotationDegrees = -3f;
 
             /// <summary>The title turns about a point this far along its width.</summary>

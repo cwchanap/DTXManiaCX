@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>
+    /// SpriteBatch cannot shade inside letters, so gradient text is written white into a
+    /// small texture and put on screen as tinted bands, over flat copies of itself for its
+    /// shadows and glow (HPA-1107). Made in update, never in draw.
+    /// </summary>
+    internal sealed class NeonGradientText : IDisposable
+    {
+        private const int Padding = 2;
+
+        private readonly RenderTarget2D _target;
+        private readonly IReadOnlyList<(Rectangle Source, Color Color)> _bands;
+        private readonly IReadOnlyList<(Vector2 Offset, Color Color)> _copies;
+
+        private NeonGradientText(
+            RenderTarget2D target, Vector2 position,
+            IReadOnlyList<(Rectangle, Color)> bands, IReadOnlyList<(Vector2, Color)> copies)
+        {
+            _target = target;
+            Position = position;
+            _bands = bands;
+            _copies = copies;
+        }
+
+        /// <summary>Top left of the texture on screen, before any slant or turn.</summary>
+        public Vector2 Position { get; }
+
+        /// <summary>
+        /// Writes <paramref name="parts"/>, each at its screen position, into one texture.
+        /// The gradient runs from screen row <paramref name="inkTop"/> to
+        /// <paramref name="inkBottom"/>. Restores the render targets it found.
+        /// </summary>
+        public static NeonGradientText Render(
+            SpriteBatch batch,
+            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts,
+            float inkTop,
+            float inkBottom,
+            IReadOnlyList<(float At, Color Color)> stops,
+            IReadOnlyList<(Vector2 Offset, Color Color)> copies)
+        {
+            var min = new Vector2(float.MaxValue);
+            var max = new Vector2(float.MinValue);
+            foreach (var (label, topLeft) in parts)
+            {
+                min = Vector2.Min(min, topLeft);
+                max = Vector2.Max(max, topLeft + label.Size);
+            }
+            var position = new Vector2(MathF.Floor(min.X) - Padding, MathF.Floor(min.Y) - Padding);
+            var size = new Point(
+                (int)MathF.Ceiling(max.X - position.X) + Padding, (int)MathF.Ceiling(max.Y - position.Y) + Padding);
+
+            var device = batch.GraphicsDevice;
+            var target = new RenderTarget2D(
+                device, size.X, size.Y, false, SurfaceFormat.Color, DepthFormat.None, 0,
+                RenderTargetUsage.PreserveContents);
+            var previous = device.GetRenderTargets();
+            try
+            {
+                device.SetRenderTarget(target);
+                device.Clear(Color.Transparent);
+                batch.Begin();
+                foreach (var (label, topLeft) in parts)
+                {
+                    var at = topLeft - position;
+                    label.Run.Font.DrawString(
+                        batch, label.Run.Text, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), Color.White,
+                        0f, Vector2.Zero, label.Run.Scale, SpriteEffects.None, 0f);
+                }
+                batch.End();
+            }
+            finally
+            {
+                device.SetRenderTargets(previous);
+            }
+
+            var bands = NeonShapes.GradientBands(size, inkTop - position.Y, inkBottom - position.Y, stops);
+            return new NeonGradientText(target, position, bands, copies);
+        }
+
+        /// <summary>
+        /// Draws into a begun batch, turned by <paramref name="rotation"/> about the screen
+        /// point <paramref name="pivot"/> and moved right by <paramref name="shift"/>.
+        /// </summary>
+        public void Draw(SpriteBatch batch, Vector2 pivot, float rotation, float shift)
+        {
+            var origin = pivot - Position;
+            var at = new Vector2(pivot.X + shift, pivot.Y);
+            foreach (var (offset, color) in _copies)
+                batch.Draw(_target, at, null, color, rotation, origin - offset, 1f, SpriteEffects.None, 0f);
+            foreach (var (source, color) in _bands)
+            {
+                batch.Draw(
+                    _target, at, source, color, rotation, origin - new Vector2(0f, source.Y), 1f,
+                    SpriteEffects.None, 0f);
+            }
+        }
+
+        public void Dispose() => _target.Dispose();
+    }
+}

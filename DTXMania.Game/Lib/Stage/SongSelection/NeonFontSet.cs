@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DTXMania.Game.Lib.Resources;
+using Microsoft.Extensions.Logging;
+using Microsoft.Xna.Framework;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>The faces of the Neon song select, one per point size a text role uses.</summary>
+    internal enum NeonFace
+    {
+        Marker23, Marker37, Medium13, Bold11, Bold12, Bold13, Bold15, Bold18, Black12, Black17, Black19,
+        Oxanium12, Oxanium15, Oxanium18, Oxanium23, Oxanium26, Oxanium31, Oxanium33, Oxanium38, Oxanium47,
+        Caps10
+    }
+
+    internal enum NeonAlign { Left, Center, Right }
+
+    /// <summary>
+    /// A fitted string ready to place. <paramref name="Drop"/> moves it down so that its
+    /// capitals or digits, not its line box, are centred on the anchor.
+    /// </summary>
+    internal readonly record struct NeonLabel(NeonRun Run, Vector2 Size, float Drop)
+    {
+        public Vector2 TopLeft(Vector2 anchor, NeonAlign align = NeonAlign.Left) => new(
+            anchor.X - Size.X * align switch
+            {
+                NeonAlign.Center => 0.5f,
+                NeonAlign.Right => 1f,
+                _ => 0f
+            },
+            anchor.Y - Size.Y / 2f + Drop);
+    }
+
+    /// <summary>The font table of the Neon song select (HPA-1107) and its loaded fonts.</summary>
+    internal sealed class NeonFontSet
+    {
+        private const string Gothic = "BIZUDPGothic";
+        private static readonly int[] GothicSizes = { 14, 24, 48 };
+
+        /// <summary>
+        /// Family, baked point size, and how far the middle of the face's capitals (digits
+        /// for Oxanium) lies above the middle of its line box, in baked pixels.
+        /// </summary>
+        internal static (string Family, int Size, float Drop) Spec(NeonFace face) => face switch
+        {
+            NeonFace.Marker23 => ("PermanentMarker", 23, -1.5f),
+            NeonFace.Marker37 => ("PermanentMarker", 37, -1.5f),
+            NeonFace.Medium13 => ("Kanit-Medium", 13, -1.5f),
+            NeonFace.Bold11 => ("Kanit-Bold", 11, -1f),
+            NeonFace.Bold12 => ("Kanit-Bold", 13, -1f),
+            NeonFace.Bold13 => ("Kanit-Bold", 13, -1f),
+            NeonFace.Bold15 => ("Kanit-Bold", 15, 0f),
+            NeonFace.Bold18 => ("Kanit-Bold", 18, -1f),
+            NeonFace.Black12 => ("Kanit-Black", 12, 0f),
+            NeonFace.Black17 => ("Kanit-Black", 17, 0f),
+            NeonFace.Black19 => ("Kanit-Black", 19, -0.5f),
+            NeonFace.Oxanium12 => ("Oxanium", 12, 3.5f),
+            NeonFace.Oxanium15 => ("Oxanium", 15, 3f),
+            NeonFace.Oxanium18 => ("Oxanium", 18, 4f),
+            NeonFace.Oxanium23 => ("Oxanium", 23, 5f),
+            NeonFace.Oxanium26 => ("Oxanium", 26, 5f),
+            NeonFace.Oxanium31 => ("Oxanium", 31, 6f),
+            NeonFace.Oxanium33 => ("Oxanium", 33, 6.5f),
+            NeonFace.Oxanium38 => ("Oxanium", 38, 7f),
+            NeonFace.Oxanium47 => ("Oxanium", 47, 9.5f),
+            NeonFace.Caps10 => ("SairaCondensed", 10, -0.5f),
+            _ => throw new ArgumentOutOfRangeException(nameof(face), face, null)
+        };
+
+        /// <summary>
+        /// The size a face is drawn at: its baked size, except the five-card names, which the
+        /// mockup sets a point smaller than any bake of their family.
+        /// </summary>
+        private static int DrawSize(NeonFace face) => face == NeonFace.Bold12 ? 12 : Spec(face).Size;
+
+        private readonly IReadOnlyList<IFont> _faces;
+        private readonly IReadOnlyList<IFont> _gothic;
+
+        private NeonFontSet(IReadOnlyList<IFont> faces, IReadOnlyList<IFont> gothic)
+        {
+            _faces = faces;
+            _gothic = gothic;
+        }
+
+        /// <summary>Every face and the CJK fallback, or null with nothing held.</summary>
+        public static NeonFontSet? TryLoad(IResourceManager resources, ILogger? logger)
+        {
+            var wanted = Enum.GetValues<NeonFace>()
+                .Select(face => (Spec(face).Family, Spec(face).Size))
+                .Concat(GothicSizes.Select(size => (Family: Gothic, Size: size)))
+                .ToList();
+
+            var loaded = new List<IFont>(wanted.Count);
+            foreach (var (family, size) in wanted)
+            {
+                IFont? font = null;
+                try
+                {
+                    font = resources.LoadFont(family, size);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogDebug(ex, "Loading the font {Family} {Size} failed", family, size);
+                }
+
+                if (font == null)
+                {
+                    foreach (var held in loaded)
+                        held.RemoveReference();
+                    logger?.LogInformation(
+                        "CX Neon song select unavailable: missing font {Family}-{Size}", family, size);
+                    return null;
+                }
+                loaded.Add(font);
+            }
+
+            int faces = wanted.Count - GothicSizes.Length;
+            return new NeonFontSet(loaded.GetRange(0, faces), loaded.GetRange(faces, GothicSizes.Length));
+        }
+
+        /// <summary><see cref="NeonText.Fit"/> in a face of the table; null when nothing can draw it.</summary>
+        public NeonLabel? Label(NeonFace face, string? text, int maxWidth = 0)
+        {
+            var spec = Spec(face);
+            var font = _faces[(int)face];
+            if (NeonText.Fit(text, font, DrawSize(face), _gothic, maxWidth) is not { } run)
+                return null;
+
+            // The gothic sits close enough to its line box to need no correction.
+            float drop = ReferenceEquals(run.Font, font) ? spec.Drop * run.Scale.Y : 0f;
+            return new NeonLabel(run, run.Size, drop);
+        }
+
+        public void Release()
+        {
+            foreach (var font in _faces.Concat(_gothic))
+                font.RemoveReference();
+        }
+    }
+}

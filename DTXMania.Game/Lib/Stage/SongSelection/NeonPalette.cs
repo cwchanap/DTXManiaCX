@@ -1,0 +1,108 @@
+using System;
+using Microsoft.Xna.Framework;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>The colours of the CX Neon song select (HPA-1107), from the mockup's CSS.</summary>
+    internal static class NeonPalette
+    {
+        private static readonly Color[] Tiers =
+        {
+            new(56, 180, 255), new(255, 204, 54), new(255, 63, 85), new(207, 101, 255), new(78, 255, 195)
+        };
+
+        /// <summary>The colour of a difficulty slot, 0 to 4.</summary>
+        public static Color Tier(int tier) => Tiers[Math.Clamp(tier, 0, Tiers.Length - 1)];
+
+        /// <summary>CSS color-mix: <paramref name="share"/> of the first colour, the rest of the second.</summary>
+        public static Color Mix(Color first, Color second, float share) => Color.Lerp(second, first, share);
+
+        /// <summary>A see-through colour, premultiplied for SpriteBatch.</summary>
+        private static Color Clear(int r, int g, int b, int a) => new Color(r, g, b) * (a / 255f);
+
+        public static readonly Color Placeholder = new(16, 24, 69);
+
+        // Title, artist and facts.
+        public static readonly Color Artist = new(248, 250, 255);
+        public static readonly Color Gold = new(255, 218, 111);
+        public static readonly Color Bookmark = new(255, 215, 98);
+        public static readonly Color TitleEdge = new(255, 81, 24);
+        public static readonly Color TitleDrop = new(16, 7, 36);
+        public static readonly (float, Color)[] TitleStops =
+        {
+            (0f, Color.White), (0.35f, new Color(255, 253, 221)),
+            (0.7f, new Color(255, 218, 111)), (1f, new Color(255, 132, 48))
+        };
+        public static readonly Color FactCaption = new(150, 237, 255);
+
+        // Graph and difficulty heading.
+        public static readonly Color GraphTitle = new(191, 214, 255);
+        public static readonly Color GraphRule = Clear(80, 118, 189, 190);
+        public static readonly Color GridLine = Clear(116, 163, 255, 51);
+        public static readonly Color BarShade = new(9, 24, 66);
+        public static readonly Color BarStripe = new(6, 19, 57);
+        public const float BarStripeShare = 168f / 255f;
+        public static readonly Color BarCap = new(226, 253, 255);
+        public static readonly Color HeadingShadow = new(23, 68, 152);
+        public static readonly Color PlaySpeed = new(127, 255, 246);
+
+        // Cards.
+        public static readonly Color CardRate = new(233, 239, 255);
+        public static readonly Color CardDash = new(189, 198, 233);
+        public static readonly Color SelectedCardName = new(17, 11, 39);
+        public static readonly Color SelectedCardNameShadow = Clear(255, 255, 255, 69);
+        public static readonly Color LevelShadow = new(5, 13, 35);
+        public static readonly Color SelectedLevelShadow = Clear(24, 7, 33, 201);
+        public static readonly Color SelectedLevelGlow = Clear(19, 3, 38, 151);
+        public static readonly Color SelectedLevelBand = new(215, 225, 255);
+
+        // Record strip.
+        public static readonly Color BestScore = new(255, 229, 132);
+        public static readonly Color Skill = new(110, 249, 255);
+        public static readonly Color Combo = new(234, 223, 255);
+        public static readonly Color Clears = new(177, 255, 204);
+        public static readonly Color RecordCaption = new(190, 217, 254);
+
+        // Song list.
+        public static readonly Color RowTitle = new(244, 248, 255);
+        public static readonly Color RowTitleShadow = new(5, 8, 41);
+        public static readonly Color SelectedTitle = new(9, 16, 52);
+        public static readonly Color SelectedArtist = new(16, 51, 97);
+        public static readonly Color RowLevel = new(223, 234, 249);
+        public static readonly Color SelectedBookmark = new(16, 35, 84);
+        public static readonly Color ListIndex = new(147, 237, 255);
+        public static readonly Color ListMuted = new(189, 210, 233);
+        public static readonly Color FilterSummary = new(178, 246, 255);
+        public static readonly Color ListRule = Clear(88, 174, 245, 112);
+        public static readonly Color ScrollTrack = Clear(55, 74, 133, 128);
+        public static readonly Color ScrollThumb = new(89, 249, 255);
+        public static readonly Color ScrollGlow = Clear(3, 204, 255, 16);
+        public static readonly Color Message = new(183, 201, 239);
+
+        // Header and footers.
+        public static readonly Color TabCaption = new(203, 219, 255);
+        public static readonly Color TabGlow = Clear(111, 250, 255, 90);
+        public static readonly Color SwitchOff = new(128, 140, 170);
+        public static readonly Color FooterText = new(206, 226, 255);
+        public static readonly Color SelectText = new(8, 16, 58);
+        public static readonly Color TimesTwo = new(255, 228, 112);
+        public static readonly Color HelpText = new(173, 243, 255);
+        public static readonly Color HelpOnText = new(18, 28, 54);
+
+        // Drum guide.
+        public static readonly Color GuideShade = Clear(3, 6, 34, 232);
+        public static readonly (float, Color)[] GuideStops =
+        {
+            (0f, new Color(16, 31, 75)), (0.6f, new Color(10, 16, 48)), (1f, new Color(29, 21, 67))
+        };
+        public static readonly Color GuideBorder = new(74, 152, 232);
+        public static readonly Color GuideGlow = Clear(0, 140, 255, 4);
+        public static readonly Color GuideClose = new(191, 234, 255);
+        public static readonly Color GuideRule = new(61, 80, 144);
+        public static readonly Color GuideName = new(183, 201, 239);
+        public static readonly Color GuideTwice = new(255, 223, 113);
+        public static readonly Color GuideChevron = new(128, 233, 255);
+        public static readonly Color GuideLine = new(43, 56, 103);
+        public static readonly Color GuideParagraph = new(188, 204, 234);
+    }
+}
