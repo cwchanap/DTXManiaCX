@@ -320,6 +320,18 @@ public sealed class SongSelectionCornerTabsTests
     }
 
     [Fact]
+    public void Draw_BeforeFirstUpdate_ShouldPlaceRingOnActiveSlot()
+    {
+        var (control, art) = CreateLoadedControl();
+        var recorder = new DrawRecorder();
+        recorder.Attach(art);
+
+        control.Draw(null!, SongSelectionTab.RecentPlays);
+
+        Assert.Equal(new Vector2(RecentCentreX + RingOffsetX, 0f), Assert.Single(recorder.RingPositions));
+    }
+
+    [Fact]
     public void Update_At75Ms_ShouldBeOnItsWayBetweenTheSlots()
     {
         var (control, art) = CreateLoadedControl();
@@ -333,6 +345,22 @@ public sealed class SongSelectionCornerTabsTests
         var ring = Assert.Single(recorder.RingPositions);
         Assert.True(ring.X > AllCentreX + RingOffsetX, $"ring should have left All Songs: {ring.X}");
         Assert.True(ring.X < RecentCentreX + RingOffsetX, $"ring should not have arrived yet: {ring.X}");
+    }
+
+    [Fact]
+    public void Update_WithNegativeDeltaTime_ShouldNotMoveRingBackwards()
+    {
+        var (control, art) = CreateLoadedControl();
+        var recorder = new DrawRecorder();
+        recorder.Attach(art);
+
+        control.Update(1.0 / 60.0, SongSelectionTab.AllSongs); // place on All
+        control.Update(0.075, SongSelectionTab.RecentPlays);   // half of the 150 ms slide
+        control.Update(-1.0, SongSelectionTab.RecentPlays);    // clamped: no backwards ease
+        control.Draw(null!, SongSelectionTab.RecentPlays);
+
+        var ring = Assert.Single(recorder.RingPositions);
+        Assert.Equal(912.25f + RingOffsetX, ring.X, precision: 2);
     }
 
     [Fact]

@@ -132,6 +132,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <param name="deltaTime">Seconds since the previous update (the BaseStage value).</param>
         public void Update(double deltaTime, SongSelectionTab activeTab)
         {
+            deltaTime = Math.Max(0.0, deltaTime);
             float? centre = SlotCentre(activeTab);
             if (centre is not float target)
             {
@@ -182,10 +183,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         public void Draw(SpriteBatch spriteBatch, SongSelectionTab activeTab)
         {
-            if (_ringPlaced && SlotCentre(activeTab) != null)
+            if (SlotCentre(activeTab) is float target)
             {
+                float ringCentreX = _ringPlaced ? _ringCentreX : target;
                 _cursorTexture.Draw(spriteBatch, new Vector2(
-                    _ringCentreX + SongSelectionUILayout.CornerTabs.RingOffsetX,
+                    ringCentreX + SongSelectionUILayout.CornerTabs.RingOffsetX,
                     SongSelectionUILayout.CornerTabs.RingOffsetY));
             }
 
