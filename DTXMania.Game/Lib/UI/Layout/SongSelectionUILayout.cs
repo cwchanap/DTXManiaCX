@@ -726,6 +726,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             // Active vs. inactive label tint.
             public static readonly Color ActiveColor = Color.White;
             public static readonly Color InactiveColor = new Color(150, 150, 150);
+
+            /// <summary>Whether a loaded ui_icons.png has its 4x5 cells.</summary>
+            public static bool IsIconSheet(int width, int height) =>
+                width == 4 * IconCell && height == 5 * IconCell;
         }
 
         #endregion
@@ -761,10 +765,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             // Half-open hit rectangle [centre - HitWidth/2, centre + HitWidth/2) x [0, HitHeight).
             public const float HitWidth = 94f;
             public const int HitHeight = 93;
-
-            // Ring slide duration in milliseconds, eased with EaseOutQuad and scaled by
-            // elapsed time so the motion looks the same at any refresh rate.
-            public const double SlideMilliseconds = 150.0;
 
             // Opaque backing drawn behind the song-select status text on skins
             // with the corner tabs.
