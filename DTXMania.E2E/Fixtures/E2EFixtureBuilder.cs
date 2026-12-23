@@ -1,4 +1,5 @@
 using System.Text;
+using DTXMania.E2E.Support;
 using DTXMania.Game.Lib.Config;
 
 namespace DTXMania.E2E.Fixtures;
@@ -64,6 +65,16 @@ public static class E2EFixtureBuilder
     public const string RankSongDirectoryName = "RankSmoke";
     public const string RankChartFileName = "rank-smoke.dtx";
     public const string RankSongTitle = "E2E Rank Smoke";
+
+    // HPA-1107 neon song select smoke: one BOX and two songs. Every chart has its own drum
+    // note count, so Result's TotalNotes names the chart that was played.
+    public const string NeonBoxTitle = "E2E Neon Box";
+    public const string NeonMultiSongTitle = "E2E Neon Multi";
+    public const string NeonSoloSongTitle = "E2E Neon Solo";
+    private const string NeonBoxedSongTitle = "E2E Neon Boxed";
+
+    /// <summary>Drum notes of the multi-chart song, by difficulty slot.</summary>
+    public static readonly IReadOnlyList<int> NeonMultiNoteCounts = new[] { 3, 5, 7 };
 
     // AutoPlay lane sets for SeedConfigDatabase: every lane for the standard
     // smokes, none for manual play, and only the BD lane (5) for the rank run.
@@ -368,6 +379,109 @@ public static class E2EFixtureBuilder
             ApiKey);
     }
 
+    /// <summary>
+    /// Builds the HPA-1107 neon song select fixture, all lanes on AutoPlay: a BOX holding one
+    /// song, a SET.def song with one chart per entry of <see cref="NeonMultiNoteCounts"/>, and
+    /// a single-chart song. It runs on the bundled CX Neon skin, or with
+    /// <paramref name="useBundledDefaultSkin"/> false on a generated skin that has a background
+    /// and no Theme.ini, so it gets the classic layout.
+    /// </summary>
+    public static E2EFixture BuildNeonSongSelectFixture(
+        string runRoot,
+        string repoRoot,
+        int apiPort,
+        bool useBundledDefaultSkin)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
+
+        var paths = CreateRunPaths(runRoot, repoRoot, "NeonMulti", "basic.dtx");
+
+        Directory.CreateDirectory(paths.AppDataRoot);
+        Directory.CreateDirectory(paths.SongDirectory);
+        Directory.CreateDirectory(paths.ArtifactRoot);
+        if (!useBundledDefaultSkin)
+        {
+            // Without this file the skin does not validate and the game silently uses CX Neon.
+            // shortcut: PNG content under a .jpg name (StbImageSharp decodes by content); a
+            // real JPEG encoder is the upgrade if decoding ever keys on the extension.
+            TestPngWriter.WritePng(
+                Path.Combine(paths.SkinRoot, "Graphics", "1_background.jpg"), 1280, 720, 0x10, 0x18, 0x20);
+        }
+
+        SeedConfigDatabase(
+            paths.ConfigDatabasePath,
+            paths.DtxRoot,
+            useBundledDefaultSkin ? ConfigManager.DefaultSkinPathToken : paths.SkinRoot,
+            useBundledDefaultSkin ? Path.Combine(paths.AppDataRoot, "System") : paths.SkinRoot,
+            apiPort,
+            PlaySpeedRange.Default,
+            PitchRange.Default,
+            AllAutoPlayLanes,
+            DrumsNoteDisplayStyle.Lanes);
+
+        var boxDirectory = Path.Combine(paths.DtxRoot, "NeonBox");
+        WriteNoteCountChart(Path.Combine(boxDirectory, "Boxed"), "boxed.dtx", NeonBoxedSongTitle, 30, 11);
+        File.WriteAllText(Path.Combine(boxDirectory, "box.def"), $"#TITLE: {NeonBoxTitle}\n", Encoding.UTF8);
+
+        WriteNoteCountChart(paths.SongDirectory, "basic.dtx", NeonMultiSongTitle, 10, NeonMultiNoteCounts[0]);
+        WriteNoteCountChart(paths.SongDirectory, "advanced.dtx", NeonMultiSongTitle, 40, NeonMultiNoteCounts[1]);
+        WriteNoteCountChart(paths.SongDirectory, "extreme.dtx", NeonMultiSongTitle, 70, NeonMultiNoteCounts[2]);
+        File.WriteAllText(
+            Path.Combine(paths.SongDirectory, "set.def"),
+            string.Join(
+                '\n',
+                $"#TITLE {NeonMultiSongTitle}",
+                "#L1LABEL BASIC",
+                "#L1FILE basic.dtx",
+                "#L2LABEL ADVANCED",
+                "#L2FILE advanced.dtx",
+                "#L3LABEL EXTREME",
+                "#L3FILE extreme.dtx",
+                string.Empty),
+            Encoding.UTF8);
+
+        WriteNoteCountChart(Path.Combine(paths.DtxRoot, "NeonSolo"), "solo.dtx", NeonSoloSongTitle, 50, 9);
+
+        return new E2EFixture(
+            paths.RunRoot,
+            paths.AppDataRoot,
+            paths.SkinRoot,
+            paths.DtxRoot,
+            paths.SongDirectory,
+            paths.ConfigDatabasePath,
+            paths.ChartPath,
+            Path.Combine(paths.SongDirectory, AudioFileName),
+            paths.ArtifactRoot,
+            apiPort,
+            ApiKey);
+    }
+
+    /// <summary>A short chart of <paramref name="noteCount"/> snare 16ths, with its own audio.</summary>
+    private static void WriteNoteCountChart(
+        string directory,
+        string chartFileName,
+        string title,
+        int drumLevel,
+        int noteCount)
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(
+            Path.Combine(directory, chartFileName),
+            string.Join(
+                '\n',
+                $"#TITLE: {title}",
+                "#ARTIST: CI",
+                "#BPM: 120",
+                $"#DLEVEL: {drumLevel}",
+                $"#WAV01: {AudioFileName}",
+                string.Empty,
+                $"#00012: {BuildRankRow(0, noteCount)}",
+                string.Empty),
+            Encoding.UTF8);
+        WriteDeterministicWave(Path.Combine(directory, AudioFileName));
+    }
+
     private static E2ERunPaths CreateRunPaths(
         string runRoot,
         string repoRoot,
@@ -581,7 +695,7 @@ public static class E2EFixtureBuilder
     }
 
     /// <summary>
-    /// One 16-cell measure row for the rank chart: each cell is a two-character
+    /// One 16-cell measure row: each cell is a two-character
     /// DTX pair, so 16 cells per row make every cell a 16th note at 120 BPM.
     /// Cells [<paramref name="firstCell"/>, +<paramref name="cellCount"/>) carry
     /// a chip ("01"); the rest stay blank ("00").

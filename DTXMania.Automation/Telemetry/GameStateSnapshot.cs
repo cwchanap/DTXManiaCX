@@ -29,6 +29,8 @@ public sealed class GameStateSnapshot
 
     public string? SelectedSongTitle => GetTelemetryString("selectedSongTitle");
 
+    public int? SelectedDifficulty => GetTelemetryInt("selectedDifficulty");
+
     /// <summary>
     /// Active song select tab name (AllSongs, RecentPlays, Bookmarks); null
     /// outside song select.
