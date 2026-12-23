@@ -30,6 +30,12 @@ public sealed class GameStateSnapshot
     public string? SelectedSongTitle => GetTelemetryString("selectedSongTitle");
 
     /// <summary>
+    /// Active song select tab name (AllSongs, RecentPlays, Bookmarks); null
+    /// outside song select.
+    /// </summary>
+    public string? SongSelectTab => GetTelemetryString("songSelectTab");
+
+    /// <summary>
     /// True while the stage manager is mid transition. Base telemetry, so it
     /// is published regardless of which stage owns the rest of the snapshot.
     /// </summary>
@@ -200,7 +206,8 @@ public sealed class GameStateSnapshot
             $"notes={TotalNotes} judged={TotalJudgements} score={Score} " +
             $"perfect/great/good/poor/miss={PerfectCount}/{GreatCount}/{GoodCount}/{PoorCount}/{MissCount} " +
             $"reason={CompletionReason ?? "-"} " +
-            $"lastHit={(LastLaneHitLane is int lane ? $"lane{lane}:{LastLaneHitButtonId}" : "-")}");
+            $"lastHit={(LastLaneHitLane is int lane ? $"lane{lane}:{LastLaneHitButtonId}" : "-")} " +
+            $"tab={SongSelectTab ?? "-"}");
 
     private string? GetTelemetryString(string propertyName) =>
         Telemetry.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String

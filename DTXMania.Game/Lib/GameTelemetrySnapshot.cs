@@ -11,6 +11,9 @@ public sealed class GameTelemetrySnapshot
     public bool IsTransitioning { get; set; }
     public string? SkinPath { get; set; }
 
+    /// <summary>Active song select tab name (AllSongs, RecentPlays, Bookmarks); null outside song select.</summary>
+    public string? SongSelectTab { get; set; }
+
     public string? SelectedSongTitle { get; set; }
     public int? SelectedDifficulty { get; set; }
     public bool? ChartLoaded { get; set; }

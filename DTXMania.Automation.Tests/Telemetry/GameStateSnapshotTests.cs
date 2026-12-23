@@ -20,6 +20,7 @@ public sealed class GameStateSnapshotTests
                 "telemetry":{
                   "stageType":"Performance",
                   "selectedSongTitle":"Test Song",
+                  "songSelectTab":"Bookmarks",
                   "completionReason":"Cleared",
                   "scoreSaveStatus":"Saved",
                   "scoreSaveError":null,
@@ -67,6 +68,7 @@ public sealed class GameStateSnapshotTests
         Assert.Equal("PerformanceStage", state.CurrentStage);
         Assert.Equal("Performance", state.StageType);
         Assert.Equal("Test Song", state.SelectedSongTitle);
+        Assert.Equal("Bookmarks", state.SongSelectTab);
         Assert.Equal("Cleared", state.CompletionReason);
         Assert.Equal("Saved", state.ScoreSaveStatus);
         Assert.Null(state.ScoreSaveError);
@@ -114,6 +116,7 @@ public sealed class GameStateSnapshotTests
         Assert.Equal(JsonValueKind.Object, state.Telemetry.ValueKind);
         Assert.Equal(string.Empty, state.StageType);
         Assert.Null(state.SelectedSongTitle);
+        Assert.Null(state.SongSelectTab);
         Assert.Null(state.CompletionReason);
         Assert.Null(state.ScoreSaveStatus);
         Assert.Null(state.ScoreSaveError);
@@ -241,6 +244,7 @@ public sealed class GameStateSnapshotTests
                 "telemetry":{
                   "stageType":"Performance",
                   "stagePhase":"Normal",
+                  "songSelectTab":"RecentPlays",
                   "isTransitioning":false,
                   "currentSongTimeMs":2512.46,
                   "performanceReady":true,
@@ -268,6 +272,7 @@ public sealed class GameStateSnapshotTests
         Assert.Contains("stage=Performance phase=Normal transitioning=False songMs=2512.5", summary, StringComparison.Ordinal);
         Assert.Contains("ready=True completed=False autoPlay=True style=Tab notes=160 judged=8 score=1200", summary, StringComparison.Ordinal);
         Assert.Contains("perfect/great/good/poor/miss=0/1/0/2/5", summary, StringComparison.Ordinal);
+        Assert.Contains("tab=RecentPlays", summary, StringComparison.Ordinal);
         Assert.Contains("reason=SongComplete lastHit=lane5:MIDI.36", summary, StringComparison.Ordinal);
     }
 
@@ -277,6 +282,6 @@ public sealed class GameStateSnapshotTests
         var summary = JsonSerializer.Deserialize<GameStateSnapshot>("{\"customData\":{}}", JsonOptions)!.ToString();
 
         Assert.Contains("phase=- ", summary, StringComparison.Ordinal);
-        Assert.EndsWith("reason=- lastHit=-", summary, StringComparison.Ordinal);
+        Assert.EndsWith("lastHit=- tab=-", summary, StringComparison.Ordinal);
     }
 }

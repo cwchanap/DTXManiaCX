@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
@@ -87,6 +88,43 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "RefreshSongListForActiveTab");
 
             Assert.True(display.ShowEmptyListMessage);
+        }
+
+        // HPA-1165: telemetry must name the active tab so automation can wait on it.
+
+        [Fact]
+        public void PopulateTelemetry_OnAllSongsTab_ShouldPublishTabName()
+        {
+            var (stage, _) = CreateStageWithTabs();
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Equal(SongSelectionTab.AllSongs.ToString(), telemetry.SongSelectTab);
+        }
+
+        [Fact]
+        public void PopulateTelemetry_OnRecentPlaysTab_ShouldPublishTabName()
+        {
+            var (stage, _) = CreateStageWithTabs();
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Equal(SongSelectionTab.RecentPlays.ToString(), telemetry.SongSelectTab);
+        }
+
+        [Fact]
+        public void PopulateTelemetry_OnBookmarksTab_ShouldPublishTabName()
+        {
+            var (stage, _) = CreateStageWithTabs();
+            InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.Bookmarks);
+
+            var telemetry = new GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+
+            Assert.Equal(SongSelectionTab.Bookmarks.ToString(), telemetry.SongSelectTab);
         }
 
         [Fact]
