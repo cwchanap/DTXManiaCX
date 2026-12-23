@@ -2341,6 +2341,10 @@ namespace DTXMania.Game.Lib.Stage
             // Draw background
             DrawBackground(spriteBatch);
 
+            // HPA-1165: the four status texts (filter-empty, library recovery, Recent,
+            // Bookmarks) resolve through one testable helper; drawing stays below.
+            string? statusMessage = ResolveCurrentStatusMessage();
+
             bool showLibraryRecoveryMessage =
                 _tabs.ActiveTab == SongSelectionTab.AllSongs
                 && _filteredView == null
@@ -2348,12 +2352,19 @@ namespace DTXMania.Game.Lib.Stage
                 && _font != null
                 && !IsOverlayOpen;
 
-            // SongListDisplay has a generic centered "No songs found" fallback. Hide only
-            // that component while the stage owns the more useful library-recovery message;
-            // Recent, Bookmarks, and filter-empty rendering keep their existing behavior.
+            // SongListDisplay has a generic centered "No songs found" fallback. Without the
+            // corner-tab control, hide only that component while the stage owns the more
+            // useful library-recovery message (today's path). With the control the list
+            // header must stay visible — the corner icons sit on it — so the generic
+            // fallback is muted for the frame instead.
             bool songListWasVisible = _songListDisplay?.Visible ?? false;
-            if (showLibraryRecoveryMessage && _songListDisplay != null)
+            if (showLibraryRecoveryMessage && _cornerTabs == null && _songListDisplay != null)
                 _songListDisplay.Visible = false;
+
+            bool showEmptyListMessageWas = _songListDisplay?.ShowEmptyListMessage ?? false;
+            bool muteListEmptyMessage = statusMessage != null && _cornerTabs != null && _songListDisplay != null;
+            if (muteListEmptyMessage && _songListDisplay != null)
+                _songListDisplay.ShowEmptyListMessage = false;
 
             // The playback caption shares the footer band, which NX layers over the UI
             // tree; hold it back and draw it over the panels below.
@@ -2368,8 +2379,10 @@ namespace DTXMania.Game.Lib.Stage
             }
             finally
             {
-                if (showLibraryRecoveryMessage && _songListDisplay != null)
+                if (showLibraryRecoveryMessage && _cornerTabs == null && _songListDisplay != null)
                     _songListDisplay.Visible = songListWasVisible;
+                if (muteListEmptyMessage && _songListDisplay != null)
+                    _songListDisplay.ShowEmptyListMessage = showEmptyListMessageWas;
                 if (liftPlaybackCaption)
                     _playbackProfileLabel.Visible = true;
             }
@@ -2390,29 +2403,24 @@ namespace DTXMania.Game.Lib.Stage
             if (_cornerTabs != null && !IsOverlayOpen)
                 _cornerTabs.Draw(spriteBatch, _tabs.ActiveTab);
 
-            // Draw empty-state message when the active filter returns no results.
-            // Only on the All Songs tab (filter is All-Songs-only) and skipped while the
-            // search modal is open to avoid overlaying the modal / the Recent empty state.
-            if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _showEmptyFilterMessage && _font != null
-                && !IsOverlayOpen)
+            // HPA-1165: one consolidated status message (filter-empty, library recovery,
+            // Recent, Bookmarks). With the corner-tab control (light GALAXY WAVE
+            // background) an opaque dark strip goes behind the text; other skins keep
+            // today's drawing exactly.
+            if (statusMessage != null && _font != null)
             {
-                string msg = "No songs match this filter";
-                _font.DrawString(spriteBatch, msg,
-                    new Vector2(SongListDisplay.ResolveUnselectedBarX(CurrentTheme) + 100, SongSelectionUILayout.SongBars.SelectedBarY),
-                    ResolveStatusTextColor(CurrentTheme));
-            }
+                var textPosition = new Vector2(
+                    SongListDisplay.ResolveUnselectedBarX(CurrentTheme)
+                        + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
+                    SongSelectionUILayout.SongBars.SelectedBarY);
+                Vector2 textSize = _font.MeasureString(statusMessage);
+                if (ResolveStatusStripRectangle(textPosition, textSize, _cornerTabs != null) is { } strip
+                    && _whitePixel != null)
+                {
+                    spriteBatch.Draw(_whitePixel, strip, SongSelectionUILayout.CornerTabs.StripColor);
+                }
 
-            if (showLibraryRecoveryMessage && _font != null)
-            {
-                string msg = TextHelper.TruncateToWidth(
-                    SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState),
-                    SongSelectionUILayout.SongBars.EmptyMessageMaxWidth,
-                    _font);
-                _font.DrawString(spriteBatch, msg,
-                    new Vector2(
-                        SongListDisplay.ResolveUnselectedBarX(CurrentTheme)
-                            + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
-                        SongSelectionUILayout.SongBars.SelectedBarY),
+                _font.DrawString(spriteBatch, statusMessage, textPosition,
                     ResolveStatusTextColor(CurrentTheme));
             }
 
@@ -2423,35 +2431,6 @@ namespace DTXMania.Game.Lib.Stage
                 && ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null))
             {
                 DrawTabBar(spriteBatch);
-            }
-
-            // Draw status message for the Recent tab: distinct text for load failure vs.
-            // genuinely empty, so a corrupted/locked score DB is not indistinguishable
-            // from "no plays yet."
-            if (_tabs.ActiveTab == SongSelectionTab.RecentPlays && _font != null
-                && !IsOverlayOpen
-                && (_tabs.RecentPlaysLoadFailed || _tabs.ShowEmptyRecentMessage))
-            {
-                string msg = _tabs.RecentPlaysLoadFailed
-                    ? "Could not load recent plays"
-                    : "No recent plays yet";
-                _font.DrawString(spriteBatch, msg,
-                    new Vector2(SongListDisplay.ResolveUnselectedBarX(CurrentTheme) + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
-                    ResolveStatusTextColor(CurrentTheme));
-            }
-
-            // Draw status message for the Bookmarks tab: distinct text for load failure vs.
-            // genuinely empty, mirroring the Recent-tab status block above.
-            if (_tabs.ActiveTab == SongSelectionTab.Bookmarks && _font != null
-                && !IsOverlayOpen
-                && (_tabs.BookmarksLoadFailed || _tabs.ShowEmptyBookmarksMessage))
-            {
-                string msg = _tabs.BookmarksLoadFailed
-                    ? "Could not load bookmarks"
-                    : "No bookmarks yet";
-                _font.DrawString(spriteBatch, msg,
-                    new Vector2(SongListDisplay.ResolveUnselectedBarX(CurrentTheme) + SongSelectionUILayout.SongBars.EmptyMessageOffsetX, SongSelectionUILayout.SongBars.SelectedBarY),
-                    ResolveStatusTextColor(CurrentTheme));
             }
 
             spriteBatch.End();
@@ -3080,6 +3059,74 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         internal static Color ResolveStatusTextColor(ISkinTheme theme) =>
             theme.GetColor("SongSelect.StatusText", Color.LightGray);
+
+        /// <summary>
+        /// HPA-1165: the status text drawn at the song-bar empty-message spot
+        /// (filter-empty, library recovery, Recent, Bookmarks), or null when nothing
+        /// should be drawn. Pure stage-state read — no GraphicsDevice/SpriteBatch use —
+        /// so OnDraw's decisions stay testable without a device. Precedence matches the
+        /// former draw order: filter-empty first, then library recovery, then the flat
+        /// tabs; the library-recovery copy stays width-truncated with the live font.
+        /// </summary>
+        internal string? ResolveCurrentStatusMessage()
+        {
+            if (_font == null || IsOverlayOpen)
+                return null;
+
+            if (_tabs.ActiveTab == SongSelectionTab.AllSongs)
+            {
+                if (_showEmptyFilterMessage && _filteredView != null)
+                    return "No songs match this filter";
+
+                if (_filteredView == null
+                    && _intake.EmptyState != SongSelectionLibraryEmptyState.HasSongs)
+                {
+                    return TextHelper.TruncateToWidth(
+                        SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState),
+                        SongSelectionUILayout.SongBars.EmptyMessageMaxWidth,
+                        _font);
+                }
+
+                return null;
+            }
+
+            if (_tabs.ActiveTab == SongSelectionTab.RecentPlays)
+            {
+                return _tabs.RecentPlaysLoadFailed ? "Could not load recent plays"
+                    : _tabs.ShowEmptyRecentMessage ? "No recent plays yet"
+                    : null;
+            }
+
+            if (_tabs.ActiveTab == SongSelectionTab.Bookmarks)
+            {
+                return _tabs.BookmarksLoadFailed ? "Could not load bookmarks"
+                    : _tabs.ShowEmptyBookmarksMessage ? "No bookmarks yet"
+                    : null;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// HPA-1165: opaque backdrop rectangle behind the status text while the corner
+        /// tab control is loaded (the light GALAXY WAVE background makes the grey text
+        /// unreadable). Pure geometry — null when the control is absent, so skins
+        /// without it keep today's drawing exactly.
+        /// </summary>
+        internal static Rectangle? ResolveStatusStripRectangle(
+            Vector2 textPosition,
+            Vector2 textSize,
+            bool hasCornerTabs)
+        {
+            if (!hasCornerTabs)
+                return null;
+
+            return new Rectangle(
+                (int)textPosition.X - SongSelectionUILayout.CornerTabs.StripPaddingX,
+                (int)textPosition.Y - SongSelectionUILayout.CornerTabs.StripPaddingY,
+                (int)textSize.X + 2 * SongSelectionUILayout.CornerTabs.StripPaddingX,
+                (int)textSize.Y + 2 * SongSelectionUILayout.CornerTabs.StripPaddingY);
+        }
 
         private ISkinTheme CurrentTheme => _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
 
