@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.Utilities;
+using Microsoft.Xna.Framework;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>One string ready to draw: its face, the text (cut if needed) and its scale.</summary>
+    internal readonly record struct NeonRun(IFont Font, string Text, Vector2 Scale)
+    {
+        /// <summary>Drawn size on screen, before the slant.</summary>
+        internal Vector2 Size => Font.MeasureString(Text) * Scale;
+    }
+
+    /// <summary>
+    /// Text rules of the Neon song select (HPA-1107): which face draws a string, how it
+    /// fits a width and where it goes under the slant. No textures, no graphics device.
+    /// </summary>
+    internal static class NeonText
+    {
+        /// <summary>Long text is narrowed down to this share of its width before it is cut.</summary>
+        internal const float MinWidthScale = 0.6f;
+
+        /// <summary>The one angle of all slanted text: the mockup's most used skew.</summary>
+        internal const float SlantDegrees = 8f;
+
+        private static readonly float SlantTangent = MathF.Tan(MathHelper.ToRadians(SlantDegrees));
+
+        /// <summary>SpriteBatch transform of the slanted pass: letter tops lean right.</summary>
+        internal static Matrix SlantMatrix => Matrix.Identity with { M21 = -SlantTangent };
+
+        /// <summary>
+        /// Draw position inside the <see cref="SlantMatrix"/> pass for text of
+        /// <paramref name="height"/> that belongs at <paramref name="position"/>. The matrix
+        /// pulls everything left by its distance from the top of the screen; giving the
+        /// text's middle row that much back makes each string lean around its own middle.
+        /// </summary>
+        internal static Vector2 SlantedPosition(Vector2 position, float height) =>
+            new(position.X + SlantTangent * (position.Y + height / 2f), position.Y);
+
+        /// <summary>
+        /// The run that draws <paramref name="text"/> in a role of <paramref name="pointSize"/>.
+        /// The face is <paramref name="roleFont"/> when it covers the whole string, else
+        /// BIZ UDPGothic: the first of <paramref name="fallbacks"/> (smallest first) at least
+        /// as large as the role. Either is scaled to the role's size. Text wider than
+        /// <paramref name="maxWidth"/> (0 = no limit) is narrowed down to 60%, then cut.
+        /// Null when neither face was loaded.
+        /// </summary>
+        internal static NeonRun? Fit(
+            string? text, IFont? roleFont, int pointSize, IReadOnlyList<IFont?> fallbacks, int maxWidth = 0)
+        {
+            var fallback = fallbacks.FirstOrDefault(f => f?.Size >= pointSize)
+                ?? fallbacks.LastOrDefault(f => f != null);
+            var font = DisplayText.SelectFont(text, roleFont, fallback);
+            if (font == null)
+                return null;
+
+            var shown = text ?? string.Empty;
+            var scale = (float)pointSize / font.Size;
+            var narrow = EdgeText.ComputeSqueezedScaleX(font.MeasureString(shown).X * scale, maxWidth);
+            if (narrow < MinWidthScale)
+            {
+                narrow = MinWidthScale;
+                shown = TextHelper.TruncateToWidth(shown, maxWidth / (MinWidthScale * scale), font);
+            }
+
+            return new NeonRun(font, shown, new Vector2(scale * narrow, scale));
+        }
+    }
+}
