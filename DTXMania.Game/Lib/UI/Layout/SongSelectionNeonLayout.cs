@@ -60,6 +60,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             string.Equals(theme.GetString("SongSelect.Layout", "classic"), "neon",
                 StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>Where a CSS skewX(-degrees) about the line at centreY moves a point's x.</summary>
+        private static float Slanted(float x, float y, float centreY, float degrees) =>
+            x + (centreY - y) * MathF.Tan(MathHelper.ToRadians(degrees));
+
         /// <summary>The source cell of an icon in ui_icons.png, four to a row.</summary>
         public static Rectangle IconSource(NeonIcon icon)
         {
@@ -76,21 +80,21 @@ namespace DTXMania.Game.Lib.UI.Layout
             return (icon, new Vector2(icon.Right + IconGap, center.Y));
         }
 
-        /// <summary>The click targets on screen. An open overlay hides the tabs and the hint switch.</summary>
+        /// <summary>The click targets on screen. An open overlay takes every click, so it leaves none.</summary>
         public static IReadOnlyList<NeonClickTarget> ClickTargets(
             bool keyboardHints, bool captions, bool allSongs, bool overlayOpen)
         {
             var targets = new List<NeonClickTarget>();
-            if (!overlayOpen)
-            {
-                for (int index = 0; index < Tabs.Order.Count; index++)
-                    targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, captions), Tabs.Order[index]));
-                targets.Add(new(NeonTargetKind.DrumHints, Header.DrumHints));
-                targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
-            }
+            if (overlayOpen)
+                return targets;
+
+            for (int index = 0; index < Tabs.Order.Count; index++)
+                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, captions), Tabs.Order[index]));
+            targets.Add(new(NeonTargetKind.DrumHints, Header.DrumHints));
+            targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
             if (allSongs)
                 targets.Add(new(NeonTargetKind.Search, ListHeader.SearchIcon));
-            targets.Add(new(NeonTargetKind.Help, Help.Ring(keyboardHints, captions)));
+            targets.Add(new(NeonTargetKind.Help, Help.Ring(keyboardHints, captions, allSongs)));
             return targets;
         }
 
@@ -137,7 +141,13 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Rectangle ArtBounds(Rectangle slot, bool active) =>
                 new(slot.X - 16, 0, slot.Width + 32, active ? 100 : 74);
 
-            public static NeonIcon Icon(SongSelectionTab tab) => (NeonIcon)(int)tab;
+            public static NeonIcon Icon(SongSelectionTab tab) => tab switch
+            {
+                SongSelectionTab.AllSongs => NeonIcon.AllSongs,
+                SongSelectionTab.RecentPlays => NeonIcon.Recent,
+                SongSelectionTab.Bookmarks => NeonIcon.Bookmarks,
+                _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, null)
+            };
 
             public static int IconSize(bool captions, bool active) =>
                 captions ? (active ? 42 : 37) : (active ? 53 : 45);
@@ -192,7 +202,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static IReadOnlyList<NeonRow> Resolve(int scrollCounter, int songCount, bool atRest)
             {
                 var rows = new List<NeonRow>(Count + 1);
-                for (int slot = -CenterRow - 1; slot <= Count - CenterRow; slot++)
+                for (int slot = -CenterRow; slot <= Count - CenterRow; slot++)
                 {
                     if (!SongListDisplay.TryResolveSlidingBar(scrollCounter, slot, songCount,
                             out int songIndex, out float row, out float alpha, Count, CenterRow))
@@ -200,7 +210,9 @@ namespace DTXMania.Game.Lib.UI.Layout
 
                     bool selected = atRest && slot == 0;
                     float inside = Math.Clamp(Math.Min(row + 1f, Count - row), 0f, 1f);
-                    rows.Add(new NeonRow(songIndex, selected ? SelectedBounds : Plain(row), alpha * inside, selected));
+                    // A short list's own fade covers the same edge: take the stronger, not both.
+                    rows.Add(new NeonRow(
+                        songIndex, selected ? SelectedBounds : Plain(row), Math.Min(alpha, inside), selected));
                 }
                 return rows;
             }
@@ -233,7 +245,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 var size = row.Selected ? new Point(10, 8) : new Point(8, 7);
                 int y = row.Bounds.Y + (row.Selected ? 22 : 15);
-                int end = row.Bounds.Right - 21 + 3;
+                int end = row.Bounds.Right - 16;
                 var marks = new Rectangle[tier + 1];
                 for (int i = 0; i < marks.Length; i++)
                     marks[i] = new Rectangle(end - (marks.Length - i) * (size.X + 3), y, size.X, size.Y);
@@ -323,7 +335,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Vector2 ValueCenter(int cell, bool captions) =>
                 new(Cells[cell].CenterX, captions ? 210f : 216.5f);
 
-            public static Vector2 CaptionCenter(int cell) => new(Cells[cell].CenterX, 233f);
+            /// <summary>The band leans 9 degrees about y 217, and its captions with it.</summary>
+            public static Vector2 CaptionCenter(int cell) =>
+                new(Slanted(Cells[cell].CenterX, 233f, 217f, 9f), 233f);
         }
 
         /// <summary>The notes-by-lane graph.</summary>
@@ -335,7 +349,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The heading and its rule show with captions.</summary>
             public static readonly Vector2 TitleLeft = new(347, 262);
 
-            private const int FullScaleNotes = 300;
             private const int BarWidth = 18;
             private static readonly int[] PadSizes = { 36, 36, 30, 33, 33, 30, 33, 30, 36, 34 };
 
@@ -348,15 +361,17 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return new Rectangle(left, (int)TitleLeft.Y, Area(true).Right - left, 1);
             }
 
-            /// <summary>One bar per lane; 300 notes fill the graph, as in NX.</summary>
+            /// <summary>One bar per lane; NX's full-scale count fills the graph.</summary>
             public static IReadOnlyList<NeonGraphBar> Bars(IReadOnlyList<int> laneCounts, bool captions)
             {
                 var area = Area(captions);
                 var bars = new List<NeonGraphBar>();
                 for (int lane = 0; lane < Math.Min(laneCounts.Count, PerformanceUILayout.LaneCount); lane++)
                 {
-                    int count = Math.Min(laneCounts[lane], FullScaleNotes);
-                    int height = count <= 0 ? 0 : Math.Max(CapHeight, count * area.Height / FullScaleNotes);
+                    int count = Math.Min(laneCounts[lane], SongStatusPanel.NxGraphFullScaleNotes);
+                    int height = count <= 0
+                        ? 0
+                        : Math.Max(CapHeight, count * area.Height / SongStatusPanel.NxGraphFullScaleNotes);
                     bars.Add(new NeonGraphBar(
                         lane,
                         new Rectangle(BarX(lane), area.Bottom - height, BarWidth, height),
@@ -452,13 +467,15 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             public static NeonCardText Text(Rectangle card, bool selected)
             {
-                float x = card.Center.X;
+                // The card leans 6 degrees about its centre, and each line of text with it.
+                Vector2 On(float y) => new(Slanted(card.Center.X, y, card.Center.Y, 6f), y);
+
                 return new NeonCardText(
-                    new Vector2(x, card.Y + (selected ? 19f : 15f)),
+                    On(card.Y + (selected ? 19f : 15f)),
                     card.Width * 0.94f,
-                    new Vector2(x, card.Y + (selected ? 65f : 54f)),
+                    On(card.Y + (selected ? 65f : 54f)),
                     card.Y + (selected ? 69.5f : 57f),
-                    new Vector2(x, card.Y + (selected ? 116f : 98.5f)));
+                    On(card.Y + (selected ? 116f : 98.5f)));
             }
 
             /// <summary>The lone wide card puts name, level and rate side by side, evenly spaced.</summary>
@@ -500,9 +517,15 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>The "?" button, in either footer.</summary>
         public static class Help
         {
-            public static Rectangle Ring(bool keyboardHints, bool captions) => keyboardHints
-                ? new Rectangle(captions ? 835 : 709, 675, 30, 30)
-                : new Rectangle(963, 673, 30, 30);
+            public static Rectangle Ring(bool keyboardHints, bool captions, bool allSongs)
+            {
+                if (!keyboardHints)
+                    return new Rectangle(963, 673, 30, 30);
+
+                // It takes the next place after the last hint, which Search is on All Songs only.
+                int left = allSongs ? (captions ? 729 : 619) : (captions ? 611 : 527);
+                return new Rectangle(left, 675, 30, 30);
+            }
 
             public static Rectangle ArtBounds(Rectangle ring) => new(ring.X - 10, ring.Y - 10, 50, 50);
         }

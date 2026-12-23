@@ -1821,7 +1821,7 @@ namespace DTXMania.Game.Lib.Song.Components
         };
 
         /// <summary>NX scales every bar against 300 notes (nCalculateChipsBarPxHeight), not the busiest lane.</summary>
-        private const int NxGraphFullScaleNotes = 300;
+        internal const int NxGraphFullScaleNotes = 300;
 
         /// <summary>
         /// NX's note graph: nine 4px bars, 8px apart, with RD counted in the CY bar (NX

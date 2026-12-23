@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public IReadOnlyList<int> LaneCounts { get; init; } = Array.Empty<int>();
         public IReadOnlyList<NeonChartCard> Cards { get; init; } = Array.Empty<NeonChartCard>();
 
-        /// <summary>Index into <see cref="Cards"/> of the chart that will start, or -1 without cards.</summary>
+        /// <summary>Index into <see cref="Cards"/> of the chart that will start, or -1 when no card shows it.</summary>
         public int SelectedCard { get; init; } = -1;
 
         public NeonRecord? Record { get; init; }
@@ -70,6 +70,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 .GetDifficultySlotCharts()
                 .Take(node.Scores.Length)
                 .ToList();
+            int selected = node.ResolveEffectiveDifficultyIndex(difficulty);
 
             return content with
             {
@@ -81,7 +82,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Notes = (chart?.DrumNoteCount ?? 0).ToString("N0", CultureInfo.InvariantCulture),
                 LaneCounts = chart?.DrumLaneNoteCounts ?? Array.Empty<int>(),
                 Cards = charts.Select(slotChart => CardFor(slotChart, playSpeedPercent)).ToList(),
-                SelectedCard = charts.Count > 0 ? node.ResolveEffectiveDifficultyIndex(difficulty) : -1,
+                SelectedCard = selected < charts.Count ? selected : -1,
                 Record = RecordFor(SongStatusPanel.ResolveScore(node, difficulty, playSpeedPercent))
             };
         }
@@ -107,7 +108,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             return new NeonRecord(
                 BadgePath(score != null && SongStatusPanel.HasRankToShow(score) ? score.BestRankGrade : null),
                 score is { BestScore: > 0 } ? score.BestScore.ToString("N0", CultureInfo.InvariantCulture) : Dash,
-                played ? SongStatusPanel.ResolveHighSkillText(score!) : Dash,
+                // A failed run keeps no skill (HPA-734), so 0 means there is none to show.
+                score is { HighSkill: > 0 } ? SkillValueFormatter.Format(score.HighSkill) : Dash,
                 score is { MaxCombo: > 0 } ? score.MaxCombo.ToString("N0", CultureInfo.InvariantCulture) : Dash,
                 score != null && (played || score.ClearCount > 0)
                     ? score.ClearCount.ToString(CultureInfo.InvariantCulture)
