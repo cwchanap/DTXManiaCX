@@ -78,6 +78,17 @@ public class NeonTextTests
     }
 
     [Fact]
+    public void Fit_OnlySmallerGothicsLoaded_ShouldScaleUpTheLargestOne()
+    {
+        var gothic = new IFont?[] { Font("BIZUDPGothic", 14), Font("BIZUDPGothic-24", 24), null };
+
+        var run = NeonText.Fit("星空", RowTitle(), 37, gothic)!.Value;
+
+        Assert.Same(gothic[1], run.Font);
+        Assert.Equal(new Vector2(37f / 24f), run.Scale);
+    }
+
+    [Fact]
     public void Fit_TextNoWiderThanTheLimit_ShouldNotBeNarrowed()
     {
         var width = RowTitle().MeasureString("Violet Hour").X;

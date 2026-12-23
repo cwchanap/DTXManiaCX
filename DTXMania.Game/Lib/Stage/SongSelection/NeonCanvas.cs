@@ -1,0 +1,161 @@
+using System;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.UI.Layout;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>
+    /// Draws the Neon view in painter order with one SpriteBatch, restarting it where
+    /// upright art gives way to slanted text and back (HPA-1107).
+    /// </summary>
+    internal sealed class NeonCanvas
+    {
+        private readonly NeonViewArt _art;
+        private SpriteBatch? _batch;
+        private bool _open;
+        private bool _slanted;
+
+        public NeonCanvas(NeonViewArt art) => _art = art;
+
+        public void Start(SpriteBatch batch) => _batch = batch;
+
+        public void Finish()
+        {
+            if (_open)
+                _batch!.End();
+            _open = false;
+            _batch = null;
+        }
+
+        public void Image(string path, Point position) =>
+            _art[path].Draw(Pass(false), position.ToVector2());
+
+        public void Image(string path, Rectangle destination, float alpha = 1f) =>
+            Image(_art[path], destination, null, Color.White * alpha);
+
+        public void Image(ITexture texture, Rectangle destination, Rectangle? source, Color color) =>
+            texture.Draw(Pass(false), destination, source, color, 0f, Vector2.Zero, SpriteEffects.None, 0f);
+
+        /// <summary>A picture turned about the middle of its place.</summary>
+        public void Turned(
+            ITexture texture, Vector2 center, Point size, Rectangle source, float degrees, Color color) =>
+            texture.Draw(
+                Pass(false), new Rectangle(center.ToPoint(), size), source, color,
+                MathHelper.ToRadians(degrees), source.Size.ToVector2() / 2f, SpriteEffects.None, 0f);
+
+        public void Sliced(string path, Rectangle destination, int left, int right, float alpha = 1f)
+        {
+            var texture = _art[path];
+            var (start, middle, end) = NeonShapes.Slices(texture.Width, texture.Height, destination, left, right);
+            var color = Color.White * alpha;
+            Image(texture, start.Destination, start.Source, color);
+            Image(texture, middle.Destination, middle.Source, color);
+            Image(texture, end.Destination, end.Source, color);
+        }
+
+        public void Icon(NeonIcon icon, Rectangle destination, Color color) => Image(
+            _art[TexturePath.UiIcons], destination, SongSelectionNeonLayout.IconSource(icon), color);
+
+        public void Pad(int lane, Rectangle box)
+        {
+            var source = _art.PadSource(lane);
+            Image(_art[TexturePath.PadCaps], NeonShapes.FitPad(source.Size, box), source, Color.White);
+        }
+
+        public void Fill(Rectangle bounds, Color color) => Image(_art.White, bounds, null, color);
+
+        /// <summary>A straight stroke of the given width.</summary>
+        public void Line(Vector2 from, Vector2 to, int width, Color color)
+        {
+            var step = to - from;
+            _art.White.Draw(
+                Pass(false), new Rectangle(from.ToPoint(), new Point((int)MathF.Round(step.Length()), width)), null,
+                color, MathF.Atan2(step.Y, step.X), new Vector2(0f, 0.5f), SpriteEffects.None, 0f);
+        }
+
+        /// <summary>A bookmark ribbon.</summary>
+        public void Ribbon(Rectangle box, Color color)
+        {
+            for (int column = 0; column < box.Width; column++)
+                Fill(NeonShapes.RibbonColumn(box, column), color);
+        }
+
+        /// <param name="spacing">Pixels added between letters, as the mockup's letter-spacing does.</param>
+        public void Text(
+            NeonLabel? label, Vector2 anchor, Color color, NeonAlign align = NeonAlign.Left, float spacing = 0f)
+        {
+            if (label is { } text)
+                Write(Pass(false), text, Round(text.TopLeft(anchor, align)), color, 0f, Vector2.Zero, spacing);
+        }
+
+        public void SlantedText(NeonLabel? label, Vector2 anchor, Color color, NeonAlign align = NeonAlign.Left)
+        {
+            if (label is not { } text)
+                return;
+
+            var topLeft = text.TopLeft(anchor, align);
+            var position = NeonText.SlantedPosition(topLeft, (anchor.Y - topLeft.Y) * 2f);
+            Write(Pass(true), text, Round(position), color, 0f, Vector2.Zero);
+        }
+
+        /// <summary>Text turned about the left end of its middle line.</summary>
+        public void TurnedText(NeonLabel? label, Vector2 anchor, float degrees, Color color, float spacing = 0f)
+        {
+            if (label is not { } text)
+                return;
+
+            var origin = new Vector2(0f, (anchor.Y - text.TopLeft(anchor).Y) / text.Run.Scale.Y);
+            Write(Pass(false), text, anchor, color, MathHelper.ToRadians(degrees), origin, spacing);
+        }
+
+        public void Gradient(NeonGradientText? text, Vector2 pivot, float degrees) =>
+            text?.Draw(Pass(false), pivot, MathHelper.ToRadians(degrees), 0f);
+
+        /// <summary>Gradient text in the slanted pass, leaning about <paramref name="middleY"/>.</summary>
+        public void SlantedGradient(NeonGradientText? text, float middleY)
+        {
+            if (text == null)
+                return;
+
+            // At height 0 the slant shift is exactly what the matrix takes from this row.
+            float shift = NeonText.SlantedPosition(new Vector2(0f, middleY), 0f).X;
+            text.Draw(Pass(true), text.Position, 0f, shift);
+        }
+
+        private static void Write(
+            SpriteBatch batch, NeonLabel text, Vector2 position, Color color, float rotation, Vector2 origin,
+            float spacing = 0f)
+        {
+            // The face is shared, so it gets its own spacing back at once: the batch has
+            // placed the glyphs by the time DrawString returns.
+            var face = spacing == 0f ? null : text.Run.Font.SpriteFont;
+            float own = face?.Spacing ?? 0f;
+            if (face != null)
+                face.Spacing = own + (spacing / text.Run.Scale.X);
+            text.Run.Font.DrawString(
+                batch, text.Run.Text, position, color, rotation, origin, text.Run.Scale, SpriteEffects.None, 0f);
+            if (face != null)
+                face.Spacing = own;
+        }
+
+        // Whole pixels keep the baked glyphs sharp.
+        private static Vector2 Round(Vector2 position) =>
+            new(MathF.Round(position.X), MathF.Round(position.Y));
+
+        private SpriteBatch Pass(bool slanted)
+        {
+            var batch = _batch!;
+            if (_open && _slanted == slanted)
+                return batch;
+
+            if (_open)
+                batch.End();
+            batch.Begin(transformMatrix: slanted ? NeonText.SlantMatrix : null);
+            _open = true;
+            _slanted = slanted;
+            return batch;
+        }
+    }
+}
