@@ -4,14 +4,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Input.Midi;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Filtering;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI;
@@ -20,6 +23,7 @@ using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Moq;
 using Xunit;
 using static DTXMania.Test.TestData.ReflectionHelpers;
@@ -40,6 +44,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     private const int BassDrum = 5;
     private const int FloorTom = 7;
     private const int Ride = 9;
+    private const int LeftCymbal = 0;
     private const string ClickATab = "click a tab";
 
     private readonly List<Screen> _screens = new();
@@ -167,7 +172,16 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     [InlineData("Key.H")]
     [InlineData("Key.OemQuestion")]
     [InlineData("Key.Down")]
+    [InlineData("Key.A")]
+    [InlineData("Key.J")]
+    [InlineData("Key.G")]
+    [InlineData("Key.S")]
+    [InlineData("Key.K")]
     [InlineData("Key.Space")]
+    [InlineData("Key.L")]
+    [InlineData("Key.F")]
+    [InlineData("Key.D")]
+    [InlineData("Key.OemSemicolon")]
     [InlineData(ClickATab)]
     public void DrumGuide_AnyInput_ShouldOnlyCloseIt(string input)
     {
@@ -184,6 +198,40 @@ public sealed class SongSelectionStageNeonTests : IDisposable
 
         Assert.False(screen.GuideOpen);
         Assert.Equal(before, screen.Read());
+    }
+
+    [Fact]
+    public void DrumGuide_PadAndKeyInOneUpdate_ShouldOnlyCloseIt()
+    {
+        var screen = Enter();
+        screen.Press("Key.OemQuestion");
+        var before = screen.Read();
+
+        screen.Keyboard.SetState(new KeyboardState(Keys.Enter));
+        screen.HitPad(HiHat);
+        screen.Frame();
+        screen.Keyboard.SetState(new KeyboardState());
+        screen.Frame();
+
+        Assert.False(screen.GuideOpen);
+        Assert.Equal(before, screen.Read());
+    }
+
+    [Theory]
+    [InlineData(Keys.Up)]
+    [InlineData(Keys.Down)]
+    public void DrumGuide_OpenedWhileAnArrowIsHeld_ShouldStayOpen(Keys arrow)
+    {
+        var screen = Enter();
+        // A real key: only those repeat.
+        screen.Keyboard.SetState(new KeyboardState(arrow));
+        screen.Frame();
+        screen.Press("Key.OemQuestion");
+
+        // Well past the 200 ms repeat delay.
+        screen.Settle();
+
+        Assert.True(screen.GuideOpen);
     }
 
     [Theory]
@@ -352,6 +400,70 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.Equal(NeonContentKind.None, screen.Content.Kind);
     }
 
+    // Backing out of a song draws song select once before its first update.
+    [Fact]
+    public void Activate_ShouldFillTheViewBeforeTheFirstFrame()
+    {
+        var screen = Enter();
+        screen.Press("Key.F2");
+        screen.Stage.Deactivate();
+        screen.AddToLibrary(Screen.Song("Delta", 4));
+
+        screen.Stage.Activate();
+
+        Assert.Equal("Delta", screen.Content.Title);
+        Assert.True(screen.ViewState.KeyboardHints);
+        Assert.NotEqual(0, screen.VisibleRows);
+    }
+
+    [Fact]
+    public void Content_ShouldFollowAPlaySpeedChangedInQuickSettings()
+    {
+        var screen = Enter();
+        foreach (var (speed, rate) in new[] { (100, 80.0), (105, 90.0) })
+        {
+            screen.Selected!.DatabaseSong!.Charts.First().Scores.Add(new SongScore
+            {
+                Instrument = EInstrumentPart.DRUMS,
+                PlaySpeedPercent = speed,
+                BestAchievementRate = rate
+            });
+        }
+        Assert.Null(screen.ViewState.PlaySpeed);
+        screen.Press(Screen.Pad(BassDrum));
+        screen.Press(Screen.Pad(BassDrum));
+        Assert.True(screen.Read().QuickSettings);
+
+        // Stands in for the popup's own edit, which needs FFmpeg.
+        screen.Config.PlaySpeedPercent = 105;
+        screen.Press(Screen.Pad(LeftCymbal));
+
+        Assert.False(screen.Read().QuickSettings);
+        Assert.Equal("90.00%", screen.Content.Cards[0].Rate);
+        Assert.Equal(SongSelectionStage.CreatePlaybackProfileText(105, 0), screen.ViewState.PlaySpeed);
+    }
+
+    [Fact]
+    public void ViewState_ShouldCarryTheFilterSummaryAndTheListMessage()
+    {
+        var screen = Enter();
+
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied",
+            screen.Stage, SongFilterCriteria.Default with { SearchQuery = "zzz" });
+        screen.Frame();
+
+        Assert.Equal("Filtered: \"zzz\"", screen.ViewState.FilterSummary);
+        Assert.Equal("No songs match this filter", screen.ViewState.Message);
+
+        screen.Press("Key.Tab");
+        // The empty message waits for the Recent query on a worker.
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            screen.Frame();
+            return screen.ViewState.Message == "No recent plays yet";
+        }, TimeSpan.FromSeconds(10)), screen.ViewState.Message);
+    }
+
     private Screen Enter(NeonSkinMock? skin = null, bool neon = true)
     {
         var screen = new Screen(skin ?? new NeonSkinMock(), neon);
@@ -382,8 +494,12 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             if (neon)
                 theme.Add("SongSelect.Layout=neon");
             skin.Resources.SetupGet(r => r.CurrentTheme).Returns(SkinTheme.Parse(theme));
+            // The shared UI font; the status messages need it.
+            skin.Resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<FontStyle>()))
+                .Returns(Mock.Of<IFont>());
 
-            _input = InputManagerTestFactory.CreateIsolatedRealInputManager(out _, new TestMidiDeviceBackend());
+            _input = InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _, new SimulatedMidiDeviceBackend(), Keyboard.GetState);
             _input.PadCommandResolver = lane => DrumPadSystemKeys.GetCommand(StageType.SongSelect, lane);
             for (int lane = 0; lane < 10; lane++)
                 _input.KeyBindings.BindButton(Pad(lane), lane);
@@ -397,7 +513,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             _library.SetInitialized();
 
             var config = new Mock<IConfigManager>();
-            config.SetupGet(c => c.Config).Returns(new ConfigData());
+            config.SetupGet(c => c.Config).Returns(Config);
             var game = new Mock<IStageGame>();
             game.Setup(g => g.InputManager).Returns(_input);
             game.Setup(g => g.ConfigManager).Returns(config.Object);
@@ -413,14 +529,22 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         }
 
         public SongSelectionStage Stage { get; }
+        /// <summary>The physical keyboard; injected keys never repeat.</summary>
+        public ScriptedKeyboardStateProvider Keyboard { get; } = new();
+        public ConfigData Config { get; } = new();
         public int CursorSounds { get; private set; }
         public bool GuideOpen => Field<bool>("_guideOpen");
         public bool KeyboardHints => Field<bool>("_keyboardHints");
         public bool Captions => Field<bool>("_captions");
         public SongListNode? Selected => Display.SelectedSong;
         public NeonSongSelectContent Content => GetPrivateField<NeonSongSelectContent>(
-            GetPrivateField<NeonLeftPanel>(Field<NeonSongSelectView>("_neonView")!, "_left")!, "_content")!;
+            GetPrivateField<NeonLeftPanel>(View, "_left")!, "_content")!;
 
+        public NeonViewState ViewState => GetPrivateField<NeonViewState>(View, "_state");
+        public int VisibleRows => GetPrivateField<System.Collections.ICollection>(
+            GetPrivateField<NeonListPanel>(View, "_list")!, "_visible")!.Count;
+
+        private NeonSongSelectView View => Field<NeonSongSelectView>("_neonView")!;
         private SongListDisplay Display => Field<SongListDisplay>("_songListDisplay")!;
 
         public static string Pad(int lane) => $"MIDI.{60 + lane}";
@@ -478,6 +602,12 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             Release(buttonId);
         }
 
+        /// <summary>A real MIDI note, which arrives with the next update.</summary>
+        public void HitPad(int lane) => Assert.True(_input.InjectMidiNote(60 + lane, 100, isPressed: true));
+
+        public void AddToLibrary(params SongListNode[] songs) =>
+            GetPrivateField<List<SongListNode>>(_library, "_rootSongs")!.AddRange(songs);
+
         public void Click(Point point)
         {
             Assert.True(_input.InjectMouseClick(point.X, point.Y));
@@ -509,7 +639,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             _library.Dispose();
         }
 
-        private static SongListNode Song(string title, int songId)
+        public static SongListNode Song(string title, int songId)
         {
             var song = new SongEntity { Id = songId, Title = title, Artist = "Artist" };
             var charts = new[] { 30, 55 }.Select(level => new SongChart
