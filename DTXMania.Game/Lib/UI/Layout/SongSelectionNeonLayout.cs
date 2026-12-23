@@ -1,25 +1,626 @@
 using System;
+using System.Collections.Generic;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Components;
+using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout
 {
     /// <summary>Which song select screen a skin asks for.</summary>
-    internal enum SongSelectLayoutKind
+    internal enum SongSelectLayoutKind { Classic, Neon }
+
+    /// <summary>The cells of ui_icons.png the Neon layout draws, in sheet order.</summary>
+    internal enum NeonIcon
     {
-        Classic,
-        Neon
+        AllSongs, Recent, Bookmarks, Search, Tempo, Duration, Notes, Drums, Trophy,
+        Skill, Combo, Clear, Back, Confirm, Difficulty, Folder, Settings
     }
 
-    /// <summary>The CX Neon song select layout (HPA-1107).</summary>
+    internal readonly record struct NeonRow(int SongIndex, Rectangle Bounds, float Alpha, bool Selected);
+
+    /// <summary>Where the parts of a row go. Only the selected row draws an artist.</summary>
+    internal readonly record struct NeonRowParts(
+        Rectangle Jacket,
+        Vector2 TitleLeft,
+        float TitleMaxWidth,
+        Vector2 ArtistLeft,
+        Rectangle Bookmark,
+        Vector2 LevelRight,
+        Vector2 TierTagRight);
+
+    /// <summary>The level's whole part and decimals are centred together on <paramref name="LevelCenter"/>.</summary>
+    internal readonly record struct NeonCardText(
+        Vector2 NameCenter, float NameMaxWidth, Vector2 LevelCenter, float DecimalsY, Vector2 RateCenter);
+
+    internal readonly record struct NeonGraphBar(int Lane, Rectangle Bounds, Color Color);
+
+    internal enum NeonTargetKind { Tab, DrumHints, KeyboardHints, Search, Help }
+
+    internal readonly record struct NeonClickTarget(
+        NeonTargetKind Kind, Rectangle Bounds, SongSelectionTab Tab = default);
+
+    /// <summary>A keyboard footer hint. The icon shows without captions, the caption with them.</summary>
+    internal readonly record struct NeonKeyHint(
+        string Key, Rectangle Keycap, NeonIcon Icon, Rectangle IconBounds, string Caption, Vector2 CaptionLeft);
+
+    /// <summary>A drum guide legend row. Without an icon it draws a chevron.</summary>
+    internal readonly record struct NeonGuideRow(
+        int Lane, string Name, bool Twice, string Action, NeonIcon? Icon, bool ChevronUp = false);
+
+    /// <summary>
+    /// The CX Neon song select layout (HPA-1107), measured from the mockup at 1280x720.
+    /// A Vector2 named ...Left, ...Center or ...Right is where that side of a text goes;
+    /// its Y is the vertical centre of the capitals or digits, so faces with other line
+    /// boxes still line up.
+    /// </summary>
     internal static class SongSelectionNeonLayout
     {
+        private const int IconGap = 5;
+
         /// <summary>Neon only when the skin's theme asks for it by name.</summary>
         public static SongSelectLayoutKind ResolveLayout(ISkinTheme theme) =>
-            string.Equals(
-                theme.GetString("SongSelect.Layout", "classic")?.Trim(),
-                "neon",
-                StringComparison.OrdinalIgnoreCase)
-                ? SongSelectLayoutKind.Neon
-                : SongSelectLayoutKind.Classic;
+            string.Equals(theme.GetString("SongSelect.Layout", "classic")?.Trim(), "neon", StringComparison.OrdinalIgnoreCase)
+                ? SongSelectLayoutKind.Neon : SongSelectLayoutKind.Classic;
+
+        /// <summary>The source cell of an icon in ui_icons.png, four to a row.</summary>
+        public static Rectangle IconSource(NeonIcon icon)
+        {
+            const int cell = SongSelectionUILayout.Tabs.IconCell;
+            return new Rectangle((int)icon % 4 * cell, (int)icon / 4 * cell, cell, cell);
+        }
+
+        /// <summary>Centres an icon and the text after it, as one group. A width of 0 centres the icon alone.</summary>
+        public static (Rectangle Icon, Vector2 TextLeft) CenterIconText(Vector2 center, int iconSize, float textWidth)
+        {
+            float width = textWidth > 0 ? iconSize + IconGap + textWidth : iconSize;
+            var icon = new Rectangle(
+                (int)MathF.Round(center.X - width / 2f), (int)MathF.Round(center.Y - iconSize / 2f), iconSize, iconSize);
+            return (icon, new Vector2(icon.Right + IconGap, center.Y));
+        }
+
+        /// <summary>The click targets on screen. An open overlay hides the tabs and the hint switch.</summary>
+        public static IReadOnlyList<NeonClickTarget> ClickTargets(
+            bool keyboardHints, bool captions, bool allSongs, bool overlayOpen)
+        {
+            var targets = new List<NeonClickTarget>();
+            if (!overlayOpen)
+            {
+                for (int index = 0; index < Tabs.Order.Count; index++)
+                    targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, captions), Tabs.Order[index]));
+                targets.Add(new(NeonTargetKind.DrumHints, Header.DrumHints));
+                targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
+            }
+            if (allSongs)
+                targets.Add(new(NeonTargetKind.Search, ListHeader.SearchIcon));
+            targets.Add(new(NeonTargetKind.Help, Help.Ring(keyboardHints, captions)));
+            return targets;
+        }
+
+        public static NeonClickTarget? HitTest(
+            Point point, bool keyboardHints, bool captions, bool allSongs, bool overlayOpen)
+        {
+            foreach (var target in ClickTargets(keyboardHints, captions, allSongs, overlayOpen))
+            {
+                if (target.Bounds.Contains(point))
+                    return target;
+            }
+            return null;
+        }
+
+        public static class Header
+        {
+            public static readonly Point SwitchArtPosition = new(564, 11);
+            public static readonly Rectangle DrumHints = new(574, 21, 56, 32);
+            public static readonly Rectangle KeyboardHints = new(633, 21, 56, 32);
+
+            /// <summary>The drum icon on the switch; the art already has the keyboard glyph.</summary>
+            public static readonly Rectangle DrumPicture = new(586, 21, 31, 31);
+        }
+
+        public static class Tabs
+        {
+            /// <summary>Slot order from the left. A later tab is one more entry.</summary>
+            public static readonly IReadOnlyList<SongSelectionTab> Order = new[]
+            {
+                SongSelectionTab.AllSongs, SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks
+            };
+
+            /// <summary>Y of the icon, and of the caption beside it.</summary>
+            public const float ContentCenterY = 37f;
+
+            public static Rectangle Slot(int index, bool captions)
+            {
+                int width = captions ? 170 : 116;
+                int slotsAfter = Order.Count - 1 - index;
+                return new Rectangle(1244 - width - slotsAfter * (width + 4), 0, width, 74);
+            }
+
+            /// <summary>Where the slot art goes: 16 px of slant and glow beyond each side.</summary>
+            public static Rectangle ArtBounds(Rectangle slot, bool active) =>
+                new(slot.X - 16, 0, slot.Width + 32, active ? 100 : 74);
+
+            public static NeonIcon Icon(SongSelectionTab tab) => (NeonIcon)(int)tab;
+
+            public static int IconSize(bool captions, bool active) =>
+                captions ? (active ? 42 : 37) : (active ? 53 : 45);
+        }
+
+        public static class ListHeader
+        {
+            /// <summary>Drawn and clickable on All Songs only.</summary>
+            public static readonly Rectangle SearchIcon = new(743, 87, 31, 31);
+            public static readonly Vector2 TabNameLeft = new(743, 102);
+            public static readonly Vector2 FilterSummaryLeft = new(783, 103);
+            public static readonly Vector2 PositionRight = new(1247, 102);
+
+            /// <summary>Empty and error messages, in the list area.</summary>
+            public static readonly Vector2 MessageCenter = new(992, 226);
+
+            /// <summary>The line between what stands on the left and the position.</summary>
+            public static Rectangle Rule(float leftContentRight, float positionWidth)
+            {
+                int left = (int)MathF.Round(leftContentRight) + 15;
+                int right = (int)MathF.Round(PositionRight.X - positionWidth) - 15;
+                return new Rectangle(left, 102, Math.Max(0, right - left), 1);
+            }
+        }
+
+        public static class Rows
+        {
+            public const int Count = 7;
+            public const int CenterRow = 3;
+            public const float SelectedTitleRotationDegrees = -2f;
+
+            private const int PlainHeight = 65;
+            private const int Right = 1242;
+
+            /// <summary>The selected row at rest.</summary>
+            public static readonly Rectangle SelectedBounds = new(705, 338, 537, 86);
+
+            /// <summary>Where the selected row's art goes, with its cursor and glow.</summary>
+            public static readonly Point SelectedArtPosition = new(675, 314);
+
+            // Left and top of the plain rows, from one above the list to one below it.
+            private static readonly Point[] Resting =
+            {
+                new(749, 54), new(747, 125), new(736, 196), new(729, 267), new(727, 349),
+                new(729, 430), new(736, 501), new(747, 572), new(749, 643)
+            };
+
+            /// <summary>
+            /// The rows to draw, top to bottom, for the list's scroll position. A row fades
+            /// as it leaves the list area; the selected plate is for the resting list only.
+            /// </summary>
+            public static IReadOnlyList<NeonRow> Resolve(int scrollCounter, int songCount, bool atRest)
+            {
+                var rows = new List<NeonRow>(Count + 1);
+                for (int slot = -CenterRow - 1; slot <= Count - CenterRow; slot++)
+                {
+                    if (!SongListDisplay.TryResolveSlidingBar(scrollCounter, slot, songCount,
+                            out int songIndex, out float row, out float alpha, Count, CenterRow))
+                        continue;
+
+                    bool selected = atRest && slot == 0;
+                    float inside = Math.Clamp(Math.Min(row + 1f, Count - row), 0f, 1f);
+                    rows.Add(new NeonRow(songIndex, selected ? SelectedBounds : Plain(row), alpha * inside, selected));
+                }
+                return rows;
+            }
+
+            public static NeonRowParts Parts(NeonRow row, bool captions, bool bookmarked)
+            {
+                var bounds = row.Bounds;
+                var bookmark = row.Selected
+                    ? new Rectangle(bounds.Right - 151, bounds.Y + 32, 19, 23)
+                    : new Rectangle(bounds.Right - 129, bounds.Y + 21, 19, 23);
+                var titleLeft = new Vector2(bounds.X + (row.Selected ? 98 : 77), bounds.Y + 32.5f);
+                // The title stops before the bookmark, or before the level column without one.
+                float titleRight = (bookmarked ? bookmark.X : bounds.Right - 94) - 16;
+                float levelY = row.Selected ? (captions ? 51f : 46.8f) : (captions ? 40f : 36.5f);
+
+                return new NeonRowParts(
+                    row.Selected
+                        ? new Rectangle(bounds.X + 11, bounds.Y + 9, 68, 68)
+                        : new Rectangle(bounds.X + 7, bounds.Y + 6, 53, 53),
+                    titleLeft,
+                    titleRight - titleLeft.X,
+                    new Vector2(bounds.X + 96, bounds.Y + 62.5f),
+                    bookmark,
+                    new Vector2(bounds.Right - 20, bounds.Y + levelY),
+                    new Vector2(bounds.Right - 21, bounds.Y + (row.Selected ? 26.3f : 17.6f)));
+            }
+
+            /// <summary>tier + 1 marks, left to right. With captions a tier tag takes their place.</summary>
+            public static IReadOnlyList<Rectangle> TierMarks(NeonRow row, int tier)
+            {
+                var size = row.Selected ? new Point(10, 8) : new Point(8, 7);
+                int y = row.Bounds.Y + (row.Selected ? 22 : 15);
+                int end = row.Bounds.Right - 21 + 3;
+                var marks = new Rectangle[tier + 1];
+                for (int i = 0; i < marks.Length; i++)
+                    marks[i] = new Rectangle(end - (marks.Length - i) * (size.X + 3), y, size.X, size.Y);
+                return marks;
+            }
+
+            private static Rectangle Plain(float row)
+            {
+                int above = (int)MathF.Floor(row);
+                var from = Resting[above + 1];
+                var to = Resting[above + 2];
+                int left = (int)MathF.Round(MathHelper.Lerp(from.X, to.X, row - above));
+                int top = (int)MathF.Round(MathHelper.Lerp(from.Y, to.Y, row - above));
+                return new Rectangle(left, top, Right - left, PlainHeight);
+            }
+        }
+
+        public static class Scrollbar
+        {
+            public static readonly Rectangle Track = new(1253, 125, 3, 512);
+            private const int MinThumbHeight = 12;
+
+            /// <summary>The thumb for the selected song, or null while the whole list is on screen.</summary>
+            public static Rectangle? Thumb(int selectedIndex, int songCount)
+            {
+                if (songCount <= Rows.Count)
+                    return null;
+
+                // The list wraps, so its selected index runs past both ends.
+                int index = ((selectedIndex % songCount) + songCount) % songCount;
+                int height = Math.Max(MinThumbHeight,
+                    (int)Math.Round(Track.Height * Rows.Count / (double)songCount));
+                int top = Track.Y + (int)Math.Round((Track.Height - height) * index / (double)(songCount - 1));
+                return new Rectangle(Track.X, top, Track.Width, height);
+            }
+        }
+
+        public static class Jacket
+        {
+            public static readonly Point RingPosition = new(1, 46);
+            public static readonly Point FramePosition = new(-18, 35);
+            public static readonly Vector2 Center = new(176.5f, 229.5f);
+            public const int Size = 253;
+            public const float RotationDegrees = -5f;
+        }
+
+        /// <summary>The selected song's title, artist and bookmark beside the jacket.</summary>
+        public static class Featured
+        {
+            public static readonly Vector2 TitleLeft = new(348, 120);
+            public const int TitleMaxWidth = 269;
+            public const float TitleRotationDegrees = -3f;
+
+            /// <summary>The title turns about a point this far along its width.</summary>
+            public const float TitlePivot = 0.4f;
+
+            public static readonly Rectangle Bookmark = new(642, 114, 27, 27);
+            public static readonly Vector2 ArtistLeft = new(380, 168);
+            public const int ArtistMaxWidth = 301;
+
+            /// <summary>A folder's counts stand where a song's artist does, without the bars.</summary>
+            public static readonly Vector2 FolderSummaryLeft = new(348, 168);
+
+            public static readonly IReadOnlyList<Rectangle> EqualizerBars = new Rectangle[]
+            {
+                new(347, 163, 3, 9), new(352, 159, 3, 16), new(357, 161, 3, 12),
+                new(362, 159, 3, 16), new(367, 163, 3, 7)
+            };
+
+            public static Rectangle Swoosh(float titleWidth) =>
+                new(343, 135, (int)MathF.Round(titleWidth) + 13, 24);
+        }
+
+        public static class Facts
+        {
+            public static readonly Point ArtPosition = new(342, 188);
+            public static readonly IReadOnlyList<(NeonIcon Icon, string Caption, int CenterX)> Cells = new[]
+            {
+                (NeonIcon.Tempo, "TEMPO (BPM)", 401),
+                (NeonIcon.Duration, "DURATION", 505),
+                (NeonIcon.Notes, "TOTAL NOTES", 619)
+            };
+
+            public static int IconSize(bool captions) => captions ? 24 : 30;
+
+            /// <summary>Centre of the icon and value group.</summary>
+            public static Vector2 ValueCenter(int cell, bool captions) =>
+                new(Cells[cell].CenterX, captions ? 210f : 216.5f);
+
+            public static Vector2 CaptionCenter(int cell) => new(Cells[cell].CenterX, 233f);
+        }
+
+        /// <summary>The notes-by-lane graph.</summary>
+        public static class Graph
+        {
+            /// <summary>Height of a bar's lighter top, and of the shortest bar.</summary>
+            public const int CapHeight = 2;
+
+            /// <summary>The heading and its rule show with captions.</summary>
+            public static readonly Vector2 TitleLeft = new(347, 262);
+
+            private const int FullScaleNotes = 300;
+            private const int BarWidth = 18;
+            private static readonly int[] PadSizes = { 36, 36, 30, 33, 33, 30, 33, 30, 36, 34 };
+
+            public static Rectangle Area(bool captions) =>
+                captions ? new Rectangle(347, 273, 334, 59) : new Rectangle(347, 260, 334, 69);
+
+            public static Rectangle TitleRule(float titleWidth)
+            {
+                int left = (int)MathF.Round(TitleLeft.X + titleWidth) + 10;
+                return new Rectangle(left, (int)TitleLeft.Y, Area(true).Right - left, 1);
+            }
+
+            /// <summary>One bar per lane; 300 notes fill the graph, as in NX.</summary>
+            public static IReadOnlyList<NeonGraphBar> Bars(IReadOnlyList<int> laneCounts, bool captions)
+            {
+                var area = Area(captions);
+                var bars = new List<NeonGraphBar>();
+                for (int lane = 0; lane < Math.Min(laneCounts.Count, PerformanceUILayout.LaneCount); lane++)
+                {
+                    int count = Math.Min(laneCounts[lane], FullScaleNotes);
+                    int height = count <= 0 ? 0 : Math.Max(CapHeight, count * area.Height / FullScaleNotes);
+                    bars.Add(new NeonGraphBar(
+                        lane,
+                        new Rectangle(BarX(lane), area.Bottom - height, BarWidth, height),
+                        PerformanceUILayout.GetLaneColor(lane, arcade: true)));
+                }
+                return bars;
+            }
+
+            /// <summary>1 px lines every 16 px up from the bottom.</summary>
+            public static IReadOnlyList<Rectangle> GridLines(bool captions)
+            {
+                var area = Area(captions);
+                var lines = new List<Rectangle>();
+                for (int y = area.Bottom - 1; y >= area.Top; y -= 16)
+                    lines.Add(new Rectangle(area.X, y, area.Width, 1));
+                return lines;
+            }
+
+            /// <summary>The pad picture under a lane's bar.</summary>
+            public static Rectangle PadPicture(int lane, bool captions)
+            {
+                int size = PadSizes[lane];
+                return new Rectangle(
+                    BarX(lane) + BarWidth / 2 - size / 2,
+                    (int)MathF.Round(Area(captions).Bottom + 17.5f - size / 2f),
+                    size, size);
+            }
+
+            // Ten bars spread over the graph, with half a gap at each end.
+            private static int BarX(int lane) => (int)MathF.Round(354.7f + lane * 33.4f);
+        }
+
+        /// <summary>The line above the cards: drum icon, captions and divider.</summary>
+        public static class DifficultyHeading
+        {
+            public static readonly Rectangle Icon = new(31, 376, 40, 40);
+
+            /// <summary>"DRUM DIFFICULTY", with captions.</summary>
+            public static readonly Vector2 CaptionLeft = new(78, 396);
+
+            /// <summary>The play speed caption follows the heading caption when that shows.</summary>
+            public static Vector2 PlaySpeedLeft(bool captions, float captionWidth) =>
+                new(captions ? CaptionLeft.X + captionWidth + 7 : CaptionLeft.X, CaptionLeft.Y);
+
+            /// <summary>The divider art, starting where the icon or the last text ends.</summary>
+            public static Rectangle Divider(float contentRight)
+            {
+                int left = (int)MathF.Round(contentRight) - 1;
+                return new Rectangle(left, 382, 689 - left, 27);
+            }
+        }
+
+        public static class Cards
+        {
+            /// <summary>The lone wide card fits its name to this before <see cref="SingleText"/>.</summary>
+            public const int SingleNameMaxWidth = 220;
+
+            private const int Left = 31;
+            private const int Width = 650;
+            private const int Gap = 9;
+            private const float SelectedGrow = 1.16f;
+
+            /// <summary>
+            /// The cards left to right, filling the strip as the mockup does. The selected one
+            /// is wider and taller, so a card on its own is the whole strip.
+            /// </summary>
+            public static IReadOnlyList<Rectangle> Resolve(int count, int selected)
+            {
+                if (count <= 0)
+                    return Array.Empty<Rectangle>();
+
+                float unit = (Width - Gap * (count - 1)) / (count - 1 + SelectedGrow);
+                var cards = new Rectangle[count];
+                float x = Left;
+                for (int i = 0; i < count; i++)
+                {
+                    bool raised = i == selected;
+                    float width = raised ? unit * SelectedGrow : unit;
+                    cards[i] = new Rectangle(
+                        (int)MathF.Round(x), raised ? 421 : 432, (int)MathF.Round(width), raised ? 135 : 114);
+                    x += width + Gap;
+                }
+                return cards;
+            }
+
+            /// <summary>Where the card art goes, with its glow and shadow around the card.</summary>
+            public static Rectangle ArtBounds(Rectangle card, bool selected) => selected
+                ? new Rectangle(card.X - 24, card.Y - 20, card.Width + 48, 175)
+                : new Rectangle(card.X - 10, card.Y - 4, card.Width + 20, 124);
+
+            public static Rectangle PointerBounds(Rectangle selectedCard) =>
+                new(selectedCard.Center.X - 18, selectedCard.Y - 27, 52, 37);
+
+            public static NeonCardText Text(Rectangle card, bool selected)
+            {
+                float x = card.Center.X;
+                return new NeonCardText(
+                    new Vector2(x, card.Y + (selected ? 19f : 15f)),
+                    card.Width * 0.94f,
+                    new Vector2(x, card.Y + (selected ? 65f : 54f)),
+                    card.Y + (selected ? 69.5f : 57f),
+                    new Vector2(x, card.Y + (selected ? 116f : 98.5f)));
+            }
+
+            /// <summary>The lone wide card puts name, level and rate side by side, evenly spaced.</summary>
+            public static NeonCardText SingleText(Rectangle card, float nameWidth, float levelWidth, float rateWidth)
+            {
+                float gap = (card.Width - nameWidth - levelWidth - rateWidth) / 4f;
+                float nameX = card.X + gap + nameWidth / 2f;
+                float levelX = nameX + nameWidth / 2f + gap + levelWidth / 2f;
+                float rateX = levelX + levelWidth / 2f + gap + rateWidth / 2f;
+                return new NeonCardText(
+                    new Vector2(nameX, card.Y + 67.5f),
+                    SingleNameMaxWidth,
+                    new Vector2(levelX, card.Y + 65f),
+                    card.Y + 69.5f,
+                    new Vector2(rateX, card.Y + 67.5f));
+            }
+        }
+
+        public static class Record
+        {
+            public static readonly Point ArtPosition = new(31, 567);
+            public static readonly Rectangle Badge = new(27, 559, 96, 96);
+            public const int IconSize = 39;
+            public static readonly IReadOnlyList<(NeonIcon Icon, string Caption, int CenterX)> Cells = new[]
+            {
+                (NeonIcon.Trophy, "BEST SCORE", 210),
+                (NeonIcon.Skill, "SKILL", 368),
+                (NeonIcon.Combo, "MAX COMBO", 502),
+                (NeonIcon.Clear, "CLEARS", 617)
+            };
+
+            /// <summary>Centre of the icon and value group.</summary>
+            public static Vector2 ValueCenter(int cell, bool captions) =>
+                new(Cells[cell].CenterX, captions ? 597.5f : 606.5f);
+
+            public static Vector2 CaptionCenter(int cell) => new(Cells[cell].CenterX, 627f);
+        }
+
+        /// <summary>The "?" button, in either footer.</summary>
+        public static class Help
+        {
+            public static Rectangle Ring(bool keyboardHints, bool captions) => keyboardHints
+                ? new Rectangle(captions ? 835 : 709, 675, 30, 30)
+                : new Rectangle(963, 673, 30, 30);
+
+            public static Rectangle ArtBounds(Rectangle ring) => new(ring.X - 10, ring.Y - 10, 50, 50);
+        }
+
+        public static class PadFooter
+        {
+            public static readonly Point ArtPosition = new(0, 645);
+
+            /// <summary>Pad pictures (7_pads.png) on the art's caps.</summary>
+            public static readonly IReadOnlyList<(int Lane, Rectangle Bounds)> Pads = new (int, Rectangle)[]
+            {
+                (0, new(26, 660, 51, 51)), (4, new(154, 660, 51, 51)), (6, new(276, 662, 47, 47)),
+                (1, new(396, 660, 51, 51)), (7, new(549, 663, 45, 45)), (7, new(685, 663, 45, 45)),
+                (5, new(837, 663, 45, 45)), (8, new(1047, 660, 51, 51)), (9, new(1124, 660, 51, 51))
+            };
+
+            public static readonly IReadOnlyList<(NeonIcon Icon, Rectangle Bounds)> Icons = new (NeonIcon, Rectangle)[]
+            {
+                (NeonIcon.Back, new(93, 673, 30, 30)), (NeonIcon.Difficulty, new(484, 673, 30, 30)),
+                (NeonIcon.Folder, new(612, 671, 33, 33)), (NeonIcon.Search, new(770, 671, 33, 33)),
+                (NeonIcon.Settings, new(922, 673, 30, 30)), (NeonIcon.Confirm, new(1201, 666, 43, 43))
+            };
+
+            /// <summary>The "×2" marks of the double hits.</summary>
+            public static readonly IReadOnlyList<Vector2> TimesTwoCenters = new Vector2[]
+            {
+                new(467, 687), new(753, 687), new(905, 687)
+            };
+        }
+
+        public static class KeyFooter
+        {
+            public static readonly Point ArtPosition = new(0, 651);
+            public static readonly Vector2 SongLeft = new(104, 691);
+            public static readonly Vector2 DifficultyLeft = new(242, 691);
+            public static readonly Vector2 EnterCenter = new(1085, 691);
+            public static readonly Vector2 SelectLeft = new(1122, 691.5f);
+
+            /// <summary>Y of the text centred on a key cap.</summary>
+            public const float KeyTextY = 690f;
+
+            /// <summary>
+            /// The hints after the arrow keys, whose caps are not in the art. Captions replace
+            /// the icons and spread the caps; Search is for All Songs only.
+            /// </summary>
+            public static IReadOnlyList<NeonKeyHint> Hints(bool captions, bool allSongs)
+            {
+                var hints = new List<NeonKeyHint>
+                {
+                    new("TAB", new(339, 678, 41, 28), NeonIcon.AllSongs, new(388, 678, 24, 24),
+                        "Library", new(388, 691)),
+                    new("B", new(captions ? 470 : 440, 678, 27, 28), NeonIcon.Bookmarks, new(475, 678, 24, 24),
+                        "Bookmark", new(505, 691))
+                };
+                if (allSongs)
+                {
+                    hints.Add(new("BKSP", new(captions ? 611 : 527, 678, 32, 28), NeonIcon.Search,
+                        new(567, 678, 24, 24), "Search", new(650, 691)));
+                }
+                return hints;
+            }
+        }
+
+        public static class DrumGuide
+        {
+            public static readonly Rectangle Panel = new(93, 71, 1094, 578);
+            public static readonly Rectangle HeadingIcon = new(126, 94, 42, 42);
+            public static readonly Vector2 TitleLeft = new(181, 115);
+            public static readonly Vector2 CloseCenter = new(1140, 115);
+            public static readonly Rectangle HeadingRule = new(126, 145, 1028, 1);
+
+            /// <summary>drumkit_set.png.</summary>
+            public static readonly Rectangle Kit = new(126, 164, 550, 358);
+
+            /// <summary>Pad pictures on the drums of the kit picture.</summary>
+            public static readonly IReadOnlyList<(int Lane, Rectangle Bounds)> KitPads = new (int, Rectangle)[]
+            {
+                (0, new(220, 182, 55, 55)), (1, new(166, 276, 55, 55)), (4, new(318, 246, 55, 55)),
+                (6, new(422, 236, 55, 55)), (5, new(370, 376, 55, 55)), (7, new(496, 330, 55, 55)),
+                (8, new(494, 174, 55, 55)), (9, new(570, 264, 55, 55))
+            };
+
+            public static readonly IReadOnlyList<NeonGuideRow> Legend = new NeonGuideRow[]
+            {
+                new(4, "High tom", false, "Previous song", null, ChevronUp: true),
+                new(6, "Low tom", false, "Next song", null),
+                new(1, "Hi-hat", true, "Next difficulty", NeonIcon.Difficulty),
+                new(7, "Floor tom", false, "Next tab", NeonIcon.Folder),
+                new(7, "Floor tom", true, "Search & Filter", NeonIcon.Search),
+                new(5, "Bass drum", true, "Quick Settings", NeonIcon.Settings),
+                new(0, "Left cymbal", false, "Back", NeonIcon.Back),
+                new(8, "Right cymbal", false, "Select", NeonIcon.Confirm),
+                new(9, "Ride", false, "Select", NeonIcon.Confirm)
+            };
+
+            public static readonly Vector2 NoteTimesLeft = new(126, 550);
+            public static readonly Vector2 NoteLeft = new(158, 552);
+            public static readonly Vector2 ParagraphFirstLineLeft = new(126, 580);
+            public static readonly Vector2 ParagraphSecondLineLeft = new(126, 602);
+            public const int ParagraphWidth = 505;
+
+            /// <summary>A legend row; all but the last have a 1 px line along the bottom.</summary>
+            public static Rectangle LegendRow(int index) => new(702, 159 + 51 * index, 452, 51);
+
+            public static Rectangle LegendPad(int index) => new(708, LegendRow(index).Y + 5, 40, 40);
+
+            public static Vector2 LegendNameLeft(int index) => new(764, LegendTextY(index));
+
+            public static Vector2 LegendTimesCenter(int index) => new(913, LegendTextY(index));
+
+            public static Vector2 LegendActionLeft(int index) => new(940, LegendTextY(index));
+
+            public static Rectangle LegendIcon(int index) => new(1123, LegendRow(index).Y + 12, 26, 26);
+
+            private static float LegendTextY(int index) => LegendRow(index).Y + 25.5f;
+        }
     }
 }

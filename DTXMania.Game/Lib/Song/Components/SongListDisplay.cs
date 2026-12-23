@@ -938,10 +938,11 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>
         /// Resolves one bar while the list slides (NX CActSelectSongList): the
         /// bar <paramref name="slot"/> rows below the row the counter last passed
-        /// sits at fractional screen row <paramref name="row"/> (CENTER_INDEX is the
+        /// sits at fractional screen row <paramref name="row"/> (<paramref name="centerIndex"/> is the
         /// centre). Bars beyond the top and bottom rows slide off screen. Small
         /// lists fade a bar out as it leaves the rows around the centre and in as
-        /// it enters them (<paramref name="alpha"/>).
+        /// it enters them (<paramref name="alpha"/>). A layout with another row count
+        /// passes <paramref name="visibleItems"/> and <paramref name="centerIndex"/>.
         /// </summary>
         internal static bool TryResolveSlidingBar(
             int scrollCounter,
@@ -949,20 +950,22 @@ namespace DTXMania.Game.Lib.Song.Components
             int songCount,
             out int songIndex,
             out float row,
-            out float alpha)
+            out float alpha,
+            int visibleItems = VISIBLE_ITEMS,
+            int centerIndex = CENTER_INDEX)
         {
             songIndex = -1;
             alpha = 0f;
             int baseRow = FloorDiv(scrollCounter, SCROLL_UNIT);
             float offset = slot - (scrollCounter - baseRow * SCROLL_UNIT) / (float)SCROLL_UNIT;
-            row = CENTER_INDEX + offset;
-            if (songCount <= 0 || row <= -1f || row >= VISIBLE_ITEMS)
+            row = centerIndex + offset;
+            if (songCount <= 0 || row <= -1f || row >= visibleItems)
                 return false;
 
             alpha = 1f;
-            if (songCount < VISIBLE_ITEMS)
+            if (songCount < visibleItems)
             {
-                int firstOffset = -Math.Min(CENTER_INDEX, (songCount - 1) / 2);
+                int firstOffset = -Math.Min(centerIndex, (songCount - 1) / 2);
                 int lastOffset = firstOffset + songCount - 1;
                 alpha = 1f - Math.Max(0f, Math.Max(firstOffset - offset, offset - lastOffset));
                 if (alpha <= 0f)
