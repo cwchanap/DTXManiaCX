@@ -683,6 +683,31 @@ namespace DTXMania.Test.Resources
             Assert.False(resourceManager.ResourceExists("Graphics/missing.png"));
         }
 
+        [Theory]
+        [InlineData(TexturePath.SongListHeaderPanel)]
+        [InlineData(TexturePath.SongListTabAll)]
+        [InlineData(TexturePath.SongListTabRecent)]
+        [InlineData(TexturePath.SongListTabBookmarks)]
+        [InlineData(TexturePath.SongListTabCursor)]
+        public void SongListCornerArt_WhenOnlyInBundledSkin_ShouldNotResolve(string path)
+        {
+            // HPA-1165: the song list header and the four corner tab files ride on
+            // the skin's own art (SkinLocalTextures). A pack must never be
+            // completed with these files from another skin, not even the bundled
+            // one — a half-authored corner-tab set would render over a foreign
+            // header.
+            var bundledRoot = Path.Combine(_testDataPath, "BundledCorner");
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(bundledRoot, path))!);
+            File.WriteAllText(Path.Combine(bundledRoot, path), "bundled");
+
+            using var resourceManager = CreateTestableResourceManager(_customSkinRoot, _defaultSkinRoot);
+            resourceManager.CreateFallbackTextureHandler = _ => CreateTextureMock().Object;
+            SetPrivateField(resourceManager, "_bundledSystemSkinRoot", NormalizeDirectory(bundledRoot));
+
+            Assert.False(resourceManager.ResourceExists(path));
+            Assert.Null(resourceManager.LoadOptionalTexture(path));
+        }
+
         [Fact]
         public void ResourceExists_WhenMissingFromCurrentAndFallback_ShouldReturnTrueIfInBundledSystemSkin()
         {

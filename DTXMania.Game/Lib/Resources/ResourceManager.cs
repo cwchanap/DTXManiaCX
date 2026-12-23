@@ -621,7 +621,13 @@ namespace DTXMania.Game.Lib.Resources
             TexturePath.GetLaneHitEffectPaths(), AppPaths.SkinPathComparer)
         {
             TexturePath.PadCaps, TexturePath.DrumChips, TexturePath.LongNotes, TexturePath.LaneStrips,
-            TexturePath.ChipWave
+            TexturePath.ChipWave,
+            // HPA-1165: the song list header and the four corner tab files ride on the
+            // active skin's own art. Existence checks and loads must not complete a
+            // half-authored set from another skin (the bundled one ships none of these).
+            TexturePath.SongListHeaderPanel,
+            TexturePath.SongListTabAll, TexturePath.SongListTabRecent,
+            TexturePath.SongListTabBookmarks, TexturePath.SongListTabCursor
         };
 
         // Existence checks and loads must agree. These assets encode the active

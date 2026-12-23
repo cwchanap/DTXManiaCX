@@ -118,6 +118,17 @@ namespace DTXMania.Game.Lib.Resources
         public const string SongListHeaderPanel = "Graphics/5_header song list.png";
 
         /// <summary>
+        /// Optional song-select corner tab icons and sliding ring (HPA-1165), shown only
+        /// when the skin ships the header (<see cref="SongListHeaderPanel"/>) plus all four
+        /// of these files. Not part of the required set. Sizes: all 67x63, recent 72x63,
+        /// bookmarks 72x63, cursor 120x93.
+        /// </summary>
+        public const string SongListTabAll = "Graphics/5_tab all.png";
+        public const string SongListTabRecent = "Graphics/5_tab recent.png";
+        public const string SongListTabBookmarks = "Graphics/5_tab bookmarks.png";
+        public const string SongListTabCursor = "Graphics/5_tab cursor.png";
+
+        /// <summary>
         /// Optional song list footer (NX txBottomPanel), drawn at the bottom over the bars.
         /// </summary>
         public const string SongListFooterPanel = "Graphics/5_footer song list.png";

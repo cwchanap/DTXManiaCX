@@ -197,6 +197,13 @@ namespace DTXMania.Game.Lib.Song.Components
         public bool ShowEmptyListMessage { get; set; } = true;
 
         /// <summary>
+        /// Whether the skin's song list header texture really loaded (HPA-1165): the
+        /// corner tab control only exists when the header art is on screen. A header
+        /// file that exists but cannot be decoded counts as absent.
+        /// </summary>
+        internal bool HasListHeader => _listHeaderTexture != null;
+
+        /// <summary>
         /// Current difficulty level (0-4)
         /// </summary>
         public int CurrentDifficulty
