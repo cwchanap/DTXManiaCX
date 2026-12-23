@@ -303,6 +303,19 @@ public class GameApiImplementation : IGameApi, IDisposable
         return new MidiNoteInput(noteNumber, velocity);
     }
 
+    private static MouseClickInput? ParseMouseClickInput(JsonElement? data)
+    {
+        // Delegate to GameInputValidator.TryParseMouseClickData so this path and the
+        // upstream ValidateGameInput check share one definition of a valid mouse click.
+        if (!data.HasValue ||
+            !GameInputValidator.TryParseMouseClickData(data.Value, out var x, out var y, out _))
+        {
+            return null;
+        }
+
+        return new MouseClickInput(x, y);
+    }
+
     /// <summary>
     /// Sends input to the game.
     /// </summary>
@@ -365,8 +378,19 @@ public class GameApiImplementation : IGameApi, IDisposable
                     }
 
                 case InputType.MouseClick:
+                    {
+                        var click = ParseMouseClickInput(input.Data);
+                        if (click == null)
+                        {
+                            _logger?.LogWarning("Game API: Missing or invalid mouse click data for MCP input");
+                            return false;
+                        }
+
+                        return inputManager.InjectMouseClick(click.Value.X, click.Value.Y);
+                    }
+
                 case InputType.MouseMove:
-                    // TODO: When mouse routing is added, translate to UI input. For now, report unsupported.
+                    // TODO: When mouse move routing is added, translate to UI input. For now, report unsupported.
                     _logger?.LogWarning("Game API: Mouse input not yet supported ({InputType})", input.Type);
                     return false;
 
@@ -383,6 +407,8 @@ public class GameApiImplementation : IGameApi, IDisposable
     }
 
     private readonly record struct MidiNoteInput(int NoteNumber, int Velocity);
+
+    private readonly record struct MouseClickInput(int X, int Y);
 
     public async Task<GameWindowInfo> GetWindowInfoAsync()
     {

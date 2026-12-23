@@ -155,6 +155,36 @@ namespace DTXMania.Test.GameApi
             Assert.Equal(string.Empty, msg);
         }
 
+        [Fact]
+        public void ValidateGameInput_MouseClick_OutOfRangeCoordinates_ShouldReturnFalse()
+        {
+            var data = JsonSerializer.SerializeToElement(new { x = 1280, y = 100 });
+            var input = MouseInput(InputType.MouseClick, data);
+            var (isValid, msg) = Validate(input);
+            Assert.False(isValid);
+            Assert.Equal("Mouse click x must be an integer from 0 to 1279", msg);
+        }
+
+        [Fact]
+        public void ValidateGameInput_MouseClick_RightButton_ShouldReturnFalse()
+        {
+            var data = JsonSerializer.SerializeToElement(new { x = 100, y = 200, button = "right" });
+            var input = MouseInput(InputType.MouseClick, data);
+            var (isValid, msg) = Validate(input);
+            Assert.False(isValid);
+            Assert.Equal("Only the left mouse button is supported", msg);
+        }
+
+        [Fact]
+        public void ValidateGameInput_MouseClick_EdgeCoordinatesAndLeftButton_ShouldReturnTrue()
+        {
+            var data = JsonSerializer.SerializeToElement(new { x = 1279, y = 719, button = "Left" });
+            var input = MouseInput(InputType.MouseClick, data);
+            var (isValid, msg) = Validate(input);
+            Assert.True(isValid);
+            Assert.Equal(string.Empty, msg);
+        }
+
         #endregion
 
         #region ValidateGameInput – MouseMove

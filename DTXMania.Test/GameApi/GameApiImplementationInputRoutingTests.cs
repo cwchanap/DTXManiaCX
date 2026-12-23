@@ -197,20 +197,56 @@ namespace DTXMania.Test.GameApi
             Assert.False(result);
         }
 
-        [Theory]
-        [InlineData(InputType.MouseClick)]
-        [InlineData(InputType.MouseMove)]
-        public async Task SendInputAsync_WithUnsupportedMouseInputType_ReturnsFalse(InputType inputType)
+        [Fact]
+        public async Task SendInputAsync_WithUnsupportedMouseMoveInputType_ReturnsFalse()
         {
             var (api, inputManager) = CreateSut();
 
             var result = await api.SendInputAsync(new GameInput
             {
-                Type = inputType,
+                Type = InputType.MouseMove,
                 Data = JsonSerializer.SerializeToElement(new { x = 100, y = 200 })
             });
 
             Assert.False(result);
+            Assert.Empty(inputManager.InjectedMouseClickCalls);
+        }
+
+        [Fact]
+        public async Task SendInputAsync_WithMouseClickPayload_InjectsMouseClick()
+        {
+            var (api, inputManager) = CreateSut();
+
+            var result = await api.SendInputAsync(new GameInput
+            {
+                Type = InputType.MouseClick,
+                Data = JsonSerializer.SerializeToElement(new { x = 100, y = 200, button = "left" })
+            });
+
+            Assert.True(result);
+            var click = Assert.Single(inputManager.InjectedMouseClickCalls);
+            Assert.Equal((100, 200), (click.X, click.Y));
+        }
+
+        [Theory]
+        [InlineData("{\"y\":200}")]                                  // missing x
+        [InlineData("{\"x\":1280,\"y\":200}")]                        // out of range
+        [InlineData("{\"x\":\"100\",\"y\":200}")]                     // string coordinate
+        [InlineData("{\"x\":100.5,\"y\":200}")]                       // fractional coordinate
+        [InlineData("{\"x\":100,\"y\":200,\"button\":\"right\"}")]    // wrong button
+        public async Task SendInputAsync_WithInvalidMouseClickPayload_ReturnsFalseAndInjectsNothing(string json)
+        {
+            var (api, inputManager) = CreateSut();
+            using var document = JsonDocument.Parse(json);
+
+            var result = await api.SendInputAsync(new GameInput
+            {
+                Type = InputType.MouseClick,
+                Data = document.RootElement.Clone()
+            });
+
+            Assert.False(result);
+            Assert.Empty(inputManager.InjectedMouseClickCalls);
         }
 
         [Fact]

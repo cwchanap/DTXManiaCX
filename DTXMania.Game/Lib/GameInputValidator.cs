@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using DTXMania.Game.Lib.Config;
 
 namespace DTXMania.Game.Lib;
 
@@ -32,6 +33,12 @@ public static class GameInputValidator
 
                 if (input.Data.Value.ValueKind != JsonValueKind.Object)
                     return (false, "Mouse input data must be an object");
+
+                // MouseClick shares one parser with the API input path; MouseMove keeps
+                // its looser position-data-only check.
+                if (input.Type == InputType.MouseClick &&
+                    !TryParseMouseClickData(input.Data.Value, out _, out _, out var mouseClickError))
+                    return (false, mouseClickError);
                 break;
 
             case InputType.KeyPress:
@@ -144,5 +151,83 @@ public static class GameInputValidator
         noteNumber = parsedNoteNumber;
         velocity = parsedVelocity;
         return true;
+    }
+
+    /// <summary>
+    /// Parses and validates a mouse click payload in one pass, returning the parsed
+    /// <paramref name="x"/>/<paramref name="y"/> position on success, or an error message
+    /// on failure. Coordinates are integers inside the <see cref="GameConstants.Display"/>
+    /// virtual screen (the same coordinates as <c>game_screenshot</c>); <c>button</c> must
+    /// be absent or <c>left</c> in any casing. This is the single source of truth for mouse
+    /// click parsing: both the validator (<see cref="ValidateGameInput"/>) and the API
+    /// input parser (<c>GameApiImplementation.ParseMouseClickInput</c>) delegate here so the
+    /// two endpoints cannot drift on what counts as a valid click.
+    /// </summary>
+    /// <remarks>
+    /// Like <see cref="TryParseMidiNoteData"/>, the explicit <see cref="JsonValueKind.Number"/>
+    /// guard before each <see cref="JsonElement.TryGetInt32"/> call is load-bearing:
+    /// <see cref="JsonElement.TryGetInt32"/> throws <see cref="InvalidOperationException"/>
+    /// for non-Number kinds (e.g. a JSON string <c>"100"</c>), so without this guard a
+    /// caller that skips upstream validation would observe a throw instead of <c>false</c>.
+    /// </remarks>
+    public static bool TryParseMouseClickData(JsonElement data, out int x, out int y, out string errorMessage)
+    {
+        // Out params default to 0/empty and are only assigned on full success, matching the
+        // standard TryX convention (callers must never observe partial data on failure).
+        x = 0;
+        y = 0;
+        errorMessage = string.Empty;
+
+        if (data.ValueKind != JsonValueKind.Object)
+        {
+            errorMessage = "Mouse click data must be an object";
+            return false;
+        }
+
+        var (xValid, parsedX, xError) = ParseMouseClickCoordinate(data, "x", GameConstants.Display.VirtualWidth);
+        if (!xValid)
+        {
+            errorMessage = xError;
+            return false;
+        }
+
+        var (yValid, parsedY, yError) = ParseMouseClickCoordinate(data, "y", GameConstants.Display.VirtualHeight);
+        if (!yValid)
+        {
+            errorMessage = yError;
+            return false;
+        }
+
+        if (data.TryGetProperty("button", out var buttonProp) &&
+            (buttonProp.ValueKind != JsonValueKind.String ||
+             !string.Equals(buttonProp.GetString(), "left", StringComparison.OrdinalIgnoreCase)))
+        {
+            errorMessage = "Only the left mouse button is supported";
+            return false;
+        }
+
+        x = parsedX;
+        y = parsedY;
+        return true;
+    }
+
+    private static (bool IsValid, int Value, string Error) ParseMouseClickCoordinate(
+        JsonElement data,
+        string name,
+        int exclusiveMax)
+    {
+        // ValueKind == Number guard is load-bearing: TryGetInt32 throws
+        // InvalidOperationException for non-Number kinds (e.g. a JSON string "100");
+        // TryGetInt32 also rejects fractional numbers such as 100.5.
+        if (!data.TryGetProperty(name, out var prop) ||
+            prop.ValueKind != JsonValueKind.Number ||
+            !prop.TryGetInt32(out var value) ||
+            value < 0 ||
+            value >= exclusiveMax)
+        {
+            return (false, 0, $"Mouse click {name} must be an integer from 0 to {exclusiveMax - 1}");
+        }
+
+        return (true, value, string.Empty);
     }
 }

@@ -27,6 +27,7 @@ internal class DelegatingInputManager : IInputManager
     public KeyBindings KeyBindings => Inner.KeyBindings;
     public IReadOnlyCollection<int> InjectedKeysDown => Inner.InjectedKeysDown;
     public IReadOnlyCollection<int> InjectedKeysPressedThisFrame => Inner.InjectedKeysPressedThisFrame;
+    public (int X, int Y)? InjectedMouseClick => Inner.InjectedMouseClick;
     public bool MidiAvailable => Inner.MidiAvailable;
     public int ConnectedMidiDeviceCount => Inner.ConnectedMidiDeviceCount;
     public IReadOnlyList<string> ConnectedMidiDeviceNames => Inner.ConnectedMidiDeviceNames;
@@ -46,5 +47,6 @@ internal class DelegatingInputManager : IInputManager
         Inner.InjectButton(buttonId, isPressed, velocity);
     public virtual bool InjectMidiNote(int noteNumber, int velocity, bool isPressed) =>
         Inner.InjectMidiNote(noteNumber, velocity, isPressed);
+    public virtual bool InjectMouseClick(int x, int y) => Inner.InjectMouseClick(x, y);
     public virtual void Dispose() => Inner.Dispose();
 }

@@ -132,6 +132,16 @@ public sealed class JsonRpcGameClient
         }
     }
 
+    /// <summary>
+    /// Sends one left click at the given position on the 1280x720 game screen
+    /// (the same coordinates as <c>game_screenshot</c>). The game accepts the
+    /// left button only.
+    /// </summary>
+    public async Task ClickAsync(int x, int y, CancellationToken cancellationToken)
+    {
+        await SendInputAsync(GameApiInputType.MouseClick, new { x, y }, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task ChangeStageAsync(string stageName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stageName);

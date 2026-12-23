@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -30,10 +31,15 @@ public class GameInteractionMcpToolHandlers
     }
 
     [McpServerTool(Name = "game_click", Title = "Click in Game Window")]
+    [Description("Click at a specific position on the 1280x720 game screen (the same coordinates as game_screenshot). The game accepts the left button only.")]
     public async Task<CallToolResult> ClickAsync(
+        [Description("Game client identifier")]
         string client_id,
+        [Description("X coordinate on the 1280x720 game screen (the same coordinates as game_screenshot)")]
         int x,
+        [Description("Y coordinate on the 1280x720 game screen (the same coordinates as game_screenshot)")]
         int y,
+        [Description("Mouse button to click; the game accepts the left button only")]
         string button = "left",
         CancellationToken cancellationToken = default)
     {

@@ -293,4 +293,76 @@ public class GameInputValidatorTests
     }
 
     #endregion
+
+    #region Mouse click parsing
+
+    [Theory]
+    [InlineData("{\"x\":100,\"y\":200}", 100, 200)]
+    [InlineData("{\"x\":0,\"y\":0}", 0, 0)]
+    [InlineData("{\"x\":1279,\"y\":719}", 1279, 719)]
+    [InlineData("{\"x\":100,\"y\":200,\"button\":\"left\"}", 100, 200)]
+    [InlineData("{\"x\":100,\"y\":200,\"button\":\"Left\"}", 100, 200)]
+    [InlineData("{\"x\":100,\"y\":200,\"button\":\"LEFT\"}", 100, 200)]
+    public void TryParseMouseClickData_ValidPayload_ShouldReturnPoint(string json, int expectedX, int expectedY)
+    {
+        var ok = GameInputValidator.TryParseMouseClickData(ParseData(json), out var x, out var y, out var errorMessage);
+
+        Assert.True(ok);
+        Assert.Equal(expectedX, x);
+        Assert.Equal(expectedY, y);
+        Assert.Equal(string.Empty, errorMessage);
+    }
+
+    [Theory]
+    [InlineData("{}", "Mouse click x must be an integer from 0 to 1279")]
+    [InlineData("{\"y\":200}", "Mouse click x must be an integer from 0 to 1279")]
+    [InlineData("{\"x\":100}", "Mouse click y must be an integer from 0 to 719")]
+    [InlineData("{\"x\":\"100\",\"y\":200}", "Mouse click x must be an integer from 0 to 1279")]
+    [InlineData("{\"x\":100,\"y\":\"200\"}", "Mouse click y must be an integer from 0 to 719")]
+    [InlineData("{\"x\":100.5,\"y\":200}", "Mouse click x must be an integer from 0 to 1279")]
+    [InlineData("{\"x\":100,\"y\":200.5}", "Mouse click y must be an integer from 0 to 719")]
+    [InlineData("{\"x\":-1,\"y\":200}", "Mouse click x must be an integer from 0 to 1279")]
+    [InlineData("{\"x\":1280,\"y\":200}", "Mouse click x must be an integer from 0 to 1279")]
+    [InlineData("{\"x\":100,\"y\":-1}", "Mouse click y must be an integer from 0 to 719")]
+    [InlineData("{\"x\":100,\"y\":720}", "Mouse click y must be an integer from 0 to 719")]
+    [InlineData("{\"x\":100,\"y\":200,\"button\":\"right\"}", "Only the left mouse button is supported")]
+    [InlineData("{\"x\":100,\"y\":200,\"button\":\"middle\"}", "Only the left mouse button is supported")]
+    [InlineData("\"not-an-object\"", "Mouse click data must be an object")]
+    [InlineData("null", "Mouse click data must be an object")]
+    public void TryParseMouseClickData_InvalidPayload_ShouldReturnFalseWithMessage(string json, string expectedError)
+    {
+        var ok = GameInputValidator.TryParseMouseClickData(ParseData(json), out var x, out var y, out var errorMessage);
+
+        Assert.False(ok);
+        Assert.Equal(expectedError, errorMessage);
+        // Out params must be zeroed on failure so callers can't observe stale data.
+        Assert.Equal(0, x);
+        Assert.Equal(0, y);
+    }
+
+    [Fact]
+    public void Validate_MouseClick_RightButton_ShouldReturnFalse()
+    {
+        var input = new GameInput
+        {
+            Type = InputType.MouseClick,
+            Data = Data(new { x = 100, y = 200, button = "right" })
+        };
+        var (isValid, errorMessage) = GameInputValidator.ValidateGameInput(input);
+
+        Assert.False(isValid);
+        Assert.Equal("Only the left mouse button is supported", errorMessage);
+    }
+
+    [Fact]
+    public void Validate_MouseMove_OutOfRangeCoordinates_ShouldStillReturnTrue()
+    {
+        // MouseMove validation does not change: only the object check applies.
+        var input = new GameInput { Type = InputType.MouseMove, Data = Data(new { x = -5, y = 9999 }) };
+        var (isValid, _) = GameInputValidator.ValidateGameInput(input);
+
+        Assert.True(isValid);
+    }
+
+    #endregion
 }
