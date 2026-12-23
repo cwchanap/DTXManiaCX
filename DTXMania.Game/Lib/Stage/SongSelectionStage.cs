@@ -434,6 +434,8 @@ namespace DTXMania.Game.Lib.Stage
             // HPA-1165: seed the previous mouse state so a button still held from the
             // previous stage produces no click edge on the first update.
             SeedMouseState();
+            // Backing out of a song draws this stage once before its first update.
+            UpdateNeonView(0);
         }
 
         public override void Deactivate()
@@ -2505,7 +2507,7 @@ namespace DTXMania.Game.Lib.Stage
             // HPA-1165: sample the mouse ONCE per update, before anything consumes it.
             SampleMouseClick();
 
-            // Any key, command or click closes the drum guide and does nothing else.
+            // Any key, pad, command or click closes the drum guide and does nothing else.
             if (_guideOpen)
             {
                 // Shift only modifies "?": counting it would close the guide for "/" to reopen it.
@@ -2601,8 +2603,9 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             _guideOpen = true;
-            // Anything already queued would close it again on the next update.
+            // Anything queued, or an arrow still repeating, would close it again.
             _inputManager?.ClearPendingCommands();
+            _inputManager?.ResetKeyRepeatStates();
         }
 
         private void CloseDrumGuide()
@@ -2614,8 +2617,9 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Feeds the Neon view once an update. Its left side follows the row the list rests
-        /// on, as the status panel does. Comparing here covers every source of a change,
-        /// a rolled-back bookmark write included, which raises no event.
+        /// on, as the status panel does, and is rebuilt when that row, its difficulty, the
+        /// play speed or its bookmark flag changes. The flag is compared because a rolled-back
+        /// write raises no event. A score published late into the same row is not seen.
         /// </summary>
         private void UpdateNeonView(double deltaTime)
         {
@@ -3649,11 +3653,10 @@ namespace DTXMania.Game.Lib.Stage
             // matching the Tab-key path (suppressed by HandleInput's modal early-return).
             if (!e.Button.IsPressed || DTXMania.Game.Lib.Input.KeyBindings.IsKeyboardButtonId(e.Button.Id))
                 return;
-            // A pad hit arrives before HandleInput, and some pads have already queued a
-            // command: drop it, so that the hit that closes the guide does nothing else.
+            // HandleInput closes the guide later in this update. The hit that does so is not
+            // the first half of a double hit.
             if (_guideOpen)
             {
-                CloseDrumGuide();
                 _lastDoubleHitPadLane = -1;
                 return;
             }
