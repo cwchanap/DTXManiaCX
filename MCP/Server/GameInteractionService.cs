@@ -149,8 +149,8 @@ public class GameInteractionService : IDisposable
 
                 if (success)
                 {
-                    _logger.LogInformation("Successfully sent click input to game");
-                    return (true, $"Successfully clicked at ({x}, {y})");
+                    _logger.LogInformation("Game accepted click input for queueing");
+                    return (true, $"Click accepted at ({x}, {y}); queued for a future game update");
                 }
                 else
                 {

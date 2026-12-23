@@ -127,6 +127,8 @@ namespace DTXMania.Game.Lib.Input
         private double _lastDeviceScanTime;
         private volatile bool _disposed;
 
+        internal const int MaxQueuedMouseClicks = 16;
+
         // NX key repeat (CCounter.tRepeatKey): the first repeat after 200 ms,
         // then one every 30 ms while the key stays down.
         private const double INITIAL_REPEAT_DELAY = 0.2; // 200ms
@@ -516,7 +518,7 @@ namespace DTXMania.Game.Lib.Input
         {
             lock (_injectedInputSync)
             {
-                if (_disposed)
+                if (_disposed || _injectedMouseClickQueue.Count >= MaxQueuedMouseClicks)
                     return false;
 
                 _injectedMouseClickQueue.Enqueue((x, y));

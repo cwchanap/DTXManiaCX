@@ -72,6 +72,19 @@ public class InputManagerMouseClickTests : IDisposable
     }
 
     [Fact]
+    public void InjectMouseClick_WhenQueueIsFull_ShouldRejectUntilOneDrains()
+    {
+        for (var i = 0; i < InputManager.MaxQueuedMouseClicks; i++)
+            Assert.True(_manager.InjectMouseClick(i, i));
+
+        Assert.False(_manager.InjectMouseClick(999, 999));
+
+        _manager.Update(0.016);
+        Assert.Equal((0, 0), _manager.InjectedMouseClick);
+        Assert.True(_manager.InjectMouseClick(999, 999));
+    }
+
+    [Fact]
     public void InjectMouseClick_AfterDispose_ShouldReturnFalse()
     {
         _manager.Dispose();
