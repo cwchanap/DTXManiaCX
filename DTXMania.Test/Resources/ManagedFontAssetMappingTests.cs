@@ -66,6 +66,87 @@ namespace DTXMania.Test.Resources
                 System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Content.mgcb")));
         }
 
+        // The Neon song select faces (HPA-1107): family, source file, baked point sizes.
+        private static readonly (string Family, string FontFile, int[] Sizes)[] NeonFaces =
+        {
+            ("PermanentMarker", "PermanentMarker-Regular.ttf", new[] { 23, 37 }),
+            ("Kanit-Medium", "Kanit-Medium.ttf", new[] { 13 }),
+            ("Kanit-Bold", "Kanit-Bold.ttf", new[] { 11, 13, 15, 18 }),
+            ("Kanit-Black", "Kanit-Black.ttf", new[] { 12, 17, 19 }),
+            ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 15, 18, 23, 26, 31, 33, 38, 47 }),
+            ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10 })
+        };
+
+        public static System.Collections.Generic.IEnumerable<object[]> NeonBakeCases =>
+            from face in NeonFaces
+            from size in face.Sizes
+            select new object[] { face.Family, face.FontFile, size };
+
+        [Theory]
+        [MemberData(nameof(NeonBakeCases))]
+        public void NeonBake_ShouldBePickedByFamilyAndSizeAndBuiltFromItsFace(
+            string family, string fontFile, int size)
+        {
+            var dir = DTXMania.Test.TestData.RepoPaths.GameContentDir;
+            var spriteFont = $"{family}-{size}.spritefont";
+            var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, spriteFont));
+            var mgcb = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Content.mgcb"))
+                .Replace("\r\n", "\n");
+
+            var (asset, _, resolvedSize) = ManagedFont.GetBestSpriteFontAssetName(family, size, FontStyle.Regular);
+
+            Assert.Equal($"{family}-{size}", asset);
+            Assert.Equal(size, resolvedSize);
+            Assert.Contains($"<FontName>{fontFile}</FontName>", xml);
+            Assert.Contains($"<Size>{size}</Size>", xml);
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(dir, fontFile)));
+
+            // Small captions stay sharp uncompressed (spec section 6).
+            var format = size <= 14 ? "Color" : "Compressed";
+            var entry = mgcb.Split("#begin ").Single(block => block.StartsWith(spriteFont + "\n"));
+            Assert.Contains($"/processorParam:TextureFormat={format}\n", entry);
+            Assert.Contains($"/build:{spriteFont}", entry);
+        }
+
+        /// <summary>
+        /// A display face declares only what its cmap holds, so an uncovered
+        /// character is detected and the whole string falls back.
+        /// </summary>
+        [Theory]
+        [MemberData(nameof(NeonBakeCases))]
+        public void NeonSpriteFont_ShouldDrawWhatItDeclaresAndReportTheRestUncovered(string family, string fontFile, int size)
+        {
+            var asset = $"{family}-{size}";
+            var xnb = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Content", asset + ".xnb");
+            using var font = new ManagedFont(
+                DTXMania.Test.Helpers.SpriteFontXnb.ReadSpriteFont(xnb), fontFile, size);
+
+            foreach (var (start, end) in ReadRegions(asset + ".spritefont"))
+            {
+                for (var codepoint = start; codepoint <= end; codepoint++)
+                {
+                    Assert.True(font.SupportsCharacter((char)codepoint),
+                        $"{asset} declares U+{codepoint:X4} but does not draw it");
+                }
+            }
+
+            Assert.False(font.SupportsCharacter('\u3042'));
+            Assert.False(font.SupportsCharacter('\u4E00'));
+            Assert.False(font.SupportsCharacter('\u266A'));
+        }
+
+        [Fact]
+        public void NeonSpriteFontSizes_ShouldShareTheirFacesRegions()
+        {
+            foreach (var face in NeonFaces)
+            {
+                var first = ReadRegions($"{face.Family}-{face.Sizes[0]}.spritefont");
+
+                foreach (var size in face.Sizes)
+                    Assert.Equal(first, ReadRegions($"{face.Family}-{size}.spritefont"));
+            }
+        }
+
         // The CJK-capable faces (song titles, artists and the serif fallback
         // behind every display face). They share one set of glyph regions.
         private static readonly string[] CjkSpriteFonts =
@@ -316,6 +397,12 @@ namespace DTXMania.Test.Resources
         [InlineData("path\\to\\Orbitron.otf", "Orbitron")]
         [InlineData("fonts/BIZUDPGothic.ttf", "BIZUDPGothic")]
         [InlineData("fonts\\BIZUDPGothic.ttf", "BIZUDPGothic")]
+        [InlineData("PermanentMarker", "PermanentMarker")]
+        [InlineData("Kanit-Medium", "Kanit-Medium")]
+        [InlineData("Kanit-Bold", "Kanit-Bold")]
+        [InlineData("kanit-black", "Kanit-Black")]
+        [InlineData("Oxanium", "Oxanium")]
+        [InlineData("fonts/SairaCondensed.ttf", "SairaCondensed")]
         // Unknown families — including path-form and empty requests — take
         // the silent NotoSerifJP substitution.
         [InlineData("Arial", "NotoSerifJP")]

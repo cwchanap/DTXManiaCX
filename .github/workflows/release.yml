@@ -347,21 +347,25 @@ jobs:
           -p:Version=$env:APP_VERSION
           -o ./publish/win
 
-      - name: Verify OFL font license files in publish output
+      - name: Verify font license files in publish output
         shell: pwsh
         run: |
-          # The SIL Open Font License requires every redistributed copy to
-          # include the copyright notice and license text. The .csproj copies
+          # The SIL Open Font License and Apache 2.0 require every
+          # redistributed copy to include the license text. The .csproj copies
           # them to Licenses/ via None + CopyToOutputDirectory. Fail the build
-          # if either file is missing from the publish output.
+          # if any file is missing from the publish output.
           $licenses = @(
             'publish/win/Licenses/Orbitron-OFL.txt',
             'publish/win/Licenses/ShareTechMono-OFL.txt',
             'publish/win/Licenses/Bravura-OFL.txt',
-            'publish/win/Licenses/BIZUDPGothic-OFL.txt'
+            'publish/win/Licenses/BIZUDPGothic-OFL.txt',
+            'publish/win/Licenses/Kanit-OFL.txt',
+            'publish/win/Licenses/Oxanium-OFL.txt',
+            'publish/win/Licenses/SairaCondensed-OFL.txt',
+            'publish/win/Licenses/PermanentMarker-Apache.txt'
           )
           foreach ($f in $licenses) {
-            if (-not (Test-Path $f)) { throw "Missing OFL license file: $f" }
+            if (-not (Test-Path $f)) { throw "Missing font license file: $f" }
             Write-Host "Found: $f"
           }
 
@@ -582,14 +586,14 @@ jobs:
             "publish/mac/runtimes/osx-arm64/MMTools" \
             "publish/mac/Licenses/FFmpeg-LGPL-2.1.txt"
 
-      - name: Verify OFL font license files in publish output
+      - name: Verify font license files in publish output
         run: |
-          # The SIL Open Font License requires every redistributed copy to
-          # include the copyright notice and license text. The .csproj copies
+          # The SIL Open Font License and Apache 2.0 require every
+          # redistributed copy to include the license text. The .csproj copies
           # them to Licenses/ via None + CopyToOutputDirectory. Fail the build
-          # if either file is missing from the publish output.
-          for f in publish/mac/Licenses/Orbitron-OFL.txt publish/mac/Licenses/ShareTechMono-OFL.txt publish/mac/Licenses/Bravura-OFL.txt publish/mac/Licenses/BIZUDPGothic-OFL.txt; do
-            if [ ! -f "$f" ]; then echo "::error::Missing OFL license file: $f" >&2; exit 1; fi
+          # if any file is missing from the publish output.
+          for f in publish/mac/Licenses/Orbitron-OFL.txt publish/mac/Licenses/ShareTechMono-OFL.txt publish/mac/Licenses/Bravura-OFL.txt publish/mac/Licenses/BIZUDPGothic-OFL.txt publish/mac/Licenses/Kanit-OFL.txt publish/mac/Licenses/Oxanium-OFL.txt publish/mac/Licenses/SairaCondensed-OFL.txt publish/mac/Licenses/PermanentMarker-Apache.txt; do
+            if [ ! -f "$f" ]; then echo "::error::Missing font license file: $f" >&2; exit 1; fi
             echo "Found: $f"
           done
 

@@ -189,6 +189,13 @@ namespace DTXMania.Game.Lib.Resources
             }
         }
 
+        // Every family with baked SpriteFont assets (see GetFamilyAssets).
+        private static readonly string[] ShippedFontFamilies =
+        {
+            "ShareTechMono", "Orbitron", "BIZUDPGothic", "Bravura-Notation", "NotoSerifJP",
+            "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black", "Oxanium", "SairaCondensed"
+        };
+
         /// <summary>
         /// Canonical baked family a font request resolves to: the requested
         /// family when it names one of the shipped SpriteFont sets, otherwise
@@ -216,33 +223,9 @@ namespace DTXMania.Game.Lib.Resources
                 ? string.Empty
                 : Path.GetFileNameWithoutExtension(fontPath.Replace('\\', '/'));
 
-            if (string.Equals(familyKey, "ShareTechMono", StringComparison.OrdinalIgnoreCase))
-            {
-                family = "ShareTechMono";
-                return true;
-            }
-            if (string.Equals(familyKey, "Orbitron", StringComparison.OrdinalIgnoreCase))
-            {
-                family = "Orbitron";
-                return true;
-            }
-            if (string.Equals(familyKey, "BIZUDPGothic", StringComparison.OrdinalIgnoreCase))
-            {
-                family = "BIZUDPGothic";
-                return true;
-            }
-            if (string.Equals(familyKey, "Bravura-Notation", StringComparison.OrdinalIgnoreCase))
-            {
-                family = "Bravura-Notation";
-                return true;
-            }
-            if (string.Equals(familyKey, "NotoSerifJP", StringComparison.OrdinalIgnoreCase))
-            {
-                family = "NotoSerifJP";
-                return true;
-            }
-            family = null;
-            return false;
+            family = ShippedFontFamilies.FirstOrDefault(
+                name => string.Equals(name, familyKey, StringComparison.OrdinalIgnoreCase));
+            return family != null;
         }
 
         /// <summary>
@@ -290,7 +273,10 @@ namespace DTXMania.Game.Lib.Resources
         /// telemetry family (14/18px, no Bold) and "Orbitron" the Latin display
         /// family (14/18/24/32/40px, no Bold); "BIZUDPGothic" the CJK gothic for
         /// song titles (14/24/48px, no Bold); "Bravura-Notation" selects the
-        /// SMuFL music-glyph family (single 60pt asset, no Bold); every other
+        /// SMuFL music-glyph family (single 60pt asset, no Bold);
+        /// "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black",
+        /// "Oxanium" and "SairaCondensed" the CX Neon song select display faces
+        /// (the weight is part of the family name, no Bold variant); every other
         /// path uses the CJK-capable NotoSerifJP family (14/24/48px, Bold only
         /// at 14), so pre-existing callers keep their behavior. When no Bold
         /// asset is closer than the closest Regular one, the Regular asset wins
@@ -329,10 +315,15 @@ namespace DTXMania.Game.Lib.Resources
         /// </summary>
         private static ((int size, string assetName)[] regular, (int size, string assetName)[] bold) GetFamilyAssets(string fontPath)
         {
+            var family = ResolveBakedFontFamily(fontPath);
             (int size, string assetName)[] availableRegular;
             (int size, string assetName)[] boldVariants;
 
-            switch (ResolveBakedFontFamily(fontPath))
+            // The CX Neon song select faces: one bake per text role, named "<family>-<size>".
+            (int size, string assetName)[] Bakes(params int[] sizes) =>
+                sizes.Select(size => (size, $"{family}-{size}")).ToArray();
+
+            switch (family)
             {
                 case "ShareTechMono":
                     {
@@ -386,6 +377,30 @@ namespace DTXMania.Game.Lib.Resources
                         boldVariants = Array.Empty<(int, string)>();
                         break;
                     }
+                case "PermanentMarker":
+                    availableRegular = Bakes(23, 37);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "Kanit-Medium":
+                    availableRegular = Bakes(13);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "Kanit-Bold":
+                    availableRegular = Bakes(11, 13, 15, 18);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "Kanit-Black":
+                    availableRegular = Bakes(12, 17, 19);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "Oxanium":
+                    availableRegular = Bakes(12, 15, 18, 23, 26, 31, 33, 38, 47);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "SairaCondensed":
+                    availableRegular = Bakes(10);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
                 default:
                     {
                         availableRegular = new[]
