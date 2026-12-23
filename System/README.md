@@ -75,7 +75,7 @@ shadows are part of the files, so a file is usually larger than its shape.
 | `tab.png` | 148x74 | slot x - 16, 0; slots at x 888, 1008, 1128 |
 | `tab_active.png` | 148x100 | highlighted slot x - 16, 0; replaces `tab.png` there |
 | `row.png` | 505x65 | row x, y; 70 px left and 160 px right ends, stretch the middle; jacket 53x53 at +7,+6 |
-| `row_selected.png` | 591x134 | 675,314 (row 705,338 537x86); jacket 68x68 at 716,347; draw rows top to bottom |
+| `row_selected.png` | 610x140 | 659,311 (row 705,338 537x86); jacket 68x68 at 716,347; draw rows top to bottom |
 | `jacket_ring.png` | 356x356 | 1,46, under the jacket |
 | `jacket_frame.png` | 389x389 | -18,35, over a 253x253 jacket centred on 176.5,229.5 and turned 5 degrees anticlockwise |
 | `title_swoosh.png` | 256x24 | title x - 5, 135; width = title width + 6 |

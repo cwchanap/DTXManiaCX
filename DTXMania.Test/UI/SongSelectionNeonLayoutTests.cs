@@ -67,6 +67,15 @@ namespace DTXMania.Test.UI
             Assert.Equal(new[] { 0, 1, 2, 3, 4, 5, 6 }, rows.Select(row => row.SongIndex));
         }
 
+        [Fact]
+        public void SelectedRowArt_ShouldPutItsPlateOnTheSelectedBounds()
+        {
+            // 5_neon_row_selected.png holds the plate 46,27 in, inside its cursor and glow.
+            Assert.Equal(
+                Layout.Rows.SelectedBounds.Location,
+                Layout.Rows.SelectedArtPosition + new Point(46, 27));
+        }
+
         [Theory]
         [InlineData(1)]
         [InlineData(6)]

@@ -684,7 +684,7 @@ def row() -> Image.Image:
 
 def row_selected() -> Image.Image:
     """The selected row with its arrow cursor, in screen position."""
-    art = Art(675, 314, 591, 134)
+    art = Art(659, 311, 610, 140)
     x, y, w, h = 705, 338, 537, 86
     plate = art.layer()
     art.paint(art.gradient((x, y, w, h), 120, [(0, "#a5ffff"), (.22, "white"), (.68, "#28dfff"),

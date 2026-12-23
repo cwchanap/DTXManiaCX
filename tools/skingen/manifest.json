@@ -1262,13 +1262,13 @@
       "width": 505
     },
     "Graphics/5_neon_row_selected.png": {
-      "height": 134,
+      "height": 140,
       "optional": false,
       "recipe": {
         "source": "5_neon_row_selected.png",
         "type": "copy"
       },
-      "width": 591
+      "width": 610
     },
     "Graphics/5_neon_switch_keys.png": {
       "height": 52,
