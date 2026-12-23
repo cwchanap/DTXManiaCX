@@ -227,6 +227,12 @@ internal static class E2EStageHelpers
         Assert.True(
             bytes.Length > 8 * 1024,
             $"{fileName} should contain rendered stage content ({bytes.Length} bytes).");
+        AssertPngFrame(bytes, fileName);
+    }
+
+    /// <summary>A whole PNG of the 1280x720 game screen.</summary>
+    private static void AssertPngFrame(byte[] bytes, string fileName)
+    {
         Assert.True(
             bytes.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature),
             $"{fileName} must be a PNG.");
@@ -299,6 +305,151 @@ internal static class E2EStageHelpers
         {
             // Failure artifacts must never hide the original E2E assertion.
         }
+    }
+
+    /// <summary>
+    /// Holds a key down until <paramref name="observedAsync"/> returns, then releases it. A
+    /// press and release of one short tap drained in the same update would lose the rising
+    /// edge. The release runs even when the wait throws, on its own five-second token.
+    /// </summary>
+    internal static async Task PressKeyUntilAsync(
+        JsonRpcGameClient client,
+        string key,
+        Func<CancellationToken, Task> observedAsync,
+        CancellationToken cancellationToken)
+    {
+        await client.SendKeyDownAsync(key, cancellationToken);
+        var waitFailed = true;
+        try
+        {
+            await observedAsync(cancellationToken);
+            waitFailed = false;
+        }
+        finally
+        {
+            try
+            {
+                using var releaseTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await client.SendKeyUpAsync(key, releaseTimeout.Token);
+            }
+            catch (Exception releaseFailure) when (waitFailed)
+            {
+                Console.Error.WriteLine($"{key} release failed after its wait failed: {releaseFailure}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes a screenshot as a draw barrier and keeps it as an artifact. Two in a row prove
+    /// that an earlier input was processed: the first can catch a draw already under way, the
+    /// second follows another update. No size floor: a generated solid-colour skin
+    /// legitimately compresses far below a themed frame.
+    /// </summary>
+    internal static async Task CaptureCompletedFrameAsync(
+        JsonRpcGameClient client,
+        E2EFixture fixture,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var base64 = await client.TakeScreenshotBase64Async(linked.Token);
+        Assert.False(
+            string.IsNullOrWhiteSpace(base64),
+            $"takeScreenshot returned no image data for {fileName}.");
+        var bytes = Convert.FromBase64String(base64);
+        Assert.True(
+            bytes.Length >= PngSignature.Length + 25 + PngIEndChunk.Length,
+            $"{fileName} is truncated ({bytes.Length} bytes).");
+        AssertPngFrame(bytes, fileName);
+        Directory.CreateDirectory(fixture.ArtifactRoot);
+        await File.WriteAllBytesAsync(Path.Combine(fixture.ArtifactRoot, fileName), bytes, cancellationToken);
+    }
+
+    /// <summary>
+    /// Best-effort failure evidence from a still-running game: telemetry (or
+    /// <paramref name="lastState"/> when the game no longer answers), a screenshot and the
+    /// exception. Never hides the original failure.
+    /// </summary>
+    internal static async Task WriteFailureArtifactsAsync(
+        JsonRpcGameClient? client,
+        E2EFixture fixture,
+        string prefix,
+        GameStateSnapshot? lastState,
+        Exception exception)
+    {
+        var notes = new List<string>();
+
+        GameStateSnapshot? failureState = null;
+        if (client is not null)
+        {
+            try
+            {
+                using var stateTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                failureState = await client.GetGameStateAsync(stateTimeout.Token);
+            }
+            catch
+            {
+                // The game is gone or already disposed; fall back below.
+            }
+        }
+
+        failureState ??= lastState;
+        if (failureState is not null)
+        {
+            try
+            {
+                await E2EArtifactWriter.WriteJsonAsync(fixture, $"{prefix}-failure-state.json", failureState);
+            }
+            catch (Exception write)
+            {
+                notes.Add($"Game-state JSON write failed: {write.Message}");
+            }
+        }
+        else
+        {
+            notes.Add("No game-state JSON available: the game never answered a probe.");
+        }
+
+        try
+        {
+            if (client is not null
+                && await SaveScreenshotAsync(client, fixture, $"{prefix}-failure-screenshot.png", default) is null)
+            {
+                notes.Add("takeScreenshot returned no image data.");
+            }
+        }
+        catch (Exception capture)
+        {
+            notes.Add($"Live failure screenshot capture failed (the game may be gone): {capture.Message}");
+        }
+
+        try
+        {
+            await E2EArtifactWriter.WriteTextAsync(
+                fixture,
+                $"{prefix}-failure.txt",
+                notes.Count == 0
+                    ? exception.ToString()
+                    : exception.ToString() + "\n\n" + string.Join('\n', notes));
+        }
+        catch
+        {
+            // Failure artifacts must never hide the original failure.
+        }
+    }
+
+    /// <summary>Verifies that telemetry reports the fixture's own skin root.</summary>
+    internal static void AssertFixtureSkin(E2EFixture fixture, string? activeSkinPath)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        Assert.False(
+            string.IsNullOrWhiteSpace(activeSkinPath),
+            "Telemetry did not report the active skin path.");
+        // The game normalizes the skin path with a trailing directory separator.
+        Assert.Equal(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.SkinRoot)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(activeSkinPath!)));
     }
 
     /// <summary>

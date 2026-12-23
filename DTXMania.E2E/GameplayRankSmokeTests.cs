@@ -5,7 +5,6 @@ using DTXMania.E2E.Fixtures;
 using DTXMania.E2E.Support;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Song.Entities;
-using DTXMania.Game.Lib.Stage.Performance;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using static DTXMania.E2E.Support.E2EStageHelpers;
@@ -100,51 +99,13 @@ public sealed class GameplayRankSmokeTests
             var dbOptions = new DbContextOptionsBuilder<SongDbContext>()
                 .UseSqlite($"Data Source={songsDbPath}")
                 .Options;
-
-            int chartId;
-            int chartLevel;
-            int chartLevelDec;
-            await using (var context = new SongDbContext(dbOptions))
-            {
-                var chart = await context.SongCharts
-                    .Where(c => c.Song.Title == E2EFixtureBuilder.RankSongTitle)
-                    .Select(c => new { c.Id, c.DrumLevel, c.DrumLevelDec })
-                    .SingleAsync(cancellation.Token);
-                chartId = chart.Id;
-                chartLevel = chart.DrumLevel;
-                chartLevelDec = chart.DrumLevelDec;
-            }
-
-            var summary = new PerformanceSummary
-            {
-                RunId = Guid.NewGuid(),
-                PlaySpeedPercent = PlaySpeedRange.Default,
-                PitchSemitones = PitchRange.Default,
-                Score = RankPerfectCount * (ScoreManager.MaxScore / RankTotalNotes),
-                ClearFlag = true,
-                PerfectCount = RankPerfectCount,
-                GreatCount = 0,
-                GoodCount = 0,
-                PoorCount = 0,
-                MissCount = RankMissCount,
-                MaxCombo = RankMaxCombo,
-                TotalNotes = RankTotalNotes,
-                PlayingSkill = RankAchievementRate,
-                GameSkill = SongScore.CalculateGameSkill(
-                    RankAchievementRate, chartLevel, chartLevelDec),
-                ChartLevel = chartLevel,
-                ChartLevelDec = chartLevelDec,
-                UsedAutoPlay = false,
-                CompletionReason = CompletionReason.SongComplete,
-            };
-
-            ScoreSaveResult saveResult;
-            using (var database = new SongDatabase(dbOptions))
-            {
-                saveResult = await new SongScoreStore(database)
-                    .UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, summary, cancellation.Token);
-            }
-            Assert.True(saveResult.IsSuccess, saveResult.ErrorMessage);
+            var chartId = await E2EScoreSeeding.SaveRunAsync(
+                fixture,
+                fixture.ChartPath,
+                (int)RankAchievementRate,
+                clearFlag: true,
+                PlaySpeedRange.Default,
+                cancellation.Token);
 
             await using (var context = new SongDbContext(dbOptions))
             {
