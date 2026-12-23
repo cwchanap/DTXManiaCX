@@ -234,6 +234,18 @@ namespace DTXMania.Game.Lib.Song.Components
         /// </summary>
         public bool IsScrolling => _targetScrollCounter != _currentScrollCounter;
 
+        /// <summary>The scroll position <see cref="TryResolveSlidingBar"/> takes (HPA-1107).</summary>
+        internal int ScrollCounter => _currentScrollCounter;
+
+        /// <summary>The loaded data of a bar near the visible window, or null.</summary>
+        internal SongBarInfo? GetCachedBar(SongListNode node) => _barCache.GetValueOrDefault(node);
+
+        /// <summary>Largest side a bar's jacket is decoded at; set before the list is filled.</summary>
+        internal int ThumbnailSize { get; set; } = SongSelectionUILayout.SongBars.PreviewImageSize;
+
+        /// <summary>False for a layout that draws its own titles (HPA-1107).</summary>
+        internal bool RenderTitleTextures { get; set; } = true;
+
         /// <summary>
         /// Whether scrolling has completed (target matches current position)
         /// </summary>
@@ -1892,7 +1904,8 @@ namespace DTXMania.Game.Lib.Song.Components
                 _barCache[node] = barInfo;
             }
 
-            if (renderTitle && !barInfo.TitleRenderAttempted && _barRenderer != null && _font != null)
+            if (renderTitle && RenderTitleTextures && !barInfo.TitleRenderAttempted
+                && _barRenderer != null && _font != null)
             {
                 barInfo.TitleRenderAttempted = true;
                 var target = RentTitleTarget();
@@ -1942,7 +1955,7 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>
         /// Starts the off-thread jacket decode for a score bar once, shrunk to
-        /// the bar's 44 px thumbnail like NX. The result is dropped if the bar
+        /// <see cref="ThumbnailSize"/> (NX's bar thumbnail by default). The result is dropped if the bar
         /// left the cache meanwhile.
         /// </summary>
         private void RequestPreviewImage(SongBarInfo barInfo)
@@ -1974,7 +1987,7 @@ namespace DTXMania.Game.Lib.Song.Components
                         _failedPreviewImagePaths.Add(path);
                     }
                 },
-                SongSelectionUILayout.SongBars.PreviewImageSize);
+                ThumbnailSize);
         }
 
         private ITexture? RentTitleTarget()
