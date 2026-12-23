@@ -71,29 +71,12 @@ public sealed class SongSelectCornerTabsSmokeTests
         {
             ArtifactRoot = Path.Combine(builtFull.ArtifactRoot, "full-pack")
         };
-        WriteCornerTabSkinArt(fullFixture.SkinRoot, includeTabCursor: true);
-        E2EConfigPersistence.SeedRows(fullFixture, new Dictionary<string, string>
-        {
-            [$"MIDI.{FloorTomNote}"] = FloorTomLaneIndex.ToString(invariant),
-        });
 
-        // Partial pack: everything except 5_tab cursor.png, so the corner tabs
-        // must NOT load and icon clicks must be ignored.
-        var builtPartial = E2EFixtureBuilder.Build(
-            Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-corner-tabs-partial-" + Guid.NewGuid().ToString("N")),
-            repoRoot,
-            E2EGameLaunch.ResolveApiPort(),
-            enableAutoPlayLanes: false);
-        var partialFixture = builtPartial with
-        {
-            ArtifactRoot = Path.Combine(builtPartial.ArtifactRoot, "partial-pack")
-        };
-        WriteCornerTabSkinArt(partialFixture.SkinRoot, includeTabCursor: false);
-
-        // Both bundles live outside the try so a mid-run failure can still
-        // capture live state and a screenshot from the game that is still up.
-        await using var fullBundle = E2EGameLaunch.CreateClientBundle(fullFixture);
-        await using var partialBundle = E2EGameLaunch.CreateClientBundle(partialFixture);
+        // Bundles are created inside the guarded try below but disposed here:
+        // a scope-bound dispose would tear the game down before the catch has
+        // captured live state and a screenshot from the still-running game.
+        E2EClientBundle? fullBundle = null;
+        E2EClientBundle? partialBundle = null;
 
         E2EFixture? currentFixture = null;
         GameProcessDriver? currentProcess = null;
@@ -157,15 +140,20 @@ public sealed class SongSelectCornerTabsSmokeTests
             await WaitTabAsync(expectedTab, token);
         }
 
+        async Task AwaitTabBarrierAsync(string expectedTab, string artifactPrefix, CancellationToken token)
+        {
+            await WaitTabAsync(expectedTab, token);
+            // Two completed captures before the next input: the first can catch
+            // a draw already under way, the second follows another update, so
+            // the next press can never share one update with this input.
+            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
+            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
+        }
+
         async Task TapTabKeyAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
         {
             await currentClient!.SendKeyAsync("Tab", TimeSpan.FromMilliseconds(50), token);
-            await WaitTabAsync(expectedTab, token);
-            // Two completed captures before the next tap: the first can catch a
-            // draw already under way, the second follows another update, so the
-            // next press can never share one update with this tap's release.
-            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
-            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
+            await AwaitTabBarrierAsync(expectedTab, artifactPrefix, token);
         }
 
         async Task TapFloorTomAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
@@ -215,6 +203,31 @@ public sealed class SongSelectCornerTabsSmokeTests
             // ---------- Launch 1: full pack (all five corner-tab files) ----------
             currentFixture = fullFixture;
             currentPrefix = "corner-tabs-full";
+
+            // Setup after Build is guarded too: a failure writing the art,
+            // seeding MIDI or creating a bundle still leaves failure artifacts.
+            WriteCornerTabSkinArt(fullFixture.SkinRoot, includeTabCursor: true);
+            E2EConfigPersistence.SeedRows(fullFixture, new Dictionary<string, string>
+            {
+                [$"MIDI.{FloorTomNote}"] = FloorTomLaneIndex.ToString(invariant),
+            });
+
+            // Partial pack: everything except 5_tab cursor.png, so the corner
+            // tabs must NOT load and icon clicks must be ignored.
+            var builtPartial = E2EFixtureBuilder.Build(
+                Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-corner-tabs-partial-" + Guid.NewGuid().ToString("N")),
+                repoRoot,
+                E2EGameLaunch.ResolveApiPort(),
+                enableAutoPlayLanes: false);
+            var partialFixture = builtPartial with
+            {
+                ArtifactRoot = Path.Combine(builtPartial.ArtifactRoot, "partial-pack")
+            };
+            WriteCornerTabSkinArt(partialFixture.SkinRoot, includeTabCursor: false);
+
+            fullBundle = E2EGameLaunch.CreateClientBundle(fullFixture);
+            partialBundle = E2EGameLaunch.CreateClientBundle(partialFixture);
+
             currentProcess = fullBundle.Process;
             currentClient = fullBundle.Client;
 
@@ -242,6 +255,8 @@ public sealed class SongSelectCornerTabsSmokeTests
             currentClient = null;
 
             // ---------- Launch 2: partial pack (no 5_tab cursor.png) ----------
+            // LaunchAndEnterSongSelectAsync launches against currentFixture, so
+            // this switch must happen before the second launch, not earlier.
             currentFixture = partialFixture;
             currentPrefix = "corner-tabs-partial";
             currentProcess = partialBundle.Process;
@@ -251,11 +266,14 @@ public sealed class SongSelectCornerTabsSmokeTests
                 partialBundle.Process, partialBundle.Client, enableSimulatedMidi: false, "AllSongs", cancellation.Token);
 
             // 3. The control is off without the cursor art, so the click on the
-            // Bookmarks slot is ignored and the Tab press cycles All Songs ->
-            // Recent; a honored click would have made Tab go Bookmarks ->
-            // All Songs and the wait below would time out instead.
+            // Bookmarks slot is ignored and the tab stays AllSongs: the same
+            // barrier the Tab taps use (tab wait + two completed screenshots)
+            // proves the click has settled before Tab is pressed, so a stalled
+            // runner cannot race it. A honored click would have moved to
+            // Bookmarks, where Tab goes to AllSongs and the wait below would
+            // time out instead.
             await partialBundle.Client.ClickAsync(BookmarksClickX, TabClickY, cancellation.Token);
-            await Task.Delay(500, cancellation.Token); // give a honored click a chance to land first
+            await AwaitTabBarrierAsync("AllSongs", $"{currentPrefix}-click", cancellation.Token);
             await partialBundle.Client.SendKeyAsync("Tab", TimeSpan.FromMilliseconds(50), cancellation.Token);
             await WaitTabAsync("RecentPlays", cancellation.Token);
         }
@@ -283,6 +301,23 @@ public sealed class SongSelectCornerTabsSmokeTests
                 {
                     // A cleanup write throwing here must not replace the in-flight failure.
                     Console.Error.WriteLine($"[corner-tabs] cleanup write failed: {cleanup}");
+                }
+            }
+
+            // Dispose after the log writes; on the failure path the catch has
+            // already taken the live state and screenshot. A dispose failure
+            // must not replace the in-flight result either.
+            foreach (var bundle in new[] { partialBundle, fullBundle })
+            {
+                if (bundle is null)
+                    continue;
+                try
+                {
+                    await bundle.DisposeAsync();
+                }
+                catch (Exception dispose)
+                {
+                    Console.Error.WriteLine($"[corner-tabs] bundle dispose failed: {dispose}");
                 }
             }
         }
@@ -407,9 +442,7 @@ public sealed class SongSelectCornerTabsSmokeTests
     private static void WriteCornerTabSkinArt(string skinRoot, bool includeTabCursor)
     {
         var graphics = Path.Combine(skinRoot, "Graphics");
-        // shortcut: 1_background.jpg is PNG content — the game's decoder
-        // (ImageFileDecoder/StbImageSharp) keys on file content, not extension;
-        // a real JPEG encoder is the upgrade if the decoder ever keys on it.
+        // shortcut: 1_background.jpg is PNG content (StbImageSharp decodes by content, not extension); a real JPEG encoder is the upgrade if decoding ever keys on extension.
         TestPngWriter.WritePng(Path.Combine(graphics, "1_background.jpg"), 1280, 720, 0x10, 0x18, 0x20);
         TestPngWriter.WritePng(Path.Combine(graphics, "5_header song list.png"), 1280, 500, 0x20, 0x28, 0x34);
         TestPngWriter.WritePng(Path.Combine(graphics, "5_tab all.png"), 67, 63, 0xD8, 0x43, 0x3B);
