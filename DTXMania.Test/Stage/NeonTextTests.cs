@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Test.Helpers;
@@ -43,6 +44,31 @@ public class NeonTextTests
         Assert.Equal("Tidal Lock", run.Text);
         Assert.Equal(Vector2.One, run.Scale);
         Assert.Equal(role.MeasureString("Tidal Lock"), run.Size);
+    }
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(200)]
+    public void Fit_LetterSpacedText_ShouldFillItsRoomWhateverItsLength(int length)
+    {
+        const int room = 301;
+        const float spacing = 1.5f;
+        var font = Font("Kanit-Medium-13", 13);
+
+        var run = NeonText.Fit(
+            string.Concat(Enumerable.Repeat("ensemble ", 30))[..length], font, 13, Gothic(), room, spacing)!.Value;
+
+        float drawn = run.Size.X + spacing * (run.Text.Length - 1);
+        Assert.InRange(drawn, room - 15f, room + 0.5f);
+    }
+
+    [Fact]
+    public void Fit_LetterSpacedTextThatFits_ShouldBeLeftAlone()
+    {
+        var run = NeonText.Fit("Tidal Lock", RowTitle(), 18, Gothic(), 301, 1.5f)!.Value;
+
+        Assert.Equal("Tidal Lock", run.Text);
+        Assert.Equal(Vector2.One, run.Scale);
     }
 
     [Theory]

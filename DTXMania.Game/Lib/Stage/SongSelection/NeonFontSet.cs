@@ -121,11 +121,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         /// <summary><see cref="NeonText.Fit"/> in a face of the table; null when nothing can draw it.</summary>
-        public NeonLabel? Label(NeonFace face, string? text, int maxWidth = 0)
+        public NeonLabel? Label(NeonFace face, string? text, int maxWidth = 0, float spacing = 0f)
         {
             var spec = Spec(face);
             var font = _faces[(int)face];
-            if (NeonText.Fit(text, font, DrawSize(face), _gothic, maxWidth) is not { } run)
+            if (NeonText.Fit(text, font, DrawSize(face), _gothic, maxWidth, spacing) is not { } run)
                 return null;
 
             // The gothic sits close enough to its line box to need no correction.

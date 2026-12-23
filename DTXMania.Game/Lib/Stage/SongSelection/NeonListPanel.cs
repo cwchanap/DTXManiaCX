@@ -12,8 +12,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// <summary>The right side of the Neon song select (HPA-1107): the rows and the line above them.</summary>
     internal sealed class NeonListPanel
     {
-        // Titles are fitted to the narrowest resting row, so a row keeps its text while it moves.
-        private const int FittingRowWidth = 495;
         private const int MaxCachedRows = 64;
 
         // The mockup sets the selected title tighter than the baked face does.
@@ -111,10 +109,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 && text.Difficulty == difficulty && text.Captions == _captions && text.Bookmarked == bookmarked)
                 return text;
 
-            var model = NeonRowModel.From(node, difficulty);
-            var parts = SongSelectionNeonLayout.Rows.Parts(
-                new NeonRow(0, new Rectangle(0, 0, FittingRowWidth, 65), 1f, selected), _captions, model.IsBookmarked);
-            int titleWidth = (int)parts.TitleMaxWidth;
+            var model = NeonRowModel.From(node, difficulty, brushTitle: selected);
+            int titleWidth = SongSelectionNeonLayout.Rows.TitleMaxWidth(selected, model.IsBookmarked);
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
 
             text = new RowText
@@ -133,7 +129,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             return text;
         }
 
-        private static Color TitleColor(SongListNode node, bool selected, ISkinTheme theme)
+        internal static Color TitleColor(SongListNode node, bool selected, ISkinTheme theme)
         {
             if (node.Type == NodeType.Score)
                 return selected ? NeonPalette.SelectedTitle : NeonPalette.RowTitle;
@@ -223,14 +219,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             }
             else if (text.Level != null && text.Model.Level.Length > 0)
             {
-                var size = row.Selected ? new Point(10, 8) : new Point(8, 7);
                 foreach (var mark in SongSelectionNeonLayout.Rows.TierMarks(row, text.Model.Tier))
                 {
                     // Lean the marks like the level under them.
-                    for (int line = 0; line < size.Y; line++)
+                    for (int line = 0; line < mark.Height; line++)
                     {
                         canvas.Fill(
-                            new Rectangle(mark.X + (size.Y - line) / 4, mark.Y + line, mark.Width, 1), tier * alpha);
+                            new Rectangle(mark.X + (mark.Height - line) / 4, mark.Y + line, mark.Width, 1),
+                            tier * alpha);
                     }
                 }
             }

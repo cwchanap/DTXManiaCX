@@ -46,11 +46,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// The face is <paramref name="roleFont"/> when it covers the whole string, else
         /// BIZ UDPGothic: the first of <paramref name="fallbacks"/> (smallest first) at least
         /// as large as the role. Either is scaled to the role's size. Text wider than
-        /// <paramref name="maxWidth"/> (0 = no limit) is narrowed down to 60%, then cut.
-        /// Null when neither face was loaded.
+        /// <paramref name="maxWidth"/> (0 = no limit) is narrowed down to 60%, then cut;
+        /// <paramref name="spacing"/> is the screen pixels drawn between letters, which the
+        /// room has to hold too. Null when neither face was loaded.
         /// </summary>
         internal static NeonRun? Fit(
-            string? text, IFont? roleFont, int pointSize, IReadOnlyList<IFont?> fallbacks, int maxWidth = 0)
+            string? text, IFont? roleFont, int pointSize, IReadOnlyList<IFont?> fallbacks, int maxWidth = 0,
+            float spacing = 0f)
         {
             var fallback = fallbacks.FirstOrDefault(f => f?.Size >= pointSize)
                 ?? fallbacks.LastOrDefault(f => f != null);
@@ -60,11 +62,18 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
             var shown = text ?? string.Empty;
             var scale = (float)pointSize / font.Size;
-            var narrow = EdgeText.ComputeSqueezedScaleX(font.MeasureString(shown).X * scale, maxWidth);
+            // Only the glyphs can narrow: the letter spacing is added in screen pixels.
+            float Gaps(string value) => spacing * Math.Max(0, value.Length - 1);
+            var width = font.MeasureString(shown).X * scale;
+            var room = maxWidth - Gaps(shown);
+            var narrow = maxWidth > 0 && width > room ? room / width : 1f;
             if (narrow < MinWidthScale)
             {
                 narrow = MinWidthScale;
-                shown = TextHelper.TruncateToWidth(shown, maxWidth / (MinWidthScale * scale), font);
+                shown = TextHelper.TruncateToWidthCore(
+                    shown, maxWidth,
+                    cut => new Vector2(font.MeasureString(cut).X * scale * MinWidthScale + Gaps(cut), 0f),
+                    truncateStart: false);
             }
 
             return new NeonRun(font, shown, new Vector2(scale * narrow, scale));

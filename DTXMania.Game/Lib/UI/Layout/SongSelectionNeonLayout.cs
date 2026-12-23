@@ -85,7 +85,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             bool keyboardHints, bool captions, bool allSongs, bool overlayOpen)
         {
             var targets = new List<NeonClickTarget>();
-            if (overlayOpen)
+            if (!Header.ControlsShown(overlayOpen))
                 return targets;
 
             for (int index = 0; index < Tabs.Order.Count; index++)
@@ -111,6 +111,9 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         public static class Header
         {
+            /// <summary>An open overlay takes the tabs and the hint switch from sight and from clicks.</summary>
+            public static bool ControlsShown(bool overlayOpen) => !overlayOpen;
+
             public static readonly Point SwitchArtPosition = new(564, 11);
             public static readonly Rectangle DrumHints = new(574, 21, 56, 32);
             public static readonly Rectangle KeyboardHints = new(633, 21, 56, 32);
@@ -135,6 +138,18 @@ namespace DTXMania.Game.Lib.UI.Layout
                 int width = captions ? 170 : 116;
                 int slotsAfter = Order.Count - 1 - index;
                 return new Rectangle(1244 - width - slotsAfter * (width + 4), 0, width, 74);
+            }
+
+            /// <summary>
+            /// The active tab's highlight on its way between slots. The position is in slots, so
+            /// a caption switch keeps the highlight on its tab.
+            /// </summary>
+            public static Rectangle Highlight(float position, bool captions)
+            {
+                int from = Math.Clamp((int)position, 0, Order.Count - 2);
+                var slot = Slot(from, captions);
+                slot.X = (int)MathF.Round(MathHelper.Lerp(slot.X, Slot(from + 1, captions).X, position - from));
+                return slot;
             }
 
             /// <summary>Where the slot art goes: 16 px of slant and glow beyond each side.</summary>
@@ -181,6 +196,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             private const int PlainHeight = 65;
             private const int Right = 1242;
+            private const int NarrowestRestingWidth = 495;
 
             /// <summary>The selected row at rest.</summary>
             public static readonly Rectangle SelectedBounds = new(705, 338, 537, 86);
@@ -238,6 +254,16 @@ namespace DTXMania.Game.Lib.UI.Layout
                     bookmark,
                     new Vector2(bounds.Right - 20, bounds.Y + levelY),
                     new Vector2(bounds.Right - 21, bounds.Y + (row.Selected ? 26.3f : 17.6f)));
+            }
+
+            /// <summary>
+            /// The room for a row's title and artist. Plain rows fit the narrowest resting one,
+            /// so a row keeps its text while it moves; the selected plate never moves.
+            /// </summary>
+            public static int TitleMaxWidth(bool selected, bool bookmarked)
+            {
+                var bounds = selected ? SelectedBounds : new Rectangle(0, 0, NarrowestRestingWidth, PlainHeight);
+                return (int)Parts(new NeonRow(0, bounds, 1f, selected), captions: false, bookmarked).TitleMaxWidth;
             }
 
             /// <summary>tier + 1 marks, left to right. With captions a tier tag takes their place.</summary>

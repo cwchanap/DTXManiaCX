@@ -2,9 +2,12 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Xunit;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
@@ -57,6 +60,170 @@ public sealed class NeonDrawingTests
         Assert.Equal(shown, row.Title);
         Assert.False(row.IsSong);
         Assert.Equal("", row.Level);
+    }
+
+    [Theory]
+    [InlineData(false, "Song [1.25x]", "Artist")]
+    [InlineData(true, "Song", "[1.25x] Artist")]
+    public void Row_RecentSong_ShouldKeepThePlaySpeedOutOfTheBrushTitle(
+        bool brushTitle, string title, string artist)
+    {
+        var node = Song((245, 1, "Basic"));
+        node.RecentPlaySpeedPercent = 125;
+        node.Title = SongSelectionTabs.FormatRecentPlayDisplayTitle(node);
+
+        var row = NeonRowModel.From(node, 0, brushTitle);
+
+        Assert.Equal((title, artist), (row.Title, row.Artist));
+    }
+
+    [Theory]
+    [InlineData(NodeType.Box)]
+    [InlineData(NodeType.BackBox)]
+    [InlineData(NodeType.Random)]
+    public void TitleColor_FolderBackOrRandom_ShouldUseTheThemeColourDarkenedOnTheSelectedPlate(NodeType type)
+    {
+        var theme = SkinTheme.Parse(new[]
+        {
+            "[Layout]", "SongSelect.BoxTitleColor=#10C0F0", "SongSelect.BackTitleColor=#F0A010",
+            "SongSelect.RandomTitleColor=#F010E0"
+        });
+        var node = new SongListNode { Type = type, Title = "x" };
+        var themed = SongBarRenderer.GetNodeTypeColor(node, theme);
+
+        Assert.Equal(themed, NeonListPanel.TitleColor(node, selected: false, theme));
+        Assert.Equal(
+            NeonPalette.Mix(NeonPalette.SelectedTitle, themed, 0.6f),
+            NeonListPanel.TitleColor(node, selected: true, theme));
+    }
+
+    [Fact]
+    public void TitleColor_Song_ShouldBeLightOnAPlainRowAndDarkOnTheSelectedPlate()
+    {
+        var node = Song((245, 1, "Basic"));
+
+        Assert.Equal(NeonPalette.RowTitle, NeonListPanel.TitleColor(node, selected: false, SkinTheme.Empty));
+        Assert.Equal(NeonPalette.SelectedTitle, NeonListPanel.TitleColor(node, selected: true, SkinTheme.Empty));
+    }
+
+    [Theory]
+    [InlineData(-1, TexturePath.NeonCardBasic, TexturePath.NeonCardBasicSelected)]
+    [InlineData(0, TexturePath.NeonCardBasic, TexturePath.NeonCardBasicSelected)]
+    [InlineData(1, TexturePath.NeonCardAdvanced, TexturePath.NeonCardAdvancedSelected)]
+    [InlineData(2, TexturePath.NeonCardExtreme, TexturePath.NeonCardExtremeSelected)]
+    [InlineData(3, TexturePath.NeonCardMaster, TexturePath.NeonCardMasterSelected)]
+    [InlineData(4, TexturePath.NeonCardEncore, TexturePath.NeonCardEncoreSelected)]
+    public void CardStyle_Art_ShouldFollowTheTierAndTheSelection(int tier, string normal, string selected)
+    {
+        var plain = NeonCardStyle.For(tier, cardCount: 4, chosen: false, played: true);
+        var raised = NeonCardStyle.For(tier, cardCount: 4, chosen: true, played: true);
+
+        Assert.Equal((normal, 32, false, false), (plain.Art, plain.Slice, plain.Raised, plain.SingleInterior));
+        Assert.Equal((selected, 48, true, false), (raised.Art, raised.Slice, raised.Raised, raised.SingleInterior));
+    }
+
+    [Theory]
+    [InlineData(4, true, NeonFace.Black17, NeonFace.Oxanium47, NeonFace.Oxanium38, NeonFace.Bold15)]
+    [InlineData(4, false, NeonFace.Bold15, NeonFace.Oxanium38, NeonFace.Oxanium31, NeonFace.Bold13)]
+    [InlineData(5, true, NeonFace.Black12, NeonFace.Oxanium38, NeonFace.Oxanium31, NeonFace.Bold15)]
+    [InlineData(5, false, NeonFace.Bold12, NeonFace.Oxanium33, NeonFace.Oxanium26, NeonFace.Bold13)]
+    [InlineData(1, false, NeonFace.Bold18, NeonFace.Oxanium47, NeonFace.Oxanium38, NeonFace.Bold15)]
+    public void CardStyle_Faces_ShouldFollowTheCardCountAndTheSelection(
+        int count, bool chosen, object name, object whole, object decimals, object rate)
+    {
+        var style = NeonCardStyle.For(tier: 0, count, chosen, played: true);
+
+        Assert.Equal(
+            (name, whole, decimals, rate),
+            ((object)style.NameFace, (object)style.WholeFace, (object)style.DecimalsFace, (object)style.RateFace));
+    }
+
+    [Fact]
+    public void CardStyle_RaisedCard_ShouldHaveDarkShadedNameOnItsBrightHead()
+    {
+        var style = NeonCardStyle.For(tier: 2, cardCount: 4, chosen: true, played: false);
+
+        Assert.Equal(NeonPalette.SelectedCardName, style.NameColor);
+        Assert.Equal(NeonPalette.SelectedCardNameShadow, style.NameShadow);
+        Assert.Equal(Color.White, style.RateColor);
+        Assert.Equal(NeonPalette.SelectedLevelBand, style.LevelStops[1].Color);
+        Assert.Equal(NeonPalette.SelectedLevelGlow * 0.35f, style.LevelGlow);
+        Assert.Equal((new Vector2(1f, 3f), NeonPalette.SelectedLevelShadow), style.LevelShadow);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CardStyle_PlainCard_ShouldTintItsTextWithTheTier(bool played)
+    {
+        var tier = NeonPalette.Tier(2);
+
+        var style = NeonCardStyle.For(tier: 2, cardCount: 4, chosen: false, played);
+
+        Assert.Equal(NeonPalette.Mix(tier, Color.White, 0.79f), style.NameColor);
+        Assert.Null(style.NameShadow);
+        Assert.Equal(played ? NeonPalette.CardRate : NeonPalette.CardDash, style.RateColor);
+        Assert.Equal(NeonPalette.Mix(tier, Color.White, 0.28f), style.LevelStops[1].Color);
+        Assert.Equal(tier * 0.1f, style.LevelGlow);
+        Assert.Equal((new Vector2(1f, 2f), NeonPalette.LevelShadow), style.LevelShadow);
+    }
+
+    [Fact]
+    public void CardStyle_LoneCard_ShouldBeTheWholeStripWithWhiteTextOnItsOwnInterior()
+    {
+        var style = NeonCardStyle.For(tier: 1, cardCount: 1, chosen: false, played: false);
+
+        Assert.True(style.Raised);
+        Assert.True(style.SingleInterior);
+        Assert.Equal(TexturePath.NeonCardAdvancedSelected, style.Art);
+        Assert.Equal(Color.White, style.NameColor);
+        Assert.Null(style.NameShadow);
+        Assert.Equal(Color.White, style.RateColor);
+    }
+
+    [Fact]
+    public void LeftParts_Song_ShouldShowTitleArtistAndTheSongDetails()
+    {
+        var parts = NeonLeftParts.For(
+            new NeonSongSelectContent { Kind = NeonContentKind.Song, Title = "Tide", Artist = "Band" });
+
+        Assert.Equal(
+            new NeonLeftParts(true, true, "Tide", "Band", SongSelectionNeonLayout.Featured.TitleMaxWidth), parts);
+    }
+
+    [Theory]
+    [InlineData(NeonContentKind_.Folder, "DTXFiles.Rock", "2 songs · 0 folders", "Rock", "2 songs · 0 folders")]
+    [InlineData(NeonContentKind_.Back, "..", "", "<< BACK", "")]
+    [InlineData(NeonContentKind_.Random, "Random Select", "", "< RANDOM SELECT >", "")]
+    public void LeftParts_FolderBackOrRandom_ShouldShowNoSongDetails(
+        int kind, string title, string summary, string shownTitle, string shownSubtitle)
+    {
+        var parts = NeonLeftParts.For(new NeonSongSelectContent
+        {
+            Kind = (NeonContentKind)kind, Title = title, FolderSummary = summary
+        });
+
+        Assert.Equal(
+            new NeonLeftParts(
+                true, false, shownTitle, shownSubtitle, SongSelectionNeonLayout.Featured.PlainTitleMaxWidth),
+            parts);
+    }
+
+    [Fact]
+    public void LeftParts_NoSelection_ShouldShowNothing()
+    {
+        var parts = NeonLeftParts.For(new NeonSongSelectContent());
+
+        Assert.False(parts.Featured);
+        Assert.False(parts.SongDetails);
+    }
+
+    /// <summary>Public stand-ins: xUnit theory data cannot name the internal enum.</summary>
+    public static class NeonContentKind_
+    {
+        public const int Folder = (int)NeonContentKind.Folder;
+        public const int Back = (int)NeonContentKind.Back;
+        public const int Random = (int)NeonContentKind.Random;
     }
 
     [Theory]

@@ -144,7 +144,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The click target under a point of the 1280x720 screen, as last updated.</summary>
         public NeonClickTarget? HitTest(Point point) => SongSelectionNeonLayout.HitTest(
             point, _state.KeyboardHints, _state.Captions, _state.Tab == SongSelectionTab.AllSongs,
-            _state.OverlayOpen || _state.GuideOpen);
+            _state.OverlayOpen);
 
         public void Release()
         {
@@ -162,7 +162,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void DrawHeader()
         {
             _canvas.Image(TexturePath.NeonHeader, Point.Zero);
-            if (_state.OverlayOpen || _state.GuideOpen)
+            if (!SongSelectionNeonLayout.Header.ControlsShown(_state.OverlayOpen))
                 return;
 
             _canvas.Image(
@@ -183,14 +183,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 DrawTabArt(SongSelectionNeonLayout.Tabs.Slot(i, captions), active: false);
 
             if (_tabSlide.IsPlaced)
-            {
-                // The position is in slots, so a caption switch keeps the highlight on its tab.
-                int from = Math.Clamp((int)_tabSlide.Position, 0, order.Count - 2);
-                var left = SongSelectionNeonLayout.Tabs.Slot(from, captions);
-                var right = SongSelectionNeonLayout.Tabs.Slot(from + 1, captions);
-                left.X = (int)MathF.Round(MathHelper.Lerp(left.X, right.X, _tabSlide.Position - from));
-                DrawTabArt(left, active: true);
-            }
+                DrawTabArt(SongSelectionNeonLayout.Tabs.Highlight(_tabSlide.Position, captions), active: true);
 
             for (int i = 0; i < order.Count; i++)
             {

@@ -15,15 +15,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// </summary>
     internal sealed class NeonLeftPanel : IDisposable
     {
-        private static readonly (string Normal, string Selected)[] CardArt =
-        {
-            (TexturePath.NeonCardBasic, TexturePath.NeonCardBasicSelected),
-            (TexturePath.NeonCardAdvanced, TexturePath.NeonCardAdvancedSelected),
-            (TexturePath.NeonCardExtreme, TexturePath.NeonCardExtremeSelected),
-            (TexturePath.NeonCardMaster, TexturePath.NeonCardMasterSelected),
-            (TexturePath.NeonCardEncore, TexturePath.NeonCardEncoreSelected)
-        };
-
         /// <summary>The mockup letter-spaces the featured artist.</summary>
         private const float ArtistSpacing = 1.5f;
 
@@ -33,8 +24,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         };
 
         private sealed record Card(
-            Rectangle Bounds, bool Selected, bool Single, int Tier, NeonCardText Text,
-            NeonLabel? Name, NeonLabel? Rate, bool Unplayed, NeonGradientText? Level);
+            Rectangle Bounds, NeonCardStyle Style, NeonCardText Text,
+            NeonLabel? Name, NeonLabel? Rate, NeonGradientText? Level);
 
         private readonly NeonViewArt _art;
         private readonly NeonFontSet _fonts;
@@ -44,6 +35,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly List<IReadOnlyList<(Rectangle Bounds, Color Color)>> _bars = new();
 
         private NeonSongSelectContent _content = new();
+        private NeonLeftParts _parts;
         private IReadOnlyList<Rectangle> _gridLines = Array.Empty<Rectangle>();
         private SpriteBatch? _textBatch;
         private bool _captions;
@@ -114,11 +106,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             ReleaseTextures();
             _bars.Clear();
-            if (_content.Kind == NeonContentKind.None)
+            _parts = NeonLeftParts.For(_content);
+            if (!_parts.Featured)
                 return;
 
             BuildTitle();
-            if (_content.Kind != NeonContentKind.Song)
+            if (!_parts.SongDetails)
                 return;
 
             BuildFacts();
@@ -131,25 +124,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void BuildTitle()
         {
-            var (title, subtitle) = _content.Kind switch
-            {
-                NeonContentKind.Folder =>
-                    (SongBarRenderer.GetBoxDisplayTitle(_content.Title), _content.FolderSummary),
-                NeonContentKind.Back => (SongBarRenderer.BackBoxDisplayText, ""),
-                NeonContentKind.Random => (SongBarRenderer.RandomDisplayText, ""),
-                _ => (_content.Title, _content.Artist)
-            };
-
-            // The fit does not know of the letter spacing, so its room is taken off first.
-            const int artistRoom = SongSelectionNeonLayout.Featured.ArtistMaxWidth;
             _subtitle = _fonts.Label(
-                NeonFace.Medium13, subtitle,
-                Math.Max(artistRoom / 2, artistRoom - (int)(ArtistSpacing * subtitle.Length)));
-            _title = _fonts.Label(
-                NeonFace.Marker37, title,
-                _content.Kind == NeonContentKind.Song
-                    ? SongSelectionNeonLayout.Featured.TitleMaxWidth
-                    : SongSelectionNeonLayout.Featured.PlainTitleMaxWidth);
+                NeonFace.Medium13, _parts.Subtitle, SongSelectionNeonLayout.Featured.ArtistMaxWidth,
+                _parts.SongDetails ? ArtistSpacing : 0f);
+            _title = _fonts.Label(NeonFace.Marker37, _parts.Title, _parts.TitleMaxWidth);
             if (_title is not { } label || label.Size.X <= 0)
                 return;
 
@@ -190,51 +168,38 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void BuildCards()
         {
             var charts = _content.Cards;
-            bool single = charts.Count == 1;
-            bool five = charts.Count == 5;
             // A lone card is always the whole strip.
-            var bounds = SongSelectionNeonLayout.Cards.Resolve(charts.Count, single ? 0 : _content.SelectedCard);
+            var bounds = SongSelectionNeonLayout.Cards.Resolve(
+                charts.Count, charts.Count == 1 ? 0 : _content.SelectedCard);
 
             for (int i = 0; i < charts.Count; i++)
             {
                 var chart = charts[i];
-                bool selected = single || i == _content.SelectedCard;
-                var wholeFace = selected
-                    ? five ? NeonFace.Oxanium38 : NeonFace.Oxanium47
-                    : five ? NeonFace.Oxanium33 : NeonFace.Oxanium38;
-                var decimalsFace = selected
-                    ? five ? NeonFace.Oxanium31 : NeonFace.Oxanium38
-                    : five ? NeonFace.Oxanium26 : NeonFace.Oxanium31;
-                var nameFace = single
-                    ? NeonFace.Bold18
-                    : selected
-                        ? five ? NeonFace.Black12 : NeonFace.Black17
-                        : five ? NeonFace.Bold12 : NeonFace.Bold15;
+                var style = NeonCardStyle.For(chart.Tier, charts.Count, i == _content.SelectedCard, chart.Played);
 
                 var (wholeText, decimalsText) = NeonShapes.SplitLevel(chart.Level);
-                var whole = _fonts.Label(wholeFace, wholeText);
-                var decimals = _fonts.Label(decimalsFace, decimalsText);
-                var rate = _fonts.Label(selected ? NeonFace.Bold15 : NeonFace.Bold13, chart.Rate);
+                var whole = _fonts.Label(style.WholeFace, wholeText);
+                var decimals = _fonts.Label(style.DecimalsFace, decimalsText);
+                var rate = _fonts.Label(style.RateFace, chart.Rate);
                 float levelWidth = (whole?.Size.X ?? 0f) + (decimals?.Size.X ?? 0f);
 
-                var text = SongSelectionNeonLayout.Cards.Text(bounds[i], selected);
+                var text = SongSelectionNeonLayout.Cards.Text(bounds[i], style.Raised);
                 var name = _fonts.Label(
-                    nameFace, chart.Name,
-                    single ? SongSelectionNeonLayout.Cards.SingleNameMaxWidth : (int)text.NameMaxWidth);
-                if (single)
+                    style.NameFace, chart.Name,
+                    style.SingleInterior ? SongSelectionNeonLayout.Cards.SingleNameMaxWidth : (int)text.NameMaxWidth);
+                if (style.SingleInterior)
                 {
                     text = SongSelectionNeonLayout.Cards.SingleText(
                         bounds[i], name?.Size.X ?? 0f, levelWidth, rate?.Size.X ?? 0f);
                 }
 
                 _cards.Add(new Card(
-                    bounds[i], selected, single, chart.Tier, text, name, rate, !chart.Rate.EndsWith('%'),
-                    LevelTexture(whole, decimals, wholeFace, text, selected, chart.Tier)));
+                    bounds[i], style, text, name, rate, LevelTexture(whole, decimals, style, text)));
             }
         }
 
         private NeonGradientText? LevelTexture(
-            NeonLabel? whole, NeonLabel? decimals, NeonFace wholeFace, NeonCardText text, bool selected, int tier)
+            NeonLabel? whole, NeonLabel? decimals, NeonCardStyle style, NeonCardText text)
         {
             var parts = new List<(NeonLabel, Vector2)>(2);
             float width = (whole?.Size.X ?? 0f) + (decimals?.Size.X ?? 0f);
@@ -249,27 +214,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (width <= 0f)
                 return null;
 
-            var color = NeonPalette.Tier(tier);
-            var stops = selected
-                ? new[] { (0.45f, Color.White), (0.55f, NeonPalette.SelectedLevelBand), (1f, Color.White) }
-                : new[]
-                {
-                    (0.3f, Color.White),
-                    (0.55f, NeonPalette.Mix(color, Color.White, 0.28f)),
-                    (1f, NeonPalette.Mix(color, Color.White, 0.72f))
-                };
-            var glow = selected ? NeonPalette.SelectedLevelGlow * 0.35f : color * 0.1f;
-            var shadow = selected
-                ? (new Vector2(1f, 3f), NeonPalette.SelectedLevelShadow)
-                : (new Vector2(1f, 2f), NeonPalette.LevelShadow);
-
-            float inkHalf = NeonFontSet.Spec(wholeFace).Size * 0.46f;
+            var glow = style.LevelGlow;
+            float inkHalf = NeonFontSet.Spec(style.WholeFace).Size * 0.46f;
             return NeonGradientText.Render(
-                TextBatch(), parts, text.LevelCenter.Y - inkHalf, text.LevelCenter.Y + inkHalf, stops,
+                TextBatch(), parts, text.LevelCenter.Y - inkHalf, text.LevelCenter.Y + inkHalf, style.LevelStops,
                 new[]
                 {
                     (new Vector2(-2f, 0f), glow), (new Vector2(3f, 1f), glow),
-                    (new Vector2(0f, -2f), glow), (new Vector2(0f, 4f), glow), shadow
+                    (new Vector2(0f, -2f), glow), (new Vector2(0f, 4f), glow), style.LevelShadow
                 });
         }
 
@@ -290,12 +242,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         public void Draw(NeonCanvas canvas)
         {
-            if (_content.Kind == NeonContentKind.None)
+            if (!_parts.Featured)
                 return;
 
             DrawJacket(canvas);
             DrawTitle(canvas);
-            if (_content.Kind != NeonContentKind.Song)
+            if (!_parts.SongDetails)
             {
                 canvas.Text(_subtitle, SongSelectionNeonLayout.Featured.FolderSummaryLeft, NeonPalette.Artist);
                 return;
@@ -317,7 +269,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void DrawJacket(NeonCanvas canvas)
         {
             // A song's jacket arrives after the list has rested; other rows use the default.
-            var jacket = _content.Kind == NeonContentKind.Song ? _preview.ShownPreview : _preview.DefaultPreview;
+            var jacket = _parts.SongDetails ? _preview.ShownPreview : _preview.DefaultPreview;
             const int size = SongSelectionNeonLayout.Jacket.Size;
             const float degrees = SongSelectionNeonLayout.Jacket.RotationDegrees;
 
@@ -350,11 +302,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 return;
 
             var box = SongSelectionNeonLayout.Featured.Bookmark;
-            var ribbon = new Rectangle(box.X + 4, box.Y + 2, box.Width - 9, box.Height - 4);
-            var glow = ribbon;
-            glow.Inflate(2, 2);
-            canvas.Ribbon(glow, NeonPalette.Bookmark * 0.12f);
-            canvas.Ribbon(ribbon, NeonPalette.Bookmark);
+            canvas.Ribbon(
+                new Rectangle(box.X + 4, box.Y + 2, box.Width - 9, box.Height - 4), NeonPalette.Bookmark);
         }
 
         private void DrawFacts(NeonCanvas canvas)
@@ -426,49 +375,34 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             // The raised card goes last, over its neighbours' glow.
             foreach (var card in _cards)
             {
-                if (!card.Selected)
+                if (!card.Style.Raised)
                     DrawCard(canvas, card);
             }
             foreach (var card in _cards)
             {
-                if (card.Selected)
+                if (card.Style.Raised)
                     DrawCard(canvas, card);
             }
         }
 
         private void DrawCard(NeonCanvas canvas, Card card)
         {
-            var art = CardArt[Math.Clamp(card.Tier, 0, CardArt.Length - 1)];
-            var bounds = SongSelectionNeonLayout.Cards.ArtBounds(card.Bounds, card.Selected);
-            int slice = card.Selected ? 48 : 32;
-            canvas.Sliced(card.Selected ? art.Selected : art.Normal, bounds, slice, slice);
+            var style = card.Style;
+            var bounds = SongSelectionNeonLayout.Cards.ArtBounds(card.Bounds, style.Raised);
+            canvas.Sliced(style.Art, bounds, style.Slice, style.Slice);
             // A lone card has its own interior over the raised card's rim.
-            if (card.Single)
+            if (style.SingleInterior)
                 canvas.Image(TexturePath.NeonCardSingle, bounds);
-            if (card.Selected)
+            if (style.Raised)
                 canvas.Image(TexturePath.NeonCardPointer, SongSelectionNeonLayout.Cards.PointerBounds(card.Bounds));
 
-            // Dark letters on the raised card's bright head, tinted ones otherwise.
-            var tier = NeonPalette.Tier(card.Tier);
             var nameCenter = card.Text.NameCenter;
-            if (card.Selected && !card.Single)
-            {
-                canvas.SlantedText(
-                    card.Name, nameCenter + new Vector2(0f, 1f), NeonPalette.SelectedCardNameShadow,
-                    NeonAlign.Center);
-                canvas.SlantedText(card.Name, nameCenter, NeonPalette.SelectedCardName, NeonAlign.Center);
-            }
-            else
-            {
-                canvas.SlantedText(
-                    card.Name, nameCenter,
-                    card.Single ? Color.White : NeonPalette.Mix(tier, Color.White, 0.79f), NeonAlign.Center);
-            }
+            if (style.NameShadow is { } shadow)
+                canvas.SlantedText(card.Name, nameCenter + new Vector2(0f, 1f), shadow, NeonAlign.Center);
+            canvas.SlantedText(card.Name, nameCenter, style.NameColor, NeonAlign.Center);
 
             canvas.SlantedGradient(card.Level, card.Text.LevelCenter.Y);
-
-            var rateColor = card.Selected ? Color.White : card.Unplayed ? NeonPalette.CardDash : NeonPalette.CardRate;
-            canvas.SlantedText(card.Rate, card.Text.RateCenter, rateColor, NeonAlign.Center);
+            canvas.SlantedText(card.Rate, card.Text.RateCenter, style.RateColor, NeonAlign.Center);
         }
 
         private void DrawRecord(NeonCanvas canvas)

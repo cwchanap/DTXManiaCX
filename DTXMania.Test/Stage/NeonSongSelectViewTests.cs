@@ -216,7 +216,7 @@ public sealed class NeonSongSelectViewTests
         var target = view.HitTest(recent);
         view.Update(0.016, State() with { OverlayOpen = true });
         var underOverlay = view.HitTest(recent);
-        view.Update(0.016, State() with { GuideOpen = true });
+        view.Update(0.016, State() with { GuideOpen = true, OverlayOpen = true });
         var underGuide = view.HitTest(recent);
 
         Assert.Equal(NeonTargetKind.Tab, target!.Value.Kind);

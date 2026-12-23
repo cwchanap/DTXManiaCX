@@ -228,6 +228,37 @@ namespace DTXMania.Test.Stage
                 content.Record);
         }
 
+        [Theory]
+        [InlineData(false, "—", false)]
+        [InlineData(true, "85.50%", true)]
+        public void Create_Card_ShouldSayWhetherItsChartWasPlayed(bool played, string rate, bool expected)
+        {
+            var chart = Drum(50);
+            var node = Node(chart);
+            if (played)
+                AddScore(node, chart, 0, new SongScore { PlayCount = 1, ClearCount = 1, BestAchievementRate = 85.5 });
+
+            var card = Assert.Single(NeonSongSelectContent.Create(node, 0, 100).Cards);
+
+            Assert.Equal((rate, expected), (card.Rate, card.Played));
+        }
+
+        [Theory]
+        [InlineData("The Paradiddles", "[1.25x] The Paradiddles")]
+        [InlineData("", "[1.25x]")]
+        public void Create_RecentRow_ShouldMoveThePlaySpeedOutOfTheTitle(string artist, string expected)
+        {
+            var node = Node(Drum(10));
+            node.DatabaseSong!.Artist = artist;
+            node.RecentPlaySpeedPercent = 125;
+            node.Title = SongSelectionTabs.FormatRecentPlayDisplayTitle(node);
+
+            var content = NeonSongSelectContent.Create(node, 0, 100);
+
+            Assert.Equal("Song", content.Title);
+            Assert.Equal(expected, content.Artist);
+        }
+
         [Fact]
         public void Create_PerfectRate_ShouldShowHundredPercent()
         {
