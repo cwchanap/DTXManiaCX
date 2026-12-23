@@ -2160,15 +2160,29 @@ namespace DTXMania.Test.Stage
             Assert.Null(GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs"));
         }
 
-        [Fact]
-        public void InitializeUI_WhenHeaderExistsButCannotBeDecoded_ShouldNotLoadCornerTabsOrClickTargets()
+        // HPA-1165 review: with the header undecodable the control must not load, so the
+        // text strip follows SongSelect.ShowTabs again and no click target exists — a
+        // press over the INACTIVE Recent icon must do nothing (a press over the active
+        // All icon would be a no-op even if click targets erroneously existed). Strip and
+        // caption are asserted through the pure helper/position seam: a real draw needs
+        // a graphics device.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void InitializeUI_WhenHeaderExistsButCannotBeDecoded_ShouldNotLoadCornerTabsOrClickTargets(
+            bool showTabs)
         {
-            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(841, 40, pressed: false);
+            var theme = showTabs
+                ? SkinTheme.Parse(new[] { "SongSelect.ShowTabs=true", "SongSelect.TabsX=600" })
+                : SkinTheme.Empty;
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
             var resourceManager = new Mock<IResourceManager>();
             var configManager = new Mock<IConfigManager>();
             var uiFont = new Mock<IFont>();
             var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _,
                 () => mouseState);
+            if (showTabs)
+                resourceManager.SetupGet(r => r.CurrentTheme).Returns(theme);
             // The header file exists but cannot be decoded (failed probe, fallback in the
             // out slot); the four tab images themselves load fine.
             SetupCornerTabSkinArt(resourceManager, headerDecodes: false);
@@ -2177,11 +2191,25 @@ namespace DTXMania.Test.Stage
 
             Assert.Null(GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs"));
 
-            // No click targets: a press over the All Songs icon area does nothing.
+            // Failed header means no corner-tab control: the text strip decision follows
+            // SongSelect.ShowTabs again...
+            Assert.Equal(showTabs, SongSelectionStage.ShouldDrawTextTabStrip(theme, hasCornerTabs: false));
+            // ...and so does the playback caption position (no control to reserve the spot).
+            var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
+                stage, "_playbackProfileLabel");
+            Assert.NotNull(label);
+            if (showTabs)
+                Assert.True(label!.Position.X > 600f, $"caption should move onto the tab strip, was {label.Position}");
+            else
+                Assert.Equal(
+                    SongSelectionUILayout.UILabels.PlaybackProfile.Position,
+                    label!.Position);
+
+            // No click targets: a press over the INACTIVE Recent icon does nothing.
             SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
             var cursorSound = new Mock<ISound>();
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
-            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(841, 40, pressed: true);
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
             InvokePrivateMethod(stage, "HandleInput");
 
             var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
@@ -5313,6 +5341,37 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
         }
 
+        // HPA-1165 review: an INJECTED click over an inactive corner-tab icon while the
+        // Search & Filter modal is open belongs to the modal branch (which returns before
+        // tab routing) — it must not leak into a tab switch.
+        [Fact]
+        public void HandleInput_WhileSearchFilterIsOpen_InjectedClickOnInactiveCornerTab_ShouldNotSwitchTab()
+        {
+            var (stage, tabs) = CreateStageWithTabs();
+            var inputManager = new CommandSimulatingInputManager();
+            inputManager.InjectMouseClick(936, 40); // inactive Recent icon, outside the modal bounds
+            inputManager.Update(); // deliver this update's injected click
+            SetPrivateField(stage, "_inputManager", inputManager);
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+
+            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
+            modal.Open(SongFilterCriteria.Default);
+            SetPrivateField(stage, "_searchFilterModal", modal);
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            // The modal branch consumed the update (click outside its bounds: still open,
+            // focus unchanged) and the tab routing never ran.
+            Assert.True(modal.IsOpen);
+            Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            cursorSound.Verify(
+                x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Never);
+        }
+
         #endregion
 
         #region ExecuteInputCommand – filter reset drains remaining commands (P2 fix)
@@ -5498,7 +5557,9 @@ namespace DTXMania.Test.Stage
         {
             // The frame's single click is consumed by the modal; the same update must
             // not ALSO route it to the corner tabs (the modal branch returns before
-            // corner-tab routing runs).
+            // corner-tab routing runs). After the closing press the button stays held
+            // while moving over the INACTIVE Recent icon, so a level-based (non-edge)
+            // click regression would leak the switch here.
             var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(600, 438, pressed: false);
             var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
             SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
@@ -5510,11 +5571,19 @@ namespace DTXMania.Test.Stage
             modal.Open(SongFilterCriteria.Default);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            // (600, 438) is the Reset button: the click fires FilterReset and closes the modal.
+            // (600, 438) is the Reset button: the press fires FilterReset and closes the modal.
             mouseState = DTXMania.Test.Helpers.TestMouseStates.At(600, 438, pressed: true);
             InvokePrivateMethod(stage, "HandleInput");
 
             Assert.False(modal.IsOpen);
+
+            // Held frames moved over the inactive Recent icon (and its release): no new
+            // press edge, so the closing click must not also switch the tab.
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
+            InvokePrivateMethod(stage, "HandleInput");
+
             Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
             cursorSound.Verify(
                 x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume),

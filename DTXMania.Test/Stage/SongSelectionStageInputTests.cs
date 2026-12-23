@@ -648,25 +648,45 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
         }
 
-        // HPA-1165: activation seeds the previous mouse state, so a button still held
-        // from the previous stage produces no click edge on the first update.
+        // HPA-1165 review: the seeding must run through the REAL Activate (which calls
+        // SeedMouseState at its end), not a reflected direct call — otherwise removing
+        // the activation call would still pass.
         [Fact]
-        public void HandleInput_AfterSeedMouseState_WhenButtonAlreadyHeld_ShouldProduceNoClickUntilTheNextPress()
+        public void Activate_WhenButtonAlreadyHeld_ShouldNotSwitchUntilTheNextFreshPress()
         {
             var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
-            var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
-            SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
+            var library = new SongLibrary(new SongDatabase(Path.Combine(
+                Path.GetTempPath(), $"songselect_input_{Guid.NewGuid():N}.db")));
+            var inputManager = new DTXMania.Test.Helpers.FakeInputManager();
+            var configManager = new Mock<IConfigManager>();
+            configManager.SetupGet(c => c.Config).Returns(new ConfigData());
+            var resourceManager = new Mock<IResourceManager>();
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.InputManager).Returns(inputManager);
+            game.Setup(g => g.ConfigManager).Returns(configManager.Object);
+            game.Setup(g => g.ResourceManager).Returns(resourceManager.Object);
+            game.Setup(g => g.SongLibrary).Returns(library);
+            game.Setup(g => g.LoggerFactory).Returns(
+                Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+            game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns<Point>(p => p);
+            var stage = new HeadlessActivateSongSelectionStage(game.Object, () => mouseState);
+            SetPrivateField(stage, "_resourceManager", resourceManager.Object);
+
+            // Activation seeds the previous state from the provider (button held), so
+            // the first update sees no press edge. InitializeUI re-derives the corner
+            // tabs (the mock manager loads no skin art), so the control under test and
+            // the cursor sound are installed after activation, before any update.
+            stage.Activate();
             SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
             var cursorSound = new Mock<ISound>();
             SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
-            // What Activate does: seed the previous state from the provider.
-            InvokePrivateMethod(stage, "SeedMouseState");
-
             mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
             InvokePrivateMethod(stage, "HandleInput");
 
-            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal(SongSelectionTab.AllSongs.ToString(), telemetry.SongSelectTab);
             cursorSound.Verify(
                 x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
                 Times.Never);
@@ -678,10 +698,37 @@ namespace DTXMania.Test.Stage
             mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
             InvokePrivateMethod(stage, "HandleInput");
 
-            Assert.Equal(SongSelectionTab.RecentPlays, tabs.ActiveTab);
+            telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal(SongSelectionTab.RecentPlays.ToString(), telemetry.SongSelectTab);
             cursorSound.Verify(
                 x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
                 Times.Once);
+        }
+
+        /// <summary>
+        /// Real <see cref="SongSelectionStage"/> for headless activation: only the
+        /// already-virtual graphics/render-target initialization is a no-op, mirroring
+        /// SongSelectInputHandoffTests' probe stage.
+        /// </summary>
+        private sealed class HeadlessActivateSongSelectionStage : SongSelectionStage
+        {
+            public HeadlessActivateSongSelectionStage(
+                IStageGame game,
+                Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider)
+                : base(game, createPreviewInstance: null, mouseStateProvider: mouseStateProvider)
+            {
+            }
+
+            protected override void InitializeGraphicsResources()
+            {
+                // Headless: skip SpriteBatch/texture creation.
+            }
+
+            protected override void InitializeStageRenderTargets()
+            {
+                // Headless: no GraphicsDevice/RenderTargetManager.
+            }
         }
 
         // HPA-1165: with a window size other than 1280x720 a REAL click is mapped
