@@ -66,6 +66,12 @@ public class FakeInputManager : IInputManager
         UpdateCallCount++;
         LastUpdateDeltaTime = deltaTime;
         _injectedKeysPressedThisFrame.Clear();
+
+        // One queued click is delivered per update; the previous delivery dies here.
+        _injectedMouseClick = null;
+        if (_pendingInjectedMouseClicks.Count > 0)
+            _injectedMouseClick = _pendingInjectedMouseClicks.Dequeue();
+
         while (_pendingInjectedButtons.Count > 0)
         {
             var button = _pendingInjectedButtons.Dequeue();
@@ -84,11 +90,6 @@ public class FakeInputManager : IInputManager
                     _injectedKeysDown.Remove(keyCode);
                 }
             }
-
-            // One queued click is delivered per update; the previous delivery dies here.
-            _injectedMouseClick = null;
-            if (_pendingInjectedMouseClicks.Count > 0)
-                _injectedMouseClick = _pendingInjectedMouseClicks.Dequeue();
         }
     }
 

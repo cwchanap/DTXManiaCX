@@ -107,7 +107,7 @@ namespace DTXMania.Game.Lib.Input
         private readonly Func<long> _clock;
 
         private readonly ConcurrentQueue<ButtonState> _injectedButtonQueue = new();
-        private readonly Queue<(int X, int Y)> _injectedMouseClickQueue = new();
+        private readonly ConcurrentQueue<(int X, int Y)> _injectedMouseClickQueue = new();
         private readonly object _injectedInputSync = new();
         private readonly Dictionary<int, bool> _injectedKeysDown = new();
         private readonly HashSet<int> _previousInjectedKeysDown = new();
