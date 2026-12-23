@@ -1,5 +1,6 @@
 #nullable enable
 
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
@@ -9,7 +10,9 @@ using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
+using Moq;
 using Xunit;
+using static DTXMania.Test.TestData.ReflectionHelpers;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 
 namespace DTXMania.Test.Stage;
@@ -238,6 +241,36 @@ public sealed class NeonDrawingTests
         var heading = NeonListHeading.For(tab, selected, count, filter);
 
         Assert.Equal(new NeonListHeading(search, name, shownFilter, position, total), heading);
+    }
+
+    [Fact]
+    public void ListPanel_SelectedTitle_ShouldCountItsLetterSpacingWhenFitting()
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>())).Returns((string _, int size) =>
+        {
+            var font = new Mock<IFont>();
+            font.SetupGet(f => f.Size).Returns(size);
+            font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+            font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns((string text) => new Vector2(10f * text.Length, size));
+            return font.Object;
+        });
+        // At 10 px a letter this is too long even at 60% width, unless the tighter spacing counts.
+        int room = SongSelectionNeonLayout.Rows.TitleMaxWidth(selected: true, bookmarked: false);
+        var title = new string('W', room / 6 + 1);
+        var list = new SongListDisplay
+        {
+            CurrentList = new List<SongListNode> { new() { Type = NodeType.Box, Title = title } }
+        };
+        var panel = new NeonListPanel(
+            NeonFontSet.TryLoad(resources.Object, null)!, resources.Object, list, new PreviewImagePanel());
+
+        panel.Update(new NeonViewState(SongSelectionTab.AllSongs, false, false, false, false, "", null, null));
+
+        var row = Assert.Single(GetPrivateField<IList>(panel, "_visible")!.Cast<object>());
+        var label = GetPrivateField<NeonLabel?>(GetPrivateField<object>(row, "Item3")!, "Title");
+        Assert.Equal(title, label!.Value.Run.Text);
     }
 
     [Fact]
