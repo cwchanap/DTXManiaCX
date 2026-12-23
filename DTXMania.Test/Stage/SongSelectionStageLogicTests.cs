@@ -5694,27 +5694,32 @@ namespace DTXMania.Test.Stage
             OverlayOpen,
         }
 
+        // Third column: the message's original draw layer relative to DrawTabBar —
+        // filter-empty and library recovery drew BEFORE it, Recent/Bookmarks AFTER.
         public static IEnumerable<object[]> StatusMessageScenarios()
         {
-            yield return new object[] { StatusMessageScenario.RecentEmpty, "No recent plays yet" };
-            yield return new object[] { StatusMessageScenario.RecentFailed, "Could not load recent plays" };
-            yield return new object[] { StatusMessageScenario.BookmarksEmpty, "No bookmarks yet" };
-            yield return new object[] { StatusMessageScenario.BookmarksFailed, "Could not load bookmarks" };
-            yield return new object[] { StatusMessageScenario.NoFilterMatch, "No songs match this filter" };
-            yield return new object[] { StatusMessageScenario.EmptyLibrary, "No usable song folder - see CONFIG > Song Folders" };
-            yield return new object[] { StatusMessageScenario.SongsAvailable, null };
-            yield return new object[] { StatusMessageScenario.OverlayOpen, null };
+            yield return new object[] { StatusMessageScenario.RecentEmpty, "No recent plays yet", false };
+            yield return new object[] { StatusMessageScenario.RecentFailed, "Could not load recent plays", false };
+            yield return new object[] { StatusMessageScenario.BookmarksEmpty, "No bookmarks yet", false };
+            yield return new object[] { StatusMessageScenario.BookmarksFailed, "Could not load bookmarks", false };
+            yield return new object[] { StatusMessageScenario.NoFilterMatch, "No songs match this filter", true };
+            yield return new object[] { StatusMessageScenario.EmptyLibrary, "No usable song folder - see CONFIG > Song Folders", true };
+            yield return new object[] { StatusMessageScenario.SongsAvailable, null, false };
+            yield return new object[] { StatusMessageScenario.OverlayOpen, null, false };
         }
 
         [Theory]
         [MemberData(nameof(StatusMessageScenarios))]
         public void ResolveCurrentStatusMessage_PerScenario_ShouldReturnExpectedMessage(
             StatusMessageScenario scenario,
-            string? expected)
+            string? expectedMessage,
+            bool expectedDrawsBeforeTabBar)
         {
             var stage = CreateStatusScenarioStage(scenario);
 
-            Assert.Equal(expected, stage.ResolveCurrentStatusMessage());
+            var (message, drawsBeforeTabBar) = stage.ResolveCurrentStatusMessage();
+            Assert.Equal(expectedMessage, message);
+            Assert.Equal(expectedDrawsBeforeTabBar, drawsBeforeTabBar);
         }
 
         // Headless stage with core UI attached, a measuring mock font, and a live

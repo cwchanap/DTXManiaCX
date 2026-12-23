@@ -2342,8 +2342,10 @@ namespace DTXMania.Game.Lib.Stage
             DrawBackground(spriteBatch);
 
             // HPA-1165: the four status texts (filter-empty, library recovery, Recent,
-            // Bookmarks) resolve through one testable helper; drawing stays below.
-            string? statusMessage = ResolveCurrentStatusMessage();
+            // Bookmarks) resolve through one testable helper, which also reports each
+            // message's original draw layer relative to the tab bar so skins without
+            // the corner-tab control keep today's drawing exactly.
+            var (statusMessage, statusDrawsBeforeTabBar) = ResolveCurrentStatusMessage();
 
             bool showLibraryRecoveryMessage =
                 _tabs.ActiveTab == SongSelectionTab.AllSongs
@@ -2403,6 +2405,12 @@ namespace DTXMania.Game.Lib.Stage
             if (_cornerTabs != null && !IsOverlayOpen)
                 _cornerTabs.Draw(spriteBatch, _tabs.ActiveTab);
 
+            // HPA-1165: filter-empty and library-recovery status draw BEFORE the tab
+            // bar, where their old blocks drew — an overlapping tab strip still covers
+            // them, exactly as before the consolidation.
+            if (statusMessage != null && statusDrawsBeforeTabBar)
+                DrawStatusMessage(spriteBatch, statusMessage);
+
             // Draw the tab bar (skip while the search modal is open to avoid overlap).
             // Prefer the shared body font, but still draw when only the tab face loaded.
             if ((_tabIcons != null || _font != null || _tabFont != null)
@@ -2412,29 +2420,11 @@ namespace DTXMania.Game.Lib.Stage
                 DrawTabBar(spriteBatch);
             }
 
-            // HPA-1165: one consolidated status message (filter-empty, library recovery,
-            // Recent, Bookmarks). With the corner-tab control (light GALAXY WAVE
-            // background) an opaque dark strip goes behind the text; other skins keep
-            // today's drawing exactly. Drawn AFTER the tab bar because the old
-            // Recent/Bookmarks blocks drew there (the last old block's position), so a
-            // skin placing the tab strip (SongSelect.TabsX/TabsY) over the text cannot
-            // cover it — the text kept drawing on top of the tab bar.
-            if (statusMessage != null && _font != null)
-            {
-                var textPosition = new Vector2(
-                    SongListDisplay.ResolveUnselectedBarX(CurrentTheme)
-                        + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
-                    SongSelectionUILayout.SongBars.SelectedBarY);
-                Vector2 textSize = _font.MeasureString(statusMessage);
-                if (ResolveStatusStripRectangle(textPosition, textSize, _cornerTabs != null) is { } strip
-                    && _whitePixel != null)
-                {
-                    spriteBatch.Draw(_whitePixel, strip, SongSelectionUILayout.CornerTabs.StripColor);
-                }
-
-                _font.DrawString(spriteBatch, statusMessage, textPosition,
-                    ResolveStatusTextColor(CurrentTheme));
-            }
+            // HPA-1165: Recent and Bookmarks status draw AFTER the tab bar, where
+            // their old blocks drew — the text still draws over an overlapping tab
+            // strip (SongSelect.TabsX/TabsY), exactly as before the consolidation.
+            if (statusMessage != null && !statusDrawsBeforeTabBar)
+                DrawStatusMessage(spriteBatch, statusMessage);
 
             spriteBatch.End();
         }
@@ -3066,48 +3056,79 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// HPA-1165: the status text drawn at the song-bar empty-message spot
         /// (filter-empty, library recovery, Recent, Bookmarks), or null when nothing
-        /// should be drawn. Pure stage-state read — no GraphicsDevice/SpriteBatch use —
-        /// so OnDraw's decisions stay testable without a device. Precedence matches the
-        /// former draw order: filter-empty first, then library recovery, then the flat
-        /// tabs; the library-recovery copy stays width-truncated with the live font.
+        /// should be drawn, plus the message's original draw layer relative to the
+        /// tab bar — filter-empty and library recovery drew BEFORE it, Recent and
+        /// Bookmarks AFTER, and OnDraw must keep both positions. Pure stage-state
+        /// read — no GraphicsDevice/SpriteBatch use — so OnDraw's decisions stay
+        /// testable without a device. Precedence matches the former draw order:
+        /// filter-empty first, then library recovery, then the flat tabs; the
+        /// library-recovery copy stays width-truncated with the live font.
         /// </summary>
-        internal string? ResolveCurrentStatusMessage()
+        internal (string? Message, bool DrawsBeforeTabBar) ResolveCurrentStatusMessage()
         {
             if (_font == null || IsOverlayOpen)
-                return null;
+                return (null, false);
 
             if (_tabs.ActiveTab == SongSelectionTab.AllSongs)
             {
                 if (_showEmptyFilterMessage && _filteredView != null)
-                    return "No songs match this filter";
+                    return ("No songs match this filter", true);
 
                 if (_filteredView == null
                     && _intake.EmptyState != SongSelectionLibraryEmptyState.HasSongs)
                 {
-                    return TextHelper.TruncateToWidth(
+                    return (TextHelper.TruncateToWidth(
                         SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState),
                         SongSelectionUILayout.SongBars.EmptyMessageMaxWidth,
-                        _font);
+                        _font), true);
                 }
 
-                return null;
+                return (null, false);
             }
 
             if (_tabs.ActiveTab == SongSelectionTab.RecentPlays)
             {
-                return _tabs.RecentPlaysLoadFailed ? "Could not load recent plays"
-                    : _tabs.ShowEmptyRecentMessage ? "No recent plays yet"
-                    : null;
+                return _tabs.RecentPlaysLoadFailed ? ("Could not load recent plays", false)
+                    : _tabs.ShowEmptyRecentMessage ? ("No recent plays yet", false)
+                    : (null, false);
             }
 
             if (_tabs.ActiveTab == SongSelectionTab.Bookmarks)
             {
-                return _tabs.BookmarksLoadFailed ? "Could not load bookmarks"
-                    : _tabs.ShowEmptyBookmarksMessage ? "No bookmarks yet"
-                    : null;
+                return _tabs.BookmarksLoadFailed ? ("Could not load bookmarks", false)
+                    : _tabs.ShowEmptyBookmarksMessage ? ("No bookmarks yet", false)
+                    : (null, false);
             }
 
-            return null;
+            return (null, false);
+        }
+
+        /// <summary>
+        /// HPA-1165: the ONE status draw call — opaque strip behind the text with the
+        /// corner-tab control (skipped without the control or without _whitePixel),
+        /// then the text at the song-bar empty-message spot; other skins keep today's
+        /// drawing exactly. OnDraw invokes it before DrawTabBar for messages whose old
+        /// blocks drew there (filter-empty, library recovery) and after it for the
+        /// rest (Recent, Bookmarks) — never both in one frame, so nothing duplicates.
+        /// </summary>
+        private void DrawStatusMessage(SpriteBatch spriteBatch, string message)
+        {
+            if (_font == null)
+                return;
+
+            var textPosition = new Vector2(
+                SongListDisplay.ResolveUnselectedBarX(CurrentTheme)
+                    + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
+                SongSelectionUILayout.SongBars.SelectedBarY);
+            Vector2 textSize = _font.MeasureString(message);
+            if (ResolveStatusStripRectangle(textPosition, textSize, _cornerTabs != null) is { } strip
+                && _whitePixel != null)
+            {
+                spriteBatch.Draw(_whitePixel, strip, SongSelectionUILayout.CornerTabs.StripColor);
+            }
+
+            _font.DrawString(spriteBatch, message, textPosition,
+                ResolveStatusTextColor(CurrentTheme));
         }
 
         /// <summary>
