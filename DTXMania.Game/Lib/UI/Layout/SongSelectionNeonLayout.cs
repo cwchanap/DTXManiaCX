@@ -88,8 +88,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             if (!Header.ControlsShown(overlayOpen))
                 return targets;
 
-            for (int index = 0; index < Tabs.Order.Count; index++)
-                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, captions), Tabs.Order[index]));
+            for (int index = 0; index < Tabs.Cells.Count; index++)
+                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, captions), Tabs.Cells[index].Tab));
             targets.Add(new(NeonTargetKind.DrumHints, Header.DrumHints));
             targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
             if (allSongs)
@@ -124,11 +124,18 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         public static class Tabs
         {
-            /// <summary>Slot order from the left. A later tab is one more entry.</summary>
-            public static readonly IReadOnlyList<SongSelectionTab> Order = new[]
-            {
-                SongSelectionTab.AllSongs, SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks
-            };
+            /// <summary>
+            /// The tabs in slot order from the left, each with its icon, its caption and its
+            /// heading over the list (All Songs has its filter there instead). A later tab is
+            /// one more entry.
+            /// </summary>
+            public static readonly IReadOnlyList<(SongSelectionTab Tab, NeonIcon Icon, string Caption, string Heading)>
+                Cells = new[]
+                {
+                    (SongSelectionTab.AllSongs, NeonIcon.AllSongs, "ALL SONGS", ""),
+                    (SongSelectionTab.RecentPlays, NeonIcon.Recent, "RECENT", "RECENTLY PLAYED"),
+                    (SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS")
+                };
 
             /// <summary>Y of the icon, and of the caption beside it.</summary>
             public const float ContentCenterY = 37f;
@@ -136,7 +143,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Rectangle Slot(int index, bool captions)
             {
                 int width = captions ? 170 : 116;
-                int slotsAfter = Order.Count - 1 - index;
+                int slotsAfter = Cells.Count - 1 - index;
                 return new Rectangle(1244 - width - slotsAfter * (width + 4), 0, width, 74);
             }
 
@@ -146,7 +153,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// </summary>
             public static Rectangle Highlight(float position, bool captions)
             {
-                int from = Math.Clamp((int)position, 0, Order.Count - 2);
+                int from = Math.Clamp((int)position, 0, Cells.Count - 2);
                 var slot = Slot(from, captions);
                 slot.X = (int)MathF.Round(MathHelper.Lerp(slot.X, Slot(from + 1, captions).X, position - from));
                 return slot;
@@ -155,14 +162,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>Where the slot art goes: 16 px of slant and glow beyond each side.</summary>
             public static Rectangle ArtBounds(Rectangle slot, bool active) =>
                 new(slot.X - 16, 0, slot.Width + 32, active ? 100 : 74);
-
-            public static NeonIcon Icon(SongSelectionTab tab) => tab switch
-            {
-                SongSelectionTab.AllSongs => NeonIcon.AllSongs,
-                SongSelectionTab.RecentPlays => NeonIcon.Recent,
-                SongSelectionTab.Bookmarks => NeonIcon.Bookmarks,
-                _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, null)
-            };
 
             public static int IconSize(bool captions, bool active) =>
                 captions ? (active ? 42 : 37) : (active ? 53 : 45);

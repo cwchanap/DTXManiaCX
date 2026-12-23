@@ -249,7 +249,7 @@ public sealed class NeonSongSelectSmokeTests
     private static Task ClickNeonTabAsync(
         JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken)
     {
-        var index = SongSelectionNeonLayout.Tabs.Order.ToList().IndexOf(tab);
+        var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
         var centre = SongSelectionNeonLayout.Tabs.Slot(index, captions: false).Center;
         return client.ClickAsync(centre.X, centre.Y, cancellationToken);
     }

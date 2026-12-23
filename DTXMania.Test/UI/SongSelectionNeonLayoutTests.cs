@@ -231,11 +231,11 @@ namespace DTXMania.Test.UI
         [InlineData(true)]
         public void TabSlots_ShouldHoldEveryTabAndEndAtTheRightEdge(bool captions)
         {
-            var slots = Enumerable.Range(0, Layout.Tabs.Order.Count)
+            var slots = Enumerable.Range(0, Layout.Tabs.Cells.Count)
                 .Select(index => Layout.Tabs.Slot(index, captions))
                 .ToList();
 
-            Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Order);
+            Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Cells.Select(cell => cell.Tab));
             Assert.Equal(1244, slots[^1].Right);
             AssertDisjointOnScreen(slots);
             if (!captions)
@@ -243,12 +243,15 @@ namespace DTXMania.Test.UI
         }
 
         [Theory]
-        [InlineData(SongSelectionTab.AllSongs, NeonIcon.AllSongs)]
-        [InlineData(SongSelectionTab.RecentPlays, NeonIcon.Recent)]
-        [InlineData(SongSelectionTab.Bookmarks, NeonIcon.Bookmarks)]
-        public void TabIcon_ShouldBeTheTabsOwnPicture(SongSelectionTab tab, object icon)
+        [InlineData(SongSelectionTab.AllSongs, NeonIcon.AllSongs, "ALL SONGS", "")]
+        [InlineData(SongSelectionTab.RecentPlays, NeonIcon.Recent, "RECENT", "RECENTLY PLAYED")]
+        [InlineData(SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS")]
+        public void TabCell_ShouldHoldTheTabsOwnPictureAndWords(
+            SongSelectionTab tab, object icon, string caption, string heading)
         {
-            Assert.Equal((NeonIcon)icon, Layout.Tabs.Icon(tab));
+            var cell = Assert.Single(Layout.Tabs.Cells, cell => cell.Tab == tab);
+
+            Assert.Equal((tab, (NeonIcon)icon, caption, heading), cell);
         }
 
         [Theory]
@@ -285,7 +288,7 @@ namespace DTXMania.Test.UI
             Assert.All(targets, target => Assert.Equal(
                 target, Layout.HitTest(target.Bounds.Center, keyboardHints, captions, allSongs: true, overlayOpen: false)));
             var tabs = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
-            Assert.Equal(Layout.Tabs.Order, tabs.Select(target => target.Tab));
+            Assert.Equal(Layout.Tabs.Cells.Select(cell => cell.Tab), tabs.Select(target => target.Tab));
             Assert.Equal(
                 Enumerable.Range(0, tabs.Count).Select(index => Layout.Tabs.Slot(index, captions)),
                 tabs.Select(target => target.Bounds));

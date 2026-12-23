@@ -60,8 +60,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _list = new NeonListPanel(fonts, resources, list, preview);
             _footer = new NeonFooter(fonts);
             _guide = new NeonDrumGuide(fonts);
-            _tabCaptions = new[] { "ALL SONGS", "RECENT", "BOOKMARKS" }
-                .Select(caption => fonts.Label(NeonFace.Bold11, caption))
+            _tabCaptions = SongSelectionNeonLayout.Tabs.Cells
+                .Select(cell => fonts.Label(NeonFace.Bold11, cell.Caption))
                 .ToArray();
 
             graphicsManager.DeviceReset += OnDeviceReset;
@@ -117,7 +117,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             _state = state;
             int slot = 0;
-            while (SongSelectionNeonLayout.Tabs.Order[slot] != state.Tab)
+            while (SongSelectionNeonLayout.Tabs.Cells[slot].Tab != state.Tab)
                 slot++;
             _tabSlide.Update(deltaTime, slot);
             _list.Update(state);
@@ -179,17 +179,17 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private void DrawTabs()
         {
             bool captions = _state.Captions;
-            var order = SongSelectionNeonLayout.Tabs.Order;
+            var cells = SongSelectionNeonLayout.Tabs.Cells;
 
-            for (int i = 0; i < order.Count; i++)
+            for (int i = 0; i < cells.Count; i++)
                 DrawTabArt(SongSelectionNeonLayout.Tabs.Slot(i, captions), active: false);
 
             if (_tabSlide.IsPlaced)
                 DrawTabArt(SongSelectionNeonLayout.Tabs.Highlight(_tabSlide.Position, captions), active: true);
 
-            for (int i = 0; i < order.Count; i++)
+            for (int i = 0; i < cells.Count; i++)
             {
-                bool active = order[i] == _state.Tab;
+                bool active = cells[i].Tab == _state.Tab;
                 var slot = SongSelectionNeonLayout.Tabs.Slot(i, captions);
                 var caption = captions ? _tabCaptions[i] : null;
                 var (icon, textLeft) = SongSelectionNeonLayout.CenterIconText(
@@ -197,7 +197,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     SongSelectionNeonLayout.Tabs.IconSize(captions, active),
                     caption?.Size.X ?? 0f);
 
-                _canvas.Icon(SongSelectionNeonLayout.Tabs.Icon(order[i]), icon, Color.White);
+                _canvas.Icon(cells[i].Icon, icon, Color.White);
                 if (active)
                 {
                     _canvas.SlantedText(caption, textLeft + new Vector2(-1f, 0f), NeonPalette.TabGlow);

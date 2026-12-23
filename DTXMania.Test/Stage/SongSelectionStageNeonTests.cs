@@ -491,7 +491,8 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     }
 
     private static Point TabCentre(SongSelectionTab tab) => SongSelectionNeonLayout.Tabs
-        .Slot(SongSelectionNeonLayout.Tabs.Order.ToList().IndexOf(tab), captions: false).Center;
+        .Slot(SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab), captions: false)
+        .Center;
 
     private record struct ScreenState(
         SongSelectionTab Tab, string? Selected, int Difficulty, int Rows, bool Bookmarked,
