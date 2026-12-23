@@ -196,18 +196,18 @@ public sealed class SongSelectCornerTabsSmokeTests
             Func<CancellationToken, Task> scenario,
             CancellationToken token)
         {
-            fixture = fixture with
-            {
-                ArtifactRoot = Path.Combine(fixture.ArtifactRoot, artifactSubFolder)
-            };
-            currentFixture = fixture;
-            // Each launch starts with no stale state, so a failure before the
-            // game ever answers a probe cannot report the previous game's state.
-            lastState = null;
             currentPrefix = prefix;
             E2EClientBundle? bundle = null;
             try
             {
+                fixture = fixture with
+                {
+                    ArtifactRoot = Path.Combine(fixture.ArtifactRoot, artifactSubFolder)
+                };
+                currentFixture = fixture;
+                // Each launch starts with no stale state, so a failure before the
+                // game ever answers a probe cannot report the previous game's state.
+                lastState = null;
                 WriteCornerTabSkinArt(fixture.SkinRoot, includeTabCursor);
                 if (seedMidiRow)
                 {
@@ -234,13 +234,16 @@ public sealed class SongSelectCornerTabsSmokeTests
             {
                 try
                 {
-                    E2EArtifactWriter.CopyFixtureFiles(currentFixture!);
-                    if (currentProcess is not null)
+                    if (currentFixture is not null)
                     {
-                        await E2EArtifactWriter.WriteTextAsync(
-                            currentFixture!, $"{currentPrefix}-stdout.log", currentProcess.StandardOutput);
-                        await E2EArtifactWriter.WriteTextAsync(
-                            currentFixture!, $"{currentPrefix}-stderr.log", currentProcess.StandardError);
+                        E2EArtifactWriter.CopyFixtureFiles(currentFixture);
+                        if (currentProcess is not null)
+                        {
+                            await E2EArtifactWriter.WriteTextAsync(
+                                currentFixture, $"{currentPrefix}-stdout.log", currentProcess.StandardOutput);
+                            await E2EArtifactWriter.WriteTextAsync(
+                                currentFixture, $"{currentPrefix}-stderr.log", currentProcess.StandardError);
+                        }
                     }
                 }
                 catch (Exception cleanup)
