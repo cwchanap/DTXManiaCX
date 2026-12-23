@@ -18,6 +18,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import neon_song_select
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 SOURCE_ROOT = os.path.join(HERE, "source")
@@ -96,7 +98,9 @@ def _save(img: Image.Image, rel: str) -> str:
     out_rel = rel[len("Graphics/"):]
     path = os.path.join(SOURCE_ROOT, out_rel)
     os.makedirs(os.path.dirname(path) if os.path.dirname(path) else SOURCE_ROOT, exist_ok=True)
-    if os.path.isfile(path) and not FORCE_OVERWRITE and out_rel not in _ALWAYS_REGENERATE:
+    # The neon art is drawn wholly by code, so a kept copy would only go stale.
+    keep = not FORCE_OVERWRITE and not out_rel.startswith("5_neon_")
+    if os.path.isfile(path) and keep and out_rel not in _ALWAYS_REGENERATE:
         return out_rel
     # Ensure parent for nested? all are flat under Graphics/
     if img.mode != "RGBA" and not rel.lower().endswith((".jpg", ".jpeg")):
@@ -846,6 +850,9 @@ def build_all() -> Dict[str, str]:
         cell = panel(42, 48, fill=(30, 41, 59, 220), edge=CYAN if i % 2 == 0 else MAGENTA, chamfer=4)
         icons.paste(cell, (0, i * 48), cell)
     put("Graphics/7_panel_icons.jpg", icons)
+
+    # --- CX Neon song select (HPA-1107) ---
+    neon_song_select.build(put)
 
     return sources
 

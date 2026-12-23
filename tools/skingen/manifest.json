@@ -813,34 +813,6 @@
       "recipe": null,
       "width": null
     },
-    "Graphics/5_tab all.png": {
-      "height": null,
-      "note": "HPA-1165 corner tab: All Songs icon (67x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
-      "optional": true,
-      "recipe": null,
-      "width": null
-    },
-    "Graphics/5_tab bookmarks.png": {
-      "height": null,
-      "note": "HPA-1165 corner tab: Bookmarks icon (72x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
-      "optional": true,
-      "recipe": null,
-      "width": null
-    },
-    "Graphics/5_tab cursor.png": {
-      "height": null,
-      "note": "HPA-1165 corner tab: selection ring with arrows (120x93), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
-      "optional": true,
-      "recipe": null,
-      "width": null
-    },
-    "Graphics/5_tab recent.png": {
-      "height": null,
-      "note": "HPA-1165 corner tab: Recent icon (72x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
-      "optional": true,
-      "recipe": null,
-      "width": null
-    },
     "Graphics/5_level number.png": {
       "height": 28,
       "optional": false,
@@ -991,6 +963,357 @@
         "type": "sheet"
       },
       "width": 250
+    },
+    "Graphics/5_neon_background.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_background.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/5_neon_card_advanced.png": {
+      "height": 124,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_advanced.png",
+        "type": "copy"
+      },
+      "width": 170
+    },
+    "Graphics/5_neon_card_advanced_selected.png": {
+      "height": 175,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_advanced_selected.png",
+        "type": "copy"
+      },
+      "width": 222
+    },
+    "Graphics/5_neon_card_basic.png": {
+      "height": 124,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_basic.png",
+        "type": "copy"
+      },
+      "width": 170
+    },
+    "Graphics/5_neon_card_basic_selected.png": {
+      "height": 175,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_basic_selected.png",
+        "type": "copy"
+      },
+      "width": 222
+    },
+    "Graphics/5_neon_card_encore.png": {
+      "height": 124,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_encore.png",
+        "type": "copy"
+      },
+      "width": 170
+    },
+    "Graphics/5_neon_card_encore_selected.png": {
+      "height": 175,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_encore_selected.png",
+        "type": "copy"
+      },
+      "width": 222
+    },
+    "Graphics/5_neon_card_extreme.png": {
+      "height": 124,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_extreme.png",
+        "type": "copy"
+      },
+      "width": 170
+    },
+    "Graphics/5_neon_card_extreme_selected.png": {
+      "height": 175,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_extreme_selected.png",
+        "type": "copy"
+      },
+      "width": 222
+    },
+    "Graphics/5_neon_card_master.png": {
+      "height": 124,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_master.png",
+        "type": "copy"
+      },
+      "width": 170
+    },
+    "Graphics/5_neon_card_master_selected.png": {
+      "height": 175,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_master_selected.png",
+        "type": "copy"
+      },
+      "width": 222
+    },
+    "Graphics/5_neon_card_pointer.png": {
+      "height": 37,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_pointer.png",
+        "type": "copy"
+      },
+      "width": 52
+    },
+    "Graphics/5_neon_card_single.png": {
+      "height": 175,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_card_single.png",
+        "type": "copy"
+      },
+      "width": 698
+    },
+    "Graphics/5_neon_divider.png": {
+      "height": 27,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_divider.png",
+        "type": "copy"
+      },
+      "width": 619
+    },
+    "Graphics/5_neon_facts.png": {
+      "height": 58,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_facts.png",
+        "type": "copy"
+      },
+      "width": 345
+    },
+    "Graphics/5_neon_footer_keys.png": {
+      "height": 69,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_footer_keys.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/5_neon_footer_pads.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_footer_pads.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/5_neon_header.png": {
+      "height": 112,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_header.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/5_neon_help.png": {
+      "height": 50,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_help.png",
+        "type": "copy"
+      },
+      "width": 50
+    },
+    "Graphics/5_neon_help_on.png": {
+      "height": 50,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_help_on.png",
+        "type": "copy"
+      },
+      "width": 50
+    },
+    "Graphics/5_neon_jacket_frame.png": {
+      "height": 389,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_jacket_frame.png",
+        "type": "copy"
+      },
+      "width": 389
+    },
+    "Graphics/5_neon_jacket_ring.png": {
+      "height": 356,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_jacket_ring.png",
+        "type": "copy"
+      },
+      "width": 356
+    },
+    "Graphics/5_neon_keycap.png": {
+      "height": 28,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_keycap.png",
+        "type": "copy"
+      },
+      "width": 27
+    },
+    "Graphics/5_neon_rank_a.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_a.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_b.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_b.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_c.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_c.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_d.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_d.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_e.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_e.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_empty.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_empty.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_s.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_s.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_rank_ss.png": {
+      "height": 96,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_rank_ss.png",
+        "type": "copy"
+      },
+      "width": 96
+    },
+    "Graphics/5_neon_record.png": {
+      "height": 79,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_record.png",
+        "type": "copy"
+      },
+      "width": 650
+    },
+    "Graphics/5_neon_row.png": {
+      "height": 65,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_row.png",
+        "type": "copy"
+      },
+      "width": 505
+    },
+    "Graphics/5_neon_row_selected.png": {
+      "height": 134,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_row_selected.png",
+        "type": "copy"
+      },
+      "width": 591
+    },
+    "Graphics/5_neon_switch_keys.png": {
+      "height": 52,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_switch_keys.png",
+        "type": "copy"
+      },
+      "width": 135
+    },
+    "Graphics/5_neon_switch_pads.png": {
+      "height": 52,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_switch_pads.png",
+        "type": "copy"
+      },
+      "width": 135
+    },
+    "Graphics/5_neon_tab.png": {
+      "height": 74,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_tab.png",
+        "type": "copy"
+      },
+      "width": 148
+    },
+    "Graphics/5_neon_tab_active.png": {
+      "height": 100,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_tab_active.png",
+        "type": "copy"
+      },
+      "width": 148
+    },
+    "Graphics/5_neon_title_swoosh.png": {
+      "height": 24,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_title_swoosh.png",
+        "type": "copy"
+      },
+      "width": 256
     },
     "Graphics/5_play history panel.png": {
       "height": 151,
@@ -1416,6 +1739,34 @@
         "type": "copy"
       },
       "width": 561
+    },
+    "Graphics/5_tab all.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: All Songs icon (67x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
+    "Graphics/5_tab bookmarks.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: Bookmarks icon (72x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
+    "Graphics/5_tab cursor.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: selection ring with arrows (120x93), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
+    },
+    "Graphics/5_tab recent.png": {
+      "height": null,
+      "note": "HPA-1165 corner tab: Recent icon (72x63), shown only when the skin also ships the song list header; optional until CX Neon art is authored",
+      "optional": true,
+      "recipe": null,
+      "width": null
     },
     "Graphics/6_Difficulty.png": {
       "height": 600,
@@ -2851,6 +3202,15 @@
       },
       "width": 90
     },
+    "Graphics/8_arcadeS.png": {
+      "height": 274,
+      "optional": false,
+      "recipe": {
+        "source": "8_arcadeS.png",
+        "type": "copy"
+      },
+      "width": 274
+    },
     "Graphics/8_background rankA.png": {
       "height": null,
       "optional": true,
@@ -2950,15 +3310,6 @@
       "optional": false,
       "recipe": {
         "source": "8_rankE.png",
-        "type": "copy"
-      },
-      "width": 274
-    },
-    "Graphics/8_arcadeS.png": {
-      "height": 274,
-      "optional": false,
-      "recipe": {
-        "source": "8_arcadeS.png",
         "type": "copy"
       },
       "width": 274
