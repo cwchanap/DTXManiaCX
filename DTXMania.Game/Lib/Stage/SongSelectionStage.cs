@@ -3208,8 +3208,8 @@ namespace DTXMania.Game.Lib.Stage
         /// Bookmarks AFTER, and OnDraw must keep both positions. Pure stage-state
         /// read — no GraphicsDevice/SpriteBatch use — so OnDraw's decisions stay
         /// testable without a device. Precedence matches the former draw order:
-        /// filter-empty first, then library recovery, then the flat tabs; the
-        /// library-recovery copy stays width-truncated with the live font.
+        /// filter-empty first, then library recovery, then the flat tabs. The text is
+        /// whole; each layout fits it to its own room.
         /// </summary>
         internal (string? Message, bool DrawsBeforeTabBar) ResolveCurrentStatusMessage()
         {
@@ -3224,10 +3224,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (_filteredView == null
                     && _intake.EmptyState != SongSelectionLibraryEmptyState.HasSongs)
                 {
-                    return (TextHelper.TruncateToWidth(
-                        SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState),
-                        SongSelectionUILayout.SongBars.EmptyMessageMaxWidth,
-                        _font), true);
+                    return (SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState), true);
                 }
 
                 return (null, false);
@@ -3263,6 +3260,8 @@ namespace DTXMania.Game.Lib.Stage
             if (_font == null)
                 return;
 
+            message = TextHelper.TruncateToWidth(
+                message, SongSelectionUILayout.SongBars.EmptyMessageMaxWidth, _font);
             var textPosition = new Vector2(
                 SongListDisplay.ResolveUnselectedBarX(CurrentTheme)
                     + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
