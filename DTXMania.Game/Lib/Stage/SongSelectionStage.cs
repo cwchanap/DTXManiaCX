@@ -3049,9 +3049,11 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Color for transient status/empty-state messages ("No bookmarks yet",
         /// "No songs match this filter", ...): "SongSelect.StatusText" → NX LightGray.
+        /// On the corner-tab strip it is always LightGray: the strip's dark color is
+        /// ours, so a dark theme color meant for a light background would vanish on it.
         /// </summary>
-        internal static Color ResolveStatusTextColor(ISkinTheme theme) =>
-            theme.GetColor("SongSelect.StatusText", Color.LightGray);
+        internal static Color ResolveStatusTextColor(ISkinTheme theme, bool onStrip = false) =>
+            onStrip ? Color.LightGray : theme.GetColor("SongSelect.StatusText", Color.LightGray);
 
         /// <summary>
         /// HPA-1165: the status text drawn at the song-bar empty-message spot
@@ -3121,14 +3123,16 @@ namespace DTXMania.Game.Lib.Stage
                     + SongSelectionUILayout.SongBars.EmptyMessageOffsetX,
                 SongSelectionUILayout.SongBars.SelectedBarY);
             Vector2 textSize = _font.MeasureString(message);
+            bool onStrip = false;
             if (ResolveStatusStripRectangle(textPosition, textSize, _cornerTabs != null) is { } strip
                 && _whitePixel != null)
             {
+                onStrip = true;
                 spriteBatch.Draw(_whitePixel, strip, SongSelectionUILayout.CornerTabs.StripColor);
             }
 
             _font.DrawString(spriteBatch, message, textPosition,
-                ResolveStatusTextColor(CurrentTheme));
+                ResolveStatusTextColor(CurrentTheme, onStrip));
         }
 
         /// <summary>
