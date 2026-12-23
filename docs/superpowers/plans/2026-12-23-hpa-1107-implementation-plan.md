@@ -4,6 +4,7 @@
 - **Spec:** [../specs/2026-12-23-hpa-1107-design.md](../specs/2026-12-23-hpa-1107-design.md)
 - **Branch:** `jack65786656/hpa-1107-song-select-cx-neon-implement-the`
 - **Scope:** one PR. Implementer Sonnet, reviewer Opus.
+- **Prerequisite:** HPA-1165's code is on `main` (plan in [PR #301](https://github.com/cwchanap/DTXManiaCX/pull/301)). It brings left clicks in the game API, `SongSelectTab` telemetry and one mouse sample per update in song select. Do not start before that.
 
 ## Single-PR checklist
 
@@ -11,61 +12,62 @@ Write the tests of each task first. The unit suite has no graphics device, so ev
 
 ### Task 0: Before captures
 
-- [ ] Check whether HPA-1165 has merged. If not, take tasks 1 and 2 and the mouse sampling step of task 4 from its plan ([PR #301](https://github.com/cwchanap/DTXManiaCX/pull/301)) as they are, with their tests, and note it on HPA-1165.
 - [ ] Capture the NX reference screenshots for A3 from commit `77a83299` before changing any code. Also capture the commit this branch starts from, so that a difference that was already on `main` is not blamed on this PR.
 
 ### Task 1: Fonts
 
 - [ ] Add Permanent Marker, Kanit Medium/Bold/Black, a static Oxanium ExtraBold and Saira Condensed Bold to `DTXMania.Game/Content`, with their license texts. Permanent Marker is Apache 2.0, the others OFL. Link the licenses in both game projects.
-- [ ] One `.spritefont` per role and size, with character ranges limited to what the face covers, and `Content.mgcb` entries.
+- [ ] One `.spritefont` per role and size, with character ranges limited to what the face covers, and `Content.mgcb` entries. Sizes of 14 pt and below use `TextureFormat=Color`.
 - [ ] Register the families in `ManagedFont` (`TryResolveShippedFontFamily`, `GetFamilyAssets`).
-- [ ] `NeonText`: role table, whole-string fallback to BIZ UDPGothic, fit rule (narrow to 60%, then ellipsis), slanted pass, gradient textures built in update.
-- [ ] Tests: extend `ManagedFontAssetMappingTests`; fallback for Japanese, mixed and symbol titles; fit at, below and beyond the limit; a missing font asset falls back instead of throwing.
+- [ ] `NeonText`, stateless: whole-string fallback to BIZ UDPGothic scaled to the role's size, fit rule on top of `TextHelper.TruncateToWidth`, and the position correction for the slant.
+- [ ] Tests: extend `ManagedFontAssetMappingTests`; fallback for Japanese, mixed and symbol titles, at the role's height for sizes between the baked ones; fit at, below and beyond the limit; a corrected position lands on its target at the top, middle and bottom of the screen; a missing font asset falls back instead of throwing.
 
 ### Task 2: Skin art and opt-in
 
 - [ ] Extend `generate_source.py` with the `5_neon_*` files from spec section 7. Take shapes and colours from the mockup's CSS, and the background from its canvas code. Use the font files from Task 1 for the wordmark.
 - [ ] Register them in `manifest.json` with sizes and copy recipes, and in `TexturePath` and `GetAllTexturePaths`. Change no existing file in `System/Graphics/`.
-- [ ] `System/Theme.ini`: add `SongSelect.Layout=neon`, remove the `SongSelect.*` keys that only the hidden components read. Keep the title colours, status colour, playback caption font and Quick Settings keys, which the new view and the popups use. Update `CxNeonPackTests` to match, and the art table in `System/README.md`.
+- [ ] `System/Theme.ini`: add `SongSelect.Layout=neon` and keep every existing key. Quick Settings and the `classic` fallback use them, and `NxScreenParityTests.CxNeonTheme_ShouldPinItsSongSelectLayout` stays green unchanged. Add the new key to `CxNeonPackTests`, and the new files to the art table in `System/README.md`.
 - [ ] Tests: the pack tests and `skingen` tests; the layout resolver returns `classic` for an empty theme, an unknown value and a theme without the key.
 
 ### Task 3: Content and layout, without drawing
 
-- [ ] `NeonSongSelectContent` as in spec section 3, for song, folder, Back, Random and no selection.
+- [ ] `SongListDisplay.TryResolveSlidingBar`: optional `visibleItems` and `centerIndex` parameters with today's values as defaults. Its existing callers and tests do not change.
+- [ ] `NeonSongSelectContent` as in spec section 3, for song, folder, Back, Random and no selection. Reuse the helpers named there.
 - [ ] `SongSelectionNeonLayout`: geometry constants and the functions for rows, cards by count, graph bars, scrollbar, tab slots and click targets. Measure the constants from `Song-Select.html` at 1280x720.
 - [ ] Tests:
   - Songs with one, three, four and five charts, with a gap in the tiers, and with drums, guitar and bass charts together: only drum cards, and the selected card is the chart that starts.
   - Played, failed-only and unplayed scores, at default and changed play speed.
   - Graph: zero, small and above-300 counts, and the ride lane in mint.
-  - Rows for 1, 6, 7, 9, 13 and 100 songs, at rest and halfway between rows: no repeated song in a short list, and the selection on the fourth row.
+  - Rows for 1, 6, 7, 8, 12, 13 and 100 songs, at rest and halfway between rows: the selection is on the fourth row, no song repeats at rest, lists under seven songs fade at their ends, and lists of seven or more do not.
   - Cards, rows and click targets stay inside the screen and do not overlap.
 
 ### Task 4: The view
 
-- [ ] `NeonSongSelectView`: load everything or return null and release what was loaded; draw header, left side, list and footer; release on deactivation.
-- [ ] `SongListDisplay` and `PreviewImagePanel`: the small internal additions from spec section 2. Their defaults keep today's behaviour, and the existing tests pass unchanged.
+- [ ] `NeonSongSelectView`: load every texture with `LoadOptionalTexture`, or return null and release what was loaded; draw header, left side, list and footer; release on deactivation. It holds the font role table and the gradient text textures, which are built in update and rebuilt after a device reset.
+- [ ] `SongListDisplay` and `PreviewImagePanel`: the other small internal additions from spec section 2. Their defaults keep today's behaviour, and the existing tests pass unchanged.
 - [ ] Tab highlight slide, the pad and keyboard footers, icon captions, and the drum guide.
-- [ ] Tests: one missing texture gives null and leaves no reference behind; the slide starts in place, is on its way at 75 ms, ends by 150 ms, ends in the same place at 60 and 165 updates per second, and turns around from its current position.
+- [ ] Tests: one missing texture, new or shared, gives null and leaves no reference behind, also when the resource manager offers its white fallback texture; the slide starts in place, is on its way at 75 ms, ends by 150 ms, ends in the same place at 60 and 165 updates per second, and turns around from its current position.
 
 ### Task 5: Stage integration
 
 - [ ] `InitializeUI`: put the NX components into one container, create the view when the theme asks for it, and hide the container and the main panel's dark wash only when the view was created. Search & Filter and Quick Settings stay above both.
 - [ ] `OnDraw`: with the view active, skip the NX background, header and footer panels, status texts and tab strip. One pure function returns the current empty or error message for both layouts.
 - [ ] Pass content to the view where the status panel is updated today: list at rest, difficulty change in both directions, play speed change, bookmark change and library refresh.
-- [ ] Clicks go to the open overlay first, otherwise to the view's targets. Add `F2`, `H` and `?` next to the existing raw-key checks. Add the guide to `IsOverlayOpen`, and close it from keyboard, pads and mouse without passing the input on.
-- [ ] Delete `_tabIcons` and the icon branch of `DrawTabBar`, `MeasureTabStripEndX` and `ResolveTabStripPosition`, with their tests. The text strip for `SongSelect.ShowTabs` stays.
+- [ ] Clicks go to the open overlay first, otherwise to the view's targets. Add `F2`, `H` and `?` (`Keys.OemQuestion`, with or without Shift) next to the existing raw-key checks.
+- [ ] Drum guide: add it to `IsOverlayOpen`, and close it at the top of both `OnPadLaneHit` and `HandleInput`, as in spec section 5. The pad path clears the pending commands and resets `_lastDoubleHitPadLane`; the key and click path clears the pending commands and key repeats.
+- [ ] Delete `_tabIcons` and the icon branch of `DrawTabBar`, `MeasureTabStripEndX` and `ResolveTabStripPosition`, with the `SongSelectionUILayout.Tabs.Icon*` constants that this leaves unused and their tests (`NxScreenParityTests.IconTabs_DefaultPositionLeavesRoomForActiveUnderline` is one). The text strip for `SongSelect.ShowTabs` stays.
 - [ ] Telemetry: `SongSelectLayout`, in the snapshot, `GameStateSnapshot` and the wire contract test.
 - [ ] Tests:
-  - Classic layout: the existing song select tests pass unchanged, apart from the deleted icon strip.
+  - Classic layout: the existing song select tests pass unchanged, apart from the deleted icon strip and the assertion in `SongSelectionStageLogicTests` that the main panel has nine children in a fixed order. That one now expects the container and the two popups.
   - A click on an inactive tab switches once and plays the cursor sound; a click on the active tab does neither; no click reaches a tab under an overlay.
-  - The input that closes the guide does not also move, start a song or switch a tab. Checked for a key, a pad and a click.
+  - The input that closes the guide does nothing else. Checked for each of the ten pads, Enter, Escape, Tab, Backspace, `B`, `F2`, `H`, `?` and a click on a tab. A hi-hat, bass drum or floor tom hit that closes the guide does not count towards a double hit.
   - The new keys do nothing in the classic layout and while typing in Search & Filter.
   - The hint choice survives leaving and re-entering song select.
 
 ### Task 6: E2E smoke test
 
 - [ ] New `DTXMania.E2E/NeonSongSelectSmokeTests.cs` (`Category=E2E`), following `ConfigPadEditSmokeTests`: fixture library with a folder and a song with several drum charts, seeded pad notes, simulated MIDI.
-  1. CX Neon: `SongSelectLayout` is `neon`. Click each tab. Cycle the tabs with Tab and with single floor-tom hits more than 0.5 s apart. Change the difficulty with a hi-hat double hit. Move with the toms. Start the song with one ride hit, and expect Loading with the title and difficulty that telemetry showed in song select.
+  1. CX Neon: `SongSelectLayout` is `neon`. Click each tab. Cycle the tabs with Tab and with single floor-tom hits more than 0.5 s apart. Change the difficulty with a hi-hat double hit. Open the drum guide with `OemQuestion`, close it with a ride hit, and expect to be still in song select. Move with the toms. Start the song with one ride hit, and expect Loading with the title and difficulty that telemetry showed in song select.
   2. A generated skin without a `Theme.ini`: `SongSelectLayout` is `classic`, and a click on a tab position changes nothing. The skin needs a generated `Graphics/1_background.jpg`, and the test asserts the reported `SkinPath` first. Without that file the game silently uses CX Neon.
 - [ ] Between two taps of the same key, wait for the new state and then for two screenshots, so that the release is processed first. Write failure artifacts with `E2EArtifactWriter`.
 
@@ -75,7 +77,6 @@ Write the tests of each task first. The unit suite has no graphics device, so ev
 - [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj` and `dotnet test DTXMania.Automation.Tests/DTXMania.Automation.Tests.csproj`
 - [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
 - [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"` and `python3 tools/skingen/skingen.py validate`
-- [ ] MCP and API test projects too, if Task 0 brought the click support into this PR
 
 ## E2E acceptance criteria (agent-run, one platform)
 
@@ -94,7 +95,7 @@ Evidence goes into the PR description or comments, not into the repository.
 | A3 | NX skins unchanged | In one run each on the `77a83299` build and the PR build, with the same library: GALAXY WAVE JPN, CX Neon, GALAXY WAVE JPN, switched in Config. Use the original GALAXY WAVE JPN zip, not the skin store copy, which has the HPA-1161 tab files. Capture All Songs, Recent, a changed difficulty and a folder on each NX visit. Do the same with the default NX skin (`DTXmaniaNX/Runtime/System`) | Both NX visits match the old build in panels, list, difficulty selector, tab labels, graph colours and hints, apart from animated areas and differences that `main` already had before this branch, which the PR lists. The selected difficulty is the one that starts. The Neon layout and the mint ride appear on CX Neon only |
 | A4 | A skin with missing art gets no Neon layout | An NX skin copy with several `5_*` files removed, on the starting commit and on the PR build | Identical captures, and no `5_neon_*` art |
 | A5 | Tabs: click, keyboard, pads, motion and sound | `game_click` on each icon, then Tab and floor tom through all three. Capture each active state. Make a short recording with game audio, using the OBS setup from `docs/video-recorder/`, and extract frames and audio with ffmpeg | `songSelectTab` follows every input. The highlight sits on the icon that was clicked. It is at rest within 150 ms plus at most two recorded frames. One cursor sound per switch, none for a click on the active icon |
-| A6 | Overlays hide the tabs | Open Search & Filter, Quick Settings and the drum guide in turn. Confirm each in a screenshot, then click a tab position and close the overlay | Tabs and hint switch are not visible, and the tab does not change. Closing does nothing else |
+| A6 | Overlays hide the tabs | Open Search & Filter, Quick Settings and the drum guide in turn. Confirm each in a screenshot, then click a tab position. Close Search & Filter and Quick Settings again. The click closes the guide, so open it again and close it with a ride hit | Tabs and hint switch are not visible, and the tab does not change. Closing does nothing else, and the ride hit does not start the song |
 | A7 | All states are legible | Screenshots of: folder, Back and Random rows selected; songs with one and five charts; an unplayed song; an ADVANCED card selected; changed play speed; empty Recent, empty Bookmarks, no filter match and an empty library | BPM, duration, item count, card names and messages are readable. No leftover values from the previous song. For the empty library, run a copy of the build without `BundledSongs` |
 | A8 | Japanese, mixed and long names | Generated songs with Japanese, mixed Japanese and Latin, `♪ ☆ α` and 80-character titles and artists, plus a long folder name. Capture each as a normal and as a selected row | No `*` or empty boxes, no clipping and no overlap. Each string is in one face |
 | A9 | No regression | Task 7 gates | All green, apart from failures that also happen on `main` in the same environment |
