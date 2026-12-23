@@ -107,12 +107,14 @@ namespace DTXMania.Game.Lib.Input
         private readonly Func<long> _clock;
 
         private readonly ConcurrentQueue<ButtonState> _injectedButtonQueue = new();
+        private readonly Queue<(int X, int Y)> _injectedMouseClickQueue = new();
         private readonly object _injectedInputSync = new();
         private readonly Dictionary<int, bool> _injectedKeysDown = new();
         private readonly HashSet<int> _previousInjectedKeysDown = new();
         private readonly ConcurrentQueue<int> _injectedPressEvents = new();
         private readonly HashSet<int> _injectedKeysPressedThisFrame = new();
         private readonly List<ButtonState> _pressedThisFrame = new();
+        private (int X, int Y)? _injectedMouseClick;
 
         // System command mapping, queue and repeat state.
         private readonly Dictionary<Keys, InputCommandType> _keyMapping = new();
@@ -209,6 +211,12 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public IReadOnlyCollection<int> InjectedKeysPressedThisFrame => _injectedKeysPressedThisFrame;
 
+        /// <summary>
+        /// The injected (MCP/API) mouse click delivered during the most recent Update(), or null.
+        /// Read-only view; consumed by stages, not by the input pipeline.
+        /// </summary>
+        public (int X, int Y)? InjectedMouseClick => _injectedMouseClick;
+
         public bool MidiAvailable => _midiInputSource?.IsAvailable ?? false;
 
         public int ConnectedMidiDeviceCount => _midiInputSource?.DeviceCount ?? 0;
@@ -283,6 +291,12 @@ namespace DTXMania.Game.Lib.Input
         {
             while (_injectedPressEvents.TryDequeue(out _)) { }
             _injectedKeysPressedThisFrame.Clear();
+
+            // One injected click is delivered per update; the previous delivery dies
+            // here so a click is visible for exactly one update.
+            _injectedMouseClick = null;
+            if (_injectedMouseClickQueue.TryDequeue(out var mouseClick))
+                _injectedMouseClick = mouseClick;
 
             _previousInjectedKeysDown.Clear();
             foreach (var keyCode in _injectedKeysDown.Keys)
@@ -498,6 +512,18 @@ namespace DTXMania.Game.Lib.Input
             }
         }
 
+        public bool InjectMouseClick(int x, int y)
+        {
+            lock (_injectedInputSync)
+            {
+                if (_disposed)
+                    return false;
+
+                _injectedMouseClickQueue.Enqueue((x, y));
+                return true;
+            }
+        }
+
         public bool InjectMidiNote(int noteNumber, int velocity, bool isPressed)
         {
             lock (_injectedInputSync)
@@ -516,6 +542,8 @@ namespace DTXMania.Game.Lib.Input
             lock (_injectedInputSync)
             {
                 while (_injectedButtonQueue.TryDequeue(out _)) { }
+                while (_injectedMouseClickQueue.TryDequeue(out _)) { }
+                _injectedMouseClick = null;
                 _injectedKeysDown.Clear();
                 // _previousInjectedKeysDown is retained: it is the last completed
                 // frame's held snapshot and must survive until the next Update

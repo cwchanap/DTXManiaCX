@@ -43,6 +43,20 @@ namespace DTXMania.Game.Lib.Input
 
         bool InjectMidiNote(int noteNumber, int velocity, bool isPressed);
 
+        /// <summary>
+        /// Queues one left click at the given position in the 1280x720 virtual screen
+        /// space. One queued click is delivered per <see cref="Update"/>; rejected
+        /// after disposal.
+        /// </summary>
+        bool InjectMouseClick(int x, int y);
+
+        /// <summary>
+        /// The injected (MCP/API) mouse click delivered during the most recent
+        /// <see cref="Update"/>, or null. Coordinates are in the 1280x720 virtual
+        /// screen space.
+        /// </summary>
+        (int X, int Y)? InjectedMouseClick { get; }
+
         bool MidiAvailable { get; }
 
         int ConnectedMidiDeviceCount { get; }

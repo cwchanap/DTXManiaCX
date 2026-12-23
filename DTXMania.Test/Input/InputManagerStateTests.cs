@@ -252,6 +252,47 @@ public class InputManagerStateTests
     }
 
     [Fact]
+    public void Update_WhenInjectedReleaseAndRepressArriveInOneUpdate_ShouldGiveNoSecondIsKeyPressedEdge()
+    {
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        Assert.True(manager.InjectButton("Key.B", isPressed: true));
+        manager.Update(0.016);
+        Assert.True(manager.IsKeyPressed((int)Keys.B));
+
+        // An IsKeyPressed edge is "down now and not in the previous-frame held
+        // snapshot". The release and re-press drain inside one update, so B is down
+        // in both the previous and current snapshots: no second edge may fire.
+        // The song-select smoke test presses, holds and releases within such windows.
+        Assert.True(manager.InjectButton("Key.B", isPressed: false));
+        Assert.True(manager.InjectButton("Key.B", isPressed: true));
+        manager.Update(0.016);
+
+        Assert.False(manager.IsKeyPressed((int)Keys.B));
+        Assert.Contains((int)Keys.B, manager.InjectedKeysDown);
+    }
+
+    [Fact]
+    public void Update_WithReleasedUpdateBetweenInjectedReleaseAndRepress_ShouldGiveSecondIsKeyPressedEdge()
+    {
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+
+        Assert.True(manager.InjectButton("Key.B", isPressed: true));
+        manager.Update(0.016);
+        Assert.True(manager.IsKeyPressed((int)Keys.B));
+
+        Assert.True(manager.InjectButton("Key.B", isPressed: false));
+        manager.Update(0.016);
+        Assert.False(manager.IsKeyPressed((int)Keys.B));
+
+        Assert.True(manager.InjectButton("Key.B", isPressed: true));
+        manager.Update(0.016);
+        Assert.True(manager.IsKeyPressed((int)Keys.B));
+    }
+
+    [Fact]
     public void Update_WhenInjectedKeyIsRepressedInSameUpdate_ShouldQueueOneCommandPerPress()
     {
         var keyboard = new ScriptedKeyboardStateProvider();

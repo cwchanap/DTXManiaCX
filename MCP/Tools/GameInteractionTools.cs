@@ -41,7 +41,7 @@ public class GameInteractionTools
             new ToolDefinition
             {
                 Name = "game_click",
-                Description = "Click at a specific position in a .NET game application window",
+                Description = "Click at a specific position on the 1280x720 game screen (the same coordinates as game_screenshot). The game accepts the left button only.",
                 Parameters = new Dictionary<string, object>
                 {
                     ["type"] = "object",
@@ -55,17 +55,17 @@ public class GameInteractionTools
                         ["x"] = new Dictionary<string, object>
                         {
                             ["type"] = "integer",
-                            ["description"] = "X coordinate relative to game window"
+                            ["description"] = "X coordinate on the 1280x720 game screen (the same coordinates as game_screenshot)"
                         },
                         ["y"] = new Dictionary<string, object>
                         {
                             ["type"] = "integer",
-                            ["description"] = "Y coordinate relative to game window"
+                            ["description"] = "Y coordinate on the 1280x720 game screen (the same coordinates as game_screenshot)"
                         },
                         ["button"] = new Dictionary<string, object>
                         {
                             ["type"] = "string",
-                            ["description"] = "Mouse button to click",
+                            ["description"] = "Mouse button to click; the game accepts the left button only",
                             ["enum"] = new[] { "left", "right", "middle" },
                             ["default"] = "left"
                         }

@@ -21,6 +21,8 @@ public class FakeInputManager : IInputManager
     private readonly Dictionary<Keys, InputCommandType> _keyMapping = new();
     private readonly HashSet<int> _injectedKeysDown = new();
     private readonly HashSet<int> _injectedKeysPressedThisFrame = new();
+    private readonly Queue<(int X, int Y)> _pendingInjectedMouseClicks = new();
+    private (int X, int Y)? _injectedMouseClick;
 
     public FakeInputManager()
     {
@@ -46,6 +48,7 @@ public class FakeInputManager : IInputManager
 
     public List<(string ButtonId, bool IsPressed, float Velocity)> InjectedButtonCalls { get; } = new();
     public List<(int NoteNumber, int Velocity, bool IsPressed)> InjectedMidiNoteCalls { get; } = new();
+    public List<(int X, int Y)> InjectedMouseClickCalls { get; } = new();
     public bool InjectButtonResult { get; set; } = true;
     public bool InjectMidiNoteResult { get; set; }
     public bool ActivatePressed { get; set; }
@@ -53,6 +56,7 @@ public class FakeInputManager : IInputManager
 
     public IReadOnlyCollection<int> InjectedKeysDown => _injectedKeysDown;
     public IReadOnlyCollection<int> InjectedKeysPressedThisFrame => _injectedKeysPressedThisFrame;
+    public (int X, int Y)? InjectedMouseClick => _injectedMouseClick;
 
     public virtual void Update(double deltaTime = 0.016)
     {
@@ -80,6 +84,11 @@ public class FakeInputManager : IInputManager
                     _injectedKeysDown.Remove(keyCode);
                 }
             }
+
+            // One queued click is delivered per update; the previous delivery dies here.
+            _injectedMouseClick = null;
+            if (_pendingInjectedMouseClicks.Count > 0)
+                _injectedMouseClick = _pendingInjectedMouseClicks.Dequeue();
         }
     }
 
@@ -216,6 +225,9 @@ public class FakeInputManager : IInputManager
         _padCommandStates.Clear();
         while (_pendingInjectedButtons.Count > 0)
             _pendingInjectedButtons.Dequeue();
+        while (_pendingInjectedMouseClicks.Count > 0)
+            _pendingInjectedMouseClicks.Dequeue();
+        _injectedMouseClick = null;
         _pressedButtons.Clear();
         _injectedKeysDown.Clear();
         _injectedKeysPressedThisFrame.Clear();
@@ -300,6 +312,16 @@ public class FakeInputManager : IInputManager
 
         InjectedMidiNoteCalls.Add((noteNumber, velocity, isPressed));
         return InjectMidiNoteResult;
+    }
+
+    public bool InjectMouseClick(int x, int y)
+    {
+        if (Disposed)
+            return false;
+
+        InjectedMouseClickCalls.Add((x, y));
+        _pendingInjectedMouseClicks.Enqueue((x, y));
+        return true;
     }
 
     public void TriggerLaneHit(int lane)

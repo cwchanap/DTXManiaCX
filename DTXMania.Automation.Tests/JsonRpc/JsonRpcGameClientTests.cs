@@ -145,6 +145,21 @@ public sealed class JsonRpcGameClientTests
     }
 
     [Fact]
+    public async Task ClickAsync_ShouldSendMouseClickWireValues()
+    {
+        using var handler = new FakeHandler(req => EchoJsonRpcResponseAsync(req, "{\"success\":true}"));
+        using var httpClient = CreateHttpClient(handler);
+        var client = CreateClient(httpClient);
+
+        await client.ClickAsync(100, 200, CancellationToken.None);
+
+        Assert.Single(handler.Requests);
+        Assert.Equal((int)GameApiInputType.MouseClick, ReadInputType(handler.RequestBodies[0]));
+        Assert.Contains("\"x\":100", handler.RequestBodies[0], StringComparison.Ordinal);
+        Assert.Contains("\"y\":200", handler.RequestBodies[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SendMidiNoteAsync_WhenHoldDelayIsCanceled_ShouldStillSendReleaseAndRethrowCancellation()
     {
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
