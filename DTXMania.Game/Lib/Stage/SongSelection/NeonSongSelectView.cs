@@ -64,9 +64,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 .Select(caption => fonts.Label(NeonFace.Bold11, caption))
                 .ToArray();
 
+            graphicsManager.DeviceReset += OnDeviceReset;
+            // Last: a view that cannot be built leaves the list as it was.
             list.ThumbnailSize = ThumbnailSize;
             list.RenderTitleTextures = false;
-            graphicsManager.DeviceReset += OnDeviceReset;
         }
 
         /// <summary>
@@ -82,18 +83,30 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             PreviewImagePanel preview,
             ILogger? logger = null)
         {
-            var art = NeonViewArt.TryLoad(resources, logger);
-            if (art == null)
-                return null;
-
-            var fonts = NeonFontSet.TryLoad(resources, logger);
-            if (fonts == null)
+            NeonViewArt? art = null;
+            NeonFontSet? fonts = null;
+            try
             {
-                art.Release();
-                return null;
+                art = NeonViewArt.TryLoad(resources, logger);
+                if (art != null)
+                {
+                    art.Prepare(resources);
+                    fonts = NeonFontSet.TryLoad(resources, logger);
+                    if (fonts != null)
+                    {
+                        return new NeonSongSelectView(
+                            art, fonts, resources, graphicsDevice, graphicsManager, list, preview);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "CX Neon song select unavailable");
             }
 
-            return new NeonSongSelectView(art, fonts, resources, graphicsDevice, graphicsManager, list, preview);
+            art?.Release();
+            fonts?.Release();
+            return null;
         }
 
         /// <summary>The left side. Set it when the list rests and on a difficulty change.</summary>

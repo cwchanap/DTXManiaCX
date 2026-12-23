@@ -10,6 +10,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 
@@ -29,6 +30,12 @@ internal sealed class NeonSkinMock
     public string? Missing { get; init; }
     public bool OfferWhiteFallback { get; init; }
     public string? MissingFontFamily { get; init; }
+    /// <summary>Fails when the pad sheet's pixels are asked for.</summary>
+    public bool UnreadablePadPixels { get; init; }
+    /// <summary>Only for device tests: the view writes its gradient text on it.</summary>
+    public GraphicsDevice? Device { get; init; }
+    /// <summary>Runs inside every DrawString of a handed-out font.</summary>
+    public Action? OnDrawString { get; set; }
     public Dictionary<string, Point> Sizes { get; } = new()
     {
         [TexturePath.UiIcons] = new Point(384, 480),
@@ -57,7 +64,7 @@ internal sealed class NeonSkinMock
             .Callback(new InvocationAction(call => Log.Add(call.Arguments[2].ToString()!)));
 
         return NeonSongSelectView.TryCreate(
-            Resources.Object, null!, Graphics.Object, list ?? new SongListDisplay(),
+            Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
             new PreviewImagePanel(), logger.Object);
     }
 
@@ -95,6 +102,8 @@ internal sealed class NeonSkinMock
         var texture = new Mock<ITexture>();
         texture.SetupGet(t => t.Width).Returns(size.X);
         texture.SetupGet(t => t.Height).Returns(size.Y);
+        if (UnreadablePadPixels && path == TexturePath.PadCaps)
+            texture.SetupGet(t => t.Texture).Throws(new InvalidOperationException("unreadable"));
         _textures.Add(texture);
         return texture.Object;
     }
@@ -103,6 +112,17 @@ internal sealed class NeonSkinMock
     {
         var font = new Mock<IFont>();
         font.SetupGet(f => f.Size).Returns(size);
+        // Without a device the fonts measure nothing, so the view writes no text textures.
+        if (Device != null)
+        {
+            font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                .Returns((string text) => new Vector2(10f * text.Length, size));
+            font.Setup(f => f.DrawString(
+                    It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                    It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),
+                    It.IsAny<float>()))
+                .Callback(() => OnDrawString?.Invoke());
+        }
         _fonts.Add(font);
         return font.Object;
     }

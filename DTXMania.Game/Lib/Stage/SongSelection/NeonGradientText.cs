@@ -60,23 +60,33 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 device, size.X, size.Y, false, SurfaceFormat.Color, DepthFormat.None, 0,
                 RenderTargetUsage.PreserveContents);
             var previous = device.GetRenderTargets();
+            bool written = false;
             try
             {
                 device.SetRenderTarget(target);
                 device.Clear(Color.Transparent);
                 batch.Begin();
-                foreach (var (label, topLeft) in parts)
+                try
                 {
-                    var at = topLeft - position;
-                    label.Run.Font.DrawString(
-                        batch, label.Run.Text, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), Color.White,
-                        0f, Vector2.Zero, label.Run.Scale, SpriteEffects.None, 0f);
+                    foreach (var (label, topLeft) in parts)
+                    {
+                        var at = topLeft - position;
+                        label.Run.Font.DrawString(
+                            batch, label.Run.Text, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), Color.White,
+                            0f, Vector2.Zero, label.Run.Scale, SpriteEffects.None, 0f);
+                    }
                 }
-                batch.End();
+                finally
+                {
+                    batch.End();
+                }
+                written = true;
             }
             finally
             {
                 device.SetRenderTargets(previous);
+                if (!written)
+                    target.Dispose();
             }
 
             var bands = NeonShapes.GradientBands(size, inkTop - position.Y, inkBottom - position.Y, stops);
