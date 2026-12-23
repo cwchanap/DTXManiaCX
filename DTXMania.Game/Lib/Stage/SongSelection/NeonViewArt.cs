@@ -13,7 +13,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     {
         private static readonly string[] Files =
         {
-            TexturePath.NeonBackground, TexturePath.NeonHeader,
+            TexturePath.NeonBackground, TexturePath.NeonSongPlate, TexturePath.NeonHeader,
             TexturePath.NeonFooterPads, TexturePath.NeonFooterKeys, TexturePath.NeonKeycap,
             TexturePath.NeonHelp, TexturePath.NeonHelpOn,
             TexturePath.NeonSwitchPads, TexturePath.NeonSwitchKeys,

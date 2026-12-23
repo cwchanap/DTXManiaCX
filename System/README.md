@@ -67,6 +67,7 @@ file is usually larger than its shape.
 | File (`5_neon_` + name) | Size | Slices and use |
 | --- | --- | --- |
 | `background.png` | 1280x720 | full screen |
+| `song_plate.png` | 364x283 | dark plate behind a song's title, facts and graph; songs only |
 | `header.png` | 1280x112 | wordmark, mode label and rule |
 | `footer_pads.png` | 1280x75 | drum hint bar without pad pictures or icons |
 | `footer_keys.png` | 1280x69 | keyboard hint bar with its four arrow keys |

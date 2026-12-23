@@ -129,6 +129,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             _canvas.Start(spriteBatch);
             _canvas.Image(TexturePath.NeonBackground, Point.Zero);
+            // Under the header, whose shadow falls on it.
+            _left.DrawPlate(_canvas);
             DrawHeader();
             _left.Draw(_canvas);
             // Moving rows pass over the heading line and the footer, so those follow the list.

@@ -1270,6 +1270,15 @@
       },
       "width": 610
     },
+    "Graphics/5_neon_song_plate.png": {
+      "height": 283,
+      "optional": false,
+      "recipe": {
+        "source": "5_neon_song_plate.png",
+        "type": "copy"
+      },
+      "width": 364
+    },
     "Graphics/5_neon_switch_keys.png": {
       "height": 52,
       "optional": false,

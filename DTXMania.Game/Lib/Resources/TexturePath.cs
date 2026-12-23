@@ -609,6 +609,7 @@ namespace DTXMania.Game.Lib.Resources
 
         // Art for SongSelect.Layout=neon, drawn by tools/skingen/neon_song_select.py.
         public const string NeonBackground = "Graphics/5_neon_background.png";
+        public const string NeonSongPlate = "Graphics/5_neon_song_plate.png";
         public const string NeonHeader = "Graphics/5_neon_header.png";
         public const string NeonFooterPads = "Graphics/5_neon_footer_pads.png";
         public const string NeonFooterKeys = "Graphics/5_neon_footer_keys.png";
@@ -766,6 +767,7 @@ namespace DTXMania.Game.Lib.Resources
                 ConfigItemBoxCursor,
                 ConfigDescriptionPanel,
                 NeonBackground,
+                NeonSongPlate,
                 NeonHeader,
                 NeonFooterPads,
                 NeonFooterKeys,

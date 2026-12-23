@@ -240,6 +240,13 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private SpriteBatch TextBatch() => _textBatch ??= new SpriteBatch(_device);
 
+        /// <summary>The plate behind a song's details, drawn right over the background.</summary>
+        public void DrawPlate(NeonCanvas canvas)
+        {
+            if (_parts.SongDetails)
+                canvas.Image(TexturePath.NeonSongPlate, SongSelectionNeonLayout.Featured.PlatePosition);
+        }
+
         public void Draw(NeonCanvas canvas)
         {
             if (!_parts.Featured)

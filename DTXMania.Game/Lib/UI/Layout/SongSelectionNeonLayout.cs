@@ -321,6 +321,9 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>The selected song's title, artist and bookmark beside the jacket.</summary>
         public static class Featured
         {
+            /// <summary>The dark plate behind the title, facts and graph.</summary>
+            public static readonly Point PlatePosition = new(332, 87);
+
             public static readonly Vector2 TitleLeft = new(348, 120);
             public const int TitleMaxWidth = 269;
 
