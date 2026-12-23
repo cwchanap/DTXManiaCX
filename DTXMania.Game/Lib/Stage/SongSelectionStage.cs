@@ -593,8 +593,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (CurrentTheme.GetBool("Arcade.Icons", false))
                 {
                     var sheet = _resourceManager.LoadOptionalTexture(TexturePath.UiIcons);
-                    const int cell = SongSelectionUILayout.Tabs.IconCell;
-                    if (sheet != null && sheet.Width == 4 * cell && sheet.Height == 5 * cell)
+                    if (sheet != null && SongSelectionUILayout.Tabs.IsIconSheet(sheet.Width, sheet.Height))
                         _tabIcons = sheet;
                     else
                         sheet?.RemoveReference();

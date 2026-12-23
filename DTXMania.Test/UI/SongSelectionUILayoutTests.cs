@@ -736,5 +736,14 @@ namespace DTXMania.Test.UI
             Assert.Equal(Color.White, SongSelectionUILayout.Tabs.ActiveColor);
             Assert.Equal(new Color(150, 150, 150), SongSelectionUILayout.Tabs.InactiveColor);
         }
+
+        [Theory]
+        [InlineData(384, 480, true)]
+        [InlineData(384, 479, false)]
+        [InlineData(480, 384, false)]
+        public void IsIconSheet_ShouldAcceptOnlyFourByFiveCells(int width, int height, bool accepted)
+        {
+            Assert.Equal(accepted, SongSelectionUILayout.Tabs.IsIconSheet(width, height));
+        }
     }
 }

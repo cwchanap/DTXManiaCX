@@ -1,7 +1,6 @@
 using System;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
-using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
@@ -18,11 +17,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     ///
     /// It does NOT own the active tab — <see cref="SongSelectionTabs"/> stays the
     /// only owner and the stage passes the active tab into Update/Draw. The ring
-    /// slides for <see cref="SongSelectionUILayout.CornerTabs.SlideMilliseconds"/>
-    /// with <see cref="DTXManiaVisualTheme.Animations.EaseOutQuad"/>, scaled by
-    /// elapsed time so the motion looks the same at any refresh rate; the first
-    /// placement after load (and the return from a slotless tab) snaps to the
-    /// slot instead of sliding.
+    /// moves as a <see cref="TabSlide"/>: the first placement after load (and the
+    /// return from a slotless tab) is direct, every later change slides.
     /// </summary>
     internal sealed class SongSelectionCornerTabs
     {
@@ -43,16 +39,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly Slot[] _slots;
         private readonly ITexture _cursorTexture;
 
-        // Ring state. _ringCentreX tracks the slot centre the ring is on (or
-        // sliding toward); the ring's top-left draws at centre + RingOffset.
-        private float _ringCentreX;
-        private float _slideFromCentreX;
-        private double _slideElapsedMs;
-        private bool _sliding;
-        private SongSelectionTab _ringTarget;
-        // False until the first slotted Update: that placement (after load, or on
-        // return from a slotless tab) snaps to the slot instead of sliding.
-        private bool _ringPlaced;
+        // Slides between the slot centres; the ring's top-left draws at its position + RingOffset.
+        private readonly TabSlide _ring = new();
         private bool _released;
 
         private SongSelectionCornerTabs(
@@ -132,49 +120,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <param name="deltaTime">Seconds since the previous update (the BaseStage value).</param>
         public void Update(double deltaTime, SongSelectionTab activeTab)
         {
-            deltaTime = Math.Max(0.0, deltaTime);
-            float? centre = SlotCentre(activeTab);
-            if (centre is not float target)
-            {
-                _ringPlaced = false;
-                _sliding = false;
-                return;
-            }
-
-            if (!_ringPlaced)
-            {
-                _ringCentreX = target;
-                _ringTarget = activeTab;
-                _ringPlaced = true;
-                _sliding = false;
-                return;
-            }
-
-            if (activeTab != _ringTarget)
-            {
-                _ringTarget = activeTab;
-                _slideFromCentreX = _ringCentreX;
-                _slideElapsedMs = 0.0;
-                _sliding = true;
-            }
-
-            if (!_sliding)
-                return;
-
-            _slideElapsedMs += deltaTime * 1000.0;
-            double slideMs = SongSelectionUILayout.CornerTabs.SlideMilliseconds;
-            // 9 frames at 60 Hz accumulate slightly under 150 ms: snap only on
-            // >=, so the ring always lands on the exact slot.
-            if (_slideElapsedMs >= slideMs)
-            {
-                _ringCentreX = target;
-                _sliding = false;
-                return;
-            }
-
-            float t = (float)(_slideElapsedMs / slideMs);
-            _ringCentreX = _slideFromCentreX
-                + (target - _slideFromCentreX) * DTXManiaVisualTheme.Animations.EaseOutQuad(t);
+            if (SlotCentre(activeTab) is float centre)
+                _ring.Update(deltaTime, centre);
+            else
+                _ring.Reset();
         }
 
         /// <summary>
@@ -185,7 +134,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             if (SlotCentre(activeTab) is float target)
             {
-                float ringCentreX = _ringPlaced ? _ringCentreX : target;
+                float ringCentreX = _ring.IsPlaced ? _ring.Position : target;
                 _cursorTexture.Draw(spriteBatch, new Vector2(
                     ringCentreX + SongSelectionUILayout.CornerTabs.RingOffsetX,
                     SongSelectionUILayout.CornerTabs.RingOffsetY));
