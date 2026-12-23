@@ -3508,6 +3508,7 @@ namespace DTXMania.Game.Lib.Stage
 
             telemetry.SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title;
             telemetry.SelectedDifficulty = _currentDifficulty;
+            telemetry.SongSelectTab = _tabs.ActiveTab.ToString();
             var config = _configManager?.Config ?? _game?.ConfigManager?.Config;
             telemetry.PlaySpeedPercent = PlaySpeedRange.SnapAndClamp(
                 config?.PlaySpeedPercent ?? PlaySpeedRange.Default);
