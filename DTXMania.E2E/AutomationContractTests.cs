@@ -227,6 +227,7 @@ public sealed class AutomationContractTests
         Assert.Equal("Performance", state.StageType);
         Assert.Equal("Test Song", state.SelectedSongTitle);
         Assert.Equal("RecentPlays", state.SongSelectTab);
+        Assert.Equal("RecentPlays", telemetryElement.GetProperty("songSelectTab").GetString());
         Assert.True(state.PerformanceReady);
         Assert.Equal(75, state.PlaySpeedPercent);
         Assert.Equal(3, state.PitchSemitones);
