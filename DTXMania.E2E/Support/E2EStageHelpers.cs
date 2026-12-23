@@ -408,7 +408,7 @@ internal static class E2EStageHelpers
         }
         else
         {
-            notes.Add("No game-state JSON available: the game never answered a probe.");
+            notes.Add("No game-state JSON available.");
         }
 
         try
