@@ -476,7 +476,7 @@ public static class E2EFixtureBuilder
                 $"#DLEVEL: {drumLevel}",
                 $"#WAV01: {AudioFileName}",
                 string.Empty,
-                $"#00012: {BuildRankRow(0, noteCount)}",
+                $"#00012: {BuildChipRow(0, noteCount)}",
                 string.Empty),
             Encoding.UTF8);
         WriteDeterministicWave(Path.Combine(directory, AudioFileName));
@@ -684,12 +684,12 @@ public static class E2EFixtureBuilder
         };
         for (var bar = 0; bar <= 3; bar++)
         {
-            lines.Add($"#{bar:D3}13: {BuildRankRow(0, 16)}");
+            lines.Add($"#{bar:D3}13: {BuildChipRow(0, 16)}");
         }
-        lines.Add($"#00413: {BuildRankRow(0, 13)}");
-        lines.Add($"#00412: {BuildRankRow(13, 3)}");
-        lines.Add($"#00512: {BuildRankRow(0, 16)}");
-        lines.Add($"#00612: {BuildRankRow(0, 4)}");
+        lines.Add($"#00413: {BuildChipRow(0, 13)}");
+        lines.Add($"#00412: {BuildChipRow(13, 3)}");
+        lines.Add($"#00512: {BuildChipRow(0, 16)}");
+        lines.Add($"#00612: {BuildChipRow(0, 4)}");
         lines.Add(string.Empty);
         return string.Join('\n', lines);
     }
@@ -700,7 +700,7 @@ public static class E2EFixtureBuilder
     /// Cells [<paramref name="firstCell"/>, +<paramref name="cellCount"/>) carry
     /// a chip ("01"); the rest stay blank ("00").
     /// </summary>
-    private static string BuildRankRow(int firstCell, int cellCount)
+    private static string BuildChipRow(int firstCell, int cellCount)
     {
         var row = new StringBuilder(32);
         for (var cell = 0; cell < 16; cell++)

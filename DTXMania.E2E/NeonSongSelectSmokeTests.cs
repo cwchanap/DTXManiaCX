@@ -84,12 +84,14 @@ public sealed class NeonSongSelectSmokeTests
                 state = await WaitSongAsync(client, E2EFixtureBuilder.NeonMultiSongTitle, token);
 
                 var firstDifficulty = state.SelectedDifficulty;
-                state = await DoubleHitUntilAsync(
+                await DoubleHitUntilAsync(
                     client,
                     HiHatNote,
                     s => s.SelectedDifficulty != firstDifficulty,
                     "a hi-hat double hit to change the difficulty",
                     token);
+                // A slow runner may still hold a resent pair: let it land before reading.
+                state = await DrawTwiceAsync(client, fixture, "neon-double-hit", token);
                 var title = E2EFixtureBuilder.NeonMultiSongTitle;
                 Assert.Equal(title, state.SelectedSongTitle);
                 var difficulty = Assert.NotNull(state.SelectedDifficulty);
