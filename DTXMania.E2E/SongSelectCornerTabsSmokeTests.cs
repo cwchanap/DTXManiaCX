@@ -1,0 +1,423 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using DTXMania.Automation.JsonRpc;
+using DTXMania.Automation.Process;
+using DTXMania.Automation.Support;
+using DTXMania.Automation.Telemetry;
+using DTXMania.E2E.Fixtures;
+using DTXMania.E2E.Support;
+using static DTXMania.E2E.Support.E2EStageHelpers;
+
+namespace DTXMania.E2E;
+
+/// <summary>
+/// HPA-1165 black-box smoke for the song-select corner tabs on skins that ship
+/// the five art files (song list header + three tab icons + selection ring):
+/// the control loads only for such skins, and tabs switch by icon click, Tab
+/// key and floor tom alike. A generated minimal skin (solid-colour PNGs written
+/// with the standard library) makes the fixture skin validate, so both launches
+/// really run on it — telemetry must report its SkinPath before the first
+/// click, or everything below would pass or fail on the bundled CX Neon
+/// fallback instead:
+/// 1. Full pack: clicking Recent, Bookmarks and All Songs in turn lands on
+///    each tab.
+/// 2. Three Tab presses and, separately, three floor tom hits (spaced beyond
+///    the 0.5 s double-hit window) cycle Recent -> Bookmarks -> All Songs.
+///    After each tap the new tab is awaited and two completed screenshots are
+///    taken, one after the other, before the next tap: a release and the next
+///    press in the same update would lose a switch, and the first capture can
+///    catch a draw already under way while the second follows another update.
+/// 3. Partial pack (no 5_tab cursor.png): the control is off, so a click on
+///    the Bookmarks slot is ignored and a following Tab press goes All Songs
+///    -> Recent; had the click been honored, Tab would have gone Bookmarks
+///    -> All Songs and the wait below would time out instead.
+/// </summary>
+[Trait("Category", "E2E")]
+public sealed class SongSelectCornerTabsSmokeTests
+{
+    // GM high floor tom note, seeded as MIDI.<note> -> lane 7 (floor tom), the
+    // pad that cycles song-select tabs like the Tab key. Hits stay more than
+    // the stage's 0.5 s double-hit window apart so each one cycles exactly once.
+    private const int FloorTomNote = 43;
+    private const int FloorTomLaneIndex = 7;
+    private const double FloorTomQuietMilliseconds = 700;
+
+    // Corner-tab hit areas in 1280x720 space (SongSelectionUILayout.CornerTabs).
+    private const int TabClickY = 47;
+    private const int AllSongsClickX = 841;
+    private const int RecentClickX = 936;
+    private const int BookmarksClickX = 1031;
+
+    private static readonly byte[] PngSignature =
+        { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A };
+
+    private static readonly byte[] PngIEndChunk =
+        { 0x00, 0x00, 0x00, 0x00, (byte)'I', (byte)'E', (byte)'N', (byte)'D', 0xAE, 0x42, 0x60, 0x82 };
+
+    [Fact(Timeout = 420_000)]
+    public async Task CornerTabSkins_ShouldSwitchTabsByClicksTabKeyAndFloorTom()
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(400));
+        var repoRoot = E2EGameLaunch.ResolveRepoRoot();
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+        // Full pack: all five corner-tab files plus the validating background.
+        var builtFull = E2EFixtureBuilder.Build(
+            Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-corner-tabs-full-" + Guid.NewGuid().ToString("N")),
+            repoRoot,
+            E2EGameLaunch.ResolveApiPort(),
+            enableAutoPlayLanes: false);
+        var fullFixture = builtFull with
+        {
+            ArtifactRoot = Path.Combine(builtFull.ArtifactRoot, "full-pack")
+        };
+        WriteCornerTabSkinArt(fullFixture.SkinRoot, includeTabCursor: true);
+        E2EConfigPersistence.SeedRows(fullFixture, new Dictionary<string, string>
+        {
+            [$"MIDI.{FloorTomNote}"] = FloorTomLaneIndex.ToString(invariant),
+        });
+
+        // Partial pack: everything except 5_tab cursor.png, so the corner tabs
+        // must NOT load and icon clicks must be ignored.
+        var builtPartial = E2EFixtureBuilder.Build(
+            Path.Combine(Path.GetTempPath(), "dtxmaniacx-e2e-corner-tabs-partial-" + Guid.NewGuid().ToString("N")),
+            repoRoot,
+            E2EGameLaunch.ResolveApiPort(),
+            enableAutoPlayLanes: false);
+        var partialFixture = builtPartial with
+        {
+            ArtifactRoot = Path.Combine(builtPartial.ArtifactRoot, "partial-pack")
+        };
+        WriteCornerTabSkinArt(partialFixture.SkinRoot, includeTabCursor: false);
+
+        // Both bundles live outside the try so a mid-run failure can still
+        // capture live state and a screenshot from the game that is still up.
+        await using var fullBundle = E2EGameLaunch.CreateClientBundle(fullFixture);
+        await using var partialBundle = E2EGameLaunch.CreateClientBundle(partialFixture);
+
+        E2EFixture? currentFixture = null;
+        GameProcessDriver? currentProcess = null;
+        JsonRpcGameClient? currentClient = null;
+        GameStateSnapshot? lastState = null;
+        var currentPrefix = "corner-tabs";
+
+        async Task<GameStateSnapshot> ProbeAsync(CancellationToken token)
+        {
+            var state = await currentClient!.GetGameStateAsync(token);
+            lastState = state;
+            return state;
+        }
+
+        Task<GameStateSnapshot> WaitTabAsync(string expectedTab, CancellationToken token) =>
+            Eventually.UntilAsync(
+                ProbeAsync,
+                state => string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                    && !state.IsTransitioning
+                    && string.Equals(state.SongSelectTab, expectedTab, StringComparison.Ordinal),
+                TimeSpan.FromSeconds(15),
+                TimeSpan.FromMilliseconds(50),
+                $"active song-select tab becomes '{expectedTab}'",
+                token);
+
+        Task<GameStateSnapshot> WaitSettledSongSelectAsync(string expectedTab, CancellationToken token) =>
+            Eventually.UntilAsync(
+                ProbeAsync,
+                state => string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal)
+                    && !state.IsTransitioning
+                    && string.Equals(state.StagePhase, "Normal", StringComparison.Ordinal)
+                    && string.Equals(
+                        state.SelectedSongTitle,
+                        E2EFixtureBuilder.SongTitle,
+                        StringComparison.Ordinal)
+                    && string.Equals(state.SongSelectTab, expectedTab, StringComparison.Ordinal),
+                TimeSpan.FromSeconds(45),
+                TimeSpan.FromMilliseconds(250),
+                $"settled SongSelect showing '{E2EFixtureBuilder.SongTitle}' on tab '{expectedTab}'",
+                token);
+
+        async Task CaptureCompletedScreenshotAsync(string fileName, CancellationToken token)
+        {
+            var fixture = currentFixture!;
+            var gameClient = currentClient!;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
+            var base64 = await gameClient.TakeScreenshotBase64Async(linked.Token);
+            Assert.False(
+                string.IsNullOrWhiteSpace(base64),
+                $"takeScreenshot returned no image data for {fileName}.");
+            var bytes = Convert.FromBase64String(base64);
+            AssertCompletedPng(bytes, fileName);
+            Directory.CreateDirectory(fixture.ArtifactRoot);
+            await File.WriteAllBytesAsync(Path.Combine(fixture.ArtifactRoot, fileName), bytes, token);
+        }
+
+        async Task ClickAndExpectTabAsync(int x, string expectedTab, CancellationToken token)
+        {
+            await currentClient!.ClickAsync(x, TabClickY, token);
+            await WaitTabAsync(expectedTab, token);
+        }
+
+        async Task TapTabKeyAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
+        {
+            await currentClient!.SendKeyAsync("Tab", TimeSpan.FromMilliseconds(50), token);
+            await WaitTabAsync(expectedTab, token);
+            // Two completed captures before the next tap: the first can catch a
+            // draw already under way, the second follows another update, so the
+            // next press can never share one update with this tap's release.
+            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
+            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
+        }
+
+        async Task TapFloorTomAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
+        {
+            var hitAt = Stopwatch.GetTimestamp();
+            await currentClient!.SendMidiNoteAsync(
+                FloorTomNote, velocity: 100, TimeSpan.FromMilliseconds(20), token);
+            await WaitTabAsync(expectedTab, token);
+            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
+            await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
+            // Stay outside the 0.5 s double-hit window so the next hit cycles
+            // exactly one tab instead of opening Search & Filter.
+            var sinceHit = Stopwatch.GetElapsedTime(hitAt);
+            var quiet = TimeSpan.FromMilliseconds(FloorTomQuietMilliseconds);
+            if (sinceHit < quiet)
+                await Task.Delay(quiet - sinceHit, token);
+        }
+
+        async Task LaunchAndEnterSongSelectAsync(
+            GameProcessDriver process,
+            JsonRpcGameClient client,
+            bool enableSimulatedMidi,
+            string expectedTab,
+            CancellationToken token)
+        {
+            process.Start(E2EGameLaunch.CreateOptions(currentFixture!, enableSimulatedMidi));
+            await process.WaitForStartupAsync(
+                client.GetHealthAsync,
+                TimeSpan.FromSeconds(60),
+                TimeSpan.FromMilliseconds(500),
+                token);
+            await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), token);
+
+            // Before the FIRST click of the launch, telemetry must report the
+            // fixture skin: without a validating background file the game
+            // silently falls back to bundled CX Neon and every tab assertion
+            // below would run on the wrong skin.
+            AssertSkinPathIsFixture(currentFixture!, (await ProbeAsync(token)).SkinPath);
+
+            await Task.Delay(500, token);
+            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), token);
+            await WaitSettledSongSelectAsync(expectedTab, token);
+        }
+
+        try
+        {
+            // ---------- Launch 1: full pack (all five corner-tab files) ----------
+            currentFixture = fullFixture;
+            currentPrefix = "corner-tabs-full";
+            currentProcess = fullBundle.Process;
+            currentClient = fullBundle.Client;
+
+            await LaunchAndEnterSongSelectAsync(
+                fullBundle.Process, fullBundle.Client, enableSimulatedMidi: true, "AllSongs", cancellation.Token);
+
+            // 1. Full pack: clicks land on each tab in turn.
+            await ClickAndExpectTabAsync(RecentClickX, "RecentPlays", cancellation.Token);
+            await ClickAndExpectTabAsync(BookmarksClickX, "Bookmarks", cancellation.Token);
+            await ClickAndExpectTabAsync(AllSongsClickX, "AllSongs", cancellation.Token);
+
+            // 2. Tab key three times cycles Recent -> Bookmarks -> All Songs.
+            await TapTabKeyAndExpectTabAsync("RecentPlays", "corner-tabs-full-key-tap-1", cancellation.Token);
+            await TapTabKeyAndExpectTabAsync("Bookmarks", "corner-tabs-full-key-tap-2", cancellation.Token);
+            await TapTabKeyAndExpectTabAsync("AllSongs", "corner-tabs-full-key-tap-3", cancellation.Token);
+
+            // Floor tom three times does the same, spaced beyond the double-hit
+            // window so each hit cycles exactly one tab.
+            await TapFloorTomAndExpectTabAsync("RecentPlays", "corner-tabs-full-floor-tom-1", cancellation.Token);
+            await TapFloorTomAndExpectTabAsync("Bookmarks", "corner-tabs-full-floor-tom-2", cancellation.Token);
+            await TapFloorTomAndExpectTabAsync("AllSongs", "corner-tabs-full-floor-tom-3", cancellation.Token);
+
+            await fullBundle.DisposeAsync();
+            currentProcess = null;
+            currentClient = null;
+
+            // ---------- Launch 2: partial pack (no 5_tab cursor.png) ----------
+            currentFixture = partialFixture;
+            currentPrefix = "corner-tabs-partial";
+            currentProcess = partialBundle.Process;
+            currentClient = partialBundle.Client;
+
+            await LaunchAndEnterSongSelectAsync(
+                partialBundle.Process, partialBundle.Client, enableSimulatedMidi: false, "AllSongs", cancellation.Token);
+
+            // 3. The control is off without the cursor art, so the click on the
+            // Bookmarks slot is ignored and the Tab press cycles All Songs ->
+            // Recent; a honored click would have made Tab go Bookmarks ->
+            // All Songs and the wait below would time out instead.
+            await partialBundle.Client.ClickAsync(BookmarksClickX, TabClickY, cancellation.Token);
+            await Task.Delay(500, cancellation.Token); // give a honored click a chance to land first
+            await partialBundle.Client.SendKeyAsync("Tab", TimeSpan.FromMilliseconds(50), cancellation.Token);
+            await WaitTabAsync("RecentPlays", cancellation.Token);
+        }
+        catch (Exception ex)
+        {
+            await WriteFailureArtifactsAsync(ex);
+            throw;
+        }
+        finally
+        {
+            if (currentFixture is not null)
+            {
+                try
+                {
+                    E2EArtifactWriter.CopyFixtureFiles(currentFixture);
+                    if (currentProcess is not null)
+                    {
+                        await E2EArtifactWriter.WriteTextAsync(
+                            currentFixture, $"{currentPrefix}-stdout.log", currentProcess.StandardOutput);
+                        await E2EArtifactWriter.WriteTextAsync(
+                            currentFixture, $"{currentPrefix}-stderr.log", currentProcess.StandardError);
+                    }
+                }
+                catch (Exception cleanup)
+                {
+                    // A cleanup write throwing here must not replace the in-flight failure.
+                    Console.Error.WriteLine($"[corner-tabs] cleanup write failed: {cleanup}");
+                }
+            }
+        }
+
+        async Task WriteFailureArtifactsAsync(Exception exception)
+        {
+            if (currentFixture is null)
+                return;
+
+            var fixture = currentFixture;
+            var prefix = currentPrefix;
+            var notes = new List<string>();
+
+            GameStateSnapshot? failureState = null;
+            if (currentClient is not null)
+            {
+                try
+                {
+                    using var stateTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    failureState = await currentClient.GetGameStateAsync(stateTimeout.Token);
+                }
+                catch
+                {
+                    // The game is gone or already disposed; fall back below.
+                }
+            }
+
+            failureState ??= lastState;
+            if (failureState is not null)
+            {
+                try
+                {
+                    await E2EArtifactWriter.WriteJsonAsync(
+                        fixture, $"{prefix}-failure-state.json", failureState);
+                }
+                catch (Exception write)
+                {
+                    notes.Add($"Game-state JSON write failed: {write.Message}");
+                }
+            }
+            else
+            {
+                notes.Add("No game-state JSON available: the game never answered a probe.");
+            }
+
+            try
+            {
+                if (currentClient is not null)
+                {
+                    using var screenshotTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    var base64 = await currentClient.TakeScreenshotBase64Async(screenshotTimeout.Token);
+                    if (string.IsNullOrWhiteSpace(base64))
+                    {
+                        notes.Add("takeScreenshot returned no image data.");
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(fixture.ArtifactRoot);
+                        await File.WriteAllBytesAsync(
+                            Path.Combine(fixture.ArtifactRoot, $"{prefix}-failure-screenshot.png"),
+                            Convert.FromBase64String(base64));
+                    }
+                }
+            }
+            catch (Exception capture)
+            {
+                notes.Add($"Live failure screenshot capture failed (the game may be gone): {capture.Message}");
+            }
+
+            try
+            {
+                await E2EArtifactWriter.WriteTextAsync(
+                    fixture,
+                    $"{prefix}-failure.txt",
+                    notes.Count == 0
+                        ? exception.ToString()
+                        : exception.ToString() + "\n\n" + string.Join('\n', notes));
+            }
+            catch
+            {
+                // Failure artifacts must never hide the original failure.
+            }
+        }
+    }
+
+    private static void AssertSkinPathIsFixture(E2EFixture fixture, string? reportedSkinPath)
+    {
+        Assert.False(
+            string.IsNullOrWhiteSpace(reportedSkinPath),
+            "Telemetry did not report the active skin path.");
+        // The game normalizes the skin path with a trailing directory separator.
+        Assert.Equal(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.SkinRoot)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(reportedSkinPath!)));
+    }
+
+    /// <summary>
+    /// A capture is complete when it is a PNG with the canonical 1280x720 IHDR
+    /// and a trailing IEND chunk. No size floor: the generated fixture skin is
+    /// solid-colour art that legitimately compresses far below a themed frame.
+    /// </summary>
+    private static void AssertCompletedPng(byte[] bytes, string fileName)
+    {
+        Assert.True(
+            bytes.Length >= PngSignature.Length + 25 + PngIEndChunk.Length,
+            $"{fileName} is truncated ({bytes.Length} bytes).");
+        Assert.True(
+            bytes.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature),
+            $"{fileName} must be a PNG.");
+        Assert.Equal(1280, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4)));
+        Assert.Equal(720, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4)));
+        Assert.True(
+            bytes.AsSpan(bytes.Length - PngIEndChunk.Length).SequenceEqual(PngIEndChunk),
+            $"{fileName} must be a complete PNG (trailing IEND chunk).");
+    }
+
+    /// <summary>
+    /// Writes the corner-tab skin art into the fixture skin as solid-colour
+    /// generated PNGs (never real skin art). The tab images use distinct
+    /// colours so screenshots are readable.
+    /// </summary>
+    private static void WriteCornerTabSkinArt(string skinRoot, bool includeTabCursor)
+    {
+        var graphics = Path.Combine(skinRoot, "Graphics");
+        // shortcut: 1_background.jpg is PNG content — the game's decoder
+        // (ImageFileDecoder/StbImageSharp) keys on file content, not extension;
+        // a real JPEG encoder is the upgrade if the decoder ever keys on it.
+        TestPngWriter.WritePng(Path.Combine(graphics, "1_background.jpg"), 1280, 720, 0x10, 0x18, 0x20);
+        TestPngWriter.WritePng(Path.Combine(graphics, "5_header song list.png"), 1280, 500, 0x20, 0x28, 0x34);
+        TestPngWriter.WritePng(Path.Combine(graphics, "5_tab all.png"), 67, 63, 0xD8, 0x43, 0x3B);
+        TestPngWriter.WritePng(Path.Combine(graphics, "5_tab recent.png"), 72, 63, 0x3B, 0xB5, 0x4F);
+        TestPngWriter.WritePng(Path.Combine(graphics, "5_tab bookmarks.png"), 72, 63, 0x2F, 0x6F, 0xDE);
+        if (includeTabCursor)
+        {
+            TestPngWriter.WritePng(Path.Combine(graphics, "5_tab cursor.png"), 120, 93, 0xF2, 0xC1, 0x2E);
+        }
+    }
+}
