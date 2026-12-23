@@ -1789,17 +1789,21 @@ namespace DTXMania.Test.Stage
             Assert.Equal(75, playHistoryPanel.PlaySpeedPercent);
             Assert.True(previewImagePanel!.Visible);
             Assert.Empty(previewImagePanel.ActiveSongRootPaths);
-            Assert.Equal(8, mainPanel.Children.Count);
-            Assert.Same(titleLabel, mainPanel.Children[0]);
-            Assert.Same(songListDisplay, mainPanel.Children[1]);
+            // The NX components sit in one container, which the CX Neon view hides.
+            Assert.Equal(2, mainPanel.Children.Count);
+            var nxPanel = Assert.IsType<UIPanel>(mainPanel.Children[0]);
+            Assert.True(nxPanel.Visible);
+            Assert.Equal(7, nxPanel.Children.Count);
+            Assert.Same(titleLabel, nxPanel.Children[0]);
+            Assert.Same(songListDisplay, nxPanel.Children[1]);
             // The breadcrumb must draw above the full-screen song-list wash; the profile
             // label and breadcrumb both sit after the list for that reason.
-            Assert.Same(breadcrumbLabel, mainPanel.Children[2]);
-            Assert.Same(statusPanel, mainPanel.Children[3]);
-            Assert.Same(playHistoryPanel, mainPanel.Children[4]);
-            Assert.Same(previewImagePanel, mainPanel.Children[5]);
-            Assert.Same(playbackProfileLabel, mainPanel.Children[6]);
-            Assert.Same(GetPrivateField<QuickSettingsPopup>(stage, "_quickSettingsPopup"), mainPanel.Children[7]);
+            Assert.Same(breadcrumbLabel, nxPanel.Children[2]);
+            Assert.Same(statusPanel, nxPanel.Children[3]);
+            Assert.Same(playHistoryPanel, nxPanel.Children[4]);
+            Assert.Same(previewImagePanel, nxPanel.Children[5]);
+            Assert.Same(playbackProfileLabel, nxPanel.Children[6]);
+            Assert.Same(GetPrivateField<QuickSettingsPopup>(stage, "_quickSettingsPopup"), mainPanel.Children[1]);
             Assert.True(mainPanel.IsActive);
             Assert.Single(uiManager.RootContainers);
             Assert.Same(mainPanel, uiManager.RootContainers[0]);
@@ -1839,12 +1843,11 @@ namespace DTXMania.Test.Stage
 
             Assert.NotNull(searchFilterModal);
             Assert.Same(textInputSource.Object, storedTextInputSource);
-            // The modal should be the 8th child (after the labels, song list, status,
-            // history, and preview).
-            Assert.Equal(9, mainPanel!.Children.Count);
-            Assert.Same(GetPrivateField<UILabel>(stage, "_playbackProfileLabel"), mainPanel.Children[6]);
-            Assert.Same(searchFilterModal, mainPanel.Children[7]);
-            Assert.Same(GetPrivateField<QuickSettingsPopup>(stage, "_quickSettingsPopup"), mainPanel.Children[8]);
+            // The modal sits above the NX components' container, below Quick Settings.
+            Assert.Equal(3, mainPanel!.Children.Count);
+            Assert.IsType<UIPanel>(mainPanel.Children[0]);
+            Assert.Same(searchFilterModal, mainPanel.Children[1]);
+            Assert.Same(GetPrivateField<QuickSettingsPopup>(stage, "_quickSettingsPopup"), mainPanel.Children[2]);
         }
 
         [Theory]
