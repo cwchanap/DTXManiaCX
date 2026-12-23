@@ -71,7 +71,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         /// <summary>
         /// The size a face is drawn at: its baked size, except the five-card names, which the
-        /// mockup sets a point smaller than any bake of their family.
+        /// mockup sets at 12 pt. Their family has no 12 pt bake, so the 13 pt one is shrunk.
         /// </summary>
         private static int DrawSize(NeonFace face) => face == NeonFace.Bold12 ? 12 : Spec(face).Size;
 

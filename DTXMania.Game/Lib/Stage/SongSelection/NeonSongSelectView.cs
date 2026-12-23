@@ -71,9 +71,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         /// <summary>
-        /// Null, with one line logged and nothing held, when the skin lacks a file the layout
-        /// needs; the stage then keeps the classic layout. Create it before the list is
-        /// filled, so its jackets load at this layout's size.
+        /// Null, with the reason logged and nothing held, when a texture or font the layout
+        /// needs is missing or building the view fails; the stage then keeps the classic
+        /// layout. Create it before the list is filled, so its jackets load at this layout's
+        /// size.
         /// </summary>
         public static NeonSongSelectView? TryCreate(
             IResourceManager resources,

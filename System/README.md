@@ -75,7 +75,7 @@ file is usually larger than its shape.
 | `help.png`, `help_on.png` | 50x50 | help button, off and on; the "?" is text |
 | `switch_pads.png`, `switch_keys.png` | 135x52 | drum/keyboard hint switch; the drum picture is drawn live |
 | `tab.png` | 148x74 | one tab slot |
-| `tab_active.png` | 148x100 | the highlighted slot; replaces `tab.png` there |
+| `tab_active.png` | 148x100 | the highlight, drawn on top of the active slot's `tab.png` |
 | `row.png` | 505x65 | song row; 70 px left and 160 px right ends, stretch the middle |
 | `row_selected.png` | 610x140 | selected row with its cursor; draw rows top to bottom |
 | `jacket_ring.png` | 356x356 | under the jacket |
