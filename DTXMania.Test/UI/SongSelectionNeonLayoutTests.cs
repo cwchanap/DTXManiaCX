@@ -116,7 +116,7 @@ namespace DTXMania.Test.UI
 
             // The list area runs from the first resting row to the end of the seventh.
             static bool Inside(NeonRow row) => row.Bounds.Top >= 125 && row.Bounds.Bottom <= 637;
-            Assert.All(rows.Where(row => !Inside(row)), row => Assert.InRange(row.Alpha, 0.01f, 0.5f));
+            Assert.All(rows.Where(row => !Inside(row)), row => Assert.Equal(0.5f, row.Alpha, 3));
             if (songCount < 7)
             {
                 Assert.True(Inside(rows[0]));
@@ -157,6 +157,18 @@ namespace DTXMania.Test.UI
             Assert.Equal(marks.OrderBy(mark => mark.X), marks);
         }
 
+        [Theory]
+        [InlineData(false, 1219f)]
+        [InlineData(true, 1218.5f)]
+        public void TierMarks_ShouldEndWhereTheMockupEndsThem(bool selected, float centre)
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[selected ? 3 : 1];
+
+            var last = Layout.Rows.TierMarks(row, tier: 2)[^1];
+
+            Assert.InRange(last.X + last.Width / 2f, centre - 0.5f, centre + 0.5f);
+        }
+
         [Fact]
         public void ScrollbarThumb_ListThatFits_ShouldBeHidden()
         {
@@ -191,6 +203,24 @@ namespace DTXMania.Test.UI
             AssertDisjointOnScreen(slots);
             if (!captions)
                 Assert.Equal(new[] { 888, 1008, 1128 }, slots.Select(slot => slot.X));
+        }
+
+        [Theory]
+        [InlineData(SongSelectionTab.AllSongs, NeonIcon.AllSongs)]
+        [InlineData(SongSelectionTab.RecentPlays, NeonIcon.Recent)]
+        [InlineData(SongSelectionTab.Bookmarks, NeonIcon.Bookmarks)]
+        public void TabIcon_ShouldBeTheTabsOwnPicture(SongSelectionTab tab, object icon)
+        {
+            Assert.Equal((NeonIcon)icon, Layout.Tabs.Icon(tab));
+        }
+
+        [Theory]
+        [InlineData(0, 398f)]
+        [InlineData(1, 502f)]
+        [InlineData(2, 616.5f)]
+        public void FactCaption_ShouldLeanWithTheBandAsInTheMockup(int cell, float centre)
+        {
+            Assert.InRange(Layout.Facts.CaptionCenter(cell).X, centre - 0.6f, centre + 0.6f);
         }
 
         [Theory]
@@ -229,11 +259,29 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
-        public void ClickTargets_UnderAnOverlay_ShouldDropTheTabsAndTheHintSwitch()
+        public void ClickTargets_UnderAnOverlay_ShouldBeNone()
         {
-            var targets = Layout.ClickTargets(keyboardHints: false, captions: false, allSongs: true, overlayOpen: true);
+            var help = Layout.Help.Ring(keyboardHints: false, captions: false, allSongs: true).Center;
 
-            Assert.Equal(new[] { NeonTargetKind.Search, NeonTargetKind.Help }, targets.Select(target => target.Kind));
+            Assert.Empty(Layout.ClickTargets(keyboardHints: false, captions: false, allSongs: true, overlayOpen: true));
+            Assert.Null(Layout.HitTest(
+                Layout.ListHeader.SearchIcon.Center, false, false, allSongs: true, overlayOpen: true));
+            Assert.Null(Layout.HitTest(help, false, false, allSongs: true, overlayOpen: true));
+        }
+
+        [Theory]
+        // The "?" takes the next place in the mockup's footer flow, after the last hint.
+        [InlineData(false, true, 619)]
+        [InlineData(true, true, 729)]
+        [InlineData(false, false, 527)]
+        [InlineData(true, false, 611)]
+        public void HelpTarget_KeyboardFooter_ShouldFollowTheLastHint(bool captions, bool allSongs, int left)
+        {
+            var help = Assert.Single(
+                Layout.ClickTargets(keyboardHints: true, captions, allSongs, overlayOpen: false),
+                target => target.Kind == NeonTargetKind.Help);
+
+            Assert.Equal(new Rectangle(left, 675, 30, 30), help.Bounds);
         }
 
         [Fact]
@@ -303,18 +351,33 @@ namespace DTXMania.Test.UI
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void CardText_ShouldRunDownTheMiddleOfTheCard(bool selected)
+        public void CardText_ShouldRunDownTheSlantedMiddleOfTheCard(bool selected)
         {
             var card = Layout.Cards.Resolve(4, 2)[selected ? 2 : 0];
 
             var text = Layout.Cards.Text(card, selected);
 
             var anchors = new[] { text.NameCenter, text.LevelCenter, text.RateCenter };
-            Assert.All(anchors, anchor => Assert.Equal(card.Center.X, anchor.X));
+            // The mockup skews the card 6 degrees about its centre, so the top sits to the right.
+            float lean = MathF.Tan(MathHelper.ToRadians(6f));
+            Assert.All(anchors, anchor => Assert.Equal(
+                card.Center.X + (card.Center.Y - anchor.Y) * lean, anchor.X, 3));
             Assert.All(anchors, anchor => Assert.InRange(anchor.Y, card.Top, card.Bottom));
             Assert.Equal(anchors.OrderBy(anchor => anchor.Y), anchors);
             Assert.InRange(text.DecimalsY, text.LevelCenter.Y, text.RateCenter.Y);
             Assert.InRange(text.NameMaxWidth, 1, card.Width);
+        }
+
+        [Theory]
+        [InlineData(2, true, 440.6f, 430.4f)]
+        [InlineData(0, false, 110.4f, 101.6f)]
+        public void CardText_ShouldCentreNameAndRateWhereTheMockupDoes(
+            int index, bool selected, float name, float rate)
+        {
+            var text = Layout.Cards.Text(Layout.Cards.Resolve(4, 2)[index], selected);
+
+            Assert.InRange(text.NameCenter.X, name - 0.6f, name + 0.6f);
+            Assert.InRange(text.RateCenter.X, rate - 0.6f, rate + 0.6f);
         }
 
         [Fact]
@@ -377,7 +440,7 @@ namespace DTXMania.Test.UI
         {
             var parts = Layout.PadFooter.Pads.Select(pad => pad.Bounds)
                 .Concat(Layout.PadFooter.Icons.Select(icon => icon.Bounds))
-                .Append(Layout.Help.Ring(keyboardHints: false, captions: false));
+                .Append(Layout.Help.Ring(keyboardHints: false, captions: false, allSongs: true));
 
             AssertDisjointOnScreen(parts);
         }
@@ -391,7 +454,8 @@ namespace DTXMania.Test.UI
 
             Assert.Equal(new[] { "TAB", "B", "BKSP" }, hints.Select(hint => hint.Key));
             Assert.Equal(new[] { "TAB", "B" }, Layout.KeyFooter.Hints(captions, allSongs: false).Select(hint => hint.Key));
-            var parts = hints.Select(hint => hint.Keycap).Append(Layout.Help.Ring(keyboardHints: true, captions));
+            var parts = hints.Select(hint => hint.Keycap)
+                .Append(Layout.Help.Ring(keyboardHints: true, captions, allSongs: true));
             if (captions)
                 Assert.All(hints, hint => Assert.True(hint.CaptionLeft.X > hint.Keycap.Right));
             else

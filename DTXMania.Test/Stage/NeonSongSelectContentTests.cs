@@ -107,6 +107,27 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void Create_MoreThanFiveChartsAndNoDrumChart_ShouldRaiseNoCardForTheSixth()
+        {
+            // Without a drum chart song select starts the first chart listed, here the sixth slot.
+            var charts = new[] { 6, 1, 2, 3, 4, 5 }
+                .Select(slot => new SongChart
+                {
+                    FilePath = $"guitar{slot}.dtx",
+                    HasGuitarChart = true,
+                    GuitarLevel = 10 * slot,
+                    DifficultyLevel = slot
+                })
+                .ToArray();
+            var node = Node(charts);
+
+            var content = NeonSongSelectContent.Create(node, 0, 100);
+
+            Assert.Equal(5, content.Cards.Count);
+            Assert.Equal(-1, content.SelectedCard);
+        }
+
+        [Fact]
         public void Create_ChartSlots_ShouldColourCardsBySlotAndClampToTheFiveTiers()
         {
             var node = Node(
@@ -166,27 +187,19 @@ namespace DTXMania.Test.Stage
         [Theory]
         [InlineData(100)]
         [InlineData(75)]
-        public void Create_FailedOnlyScore_ShouldShowValuesWithoutRankOrRate(int speed)
+        public void Create_FailedOnlyScore_ShouldShowTheRingDashesAndNoClears(int speed)
         {
             var chart = Drum(50);
             var node = Node(chart);
-            AddScore(node, chart, 0, new SongScore
-            {
-                PlaySpeedPercent = speed,
-                PlayCount = 2,
-                BestScore = 500,
-                MaxCombo = 12,
-                HighSkill = 0
-            });
+            // A failed run writes no best (HPA-734): only the play count moves.
+            AddScore(node, chart, 0, new SongScore { PlaySpeedPercent = speed, PlayCount = 1 });
 
             var content = NeonSongSelectContent.Create(node, 0, speed);
 
             Assert.Equal(Dash, Assert.Single(content.Cards).Rate);
-            Assert.Equal(TexturePath.NeonRankEmpty, content.Record!.BadgePath);
-            Assert.Equal("500", content.Record.BestScore);
-            Assert.Equal("0.00", content.Record.Skill);
-            Assert.Equal("12", content.Record.MaxCombo);
-            Assert.Equal("0", content.Record.Clears);
+            Assert.Equal(
+                new NeonRecord(TexturePath.NeonRankEmpty, Dash, Dash, Dash, "0"),
+                content.Record);
         }
 
         [Theory]
