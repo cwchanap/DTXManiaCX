@@ -198,5 +198,21 @@ namespace DTXMania.Test.Stage
             Assert.Null(ReflectionHelpers.GetPrivateField<IFont>(stage, "_historyFont"));
         }
 
+        // HPA-1165: the text strip draws only while the corner-tab control is absent.
+        [Theory]
+        [InlineData(true, true, false)]  // ShowTabs with the control loaded: icons replace the labels
+        [InlineData(true, false, true)]  // ShowTabs without the control: strip draws as before
+        [InlineData(false, true, false)]
+        [InlineData(false, false, false)]
+        public void ShouldDrawTextTabStrip_ShouldDrawOnlyWhenShowTabsSetWithoutCornerTabs(
+            bool showTabs, bool hasCornerTabs, bool expected)
+        {
+            var theme = showTabs
+                ? SkinTheme.Parse(new[] { "SongSelect.ShowTabs=true" })
+                : SkinTheme.Empty;
+
+            Assert.Equal(expected, SongSelectionStage.ShouldDrawTextTabStrip(theme, hasCornerTabs));
+        }
+
     }
 }

@@ -39,7 +39,9 @@ namespace DTXMania.Test.Stage
             };
         }
 
-        public static SongSelectionStage CreateStage(BaseGame? game = null)
+        public static SongSelectionStage CreateStage(
+            BaseGame? game = null,
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null)
         {
             game ??= CreateGame();
             // HPA-801: every test stage gets its own game-owned library over a
@@ -51,7 +53,7 @@ namespace DTXMania.Test.Stage
             TestTempArtifactTracker.RegisterFile(databasePath);
             SetPrivateField(game, "_songLibrary", new SongLibrary(new SongDatabase(databasePath)));
             EnsureSharedInputManager(game);
-            return CreateWithResourceManagerLoader(game, createPreviewInstance: null);
+            return CreateWithResourceManagerLoader(game, createPreviewInstance: null, mouseStateProvider);
         }
 
         // HPA-1224: factory stages resolve ordinary preview loads synchronously through
@@ -59,13 +61,15 @@ namespace DTXMania.Test.Stage
         // stubbing TryLoadSound. Tests that need to hold a load open pass their own loader.
         private static SongSelectionStage CreateWithResourceManagerLoader(
             BaseGame game,
-            Func<DTXMania.Game.Lib.Resources.ISound?, DTXMania.Game.Lib.Resources.ISoundInstance?>? createPreviewInstance)
+            Func<DTXMania.Game.Lib.Resources.ISound?, DTXMania.Game.Lib.Resources.ISoundInstance?>? createPreviewInstance,
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null)
         {
             SongSelectionStage? stage = null;
             var loader = new ResourceManagerAssetLoader(() => stage == null
                 ? null
                 : GetPrivateField<DTXMania.Game.Lib.Resources.IResourceManager>(stage, "_resourceManager"));
-            stage = new SongSelectionStage(game, createPreviewInstance, assetLoader: loader);
+            stage = new SongSelectionStage(game, createPreviewInstance, assetLoader: loader,
+                mouseStateProvider: mouseStateProvider);
             return stage;
         }
 
@@ -164,7 +168,8 @@ namespace DTXMania.Test.Stage
             SongLibrary? library = null,
             Func<Task<List<SongListNode>>>? loadRecentPlaysAsync = null,
             Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
-            Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null)
+            Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null,
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null)
         {
             var game = CreateGame();
             library ??= new SongLibrary(new SongDatabase(RegisterSongDatabasePath()));
@@ -181,7 +186,8 @@ namespace DTXMania.Test.Stage
                     logger,
                     loadRecentPlaysAsync,
                     loadBookmarkedNodesAsync,
-                    setBookmarkAsync));
+                    setBookmarkAsync),
+                mouseStateProvider: mouseStateProvider);
             return (stage, tabs!);
         }
 
