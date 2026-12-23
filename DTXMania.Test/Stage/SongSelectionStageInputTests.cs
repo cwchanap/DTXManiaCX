@@ -630,6 +630,147 @@ namespace DTXMania.Test.Stage
             public override bool IsKeyPressed(int keyCode) => false;
         }
 
+        // HPA-1165: corner-tab clicks are suppressed while Quick Settings covers the stage.
+        [Fact]
+        public void HandleInput_WhileQuickSettingsIsOpen_ShouldNotSwitchTabOnIconClick()
+        {
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
+            var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
+            SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var popup = new QuickSettingsPopup();
+            popup.Open(Array.Empty<IConfigItem>());
+            SetPrivateField(stage, "_quickSettingsPopup", popup);
+
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+        }
+
+        // HPA-1165: activation seeds the previous mouse state, so a button still held
+        // from the previous stage produces no click edge on the first update.
+        [Fact]
+        public void HandleInput_AfterSeedMouseState_WhenButtonAlreadyHeld_ShouldProduceNoClickUntilTheNextPress()
+        {
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+            var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
+            SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+
+            // What Activate does: seed the previous state from the provider.
+            InvokePrivateMethod(stage, "SeedMouseState");
+
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            cursorSound.Verify(
+                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Never);
+
+            // A fresh press after the release still switches: the seed suppressed only
+            // the stale held button, not the route.
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSelectionTab.RecentPlays, tabs.ActiveTab);
+            cursorSound.Verify(
+                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Once);
+        }
+
+        // HPA-1165: with a window size other than 1280x720 a REAL click is mapped
+        // through IStageGame.MapMouseToVirtual before corner-tab hit-testing.
+        [Fact]
+        public void HandleInput_RealClickOnLargerWindow_ShouldMapThroughMapMouseToVirtual()
+        {
+            var windowClick = new Point(2400, 150);
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.MapMouseToVirtual(windowClick)).Returns(new Point(936, 40));
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(2400, 150, pressed: true);
+            var stage = new SongSelectionStage(game.Object, null, mouseStateProvider: () => mouseState);
+            SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            game.Verify(g => g.MapMouseToVirtual(windowClick), Times.Once);
+            var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal(SongSelectionTab.RecentPlays.ToString(), telemetry.SongSelectTab);
+            cursorSound.Verify(
+                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Once);
+        }
+
+        // HPA-1165: an INJECTED click arrives already in 1280x720 space and must NOT
+        // be mapped — here mapping would return null (letterbox) and eat the click.
+        [Fact]
+        public void HandleInput_InjectedClickOnLargerWindow_ShouldNotBeMapped()
+        {
+            var game = new Mock<IStageGame>();
+            game.Setup(g => g.MapMouseToVirtual(It.IsAny<Point>())).Returns((Point?)null);
+            var inputManager = new DTXMania.Test.Helpers.FakeInputManager();
+            inputManager.InjectMouseClick(936, 40);
+            inputManager.Update(); // deliver this update's injected click
+            var stage = new SongSelectionStage(
+                game.Object, null,
+                mouseStateProvider: () => DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false));
+            SetPrivateField(stage, "_inputManager", inputManager);
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            game.Verify(g => g.MapMouseToVirtual(It.IsAny<Point>()), Times.Never);
+            var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal(SongSelectionTab.RecentPlays.ToString(), telemetry.SongSelectTab);
+            cursorSound.Verify(
+                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Once);
+        }
+
+        // HPA-1165: corner-tab control loaded the way InitializeUI loads it.
+        // Moq requires a void delegate with parameter types matching the set-up method
+        // (the out slot is assigned inside the callback; the return comes from Returns).
+        private delegate void TryLoadTextureOut(string path, out ITexture texture);
+
+        private static DTXMania.Game.Lib.Stage.SongSelection.SongSelectionCornerTabs CreateLoadedCornerTabs()
+        {
+            var resources = new Mock<IResourceManager>();
+            foreach (var path in new[]
+            {
+                TexturePath.SongListTabAll,
+                TexturePath.SongListTabRecent,
+                TexturePath.SongListTabBookmarks,
+                TexturePath.SongListTabCursor,
+            })
+            {
+                var texture = new Mock<ITexture>();
+                texture.SetupGet(t => t.Width).Returns(72);
+                texture.SetupGet(t => t.Height).Returns(63);
+                ITexture textureObject = texture.Object;
+                resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
+                    .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                    {
+                        outTexture = textureObject;
+                    }))
+                    .Returns(true);
+            }
+
+            return DTXMania.Game.Lib.Stage.SongSelection.SongSelectionCornerTabs.TryLoad(
+                resources.Object, hasListHeader: true)!;
+        }
+
         private sealed class PassthroughFilterService : ISongListFilterService
         {
             public int? PlaySpeedPercent { get; private set; }

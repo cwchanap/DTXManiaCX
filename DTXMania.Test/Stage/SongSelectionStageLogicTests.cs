@@ -1923,12 +1923,13 @@ namespace DTXMania.Test.Stage
             Mock<IResourceManager> resourceManager,
             Mock<IConfigManager> configManager,
             Mock<IFont> uiFont,
-            out SpriteFont uiFontSprite)
+            out SpriteFont uiFontSprite,
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null)
         {
             var game = CreateGame();
             SetPrivateField(game, "_graphicsDeviceService", new StubGraphicsDeviceService());
 
-            var stage = CreateStage(game);
+            var stage = CreateStage(game, mouseStateProvider);
             uiFontSprite = CreateHeadlessSpriteFont();
             uiFont.SetupGet(f => f.SpriteFont).Returns(uiFontSprite);
 
@@ -1992,6 +1993,203 @@ namespace DTXMania.Test.Stage
             Assert.Equal(
                 SongSelectionUILayout.UILabels.PlaybackProfile.TextScale,
                 label.CaptionScale);
+        }
+
+        // HPA-1165: corner-tab skin art for InitializeUI tests. The header probe goes
+        // through TryLoadTexture (SongListDisplay probes it for HasListHeader); the four
+        // tab files load through LoadOptionalTexture (SongSelectionCornerTabs.TryLoad).
+        private static readonly string[] CornerTabPaths =
+        {
+            TexturePath.SongListTabAll,
+            TexturePath.SongListTabRecent,
+            TexturePath.SongListTabBookmarks,
+            TexturePath.SongListTabCursor,
+        };
+
+        private static Mock<ITexture> CreateTabTextureMock(string path)
+        {
+            var texture = new Mock<ITexture>();
+            texture.SetupGet(t => t.SourcePath).Returns(path);
+            texture.SetupGet(t => t.Width).Returns(72);
+            texture.SetupGet(t => t.Height).Returns(63);
+            return texture;
+        }
+
+        /// <summary>
+        /// Sets up the four tab files as loadable; headerDecodes controls whether the
+        /// song-list header probe succeeds (hasListHeader) or reports an undecodable
+        /// file (failed probe with the 1x1 fallback in the out slot).
+        /// </summary>
+        private static void SetupCornerTabSkinArt(Mock<IResourceManager> resourceManager, bool headerDecodes)
+        {
+            var header = CreateTabTextureMock(TexturePath.SongListHeaderPanel);
+            header.SetupGet(t => t.Width).Returns(1280);
+            header.SetupGet(t => t.Height).Returns(500);
+            ITexture headerTexture = header.Object;
+            resourceManager
+                .Setup(r => r.TryLoadTexture(TexturePath.SongListHeaderPanel, out It.Ref<ITexture>.IsAny))
+                .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                {
+                    outTexture = headerTexture;
+                }))
+                .Returns(headerDecodes);
+            foreach (var path in CornerTabPaths)
+            {
+                var texture = CreateTabTextureMock(path);
+                ITexture textureObject = texture.Object;
+                resourceManager.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
+                    .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                    {
+                        outTexture = textureObject;
+                    }))
+                    .Returns(true);
+            }
+        }
+
+        // Moq requires a void delegate with parameter types matching the set-up method
+        // (the out slot is assigned inside the callback; the return comes from Returns).
+        private delegate void TryLoadTextureOut(string path, out ITexture texture);
+
+        private static SongSelectionCornerTabs CreateLoadedCornerTabs()
+        {
+            var resources = new Mock<IResourceManager>();
+            foreach (var path in CornerTabPaths)
+            {
+                var texture = CreateTabTextureMock(path);
+                ITexture textureObject = texture.Object;
+                resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
+                    .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                    {
+                        outTexture = textureObject;
+                    }))
+                    .Returns(true);
+            }
+
+            return SongSelectionCornerTabs.TryLoad(resources.Object, hasListHeader: true)!;
+        }
+
+        [Fact]
+        public void InitializeUI_WhenSkinShipsHeaderAndAllTabs_ShouldLoadCornerTabsAndUseDefaultCaptionPosition()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _);
+            SetupCornerTabSkinArt(resourceManager, headerDecodes: true);
+            resourceManager.SetupGet(r => r.CurrentTheme)
+                .Returns(SkinTheme.Parse(new[] { "SongSelect.ShowTabs=true" }));
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+
+            var control = GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs");
+            Assert.NotNull(control);
+            // ShowTabs=true no longer moves the playback caption onto the tab strip
+            // when the corner-tab control is loaded.
+            var label = GetPrivateField<SongSelectionStage.PlaybackProfileLabel>(
+                stage, "_playbackProfileLabel");
+            Assert.Equal(
+                SongSelectionUILayout.UILabels.PlaybackProfile.Position,
+                label!.Position);
+        }
+
+        [Fact]
+        public void InitializeUI_SecondCall_ShouldReleaseThePreviousCornerTabControl()
+        {
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _);
+            var textures = CornerTabPaths.ToDictionary(
+                path => path, path => CreateTabTextureMock(path));
+            ITexture headerTexture = CreateTabTextureMock(TexturePath.SongListHeaderPanel).Object;
+            resourceManager
+                .Setup(r => r.TryLoadTexture(TexturePath.SongListHeaderPanel, out It.Ref<ITexture>.IsAny))
+                .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                {
+                    outTexture = headerTexture;
+                }))
+                .Returns(true);
+            foreach (var path in CornerTabPaths)
+            {
+                var texture = textures[path];
+                ITexture textureObject = texture.Object;
+                resourceManager.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
+                    .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                    {
+                        outTexture = textureObject;
+                    }))
+                    .Returns(true);
+            }
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+            var first = GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs");
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+            var second = GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs");
+
+            Assert.NotSame(first, second);
+            // The replaced control released every texture it held, exactly once.
+            foreach (var texture in textures.Values)
+                texture.Verify(t => t.RemoveReference(), Times.Once);
+        }
+
+        [Fact]
+        public void Deactivate_WithCornerTabsLoaded_ShouldReleaseAndClearTheControl()
+        {
+            var stage = CreateStage();
+            var resources = new Mock<IResourceManager>();
+            var textures = CornerTabPaths.ToDictionary(
+                path => path, path => CreateTabTextureMock(path));
+            foreach (var path in CornerTabPaths)
+            {
+                var texture = textures[path];
+                ITexture textureObject = texture.Object;
+                resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
+                    .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                    {
+                        outTexture = textureObject;
+                    }))
+                    .Returns(true);
+            }
+            SetPrivateField(stage, "_cornerTabs",
+                SongSelectionCornerTabs.TryLoad(resources.Object, hasListHeader: true));
+
+            stage.Deactivate();
+
+            foreach (var texture in textures.Values)
+                texture.Verify(t => t.RemoveReference(), Times.Once);
+            Assert.Null(GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs"));
+        }
+
+        [Fact]
+        public void InitializeUI_WhenHeaderExistsButCannotBeDecoded_ShouldNotLoadCornerTabsOrClickTargets()
+        {
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(841, 40, pressed: false);
+            var resourceManager = new Mock<IResourceManager>();
+            var configManager = new Mock<IConfigManager>();
+            var uiFont = new Mock<IFont>();
+            var stage = CreateStageForInitializeUI(resourceManager, configManager, uiFont, out _,
+                () => mouseState);
+            // The header file exists but cannot be decoded (failed probe, fallback in the
+            // out slot); the four tab images themselves load fine.
+            SetupCornerTabSkinArt(resourceManager, headerDecodes: false);
+
+            InvokePrivateMethod(stage, "InitializeUI", uiFont.Object);
+
+            Assert.Null(GetPrivateField<SongSelectionCornerTabs?>(stage, "_cornerTabs"));
+
+            // No click targets: a press over the All Songs icon area does nothing.
+            SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(841, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+            stage.PopulateTelemetry(telemetry);
+            Assert.Equal(SongSelectionTab.AllSongs.ToString(), telemetry.SongSelectTab);
+            cursorSound.Verify(
+                x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Never);
         }
 
         [Fact]
@@ -5059,33 +5257,60 @@ namespace DTXMania.Test.Stage
 
         #endregion
 
-        #region ProcessModalKeys – first-click mouse handling (issue 2)
+        #region HandleInput – first-click mouse handling (issue 2)
 
         [Fact]
-        public void ProcessModalKeys_WhenPreviousMouseStateIsNull_ShouldStillDetectClick()
+        public void HandleInput_WhileSearchFilterIsOpen_MousePressFrames_ShouldGiveTheModalOneClick()
         {
-            // On the first modal open, _previousMouseState is null.
-            // The click should still register (null treated as "released").
-            var stage = CreateStage();
+            // One click per update: the released frame stores the previous state, the
+            // press edge gives the modal its click, a held frame gives it nothing,
+            // and the release frame clears the edge. Frames run through the
+            // mouseStateProvider seam — no host cursor involved.
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: false);
+            var stage = CreateStage(mouseStateProvider: () => mouseState);
             var inputManager = new CommandSimulatingInputManager();
             SetPrivateField(stage, "_inputManager", inputManager);
 
-            var fakeTextSource = new Mock<ITextInputSource>();
-            var modal = new SongSearchFilterModal(fakeTextSource.Object);
+            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
             modal.Open(SongFilterCriteria.Default);
             SetPrivateField(stage, "_searchFilterModal", modal);
 
-            // _previousMouseState defaults to null — don't set it
-            Assert.Null(GetPrivateField<Microsoft.Xna.Framework.Input.MouseState?>(stage, "_previousMouseState"));
+            // Released frame, pressed frame (the modal sees its click).
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
 
-            // ProcessModalKeys reads Mouse.GetState() and checks the click condition.
-            // We can't easily control Mouse.GetState() in a unit test, but we can verify
-            // that the null check logic is correct by inspecting the method doesn't throw,
-            // and that _previousMouseState is populated after the call.
-            InvokePrivateMethod(stage, "ProcessModalKeys", modal);
+            // (500, 295) is the MinLevel input: the click focused it and the modal stays open.
+            Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
 
-            // After the call, _previousMouseState should be populated (not null)
-            Assert.NotNull(GetPrivateField<Microsoft.Xna.Framework.Input.MouseState?>(stage, "_previousMouseState"));
+            // Pressed frame (held, now over the MaxLevel input): no second click, so the
+            // focus must stay on MinLevel. Released frame changes nothing either.
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(700, 295, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(700, 295, pressed: false);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
+        }
+
+        [Fact]
+        public void HandleInput_WhileSearchFilterIsOpen_InjectedClick_ShouldReachTheModal()
+        {
+            // Injected clicks (MCP/E2E) are already in 1280x720 space; the open modal
+            // must still receive them.
+            var stage = CreateStage();
+            var inputManager = new CommandSimulatingInputManager();
+            inputManager.InjectMouseClick(500, 295);
+            inputManager.Update(); // deliver this update's injected click
+            SetPrivateField(stage, "_inputManager", inputManager);
+
+            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
+            modal.Open(SongFilterCriteria.Default);
+            SetPrivateField(stage, "_searchFilterModal", modal);
+
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
         }
 
         #endregion
@@ -5228,32 +5453,75 @@ namespace DTXMania.Test.Stage
 
         #endregion
 
-        #region OpenSearchFilterModal – mouse state reset on reopen (P3 fix)
+        #region OpenSearchFilterModal – no reset, next click still registers (P3 fix)
 
         [Fact]
-        public void OpenSearchFilterModal_ShouldResetPreviousMouseState()
+        public void OpenSearchFilterModal_WhenButtonAlreadyPressed_ShouldStillDetectTheNextClick()
         {
-            // If _previousMouseState was left as Pressed from a prior modal session,
-            // reopening the modal should reset it to null so the first click registers.
-            var stage = CreateStage();
-            var fakeTextSource = new Mock<ITextInputSource>();
-            var modal = new SongSearchFilterModal(fakeTextSource.Object);
+            // Reopening the modal no longer resets the mouse edge state: a button that
+            // was already pressed when the modal opened gives it no click, and the next
+            // fresh press still registers. Frames run through the mouseStateProvider.
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: false);
+            var stage = CreateStage(mouseStateProvider: () => mouseState);
+            var inputManager = new CommandSimulatingInputManager();
+            SetPrivateField(stage, "_inputManager", inputManager);
+
+            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
             SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
 
-            // Simulate stale mouse state from a previous modal session
-            SetPrivateField(stage, "_previousMouseState", new Microsoft.Xna.Framework.Input.MouseState(
-                0, 0, 0,
-                Microsoft.Xna.Framework.Input.ButtonState.Pressed,
-                Microsoft.Xna.Framework.Input.ButtonState.Released,
-                Microsoft.Xna.Framework.Input.ButtonState.Released,
-                Microsoft.Xna.Framework.Input.ButtonState.Released,
-                Microsoft.Xna.Framework.Input.ButtonState.Released));
+            // Released frame, then a press over what is (not yet) the modal — with no
+            // overlay open and no corner-tab control, the click routes nowhere.
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
 
+            // Open the modal while the button stays pressed (no reset anymore).
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
+            Assert.True(modal.IsOpen);
 
-            Assert.Null(GetPrivateField<Microsoft.Xna.Framework.Input.MouseState?>(stage, "_previousMouseState"));
+            // Held frame: no press edge, so the modal sees no click (focus stays SearchBox).
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+            Assert.Equal(SongSearchFilterModal.Field.SearchBox, modal.FocusedField);
+
+            // Release frame, then a fresh press: the first click registers (MinLevel).
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: false);
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(500, 295, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+            Assert.Equal(SongSearchFilterModal.Field.MinLevel, modal.FocusedField);
         }
+
+        [Fact]
+        public void HandleInput_ClickThatClosesSearchFilter_ShouldNotAlsoSwitchTab()
+        {
+            // The frame's single click is consumed by the modal; the same update must
+            // not ALSO route it to the corner tabs (the modal branch returns before
+            // corner-tab routing runs).
+            var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(600, 438, pressed: false);
+            var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
+            SetPrivateField(stage, "_inputManager", new DTXMania.Test.Helpers.FakeInputManager());
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+
+            var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
+            modal.Open(SongFilterCriteria.Default);
+            SetPrivateField(stage, "_searchFilterModal", modal);
+
+            // (600, 438) is the Reset button: the click fires FilterReset and closes the modal.
+            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(600, 438, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.False(modal.IsOpen);
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            cursorSound.Verify(
+                x => x.Play(SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Never);
+        }
+
+        #endregion
 
         private static string? TryFindRepositoryRoot()
         {
@@ -5271,8 +5539,6 @@ namespace DTXMania.Test.Stage
 
             return null;
         }
-
-        #endregion
 
         #region RenderTarget Management Coverage
 

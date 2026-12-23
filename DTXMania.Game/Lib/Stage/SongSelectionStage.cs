@@ -95,6 +95,9 @@ namespace DTXMania.Game.Lib.Stage
         private IInputManager? _inputManager;
         private IConfigManager? _configManager;
 
+        // HPA-1165: mouse sampling seam — production reads Mouse.GetState, tests feed frames.
+        private readonly Func<Microsoft.Xna.Framework.Input.MouseState> _mouseStateProvider;
+
         // Navigation state
         private Stack<SongListNode> _navigationStack;
         private string _currentBreadcrumb = "";
@@ -105,6 +108,11 @@ namespace DTXMania.Game.Lib.Stage
         private SongSearchFilterModal? _searchFilterModal = null;
         private ITextInputSource? _textInputSource = null;
         private Microsoft.Xna.Framework.Input.MouseState? _previousMouseState = null;
+        // HPA-1165: the click offered to the stage this update (1280x720 space), sampled
+        // once at the start of HandleInput; and the corner-tab icon control (null when
+        // the skin art is incomplete).
+        private Microsoft.Xna.Framework.Point? _sampledMouseClick;
+        private SongSelectionCornerTabs? _cornerTabs;
 
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
@@ -213,7 +221,8 @@ namespace DTXMania.Game.Lib.Stage
             Func<Task<List<SongListNode>>>? loadRecentPlaysAsync = null,
             Func<Task<List<SongListNode>>>? loadBookmarkedNodesAsync = null,
             Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null,
-            IBackgroundAssetLoader? assetLoader = null) : base(game)
+            IBackgroundAssetLoader? assetLoader = null,
+            Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null) : base(game)
         {
             if (createTabs != null
                 && (loadRecentPlaysAsync != null || loadBookmarkedNodesAsync != null || setBookmarkAsync != null))
@@ -252,6 +261,8 @@ namespace DTXMania.Game.Lib.Stage
                     loadBookmarkedNodesAsync,
                     setBookmarkAsync);
             _inputManager = game.InputManager;
+            _mouseStateProvider = mouseStateProvider
+                ?? (() => Microsoft.Xna.Framework.Input.Mouse.GetState());
         }
 
         #endregion
@@ -410,6 +421,9 @@ namespace DTXMania.Game.Lib.Stage
             // The stage is cached and its clock restarts, so a hit left over from the
             // last visit must not pair with the first hit of this one.
             _lastDoubleHitPadLane = -1;
+            // HPA-1165: seed the previous mouse state so a button still held from the
+            // previous stage produces no click edge on the first update.
+            SeedMouseState();
         }
 
         public override void Deactivate()
@@ -474,6 +488,10 @@ namespace DTXMania.Game.Lib.Stage
 
             _tabIcons?.RemoveReference();
             _tabIcons = null;
+
+            // HPA-1165: drop the corner-tab control loaded by this activation.
+            _cornerTabs?.Release();
+            _cornerTabs = null;
 
             // Clean up preview sound resources
             ClearPreparedPreviewState();
@@ -685,6 +703,12 @@ namespace DTXMania.Game.Lib.Stage
             {
                 _songListDisplay.SetEnhancedRendering(false);
             }
+
+            // HPA-1165: corner tab icons load only when the song list header really
+            // loaded; the stage instance is cached, so a control from a previous
+            // activation is released before this skin's load replaces it.
+            _cornerTabs?.Release();
+            _cornerTabs = SongSelectionCornerTabs.TryLoad(_resourceManager, _songListDisplay.HasListHeader, Logger);
 
             // Create DTXManiaNX-style status panel
             // Position using centralized layout constants
@@ -2264,6 +2288,10 @@ namespace DTXMania.Game.Lib.Stage
             if (_currentPhase == StagePhase.Inactive)
                 return;
 
+            // HPA-1165: advance the corner-tab ring toward the active tab every frame
+            // (after input, so a click switch this frame starts its slide now).
+            _cornerTabs?.Update(deltaTime, _tabs.ActiveTab);
+
             // Preview sound and image waits only count while the list is at rest (HPA-1224).
             // Sampled after input so a key that starts a scroll this frame already stops them.
             bool isListMoving = _songListDisplay?.IsScrolling == true;
@@ -2356,6 +2384,12 @@ namespace DTXMania.Game.Lib.Stage
                     _playbackProfileLabel.Draw(spriteBatch, deltaTime);
             }
 
+            // HPA-1165: the corner tab icons sit on the song list header — drawn after
+            // the header and footer panels in both layering orders so they stay on top
+            // of the header, and never while an overlay covers the stage.
+            if (_cornerTabs != null && !IsOverlayOpen)
+                _cornerTabs.Draw(spriteBatch, _tabs.ActiveTab);
+
             // Draw empty-state message when the active filter returns no results.
             // Only on the All Songs tab (filter is All-Songs-only) and skipped while the
             // search modal is open to avoid overlaying the modal / the Recent empty state.
@@ -2386,7 +2420,7 @@ namespace DTXMania.Game.Lib.Stage
             // Prefer the shared body font, but still draw when only the tab face loaded.
             if ((_tabIcons != null || _font != null || _tabFont != null)
                 && !IsOverlayOpen
-                && ResolveShowTabs(CurrentTheme))
+                && ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null))
             {
                 DrawTabBar(spriteBatch);
             }
@@ -2452,6 +2486,9 @@ namespace DTXMania.Game.Lib.Stage
             if (_inputManager == null)
                 return;
 
+            // HPA-1165: sample the mouse ONCE per update, before anything consumes it.
+            SampleMouseClick();
+
             if (_quickSettingsPopup != null && _quickSettingsPopup.IsOpen)
             {
                 var commands = _inputManager.GetInputCommands();
@@ -2473,6 +2510,16 @@ namespace DTXMania.Game.Lib.Stage
             DetectTabSwitchKey();
             DetectBookmarkKey();
 
+            // HPA-1165: the corner tabs take the sampled click only when no overlay is
+            // open (a Backspace that opened the modal this frame suppresses the click).
+            // A click on the active icon is a no-op; a click on another icon switches
+            // once with the cursor sound.
+            if (_sampledMouseClick is { } click && !IsOverlayOpen
+                && _cornerTabs?.HitTest(click) is SongSelectionTab tab && tab != _tabs.ActiveTab)
+            {
+                SwitchToTab(tab);
+            }
+
             // If the modal was just opened this frame, skip processing normal
             // input commands so queued navigation/Back inputs don't leak through
             // underneath the modal on the same frame.
@@ -2481,6 +2528,35 @@ namespace DTXMania.Game.Lib.Stage
 
             ProcessInputCommands();
         }
+
+        /// <summary>
+        /// HPA-1165: sample the mouse once per update at the start of input handling.
+        /// One click reaches the stage per update: a real left-button press edge
+        /// (mapped into the 1280x720 virtual canvas) wins over an injected click
+        /// (already in virtual space, never mapped). Storing the current state here
+        /// keeps every consumer — the Search &amp; Filter modal and the corner tabs —
+        /// on the same sampled click.
+        /// </summary>
+        private void SampleMouseClick()
+        {
+            var mouseState = _mouseStateProvider();
+            bool isPressEdge =
+                (_previousMouseState == null
+                    || _previousMouseState.Value.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Released)
+                && mouseState.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed;
+            _sampledMouseClick = isPressEdge
+                ? _game.MapMouseToVirtual(new Microsoft.Xna.Framework.Point(mouseState.X, mouseState.Y))
+                : _inputManager?.InjectedMouseClick is { } injected
+                    ? new Microsoft.Xna.Framework.Point(injected.X, injected.Y)
+                    : null;
+            _previousMouseState = mouseState;
+        }
+
+        /// <summary>
+        /// HPA-1165: seed the previous mouse state from the provider on activation so
+        /// a button still held from the previous stage produces no click edge.
+        /// </summary>
+        private void SeedMouseState() => _previousMouseState = _mouseStateProvider();
 
         private void DetectOpenSearchKey()
         {
@@ -2600,20 +2676,12 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // 3. Mouse click routing for modal buttons
-            //    Treat a null previous state as "all buttons released" so that the
-            //    very first click after the modal opens is not silently swallowed. The modal's
-            //    button rects are authored in the fixed 1280x720 virtual canvas, so map the raw
-            //    window mouse coords into virtual space before hit-testing; a click on the
-            //    letterbox bars maps to null and is ignored.
-            var mouseState = Microsoft.Xna.Framework.Input.Mouse.GetState();
-            if ((_previousMouseState == null ||
-                 _previousMouseState.Value.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Released) &&
-                mouseState.LeftButton == Microsoft.Xna.Framework.Input.ButtonState.Pressed &&
-                _game.MapMouseToVirtual(new Microsoft.Xna.Framework.Point(mouseState.X, mouseState.Y)) is { } virtualClick)
-            {
+            //    The click was sampled once at the start of HandleInput (edge-detected
+            //    and mapped into the fixed 1280x720 virtual canvas) and is offered to
+            //    the modal here; the corner tabs never see it because HandleInput
+            //    returns right after this.
+            if (_sampledMouseClick is { } virtualClick)
                 modal.HandleClick(virtualClick);
-            }
-            _previousMouseState = mouseState;
         }
 
         /// <summary>
@@ -2725,10 +2793,9 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (_tabs.ActiveTab != SongSelectionTab.AllSongs) return;
             if (_searchFilterModal == null) return;
-            // Reset mouse edge-detection state so the first click after the modal
-            // opens is not swallowed (e.g. if the previous modal session ended
-            // with a button press that left _previousMouseState as Pressed).
-            _previousMouseState = null;
+            // HPA-1165: no mouse state reset here. The click state is seeded on
+            // activation and advanced once per update in SampleMouseClick, so the
+            // click that closes this overlay can never also switch a tab.
             // The library is ready once this activation's initializer terminal applied
             // (HPA-799) and a projection exists.
             _searchFilterModal.IsLibraryReady =
@@ -2860,6 +2927,14 @@ namespace DTXMania.Game.Lib.Stage
             theme.GetBool("SongSelect.ShowTabs", false);
 
         /// <summary>
+        /// The text tab strip draws only while the corner-tab control is absent: with
+        /// the icons loaded, "SongSelect.ShowTabs" no longer draws the labels, and the
+        /// playback caption takes its default footer position (HPA-1165).
+        /// </summary>
+        internal static bool ShouldDrawTextTabStrip(ISkinTheme theme, bool hasCornerTabs) =>
+            !hasCornerTabs && ResolveShowTabs(theme);
+
+        /// <summary>
         /// Folder path caption under the header: "SongSelect.ShowBreadcrumb" → false (NX
         /// shows none). An active Search &amp; Filter summary is shown either way.
         /// </summary>
@@ -2928,7 +3003,7 @@ namespace DTXMania.Game.Lib.Stage
                 _playbackProfileLabel.Size =
                     SongSelectionUILayout.UILabels.PlaybackProfile.Size;
                 var tabStrip = ResolveTabStripPosition(CurrentTheme);
-                _playbackProfileLabel.Position = ResolveShowTabs(CurrentTheme)
+                _playbackProfileLabel.Position = ShouldDrawTextTabStrip(CurrentTheme, _cornerTabs != null)
                     ? ResolvePlaybackProfilePosition(tabStrip, MeasureTabStripEndX(tabStrip.X))
                     : SongSelectionUILayout.UILabels.PlaybackProfile.Position;
             }

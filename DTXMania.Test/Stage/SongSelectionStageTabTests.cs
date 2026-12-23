@@ -823,6 +823,85 @@ namespace DTXMania.Test.Stage
             Assert.Same(bookmarkNode, display.SelectedSong);
         }
 
+        // HPA-1165: corner-tab icon clicks route through HandleInput's sampled click.
+
+        // A control loaded the way InitializeUI loads it: header present, all four
+        // tab textures available from the resource manager.
+        // Moq requires a void delegate with parameter types matching the set-up method
+        // (the out slot is assigned inside the callback; the return comes from Returns).
+        private delegate void TryLoadTextureOut(string path, out ITexture texture);
+
+        private static SongSelectionCornerTabs CreateLoadedCornerTabs()
+        {
+            var resources = new Mock<IResourceManager>();
+            foreach (var path in new[]
+            {
+                TexturePath.SongListTabAll,
+                TexturePath.SongListTabRecent,
+                TexturePath.SongListTabBookmarks,
+                TexturePath.SongListTabCursor,
+            })
+            {
+                var texture = new Mock<ITexture>();
+                texture.SetupGet(t => t.Width).Returns(72);
+                texture.SetupGet(t => t.Height).Returns(63);
+                ITexture textureObject = texture.Object;
+                resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
+                    .Callback(new TryLoadTextureOut((string _, out ITexture outTexture) =>
+                    {
+                        outTexture = textureObject;
+                    }))
+                    .Returns(true);
+            }
+
+            return SongSelectionCornerTabs.TryLoad(resources.Object, hasListHeader: true)!;
+        }
+
+        [Fact]
+        public void HandleInput_ClickOnInactiveCornerTabIcon_ShouldSwitchOnceAndPlayCursorSound()
+        {
+            var mouseState = TestMouseStates.At(936, 40, pressed: false);
+            var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
+            SetPrivateField(stage, "_inputManager", new FakeInputManager());
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+            // All Songs is active; the click lands on the Recent icon.
+
+            mouseState = TestMouseStates.At(936, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = TestMouseStates.At(936, 40, pressed: true); // held: no second switch
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = TestMouseStates.At(936, 40, pressed: false);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSelectionTab.RecentPlays, tabs.ActiveTab);
+            cursorSound.Verify(
+                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Once);
+        }
+
+        [Fact]
+        public void HandleInput_ClickOnActiveCornerTabIcon_ShouldNotSwitchAndNotPlayCursorSound()
+        {
+            var mouseState = TestMouseStates.At(841, 40, pressed: false);
+            var (stage, tabs) = CreateStageWithTabs(mouseStateProvider: () => mouseState);
+            SetPrivateField(stage, "_inputManager", new FakeInputManager());
+            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+            var cursorSound = new Mock<ISound>();
+            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+
+            mouseState = TestMouseStates.At(841, 40, pressed: true);
+            InvokePrivateMethod(stage, "HandleInput");
+            mouseState = TestMouseStates.At(841, 40, pressed: false);
+            InvokePrivateMethod(stage, "HandleInput");
+
+            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            cursorSound.Verify(
+                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                Times.Never);
+        }
+
         // Fake InputManager that reports Tab key pressed on the first poll.
         private sealed class TabKeyDetectInputManager : DTXMania.Test.Helpers.FakeInputManager
         {
