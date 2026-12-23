@@ -1,0 +1,302 @@
+using DTXMania.Automation.JsonRpc;
+using DTXMania.Automation.Process;
+using DTXMania.Automation.Support;
+using DTXMania.Automation.Telemetry;
+using DTXMania.E2E.Fixtures;
+using DTXMania.E2E.Support;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.UI.Layout;
+using static DTXMania.E2E.Support.E2EStageHelpers;
+
+namespace DTXMania.E2E;
+
+/// <summary>
+/// HPA-1107 black-box smoke for the CX Neon song select: clicks, keys and drum pads browse the
+/// library and start one chart, and Result's note count proves that chart was played. A second
+/// launch on a skin without a Theme.ini shows that the Neon click targets are not there on
+/// classic skins.
+/// </summary>
+[Trait("Category", "E2E")]
+public sealed class NeonSongSelectSmokeTests
+{
+    // GM drum notes, seeded as MIDI.<note> -> lane.
+    private const int HiHatNote = 42;
+    private const int HighTomNote = 48;
+    private const int LowTomNote = 45;
+    private const int FloorTomNote = 43;
+    private const int RideNote = 51;
+
+    private static readonly IReadOnlyDictionary<string, string> PadRows = new Dictionary<string, string>
+    {
+        [$"MIDI.{HiHatNote}"] = "1",
+        [$"MIDI.{HighTomNote}"] = "4",
+        [$"MIDI.{LowTomNote}"] = "6",
+        [$"MIDI.{FloorTomNote}"] = "7",
+        [$"MIDI.{RideNote}"] = "9",
+    };
+
+    // Two floor tom hits within 0.5 s of game time open Search & Filter. A runner hitch counts
+    // as at most 0.5 s of game time, so single hits are kept a whole second apart.
+    private static readonly TimeSpan FloorTomQuiet = TimeSpan.FromSeconds(1);
+
+    private static readonly SongSelectionTab[] TabCycle =
+        { SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.AllSongs };
+
+    [Fact(Timeout = 420_000)]
+    public async Task CxNeon_ShouldBrowseAndPlayByClicksKeysAndPads()
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(400));
+
+        await RunLaunchAsync("neon", useBundledDefaultSkin: true, cancellation.Token,
+            async (fixture, client, process, state, token) =>
+            {
+                AssertBundledSystemSkin(fixture, state.SkinPath);
+
+                // Clicks, the Recent icon first.
+                foreach (var tab in TabCycle)
+                {
+                    await ClickNeonTabAsync(client, tab, token);
+                    await WaitTabAsync(client, tab, token);
+                }
+
+                foreach (var tab in TabCycle)
+                {
+                    await PressKeyUntilAsync(client, "Tab", t => WaitTabAsync(client, tab, t), token);
+                    // The release has to be processed before the next tap.
+                    await DrawTwiceAsync(client, fixture, $"neon-key-{tab}", token);
+                }
+
+                foreach (var tab in TabCycle)
+                {
+                    await HitAsync(client, FloorTomNote, token);
+                    await WaitTabAsync(client, tab, token);
+                    await Task.Delay(FloorTomQuiet, token);
+                    await DrawTwiceAsync(client, fixture, $"neon-tom-{tab}", token);
+                }
+
+                // All Songs lists the BOX first, then the songs A-Z.
+                await WaitSongAsync(client, E2EFixtureBuilder.NeonBoxTitle, token);
+                await HitAsync(client, LowTomNote, token);
+                await WaitSongAsync(client, E2EFixtureBuilder.NeonMultiSongTitle, token);
+                await HitAsync(client, LowTomNote, token);
+                await WaitSongAsync(client, E2EFixtureBuilder.NeonSoloSongTitle, token);
+                await HitAsync(client, HighTomNote, token);
+                state = await WaitSongAsync(client, E2EFixtureBuilder.NeonMultiSongTitle, token);
+
+                var firstDifficulty = state.SelectedDifficulty;
+                state = await DoubleHitUntilAsync(
+                    client,
+                    HiHatNote,
+                    s => s.SelectedDifficulty != firstDifficulty,
+                    "a hi-hat double hit to change the difficulty",
+                    token);
+                var title = E2EFixtureBuilder.NeonMultiSongTitle;
+                Assert.Equal(title, state.SelectedSongTitle);
+                var difficulty = Assert.NotNull(state.SelectedDifficulty);
+
+                // "?" opens the drum guide, which telemetry does not show. The ride then only
+                // closes it: without the guide it would have started the song.
+                await PressKeyUntilAsync(
+                    client, "OemQuestion", t => DrawTwiceAsync(client, fixture, "neon-guide", t), token);
+                await HitAsync(client, RideNote, token);
+                state = await DrawTwiceAsync(client, fixture, "neon-guide-closed", token);
+                Assert.Equal("SongSelect", state.StageType);
+                Assert.False(state.IsTransitioning, $"The ride hit left song select: {state}");
+
+                await HitAsync(client, RideNote, token);
+                // While a stage is still transitioning in, a snapshot can miss what it was given.
+                var loading = await Eventually.UntilAsync(
+                    t => client.GetGameStateAsync(t),
+                    s => s.StageType is "SongTransition" or "Performance" or "Result" && !s.IsTransitioning,
+                    TimeSpan.FromSeconds(45),
+                    TimeSpan.FromMilliseconds(50),
+                    "one ride hit to leave song select",
+                    token);
+                Assert.Equal(title, loading.SelectedSongTitle);
+                Assert.Equal(difficulty, loading.SelectedDifficulty);
+
+                var result = await WaitForCompletedResultAsync(client, token);
+                // Loading lasts about 3 s, too short to rely on catching; the log proves it ran.
+                Assert.Contains("Stage transition to SongTransition completed", process.StandardOutput);
+                Assert.Equal(title, result.SelectedSongTitle);
+                Assert.Equal(difficulty, result.SelectedDifficulty);
+                // Title and difficulty only repeat the request; the note count names the file.
+                Assert.Equal(E2EFixtureBuilder.NeonMultiNoteCounts[difficulty], result.TotalNotes);
+                await E2EArtifactWriter.WriteJsonAsync(fixture, "neon-result-state.json", result);
+            });
+    }
+
+    [Fact(Timeout = 240_000)]
+    public async Task SkinWithoutThemeIni_ShouldIgnoreTheNeonTabClick()
+    {
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(220));
+
+        await RunLaunchAsync("classic", useBundledDefaultSkin: false, cancellation.Token,
+            async (fixture, client, _, state, token) =>
+            {
+                AssertFixtureSkin(fixture, state.SkinPath);
+
+                await ClickNeonTabAsync(client, SongSelectionTab.RecentPlays, token);
+                state = await DrawTwiceAsync(client, fixture, "classic-click", token);
+                Assert.Equal(nameof(SongSelectionTab.AllSongs), state.SongSelectTab);
+
+                // Tab goes from All Songs to Recent. A click honored late would leave Bookmarks.
+                await PressKeyUntilAsync(
+                    client, "Tab", t => WaitTabAsync(client, SongSelectionTab.RecentPlays, t), token);
+                state = await DrawTwiceAsync(client, fixture, "classic-tab", token);
+                Assert.Equal(nameof(SongSelectionTab.RecentPlays), state.SongSelectTab);
+            });
+    }
+
+    /// <summary>
+    /// Runs one game on a fresh fixture: starts it, waits for All Songs with the first row
+    /// selected, runs the scenario and keeps the evidence.
+    /// </summary>
+    private static async Task RunLaunchAsync(
+        string prefix,
+        bool useBundledDefaultSkin,
+        CancellationToken cancellationToken,
+        Func<E2EFixture, JsonRpcGameClient, GameProcessDriver, GameStateSnapshot, CancellationToken, Task> scenario)
+    {
+        var fixture = E2EFixtureBuilder.BuildNeonSongSelectFixture(
+            Path.Combine(Path.GetTempPath(), $"dtxmaniacx-e2e-neon-{prefix}-{Guid.NewGuid():N}"),
+            E2EGameLaunch.ResolveRepoRoot(),
+            E2EGameLaunch.ResolveApiPort(),
+            useBundledDefaultSkin);
+        fixture = fixture with { ArtifactRoot = Path.Combine(fixture.ArtifactRoot, "neon-song-select", prefix) };
+        E2EConfigPersistence.SeedRows(fixture, PadRows);
+
+        await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
+        var (process, client) = (bundle.Process, bundle.Client);
+        try
+        {
+            process.Start(E2EGameLaunch.CreateOptions(fixture, enableSimulatedMidi: true));
+            await process.WaitForStartupAsync(
+                client.GetHealthAsync,
+                TimeSpan.FromSeconds(60),
+                TimeSpan.FromMilliseconds(500),
+                cancellationToken);
+            await WaitForSettledStageAsync(client, "Title", TimeSpan.FromSeconds(45), cancellationToken);
+            await Task.Delay(500, cancellationToken);
+            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), cancellationToken);
+            var state = await Eventually.UntilAsync(
+                t => client.GetGameStateAsync(t),
+                s => s.StageType == "SongSelect"
+                    && !s.IsTransitioning
+                    && s.StagePhase == "Normal"
+                    && s.SongSelectTab == nameof(SongSelectionTab.AllSongs)
+                    && s.SelectedSongTitle == E2EFixtureBuilder.NeonBoxTitle,
+                TimeSpan.FromSeconds(45),
+                TimeSpan.FromMilliseconds(250),
+                $"All Songs showing '{E2EFixtureBuilder.NeonBoxTitle}'",
+                cancellationToken);
+
+            await scenario(fixture, client, process, state, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            await WriteFailureArtifactsAsync(client, fixture, prefix, lastState: null, ex);
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                E2EArtifactWriter.CopyFixtureFiles(fixture);
+                await E2EArtifactWriter.WriteTextAsync(fixture, $"{prefix}-stdout.log", process.StandardOutput);
+                await E2EArtifactWriter.WriteTextAsync(fixture, $"{prefix}-stderr.log", process.StandardError);
+            }
+            catch (Exception cleanup)
+            {
+                Console.Error.WriteLine($"[neon-song-select] cleanup write failed: {cleanup}");
+            }
+        }
+    }
+
+    private static Task<GameStateSnapshot> WaitSongSelectAsync(
+        JsonRpcGameClient client,
+        Func<GameStateSnapshot, bool> predicate,
+        TimeSpan timeout,
+        string description,
+        CancellationToken cancellationToken) =>
+        Eventually.UntilAsync(
+            t => client.GetGameStateAsync(t),
+            s => s.StageType == "SongSelect" && !s.IsTransitioning && predicate(s),
+            timeout,
+            TimeSpan.FromMilliseconds(50),
+            description,
+            cancellationToken);
+
+    private static Task<GameStateSnapshot> WaitTabAsync(
+        JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken) =>
+        WaitSongSelectAsync(
+            client,
+            s => s.SongSelectTab == tab.ToString(),
+            TimeSpan.FromSeconds(20),
+            $"the {tab} tab",
+            cancellationToken);
+
+    private static Task<GameStateSnapshot> WaitSongAsync(
+        JsonRpcGameClient client, string title, CancellationToken cancellationToken) =>
+        WaitSongSelectAsync(
+            client,
+            s => s.SelectedSongTitle == title,
+            TimeSpan.FromSeconds(20),
+            $"'{title}' selected",
+            cancellationToken);
+
+    /// <summary>Clicks the middle of a tab's CX Neon icon, captions off.</summary>
+    private static Task ClickNeonTabAsync(
+        JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken)
+    {
+        var index = SongSelectionNeonLayout.Tabs.Order.ToList().IndexOf(tab);
+        var centre = SongSelectionNeonLayout.Tabs.Slot(index, captions: false).Center;
+        return client.ClickAsync(centre.X, centre.Y, cancellationToken);
+    }
+
+    // Released at once, which keeps the two hits of a double hit close together.
+    private static Task HitAsync(JsonRpcGameClient client, int note, CancellationToken cancellationToken) =>
+        client.SendMidiNoteAsync(note, velocity: 100, TimeSpan.Zero, cancellationToken);
+
+    /// <summary>
+    /// Hits a pad twice inside the stage's 0.5 s double-hit window. A slow runner can deliver
+    /// the two further apart; the stage then only remembers the second, so the pair is sent
+    /// again, after a wait that is longer than the window.
+    /// </summary>
+    private static async Task<GameStateSnapshot> DoubleHitUntilAsync(
+        JsonRpcGameClient client,
+        int note,
+        Func<GameStateSnapshot, bool> predicate,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            await HitAsync(client, note, cancellationToken);
+            await HitAsync(client, note, cancellationToken);
+            try
+            {
+                return await WaitSongSelectAsync(
+                    client, predicate, TimeSpan.FromSeconds(3), description, cancellationToken);
+            }
+            catch (TimeoutException) when (attempt < 5)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// Two completed screenshots, so that every input sent before has been processed. Returns
+    /// the state after them.
+    /// </summary>
+    private static async Task<GameStateSnapshot> DrawTwiceAsync(
+        JsonRpcGameClient client,
+        E2EFixture fixture,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        await CaptureCompletedFrameAsync(client, fixture, $"{name}-a.png", cancellationToken);
+        await CaptureCompletedFrameAsync(client, fixture, $"{name}-b.png", cancellationToken);
+        return await client.GetGameStateAsync(cancellationToken);
+    }
+}
