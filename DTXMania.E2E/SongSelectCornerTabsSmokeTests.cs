@@ -134,14 +134,14 @@ public sealed class SongSelectCornerTabsSmokeTests
             await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
         }
 
-        async Task TapTabKeyAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
+        async Task PressTabAndWaitAsync(string expectedTab, CancellationToken token)
         {
             // Press-only tap: a stalled game can drain one 50 ms tap's press
             // and release in a single update, so IsKeyPressed sees no rising
             // edge and the switch is lost. Hold Tab until telemetry observes
-            // the switch, then release (guaranteed even when the wait throws,
-            // so a failed test never leaves Tab held), and only then run the
-            // screenshot barrier before the next tap.
+            // the switch, then release even when the wait throws, so a failed
+            // test never leaves Tab held. The release gets its own five-second
+            // token so cleanup itself cannot outrun the xUnit timeout.
             await currentClient!.SendKeyDownAsync("Tab", token);
             var waitFailed = true;
             try
@@ -153,13 +153,19 @@ public sealed class SongSelectCornerTabsSmokeTests
             {
                 try
                 {
-                    await currentClient.SendKeyUpAsync("Tab", CancellationToken.None);
+                    using var releaseTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await currentClient.SendKeyUpAsync("Tab", releaseTimeout.Token);
                 }
                 catch (Exception releaseFailure) when (waitFailed)
                 {
                     Console.Error.WriteLine($"[corner-tabs] Tab release failed after tab-wait failure: {releaseFailure}");
                 }
             }
+        }
+
+        async Task TapTabKeyAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
+        {
+            await PressTabAndWaitAsync(expectedTab, token);
             await AwaitTabBarrierAsync(expectedTab, artifactPrefix, token);
         }
 
@@ -324,26 +330,7 @@ public sealed class SongSelectCornerTabsSmokeTests
             // time out instead.
             await currentClient!.ClickAsync(BookmarksClickX, TabClickY, token);
             await AwaitTabBarrierAsync("AllSongs", $"{currentPrefix}-click", token);
-            // Same press-only Tab treatment: hold until the switch is
-            // observed, release guaranteed even when the wait throws.
-            await currentClient!.SendKeyDownAsync("Tab", token);
-            var waitFailed = true;
-            try
-            {
-                await WaitTabAsync("RecentPlays", token);
-                waitFailed = false;
-            }
-            finally
-            {
-                try
-                {
-                    await currentClient.SendKeyUpAsync("Tab", CancellationToken.None);
-                }
-                catch (Exception releaseFailure) when (waitFailed)
-                {
-                    Console.Error.WriteLine($"[corner-tabs] Tab release failed after tab-wait failure: {releaseFailure}");
-                }
-            }
+            await PressTabAndWaitAsync("RecentPlays", token);
         }
 
         // Full pack: all five corner-tab files plus the validating background.

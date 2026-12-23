@@ -655,8 +655,10 @@ namespace DTXMania.Test.Stage
         public void Activate_WhenButtonAlreadyHeld_ShouldNotSwitchUntilTheNextFreshPress()
         {
             var mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
-            var library = new SongLibrary(new SongDatabase(Path.Combine(
-                Path.GetTempPath(), $"songselect_input_{Guid.NewGuid():N}.db")));
+            var dbPath = Path.Combine(
+                Path.GetTempPath(), $"songselect_input_{Guid.NewGuid():N}.db");
+            DTXMania.Test.Helpers.TestTempArtifactTracker.RegisterFile(dbPath);
+            using var library = new SongLibrary(new SongDatabase(dbPath));
             var inputManager = new DTXMania.Test.Helpers.FakeInputManager();
             var configManager = new Mock<IConfigManager>();
             configManager.SetupGet(c => c.Config).Returns(new ConfigData());
@@ -672,38 +674,45 @@ namespace DTXMania.Test.Stage
             var stage = new HeadlessActivateSongSelectionStage(game.Object, () => mouseState);
             SetPrivateField(stage, "_resourceManager", resourceManager.Object);
 
-            // Activation seeds the previous state from the provider (button held), so
-            // the first update sees no press edge. InitializeUI re-derives the corner
-            // tabs (the mock manager loads no skin art), so the control under test and
-            // the cursor sound are installed after activation, before any update.
-            stage.Activate();
-            SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
-            var cursorSound = new Mock<ISound>();
-            SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
+            try
+            {
+                // Activation seeds the previous state from the provider (button held), so
+                // the first update sees no press edge. InitializeUI re-derives the corner
+                // tabs (the mock manager loads no skin art), so the control under test and
+                // the cursor sound are installed after activation, before any update.
+                stage.Activate();
+                SetPrivateField(stage, "_cornerTabs", CreateLoadedCornerTabs());
+                var cursorSound = new Mock<ISound>();
+                SetPrivateField(stage, "_cursorMoveSound", cursorSound.Object);
 
-            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
-            InvokePrivateMethod(stage, "HandleInput");
+                mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+                InvokePrivateMethod(stage, "HandleInput");
 
-            var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
-            stage.PopulateTelemetry(telemetry);
-            Assert.Equal(SongSelectionTab.AllSongs.ToString(), telemetry.SongSelectTab);
-            cursorSound.Verify(
-                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
-                Times.Never);
+                var telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+                stage.PopulateTelemetry(telemetry);
+                Assert.Equal(SongSelectionTab.AllSongs.ToString(), telemetry.SongSelectTab);
+                cursorSound.Verify(
+                    x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                    Times.Never);
 
-            // A fresh press after the release still switches: the seed suppressed only
-            // the stale held button, not the route.
-            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
-            InvokePrivateMethod(stage, "HandleInput");
-            mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
-            InvokePrivateMethod(stage, "HandleInput");
+                // A fresh press after the release still switches: the seed suppressed only
+                // the stale held button, not the route.
+                mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: false);
+                InvokePrivateMethod(stage, "HandleInput");
+                mouseState = DTXMania.Test.Helpers.TestMouseStates.At(936, 40, pressed: true);
+                InvokePrivateMethod(stage, "HandleInput");
 
-            telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
-            stage.PopulateTelemetry(telemetry);
-            Assert.Equal(SongSelectionTab.RecentPlays.ToString(), telemetry.SongSelectTab);
-            cursorSound.Verify(
-                x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
-                Times.Once);
+                telemetry = new DTXMania.Game.Lib.GameTelemetrySnapshot();
+                stage.PopulateTelemetry(telemetry);
+                Assert.Equal(SongSelectionTab.RecentPlays.ToString(), telemetry.SongSelectTab);
+                cursorSound.Verify(
+                    x => x.Play(DTXMania.Game.Lib.UI.Layout.SongSelectionUILayout.Audio.NavigationSoundVolume),
+                    Times.Once);
+            }
+            finally
+            {
+                stage.Deactivate();
+            }
         }
 
         /// <summary>
