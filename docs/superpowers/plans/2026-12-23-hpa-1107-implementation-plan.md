@@ -2,9 +2,9 @@
 
 - **Linear:** [HPA-1107](https://linear.app/cwchanap/issue/HPA-1107/song-select-cx-neon-implement-the-horizontal-drums-only-song-browser)
 - **Spec:** [../specs/2026-12-23-hpa-1107-design.md](../specs/2026-12-23-hpa-1107-design.md)
-- **Branch:** `jack65786656/hpa-1107-song-select-cx-neon-implement-the`
+- **Branch:** `claude/project-thread-sytu0z`, stacked on `claude/project-thread-doqyr4`
 - **Scope:** one PR. Implementer Sonnet, reviewer Opus.
-- **Prerequisite:** HPA-1165's code is on `main` (plan in [PR #301](https://github.com/cwchanap/DTXManiaCX/pull/301)). It brings left clicks in the game API, `SongSelectTab` telemetry, one mouse sample per update in song select, the tab slide and the status message helper. Do not start before that.
+- **Prerequisite:** HPA-1165's code ([PR #301](https://github.com/cwchanap/DTXManiaCX/pull/301)). This branch is stacked on that PR, which merges first. It brings left clicks in the game API, `SongSelectTab` telemetry, one mouse sample per update in song select, the tab slide and the status message helper.
 
 ## Single-PR checklist
 
