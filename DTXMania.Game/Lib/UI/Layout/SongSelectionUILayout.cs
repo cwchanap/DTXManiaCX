@@ -733,7 +733,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         #region Corner Tab Layout
 
         /// <summary>
-        /// Optional song-select corner tab icons and sliding ring (HPA-1165), drawn over
+        /// Optional song-select corner tab icons and sliding ring, drawn over
         /// the song list header at the top-right of song select. Coordinates are in the
         /// stage's 1280x720 design space. The control exists only when the skin ships
         /// the header plus all four tab files (SongSelectionCornerTabs.TryLoad);
@@ -766,9 +766,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             // elapsed time so the motion looks the same at any refresh rate.
             public const double SlideMilliseconds = 150.0;
 
-            // Task 5 (status messages): opaque dark navy strip drawn behind the song-select
-            // status text while corner tabs are on. Unused by the corner-tab control itself;
-            // the plan places the strip constants here for the status-strip task.
+            // Opaque backing drawn behind the song-select status text on skins
+            // with the corner tabs.
             public static readonly Color StripColor = new Color(18, 24, 52);
             public const int StripPaddingX = 12;
             public const int StripPaddingY = 6;
