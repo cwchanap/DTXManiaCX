@@ -60,32 +60,33 @@ folder for missing art, so these are new names; no other file changed for them.
 `tools/skingen/neon_song_select.py` draws them from the approved mockup. The
 rank badge originals are in `tools/skingen/source/neon_ranks/`.
 
-Positions are the file's top-left pixel on the 1280x720 screen. Glows and
-shadows are part of the files, so a file is usually larger than its shape.
+Screen positions live in `SongSelectionNeonLayout`
+(`DTXMania.Game/Lib/UI/Layout/`). Glows and shadows are part of the files, so a
+file is usually larger than its shape.
 
-| File (`5_neon_` + name) | Size | Top-left and use |
+| File (`5_neon_` + name) | Size | Slices and use |
 | --- | --- | --- |
-| `background.png` | 1280x720 | 0,0 |
-| `header.png` | 1280x112 | 0,0: wordmark, mode label and rule |
-| `footer_pads.png` | 1280x75 | 0,645: drum hint bar without pad pictures or icons |
-| `footer_keys.png` | 1280x69 | 0,651: keyboard hint bar with its four arrow keys |
-| `keycap.png` | 27x28 | TAB 339,678 (41 wide), B 440,678 (27), Backspace 527,678 (32); 8 px ends, stretch the middle |
-| `help.png`, `help_on.png` | 50x50 | drums 953,663; keyboard 699,665; the "?" is text |
-| `switch_pads.png`, `switch_keys.png` | 135x52 | 564,11; the drum picture is drawn live |
-| `tab.png` | 148x74 | slot x - 16, 0; slots at x 888, 1008, 1128 |
-| `tab_active.png` | 148x100 | highlighted slot x - 16, 0; replaces `tab.png` there |
-| `row.png` | 505x65 | row x, y; 70 px left and 160 px right ends, stretch the middle; jacket 53x53 at +7,+6 |
-| `row_selected.png` | 610x140 | 659,311 (row 705,338 537x86); jacket 68x68 at 716,347; draw rows top to bottom |
-| `jacket_ring.png` | 356x356 | 1,46, under the jacket |
-| `jacket_frame.png` | 389x389 | -18,35, over a 253x253 jacket centred on 176.5,229.5 and turned 5 degrees anticlockwise |
-| `title_swoosh.png` | 256x24 | title x - 5, 135; width = title width + 6 |
-| `facts.png` | 345x58 | 342,188 |
-| `divider.png` | 619x27 | 70,382; 16 px left and 69 px right ends, narrow the middle to start further right |
-| `card_<tier>.png` | 170x124 | card x - 10, y - 4; drawn card width + 20; 32 px ends |
-| `card_<tier>_selected.png` | 222x175 | card x - 24, y - 20; drawn card width + 48; 48 px ends |
-| `card_single.png` | 698x175 | a lone 650x135 card: draw the selected card, then this, both at card x - 24, y - 20 |
-| `card_pointer.png` | 52x37 | selected card centre x - 18, card y - 27 |
-| `record.png` | 650x79 | 31,567 |
-| `rank_<rank>.png`, `rank_empty.png` | 96x96 | 27,559; ranks `ss`, `s`, `a` to `e` |
+| `background.png` | 1280x720 | full screen |
+| `header.png` | 1280x112 | wordmark, mode label and rule |
+| `footer_pads.png` | 1280x75 | drum hint bar without pad pictures or icons |
+| `footer_keys.png` | 1280x69 | keyboard hint bar with its four arrow keys |
+| `keycap.png` | 27x28 | the other keys; 8 px ends, stretch the middle |
+| `help.png`, `help_on.png` | 50x50 | help button, off and on; the "?" is text |
+| `switch_pads.png`, `switch_keys.png` | 135x52 | drum/keyboard hint switch; the drum picture is drawn live |
+| `tab.png` | 148x74 | one tab slot |
+| `tab_active.png` | 148x100 | the highlighted slot; replaces `tab.png` there |
+| `row.png` | 505x65 | song row; 70 px left and 160 px right ends, stretch the middle |
+| `row_selected.png` | 610x140 | selected row with its cursor; draw rows top to bottom |
+| `jacket_ring.png` | 356x356 | under the jacket |
+| `jacket_frame.png` | 389x389 | over the jacket, which is drawn tilted |
+| `title_swoosh.png` | 256x24 | under the featured title, stretched to its width |
+| `facts.png` | 345x58 | band behind tempo, duration and notes |
+| `divider.png` | 619x27 | 16 px left and 69 px right ends, narrow the middle to start further right |
+| `card_<tier>.png` | 170x124 | difficulty card; 32 px ends, stretch the middle |
+| `card_<tier>_selected.png` | 222x175 | selected card; 48 px ends, stretch the middle |
+| `card_single.png` | 698x175 | interior of a lone wide card, drawn over its selected card |
+| `card_pointer.png` | 52x37 | marker above the selected card |
+| `record.png` | 650x79 | personal best strip |
+| `rank_<rank>.png`, `rank_empty.png` | 96x96 | rank badge; ranks `ss`, `s`, `a` to `e` |
 
 `<tier>` is `basic`, `advanced`, `extreme`, `master` or `encore`.
