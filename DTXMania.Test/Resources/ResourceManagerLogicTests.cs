@@ -708,6 +708,26 @@ namespace DTXMania.Test.Resources
             Assert.Null(resourceManager.LoadOptionalTexture(path));
         }
 
+        [Theory]
+        [InlineData(TexturePath.SongListHeaderPanel)]
+        [InlineData(TexturePath.SongListTabAll)]
+        [InlineData(TexturePath.SongListTabRecent)]
+        [InlineData(TexturePath.SongListTabBookmarks)]
+        [InlineData(TexturePath.SongListTabCursor)]
+        public void SongListCornerArt_WhenOnlyInFallbackSkin_ShouldNotResolve(string path)
+        {
+            // HPA-1165: the fallback tier is blocked for these five paths too —
+            // each file must exist in the active skin itself, so a regression
+            // that completed the set from the fallback skin fails here.
+            File.WriteAllText(Path.Combine(_defaultSkinRoot, path), "fallback");
+
+            using var resourceManager = CreateTestableResourceManager(_customSkinRoot, _defaultSkinRoot);
+            resourceManager.CreateFallbackTextureHandler = _ => CreateTextureMock().Object;
+
+            Assert.False(resourceManager.ResourceExists(path));
+            Assert.Null(resourceManager.LoadOptionalTexture(path));
+        }
+
         [Fact]
         public void ResourceExists_WhenMissingFromCurrentAndFallback_ShouldReturnTrueIfInBundledSystemSkin()
         {

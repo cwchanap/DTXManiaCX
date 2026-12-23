@@ -79,7 +79,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             IResourceManager resources, bool hasListHeader, ILogger? logger = null)
         {
             if (!hasListHeader)
+            {
+                logger?.LogInformation(
+                    "Song select corner tabs disabled: skin art incomplete, missing {File}",
+                    TexturePath.SongListHeaderPanel);
                 return null;
+            }
 
             var all = LoadOptional(resources, TexturePath.SongListTabAll);
             var recent = LoadOptional(resources, TexturePath.SongListTabRecent);
