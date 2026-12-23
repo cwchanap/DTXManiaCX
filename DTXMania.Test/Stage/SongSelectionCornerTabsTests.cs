@@ -169,6 +169,24 @@ public sealed class SongSelectionCornerTabsTests
     }
 
     [Fact]
+    public void TryLoad_WithoutListHeader_ShouldLogOneLineNamingTheHeader()
+    {
+        var resources = new Mock<IResourceManager>();
+        var logger = new Mock<ILogger>();
+
+        SongSelectionCornerTabs.TryLoad(resources.Object, hasListHeader: false, logger.Object);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains(TexturePath.SongListHeaderPanel)),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    [Fact]
     public void TryLoad_WhenAllFourTexturesLoad_ShouldReturnControlWithoutReleasing()
     {
         var art = CreateTabArt();
@@ -372,6 +390,28 @@ public sealed class SongSelectionCornerTabsTests
         Assert.Equal(1001.3125f + RingOffsetX, ring.X, precision: 2);
         // Not a fresh slide from All Songs (that would be 841 + 190 * 0.75 - 60).
         Assert.NotEqual(923.5f, ring.X, precision: 2);
+    }
+
+    [Fact]
+    public void Update_WhenTargetReversesMidSlide_ShouldContinueLeftFromCurrentRingPosition()
+    {
+        var (control, art) = CreateLoadedControl();
+        var recorder = new DrawRecorder();
+        recorder.Attach(art);
+
+        control.Update(1.0 / 60.0, SongSelectionTab.AllSongs); // place on All (841)
+        control.Update(0.075, SongSelectionTab.Bookmarks);     // 75 ms toward Bookmarks: ring at 983.5
+        control.Update(0.075, SongSelectionTab.AllSongs);      // turn around from 983.5 back toward All
+        control.Draw(null!, SongSelectionTab.AllSongs);
+
+        // 983.5 + (841 - 983.5) * EaseOutQuad(0.5) = 876.625: between the mid-slide
+        // position and All Songs, moving left — it started from the current position,
+        // not from the Bookmarks slot (a fresh slide would sit at 888.5) and not a
+        // snap straight to the All Songs slot (841).
+        var ring = Assert.Single(recorder.RingPositions);
+        Assert.InRange(ring.X, AllCentreX + RingOffsetX + 0.1f, 983.5f + RingOffsetX - 0.1f);
+        Assert.Equal(876.625f + RingOffsetX, ring.X, precision: 2);
+        Assert.NotEqual(888.5f + RingOffsetX, ring.X, precision: 2);
     }
 
     [Fact]
