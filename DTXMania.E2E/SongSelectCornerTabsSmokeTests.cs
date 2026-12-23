@@ -196,18 +196,19 @@ public sealed class SongSelectCornerTabsSmokeTests
             Func<CancellationToken, Task> scenario,
             CancellationToken token)
         {
-            currentPrefix = prefix;
             E2EClientBundle? bundle = null;
             try
             {
+                currentFixture = null;
+                // Each launch starts with no stale state, so a failure before the
+                // game ever answers a probe cannot report the previous game's state.
+                lastState = null;
+                currentPrefix = prefix;
                 fixture = fixture with
                 {
                     ArtifactRoot = Path.Combine(fixture.ArtifactRoot, artifactSubFolder)
                 };
                 currentFixture = fixture;
-                // Each launch starts with no stale state, so a failure before the
-                // game ever answers a probe cannot report the previous game's state.
-                lastState = null;
                 WriteCornerTabSkinArt(fixture.SkinRoot, includeTabCursor);
                 if (seedMidiRow)
                 {
