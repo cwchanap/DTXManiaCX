@@ -94,6 +94,29 @@ public sealed class JsonRpcGameClient
         }
     }
 
+    /// <summary>
+    /// Sends only the key press. The caller observes the input's effect and
+    /// then completes the tap with <see cref="SendKeyUpAsync"/>; this keeps a
+    /// stalled game from draining press and release in one update, which
+    /// would lose the press's rising edge.
+    /// </summary>
+    public async Task SendKeyDownAsync(string key, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        await SendInputAsync(GameApiInputType.KeyPress, key, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Releases a key held by <see cref="SendKeyDownAsync"/>.
+    /// </summary>
+    public async Task SendKeyUpAsync(string key, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        await SendInputAsync(GameApiInputType.KeyRelease, key, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task SendMidiNoteAsync(
         int noteNumber,
         int velocity,

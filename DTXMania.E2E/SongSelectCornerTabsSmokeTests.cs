@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Support;
@@ -22,11 +21,13 @@ namespace DTXMania.E2E;
 /// 1. Full pack: clicking Recent, Bookmarks and All Songs in turn lands on
 ///    each tab.
 /// 2. Three Tab presses and, separately, three floor tom hits (spaced beyond
-///    the 0.5 s double-hit window) cycle Recent -> Bookmarks -> All Songs.
-///    After each tap the new tab is awaited and two completed screenshots are
-///    taken, one after the other, before the next tap: a release and the next
-///    press in the same update would lose a switch, and the first capture can
-///    catch a draw already under way while the second follows another update.
+///    the 0.5 s double-hit window, measured from each observed switch) cycle
+///    Recent -> Bookmarks -> All Songs. Each Tab tap is held down until the
+///    new tab is observed and only then released: a press and release of one
+///    tap drained in the same update would lose the rising edge. Two
+///    completed screenshots follow, one after the other, before the next
+///    input: the first capture can catch a draw already under way while the
+///    second follows another update.
 /// 3. Partial pack (no 5_tab cursor.png): the control is off, so a click on
 ///    the Bookmarks slot is ignored and a following Tab press goes All Songs
 ///    -> Recent; had the click been honored, Tab would have gone Bookmarks
@@ -135,24 +136,36 @@ public sealed class SongSelectCornerTabsSmokeTests
 
         async Task TapTabKeyAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
         {
-            await currentClient!.SendKeyAsync("Tab", TimeSpan.FromMilliseconds(50), token);
+            // Press-only tap: a stalled game can drain one 50 ms tap's press
+            // and release in a single update, so IsKeyPressed sees no rising
+            // edge and the switch is lost. Hold Tab until telemetry observes
+            // the switch, then release (guaranteed even when the wait throws,
+            // so a failed test never leaves Tab held), and only then run the
+            // screenshot barrier before the next tap.
+            await currentClient!.SendKeyDownAsync("Tab", token);
+            try
+            {
+                await WaitTabAsync(expectedTab, token);
+            }
+            finally
+            {
+                await currentClient.SendKeyUpAsync("Tab", CancellationToken.None);
+            }
             await AwaitTabBarrierAsync(expectedTab, artifactPrefix, token);
         }
 
         async Task TapFloorTomAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
         {
-            var hitAt = Stopwatch.GetTimestamp();
             await currentClient!.SendMidiNoteAsync(
                 FloorTomNote, velocity: 100, TimeSpan.FromMilliseconds(20), token);
+            // The quiet period starts at the OBSERVED switch, not at the send:
+            // a delayed first delivery could otherwise leave processed hits
+            // closer than the 0.5 s double-hit window, and the next hit would
+            // open Search & Filter instead of cycling exactly one tab.
             await WaitTabAsync(expectedTab, token);
+            await Task.Delay(TimeSpan.FromMilliseconds(FloorTomQuietMilliseconds), token);
             await CaptureCompletedScreenshotAsync($"{artifactPrefix}-a.png", token);
             await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
-            // Stay outside the 0.5 s double-hit window so the next hit cycles
-            // exactly one tab instead of opening Search & Filter.
-            var sinceHit = Stopwatch.GetElapsedTime(hitAt);
-            var quiet = TimeSpan.FromMilliseconds(FloorTomQuietMilliseconds);
-            if (sinceHit < quiet)
-                await Task.Delay(quiet - sinceHit, token);
         }
 
         async Task LaunchAndEnterSongSelectAsync(
@@ -302,8 +315,17 @@ public sealed class SongSelectCornerTabsSmokeTests
             // time out instead.
             await currentClient!.ClickAsync(BookmarksClickX, TabClickY, token);
             await AwaitTabBarrierAsync("AllSongs", $"{currentPrefix}-click", token);
-            await currentClient!.SendKeyAsync("Tab", TimeSpan.FromMilliseconds(50), token);
-            await WaitTabAsync("RecentPlays", token);
+            // Same press-only Tab treatment: hold until the switch is
+            // observed, release guaranteed even when the wait throws.
+            await currentClient!.SendKeyDownAsync("Tab", token);
+            try
+            {
+                await WaitTabAsync("RecentPlays", token);
+            }
+            finally
+            {
+                await currentClient.SendKeyUpAsync("Tab", CancellationToken.None);
+            }
         }
 
         // Full pack: all five corner-tab files plus the validating background.

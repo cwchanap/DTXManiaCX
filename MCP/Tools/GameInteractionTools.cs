@@ -66,7 +66,7 @@ public class GameInteractionTools
                         {
                             ["type"] = "string",
                             ["description"] = "Mouse button to click; the game accepts the left button only",
-                            ["enum"] = new[] { "left", "right", "middle" },
+                            ["enum"] = new[] { "left" },
                             ["default"] = "left"
                         }
                     },
