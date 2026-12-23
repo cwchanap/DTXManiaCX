@@ -189,13 +189,21 @@ public sealed class SongSelectCornerTabsSmokeTests
         async Task RunLaunchAsync(
             E2EFixture fixture,
             string prefix,
+            string artifactSubFolder,
             bool includeTabCursor,
             bool seedMidiRow,
             bool enableSimulatedMidi,
             Func<CancellationToken, Task> scenario,
             CancellationToken token)
         {
+            fixture = fixture with
+            {
+                ArtifactRoot = Path.Combine(fixture.ArtifactRoot, artifactSubFolder)
+            };
             currentFixture = fixture;
+            // Each launch starts with no stale state, so a failure before the
+            // game ever answers a probe cannot report the previous game's state.
+            lastState = null;
             currentPrefix = prefix;
             E2EClientBundle? bundle = null;
             try
@@ -300,13 +308,10 @@ public sealed class SongSelectCornerTabsSmokeTests
             repoRoot,
             E2EGameLaunch.ResolveApiPort(),
             enableAutoPlayLanes: false);
-        var fullFixture = builtFull with
-        {
-            ArtifactRoot = Path.Combine(builtFull.ArtifactRoot, "full-pack")
-        };
         await RunLaunchAsync(
-            fullFixture,
+            builtFull,
             "corner-tabs-full",
+            "full-pack",
             includeTabCursor: true,
             seedMidiRow: true,
             enableSimulatedMidi: true,
@@ -320,13 +325,10 @@ public sealed class SongSelectCornerTabsSmokeTests
             repoRoot,
             E2EGameLaunch.ResolveApiPort(),
             enableAutoPlayLanes: false);
-        var partialFixture = builtPartial with
-        {
-            ArtifactRoot = Path.Combine(builtPartial.ArtifactRoot, "partial-pack")
-        };
         await RunLaunchAsync(
-            partialFixture,
+            builtPartial,
             "corner-tabs-partial",
+            "partial-pack",
             includeTabCursor: false,
             seedMidiRow: false,
             enableSimulatedMidi: false,
