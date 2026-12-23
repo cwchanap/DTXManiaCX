@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using DTXMania.Automation.JsonRpc;
 using DTXMania.Automation.Process;
 using DTXMania.Automation.Support;
@@ -49,12 +48,6 @@ public sealed class SongSelectCornerTabsSmokeTests
     private const int RecentClickX = 936;
     private const int BookmarksClickX = 1031;
 
-    private static readonly byte[] PngSignature =
-        { 0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A };
-
-    private static readonly byte[] PngIEndChunk =
-        { 0x00, 0x00, 0x00, 0x00, (byte)'I', (byte)'E', (byte)'N', (byte)'D', 0xAE, 0x42, 0x60, 0x82 };
-
     [Fact(Timeout = 420_000)]
     public async Task CornerTabSkins_ShouldSwitchTabsByClicksTabKeyAndFloorTom()
     {
@@ -102,21 +95,8 @@ public sealed class SongSelectCornerTabsSmokeTests
                 $"settled SongSelect showing '{E2EFixtureBuilder.SongTitle}' on tab '{expectedTab}'",
                 token);
 
-        async Task CaptureCompletedScreenshotAsync(string fileName, CancellationToken token)
-        {
-            var fixture = currentFixture!;
-            var gameClient = currentClient!;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
-            var base64 = await gameClient.TakeScreenshotBase64Async(linked.Token);
-            Assert.False(
-                string.IsNullOrWhiteSpace(base64),
-                $"takeScreenshot returned no image data for {fileName}.");
-            var bytes = Convert.FromBase64String(base64);
-            AssertCompletedPng(bytes, fileName);
-            Directory.CreateDirectory(fixture.ArtifactRoot);
-            await File.WriteAllBytesAsync(Path.Combine(fixture.ArtifactRoot, fileName), bytes, token);
-        }
+        Task CaptureCompletedScreenshotAsync(string fileName, CancellationToken token) =>
+            CaptureCompletedFrameAsync(currentClient!, currentFixture!, fileName, token);
 
         async Task ClickAndExpectTabAsync(int x, string expectedTab, CancellationToken token)
         {
@@ -134,34 +114,9 @@ public sealed class SongSelectCornerTabsSmokeTests
             await CaptureCompletedScreenshotAsync($"{artifactPrefix}-b.png", token);
         }
 
-        async Task PressTabAndWaitAsync(string expectedTab, CancellationToken token)
-        {
-            // Press-only tap: a stalled game can drain one 50 ms tap's press
-            // and release in a single update, so IsKeyPressed sees no rising
-            // edge and the switch is lost. Hold Tab until telemetry observes
-            // the switch, then release even when the wait throws, so a failed
-            // test never leaves Tab held. The release gets its own five-second
-            // token so cleanup itself cannot outrun the xUnit timeout.
-            await currentClient!.SendKeyDownAsync("Tab", token);
-            var waitFailed = true;
-            try
-            {
-                await WaitTabAsync(expectedTab, token);
-                waitFailed = false;
-            }
-            finally
-            {
-                try
-                {
-                    using var releaseTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    await currentClient.SendKeyUpAsync("Tab", releaseTimeout.Token);
-                }
-                catch (Exception releaseFailure) when (waitFailed)
-                {
-                    Console.Error.WriteLine($"[corner-tabs] Tab release failed after tab-wait failure: {releaseFailure}");
-                }
-            }
-        }
+        // Hold Tab until telemetry observes the switch (see PressKeyUntilAsync).
+        Task PressTabAndWaitAsync(string expectedTab, CancellationToken token) =>
+            PressKeyUntilAsync(currentClient!, "Tab", t => WaitTabAsync(expectedTab, t), token);
 
         async Task TapTabKeyAndExpectTabAsync(string expectedTab, string artifactPrefix, CancellationToken token)
         {
@@ -202,7 +157,7 @@ public sealed class SongSelectCornerTabsSmokeTests
             // fixture skin: without a validating background file the game
             // silently falls back to bundled CX Neon and every tab assertion
             // below would run on the wrong skin.
-            AssertSkinPathIsFixture(currentFixture!, (await ProbeAsync(token)).SkinPath);
+            AssertFixtureSkin(currentFixture!, (await ProbeAsync(token)).SkinPath);
 
             await Task.Delay(500, token);
             await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), token);
@@ -256,7 +211,11 @@ public sealed class SongSelectCornerTabsSmokeTests
             }
             catch (Exception ex)
             {
-                await WriteFailureArtifactsAsync(ex);
+                if (currentFixture is not null)
+                {
+                    await WriteFailureArtifactsAsync(
+                        currentClient, currentFixture, currentPrefix, lastState, ex);
+                }
                 throw;
             }
             finally
@@ -365,117 +324,6 @@ public sealed class SongSelectCornerTabsSmokeTests
             enableSimulatedMidi: false,
             PartialPackScenarioAsync,
             cancellation.Token);
-
-        async Task WriteFailureArtifactsAsync(Exception exception)
-        {
-            if (currentFixture is null)
-                return;
-
-            var fixture = currentFixture;
-            var prefix = currentPrefix;
-            var notes = new List<string>();
-
-            GameStateSnapshot? failureState = null;
-            if (currentClient is not null)
-            {
-                try
-                {
-                    using var stateTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    failureState = await currentClient.GetGameStateAsync(stateTimeout.Token);
-                }
-                catch
-                {
-                    // The game is gone or already disposed; fall back below.
-                }
-            }
-
-            failureState ??= lastState;
-            if (failureState is not null)
-            {
-                try
-                {
-                    await E2EArtifactWriter.WriteJsonAsync(
-                        fixture, $"{prefix}-failure-state.json", failureState);
-                }
-                catch (Exception write)
-                {
-                    notes.Add($"Game-state JSON write failed: {write.Message}");
-                }
-            }
-            else
-            {
-                notes.Add("No game-state JSON available: the game never answered a probe.");
-            }
-
-            try
-            {
-                if (currentClient is not null)
-                {
-                    using var screenshotTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    var base64 = await currentClient.TakeScreenshotBase64Async(screenshotTimeout.Token);
-                    if (string.IsNullOrWhiteSpace(base64))
-                    {
-                        notes.Add("takeScreenshot returned no image data.");
-                    }
-                    else
-                    {
-                        Directory.CreateDirectory(fixture.ArtifactRoot);
-                        await File.WriteAllBytesAsync(
-                            Path.Combine(fixture.ArtifactRoot, $"{prefix}-failure-screenshot.png"),
-                            Convert.FromBase64String(base64));
-                    }
-                }
-            }
-            catch (Exception capture)
-            {
-                notes.Add($"Live failure screenshot capture failed (the game may be gone): {capture.Message}");
-            }
-
-            try
-            {
-                await E2EArtifactWriter.WriteTextAsync(
-                    fixture,
-                    $"{prefix}-failure.txt",
-                    notes.Count == 0
-                        ? exception.ToString()
-                        : exception.ToString() + "\n\n" + string.Join('\n', notes));
-            }
-            catch
-            {
-                // Failure artifacts must never hide the original failure.
-            }
-        }
-    }
-
-    private static void AssertSkinPathIsFixture(E2EFixture fixture, string? reportedSkinPath)
-    {
-        Assert.False(
-            string.IsNullOrWhiteSpace(reportedSkinPath),
-            "Telemetry did not report the active skin path.");
-        // The game normalizes the skin path with a trailing directory separator.
-        Assert.Equal(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(fixture.SkinRoot)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(reportedSkinPath!)));
-    }
-
-    /// <summary>
-    /// A capture is complete when it is a PNG with the canonical 1280x720 IHDR
-    /// and a trailing IEND chunk. No size floor: the generated fixture skin is
-    /// solid-colour art that legitimately compresses far below a themed frame.
-    /// </summary>
-    private static void AssertCompletedPng(byte[] bytes, string fileName)
-    {
-        Assert.True(
-            bytes.Length >= PngSignature.Length + 25 + PngIEndChunk.Length,
-            $"{fileName} is truncated ({bytes.Length} bytes).");
-        Assert.True(
-            bytes.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature),
-            $"{fileName} must be a PNG.");
-        Assert.Equal(1280, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4)));
-        Assert.Equal(720, BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4)));
-        Assert.True(
-            bytes.AsSpan(bytes.Length - PngIEndChunk.Length).SequenceEqual(PngIEndChunk),
-            $"{fileName} must be a complete PNG (trailing IEND chunk).");
     }
 
     /// <summary>
