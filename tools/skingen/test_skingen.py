@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 import generate_source
 import neon_song_select
@@ -70,6 +70,10 @@ class ArcadeSheetTests(unittest.TestCase):
 class NeonSongSelectArtTests(unittest.TestCase):
     """HPA-1107 song select art: new 5_neon_* files only, sized as registered."""
 
+    # FreeType versions hint the variable Orbitron differently, which moves the
+    # header's "DTXManiaCX" caption by up to 2 px.
+    HINTED_TEXT = {"Graphics/5_neon_header.png": (396, 28, 512, 46)}
+
     @classmethod
     def setUpClass(cls):
         cls.built = {rel: builder() for rel, builder in neon_song_select.pieces()}
@@ -88,10 +92,29 @@ class NeonSongSelectArtTests(unittest.TestCase):
                 self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
                 self.assertEqual(image.mode, "RGBA")
 
-    def test_building_again_gives_the_same_pixels(self):
-        for rel, builder in neon_song_select.pieces():
-            with self.subTest(rel=rel):
-                self.assertEqual(builder().tobytes(), self.built[rel].tobytes())
+    def test_committed_art_matches_the_generator(self):
+        for rel, image in self.built.items():
+            path = os.path.join(skingen.REPO_ROOT, "System", rel)
+            with self.subTest(rel=rel), Image.open(path) as committed:
+                self.assertEqual(committed.size, image.size)
+                # Premultiplied, so the colour of transparent pixels is ignored.
+                diff = ImageChops.difference(
+                    committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
+                if rel in self.HINTED_TEXT:
+                    diff.paste((0, 0, 0, 0), self.HINTED_TEXT[rel])
+                # Resampling may round a level or two differently elsewhere.
+                self.assertLessEqual(
+                    max(high for _, high in diff.getextrema()), 2,
+                    "stale art: run generate_source.py, then skingen.py compose")
+
+    def test_selected_row_glow_fades_out_inside_the_file(self):
+        alpha = self.built["Graphics/5_neon_row_selected.png"].getchannel("A")
+        width, height = alpha.size
+        for side, box in (("left", (0, 0, 1, height)), ("top", (0, 0, width, 1)),
+                          ("right", (width - 1, 0, width, height)),
+                          ("bottom", (0, height - 1, width, height))):
+            with self.subTest(side=side):
+                self.assertEqual(alpha.crop(box).getextrema()[1], 0)
 
     def test_rank_originals_are_the_supplied_256px_badges(self):
         for rank in neon_song_select.RANKS:

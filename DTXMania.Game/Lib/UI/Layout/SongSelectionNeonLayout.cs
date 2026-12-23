@@ -179,7 +179,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Rectangle SelectedBounds = new(705, 338, 537, 86);
 
             /// <summary>Where the selected row's art goes, with its cursor and glow.</summary>
-            public static readonly Point SelectedArtPosition = new(675, 314);
+            public static readonly Point SelectedArtPosition = new(659, 311);
 
             // Left and top of the plain rows, from one above the list to one below it.
             private static readonly Point[] Resting =
