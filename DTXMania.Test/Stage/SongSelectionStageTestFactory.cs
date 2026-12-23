@@ -25,6 +25,12 @@ namespace DTXMania.Test.Stage
         // disposes only the survivors (best-effort — Compat holds no OS handles).
         private static readonly ConcurrentQueue<WeakReference<InputManager>> _factoryOwnedManagers = new();
 
+        // HPA-1165 review: no test may depend on the host cursor — every factory path
+        // that builds a stage ends up with a released-state provider unless the caller
+        // supplies its own.
+        internal static readonly Func<Microsoft.Xna.Framework.Input.MouseState> ReleasedMouseState =
+            () => new Microsoft.Xna.Framework.Input.MouseState();
+
         static SongSelectionStageTestFactory()
         {
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
@@ -69,7 +75,7 @@ namespace DTXMania.Test.Stage
                 ? null
                 : GetPrivateField<DTXMania.Game.Lib.Resources.IResourceManager>(stage, "_resourceManager"));
             stage = new SongSelectionStage(game, createPreviewInstance, assetLoader: loader,
-                mouseStateProvider: mouseStateProvider);
+                mouseStateProvider: mouseStateProvider ?? ReleasedMouseState);
             return stage;
         }
 
@@ -99,7 +105,8 @@ namespace DTXMania.Test.Stage
             EnsureSharedInputManager(game);
             return assetLoader == null
                 ? CreateWithResourceManagerLoader(game, createPreviewInstance)
-                : new SongSelectionStage(game, createPreviewInstance, assetLoader: assetLoader);
+                : new SongSelectionStage(game, createPreviewInstance, assetLoader: assetLoader,
+                    mouseStateProvider: ReleasedMouseState);
         }
 
         /// <summary>
@@ -110,7 +117,8 @@ namespace DTXMania.Test.Stage
             var game = CreateGame();
             SetPrivateField(game, "_songLibrary", library);
             EnsureSharedInputManager(game);
-            return new SongSelectionStage(game);
+            return new SongSelectionStage(game, createPreviewInstance: null,
+                mouseStateProvider: ReleasedMouseState);
         }
 
         // HPA-802 task 3: stage whose tabs owner uses the caller's loader/writer seams so
@@ -130,7 +138,8 @@ namespace DTXMania.Test.Stage
                 createPreviewInstance: null,
                 loadRecentPlaysAsync: loadRecentPlaysAsync,
                 loadBookmarkedNodesAsync: loadBookmarkedNodesAsync,
-                setBookmarkAsync: setBookmarkAsync);
+                setBookmarkAsync: setBookmarkAsync,
+                mouseStateProvider: ReleasedMouseState);
         }
 
         // HPA-802 final review: stage whose intake owner is captured through the
@@ -156,7 +165,8 @@ namespace DTXMania.Test.Stage
                 {
                     intake = capturedIntake;
                     return new SongSelectionTabs(() => library, capturedIntake, getScope, logger);
-                });
+                },
+                mouseStateProvider: ReleasedMouseState);
             return (stage, intake!);
         }
 
@@ -187,7 +197,7 @@ namespace DTXMania.Test.Stage
                     loadRecentPlaysAsync,
                     loadBookmarkedNodesAsync,
                     setBookmarkAsync),
-                mouseStateProvider: mouseStateProvider);
+                mouseStateProvider: mouseStateProvider ?? ReleasedMouseState);
             return (stage, tabs!);
         }
 
@@ -213,7 +223,8 @@ namespace DTXMania.Test.Stage
                     logger,
                     loadRecentPlaysAsync,
                     loadBookmarkedNodesAsync,
-                    setBookmarkAsync));
+                    setBookmarkAsync),
+                mouseStateProvider: ReleasedMouseState);
             return (stage, tabs!);
         }
 
