@@ -605,6 +605,51 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Song Select
+
+        // Art for SongSelect.Layout=neon, drawn by tools/skingen/neon_song_select.py.
+        public const string NeonBackground = "Graphics/5_neon_background.png";
+        public const string NeonHeader = "Graphics/5_neon_header.png";
+        public const string NeonFooterPads = "Graphics/5_neon_footer_pads.png";
+        public const string NeonFooterKeys = "Graphics/5_neon_footer_keys.png";
+        public const string NeonKeycap = "Graphics/5_neon_keycap.png";
+        public const string NeonHelp = "Graphics/5_neon_help.png";
+        public const string NeonHelpOn = "Graphics/5_neon_help_on.png";
+        public const string NeonSwitchPads = "Graphics/5_neon_switch_pads.png";
+        public const string NeonSwitchKeys = "Graphics/5_neon_switch_keys.png";
+        public const string NeonTab = "Graphics/5_neon_tab.png";
+        public const string NeonTabActive = "Graphics/5_neon_tab_active.png";
+        public const string NeonRow = "Graphics/5_neon_row.png";
+        public const string NeonRowSelected = "Graphics/5_neon_row_selected.png";
+        public const string NeonJacketRing = "Graphics/5_neon_jacket_ring.png";
+        public const string NeonJacketFrame = "Graphics/5_neon_jacket_frame.png";
+        public const string NeonTitleSwoosh = "Graphics/5_neon_title_swoosh.png";
+        public const string NeonFacts = "Graphics/5_neon_facts.png";
+        public const string NeonDivider = "Graphics/5_neon_divider.png";
+        public const string NeonCardBasic = "Graphics/5_neon_card_basic.png";
+        public const string NeonCardBasicSelected = "Graphics/5_neon_card_basic_selected.png";
+        public const string NeonCardAdvanced = "Graphics/5_neon_card_advanced.png";
+        public const string NeonCardAdvancedSelected = "Graphics/5_neon_card_advanced_selected.png";
+        public const string NeonCardExtreme = "Graphics/5_neon_card_extreme.png";
+        public const string NeonCardExtremeSelected = "Graphics/5_neon_card_extreme_selected.png";
+        public const string NeonCardMaster = "Graphics/5_neon_card_master.png";
+        public const string NeonCardMasterSelected = "Graphics/5_neon_card_master_selected.png";
+        public const string NeonCardEncore = "Graphics/5_neon_card_encore.png";
+        public const string NeonCardEncoreSelected = "Graphics/5_neon_card_encore_selected.png";
+        public const string NeonCardSingle = "Graphics/5_neon_card_single.png";
+        public const string NeonCardPointer = "Graphics/5_neon_card_pointer.png";
+        public const string NeonRecord = "Graphics/5_neon_record.png";
+        public const string NeonRankEmpty = "Graphics/5_neon_rank_empty.png";
+        public const string NeonRankSS = "Graphics/5_neon_rank_ss.png";
+        public const string NeonRankS = "Graphics/5_neon_rank_s.png";
+        public const string NeonRankA = "Graphics/5_neon_rank_a.png";
+        public const string NeonRankB = "Graphics/5_neon_rank_b.png";
+        public const string NeonRankC = "Graphics/5_neon_rank_c.png";
+        public const string NeonRankD = "Graphics/5_neon_rank_d.png";
+        public const string NeonRankE = "Graphics/5_neon_rank_e.png";
+
+        #endregion
+
         #region Helper Methods
 
         /// <summary>
@@ -719,7 +764,46 @@ namespace DTXMania.Game.Lib.Resources
                 ConfigFooterPanel,
                 ConfigItemBox,
                 ConfigItemBoxCursor,
-                ConfigDescriptionPanel
+                ConfigDescriptionPanel,
+                NeonBackground,
+                NeonHeader,
+                NeonFooterPads,
+                NeonFooterKeys,
+                NeonKeycap,
+                NeonHelp,
+                NeonHelpOn,
+                NeonSwitchPads,
+                NeonSwitchKeys,
+                NeonTab,
+                NeonTabActive,
+                NeonRow,
+                NeonRowSelected,
+                NeonJacketRing,
+                NeonJacketFrame,
+                NeonTitleSwoosh,
+                NeonFacts,
+                NeonDivider,
+                NeonCardBasic,
+                NeonCardBasicSelected,
+                NeonCardAdvanced,
+                NeonCardAdvancedSelected,
+                NeonCardExtreme,
+                NeonCardExtremeSelected,
+                NeonCardMaster,
+                NeonCardMasterSelected,
+                NeonCardEncore,
+                NeonCardEncoreSelected,
+                NeonCardSingle,
+                NeonCardPointer,
+                NeonRecord,
+                NeonRankEmpty,
+                NeonRankSS,
+                NeonRankS,
+                NeonRankA,
+                NeonRankB,
+                NeonRankC,
+                NeonRankD,
+                NeonRankE
             };
 
             paths.AddRange(GetLaneHitEffectPaths());

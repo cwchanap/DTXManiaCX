@@ -24,6 +24,12 @@ effects to STYLE.md tokens and NX sheet metrics. Stage backgrounds can be
 replaced later by dropping AI art over the matching files in
 `tools/skingen/source/` (e.g. `2_background.jpg`) and re-running `compose`.
 
+The `5_neon_*` song select art (HPA-1107) comes from `neon_song_select.py`,
+which `generate_source.py` calls; its sources are always redrawn, so change the
+drawing code rather than the PNGs. To rebuild only that art, run
+`skingen.py compose --only 5_neon_` after the generator, and discard unrelated
+source changes (the generator redraws two font sheets with local system fonts).
+
 ### Delegated AI path
 
 1. Open `tools/skingen/PROMPTS.md`. Each entry has the target file, the target

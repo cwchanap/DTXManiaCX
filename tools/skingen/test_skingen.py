@@ -7,6 +7,7 @@ import unittest
 from PIL import Image
 
 import generate_source
+import neon_song_select
 import skingen
 
 
@@ -64,6 +65,54 @@ class ArcadeSheetTests(unittest.TestCase):
                         x, y = (index % 4) * 96, (index // 4) * 96
                         tile = alpha.crop((x, y, x + 96, y + 96))
                         self.assertEqual(tile.getbbox() is not None, index < used)
+
+
+class NeonSongSelectArtTests(unittest.TestCase):
+    """HPA-1107 song select art: new 5_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder() for rel, builder in neon_song_select.pieces()}
+
+    def test_every_piece_has_a_texture_constant(self):
+        self.assertEqual(
+            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/5_neon_")},
+            set(self.built))
+
+    def test_every_piece_is_registered_with_its_size(self):
+        assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
+        for rel, image in self.built.items():
+            with self.subTest(rel=rel):
+                entry = assets[rel]
+                self.assertEqual((entry["width"], entry["height"]), image.size)
+                self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
+                self.assertEqual(image.mode, "RGBA")
+
+    def test_building_again_gives_the_same_pixels(self):
+        for rel, builder in neon_song_select.pieces():
+            with self.subTest(rel=rel):
+                self.assertEqual(builder().tobytes(), self.built[rel].tobytes())
+
+    def test_rank_originals_are_the_supplied_256px_badges(self):
+        for rank in neon_song_select.RANKS:
+            path = os.path.join(neon_song_select.RANK_DIR, "rank-%s.png" % rank)
+            with self.subTest(rank=rank), Image.open(path) as source:
+                self.assertEqual(max(source.size), 256)
+
+    def test_rank_badge_scales_into_the_box_without_colour_fringes(self):
+        # The transparent surround is green; it must not bleed into the edge.
+        source = Image.new("RGBA", (256, 200), (0, 255, 0, 0))
+        source.paste((255, 0, 0, 255), (10, 10, 246, 190))
+
+        fitted = neon_song_select.fit_badge(source)
+
+        self.assertEqual(fitted.size, (96, 96))
+        solid = [pixel for pixel in fitted.getdata() if pixel[3] > 16]
+        self.assertTrue(solid)
+        self.assertLess(max(pixel[1] for pixel in solid), 8)
+        left, top, right, bottom = fitted.getchannel("A").getbbox()
+        self.assertLessEqual(abs(left - (96 - right)), 1)
+        self.assertLessEqual(abs(top - (96 - bottom)), 1)
 
 
 class BootstrapTests(unittest.TestCase):
@@ -787,6 +836,16 @@ class GenerateSourceSmokeTests(unittest.TestCase):
                     with Image.open(path) as saved:
                         self.assertEqual(saved.getpixel((0, 0)), (0, 0, 255, 255))
 
+    def test_neon_art_is_regenerated_without_force(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.object(generate_source, "SOURCE_ROOT", tmp), \
+                patch.object(generate_source, "FORCE_OVERWRITE", False):
+            path = os.path.join(tmp, "5_neon_keycap.png")
+            Image.new("RGBA", (8, 8), "blue").save(path)
+            generate_source._save(Image.new("RGBA", (8, 8), "red"), "Graphics/5_neon_keycap.png")
+            with Image.open(path) as saved:
+                self.assertEqual(saved.getpixel((0, 0)), (255, 0, 0, 255))
+
     def test_build_all_produces_valid_source_images(self):
         with tempfile.TemporaryDirectory() as tmp:
             original_root = generate_source.SOURCE_ROOT
@@ -811,7 +870,9 @@ class GenerateSourceSmokeTests(unittest.TestCase):
             for key in ("Graphics/1_background.jpg",
                         "Graphics/2_background.jpg",
                         "Graphics/7_background.jpg",
-                        "Graphics/8_background.jpg"):
+                        "Graphics/8_background.jpg",
+                        "Graphics/5_neon_background.png",
+                        "Graphics/5_neon_rank_ss.png"):
                 self.assertIn(key, sources,
                               "build_all() missing key asset: %s" % key)
 

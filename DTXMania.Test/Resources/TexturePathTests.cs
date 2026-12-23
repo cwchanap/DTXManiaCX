@@ -329,6 +329,25 @@ namespace DTXMania.Test.Resources
 
         #endregion
 
+        #region Neon song select (HPA-1107)
+
+        [Fact]
+        public void GetAllTexturePaths_ShouldContainEveryNeonSongSelectTexture()
+        {
+            var neon = typeof(TexturePath)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
+                .Select(field => (string)field.GetRawConstantValue()!)
+                .ToList();
+            var paths = TexturePath.GetAllTexturePaths();
+
+            Assert.Equal(39, neon.Distinct().Count());
+            Assert.All(neon, path => Assert.StartsWith("Graphics/5_neon_", path));
+            Assert.All(neon, path => Assert.Contains(path, paths));
+        }
+
+        #endregion
+
         #region GetAllTexturePaths
 
         [Fact]

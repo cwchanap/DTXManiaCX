@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Xunit;
 
@@ -28,6 +29,14 @@ namespace DTXMania.Test.Resources
             var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
 
             Assert.Equal(Color.White, ConfigStage.ResolveSelectedMenuTextColor(theme));
+        }
+
+        [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonSongSelectLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.Equal(SongSelectLayoutKind.Neon, SongSelectionNeonLayout.ResolveLayout(theme));
         }
 
         /// <summary>
