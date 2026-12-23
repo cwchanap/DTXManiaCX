@@ -46,7 +46,7 @@ namespace DTXMania.Game.Lib.Input
         /// <summary>
         /// Queues one left click at the given position in the 1280x720 virtual screen
         /// space. One queued click is delivered per <see cref="Update"/>; rejected
-        /// after disposal.
+        /// after disposal or when the bounded backlog is full.
         /// </summary>
         bool InjectMouseClick(int x, int y);
 
