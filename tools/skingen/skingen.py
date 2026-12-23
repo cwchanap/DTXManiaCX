@@ -21,6 +21,8 @@ import tempfile
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import neon_song_select
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEXTUREPATH_CS = os.path.join(REPO_ROOT, "DTXMania.Game", "Lib", "Resources", "TexturePath.cs")
 DEFAULT_TARGET_PACK = os.path.join(REPO_ROOT, "System")
@@ -487,13 +489,15 @@ def render_prompts(manifest_path, descriptors_path, base_style, out_path):
         descriptors = json.load(f)
     families = descriptors.get("families", {})
     asset_descs = descriptors.get("assets", {})
+    # Listing the registry draws nothing, so it needs no lane colours.
+    code_drawn = {rel for rel, _ in neon_song_select.pieces(())}
 
     missing = []
     sections = []
     for rel, entry in sorted(manifest.get("assets", {}).items()):
         recipe = entry.get("recipe") or {}
-        if recipe.get("type") == "hueshift":
-            continue  # derived, no prompt needed
+        if recipe.get("type") == "hueshift" or rel in code_drawn:
+            continue  # derived or drawn by code, no prompt needed
         desc = asset_descs.get(rel)
         if desc is None:
             if not entry.get("optional"):
