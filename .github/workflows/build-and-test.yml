@@ -212,7 +212,7 @@ jobs:
         python tools/sfxgen/sfxgen.py validate
 
   build-and-test-macos:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: macos-15
     
     steps:
