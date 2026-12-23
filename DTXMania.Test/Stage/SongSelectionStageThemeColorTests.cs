@@ -70,6 +70,15 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void ResolveStatusTextColor_OnStripWithDarkThemeColor_ShouldStayLightGray()
+        {
+            var theme = SkinTheme.Parse(new[] { "SongSelect.StatusText=#202040" });
+
+            Assert.Equal(Color.LightGray,
+                SongSelectionStage.ResolveStatusTextColor(theme, onStrip: true));
+        }
+
+        [Fact]
         public void ResolveTabFontFamily_WithEmptyTheme_ShouldBeEmpty()
         {
             // Empty = use the shared UI font, exactly as NX does.
