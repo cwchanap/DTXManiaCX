@@ -56,9 +56,16 @@ internal sealed class NeonSkinMock
     public static IEnumerable<string> SongSelectArtFiles() =>
         NeonConstants("Graphics/5_neon_").Concat(SharedArt);
 
-    /// <summary>Every loading screen file and the shared files, not the view's own list.</summary>
-    public static IEnumerable<string> LoadingArtFiles() =>
-        NeonConstants("Graphics/6_neon_").Concat(SharedArt);
+    /// <summary>
+    /// Every loading screen file it must load: its own 6_neon_* files, the song select sky
+    /// and title swoosh, and the shared UI icon sheet. No pads or other song select art.
+    /// </summary>
+    public static IEnumerable<string> LoadingArtFiles() => new[]
+    {
+        TexturePath.NeonBackground,
+        TexturePath.NeonTitleSwoosh,
+        TexturePath.UiIcons
+    }.Concat(NeonConstants("Graphics/6_neon_"));
 
     private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)

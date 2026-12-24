@@ -1,5 +1,6 @@
 import hashlib
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -142,7 +143,7 @@ class NeonSongTransitionArtTests(unittest.TestCase):
     def setUpClass(cls):
         cls.built = {rel: builder() for rel, builder in neon_song_transition.pieces()}
 
-    def test_pieces_are_the_seven_new_loading_files(self):
+    def test_pieces_are_the_eight_new_loading_files(self):
         self.assertEqual(
             {
                 "Graphics/6_neon_split.png",
@@ -152,6 +153,7 @@ class NeonSongTransitionArtTests(unittest.TestCase):
                 "Graphics/6_neon_chip_shade.png",
                 "Graphics/6_neon_progress_track.png",
                 "Graphics/6_neon_progress_fill.png",
+                "Graphics/6_neon_progress_stripes.png",
             },
             set(self.built))
 
@@ -228,6 +230,74 @@ class NeonSongTransitionArtTests(unittest.TestCase):
         self.assertEqual(alpha.crop((width // 2 - 100, height // 2 - 100,
                                      width // 2 + 100, height // 2 + 100)).getextrema()[1], 0)
         self.assertGreater(alpha.getextrema()[1], 200)
+
+    def test_progress_assets_are_unskewed_for_the_shared_skew_matrix(self):
+        track = self.built["Graphics/6_neon_progress_track.png"]
+        self.assertEqual(track.size, (1144, 16))
+        # Unskewed: the box fills its whole canvas and its border columns are vertical.
+        self.assertEqual(track.getchannel("A").getextrema(), (255, 255))
+        for y in (0, 1, 8, 15):
+            with self.subTest(row=y):
+                self.assertEqual(track.getpixel((0, y)), (0x3d, 0x55, 0x98, 255))
+                self.assertEqual(track.getpixel((1143, y)), (0x3d, 0x55, 0x98, 255))
+        for y in (0, 15):
+            with self.subTest(horizontal_border=y):
+                self.assertEqual(track.getpixel((572, y)), (0x3d, 0x55, 0x98, 255))
+        self.assertEqual(track.getpixel((572, 8)), (0x17, 0x23, 0x57, 255))
+
+        fill = self.built["Graphics/6_neon_progress_fill.png"]
+        self.assertEqual(fill.size, (1200, 60))
+        alpha = fill.getchannel("A")
+        # Content box at local (31, 25, 1138, 10): the vertical edges do not shift.
+        for y in (25, 30, 34):
+            with self.subTest(fill_row=y):
+                self.assertEqual(alpha.getpixel((31, y)), 255)
+                self.assertEqual(alpha.getpixel((1168, y)), 255)
+                self.assertLess(alpha.getpixel((30, y)), 255)
+                self.assertLess(alpha.getpixel((1169, y)), 255)
+                self.assertEqual(alpha.getpixel((30, y)), alpha.getpixel((1169, y)))
+        self.assertEqual(fill.getpixel((31, 30))[:3], (0x60, 0x51, 0xff))
+        self.assertEqual(fill.getpixel((31 + 569, 30))[:3], (0x13, 0xaf, 0xff))
+        right = fill.getpixel((1168, 30))[:3]
+        self.assertTrue(all(channel >= 250 for channel in right), right)
+        self.assertEqual(right[2], 255)
+
+        stripes = self.built["Graphics/6_neon_progress_stripes.png"]
+        self.assertEqual(stripes.size, (1138, 10))
+        # Fixed 12 px repeating stripe: 10 px transparent, 2 px #050c48 at 0xbf alpha.
+        for y in (0, 5, 9):
+            for x in range(1138):
+                want_alpha = 0xbf if x % 12 in (10, 11) else 0
+                with self.subTest(stripe_row=y, x=x):
+                    self.assertEqual(stripes.getpixel((x, y))[3], want_alpha)
+        self.assertEqual(stripes.getpixel((10, 5)), (0x05, 0x0c, 0x48, 0xbf))
+
+    def test_progress_contract_keeps_fixed_stripes_and_skew_at_partial_progress(self):
+        tan = math.tan(math.radians(16))
+
+        def skew(x, y):
+            # CSS skewX(-16deg) about the bar's middle row (640, 660).
+            return (x - tan * (y - 660), y)
+
+        for progress in (0.5, 0.78, 1.0):
+            width = int(round(1138 * progress))
+            with self.subTest(progress=progress, width=width):
+                top_left = skew(71, 655)
+                bottom_left = skew(71, 665)
+                # The fill's edges keep the -16 degree shear at every width.
+                self.assertAlmostEqual((bottom_left[0] - top_left[0]) / 10, -tan, places=9)
+                for y in (655, 660, 665):
+                    self.assertAlmostEqual(skew(71, y)[0] - skew(68, y)[0], 3, places=9)
+                self.assertAlmostEqual(skew(71 + width, 660)[0] - skew(71, 660)[0], width, places=9)
+                # Stripe spacing measured along any row stays 12 px and starts 10 px in.
+                for y in (655, 665):
+                    starts = [skew(71 + 10 + 12 * k, y)[0] for k in range(3)]
+                    self.assertAlmostEqual(starts[1] - starts[0], 12, places=9)
+                    self.assertAlmostEqual(starts[2] - starts[1], 12, places=9)
+                    self.assertAlmostEqual(starts[0] - skew(71, y)[0], 10, places=9)
+                # The stripes are clipped to the fill's current width.
+                self.assertEqual(len([k for k in range(100) if 10 + 12 * k < width]),
+                                 (max(0, width - 10) + 11) // 12)
 
 
 class BootstrapTests(unittest.TestCase):

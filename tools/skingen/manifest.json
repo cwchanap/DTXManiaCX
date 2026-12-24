@@ -2049,6 +2049,15 @@
       },
       "width": 1200
     },
+    "Graphics/6_neon_progress_stripes.png": {
+      "height": 10,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_progress_stripes.png",
+        "type": "copy"
+      },
+      "width": 1138
+    },
     "Graphics/6_neon_progress_track.png": {
       "height": 16,
       "optional": false,
@@ -2056,7 +2065,7 @@
         "source": "6_neon_progress_track.png",
         "type": "copy"
       },
-      "width": 1152
+      "width": 1144
     },
     "Graphics/6_neon_split.png": {
       "height": 720,

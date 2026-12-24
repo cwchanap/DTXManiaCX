@@ -37,12 +37,72 @@ public sealed class NeonSongSelectViewTests
 
         Assert.Equal(40, songSelect.Count(path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)));
         Assert.DoesNotContain(songSelect, path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal));
-        Assert.Equal(7, loading.Count(path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal)));
-        Assert.DoesNotContain(loading, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal));
+        Assert.Equal(8, loading.Count(path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal)));
+        Assert.DoesNotContain(loading, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)
+            && path != TexturePath.NeonBackground && path != TexturePath.NeonTitleSwoosh);
         Assert.Contains(TexturePath.UiIcons, songSelect);
-        Assert.Contains(TexturePath.UiIcons, loading);
         Assert.Contains(TexturePath.NeonTransitionSplit, loading);
         Assert.DoesNotContain(TexturePath.NeonTransitionSplit, songSelect);
+    }
+
+    [Fact]
+    public void LoadingArtFiles_ShouldBeTheLoadingScreensRequiredArt()
+    {
+        var expected = new[]
+        {
+            TexturePath.NeonBackground,
+            TexturePath.NeonTitleSwoosh,
+            TexturePath.UiIcons,
+            TexturePath.NeonTransitionSplit,
+            TexturePath.NeonTransitionDisk,
+            TexturePath.NeonTransitionJacketFrame,
+            TexturePath.NeonTransitionChip,
+            TexturePath.NeonTransitionChipShade,
+            TexturePath.NeonTransitionProgressTrack,
+            TexturePath.NeonTransitionProgressFill,
+            TexturePath.NeonTransitionProgressStripes
+        }.OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        var loading = NeonSkinMock.LoadingArtFiles().OrderBy(path => path, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(expected.Length, loading.Length);
+        Assert.Equal(expected, loading);
+    }
+
+    [Theory]
+    [InlineData(TexturePath.NeonBackground)]
+    [InlineData(TexturePath.NeonTitleSwoosh)]
+    [InlineData(TexturePath.UiIcons)]
+    public void LoadingArtFiles_ShouldIncludeEveryRequiredSharedFile(string path)
+    {
+        Assert.Contains(path, NeonSkinMock.LoadingArtFiles());
+    }
+
+    [Theory]
+    [InlineData(TexturePath.PadCaps)]
+    [InlineData(TexturePath.DrumKitSet)]
+    [InlineData(TexturePath.NeonHeader)]
+    [InlineData(TexturePath.NeonSongPlate)]
+    [InlineData(TexturePath.NeonFooterPads)]
+    [InlineData(TexturePath.NeonJacketFrame)]
+    [InlineData(TexturePath.NeonRankSS)]
+    public void LoadingArtFiles_ShouldExcludeUnrelatedSongSelectAndSharedArt(string path)
+    {
+        Assert.DoesNotContain(path, NeonSkinMock.LoadingArtFiles());
+        Assert.Contains(path, NeonSkinMock.SongSelectArtFiles());
+    }
+
+    [Fact]
+    public void LoadingArtFiles_ShouldAllBeServedByTheMock()
+    {
+        var skin = new NeonSkinMock();
+
+        foreach (var path in NeonSkinMock.LoadingArtFiles())
+        {
+            Assert.True(skin.Resources.Object.TryLoadTexture(path, out var texture), path);
+            texture.RemoveReference();
+        }
+
+        skin.AssertNothingHeld();
     }
 
     [Theory]
