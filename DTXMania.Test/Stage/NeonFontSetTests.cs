@@ -89,6 +89,21 @@ public sealed class NeonFontSetTests
         Assert.Equal(0f, label.Drop);
     }
 
+    [Theory]
+    [InlineData((int)NeonFace.Marker37, "她說")]
+    [InlineData((int)NeonFace.Medium13, "她說")]
+    [InlineData((int)NeonFace.Bold18, "她說")]
+    public void Label_KanjiOnlyTheSerifCovers_ShouldDrawThemCentredInTheSerif(int face, string text)
+    {
+        var label = Fonts().Label((NeonFace)face, text)!.Value;
+
+        Assert.Equal("NotoSerifJP", label.Run.Font.SourcePath);
+        Assert.Equal(NeonFontSet.Spec((NeonFace)face).Size / 24f, label.Run.Scale.Y, 3);
+        var glyph = label.Run.Font.SpriteFont!.GetGlyphs()[text[1]];
+        float inkCentre = (glyph.Cropping.Y + glyph.BoundsInTexture.Height / 2f) * label.Run.Scale.Y;
+        Assert.InRange(label.TopLeft(new Vector2(400, 300)).Y + inkCentre, 299f, 301f);
+    }
+
     [Fact]
     public void Label_FiveCardName_ShouldDrawTheThirteenPointBakeAtTwelve()
     {
