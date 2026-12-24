@@ -1016,9 +1016,11 @@ namespace DTXMania.Game.Lib.Song
                         // DatabaseSong.Charts[].Scores (e.g. SongStatusPanel's
                         // difficulty-grid ResolveChartScore) see the just-saved
                         // speed variant without waiting for a full song-database
-                        // reload. PublishScoreVariants above only updates the
+                        // reload. PublishScoreVariants below only updates the
                         // node's ScoreVariants/Scores[]; the chart entity is a
                         // separate object graph that also needs the fresh entry.
+                        // It goes first: the Neon song select takes a new
+                        // ScoreVariants map as the sign that both are fresh.
                         UpdateChartEntityScore(node, chartId, published);
 
                         var variants = node.ScoreVariants.ToDictionary(
