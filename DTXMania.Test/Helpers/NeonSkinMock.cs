@@ -52,12 +52,19 @@ internal sealed class NeonSkinMock
     /// <summary>Set the mock up as configured above, on first use.</summary>
     public Mock<IResourceManager> Resources => _resources ??= CreateResources();
 
-    /// <summary>Every new file and the shared files the view draws, not the view's own list.</summary>
-    public static IEnumerable<string> ArtFiles() => typeof(TexturePath)
+    /// <summary>Every song select file and the shared files the view draws, not the view's own list.</summary>
+    public static IEnumerable<string> SongSelectArtFiles() =>
+        NeonConstants("Graphics/5_neon_").Concat(SharedArt);
+
+    /// <summary>Every loading screen file and the shared files, not the view's own list.</summary>
+    public static IEnumerable<string> LoadingArtFiles() =>
+        NeonConstants("Graphics/6_neon_").Concat(SharedArt);
+
+    private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
         .Select(field => (string)field.GetRawConstantValue()!)
-        .Concat(SharedArt);
+        .Where(path => path.StartsWith(pathPrefix, StringComparison.Ordinal));
 
     public NeonSongSelectView? CreateView(SongListDisplay? list = null)
     {
@@ -82,7 +89,7 @@ internal sealed class NeonSkinMock
     private Mock<IResourceManager> CreateResources()
     {
         var resources = new Mock<IResourceManager>();
-        foreach (var path in ArtFiles())
+        foreach (var path in SongSelectArtFiles().Concat(LoadingArtFiles()).Distinct())
         {
             bool missing = path == Missing;
             resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))

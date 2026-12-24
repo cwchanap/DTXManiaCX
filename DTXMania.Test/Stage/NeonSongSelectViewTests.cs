@@ -27,7 +27,23 @@ namespace DTXMania.Test.Stage;
 [Collection("GraphicsTests")]
 public sealed class NeonSongSelectViewTests
 {
-    public static IEnumerable<object[]> EveryArtFile() => NeonSkinMock.ArtFiles().Select(path => new object[] { path });
+    public static IEnumerable<object[]> EveryArtFile() => NeonSkinMock.SongSelectArtFiles().Select(path => new object[] { path });
+
+    [Fact]
+    public void ArtFiles_ShouldKeepSongSelectAndLoadingGroupsApart()
+    {
+        var songSelect = NeonSkinMock.SongSelectArtFiles().ToList();
+        var loading = NeonSkinMock.LoadingArtFiles().ToList();
+
+        Assert.Equal(40, songSelect.Count(path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)));
+        Assert.DoesNotContain(songSelect, path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal));
+        Assert.Equal(7, loading.Count(path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal)));
+        Assert.DoesNotContain(loading, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal));
+        Assert.Contains(TexturePath.UiIcons, songSelect);
+        Assert.Contains(TexturePath.UiIcons, loading);
+        Assert.Contains(TexturePath.NeonTransitionSplit, loading);
+        Assert.DoesNotContain(TexturePath.NeonTransitionSplit, songSelect);
+    }
 
     [Theory]
     [MemberData(nameof(EveryArtFile))]

@@ -378,11 +378,11 @@ namespace DTXMania.Game.Lib.Resources
                         break;
                     }
                 case "PermanentMarker":
-                    availableRegular = Bakes(23, 37);
+                    availableRegular = Bakes(23, 37, 62);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Kanit-Medium":
-                    availableRegular = Bakes(13);
+                    availableRegular = Bakes(13, 19);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Kanit-Bold":

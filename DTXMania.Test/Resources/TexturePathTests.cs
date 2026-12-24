@@ -1,5 +1,6 @@
-using DTXMania.Game.Lib.Resources;
 using System;
+using System.Collections.Generic;
+using DTXMania.Game.Lib.Resources;
 using System.Linq;
 using System.Reflection;
 using Xunit;
@@ -329,21 +330,64 @@ namespace DTXMania.Test.Resources
 
         #endregion
 
-        #region Neon song select (HPA-1107)
+        #region Neon screens (DTXCX-97)
+
+        private static List<string> NeonConstants(string pathPrefix)
+        {
+            return typeof(TexturePath)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
+                .Select(field => (string?)field.GetRawConstantValue())
+                .Where(path => path != null && path.StartsWith(pathPrefix, StringComparison.Ordinal))
+                .Select(path => path!)
+                .ToList();
+        }
 
         [Fact]
         public void GetAllTexturePaths_ShouldContainEveryNeonSongSelectTexture()
         {
-            var neon = typeof(TexturePath)
-                .GetFields(BindingFlags.Public | BindingFlags.Static)
-                .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
-                .Select(field => (string)field.GetRawConstantValue()!)
-                .ToList();
+            var songSelect = NeonConstants("Graphics/5_neon_");
             var paths = TexturePath.GetAllTexturePaths();
 
-            Assert.NotEmpty(neon);
-            Assert.All(neon, path => Assert.StartsWith("Graphics/5_neon_", path));
-            Assert.All(neon, path => Assert.Contains(path, paths));
+            Assert.Equal(40, songSelect.Count);
+            Assert.All(songSelect, path => Assert.Contains(path, paths));
+        }
+
+        [Fact]
+        public void GetAllTexturePaths_ShouldContainEveryNeonLoadingTexture()
+        {
+            var loading = NeonConstants("Graphics/6_neon_");
+            var paths = TexturePath.GetAllTexturePaths();
+
+            Assert.Equal(new[]
+            {
+                TexturePath.NeonTransitionSplit,
+                TexturePath.NeonTransitionDisk,
+                TexturePath.NeonTransitionJacketFrame,
+                TexturePath.NeonTransitionChip,
+                TexturePath.NeonTransitionChipShade,
+                TexturePath.NeonTransitionProgressTrack,
+                TexturePath.NeonTransitionProgressFill
+            }.OrderBy(path => path).ToArray(), loading.OrderBy(path => path).ToArray());
+            Assert.Equal(7, loading.Count);
+            Assert.All(loading, path => Assert.Contains(path, paths));
+        }
+
+        [Fact]
+        public void NeonConstants_ShouldBelongToASongSelectOrLoadingFileGroup()
+        {
+            var all = typeof(TexturePath)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
+                .Select(field => (string?)field.GetRawConstantValue())
+                .Where(path => path != null)
+                .Select(path => path!)
+                .ToList();
+            var grouped = NeonConstants("Graphics/5_neon_")
+                .Concat(NeonConstants("Graphics/6_neon_")).ToList();
+
+            Assert.Equal(all.Count, grouped.Count);
+            Assert.Equal(all.OrderBy(path => path), grouped.OrderBy(path => path));
         }
 
         #endregion
