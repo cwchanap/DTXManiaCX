@@ -8,7 +8,7 @@ Before: Mac game rebuilt from `a8de75f8` in an archived source copy inside this 
 
 | Committed pair | Observed change at that revision |
 | --- | --- |
-| [CXNeon normal Result](cxneon-result-normal-pair.png) | Group retains (830,310), with a translucent dark plate; skin value styling is unchanged. AutoPlay save status is `NotStarted`. |
+| [CXNeon normal Result](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/issue-215/cxneon-result-normal-pair.png) | Group retains (830,310), with a translucent dark plate; skin value styling is unchanged. AutoPlay save status is `NotStarted`. |
 | [CXNeon failed-save Result](https://github.com/cwchanap/DTXManiaCX/blob/5e8b47e311badceafc8942b804a255f0527f9463/docs/superpowers/evidence/issue-215/cxneon-result-failedsave-pair.png) | Extended plate improves orange retry/leave guidance contrast while retaining the background beam/particles. |
 | [CXNeon missing jacket](https://github.com/cwchanap/DTXManiaCX/blob/5e8b47e311badceafc8942b804a255f0527f9463/docs/superpowers/evidence/issue-215/cxneon-missing-jacket-pair.png) | Empty score-bar slots acquire the dark gridded-disc default; profile clears BPM/preview. |
 | [CXNeon real jacket](https://github.com/cwchanap/DTXManiaCX/blob/5e8b47e311badceafc8942b804a255f0527f9463/docs/superpowers/evidence/issue-215/cxneon-real-jacket-pair.png) | Selected bright real jacket remains intact; adjacent missing previews acquire the distinct dark default. |

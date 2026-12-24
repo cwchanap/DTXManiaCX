@@ -42,18 +42,34 @@ DTXMania.Game/Library/
 # Put raw verification output (screenshots, traces and logs) here.
 /verification-output/
 
-# Legacy task evidence locations. Keep published examples and use curated/
-# for intentional new screenshots; Markdown and state fixtures stay addable.
-/docs/evidence/hpa-*/**/*.png
+# Verification screenshots: keep in CI artifacts or link to PR evidence, not Git.
+/docs/evidence/**/*.[pP][nN][gG]
+/docs/evidence/**/*.[jJ][pP][gG]
+/docs/evidence/**/*.[jJ][pP][eE][gG]
+/docs/evidence/**/*.[gG][iI][fF]
+/docs/evidence/**/*.[wW][eE][bB][pP]
+/docs/evidence/**/*.[bB][mM][pP]
+/docs/evidence/**/*.[tT][iI][fF]
+/docs/evidence/**/*.[tT][iI][fF][fF]
+/docs/evidence/**/*.[aA][vV][iI][fF]
+/docs/evidence/**/*.[hH][eE][iI][cC]
+/docs/evidence/**/*.[iI][cC][oO]
+/docs/evidence/**/*.[sS][vV][gG]
+/docs/superpowers/evidence/**/*.[pP][nN][gG]
+/docs/superpowers/evidence/**/*.[jJ][pP][gG]
+/docs/superpowers/evidence/**/*.[jJ][pP][eE][gG]
+/docs/superpowers/evidence/**/*.[gG][iI][fF]
+/docs/superpowers/evidence/**/*.[wW][eE][bB][pP]
+/docs/superpowers/evidence/**/*.[bB][mM][pP]
+/docs/superpowers/evidence/**/*.[tT][iI][fF]
+/docs/superpowers/evidence/**/*.[tT][iI][fF][fF]
+/docs/superpowers/evidence/**/*.[aA][vV][iI][fF]
+/docs/superpowers/evidence/**/*.[hH][eE][iI][cC]
+/docs/superpowers/evidence/**/*.[iI][cC][oO]
+/docs/superpowers/evidence/**/*.[sS][vV][gG]
+# Keep design inputs and text/state fixtures distinct from screenshots.
+!/docs/superpowers/evidence/**/mockup-reference.png
 /docs/evidence/hpa-*/**/*.log
 /docs/evidence/hpa-*/**/*.jsonl
-/docs/superpowers/evidence/issue-*/**/*.png
 /docs/superpowers/evidence/issue-*/**/*.log
 /docs/superpowers/evidence/issue-*/**/*.jsonl
-!/docs/evidence/hpa-*/curated/**/*.png
-!/docs/superpowers/evidence/issue-*/curated/**/*.png
-!/docs/evidence/hpa-509/before-tab.png
-!/docs/evidence/hpa-509/final-tab.png
-!/docs/evidence/hpa-800/baseline-lanes.png
-!/docs/evidence/hpa-800/implementation-lanes.png
-!/docs/superpowers/evidence/issue-215/cxneon-result-normal-pair.png

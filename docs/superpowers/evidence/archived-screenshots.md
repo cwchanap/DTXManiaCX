@@ -1,0 +1,26 @@
+# Historical verification screenshots
+
+Screenshots formerly tracked here are linked to their pre-cleanup revision below. New verification output belongs in PR attachments or CI artifacts. Text evidence and design inputs remain in their original locations.
+
+- [2026-10-21-hpa-410-notation-strip-final-specimen.png](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/2026-10-21-hpa-410-notation-strip-final-specimen.png)
+- [2026-10-22-hpa-443-drumconfig-defaults.png](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/2026-10-22-hpa-443-drumconfig-defaults.png)
+- [hpa-1120/a4-editing.png](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-1120/a4-editing.png)
+- [hpa-1120/a4-normal.png](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-1120/a4-normal.png)
+- [hpa-734/live/m1-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m1-result.jpg)
+- [hpa-734/live/m1-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m1-songselect.jpg)
+- [hpa-734/live/m2-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m2-result.jpg)
+- [hpa-734/live/m2-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m2-songselect.jpg)
+- [hpa-734/live/m3-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m3-result.jpg)
+- [hpa-734/live/m3-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m3-songselect.jpg)
+- [hpa-734/live/m4-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m4-result.jpg)
+- [hpa-734/live/m4-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m4-songselect.jpg)
+- [hpa-734/live/m5a-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m5a-result.jpg)
+- [hpa-734/live/m5a-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m5a-songselect.jpg)
+- [hpa-734/live/m5b-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m5b-songselect.jpg)
+- [hpa-734/live/m6-main-neon-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-neon-result.jpg)
+- [hpa-734/live/m6-main-neon-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-neon-songselect.jpg)
+- [hpa-734/live/m6-main-nx-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-nx-result.jpg)
+- [hpa-734/live/m6-main-nx-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-nx-songselect.jpg)
+- [hpa-734/live/m7-pr-nx-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m7-pr-nx-result.jpg)
+- [hpa-734/live/m7-pr-nx-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m7-pr-nx-songselect.jpg)
+- [issue-215/cxneon-result-normal-pair.png](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/issue-215/cxneon-result-normal-pair.png)
