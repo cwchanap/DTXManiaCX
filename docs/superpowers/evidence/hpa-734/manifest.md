@@ -87,7 +87,7 @@ Probe row (`live/m1-db.txt`, last SongScores row; header `PlayCount|ClearCount|B
 | Result PNG: no NEW RECORD badge | visual — pending final review |
 | Song Select: no rank icon, no achievement %, dimmed Failed lamp, play count 1 | visual — pending final review |
 
-Artifacts: `live/m1-telemetry.json`, `live/m1-db.txt`, `live/m1-result.jpg`, `live/m1-songselect.jpg`.
+Artifacts: `live/m1-telemetry.json`, `live/m1-db.txt`, [live/m1-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m1-result.jpg), [live/m1-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m1-songselect.jpg).
 
 ### M2 — deliberate low clear (NoFail=True, no presses; song ends at 0 points)
 
@@ -105,7 +105,7 @@ Probe row (`live/m2-db.txt`): `2|1|0|0|0|0|0|128|128|0|0|0.0|0.0|0|0.0|0.0|2026-
 | DB zero-score first clear initialized `BestMiss == TotalNotes == 128` | pass |
 | Song Select: rank icon now shows (E, a 0 % clear) | visual — pending final review |
 
-Artifacts: `live/m2-telemetry.json`, `live/m2-db.txt`, `live/m2-result.jpg`, `live/m2-songselect.jpg`.
+Artifacts: `live/m2-telemetry.json`, `live/m2-db.txt`, [live/m2-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m2-result.jpg), [live/m2-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m2-songselect.jpg).
 
 ### M3 — fail again above the saved best; no best changes (NoFail=False, `burst.py 12`, let it fail)
 
@@ -128,7 +128,7 @@ Probe row (`live/m3-db.txt`): `3|1|0|0|0|0|0|128|128|0|0|0.0|0.0|11718|0.8984375
 | Result PNG: no NEW badge | visual — pending final review |
 | Song Select: same rank icon as after M2 | visual — pending final review |
 
-Artifacts: `live/m3-telemetry.json`, `live/m3-db.txt`, `live/m3-result.jpg`, `live/m3-songselect.jpg`.
+Artifacts: `live/m3-telemetry.json`, `live/m3-db.txt`, [live/m3-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m3-result.jpg), [live/m3-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m3-songselect.jpg).
 
 ### M4 — later qualifying clear earns a record (NoFail=True, `burst.py 8`, song ends)
 
@@ -146,7 +146,7 @@ Probe row (`live/m4-db.txt`): `4|2|11718|1|0|1|0|126|128|2|0|0.8984375|0.8984375
 | DB `PlayCount` up by one (4) | pass |
 | Result PNG: NEW RECORD badge | visual — pending final review |
 
-Artifacts: `live/m4-telemetry.json`, `live/m4-db.txt`, `live/m4-result.jpg`, `live/m4-songselect.jpg`.
+Artifacts: `live/m4-telemetry.json`, `live/m4-db.txt`, [live/m4-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m4-result.jpg), [live/m4-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m4-songselect.jpg).
 
 ### M5 — exclusions unchanged (same `$S`; (a) `AutoPlay.5=true`, run finishes; (b) removed, run started, Esc mid-song)
 
@@ -161,7 +161,7 @@ M5(b) telemetry (`live/m5b-telemetry.json`): `stageType: "SongSelect"`, `complet
 | (b) `PlayCount` and every other column unchanged from M4 (row and history identical to M4's) | pass |
 | Result PNGs / Song Select captures (visual) | visual — pending final review |
 
-Artifacts: `live/m5a-telemetry.json`, `live/m5a-db.txt`, `live/m5a-result.jpg`, `live/m5a-songselect.jpg`, `live/m5b-telemetry.json`, `live/m5b-db.txt`, `live/m5b-songselect.jpg`.
+Artifacts: `live/m5a-telemetry.json`, `live/m5a-db.txt`, [live/m5a-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m5a-result.jpg), [live/m5a-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m5a-songselect.jpg), `live/m5b-telemetry.json`, `live/m5b-db.txt`, [live/m5b-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m5b-songselect.jpg).
 
 ### M6 — baseline `main` fresh failure, CX Neon and NX (one fresh `$S` per skin, `main` d9dc4e8a, M1 input)
 
@@ -185,7 +185,7 @@ Telemetry (both sub-runs, raw JSON with only the local username redacted): `stag
 | `main` captures show each skin's current layout | visual — pending final review | visual — pending final review |
 | On `main` the fresh failure shows the NEW badge (the bug) | visual — pending final review | visual — pending final review |
 
-Artifacts: `live/m6-main-neon-telemetry.json`, `live/m6-main-neon-db.txt`, `live/m6-main-neon-probe-state.json`, `live/m6-main-neon-result.jpg`, `live/m6-main-neon-songselect.jpg`; same set for `m6-main-nx`.
+Artifacts: `live/m6-main-neon-telemetry.json`, `live/m6-main-neon-db.txt`, `live/m6-main-neon-probe-state.json`, [live/m6-main-neon-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-neon-result.jpg), [live/m6-main-neon-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-neon-songselect.jpg); same set for `m6-main-nx`.
 
 ### M7 — PR build on NX, fresh failure (fresh `$S`, M1 input)
 
@@ -203,7 +203,7 @@ Probe row (`live/m7-pr-nx-db.txt`, last SongScores row; first four rows = bundle
 | DB rules as in M1 (`PlayCount 1`, `ClearCount 0`, every best `0`, `FullCombo 0`, `LastScore == telemetry score > 0` (11718), `LastPlayedAt` set, `ProgressBar` non-empty, history `Failed`) | pass |
 | NX layout parity (result PNG + Song Select vs `main` M6-NX) | visual — pending final review |
 
-Artifacts: `live/m7-pr-nx-telemetry.json`, `live/m7-pr-nx-db.txt`, `live/m7-pr-nx-probe-state.json`, `live/m7-pr-nx-result.jpg`, `live/m7-pr-nx-songselect.jpg`.
+Artifacts: `live/m7-pr-nx-telemetry.json`, `live/m7-pr-nx-db.txt`, `live/m7-pr-nx-probe-state.json`, [live/m7-pr-nx-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m7-pr-nx-result.jpg), [live/m7-pr-nx-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m7-pr-nx-songselect.jpg).
 
 ### M8 — paired visual compare (PR vs `main` per skin)
 
@@ -211,9 +211,9 @@ Four pairs (committed JPEG ↔ committed JPEG; full-resolution PNG originals sta
 
 | Pair | PR side | `main` side |
 | --- | --- | --- |
-| 1. result, CX Neon | `m1-result.jpg` — original `/tmp/hpa-734-live/Screenshots/result-20261219-214943-678.png` | `m6-main-neon-result.jpg` — original `/tmp/hpa-734-main-neon/Screenshots/result-20261220-004537-109.png` |
-| 2. Song Select, CX Neon | `m1-songselect.jpg` — original `/tmp/hpa-734-live/m1-songselect.png` | `m6-main-neon-songselect.jpg` — original `/tmp/hpa-734-main-neon/m6-main-neon-songselect.png` |
-| 3. result, NX | `m7-pr-nx-result.jpg` — original `/tmp/hpa-734-pr-nx/Screenshots/result-20261220-004712-242.png` | `m6-main-nx-result.jpg` — original `/tmp/hpa-734-main-nx/Screenshots/result-20261220-004632-804.png` |
-| 4. Song Select, NX | `m7-pr-nx-songselect.jpg` — original `/tmp/hpa-734-pr-nx/m7-pr-nx-songselect.png` | `m6-main-nx-songselect.jpg` — original `/tmp/hpa-734-main-nx/m6-main-nx-songselect.png` |
+| 1. result, CX Neon | [m1-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m1-result.jpg) — original `/tmp/hpa-734-live/Screenshots/result-20261219-214943-678.png` | [m6-main-neon-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-neon-result.jpg) — original `/tmp/hpa-734-main-neon/Screenshots/result-20261220-004537-109.png` |
+| 2. Song Select, CX Neon | [m1-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m1-songselect.jpg) — original `/tmp/hpa-734-live/m1-songselect.png` | [m6-main-neon-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-neon-songselect.jpg) — original `/tmp/hpa-734-main-neon/m6-main-neon-songselect.png` |
+| 3. result, NX | [m7-pr-nx-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m7-pr-nx-result.jpg) — original `/tmp/hpa-734-pr-nx/Screenshots/result-20261220-004712-242.png` | [m6-main-nx-result.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-nx-result.jpg) — original `/tmp/hpa-734-main-nx/Screenshots/result-20261220-004632-804.png` |
+| 4. Song Select, NX | [m7-pr-nx-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m7-pr-nx-songselect.jpg) — original `/tmp/hpa-734-pr-nx/m7-pr-nx-songselect.png` | [m6-main-nx-songselect.jpg](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/superpowers/evidence/hpa-734/live/m6-main-nx-songselect.jpg) — original `/tmp/hpa-734-main-nx/m6-main-nx-songselect.png` |
 
 Verdict: **visual — pass** (only the allowed differences appear: the numbers, the NEW badge — gone after the fix — and the Song Select rank icon, gone on a failed-only chart). Machine-checkable corroboration already recorded above: on both skins `main` polluted the failure into the bests while the PR kept every best `0`. On the fail-cue audio the skins differ: on CX Neon the PR's failed run is silent (`resultSoundPath` is null because the skin chain has no fail cue); on NX (M7) it plays `Sounds/Stage failed.ogg`. `main` publishes none of the three result telemetry fields — the keys are absent from its telemetry JSON, not null — so main's audio feedback is shown by the code and the captures, not by telemetry.

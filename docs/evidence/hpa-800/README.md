@@ -7,7 +7,7 @@ Platform: macOS 26.6.2, Apple Silicon, .NET 10.0.100.
 
 | Mode | Baseline | Implementation |
 | --- | --- | --- |
-| Lanes | [Screenshot](baseline-lanes.png) | [Screenshot](implementation-lanes.png) |
+| Lanes | [Screenshot](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/evidence/hpa-800/baseline-lanes.png) | [Screenshot](https://github.com/cwchanap/DTXManiaCX/blob/213f5405577e46c96178b9fd17a032545cbecdb6/docs/evidence/hpa-800/implementation-lanes.png) |
 | Tab | [Screenshot](https://github.com/cwchanap/DTXManiaCX/blob/5e8b47e311badceafc8942b804a255f0527f9463/docs/evidence/hpa-800/baseline-tab.png) | [Screenshot](https://github.com/cwchanap/DTXManiaCX/blob/5e8b47e311badceafc8942b804a255f0527f9463/docs/evidence/hpa-800/implementation-tab.png) |
 
 The Tab pair links to the historical capture commit. Raw test logs and the
