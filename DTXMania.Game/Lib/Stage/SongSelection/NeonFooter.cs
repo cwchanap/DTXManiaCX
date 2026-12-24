@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
+using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
@@ -15,18 +18,30 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly NeonLabel? _select;
         private readonly NeonLabel? _question;
 
+        // Arrow keys that no longer do what the art shows, with the names of the new keys.
+        private readonly List<(Rectangle Keycap, NeonLabel? Name)> _reboundArrows = new();
+
         // The key hints for each captions/All Songs pair, with their text already fitted.
         private readonly Dictionary<(bool, bool), List<(NeonKeyHint Hint, NeonLabel? Key, NeonLabel? Caption)>>
             _hints = new();
 
-        public NeonFooter(NeonFontSet fonts)
+        /// <param name="keys">The system key bindings; they only change in Config.</param>
+        public NeonFooter(NeonFontSet fonts, IReadOnlyDictionary<Keys, InputCommandType> keys)
         {
             _timesTwo = fonts.Label(NeonFace.Oxanium15, "×2");
             _song = fonts.Label(NeonFace.Medium13, "Song");
             _difficulty = fonts.Label(NeonFace.Medium13, "Difficulty");
-            _enter = fonts.Label(NeonFace.Bold11, "ENTER");
+            _enter = fonts.Label(
+                NeonFace.Bold11, ReboundKey(keys, InputCommandType.Activate, Keys.Enter) ?? "ENTER",
+                SongSelectionNeonLayout.KeyFooter.EnterWidth);
             _select = fonts.Label(NeonFace.Black19, "SELECT");
             _question = fonts.Label(NeonFace.Bold15, "?");
+
+            foreach (var (command, arrow, keycap) in SongSelectionNeonLayout.KeyFooter.ArrowKeys)
+            {
+                if (ReboundKey(keys, command, arrow) is { } name)
+                    _reboundArrows.Add((keycap, fonts.Label(NeonFace.Bold11, name, keycap.Width - 4)));
+            }
 
             foreach (bool captions in new[] { false, true })
             {
@@ -44,6 +59,59 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 }
             }
         }
+
+        /// <summary>
+        /// Null while <paramref name="defaultKey"/> still gives the command, else a short name
+        /// of the key that does, or a dash when none does.
+        /// </summary>
+        internal static string? ReboundKey(
+            IReadOnlyDictionary<Keys, InputCommandType> keys, InputCommandType command, Keys defaultKey)
+        {
+            if (keys.TryGetValue(defaultKey, out var bound) && bound == command)
+                return null;
+
+            var others = keys.Where(pair => pair.Value == command).Select(pair => pair.Key).ToList();
+            return others.Count == 0 ? "-" : KeyName(others[0]);
+        }
+
+        private static string KeyName(Keys key) => key switch
+        {
+            Keys.Up => "↑",
+            Keys.Down => "↓",
+            Keys.Left => "←",
+            Keys.Right => "→",
+            Keys.Escape => "ESC",
+            Keys.PageUp => "PGUP",
+            Keys.PageDown => "PGDN",
+            Keys.Insert => "INS",
+            Keys.Delete => "DEL",
+            Keys.CapsLock => "CAPS",
+            Keys.LeftShift => "LSHIFT",
+            Keys.RightShift => "RSHIFT",
+            Keys.LeftControl => "LCTRL",
+            Keys.RightControl => "RCTRL",
+            Keys.LeftAlt => "LALT",
+            Keys.RightAlt => "RALT",
+            >= Keys.D0 and <= Keys.D9 => $"{key - Keys.D0}",
+            >= Keys.NumPad0 and <= Keys.NumPad9 => $"NUM{key - Keys.NumPad0}",
+            Keys.Add => "+",
+            Keys.Subtract => "-",
+            Keys.Multiply => "*",
+            Keys.Divide => "/",
+            Keys.Decimal => ".",
+            Keys.OemQuestion => "/",
+            Keys.OemPeriod => ".",
+            Keys.OemComma => ",",
+            Keys.OemSemicolon => ";",
+            Keys.OemQuotes => "'",
+            Keys.OemOpenBrackets => "[",
+            Keys.OemCloseBrackets => "]",
+            Keys.OemPipe or Keys.OemBackslash => "\\",
+            Keys.OemMinus => "-",
+            Keys.OemPlus => "=",
+            Keys.OemTilde => "`",
+            _ => key.ToString().ToUpperInvariant()
+        };
 
         public void Draw(NeonCanvas canvas, bool keyboardHints, bool captions, bool allSongs)
         {
@@ -80,12 +148,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Text(_song, SongSelectionNeonLayout.KeyFooter.SongLeft, NeonPalette.FooterText);
             canvas.Text(_difficulty, SongSelectionNeonLayout.KeyFooter.DifficultyLeft, NeonPalette.FooterText);
 
+            foreach (var (keycap, name) in _reboundArrows)
+                DrawKeycap(canvas, keycap, name);
+
             foreach (var (hint, key, caption) in _hints[(captions, allSongs)])
             {
-                canvas.Sliced(TexturePath.NeonKeycap, hint.Keycap, 8, 8);
-                canvas.Text(
-                    key, new Vector2(hint.Keycap.Center.X, SongSelectionNeonLayout.KeyFooter.KeyTextY),
-                    Color.White, NeonAlign.Center);
+                DrawKeycap(canvas, hint.Keycap, key);
                 if (captions)
                     canvas.Text(caption, hint.CaptionLeft, NeonPalette.FooterText);
                 else
@@ -95,6 +163,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Text(
                 _enter, SongSelectionNeonLayout.KeyFooter.EnterCenter, NeonPalette.SelectText, NeonAlign.Center);
             canvas.Text(_select, SongSelectionNeonLayout.KeyFooter.SelectLeft, NeonPalette.SelectText);
+        }
+
+        private static void DrawKeycap(NeonCanvas canvas, Rectangle keycap, NeonLabel? name)
+        {
+            canvas.Sliced(TexturePath.NeonKeycap, keycap, 8, 8);
+            canvas.Text(
+                name, new Vector2(keycap.Center.X, SongSelectionNeonLayout.KeyFooter.KeyTextY),
+                Color.White, NeonAlign.Center);
         }
     }
 }

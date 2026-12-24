@@ -744,7 +744,7 @@ namespace DTXMania.Game.Lib.Stage
             _neonView?.Release();
             _neonView = SongSelectionNeonLayout.UsesNeonLayout(CurrentTheme)
                 ? NeonSongSelectView.TryCreate(_resourceManager, _game.GraphicsDevice, _game.GraphicsManager,
-                    _songListDisplay, _previewImagePanel, Logger)
+                    _songListDisplay, _previewImagePanel, _inputManager!.GetKeyMappingSnapshot(), Logger)
                 : null;
             _neonContentKey = default;
 
@@ -2580,16 +2580,20 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         // F2, H and ? belong to the Neon layout. Polled raw like Tab, so injected keys count.
+        // A key the player gave a system command in Config only does that.
         private void DetectNeonKeys()
         {
             if (_neonView == null || _inputManager == null || IsOverlayOpen)
                 return;
 
-            if (_inputManager.IsKeyPressed((int)Keys.F2))
+            bool Pressed(Keys key) => _inputManager.IsKeyPressed((int)key)
+                && !_inputManager.GetKeyMappingSnapshot().ContainsKey(key);
+
+            if (Pressed(Keys.F2))
                 _keyboardHints = !_keyboardHints;
-            if (_inputManager.IsKeyPressed((int)Keys.H))
+            if (Pressed(Keys.H))
                 _captions = !_captions;
-            if (_inputManager.IsKeyPressed((int)Keys.OemQuestion))
+            if (Pressed(Keys.OemQuestion))
                 PressHelp();
         }
 
