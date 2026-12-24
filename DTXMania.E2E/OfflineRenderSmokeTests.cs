@@ -489,7 +489,9 @@ public sealed class OfflineRenderSmokeTests
                 "-y",
                 "-i", videoPath,
                 "-vf",
-                $"select=between(n\\,{candidateFirstFrame}\\,{candidateLastFrame}),"
+                // RGB before the scaling: scaled straight from yuv420p, the small grid
+                // would keep only half its colour columns, which fails on colourful art.
+                $"select=between(n\\,{candidateFirstFrame}\\,{candidateLastFrame}),format=rgb24,"
                 + $"scale={VisualComparisonWidth}:{VisualComparisonHeight}:flags=area",
                 "-fps_mode", "passthrough",
                 "-f", "rawvideo",
