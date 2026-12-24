@@ -67,9 +67,7 @@ DTXMania.Game/Library/
 /docs/superpowers/evidence/**/*.[hH][eE][iI][cC]
 /docs/superpowers/evidence/**/*.[iI][cC][oO]
 /docs/superpowers/evidence/**/*.[sS][vV][gG]
-# Keep design inputs and text/state fixtures distinct from screenshots.
-!/docs/evidence/**/mockup-reference.*
-!/docs/superpowers/evidence/**/mockup-reference.*
+# Text and state fixtures remain addable.
 /docs/evidence/hpa-*/**/*.log
 /docs/evidence/hpa-*/**/*.jsonl
 /docs/superpowers/evidence/issue-*/**/*.log
