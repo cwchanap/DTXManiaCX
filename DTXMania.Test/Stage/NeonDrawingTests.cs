@@ -26,14 +26,20 @@ public sealed class NeonDrawingTests
         var charts = drumCharts
             .Select(c => new SongChart
             {
-                FilePath = $"drum{c.Level}.dtx", HasDrumChart = true, DrumLevel = c.Level,
-                DifficultyLevel = c.Slot, DifficultyLabel = c.Label
+                FilePath = $"drum{c.Level}.dtx",
+                HasDrumChart = true,
+                DrumLevel = c.Level,
+                DifficultyLevel = c.Slot,
+                DifficultyLabel = c.Label
             })
             .ToList();
         var song = new SongEntity { Title = "Song", Artist = "Artist", Charts = charts };
         return new SongListNode
         {
-            Type = NodeType.Score, Title = "Song", DatabaseSong = song, DatabaseChart = charts[0]
+            Type = NodeType.Score,
+            Title = "Song",
+            DatabaseSong = song,
+            DatabaseChart = charts[0]
         };
     }
 
@@ -203,7 +209,9 @@ public sealed class NeonDrawingTests
     {
         var parts = NeonLeftParts.For(new NeonSongSelectContent
         {
-            Kind = (NeonContentKind)kind, Title = title, FolderSummary = summary
+            Kind = (NeonContentKind)kind,
+            Title = title,
+            FolderSummary = summary
         });
 
         Assert.Equal(
