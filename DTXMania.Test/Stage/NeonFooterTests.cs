@@ -27,6 +27,23 @@ public sealed class NeonFooterTests
         Assert.Equal(name, NeonFooter.ReboundKey(keys, InputCommandType.MoveUp, Keys.Up));
     }
 
+    [Theory]
+    [InlineData(Keys.Divide, "NUM/", Keys.OemQuestion, "/")]
+    [InlineData(Keys.Decimal, "NUM.", Keys.OemPeriod, ".")]
+    [InlineData(Keys.Subtract, "NUM-", Keys.OemMinus, "-")]
+    public void ReboundKey_KeypadAndMainKeyOfOneSymbol_ShouldDiffer(
+        Keys keypad, string keypadName, Keys main, string mainName)
+    {
+        var keys = new Dictionary<Keys, InputCommandType>
+        {
+            [keypad] = InputCommandType.Activate,
+            [main] = InputCommandType.MoveDown
+        };
+
+        Assert.Equal(keypadName, NeonFooter.ReboundKey(keys, InputCommandType.Activate, Keys.Enter));
+        Assert.Equal(mainName, NeonFooter.ReboundKey(keys, InputCommandType.MoveDown, Keys.Down));
+    }
+
     [Fact]
     public void ReboundKey_DefaultStillBound_ShouldBeNull()
     {
