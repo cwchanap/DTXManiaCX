@@ -98,6 +98,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 texture.RemoveReference();
             _textures.Clear();
             _white?.RemoveReference();
+            _white = null;
         }
 
         private static Rectangle[] FindPadArt(ITexture sheet)

@@ -2611,6 +2611,8 @@ namespace DTXMania.Game.Lib.Stage
         private void CloseDrumGuide()
         {
             _guideOpen = false;
+            // A hit before the guide is not the first half of a double hit after it.
+            _lastDoubleHitPadLane = -1;
             _inputManager?.ClearPendingCommands();
             _inputManager?.ResetKeyRepeatStates();
         }
@@ -3654,13 +3656,9 @@ namespace DTXMania.Game.Lib.Stage
             // matching the Tab-key path (suppressed by HandleInput's modal early-return).
             if (!e.Button.IsPressed || DTXMania.Game.Lib.Input.KeyBindings.IsKeyboardButtonId(e.Button.Id))
                 return;
-            // HandleInput closes the guide later in this update. The hit that does so is not
-            // the first half of a double hit.
+            // HandleInput closes the guide later in this update.
             if (_guideOpen)
-            {
-                _lastDoubleHitPadLane = -1;
                 return;
-            }
             if (_searchFilterModal != null && _searchFilterModal.IsOpen)
                 return;
 

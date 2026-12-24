@@ -259,6 +259,19 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     }
 
     [Fact]
+    public void DrumGuide_ClosedByAKey_ShouldNotPairTheHitsAroundIt()
+    {
+        var screen = Enter();
+
+        screen.Press(Screen.Pad(FloorTom));
+        screen.Press("Key.OemQuestion");
+        screen.Press("Key.Escape");
+        screen.Press(Screen.Pad(FloorTom));
+
+        Assert.False(screen.Read().Search);
+    }
+
+    [Fact]
     public void DrumGuide_ShiftQuestionMark_ShouldCloseItAndLeaveItClosed()
     {
         var screen = Enter();
