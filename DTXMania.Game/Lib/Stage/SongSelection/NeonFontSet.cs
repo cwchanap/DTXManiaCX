@@ -117,8 +117,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     logger?.LogDebug(ex, "Loading the font {Family} {Size} failed", family, size);
                 }
 
-                if (font == null)
+                // For a missing font the resource manager hands out its default one instead.
+                if (font == null || font.IsDefaultFontFallback)
                 {
+                    font?.RemoveReference();
                     foreach (var held in loaded)
                         held.RemoveReference();
                     logger?.LogInformation(

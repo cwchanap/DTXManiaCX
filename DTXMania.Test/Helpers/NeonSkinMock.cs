@@ -30,6 +30,8 @@ internal sealed class NeonSkinMock
     public string? Missing { get; init; }
     public bool OfferWhiteFallback { get; init; }
     public string? MissingFontFamily { get; init; }
+    /// <summary>Hands out the default font for the missing family, as the resource manager does.</summary>
+    public bool OfferDefaultFont { get; init; }
     /// <summary>Fails when the pad sheet's pixels are asked for.</summary>
     public bool UnreadablePadPixels { get; init; }
     /// <summary>Only for device tests: the view writes its gradient text on it.</summary>
@@ -92,7 +94,9 @@ internal sealed class NeonSkinMock
         }
         resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() => Texture("white"));
         resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
-            .Returns((string family, int size) => family == MissingFontFamily ? null! : Font(size));
+            .Returns((string family, int size) => family != MissingFontFamily ? Font(size)
+                : OfferDefaultFont ? Font(14, isDefault: true)
+                : null!);
         return resources;
     }
 
@@ -108,10 +112,11 @@ internal sealed class NeonSkinMock
         return texture.Object;
     }
 
-    private IFont Font(int size)
+    private IFont Font(int size, bool isDefault = false)
     {
         var font = new Mock<IFont>();
         font.SetupGet(f => f.Size).Returns(size);
+        font.SetupGet(f => f.IsDefaultFontFallback).Returns(isDefault);
         // Without a device the fonts measure nothing, so the view writes no text textures.
         if (Device != null)
         {

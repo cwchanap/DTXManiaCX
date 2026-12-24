@@ -389,6 +389,19 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.Equal("Beta", screen.Content.Title);
     }
 
+    // Leaving Result after a save timed out: the save can still finish while its song is shown.
+    [Fact]
+    public void Content_WhenASaveFinishesLate_ShouldShowItsScore()
+    {
+        var screen = Enter();
+        Assert.Equal("—", screen.Content.Record!.BestScore);
+
+        screen.Selected!.SetScore(0, new SongScore { BestScore = 725_000, PlayCount = 1 });
+        screen.Frame();
+
+        Assert.Equal("725,000", screen.Content.Record!.BestScore);
+    }
+
     [Fact]
     public void Content_OnAnEmptyTab_ShouldBeCleared()
     {

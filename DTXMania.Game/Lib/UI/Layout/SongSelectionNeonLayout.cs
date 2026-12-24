@@ -468,14 +468,16 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>
             /// The cards left to right, filling the strip as the mockup does. The selected one
-            /// is wider and taller, so a card on its own is the whole strip.
+            /// is wider and taller, so a card on its own is the whole strip. With none selected
+            /// they are all equal.
             /// </summary>
             public static IReadOnlyList<Rectangle> Resolve(int count, int selected)
             {
                 if (count <= 0)
                     return Array.Empty<Rectangle>();
 
-                float unit = (Width - Gap * (count - 1)) / (count - 1 + SelectedGrow);
+                float units = selected >= 0 && selected < count ? count - 1 + SelectedGrow : count;
+                float unit = (Width - Gap * (count - 1)) / units;
                 var cards = new Rectangle[count];
                 float x = Left;
                 for (int i = 0; i < count; i++)
