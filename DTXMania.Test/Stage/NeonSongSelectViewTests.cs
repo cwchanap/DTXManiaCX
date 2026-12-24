@@ -68,10 +68,12 @@ public sealed class NeonSongSelectViewTests
         Assert.Contains(path, Assert.Single(skin.Log));
     }
 
-    [Fact]
-    public void TryCreate_MissingFont_ShouldReturnNullKeepingNoReference()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryCreate_MissingFont_ShouldReturnNullKeepingNoReference(bool offerDefaultFont)
     {
-        var skin = new NeonSkinMock { MissingFontFamily = "Oxanium" };
+        var skin = new NeonSkinMock { MissingFontFamily = "Oxanium", OfferDefaultFont = offerDefaultFont };
 
         Assert.Null(skin.CreateView());
 

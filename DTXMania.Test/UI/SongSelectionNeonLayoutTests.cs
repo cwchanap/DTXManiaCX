@@ -382,6 +382,19 @@ namespace DTXMania.Test.UI
             }
         }
 
+        // A song without a drum chart in its first five: no card is the one that plays.
+        [Theory]
+        [InlineData(2)]
+        [InlineData(5)]
+        public void Cards_NoneSelected_ShouldFillTheStripWithEqualCards(int count)
+        {
+            var cards = Layout.Cards.Resolve(count, -1);
+
+            Assert.Equal(31, cards[0].X);
+            Assert.InRange(cards[^1].Right, 680, 682);
+            Assert.All(cards, card => Assert.InRange(card.Width, cards[0].Width - 1, cards[0].Width + 1));
+        }
+
         [Fact]
         public void Cards_None_ShouldBeEmpty()
         {
