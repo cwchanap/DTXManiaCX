@@ -117,7 +117,7 @@ namespace DTXMania.Game.Lib.Stage
         // CX Neon (HPA-1107): the view that draws the screen in place of the NX components,
         // null on the classic layout, and what its left side was last built from.
         private NeonSongSelectView? _neonView;
-        private (SongListNode? Node, int Difficulty, int PlaySpeed, bool Bookmarked, SongScore? Score) _neonContentKey;
+        private (SongListNode? Node, int Difficulty, int PlaySpeed, bool Bookmarked, object? Scores) _neonContentKey;
         private bool _guideOpen;
         // The stage is cached and nothing resets these two, so they last until the game closes.
         private bool _keyboardHints;
@@ -2618,8 +2618,9 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Feeds the Neon view once an update. Its left side follows the row the list rests
         /// on, as the status panel does, and is rebuilt when that row, its difficulty, the
-        /// play speed, its bookmark flag or its score changes. The flag and the score are
-        /// compared because a rolled-back write and a save that finishes late raise no event.
+        /// play speed, its bookmark flag or its scores change. The last two are compared
+        /// because a rolled-back write and a save that finishes late raise no event; every
+        /// published score replaces the row's score map.
         /// </summary>
         private void UpdateNeonView(double deltaTime)
         {
@@ -2628,12 +2629,10 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_songListDisplay.IsScrollComplete)
             {
-                int speed = _statusPanel.PlaySpeedPercent;
-                var key = (Node: _selectedSong, Difficulty: _currentDifficulty, PlaySpeed: speed,
+                var key = (Node: _selectedSong, Difficulty: _currentDifficulty,
+                    PlaySpeed: _statusPanel.PlaySpeedPercent,
                     Bookmarked: SongBookmarkIndicator.ShouldShow(_selectedSong),
-                    Score: _selectedSong == null
-                        ? null
-                        : SongStatusPanel.ResolveScore(_selectedSong, _currentDifficulty, speed));
+                    Scores: (object?)_selectedSong?.ScoreVariants);
                 if (key != _neonContentKey)
                 {
                     _neonContentKey = key;
