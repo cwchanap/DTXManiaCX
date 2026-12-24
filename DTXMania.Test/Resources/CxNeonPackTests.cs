@@ -69,7 +69,8 @@ namespace DTXMania.Test.Resources
             new object[] { TexturePath.NeonTransitionChip },
             new object[] { TexturePath.NeonTransitionChipShade },
             new object[] { TexturePath.NeonTransitionProgressTrack },
-            new object[] { TexturePath.NeonTransitionProgressFill }
+            new object[] { TexturePath.NeonTransitionProgressFill },
+            new object[] { TexturePath.NeonTransitionProgressStripes }
         };
 
         [Theory]

@@ -367,9 +367,10 @@ namespace DTXMania.Test.Resources
                 TexturePath.NeonTransitionChip,
                 TexturePath.NeonTransitionChipShade,
                 TexturePath.NeonTransitionProgressTrack,
-                TexturePath.NeonTransitionProgressFill
+                TexturePath.NeonTransitionProgressFill,
+                TexturePath.NeonTransitionProgressStripes
             }.OrderBy(path => path).ToArray(), loading.OrderBy(path => path).ToArray());
-            Assert.Equal(7, loading.Count);
+            Assert.Equal(8, loading.Count);
             Assert.All(loading, path => Assert.Contains(path, paths));
         }
 

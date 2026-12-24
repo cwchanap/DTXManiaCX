@@ -14,6 +14,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 from neon_art import Art, Color, SUPERSAMPLE, box_shadow, inset_shadow, rgba, rotate, skew
 
+
 # --- split overlay ---------------------------------------------------------
 
 
@@ -220,32 +221,36 @@ def chip_shade() -> Image.Image:
 
 # --- progress bar ----------------------------------------------------------
 
-TRACK_ORIGIN = (64, 652)
-TRACK_SIZE = (1152, 16)
+# Unskewed pieces: the game draws them in pre-skew coordinates under one SpriteBatch
+# transform, skewX(-16deg) about screen (640, 660)= the track's middle row. The
+# gradient and stripes then scale/clip horizontally while keeping the same shear.
 TRACK_BOX = (68, 652, 1144, 16)
 
 FILL_ORIGIN = (40, 630)
 FILL_SIZE = (1200, 60)
 FILL_BOX = (71, 655, 1138, 10)
 
+STRIPES_BOX = (71, 655, 1138, 10)
+
 
 def progress_track() -> Image.Image:
-    """The empty progress bar: dark body with a 1 px border, skewed -16 degrees."""
-    art = Art(TRACK_ORIGIN[0], TRACK_ORIGIN[1], TRACK_SIZE[0], TRACK_SIZE[1])
+    """The unskewed empty progress bar: 1144x16 body with its 1 px border."""
     x, y, w, h = TRACK_BOX
+    art = Art(x, y, w, h)
     layer = art.layer()
     art.paint("#172357", art.rect(x, y, w, h), layer)
     border = ImageChops.subtract(art.rect(x, y, w, h), art.rect(x + 1, y + 1, w - 2, h - 2))
     art.paint("#3d5598", border, layer)
-    art.add(skew(art, layer, -16, 660))
+    art.add(layer)
     return art.finish()
 
 
 def progress_fill() -> Image.Image:
-    """The full progress bar fill with its glow, skewed -16 degrees.
+    """The unskewed full-width progress gradient with its glow, without stripes.
 
-    The game draws it scaled horizontally to the elapsed share (keeping the content
-    left edge at screen x=71), so the gradient spans the filled part as in the CSS.
+    Its content box is 1138x10 at local (31, 25) inside a 1200x60 transparent glow
+    margin. Scale it horizontally by the filled share (keeping the content left edge
+    at screen x=71) and draw it under the shared skew matrix.
     """
     art = Art(FILL_ORIGIN[0], FILL_ORIGIN[1], FILL_SIZE[0], FILL_SIZE[1])
     x, y, w, h = FILL_BOX
@@ -256,10 +261,25 @@ def progress_fill() -> Image.Image:
         (0, "#6051ff"), (.5, "#13afff"), (.91, "#45fffa"), (1, "white"),
     ])
     art.paint(base, shape, layer)
-    stripes = art.stripes((x, y, w, h), 90, [("transparent", 10), ("#050c48bf", 2)])
-    art.paint(stripes, shape, layer)
-    art.add(skew(art, layer, -16, 660))
+    art.add(layer)
     return art.finish()
+
+
+def progress_stripes() -> Image.Image:
+    """The unskewed 12 px stripe overlay: 10 px transparent, 2 px #050c48bf.
+
+    Draw it at pre-skew (71, 655) with a source width equal to the current fill
+    width (clipped from the left) under the shared skew matrix. Drawn on the
+    exact pixel grid so every period starts at x = 10 + 12k with no resampling.
+    """
+    width, height = 1138, 10
+    image = Image.new("RGBA", (width, height))
+    pixels = image.load()
+    for x in range(width):
+        if x % 12 in (10, 11):
+            for y in range(height):
+                pixels[x, y] = (0x05, 0x0c, 0x48, 0xbf)
+    return image
 
 
 # --- registry --------------------------------------------------------------
@@ -274,6 +294,7 @@ def pieces() -> List[Tuple[str, Callable[[], Image.Image]]]:
         ("chip_shade.png", chip_shade),
         ("progress_track.png", progress_track),
         ("progress_fill.png", progress_fill),
+        ("progress_stripes.png", progress_stripes),
     ]
     return [("Graphics/6_neon_" + name, builder) for name, builder in builders]
 
