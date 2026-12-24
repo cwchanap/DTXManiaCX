@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.UI.Layout
 {
@@ -596,7 +598,18 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 SongLeft = new(104, 691);
             public static readonly Vector2 DifficultyLeft = new(242, 691);
             public static readonly Vector2 EnterCenter = new(1085, 691);
+            public const int EnterWidth = 52;
             public static readonly Vector2 SelectLeft = new(1122, 691.5f);
+
+            /// <summary>The arrow key caps in the art. A rebound one is covered by a plain cap.</summary>
+            public static readonly IReadOnlyList<(InputCommandType Command, Keys Key, Rectangle Keycap)> ArrowKeys =
+                new[]
+                {
+                    (InputCommandType.MoveUp, Keys.Up, new Rectangle(32, 678, 30, 28)),
+                    (InputCommandType.MoveDown, Keys.Down, new Rectangle(68, 678, 30, 28)),
+                    (InputCommandType.MoveLeft, Keys.Left, new Rectangle(170, 678, 30, 28)),
+                    (InputCommandType.MoveRight, Keys.Right, new Rectangle(206, 678, 30, 28))
+                };
 
             /// <summary>Y of the text centred on a key cap.</summary>
             public const float KeyTextY = 690f;

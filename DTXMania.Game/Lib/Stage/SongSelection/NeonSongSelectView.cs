@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Graphics;
+using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
@@ -8,6 +10,7 @@ using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
@@ -50,7 +53,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private NeonSongSelectView(
             NeonViewArt art, NeonFontSet fonts, IResourceManager resources, GraphicsDevice graphicsDevice,
-            IGraphicsManager graphicsManager, SongListDisplay list, PreviewImagePanel preview)
+            IGraphicsManager graphicsManager, SongListDisplay list, PreviewImagePanel preview,
+            IReadOnlyDictionary<Keys, InputCommandType> keys)
         {
             _art = art;
             _fonts = fonts;
@@ -58,7 +62,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _canvas = new NeonCanvas(art);
             _left = new NeonLeftPanel(art, fonts, preview, graphicsDevice);
             _list = new NeonListPanel(fonts, resources, list, preview);
-            _footer = new NeonFooter(fonts);
+            _footer = new NeonFooter(fonts, keys);
             _guide = new NeonDrumGuide(fonts);
             _tabCaptions = SongSelectionNeonLayout.Tabs.Cells
                 .Select(cell => fonts.Label(NeonFace.Bold11, cell.Caption))
@@ -82,6 +86,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             IGraphicsManager graphicsManager,
             SongListDisplay list,
             PreviewImagePanel preview,
+            IReadOnlyDictionary<Keys, InputCommandType> keys,
             ILogger? logger = null)
         {
             NeonViewArt? art = null;
@@ -96,7 +101,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     if (fonts != null)
                     {
                         return new NeonSongSelectView(
-                            art, fonts, resources, graphicsDevice, graphicsManager, list, preview);
+                            art, fonts, resources, graphicsDevice, graphicsManager, list, preview, keys);
                     }
                 }
             }

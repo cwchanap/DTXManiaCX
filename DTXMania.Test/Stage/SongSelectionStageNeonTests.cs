@@ -351,6 +351,47 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.False(screen.GuideOpen);
     }
 
+    [Theory]
+    [InlineData(Keys.OemQuestion)]
+    [InlineData(Keys.F2)]
+    [InlineData(Keys.H)]
+    public void NewKeys_BoundToSelect_ShouldOnlySelect(Keys key)
+    {
+        var screen = Enter();
+        screen.Rebind(InputCommandType.Activate, key);
+
+        screen.Press($"Key.{key}");
+
+        Assert.Equal(1, screen.Read().StageChanges);
+        Assert.False(screen.KeyboardHints);
+        Assert.False(screen.Captions);
+        Assert.False(screen.GuideOpen);
+    }
+
+    [Fact]
+    public void KeyFooter_WithDefaultKeys_ShouldKeepTheArrowsInTheArt()
+    {
+        var screen = Enter();
+
+        Assert.Equal("ENTER", screen.SelectKeyHint);
+        Assert.Empty(screen.ReboundArrowHints);
+    }
+
+    [Fact]
+    public void KeyFooter_AfterRebinding_ShouldShowTheNewKeys()
+    {
+        var screen = Enter();
+        screen.Stage.Deactivate();
+        screen.Rebind(InputCommandType.Activate, Keys.OemQuestion);
+        screen.Rebind(InputCommandType.MoveDown, Keys.PageDown);
+
+        screen.Activate();
+
+        Assert.Equal("/", screen.SelectKeyHint);
+        var (keycap, name) = Assert.Single(screen.ReboundArrowHints);
+        Assert.Equal((new Rectangle(68, 678, 30, 28), "PGDN"), (keycap, name!.Value.Run.Text));
+    }
+
     [Fact]
     public void HintChoice_ShouldSurviveLeavingAndReentering()
     {
@@ -604,6 +645,11 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         public int VisibleRows => GetPrivateField<System.Collections.ICollection>(
             GetPrivateField<NeonListPanel>(View, "_list")!, "_visible")!.Count;
 
+        public string SelectKeyHint => GetPrivateField<NeonLabel?>(Footer, "_enter")!.Value.Run.Text;
+        public List<(Rectangle Keycap, NeonLabel? Name)> ReboundArrowHints =>
+            GetPrivateField<List<(Rectangle, NeonLabel?)>>(Footer, "_reboundArrows")!;
+
+        private NeonFooter Footer => GetPrivateField<NeonFooter>(View, "_footer")!;
         private NeonSongSelectView View => Field<NeonSongSelectView>("_neonView")!;
         private SongListDisplay Display => Field<SongListDisplay>("_songListDisplay")!;
 
@@ -665,6 +711,14 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         {
             Hold(buttonId);
             Release(buttonId);
+        }
+
+        /// <summary>Gives a command one new key, as System Key Assign does.</summary>
+        public void Rebind(InputCommandType command, Keys key)
+        {
+            foreach (var (old, _) in _input.GetKeyMappingSnapshot().Where(pair => pair.Value == command))
+                _input.RemoveKeyMapping(old);
+            _input.AddKeyMapping(key, command);
         }
 
         /// <summary>A real MIDI note, which arrives with the next update.</summary>

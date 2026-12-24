@@ -5,12 +5,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using DTXMania.Game.Lib.Graphics;
+using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using Moq;
 using Xunit;
 
@@ -67,7 +69,7 @@ internal sealed class NeonSkinMock
 
         return NeonSongSelectView.TryCreate(
             Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
-            new PreviewImagePanel(), logger.Object);
+            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), logger.Object);
     }
 
     /// <summary>Every texture and font handed out was given back exactly once.</summary>
