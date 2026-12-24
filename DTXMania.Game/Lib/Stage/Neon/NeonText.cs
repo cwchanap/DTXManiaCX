@@ -6,7 +6,7 @@ using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.Utilities;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>One string ready to draw: its face, the text (cut if needed) and its scale.</summary>
     internal readonly record struct NeonRun(IFont Font, string Text, Vector2 Scale)

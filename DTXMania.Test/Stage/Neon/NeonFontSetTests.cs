@@ -6,15 +6,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
-using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Test.Helpers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 
-namespace DTXMania.Test.Stage;
+namespace DTXMania.Test.Stage.Neon;
 
 /// <summary>The Neon font table (HPA-1107), checked on the baked fonts without a graphics device.</summary>
 [Trait("Category", "Unit")]
@@ -29,13 +30,132 @@ public sealed class NeonFontSetTests
     private static string Asset(string family, int size) =>
         ManagedFont.GetBestSpriteFontAssetName(family, size, FontStyle.Regular).assetName;
 
-    private static NeonFontSet Fonts()
+    private static NeonFontSet Fonts() => Fonts(Enum.GetValues<NeonFace>());
+
+    private static NeonFontSet Fonts(IReadOnlyList<NeonFace> faces)
     {
         var resources = new Mock<IResourceManager>();
         resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
             .Returns((string family, int size) =>
                 new ManagedFont(Load(Asset(family, size)), family, size));
-        return NeonFontSet.TryLoad(resources.Object, null)!;
+        return NeonFontSet.TryLoad(resources.Object, null, faces, "song select")!;
+    }
+
+    [Fact]
+    public void TryLoad_SubsetOfFaces_ShouldLoadOnlyThoseAndTheFallbacks()
+    {
+        var requested = new List<(string Family, int Size)>();
+        var fonts = new List<Mock<IFont>>();
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns((string family, int size) =>
+            {
+                requested.Add((family, size));
+                var font = new Mock<IFont>();
+                font.SetupGet(f => f.Size).Returns(size);
+                font.SetupGet(f => f.IsDefaultFontFallback).Returns(false);
+                font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+                font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                    .Returns((string text) => new Vector2(10f * text.Length, size));
+                fonts.Add(font);
+                return font.Object;
+            });
+
+        var set = NeonFontSet.TryLoad(
+            resources.Object, null, new[] { NeonFace.Marker37, NeonFace.Oxanium18 }, "loading screen");
+
+        Assert.NotNull(set);
+        Assert.Equal(
+            new[]
+            {
+                ("PermanentMarker", 37), ("Oxanium", 18),
+                ("BIZUDPGothic", 14), ("BIZUDPGothic", 24), ("BIZUDPGothic", 48), ("NotoSerifJP", 24)
+            },
+            requested);
+        Assert.NotNull(set!.Label(NeonFace.Oxanium18, "176"));
+        Assert.Null(set.Label(NeonFace.Marker23, "Unrequested"));
+        set.Release();
+        Assert.All(fonts, font => font.Verify(f => f.RemoveReference(), Times.Once));
+    }
+
+    [Fact]
+    public void TryLoad_SubsetOfFaces_ShouldGiveTheirLoadedFontsForBakedSizeChecks()
+    {
+        var set = Fonts(new[] { NeonFace.Marker37, NeonFace.Medium13 });
+
+        Assert.Equal(37, set.LoadedFont(NeonFace.Marker37)!.Size);
+        Assert.Equal(13, set.LoadedFont(NeonFace.Medium13)!.Size);
+        Assert.Null(set.LoadedFont(NeonFace.Oxanium47));
+        set.Release();
+    }
+
+    [Fact]
+    public void TryLoad_MissingFont_ShouldReleaseEverythingAndLogOneLineNamingTheScreen()
+    {
+        var fonts = new List<Mock<IFont>>();
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns((string family, int size) =>
+            {
+                if (family == "Oxanium" && size == 18)
+                    return null!;
+                var font = new Mock<IFont>();
+                font.SetupGet(f => f.Size).Returns(size);
+                font.SetupGet(f => f.IsDefaultFontFallback).Returns(false);
+                fonts.Add(font);
+                return font.Object;
+            });
+        var log = new List<string>();
+        var logger = new Mock<ILogger>();
+        logger.Setup(l => l.Log(
+                It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+            .Callback(new InvocationAction(call =>
+                log.Add(call.Arguments[2]?.ToString() ?? string.Empty)));
+
+        var set = NeonFontSet.TryLoad(
+            resources.Object, logger.Object, new[] { NeonFace.Marker37, NeonFace.Oxanium18 }, "loading screen");
+
+        Assert.Null(set);
+        Assert.All(fonts, font => font.Verify(f => f.RemoveReference(), Times.Once));
+        var line = Assert.Single(log);
+        Assert.Contains("loading screen", line);
+        Assert.Contains("Oxanium-18", line);
+    }
+
+    [Fact]
+    public void TryLoad_MissingFallbackFont_ShouldReleaseEverythingAndLogOneLineNamingTheScreen()
+    {
+        var fonts = new List<Mock<IFont>>();
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns((string family, int size) =>
+            {
+                if (family == "NotoSerifJP")
+                    return null!;
+                var font = new Mock<IFont>();
+                font.SetupGet(f => f.Size).Returns(size);
+                font.SetupGet(f => f.IsDefaultFontFallback).Returns(false);
+                fonts.Add(font);
+                return font.Object;
+            });
+        var log = new List<string>();
+        var logger = new Mock<ILogger>();
+        logger.Setup(l => l.Log(
+                It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+            .Callback(new InvocationAction(call =>
+                log.Add(call.Arguments[2]?.ToString() ?? string.Empty)));
+
+        var set = NeonFontSet.TryLoad(
+            resources.Object, logger.Object, new[] { NeonFace.Marker37 }, "loading screen");
+
+        Assert.Null(set);
+        Assert.Equal(4, fonts.Count);
+        Assert.All(fonts, font => font.Verify(f => f.RemoveReference(), Times.Once));
+        var line = Assert.Single(log);
+        Assert.Contains("loading screen", line);
+        Assert.Contains("NotoSerifJP-24", line);
     }
 
     public static IEnumerable<object[]> EveryFace() =>

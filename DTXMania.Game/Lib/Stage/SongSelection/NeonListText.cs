@@ -1,10 +1,10 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
@@ -31,13 +31,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (chart == null)
                 return row;
 
-            var (level, levelDec) = SongChartHelper.GetDrumSlotLevel(chart);
-            var name = SongChartHelper.GetDisplayName(chart);
+            var facts = NeonChartFacts.For(chart);
             return row with
             {
-                Tier = NeonSongSelectContent.TierOf(chart),
-                Level = ChartLevelFormatter.Format(level, levelDec),
-                Tag = name[..Math.Min(3, name.Length)].ToUpperInvariant()
+                Tier = facts.Tier,
+                Level = facts.Level,
+                Tag = facts.Name[..Math.Min(3, facts.Name.Length)].ToUpperInvariant()
             };
         }
 
@@ -47,14 +46,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         public static (string Title, string Artist) MoveRecentSpeed(SongListNode node, string title, string artist)
         {
-            if (node.RecentPlaySpeedPercent is not { } percent)
+            var (withoutSpeed, speed) = NeonRecentTitle.TakePlaySpeed(node, title);
+            if (speed == null)
                 return (title, artist);
 
-            var speed = $"[{PlaySpeedRange.Format(percent)}]";
-            if (!title.EndsWith(" " + speed, StringComparison.Ordinal))
-                return (title, artist);
-
-            return (title[..^(speed.Length + 1)], artist.Length == 0 ? speed : $"{speed} {artist}");
+            return (withoutSpeed, artist.Length == 0 ? speed : $"{speed} {artist}");
         }
     }
 

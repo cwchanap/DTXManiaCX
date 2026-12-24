@@ -1,7 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>The colours of the CX Neon song select (HPA-1107), from the mockup's CSS.</summary>
     internal static class NeonPalette
