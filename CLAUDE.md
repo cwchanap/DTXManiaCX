@@ -273,7 +273,7 @@ DTXMania.Game.Lib.Utilities - AppPaths, CacheManager, PathValidator
 
 GitHub Actions (`.github/workflows/build-and-test.yml`):
 - **Windows job**: Builds Windows project, runs full test suite (`DTXMania.Test.csproj`) with `ALSOFT_DRIVERS=null` for audio driver workaround and Coverlet MSBuild coverage; also runs the Automation and VideoRecorder test suites, the `tools/` Python unit tests, and the committed `System` pack validation (`skingen`/`sfxgen validate`)
-- **macOS job**: Builds the Mac project, verifies the bundled FFmpeg runtime, runs the same unit project as Windows (`DTXMania.Test.csproj`, no coverage collection — Windows coverage is authoritative), plus the same automation/recorder/tool/pack gates
+- **macOS job** (pushes to `main` and manual runs, not pull requests): Builds the Mac project, verifies the bundled FFmpeg runtime, runs the same unit project as Windows (`DTXMania.Test.csproj`, no coverage collection — Windows coverage is authoritative), plus the same automation/recorder/tool/pack gates
 - **Gameplay E2E job** (Windows): Restores the E2E project with `--runtime win-x64`, runs the `Category=E2E` smoke test (launches the game with `ALSOFT_DRIVERS=null`) then the `Category=E2E-Support` tests, uploading artifacts from `TestResults/e2e`
 - **Artifacts job**: Manual dispatch only, builds and publishes release artifacts for both platforms and validates the source and published `System` skin
 
