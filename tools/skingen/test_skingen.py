@@ -7,7 +7,9 @@ import unittest
 from PIL import Image, ImageChops
 
 import generate_source
+import neon_art
 import neon_song_select
+import neon_song_transition
 import skingen
 
 
@@ -131,6 +133,101 @@ class NeonSongSelectArtTests(unittest.TestCase):
         left, top, right, bottom = fitted.getchannel("A").getbbox()
         self.assertLessEqual(abs(left - (96 - right)), 1)
         self.assertLessEqual(abs(top - (96 - bottom)), 1)
+
+
+class NeonSongTransitionArtTests(unittest.TestCase):
+    """DTXCX-97 loading screen art: new 6_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder() for rel, builder in neon_song_transition.pieces()}
+
+    def test_pieces_are_the_seven_new_loading_files(self):
+        self.assertEqual(
+            {
+                "Graphics/6_neon_split.png",
+                "Graphics/6_neon_disk.png",
+                "Graphics/6_neon_jacket_frame.png",
+                "Graphics/6_neon_chip.png",
+                "Graphics/6_neon_chip_shade.png",
+                "Graphics/6_neon_progress_track.png",
+                "Graphics/6_neon_progress_fill.png",
+            },
+            set(self.built))
+
+    def test_every_piece_has_a_texture_constant(self):
+        self.assertEqual(
+            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/6_neon_")},
+            set(self.built))
+
+    def test_every_piece_is_registered_with_its_size(self):
+        assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
+        for rel, image in self.built.items():
+            with self.subTest(rel=rel):
+                entry = assets[rel]
+                self.assertEqual((entry["width"], entry["height"]), image.size)
+                self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
+                self.assertEqual(image.mode, "RGBA")
+
+    def test_committed_art_matches_the_generator(self):
+        for rel, image in self.built.items():
+            path = os.path.join(skingen.REPO_ROOT, "System", rel)
+            with self.subTest(rel=rel), Image.open(path) as committed:
+                self.assertEqual(committed.size, image.size)
+                diff = ImageChops.difference(
+                    committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
+                self.assertLessEqual(
+                    max(high for _, high in diff.getextrema()), 2,
+                    "stale art: run generate_source.py, then skingen.py compose")
+
+    def test_shared_drawing_primitives_live_in_neon_art(self):
+        self.assertIs(neon_song_select.Art, neon_art.Art)
+        self.assertIs(neon_song_select.box_shadow, neon_art.box_shadow)
+        self.assertIs(neon_song_select.drop_shadow, neon_art.drop_shadow)
+        self.assertIs(neon_song_select.rotate, neon_art.rotate)
+        self.assertIs(neon_song_select.skew, neon_art.skew)
+
+    def test_no_prompt_is_written_for_loading_art(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = os.path.join(tmp, "manifest.json")
+            descriptors = os.path.join(tmp, "descriptors.json")
+            out = os.path.join(tmp, "PROMPTS.md")
+            with open(manifest, "w", encoding="utf-8") as f:
+                json.dump({"assets": {
+                    rel: {"width": image.width, "height": image.height, "optional": False,
+                          "recipe": {"type": "copy", "source": rel[len("Graphics/"):]}}
+                    for rel, image in self.built.items()}}, f)
+            with open(descriptors, "w", encoding="utf-8") as f:
+                json.dump({"families": {}, "assets": {}}, f)
+
+            missing = skingen.render_prompts(manifest, descriptors, "S", out)
+
+            self.assertEqual(missing, [])
+            with open(out, encoding="utf-8") as f:
+                text = f.read()
+            for rel in self.built:
+                self.assertNotIn(rel, text)
+
+    def test_glow_and_shade_art_fade_inside_their_files(self):
+        for rel in ("Graphics/6_neon_disk.png", "Graphics/6_neon_jacket_frame.png",
+                    "Graphics/6_neon_chip.png", "Graphics/6_neon_chip_shade.png",
+                    "Graphics/6_neon_progress_fill.png"):
+            alpha = self.built[rel].getchannel("A")
+            width, height = alpha.size
+            for side, box in (("left", (0, 0, 1, height)), ("top", (0, 0, width, 1)),
+                              ("right", (width - 1, 0, width, height)),
+                              ("bottom", (0, height - 1, width, height))):
+                with self.subTest(rel=rel, side=side):
+                    self.assertEqual(alpha.crop(box).getextrema()[1], 0)
+
+    def test_jacket_frame_is_open_behind_the_picture(self):
+        frame = self.built["Graphics/6_neon_jacket_frame.png"]
+        alpha = frame.getchannel("A")
+        width, height = alpha.size
+
+        self.assertEqual(alpha.crop((width // 2 - 100, height // 2 - 100,
+                                     width // 2 + 100, height // 2 + 100)).getextrema()[1], 0)
+        self.assertGreater(alpha.getextrema()[1], 200)
 
 
 class BootstrapTests(unittest.TestCase):
@@ -822,16 +919,17 @@ class PromptsTests(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_prompts_skips_the_art_that_code_draws(self):
-        rel = "Graphics/5_neon_header.png"
-        manifest = self._write("manifest.json", {"assets": {
-            rel: {"width": 1280, "height": 112, "optional": False,
-                  "recipe": {"type": "copy", "source": "5_neon_header.png"}}}})
-        descriptors = self._write("descriptors.json", {"families": {}, "assets": {}})
-        out = os.path.join(self.tmp.name, "PROMPTS.md")
-        missing = skingen.render_prompts(manifest, descriptors, "S", out)
-        self.assertEqual(missing, [])
-        with open(out, encoding="utf-8") as f:
-            self.assertNotIn(rel, f.read())
+        for rel in ("Graphics/5_neon_header.png", "Graphics/6_neon_disk.png"):
+            with self.subTest(rel=rel):
+                manifest = self._write("manifest.json", {"assets": {
+                    rel: {"width": 1280, "height": 112, "optional": False,
+                          "recipe": {"type": "copy", "source": rel[len("Graphics/"):]}}}})
+                descriptors = self._write("descriptors.json", {"families": {}, "assets": {}})
+                out = os.path.join(self.tmp.name, "PROMPTS.md")
+                missing = skingen.render_prompts(manifest, descriptors, "S", out)
+                self.assertEqual(missing, [])
+                with open(out, encoding="utf-8") as f:
+                    self.assertNotIn(rel, f.read())
 
     def test_prompts_reports_uncovered_required_assets(self):
         manifest = self._write("manifest.json", {"assets": {
@@ -870,11 +968,13 @@ class GenerateSourceSmokeTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp, patch.object(generate_source, "SOURCE_ROOT", tmp), \
                 patch.object(generate_source, "FORCE_OVERWRITE", False):
-            path = os.path.join(tmp, "5_neon_keycap.png")
-            Image.new("RGBA", (8, 8), "blue").save(path)
-            generate_source._save(Image.new("RGBA", (8, 8), "red"), "Graphics/5_neon_keycap.png")
-            with Image.open(path) as saved:
-                self.assertEqual(saved.getpixel((0, 0)), (255, 0, 0, 255))
+            for name in ("5_neon_keycap.png", "6_neon_disk.png", "6_neon_progress_track.png"):
+                with self.subTest(name=name):
+                    path = os.path.join(tmp, name)
+                    Image.new("RGBA", (8, 8), "blue").save(path)
+                    generate_source._save(Image.new("RGBA", (8, 8), "red"), "Graphics/" + name)
+                    with Image.open(path) as saved:
+                        self.assertEqual(saved.getpixel((0, 0)), (255, 0, 0, 255))
 
     def test_build_all_produces_valid_source_images(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -902,7 +1002,10 @@ class GenerateSourceSmokeTests(unittest.TestCase):
                         "Graphics/7_background.jpg",
                         "Graphics/8_background.jpg",
                         "Graphics/5_neon_background.png",
-                        "Graphics/5_neon_rank_ss.png"):
+                        "Graphics/5_neon_rank_ss.png",
+                        "Graphics/6_neon_split.png",
+                        "Graphics/6_neon_disk.png",
+                        "Graphics/6_neon_progress_fill.png"):
                 self.assertIn(key, sources,
                               "build_all() missing key asset: %s" % key)
 

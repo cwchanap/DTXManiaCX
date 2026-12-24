@@ -39,6 +39,56 @@ namespace DTXMania.Test.Resources
             Assert.True(SongSelectionNeonLayout.UsesNeonLayout(theme));
         }
 
+        [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonSongTransitionLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(SongTransitionNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void SongTransitionNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(SongTransitionNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(SongTransitionNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Transition.TitleMaxWidth=430" })));
+            Assert.False(SongTransitionNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Transition.Layout=unknown" })));
+            Assert.False(SongTransitionNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Transition.Layout=classic" })));
+            Assert.True(SongTransitionNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Transition.Layout= NEON " })));
+        }
+
+        public static IEnumerable<object[]> NeonLoadingTextures => new[]
+        {
+            new object[] { TexturePath.NeonTransitionSplit },
+            new object[] { TexturePath.NeonTransitionDisk },
+            new object[] { TexturePath.NeonTransitionJacketFrame },
+            new object[] { TexturePath.NeonTransitionChip },
+            new object[] { TexturePath.NeonTransitionChipShade },
+            new object[] { TexturePath.NeonTransitionProgressTrack },
+            new object[] { TexturePath.NeonTransitionProgressFill }
+        };
+
+        [Theory]
+        [MemberData(nameof(NeonLoadingTextures))]
+        public void CxNeonPack_ShouldShipEveryNewNeonLoadingTexture(string rel)
+        {
+            var repoRoot = FindRepoRoot();
+            var packRoot = Path.Combine(repoRoot, "System");
+
+            Assert.Contains(rel, TexturePath.GetAllTexturePaths());
+            Assert.True(File.Exists(Path.Combine(packRoot, rel.Replace('/', Path.DirectorySeparatorChar))),
+                $"Missing CX Neon loading texture: {rel}");
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(repoRoot, "tools", "skingen", "manifest.json")));
+            Assert.True(doc.RootElement.GetProperty("assets").TryGetProperty(rel, out _),
+                $"CX Neon loading texture is absent from manifest.json: {rel}");
+        }
+
         /// <summary>
         /// HPA-736 contract: the shipped CX Neon theme must not carry a
         /// Config.ItemBarX override — the divider strip resolves to the derived

@@ -11,9 +11,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
     /// <summary>The faces of the Neon screens, one per point size a text role uses.</summary>
     internal enum NeonFace
     {
-        Marker23, Marker37, Medium13, Bold11, Bold12, Bold13, Bold15, Bold18, Black12, Black17, Black19,
-        Oxanium12, Oxanium15, Oxanium18, Oxanium23, Oxanium26, Oxanium31, Oxanium33, Oxanium38, Oxanium47,
-        Caps10
+        Marker23, Marker37, Marker62, Medium13, Medium19, Bold11, Bold12, Bold13, Bold15, Bold18, Black12,
+        Black17, Black19, Oxanium12, Oxanium15, Oxanium18, Oxanium23, Oxanium26, Oxanium31, Oxanium33,
+        Oxanium38, Oxanium47, Caps10
     }
 
     internal enum NeonAlign { Left, Center, Right }
@@ -56,7 +56,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
         {
             NeonFace.Marker23 => ("PermanentMarker", 23, -1.5f),
             NeonFace.Marker37 => ("PermanentMarker", 37, -1.5f),
+            NeonFace.Marker62 => ("PermanentMarker", 62, -2.5f),
             NeonFace.Medium13 => ("Kanit-Medium", 13, -1.5f),
+            NeonFace.Medium19 => ("Kanit-Medium", 19, -1f),
             NeonFace.Bold11 => ("Kanit-Bold", 11, -1f),
             NeonFace.Bold12 => ("Kanit-Bold", 13, -1f),
             NeonFace.Bold13 => ("Kanit-Bold", 13, -1f),

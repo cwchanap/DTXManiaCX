@@ -91,3 +91,31 @@ file is usually larger than its shape.
 | `rank_<rank>.png`, `rank_empty.png` | 96x96 | rank badge; ranks `ss`, `s`, `a` to `e` |
 
 `<tier>` is `basic`, `advanced`, `extreme`, `master` or `encore`.
+
+## Neon loading screen
+
+`Transition.Layout=neon` (set in this skin's `Theme.ini`) asks for the loading
+screen built from the `6_neon_*` files and the existing song select sky
+(`5_neon_background.png`), title swoosh (`5_neon_title_swoosh.png`) and icons.
+NX skins fall back to this folder for art they lack, so these are new names; no
+existing file in `Graphics/` changed for them. `tools/skingen/neon_song_transition.py`
+draws them from the approved mockup, sharing the drawing primitives in
+`tools/skingen/neon_art.py` with `neon_song_select.py`.
+
+Screen positions live in `SongTransitionNeonLayout`
+(`DTXMania.Game/Lib/UI/Layout/`). Glows and shadows are part of the files.
+
+| File (`6_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `split.png` | 1280x720 | drawn at (0, 0) over the backdrop: angled dark panel, bright edge, fine diagonal lines |
+| `disk.png` | 536x536 | drawn at (32, 52), centred on (300, 320): 455 px record disk with its 120-tick ring; rotate about (300, 320) by elapsed time; behind the jacket |
+| `jacket_frame.png` | 580x580 | drawn at (10, 30), centred on (300, 320): tilted -6 degree frame with 3 px border, 4 px padding, 6 px outer rings and glow; open in the middle for the 366x366 jacket |
+| `chip.png` | 278x106 | difficulty badge base: white 214x42 box at local (32, 32), skewed -10 degrees, with glow; tint with the tier colour |
+| `chip_shade.png` | 278x106 | same box and skew: 135 degree gradient shade and 1 px border, drawn untinted over `chip.png` |
+| `progress_track.png` | 1152x16 | drawn at (64, 652): 1144x16 empty bar skewed -16 degrees |
+| `progress_fill.png` | 1200x60 | full progress fill (gradient, dark stripes, glow) skewed -16 degrees; draw at (40, 630) at 100%, or scaled horizontally by progress `p` at (71 - 31p, 630), width 1200p |
+
+The texture is 278 px wide and three-sliced: keep 48 px of it at each end and
+stretch the middle horizontally; the badge box is 214x42 at local (32, 32). For
+the jacket, draw the 366x366 picture at (117, 137), rotated -6 degrees about
+(300, 320), under `jacket_frame.png`.

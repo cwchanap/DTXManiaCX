@@ -90,6 +90,54 @@ public sealed class NeonFontSetTests
     }
 
     [Fact]
+    public void Spec_LoadingFaces_ShouldBeMarker62AndMedium19()
+    {
+        var title = NeonFontSet.Spec(NeonFace.Marker62);
+        var artist = NeonFontSet.Spec(NeonFace.Medium19);
+
+        Assert.Equal(("PermanentMarker", 62), (title.Family, title.Size));
+        Assert.Equal(("Kanit-Medium", 19), (artist.Family, artist.Size));
+    }
+
+    [Fact]
+    public void TryLoad_LoadingFaces_ShouldLoadOnlyThemAndTheirLoadedFontsForBakedSizeChecks()
+    {
+        var requested = new List<(string Family, int Size)>();
+        var fonts = new List<Mock<IFont>>();
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns((string family, int size) =>
+            {
+                requested.Add((family, size));
+                var font = new Mock<IFont>();
+                font.SetupGet(f => f.Size).Returns(size);
+                font.SetupGet(f => f.IsDefaultFontFallback).Returns(false);
+                font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+                font.Setup(f => f.MeasureString(It.IsAny<string>()))
+                    .Returns((string text) => new Vector2(10f * text.Length, size));
+                fonts.Add(font);
+                return font.Object;
+            });
+
+        var set = NeonFontSet.TryLoad(
+            resources.Object, null, new[] { NeonFace.Marker62, NeonFace.Medium19 }, "loading screen");
+
+        Assert.NotNull(set);
+        Assert.Equal(
+            new[]
+            {
+                ("PermanentMarker", 62), ("Kanit-Medium", 19),
+                ("BIZUDPGothic", 14), ("BIZUDPGothic", 24), ("BIZUDPGothic", 48), ("NotoSerifJP", 24)
+            },
+            requested);
+        Assert.Equal(62, set!.LoadedFont(NeonFace.Marker62)!.Size);
+        Assert.Equal(19, set.LoadedFont(NeonFace.Medium19)!.Size);
+        Assert.Null(set.LoadedFont(NeonFace.Marker37));
+        set.Release();
+        Assert.All(fonts, font => font.Verify(f => f.RemoveReference(), Times.Once));
+    }
+
+    [Fact]
     public void TryLoad_MissingFont_ShouldReleaseEverythingAndLogOneLineNamingTheScreen()
     {
         var fonts = new List<Mock<IFont>>();
