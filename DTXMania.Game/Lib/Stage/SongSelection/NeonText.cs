@@ -44,7 +44,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>
         /// The run that draws <paramref name="text"/> in a role of <paramref name="pointSize"/>.
         /// The face is <paramref name="roleFont"/> when it covers the whole string, else
-        /// BIZ UDPGothic: the first of <paramref name="fallbacks"/> (smallest first) at least
+        /// the CJK fallback: the first of <paramref name="fallbacks"/> (smallest first) at least
         /// as large as the role. Either is scaled to the role's size. Text wider than
         /// <paramref name="maxWidth"/> (0 = no limit) is narrowed down to 60%, then cut;
         /// <paramref name="spacing"/> is the screen pixels drawn between letters, which the

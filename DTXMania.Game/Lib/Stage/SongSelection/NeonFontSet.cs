@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 
@@ -38,6 +39,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     {
         private const string Gothic = "BIZUDPGothic";
         private static readonly int[] GothicSizes = { 14, 24, 48 };
+
+        /// <summary>
+        /// Draws titles with kanji the gothic lacks, such as 她 or 說. One size is enough for
+        /// so few titles.
+        /// </summary>
+        private const string Serif = "NotoSerifJP";
+        private const int SerifSize = 24;
+        private const float SerifDrop = -2f;
 
         /// <summary>
         /// Family, baked point size, and how far the middle of the face's capitals (digits
@@ -77,19 +86,22 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private readonly IReadOnlyList<IFont> _faces;
         private readonly IReadOnlyList<IFont> _gothic;
+        private readonly IReadOnlyList<IFont> _serif;
 
-        private NeonFontSet(IReadOnlyList<IFont> faces, IReadOnlyList<IFont> gothic)
+        private NeonFontSet(IReadOnlyList<IFont> faces, IReadOnlyList<IFont> gothic, IReadOnlyList<IFont> serif)
         {
             _faces = faces;
             _gothic = gothic;
+            _serif = serif;
         }
 
-        /// <summary>Every face and the CJK fallback, or null with nothing held.</summary>
+        /// <summary>Every face and the CJK fallbacks, or null with nothing held.</summary>
         public static NeonFontSet? TryLoad(IResourceManager resources, ILogger? logger)
         {
             var wanted = Enum.GetValues<NeonFace>()
                 .Select(face => (Spec(face).Family, Spec(face).Size))
                 .Concat(GothicSizes.Select(size => (Family: Gothic, Size: size)))
+                .Append((Family: Serif, Size: SerifSize))
                 .ToList();
 
             var loaded = new List<IFont>(wanted.Count);
@@ -116,8 +128,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 loaded.Add(font);
             }
 
-            int faces = wanted.Count - GothicSizes.Length;
-            return new NeonFontSet(loaded.GetRange(0, faces), loaded.GetRange(faces, GothicSizes.Length));
+            int serif = wanted.Count - 1;
+            int gothic = serif - GothicSizes.Length;
+            return new NeonFontSet(
+                loaded.GetRange(0, gothic), loaded.GetRange(gothic, GothicSizes.Length), loaded.GetRange(serif, 1));
         }
 
         /// <summary><see cref="NeonText.Fit"/> in a face of the table; null when nothing can draw it.</summary>
@@ -125,17 +139,20 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             var spec = Spec(face);
             var font = _faces[(int)face];
-            if (NeonText.Fit(text, font, DrawSize(face), _gothic, maxWidth, spacing) is not { } run)
+            var fallbacks = DisplayText.CanRender(_gothic[0], text ?? string.Empty) ? _gothic : _serif;
+            if (NeonText.Fit(text, font, DrawSize(face), fallbacks, maxWidth, spacing) is not { } run)
                 return null;
 
             // The gothic sits close enough to its line box to need no correction.
-            float drop = ReferenceEquals(run.Font, font) ? spec.Drop * run.Scale.Y : 0f;
-            return new NeonLabel(run, run.Size, drop);
+            float drop = ReferenceEquals(run.Font, font) ? spec.Drop
+                : ReferenceEquals(run.Font, _serif[0]) ? SerifDrop
+                : 0f;
+            return new NeonLabel(run, run.Size, drop * run.Scale.Y);
         }
 
         public void Release()
         {
-            foreach (var font in _faces.Concat(_gothic))
+            foreach (var font in _faces.Concat(_gothic).Concat(_serif))
                 font.RemoveReference();
         }
     }
