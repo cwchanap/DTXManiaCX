@@ -403,6 +403,21 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     }
 
     [Fact]
+    public void Content_WhenASaveOfAnotherDifficultyFinishesLate_ShouldShowItsRate()
+    {
+        var screen = Enter();
+        var score = new SongScore { BestAchievementRate = 52.5, PlayCount = 1, ClearCount = 1 };
+
+        // As the library does: the chart first, then the song's row.
+        screen.Selected!.DatabaseSong!.Charts.Last().Scores = new List<SongScore> { score };
+        screen.Selected.SetScore(1, score);
+        screen.Frame();
+
+        Assert.Equal(0, screen.Content.SelectedCard);
+        Assert.Equal("52.50%", screen.Content.Cards[1].Rate);
+    }
+
+    [Fact]
     public void Content_OnAnEmptyTab_ShouldBeCleared()
     {
         var screen = Enter();
