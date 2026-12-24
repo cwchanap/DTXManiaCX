@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
-using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>One piece of a texture and where it goes.</summary>
     internal readonly record struct NeonSlice(Rectangle Source, Rectangle Destination);
@@ -15,7 +14,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     internal static class NeonShapes
     {
         private const float RibbonNotch = 0.24f;
-        private const int StripePitch = 5;
 
         /// <summary>"7.35" as "7" and ".35", which are drawn at two sizes.</summary>
         public static (string Whole, string Decimals) SplitLevel(string level)
@@ -57,26 +55,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             float towardsMiddle = 1f - MathF.Abs(column + 0.5f - half) / half;
             int notch = (int)MathF.Round(MathF.Round(box.Height * RibbonNotch) * towardsMiddle);
             return new Rectangle(box.X + column, box.Y, 1, box.Height - notch);
-        }
-
-        /// <summary>
-        /// A graph bar as one strip per pixel row from the bottom: shaded towards the foot,
-        /// a dark line every fifth row and a light cap.
-        /// </summary>
-        public static IReadOnlyList<(Rectangle Bounds, Color Color)> BarStrips(Rectangle bar, Color color)
-        {
-            var strips = new (Rectangle, Color)[bar.Height];
-            var foot = NeonPalette.Mix(color, NeonPalette.BarShade, 0.4f);
-            for (int i = 0; i < bar.Height; i++)
-            {
-                var strip = Color.Lerp(foot, color, i / MathF.Max(1f, bar.Height - 1f));
-                if (i >= bar.Height - SongSelectionNeonLayout.Graph.CapHeight)
-                    strip = NeonPalette.BarCap;
-                else if (i % StripePitch == StripePitch - 1)
-                    strip = NeonPalette.Mix(NeonPalette.BarStripe, strip, NeonPalette.BarStripeShare);
-                strips[i] = (new Rectangle(bar.X, bar.Bottom - 1 - i, bar.Width, 1), strip);
-            }
-            return strips;
         }
 
         /// <summary>The smallest part of a cell that holds what shows in it; the cell when nothing does.</summary>

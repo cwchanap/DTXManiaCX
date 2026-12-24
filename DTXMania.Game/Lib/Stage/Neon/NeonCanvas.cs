@@ -1,10 +1,9 @@
 using System;
 using DTXMania.Game.Lib.Resources;
-using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>
     /// Draws the Neon view in painter order with one SpriteBatch, restarting it where
@@ -56,7 +55,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         public void Icon(NeonIcon icon, Rectangle destination, Color color) => Image(
-            _art[TexturePath.UiIcons], destination, SongSelectionNeonLayout.IconSource(icon), color);
+            _art[TexturePath.UiIcons], destination, NeonIconCells.IconSource(icon), color);
 
         public void Pad(int lane, Rectangle box)
         {

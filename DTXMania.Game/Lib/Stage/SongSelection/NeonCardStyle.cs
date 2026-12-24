@@ -1,6 +1,7 @@
 using System;
 using DTXMania.Game.Lib.Resources;
 using Microsoft.Xna.Framework;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {

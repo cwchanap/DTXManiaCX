@@ -6,6 +6,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {

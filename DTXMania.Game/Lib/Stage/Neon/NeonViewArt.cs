@@ -6,33 +6,11 @@ using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
-    /// <summary>The textures of the Neon song select (HPA-1107): all of them, or no view.</summary>
+    /// <summary>The textures a Neon screen asks for: all of them, or no view.</summary>
     internal sealed class NeonViewArt
     {
-        private static readonly string[] Files =
-        {
-            TexturePath.NeonBackground, TexturePath.NeonSongPlate, TexturePath.NeonHeader,
-            TexturePath.NeonFooterPads, TexturePath.NeonFooterKeys, TexturePath.NeonKeycap,
-            TexturePath.NeonHelp, TexturePath.NeonHelpOn,
-            TexturePath.NeonSwitchPads, TexturePath.NeonSwitchKeys,
-            TexturePath.NeonTab, TexturePath.NeonTabActive,
-            TexturePath.NeonRow, TexturePath.NeonRowSelected,
-            TexturePath.NeonJacketRing, TexturePath.NeonJacketFrame, TexturePath.NeonTitleSwoosh,
-            TexturePath.NeonFacts, TexturePath.NeonDivider,
-            TexturePath.NeonCardBasic, TexturePath.NeonCardBasicSelected,
-            TexturePath.NeonCardAdvanced, TexturePath.NeonCardAdvancedSelected,
-            TexturePath.NeonCardExtreme, TexturePath.NeonCardExtremeSelected,
-            TexturePath.NeonCardMaster, TexturePath.NeonCardMasterSelected,
-            TexturePath.NeonCardEncore, TexturePath.NeonCardEncoreSelected,
-            TexturePath.NeonCardSingle, TexturePath.NeonCardPointer,
-            TexturePath.NeonRecord, TexturePath.NeonRankEmpty,
-            TexturePath.NeonRankSS, TexturePath.NeonRankS, TexturePath.NeonRankA, TexturePath.NeonRankB,
-            TexturePath.NeonRankC, TexturePath.NeonRankD, TexturePath.NeonRankE,
-            TexturePath.UiIcons, TexturePath.PadCaps, TexturePath.DrumKitSet
-        };
-
         private readonly Dictionary<string, ITexture> _textures;
         private ITexture? _white;
         private Rectangle[] _padArt = Array.Empty<Rectangle>();
@@ -45,13 +23,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public ITexture this[string path] => _textures[path];
 
         /// <summary>
-        /// Null, with nothing held and one line logged, when a file is missing or a shared
-        /// sheet has the wrong size.
+        /// Null, with nothing held and one line logged naming the screen, when one of
+        /// <paramref name="files"/> is missing or a shared sheet has the wrong size.
         /// </summary>
-        public static NeonViewArt? TryLoad(IResourceManager resources, ILogger? logger)
+        public static NeonViewArt? TryLoad(
+            IResourceManager resources, ILogger? logger, IReadOnlyList<string> files, string screenName)
         {
-            var textures = new Dictionary<string, ITexture>(Files.Length);
-            foreach (var path in Files)
+            var textures = new Dictionary<string, ITexture>(files.Count);
+            foreach (var path in files)
             {
                 ITexture? texture = null;
                 try
@@ -72,7 +51,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 texture?.RemoveReference();
                 foreach (var held in textures.Values)
                     held.RemoveReference();
-                logger?.LogInformation("CX Neon song select unavailable: missing {File}", path);
+                logger?.LogInformation("CX Neon {Screen} unavailable: missing {File}", screenName, path);
                 return null;
             }
 
@@ -80,17 +59,22 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         /// <summary>
-        /// Call once after loading: makes the white pixel and finds the pads in their cells.
-        /// It can throw; <see cref="Release"/> then drops what is held.
+        /// Call once after loading: makes the white pixel and, when the pad sheet was among
+        /// the files, finds the pads in their cells. It can throw; <see cref="Release"/>
+        /// then drops what is held.
         /// </summary>
         public void Prepare(IResourceManager resources)
         {
             _white = resources.CreateTextureFromColor(Color.White);
-            _padArt = FindPadArt(_textures[TexturePath.PadCaps]);
+            _padArt = _textures.TryGetValue(TexturePath.PadCaps, out var pads)
+                ? FindPadArt(pads)
+                : Array.Empty<Rectangle>();
         }
 
         /// <summary>A lane's pad picture in 7_pads.png, without the margin of its cell.</summary>
-        public Rectangle PadSource(int lane) => _padArt[lane];
+        public Rectangle PadSource(int lane) => _padArt.Length == 0
+            ? throw new InvalidOperationException("This screen did not load the pad sheet.")
+            : _padArt[lane];
 
         public void Release()
         {

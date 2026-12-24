@@ -6,6 +6,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
@@ -58,13 +59,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             };
         }
 
-        /// <summary>The five card colours, by the chart's SET.def slot as in the NX grid.</summary>
-        public static int TierOf(SongChart chart) => Math.Clamp(chart.DifficultyLevel - 1, 0, 4);
-
         private static NeonSongSelectContent WithChart(
             NeonSongSelectContent content, SongListNode node, int difficulty, int playSpeedPercent)
         {
             var chart = node.GetCurrentDifficultyChart(difficulty);
+            var facts = NeonChartFacts.For(chart);
             // Song select reaches five slots only, so a sixth chart has no card.
             var charts = (node.ExistingCharts ?? node.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
                 .GetDifficultySlotCharts()
@@ -80,9 +79,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Title = title,
                 Artist = artist,
                 IsBookmarked = SongBookmarkIndicator.ShouldShow(node),
-                Bpm = chart is { Bpm: > 0 } ? chart.Bpm.ToString("F0", CultureInfo.InvariantCulture) : Dash,
-                Duration = SongStatusPanel.FormatDuration(chart?.Duration ?? 0),
-                Notes = (chart?.DrumNoteCount ?? 0).ToString("N0", CultureInfo.InvariantCulture),
+                Bpm = facts.Bpm,
+                Duration = facts.Duration,
+                Notes = facts.Notes,
                 LaneCounts = chart?.DrumLaneNoteCounts ?? Array.Empty<int>(),
                 Cards = charts.Select(slotChart => CardFor(slotChart, playSpeedPercent)).ToList(),
                 SelectedCard = selected < charts.Count ? selected : -1,
@@ -92,7 +91,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private static NeonChartCard CardFor(SongChart chart, int playSpeedPercent)
         {
-            var (level, levelDec) = SongChartHelper.GetDrumSlotLevel(chart);
+            var facts = NeonChartFacts.For(chart);
             var score = SongStatusPanel.ResolveChartScore(chart, EInstrumentPart.DRUMS, playSpeedPercent);
             bool played =
                 SongStatusPanel.ClassifyAchievementRate(score) != SongStatusPanel.AchievementRateMode.Skip;
@@ -100,12 +99,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 ? Math.Clamp(score!.BestAchievementRate, 0.0, 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "%"
                 : Dash;
 
-            return new NeonChartCard(
-                SongChartHelper.GetDisplayName(chart),
-                ChartLevelFormatter.Format(level, levelDec),
-                TierOf(chart),
-                rate,
-                played);
+            return new NeonChartCard(facts.Name, facts.Level, facts.Tier, rate, played);
         }
 
         private static NeonRecord RecordFor(SongScore? score)

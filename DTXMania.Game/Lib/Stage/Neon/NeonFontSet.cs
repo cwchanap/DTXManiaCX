@@ -6,9 +6,9 @@ using DTXMania.Game.Lib.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
-    /// <summary>The faces of the Neon song select, one per point size a text role uses.</summary>
+    /// <summary>The faces of the Neon screens, one per point size a text role uses.</summary>
     internal enum NeonFace
     {
         Marker23, Marker37, Medium13, Bold11, Bold12, Bold13, Bold15, Bold18, Black12, Black17, Black19,
@@ -34,7 +34,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             anchor.Y - Size.Y / 2f + Drop);
     }
 
-    /// <summary>The font table of the Neon song select (HPA-1107) and its loaded fonts.</summary>
+    /// <summary>The font table of the Neon screens and the fonts a screen loaded.</summary>
     internal sealed class NeonFontSet
     {
         private const string Gothic = "BIZUDPGothic";
@@ -84,37 +84,45 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         private static int DrawSize(NeonFace face) => face == NeonFace.Bold12 ? 12 : Spec(face).Size;
 
-        private readonly IReadOnlyList<IFont> _faces;
+        private readonly IReadOnlyDictionary<NeonFace, IFont> _faces;
         private readonly IReadOnlyList<IFont> _gothic;
         private readonly IReadOnlyList<IFont> _serif;
 
-        private NeonFontSet(IReadOnlyList<IFont> faces, IReadOnlyList<IFont> gothic, IReadOnlyList<IFont> serif)
+        private NeonFontSet(
+            IReadOnlyDictionary<NeonFace, IFont> faces, IReadOnlyList<IFont> gothic, IReadOnlyList<IFont> serif)
         {
             _faces = faces;
             _gothic = gothic;
             _serif = serif;
         }
 
-        /// <summary>Every face and the CJK fallbacks, or null with nothing held.</summary>
-        public static NeonFontSet? TryLoad(IResourceManager resources, ILogger? logger)
+        /// <summary>
+        /// The requested faces and the CJK fallbacks, or null with nothing held. Faces are
+        /// loaded by their table entry, never by their place in a full list.
+        /// </summary>
+        public static NeonFontSet? TryLoad(
+            IResourceManager resources, ILogger? logger, IReadOnlyList<NeonFace> faces, string screenName)
         {
-            var wanted = Enum.GetValues<NeonFace>()
-                .Select(face => (Spec(face).Family, Spec(face).Size))
-                .Concat(GothicSizes.Select(size => (Family: Gothic, Size: size)))
-                .Append((Family: Serif, Size: SerifSize))
+            var wanted = faces.Distinct()
+                .Select(face => (Face: (NeonFace?)face, Spec: Spec(face)))
+                .Concat(GothicSizes.Select(size => (Face: (NeonFace?)null, Spec: (Family: Gothic, Size: size, Drop: 0f))))
+                .Append((Face: (NeonFace?)null, Spec: (Family: Serif, Size: SerifSize, Drop: 0f)))
                 .ToList();
 
             var loaded = new List<IFont>(wanted.Count);
-            foreach (var (family, size) in wanted)
+            var loadedFaces = new Dictionary<NeonFace, IFont>(faces.Count);
+            var gothic = new List<IFont>(GothicSizes.Length);
+            IFont? serif = null;
+            foreach (var (face, spec) in wanted)
             {
                 IFont? font = null;
                 try
                 {
-                    font = resources.LoadFont(family, size);
+                    font = resources.LoadFont(spec.Family, spec.Size);
                 }
                 catch (Exception ex)
                 {
-                    logger?.LogDebug(ex, "Loading the font {Family} {Size} failed", family, size);
+                    logger?.LogDebug(ex, "Loading the font {Family} {Size} failed", spec.Family, spec.Size);
                 }
 
                 // For a missing font the resource manager hands out its default one instead.
@@ -124,23 +132,32 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     foreach (var held in loaded)
                         held.RemoveReference();
                     logger?.LogInformation(
-                        "CX Neon song select unavailable: missing font {Family}-{Size}", family, size);
+                        "CX Neon {Screen} unavailable: missing font {Family}-{Size}",
+                        screenName, spec.Family, spec.Size);
                     return null;
                 }
                 loaded.Add(font);
+                if (face is { } key)
+                    loadedFaces[key] = font;
+                else if (spec.Family == Gothic)
+                    gothic.Add(font);
+                else
+                    serif = font;
             }
 
-            int serif = wanted.Count - 1;
-            int gothic = serif - GothicSizes.Length;
-            return new NeonFontSet(
-                loaded.GetRange(0, gothic), loaded.GetRange(gothic, GothicSizes.Length), loaded.GetRange(serif, 1));
+            return new NeonFontSet(loadedFaces, gothic, new[] { serif! });
         }
+
+        /// <summary>The font loaded for a requested face, or null when this screen did not ask for it.</summary>
+        public IFont? LoadedFont(NeonFace face) => _faces.TryGetValue(face, out var font) ? font : null;
 
         /// <summary><see cref="NeonText.Fit"/> in a face of the table; null when nothing can draw it.</summary>
         public NeonLabel? Label(NeonFace face, string? text, int maxWidth = 0, float spacing = 0f)
         {
+            if (LoadedFont(face) is not { } font)
+                return null;
+
             var spec = Spec(face);
-            var font = _faces[(int)face];
             var fallbacks = DisplayText.CanRender(_gothic[0], text ?? string.Empty) ? _gothic : _serif;
             if (NeonText.Fit(text, font, DrawSize(face), fallbacks, maxWidth, spacing) is not { } run)
                 return null;
@@ -154,7 +171,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         public void Release()
         {
-            foreach (var font in _faces.Concat(_gothic).Concat(_serif))
+            foreach (var font in _faces.Values.Concat(_gothic).Concat(_serif))
                 font.RemoveReference();
         }
     }

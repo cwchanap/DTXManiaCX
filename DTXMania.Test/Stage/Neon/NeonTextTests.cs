@@ -3,13 +3,13 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
-using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 
-namespace DTXMania.Test.Stage;
+namespace DTXMania.Test.Stage.Neon;
 
 /// <summary>
 /// Neon song select text rules (HPA-1107), checked on the real baked fonts
