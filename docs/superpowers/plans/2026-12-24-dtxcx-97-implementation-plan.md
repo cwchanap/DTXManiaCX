@@ -16,13 +16,16 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 ### Task 1: Shared Neon helpers
 
 - [ ] Move the helpers listed in spec section 2 to `Lib/Stage/Neon/`, with their tests.
-- [ ] Let the art loader and the font set take the files, faces and screen name they need. Song select passes its current lists.
-- [ ] Extract the shared chart facts (tier, name, level, BPM, duration, notes) and use them in song select.
-- [ ] Tests: existing Neon tests pass with only namespace and call changes; a font set with a few faces loads and releases only those plus the fallbacks; a missing file or font still leaves nothing held.
+- [ ] Let the art loader and the font set take the files, faces and screen name they need. Song select passes its current lists. A screen without the pad sheet or with only some faces must work.
+- [ ] Extract the shared chart facts, including the case without a chart, and use them in song select.
+- [ ] Extract the gold title recipe from `NeonLeftPanel`, and a function that takes the play speed off a Recent song's title. Song select uses both and looks the same.
+- [ ] Keep the graph's bar shading in song select, so the shared folder does not refer to `SongSelectionNeonLayout`.
+- [ ] Tests: existing Neon tests pass with only namespace and call changes; a font set with a few faces loads and releases only those plus the fallbacks; a screen without the pad sheet loads; a missing file or font still leaves nothing held; chart facts without a chart; the Recent speed comes off the title only when it matches the song's own.
 
 ### Task 2: Art, fonts and opt-in
 
-- [ ] New `skingen` module for the `6_neon_*` files, from the CSS shapes in `Loading.html`. Always redraw them, as for `5_neon_*`. Change no existing file in `System/Graphics/`.
+- [ ] Move the drawing primitives of `neon_song_select.py` to `tools/skingen/neon_art.py`. Rebuilding the `5_neon_*` files gives the same pictures as before.
+- [ ] New `skingen` module for the `6_neon_*` files, from the CSS shapes in `Loading.html`. Treat them like `5_neon_*` in both places that single those out: `generate_source.py` always redraws them, and `skingen.py` writes no image prompts for them. Change no existing file in `System/Graphics/`.
 - [ ] Register them in `manifest.json` and `TexturePath`. `NeonSkinMock.ArtFiles` and `TexturePathTests` treat every `Neon*` constant as a song select file, so teach both the two file groups.
 - [ ] Add Permanent Marker 62 pt and Kanit Medium 19 pt.
 - [ ] `System/Theme.ini`: add `Transition.Layout=neon` and keep all existing keys, so `NxScreenParityTests.CxNeonTheme_ShouldPinItsTransitionLayout` stays green unchanged. Update `System/README.md` and `tools/README.md`.
@@ -34,19 +37,22 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 - [ ] Tests:
   - Two charts of one song give their own tier, name, level, BPM, duration and notes.
   - A level of 3.60 stays `3.60`, also next to a very long difficulty name.
-  - Missing artist, BPM and chart; a song from Recent with its speed in the title; play speed and pitch at and off the default.
+  - Missing artist, BPM and chart; a song from Recent loses the speed in its title and keeps its artist unchanged; no badge without a chart; play speed and pitch at and off the default.
   - Title size for short, medium and very long titles, Latin and Japanese; no text leaves the panel.
+  - Backdrop steps for square, wide, tall, tiny and 1x1 jackets.
   - Progress at 0, halfway, at the end and beyond it.
 
 ### Task 4: View and stage
 
-- [ ] `NeonSongTransitionView`: load everything or nothing; make title and backdrop textures in update; redo them after a device reset; release all on deactivation.
-- [ ] `SongTransitionStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Timer, input, sound, jacket lookup, telemetry and hand-over stay as they are.
-- [ ] Tests:
+- [ ] `NeonSongTransitionView`: load everything or nothing; make title and backdrop textures outside draw; redo them after a device reset; release all on deactivation. Without a jacket, draw the placeholder and no backdrop.
+- [ ] `SongTransitionStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Update the view once at the end of activation, because the stage is drawn before its first update. Create the `SpriteBatch` through a virtual method and return no path from `GetBackgroundTexturePath` (spec section 2). Timer, input, sound, jacket lookup, telemetry and hand-over stay as they are.
+- [ ] Tests, which run the real activation and deactivation without a device. The view then skips the two rendered textures, so the update at the end of activation works there too:
   - Existing `SongTransitionStage*` tests pass unchanged on the classic path.
   - Each missing `6_neon_*` or shared file, or a missing font, gives the classic layout with nothing left held.
   - With the view active, auto start, skip and Back do the same as before, and gameplay receives the same request object.
+  - After activation and before any update, the view already has its content.
   - Activating and deactivating twice leaves no reference behind.
+- [ ] Device tests (`[GraphicsFact]`), modelled on the render target tests in `NeonSongSelectViewTests`: making the backdrop restores the previous target and disposes the in-between textures; a device reset replaces the old backdrop; release disposes it; a failure while drawing leaves no texture, target or open batch behind.
 
 ### Task 5: E2E
 
@@ -56,6 +62,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 - [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
 - [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
+- [ ] The new device tests and `NeonSongSelectViewTests` with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI and macOS skip them, so nothing else runs them
 - [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
 - [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"` and `python3 tools/skingen/skingen.py validate`
 
@@ -77,7 +84,7 @@ Evidence goes into the PR description or comments, not into the repository.
 | A2 | Visual parity with the mockup | Solar Veil, next to and laid over `Loading.png` scaled to 1280x720, and against the HTML (press 4) with the bar at the same percentage | Jacket frame, angled split, badge, title, artist, facts and progress strip are within 3 px of the mockup, in the same order and colours. Not compared: jacket picture, disk rotation, stage picker button. No clipped text, stretched art or overlap |
 | A3 | NX skins unchanged | On the `77a83299` build and on the PR build, with the same library: GALAXY WAVE JPN, CX Neon, GALAXY WAVE JPN, switched in Config. Start a song with and one without a jacket on each NX visit. Repeat with the default NX skin (`DTXmaniaNX/Runtime/System`) | Both NX visits match the old build pixel for pixel, apart from differences `main` already had, which the PR lists. The same chart starts. The Neon layout shows on CX Neon only |
 | A4 | A skin with missing art gets no Neon layout | An NX skin copy without its `6_*` files, on the starting commit and on the PR build; then CX Neon with one `6_neon_*` file removed | The NX copy is identical on both builds. CX Neon shows the classic layout and logs one line |
-| A5 | Level 3.60, long and Japanese names | Capture the long, Japanese and mixed songs near the start and near the end of loading, and one with changed play speed and pitch | `3.60` with its decimal point is readable next to the tier. Title, artist, jacket and facts do not touch. No `*` or empty boxes. Speed and pitch are shown once and overlap nothing |
+| A5 | Level 3.60, long and Japanese names | Capture the long, Japanese and mixed songs near the start and near the end of loading, one with changed play speed and pitch, and one started from Recent after a play at another speed | `3.60` with its decimal point is readable next to the tier. Title, artist, jacket and facts do not touch. No `*` or empty boxes. Speed and pitch are shown once and overlap nothing. For the song from Recent, only the current setting shows |
 | A6 | Song select did not change | CX Neon song select on the starting commit and on the PR build: a song, a folder, captions on, drum guide | Identical captures |
 | A7 | Lifecycle | Let one song start by itself; skip one with Enter; leave one with Escape | Starts after 3 seconds, starts at once, and returns to song select on the same song |
 | A8 | No regression | Task 6 gates | All green, apart from failures that also happen on `main` in the same environment |
