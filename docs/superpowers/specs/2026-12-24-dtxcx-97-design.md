@@ -36,7 +36,7 @@ Non-goals:
 `Transition.Layout=neon` in `System/Theme.ini`; the default is `classic`. The rules are the ones HPA-1107 set for song select:
 
 - The key is read once per activation. A skin without the key gets `classic`.
-- If a texture or font the layout needs is missing, the stage logs one line and uses `classic`. There is no half-drawn state.
+- If a texture or font the layout needs is missing, the stage logs one line and uses `classic`. There is no half-drawn state. A font that loads in another size than its baked one counts as missing: when a size is absent, the font loader quietly hands out a smaller one of the same family. This applies to the faces of this screen, not to the Japanese fallbacks, which may step down on devices with small textures. Song select keeps its current check.
 - NX skins fall back to CX Neon's files for art they lack. So new art gets new names (`6_neon_*`), and no existing file in `System/Graphics/` changes.
 
 ### 2. Structure
@@ -50,7 +50,9 @@ Non-goals:
 
 The view and its content live in `Lib/Stage/SongTransition/`. With the view active, the stage loads only the sound and the jacket and skips the classic background, fonts and sprites.
 
-Two small changes to `SongTransitionStage` make this true and testable. They change nothing on screen for any skin:
+With the view active, the last step of the jacket lookup, the skin's default picture, also reports a failed load. Today that step gets a white 1x1 texture for a missing or broken file, which the view would stretch over frame and backdrop. The search order and the classic layout stay the same.
+
+Two small changes to `SongTransitionStage` keep the unused classic art out and make activation testable. They change nothing on screen for any skin:
 
 - It returns no path from `GetBackgroundTexturePath`. Today `BaseStage` loads `6_background.jpg` for a second copy that this stage never draws; the classic layout has its own.
 - It creates its `SpriteBatch` through a virtual method, as `PerformanceStage` does. Activation can then run in unit tests without a graphics device.
@@ -71,7 +73,7 @@ Song select must look and behave exactly as before the move, and its art files m
 
 | Part | Source and rule |
 | -- | -- |
-| Jacket | The texture the stage already loads: the song's preview image, then the common file names, then the skin's default jacket. Cropped to a square, 380 px, tilted 6 degrees. If even the default does not load, the frame holds the plain placeholder colour of song select |
+| Jacket | The texture the stage already loads: the song's preview image, then the common file names, then the skin's default jacket. The frame is 380x380 px, centred on (300, 320) and tilted 6 degrees anticlockwise. The picture inside is 366x366 px, because the mockup's 3 px border and 4 px padding count towards the 380. It is cropped to a square for that inner size, so the frame covers none of it. If even the default does not load, the frame holds the plain placeholder colour of song select |
 | Backdrop | The same picture, large, blurred and dimmed, over the song select sky (`5_neon_background.png`). Without a jacket, only the sky |
 | Difficulty badge | Tier colour, name and level of the chart from `GetCurrentDifficultyChart`, which is the chart that starts. The level always shows in full, `3.60` included; a long name is narrowed or cut instead. No badge when the song has no chart |
 | Title | Permanent Marker with the gold gradient and swoosh of song select |
@@ -104,7 +106,7 @@ New files, drawn by a new `skingen` module next to `neon_song_select.py` and reg
 | -- | -- |
 | `split.png` | full-screen overlay: angled dark panel, bright edge, fine diagonal lines |
 | `disk.png` | record disk with its ring of ticks behind the jacket; turns slowly by elapsed time |
-| `jacket_frame.png` | tilted frame and glow over the jacket |
+| `jacket_frame.png` | tilted frame and glow over the jacket, open in the middle for the 366 px picture |
 | `chip.png`, `chip_shade.png` | difficulty badge: a white shape tinted with the tier colour, and its shading and border |
 | `progress_track.png`, `progress_fill.png` | progress bar, empty and full |
 
