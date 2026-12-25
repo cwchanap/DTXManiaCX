@@ -3,7 +3,7 @@
 - **Plane:** [DTXCX-92](https://app.plane.so/cwchanap/browse/DTXCX-92/)
 - **Spec:** [../specs/2026-12-25-dtxcx-92-design.md](../specs/2026-12-25-dtxcx-92-design.md)
 - **Scope:** one PR. Implementer Sonnet, reviewer Opus.
-- **Prerequisite:** DTXCX-97 ([PR #305](https://github.com/cwchanap/DTXManiaCX/pull/305)) is built and merged, because it moves the shared Neon helpers. If it is not, do its Task 1 and the `neon_art.py` split first, as the first commit of this PR, and add its difficulty chip here.
+- **Prerequisite:** DTXCX-97 ([PR #305](https://github.com/cwchanap/DTXManiaCX/pull/305)) is merged. Its code is ready. If it is not merged, the first commit of this PR takes over its shared parts: the helper move, `NeonChartFacts`, the `neon_art.py` split, the difficulty chip, the registries for more than one Neon screen, and the check that a loaded font has its baked size.
 
 ## Single-PR checklist
 
@@ -15,41 +15,48 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 1: Art, fonts and opt-in
 
-- [ ] New `skingen` module for the `8_neon_*` files in spec section 6. Shapes, colours and lettering come from `Results-States.html`; the badge's art, size and place from the pictures with the painted badges. Change no existing file in `System/Graphics/`.
-- [ ] Register them in `manifest.json` and `TexturePath`, as the results group next to the song select and loading groups.
-- [ ] Add Tomorrow with its OFL text, linked in both game projects: the score size with digits and separators only, and the small sizes. Take the weight from the mockup HTML.
+- [ ] New `skingen` module for the `8_neon_*` files in spec section 6. Shapes, colours and lettering come from `Results-States.html`; the badge's art, size and place from the pictures with the painted badges. Extend `fit_badge` to rectangles, for the wide SS original. Change no existing file in `System/Graphics/`.
+- [ ] Register them in `manifest.json` and `TexturePath`, as the results group next to the song select and loading groups. The same group goes into every place that lists the Neon files by screen: the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
+- [ ] Add Tomorrow with its OFL text, linked in both game projects: the score size and the small sizes, all with the same digits and signs. Take the weight from the mockup HTML.
 - [ ] `System/Theme.ini`: add `Result.Layout=neon` and keep all existing `Result.*` keys. Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack, font mapping and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
+- [ ] Tests: pack, font mapping, font license (`FontLicenseFilesTests`) and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
 
 ### Task 2: Content and layout
 
-- [ ] `NeonResultContent` and `ResultNeonLayout` as in spec sections 3 and 4, measured from the mockups at 1280x720.
+- [ ] `NeonResultContent.Create(model, chart, playerName)` and `ResultNeonLayout` as in spec sections 2 to 4, measured from the mockups at 1280x720. Reuse `NeonChartFacts`, `InputAdjustRange.Format` and `PlaybackProfileFormatter`.
 - [ ] Tests:
   - Each of the seven ranks gives its own badge, SS not the S one, on clears and on failed runs.
   - Clear, full combo, all perfect and failed give their own lettering. A failed run with a high rate still reads FAILED, and a cleared run with rank E does not.
   - The notice slot for every save state with and without a new record, for a failed run and for autoplay. NEW RECORD only when saved. A failed save followed by a successful retry shows it.
   - Percentages with one decimal over all notes: a full run, a failed run, no notes, and a value that rounds. Bar lengths follow the same shares.
   - Score with separators: 0, six digits and the highest value; counts above 1,000.
-  - Timing strip for only fast, only slow, both and none; the average with its sign.
+  - Timing strip for only fast, only slow, both, no hits at all (hidden) and only hits at exactly 0 ms (split in the middle); the average with its sign.
   - Play speed and pitch at and off the default.
+  - The badge keeps a custom difficulty name and its tier colour; no chart gives no badge.
   - A level of 3.60 stays `3.60` next to a very long difficulty name. Long title, artist and player name stay in their boxes. No box overlaps another.
 
 ### Task 3: View and stage
 
+- [ ] Shared helpers: `NeonCanvas.SlantedFill` with a test of its position and lean, and the font size check moved from the loading view to `NeonFontSet`.
 - [ ] `NeonResultView`: load everything or nothing; make the title and score textures outside draw and redo them after a device reset; release all on deactivation.
-- [ ] `ResultStage`: try the view on activation when the theme asks for it, before the classic fonts are loaded; otherwise or on failure take today's path. Pass it the reveal and save state in each update, and update it once at the end of activation. Everything else in the stage stays as it is.
+- [ ] `ResultStage`: try the view on activation when the theme asks for it, before the classic fonts are loaded; otherwise or on failure take today's path. Pass it the reveal and save state in each update. Everything else in the stage stays as it is. Four points are easy to get wrong:
+  - `InitializeComponents` runs before the reveal state is made. The view's first update comes after that.
+  - `OnDraw` chooses the layout before `spriteBatch.Begin()`, because the view opens its own batches, as in `SongSelectionStage`. `TryScheduleResultScreenshot` still runs after either layout.
+  - The jacket goes through `LoadOptionalTexture`, not through a copy of the classic loader or a 1x1 size check. The default picture is not tried a second time when it is already the song's picture.
+  - The white pixel is loaded on the classic path only, and `GetBackgroundTexturePath` returns null when the theme asks for the Neon layout. It is called before `OnActivate`, so it cannot ask whether the view exists.
 - [ ] Tests, with the real activation and no device:
   - Existing `ResultStage*` and `ResultScreenRenderer*` tests pass unchanged on the classic path.
-  - Each missing `8_neon_*` or shared file, or a missing font, gives the classic layout with nothing left held.
+  - Each missing `8_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic layout with nothing left held.
   - With the view active: skip of the entrance, leaving, blocked leaving while saving, retry, sounds, telemetry and the one automatic screenshot are the same as before.
   - The view follows a save from saving to saved and to failed, and a late save that still succeeds after its timeout.
-  - A jacket that comes back as the loader's white texture gives the placeholder.
+  - A jacket that cannot be loaded gives the default picture and then the placeholder; a real 1x1 picture is shown.
+  - No classic font, white pixel or `8_background.jpg` is asked for while the view is active.
   - Activating and deactivating twice leaves no reference behind.
-- [ ] Device tests (`[GraphicsFact]`): the view draws the data of all five mockup states without an open batch or a changed render target; a device reset replaces the old textures; release disposes them. When asked, this test writes the five frames as PNG files for A2.
+- [ ] Device tests (`[GraphicsFact]`): the view draws the data of all five mockup states without an open batch or a changed render target; a device reset replaces the old textures; release disposes them. Only when an environment variable is set, this test also writes the five frames as PNG files for A2.
 
 ### Task 4: E2E
 
-- [ ] Extend `NeonSongSelectSmokeTests`: after its existing run reaches Result, assert that the log has no "unavailable" line for the Neon results screen, and keep a screenshot as an artifact.
+- [ ] Extend `NeonSongSelectSmokeTests`: after its existing run reaches Result, assert that the log has no "unavailable" line for the Neon results screen. Then wait with `E2EStageHelpers.WaitForResultScreenshotAsync` and copy that picture to the artifacts. This shows the finished entrance and proves that the automatic screenshot still works. The pack test on `Result.Layout=neon` in Task 1 covers the case that the key is never set.
 
 ### Task 5: Final gates
 
@@ -57,7 +64,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 - [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
 - [ ] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
 - [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
-- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"` and `python3 tools/skingen/skingen.py validate`
+- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 
@@ -80,7 +87,7 @@ Evidence goes into the PR description or comments, not into the repository.
 | A3 | All five states in the running game | Through MCP: an S with a new record, an SS, an A without a new record (a better score is stored first), a failed run, a failed save | Each state shows the badge, lettering and banner of its mockup with the live values. The SS badge is not the S badge. The A run's rate is between 73% and 80% |
 | A4 | NX skins unchanged | On the `77a83299` build and on the PR build, with the same library: GALAXY WAVE JPN, CX Neon, GALAXY WAVE JPN, switched in Config. The repeatable S clear and failed run on each NX visit. Repeat with the default NX skin | Both NX visits match the old build pixel for pixel, apart from differences `main` already had, which the PR lists. Score and judgment totals are identical on NX and CX Neon. No painted badge on NX |
 | A5 | A skin with missing art gets no Neon layout | An NX skin copy without its `8_*` files, on the starting commit and on the PR build; then CX Neon with one `8_neon_*` file removed | The NX copy is identical on both builds. CX Neon shows the classic layout and logs one line |
-| A6 | Save failure and retry | Hold a write lock on the sandbox's `songs.db` from a script during a better run and capture the result. First time: close the game while the lock is held, start it again and look at the stored best. Second time: wait until the blocked write has given up, release the lock and press Enter | While locked: STAGE CLEAR! and the badge stay, the error banner and hint show, NEW RECORD does not. After the restart the old best is still there. After the retry NEW RECORD appears, and song select shows the new best |
+| A6 | Save failure and retry | Hold a write lock on the sandbox's `songs.db` from a script during a better run and capture the result. First time: close the game while the lock is held, start it again and look at the stored best. Second time: wait until the blocked write has given up, release the lock and press Enter | While locked: STAGE CLEAR! and the badge stay, the error banner and hint show, NEW RECORD does not. The new-record sound may play. After the restart the old best is still there. After the retry NEW RECORD appears, and song select shows the new best |
 | A7 | Long and Japanese names, high values, changed playback | Capture clear and failed runs of the long, Japanese and mixed songs, one at 1.25x with changed pitch, and one with a 1,000+ note chart | Difficulty name and level are both readable, `3.60` with its decimal point. Badge, score, song, rows and facts do not touch. No `*` or empty boxes. Speed and pitch are shown once; the timing strip matches the state |
 | A8 | Last Risky miss | Risky at 5, play nothing until the run ends | The MISS row shows 5, so the last miss is counted once, and it matches `game_get_state` |
 | A9 | Return behaviour | Leave with Enter, with Escape, and with the crash and cymbal pads of the footer; press once during the entrance | The first press completes the entrance, the next one returns to song select on the same song |
