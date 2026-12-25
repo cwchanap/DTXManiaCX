@@ -35,11 +35,12 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         /// <summary>
         /// Position and pixel size of the texture <see cref="Render"/> makes for
-        /// <paramref name="parts"/>: the labels' boxes plus any glyph ink overhang and
-        /// <see cref="Padding"/> pixels on every side.
+        /// <paramref name="parts"/>: the labels' boxes, plus any glyph ink overhang when
+        /// <paramref name="includeGlyphInk"/> is true, and <see cref="Padding"/> pixels on
+        /// every side.
         /// </summary>
         internal static (Vector2 Position, Point Size) MeasureTarget(
-            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts)
+            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts, bool includeGlyphInk = true)
         {
             var min = new Vector2(float.MaxValue);
             var max = new Vector2(float.MinValue);
@@ -47,6 +48,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
             {
                 min = Vector2.Min(min, topLeft);
                 max = Vector2.Max(max, topLeft + label.Size);
+                if (!includeGlyphInk)
+                    continue;
                 var ink = NeonText.InkBounds(label);
                 min = Vector2.Min(min, topLeft + new Vector2(ink.Left, ink.Top));
                 max = Vector2.Max(max, topLeft + new Vector2(ink.Right, ink.Bottom));
@@ -74,7 +77,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>
         /// Writes <paramref name="parts"/>, each at its screen position, into one texture.
         /// The gradient runs from screen row <paramref name="inkTop"/> to
-        /// <paramref name="inkBottom"/>. Restores the render targets it found.
+        /// <paramref name="inkBottom"/>. The target follows the labels' boxes unless
+        /// <paramref name="includeGlyphInk"/> is true, which also keeps glyph ink overhang
+        /// (used by the loading title). Restores the render targets it found.
         /// </summary>
         public static NeonGradientText Render(
             SpriteBatch batch,
@@ -82,9 +87,10 @@ namespace DTXMania.Game.Lib.Stage.Neon
             float inkTop,
             float inkBottom,
             IReadOnlyList<(float At, Color Color)> stops,
-            IReadOnlyList<(Vector2 Offset, Color Color)> copies)
+            IReadOnlyList<(Vector2 Offset, Color Color)> copies,
+            bool includeGlyphInk = false)
         {
-            var (position, size) = MeasureTarget(parts);
+            var (position, size) = MeasureTarget(parts, includeGlyphInk);
 
             var device = batch.GraphicsDevice;
             var target = new RenderTarget2D(
