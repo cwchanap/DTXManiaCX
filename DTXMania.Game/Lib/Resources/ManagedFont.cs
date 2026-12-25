@@ -177,8 +177,10 @@ namespace DTXMania.Game.Lib.Resources
             {
                 // Direct font creation bypasses ResourceManager failure
                 // reporting, so log the silent fallback once per asset —
-                // callers only see a successfully created font.
-                if (_reportedFontFailures.Add(assetName))
+                // callers only see a successfully created font. A suppressed
+                // loading-screen probe does not consume the one report.
+                if (!ResourceManager.LoadFailureLoggingSuppressed
+                    && _reportedFontFailures.Add(assetName))
                 {
                     _logger.LogWarning(ex,
                         "SpriteFont '{AssetName}' failed to load; falling back to a smaller or the default font",
@@ -247,7 +249,8 @@ namespace DTXMania.Game.Lib.Resources
             {
                 // Requested asset and default font both failed:
                 // font creation is unavailable — report once.
-                if (_reportedFontFailures.Add(DefaultFontAssetName))
+                if (!ResourceManager.LoadFailureLoggingSuppressed
+                    && _reportedFontFailures.Add(DefaultFontAssetName))
                 {
                     _logger.LogError(defaultEx,
                         "Failed to load default SpriteFont 'NotoSerifJP'; font creation is unavailable");
