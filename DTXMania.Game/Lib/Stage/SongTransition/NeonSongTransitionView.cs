@@ -94,6 +94,12 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
         {
             NeonViewArt? art = null;
             NeonFontSet? fonts = null;
+            // The probe is quiet at the resource/font loader level: this screen reports
+            // its own single unavailable line, and song select / the classic layout keep
+            // their loader logs.
+            using IDisposable? quiet = resources is ResourceManager
+                ? ResourceManager.SuppressLoadFailureLogging()
+                : null;
             try
             {
                 art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName, logLoadFailures: false);

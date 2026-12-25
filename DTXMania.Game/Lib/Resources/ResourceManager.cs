@@ -31,6 +31,11 @@ namespace DTXMania.Game.Lib.Resources
         [ThreadStatic]
         private static int _optionalProbeDepth;
 
+        // Set while the loading screen probes its optional assets/fonts on this thread, so
+        // ResourceManager and ManagedFont stay quiet and the screen logs its one line.
+        [ThreadStatic]
+        private static int _suppressLoadFailureLogDepth;
+
         // Paths whose required-asset miss was already reported at Warning (once per path
         // until the skin changes).
         private ConcurrentDictionary<string, byte> _reportedMissingResources = new();
@@ -63,6 +68,34 @@ namespace DTXMania.Game.Lib.Resources
         {
             int tid = Environment.CurrentManagedThreadId;
             Interlocked.CompareExchange(ref _expectedUpdateThreadId, tid, 0);
+        }
+
+        /// <summary>True while a <see cref="SuppressLoadFailureLogging"/> scope is active.</summary>
+        internal static bool LoadFailureLoggingSuppressed => _suppressLoadFailureLogDepth > 0;
+
+        /// <summary>
+        /// Suppresses ResourceManager and ManagedFont load-failure logs on the current
+        /// thread until the returned scope is disposed. Used by the loading screen's
+        /// probe, which reports its own single unavailable line; the depth returns to
+        /// its previous value even when the probe throws.
+        /// </summary>
+        internal static IDisposable SuppressLoadFailureLogging()
+        {
+            _suppressLoadFailureLogDepth++;
+            return new LoadFailureLogScope();
+        }
+
+        private sealed class LoadFailureLogScope : IDisposable
+        {
+            private bool _disposed;
+
+            public void Dispose()
+            {
+                if (_disposed)
+                    return;
+                _disposed = true;
+                _suppressLoadFailureLogDepth--;
+            }
         }
 
         private bool _disposed = false;
@@ -1059,6 +1092,9 @@ namespace DTXMania.Game.Lib.Resources
         {
             ResourceLoadFailed?.Invoke(this, e);
 
+            if (LoadFailureLoggingSuppressed)
+                return;
+
             // Classification is by caller intent, not exception type: a missing file
             // behind TryLoadTexture/TryLoadSound is an explicit optional probe (Debug),
             // while a missing file behind LoadTexture/LoadSound is a required asset and
@@ -1340,7 +1376,8 @@ namespace DTXMania.Game.Lib.Resources
             catch (Exception ex)
             {
                 // If even Arial fails, return null - calling code should handle this
-                _logger.LogWarning(ex, "Fallback font creation failed for '{Path}'", originalPath);
+                if (!LoadFailureLoggingSuppressed)
+                    _logger.LogWarning(ex, "Fallback font creation failed for '{Path}'", originalPath);
                 return null;
             }
         }
