@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
 using Microsoft.Xna.Framework;
@@ -152,16 +153,19 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public static class Title
         {
-            /// <summary>Left room reserved for the -3 degree rotation overhang (119/2 * sin 3° = 3.11 px).</summary>
-            public const float RotationInset = 3.2f;
+            /// <summary>
+            /// Left room reserved for the -3 degree rotation overhang plus the whole-pixel
+            /// rounding of the gradient texture's draw origin (the rounded top-left is 629).
+            /// </summary>
+            public const float RotationInset = 4f;
 
             /// <summary>Mockup title ink centre at 1280x720 (cap-middle anchor); 285.5 is the line-box centre.</summary>
             public const float InkCentreY = 289.5f;
 
             public static readonly Vector2 Left = new(Content.PanelLeft + RotationInset, InkCentreY);
 
-            /// <summary>555 px panel less the inset and the rotated Marker62 height overhang (6.3 px), floored.</summary>
-            public const int MaxWidth = 549;
+            /// <summary>555 px panel less the 4 px rounded inset and the ~2.8 px rotated Marker62 overhang.</summary>
+            public const int MaxWidth = 548;
 
             public const NeonFace LargeFace = NeonFace.Marker62;
             public const NeonFace SmallFace = NeonFace.Marker37;
@@ -177,14 +181,16 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static NeonFace Face(float widthAt62) => widthAt62 <= MaxWidth ? LargeFace : SmallFace;
 
             /// <summary>
-            /// The title's face and fitted label: Marker62 when the whole title at its natural
-            /// width fits <see cref="MaxWidth"/>, else Marker37; the chosen face is fitted so
-            /// both its rotated label box and real glyph ink stay in the panel (narrowing to
-            /// 60% and cutting with an ellipsis when needed). Null label only when the chosen
-            /// face is not loaded.
+            /// The title's face and fitted label: line breaks and whitespace runs collapse to
+            /// single spaces, then Marker62 is used when the whole title at its natural width
+            /// fits <see cref="MaxWidth"/>, else Marker37; the chosen face is fitted so both
+            /// its rotated label box and real glyph ink stay in the panel (narrowing to 60%
+            /// and cutting with an ellipsis when needed). Null when the chosen face is not
+            /// loaded or the title cannot fit the panel at any width.
             /// </summary>
             public static (NeonFace Face, NeonLabel? Label) Fit(NeonFontSet fonts, string? title)
             {
+                title = SingleLine(title);
                 var natural = fonts.Label(LargeFace, title);
                 var face = Face(natural?.Size.X ?? float.PositiveInfinity);
                 if (face == LargeFace && natural is { } large && !FitsPanel(large))
@@ -194,24 +200,27 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>
             /// Axis-aligned screen bounds of the rotated label box and its real glyph ink
-            /// (which can overhang the measured advance, e.g. Permanent Marker's ']' or '}').
+            /// (which can overhang the measured advance, e.g. Permanent Marker's ']' or '}'),
+            /// using the rounded draw origin that <see cref="NeonGradientText.Render"/> writes.
             /// </summary>
             public static NeonInkBounds RotatedExtent(NeonLabel label)
             {
                 var topLeft = label.TopLeft(Left);
+                var position = NeonGradientText.MeasureTarget(new[] { (label, topLeft) }).Position;
+                var drawn = NeonGradientText.DrawnOrigin(topLeft, position);
                 var ink = NeonText.InkBounds(label);
                 var pivot = PivotPoint(label);
                 var rotation = Matrix.CreateRotationZ(MathHelper.ToRadians(RotationDegrees));
                 var corners = new[]
                 {
-                    topLeft,
-                    topLeft + new Vector2(label.Size.X, 0f),
-                    topLeft + label.Size,
-                    topLeft + new Vector2(0f, label.Size.Y),
-                    topLeft + new Vector2(ink.Left, ink.Top),
-                    topLeft + new Vector2(ink.Right, ink.Top),
-                    topLeft + new Vector2(ink.Right, ink.Bottom),
-                    topLeft + new Vector2(ink.Left, ink.Bottom)
+                    drawn,
+                    drawn + new Vector2(label.Size.X, 0f),
+                    drawn + label.Size,
+                    drawn + new Vector2(0f, label.Size.Y),
+                    drawn + new Vector2(ink.Left, ink.Top),
+                    drawn + new Vector2(ink.Right, ink.Top),
+                    drawn + new Vector2(ink.Right, ink.Bottom),
+                    drawn + new Vector2(ink.Left, ink.Bottom)
                 };
                 float left = float.MaxValue, top = float.MaxValue;
                 float right = float.MinValue, bottom = float.MinValue;
@@ -237,27 +246,48 @@ namespace DTXMania.Game.Lib.UI.Layout
                     && extent.Bottom <= Screen.Height + tolerance;
             }
 
+            private static string? SingleLine(string? title)
+            {
+                if (string.IsNullOrEmpty(title))
+                    return title;
+                var text = new StringBuilder(title.Length);
+                bool gap = false;
+                foreach (char c in title)
+                {
+                    if (char.IsWhiteSpace(c))
+                    {
+                        gap = text.Length > 0;
+                        continue;
+                    }
+                    if (gap)
+                    {
+                        text.Append(' ');
+                        gap = false;
+                    }
+                    text.Append(c);
+                }
+                return text.ToString();
+            }
+
             private static NeonLabel? FitToPanel(NeonFontSet fonts, NeonFace face, string? title)
             {
                 // NeonText.Fit caps the advance, not overhanging glyph ink; shrink the
                 // advance cap by the rotated overflow until its narrow/cut result fits too.
                 int limit = MaxWidth;
-                NeonLabel? fitted = null;
                 while (limit > 0)
                 {
                     if (fonts.Label(face, title, limit) is not { } label)
                         return null;
-                    fitted = label;
                     if (FitsPanel(label))
                         return label;
 
                     float overrun = RotatedExtent(label).Right -
                         (Content.PanelLeft + Content.PanelWidth);
                     if (overrun <= 0f)
-                        return label;
+                        return null;
                     limit -= Math.Max(1, (int)MathF.Ceiling(overrun) + 1);
                 }
-                return fitted;
+                return null;
             }
 
             /// <summary>

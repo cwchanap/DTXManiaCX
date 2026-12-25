@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
@@ -8,6 +9,7 @@ using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
+using Moq;
 
 namespace DTXMania.Test.Stage.Neon;
 
@@ -188,6 +190,35 @@ public class NeonTextTests
             anchor.X - width * (align == NeonAlign.Right ? 1f : 0f),
             position.X - lean * anchor.Y, 3);
         Assert.Equal(label.TopLeft(anchor, align, spacing).Y, position.Y, 3);
+    }
+
+    [Theory]
+    [InlineData('A', 'a')]
+    [InlineData('a', 'A')]
+    public void InkBounds_DefaultCharacterResolvedThroughItsOppositeCase_ShouldIncludeThatGlyphsInk(
+        char defaultCharacter, char bakedCharacter)
+    {
+        var spriteFont = new SpriteFont(
+            null!,
+            new List<Rectangle> { new(2, 3, 4, 5) },
+            new List<Rectangle> { new(1, 2, 4, 5) },
+            new List<char> { bakedCharacter },
+            lineSpacing: 16,
+            spacing: 0.5f,
+            kerning: new List<Vector3> { new(1f, 6f, 2f) },
+            defaultCharacter: defaultCharacter);
+        Assert.Equal(defaultCharacter, spriteFont.DefaultCharacter);
+        Assert.False(spriteFont.GetGlyphs().ContainsKey(defaultCharacter));
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(spriteFont);
+        const string text = "?"; // missing from the font: MonoGame draws the default glyph
+        var label = new NeonLabel(
+            new NeonRun(font.Object, text, Vector2.One), spriteFont.MeasureString(text), 0f);
+
+        var ink = NeonText.InkBounds(label);
+
+        Assert.Equal(new NeonInkBounds(2f, 2f, 6f, 7f), ink);
+        Assert.NotEqual(new NeonInkBounds(0f, 0f, label.Size.X, label.Size.Y), ink);
     }
 
     [Theory]

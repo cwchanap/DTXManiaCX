@@ -123,11 +123,18 @@ namespace DTXMania.Game.Lib.Stage.Neon
             SpriteFont font, IReadOnlyDictionary<char, SpriteFont.Glyph> glyphs, char c,
             out SpriteFont.Glyph glyph)
         {
+            if (TryLookupGlyph(glyphs, c, out glyph))
+                return true;
+            // MonoGame resolves DefaultCharacter through the same case fallback when set.
+            return font.DefaultCharacter is { } fallback && TryLookupGlyph(glyphs, fallback, out glyph);
+        }
+
+        private static bool TryLookupGlyph(
+            IReadOnlyDictionary<char, SpriteFont.Glyph> glyphs, char c, out SpriteFont.Glyph glyph)
+        {
             if (glyphs.TryGetValue(c, out glyph))
                 return true;
-            if (glyphs.TryGetValue(char.IsUpper(c) ? char.ToLower(c) : char.ToUpper(c), out glyph))
-                return true;
-            return font.DefaultCharacter is { } fallback && glyphs.TryGetValue(fallback, out glyph);
+            return glyphs.TryGetValue(char.IsUpper(c) ? char.ToLower(c) : char.ToUpper(c), out glyph);
         }
 
         /// <summary>

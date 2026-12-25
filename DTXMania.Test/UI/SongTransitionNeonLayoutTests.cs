@@ -257,8 +257,8 @@ namespace DTXMania.Test.UI
         [Theory]
         [InlineData(0f, 2)]      // NeonFace.Marker62
         [InlineData(500f, 2)]    // NeonFace.Marker62
-        [InlineData(549f, 2)]    // NeonFace.Marker62
-        [InlineData(549.01f, 1)] // NeonFace.Marker37
+        [InlineData(548f, 2)]    // NeonFace.Marker62
+        [InlineData(548.01f, 1)] // NeonFace.Marker37
         [InlineData(1200f, 1)]   // NeonFace.Marker37
         public void Title_Face_ShouldUseMarker62WhenItFitsThePanelOtherwiseMarker37(
             float widthAt62, int expected)
@@ -269,10 +269,12 @@ namespace DTXMania.Test.UI
         [Fact]
         public void Title_ShouldMatchTheMockupRotationCentreInkAnchorAndSwoosh()
         {
-            // Y is the mockup title's actual ink centre (Brush 81 px: 289.5), not its line-box
-            // centre (285.5); X adds the -3 degree overhang so every rotated corner stays in the panel.
-            Assert.Equal(new Vector2(628.2f, 289.5f), Layout.Title.Left);
-            Assert.Equal(549, Layout.Title.MaxWidth);
+            // X reserves the rounded pixel draw origin (-3 degree overhang plus whole-pixel
+            // rounding); Y is the mockup title's actual ink centre (Brush 81 px: 289.5), not
+            // its line-box centre (285.5).
+            Assert.Equal(new Vector2(629f, 289.5f), Layout.Title.Left);
+            Assert.Equal(4f, Layout.Title.RotationInset);
+            Assert.Equal(548, Layout.Title.MaxWidth);
             Assert.Equal(NeonFace.Marker62, Layout.Title.LargeFace);
             Assert.Equal(NeonFace.Marker37, Layout.Title.SmallFace);
             Assert.Equal(-3f, Layout.Title.RotationDegrees);
@@ -304,28 +306,99 @@ namespace DTXMania.Test.UI
             var label = new NeonLabel(
                 new NeonRun(new Mock<IFont>().Object, "Title", Vector2.One),
                 new Vector2(Layout.Title.MaxWidth, height), drop);
-            var pivot = Layout.Title.PivotPoint(label);
+            var bounds = RotatedBounds(label, DrawnTopLeft(label));
+
+            Assert.InRange(
+                bounds.Left,
+                Layout.Content.PanelLeft - 0.01f,
+                Layout.Content.PanelLeft + Layout.Content.PanelWidth + 0.01f);
+            Assert.InRange(
+                bounds.Right,
+                Layout.Content.PanelLeft - 0.01f,
+                Layout.Content.PanelLeft + Layout.Content.PanelWidth + 0.01f);
+            Assert.InRange(bounds.Top, -0.01f, Layout.Screen.Height);
+            Assert.InRange(bounds.Bottom, -0.01f, Layout.Screen.Height);
+            Assert.True(Layout.Title.FitsPanel(label));
+        }
+
+        [Fact]
+        public void Title_RotatedExtent_ShouldUseTheSameRoundedOriginAsGradientTextRender()
+        {
+            var font = new Mock<IFont>();
+            var label = new NeonLabel(
+                new NeonRun(font.Object, "Title", Vector2.One), new Vector2(100f, 120f), 0f);
             var topLeft = label.TopLeft(Layout.Title.Left);
+            var drawn = DrawnTopLeft(label);
+
+            Assert.NotEqual(topLeft, drawn);
+            var expected = RotatedBounds(label, drawn);
+            var actual = Layout.Title.RotatedExtent(label);
+            Assert.Equal(expected.Left, actual.Left, 3);
+            Assert.Equal(expected.Top, actual.Top, 3);
+            Assert.Equal(expected.Right, actual.Right, 3);
+            Assert.Equal(expected.Bottom, actual.Bottom, 3);
+            Assert.NotEqual(RotatedBounds(label, topLeft).Right, actual.Right, 3);
+        }
+
+        [Fact]
+        public void Title_FitsPanel_WhenTheRoundedDrawOriginPushesTheRotatedRightEdgePastThePanel_ShouldBeFalse()
+        {
+            var font = new Mock<IFont>();
+            NeonLabel Make(float width) => new(
+                new NeonRun(font.Object, "Title", Vector2.One), new Vector2(width, 120f), 0.05f);
+            float panelRight = Layout.Content.PanelLeft + Layout.Content.PanelWidth;
+            float low = 0f, high = 2000f;
+            for (int i = 0; i < 40; i++)
+            {
+                float middle = (low + high) / 2f;
+                var candidate = Make(middle);
+                if (RotatedBounds(candidate, candidate.TopLeft(Layout.Title.Left)).Right <= panelRight)
+                    low = middle;
+                else
+                    high = middle;
+            }
+            var label = Make(low);
+            var unrounded = RotatedBounds(label, label.TopLeft(Layout.Title.Left));
+            var rounded = RotatedBounds(label, DrawnTopLeft(label));
+
+            Assert.InRange(unrounded.Right, panelRight - 0.05f, panelRight);
+            Assert.True(rounded.Right > panelRight + 0.01f);
+            Assert.Equal(rounded.Right, Layout.Title.RotatedExtent(label).Right, 3);
+            Assert.False(Layout.Title.FitsPanel(label));
+        }
+
+        private static Vector2 DrawnTopLeft(NeonLabel label)
+        {
+            var topLeft = label.TopLeft(Layout.Title.Left);
+            var position = NeonGradientText.MeasureTarget(new[] { (label, topLeft) }).Position;
+            var at = topLeft - position;
+            return new Vector2(
+                position.X + MathF.Round(at.X),
+                position.Y + MathF.Round(at.Y));
+        }
+
+        private static NeonInkBounds RotatedBounds(NeonLabel label, Vector2 origin)
+        {
+            var pivot = Layout.Title.PivotPoint(label);
             var rotation = Matrix.CreateRotationZ(
                 MathHelper.ToRadians(Layout.Title.RotationDegrees));
-
-            Assert.All(
-                new[]
-                {
-                    topLeft,
-                    topLeft + new Vector2(label.Size.X, 0f),
-                    topLeft + label.Size,
-                    topLeft + new Vector2(0f, label.Size.Y)
-                },
-                corner =>
-                {
-                    var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
-                    Assert.InRange(
-                        rotated.X,
-                        Layout.Content.PanelLeft - 0.01f,
-                        Layout.Content.PanelLeft + Layout.Content.PanelWidth + 0.01f);
-                    Assert.InRange(rotated.Y, 0f, Layout.Screen.Height);
-                });
+            float left = float.MaxValue, top = float.MaxValue;
+            float right = float.MinValue, bottom = float.MinValue;
+            foreach (var corner in new[]
+                     {
+                         origin,
+                         origin + new Vector2(label.Size.X, 0f),
+                         origin + label.Size,
+                         origin + new Vector2(0f, label.Size.Y)
+                     })
+            {
+                var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
+                left = MathF.Min(left, rotated.X);
+                top = MathF.Min(top, rotated.Y);
+                right = MathF.Max(right, rotated.X);
+                bottom = MathF.Max(bottom, rotated.Y);
+            }
+            return new NeonInkBounds(left, top, right, bottom);
         }
 
         [Fact]
