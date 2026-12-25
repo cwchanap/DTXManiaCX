@@ -263,4 +263,3 @@ def _font(path: str, variation: str = None):
     if variation:
         font.set_variation_by_name(variation)
     return font
-

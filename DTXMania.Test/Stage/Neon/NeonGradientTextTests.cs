@@ -40,7 +40,7 @@ public sealed class NeonGradientTextTests
 
         Assert.Throws<InvalidOperationException>(() => NeonGradientText.Render(
             batch, new[] { (label, Vector2.Zero) }, 0f, 10f, NeonPalette.TitleStops,
-            Array.Empty<(Vector2, Color)>()));
+            Array.Empty<(Vector2, Color)>(), includeGlyphInk: false));
 
         Assert.True(written!.IsDisposed);
         Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
@@ -51,7 +51,7 @@ public sealed class NeonGradientTextTests
     }
 
     [GraphicsFact]
-    public void Render_DefaultShouldUseTheOldBoxOnlySizingAndLoadingFlagShouldIncludeGlyphInk()
+    public void Render_BoxOnlyShouldUseTheOldSizingAndIncludeGlyphInkShouldAddInk()
     {
         using var service = new TestGraphicsDeviceService();
         var device = service.RequiredDevice;
@@ -81,7 +81,7 @@ public sealed class NeonGradientTextTests
         var topLeft = label.TopLeft(anchor);
         var parts = new[] { (label, topLeft) };
         var boxOnly = NeonGradientText.MeasureTarget(parts, includeGlyphInk: false);
-        var inkAware = NeonGradientText.MeasureTarget(parts);
+        var inkAware = NeonGradientText.MeasureTarget(parts, includeGlyphInk: true);
         var oldPosition = new Vector2(MathF.Floor(topLeft.X) - 2f, MathF.Floor(topLeft.Y) - 2f);
         var oldSize = new Point(
             (int)MathF.Ceiling(topLeft.X + label.Size.X - oldPosition.X) + 2,
@@ -94,7 +94,8 @@ public sealed class NeonGradientTextTests
         active = null;
         drawn = default;
         using (var gradient = NeonGradientText.Render(
-                   batch, parts, 0f, 10f, NeonPalette.TitleStops, Array.Empty<(Vector2, Color)>()))
+                   batch, parts, 0f, 10f, NeonPalette.TitleStops, Array.Empty<(Vector2, Color)>(),
+                   includeGlyphInk: false))
         {
             Assert.Equal(oldPosition, gradient.Position);
             Assert.Equal(oldSize, new Point(active!.Width, active.Height));
@@ -103,7 +104,8 @@ public sealed class NeonGradientTextTests
         }
 
         active = null;
-        using (var title = NeonGoldTitle.Render(batch, NeonFace.Marker37, label, anchor))
+        using (var title = NeonGoldTitle.Render(
+                batch, NeonFace.Marker37, label, anchor, includeGlyphInk: false))
         {
             Assert.Equal(oldPosition, title.Position);
             Assert.Equal(oldSize, new Point(active!.Width, active.Height));

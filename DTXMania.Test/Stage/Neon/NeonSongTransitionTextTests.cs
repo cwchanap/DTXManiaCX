@@ -148,8 +148,72 @@ public sealed class NeonSongTransitionTextTests
 
         Assert.Equal(NeonFace.Marker62, face);
         Assert.Equal(title, label.Run.Text);
-        Assert.Equal(421f, label.Size.X, 3);
+        Assert.Equal(421f * SongTransitionNeonLayout.Title.LargeFaceHorizontalScale, label.Size.X, 2);
         Assert.InRange(label.Size.X, 418.76f - 3f, 418.76f + 3f);
+        Assert.Equal(423f, SongTransitionNeonLayout.Title.LayoutWidth(face, label), 2);
+    }
+
+    [Fact]
+    public void Title_SolarVeil_MockupInkAndSwooshShouldStayWithinThreePixelsAndClear()
+    {
+        var (face, label) = FitTitle(Fonts(), "Solar Veil");
+        var ink = SongTransitionNeonLayout.Title.RotatedInkExtent(label);
+        var placement = SongTransitionNeonLayout.Title.Swoosh(label);
+
+        Assert.Equal(NeonFace.Marker62, face);
+        // Mockup/HTML title glyph ink [626,253,1043,331] at 1280x720.
+        Assert.InRange(ink.Left, 626f - 3f, 626f + 3f);
+        Assert.InRange(ink.Top, 253f - 3f, 253f + 3f);
+        Assert.InRange(ink.Right, 1043f - 3f, 1043f + 3f);
+        Assert.InRange(ink.Bottom, 331f - 3f, 331f + 3f);
+        // Mockup/HTML swoosh placement at 1280x720: base Y, right end near 1049 and bottom 345.
+        Assert.Equal(new Rectangle(632, 318, 441, 26), placement.Bounds);
+        Assert.Equal(-1.4f, placement.RotationDegrees);
+        Assert.False(SongTransitionNeonLayout.Title.SwooshOverlapsInk(label, placement));
+        Assert.InRange(placement.Bounds.Bottom, 345 - 3, 345 + 3);
+    }
+
+    [Theory]
+    [InlineData("[Live]")]
+    [InlineData("夜空")]
+    [InlineData("星空")]
+    public void Title_ShortJapaneseAndBracketed_ShouldKeepSwooshClearOfRealGlyphInk(string title)
+    {
+        var (_, label) = FitTitle(Fonts(), title);
+        var ink = SongTransitionNeonLayout.Title.RotatedInkExtent(label);
+        var placement = SongTransitionNeonLayout.Title.Swoosh(label);
+
+        AssertInsideTitlePanel(label);
+        Assert.InRange(ink.Left, SongTransitionNeonLayout.Content.PanelLeft - 0.01f, 1180f);
+        Assert.False(
+            SongTransitionNeonLayout.Title.SwooshOverlapsInk(label, placement),
+            $"{title}: swoosh {placement.Bounds} must not overlap rotated glyph ink {ink}");
+        Assert.True(placement.Bounds.Y >= (int)SongTransitionNeonLayout.Title.SwooshY);
+        Assert.InRange(placement.Bounds.Left, 625, 1180);
+        Assert.True(placement.Bounds.Right <= 1180);
+    }
+
+    [Theory]
+    [InlineData("Solar Veil")]
+    [InlineData("Very Long Song Title That Steps Down To Marker37 ]")]
+    [InlineData("Violet Hour ]")]
+    [InlineData("Violet Hour}")]
+    public void Title_FittedTitles_ShouldKeepRotatedInkInsidePanelAndSwooshClear(string title)
+    {
+        var (_, label) = FitTitle(Fonts(), title);
+        var ink = SongTransitionNeonLayout.Title.RotatedInkExtent(label);
+        var extent = SongTransitionNeonLayout.Title.RotatedExtent(label);
+        var placement = SongTransitionNeonLayout.Title.Swoosh(label);
+
+        Assert.InRange(ink.Left, SongTransitionNeonLayout.Content.PanelLeft - 0.01f, 1180f);
+        Assert.True(extent.Right <= 1180.01f, $"{title}: rotated extent right {extent.Right}");
+        Assert.True(extent.Top >= -0.01f);
+        Assert.True(extent.Bottom <= SongTransitionNeonLayout.Screen.Height + 0.01f);
+        Assert.True(SongTransitionNeonLayout.Title.FitsPanel(label));
+        Assert.False(
+            SongTransitionNeonLayout.Title.SwooshOverlapsInk(label, placement),
+            $"{title}: swoosh {placement.Bounds} overlaps glyph ink {ink}");
+        Assert.True(placement.Bounds.Right <= 1180);
     }
 
     [Theory]
@@ -197,7 +261,7 @@ public sealed class NeonSongTransitionTextTests
         Assert.True(ink.Right > label.Size.X);
 
         var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
-        var target = NeonGradientText.MeasureTarget(new[] { (label, topLeft) });
+        var target = NeonGradientText.MeasureTarget(new[] { (label, topLeft) }, includeGlyphInk: true);
         float targetRight = target.Position.X + target.Size.X;
         float targetBottom = target.Position.Y + target.Size.Y;
         float boxOnlyRight = MathF.Ceiling(topLeft.X + label.Size.X) + 2f;
@@ -286,12 +350,12 @@ public sealed class NeonSongTransitionTextTests
     [InlineData(2, "Solar Veil")]      // NeonFace.Marker62
     [InlineData(1, "Solar Veil")]      // NeonFace.Marker37
     [InlineData(1, "Paper Lanterns")]  // NeonFace.Marker37
-    public void GradientText_MeasureTarget_NormalTitleShouldKeepTheBoxOnlySize(int faceValue, string title)
+    public void GradientText_MeasureTarget_NormalTitleShouldKeepTheBoxSize(int faceValue, string title)
     {
         var label = Fonts().Label(
             (NeonFace)faceValue, title, SongTransitionNeonLayout.Title.MaxWidth)!.Value;
         var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
-        var target = NeonGradientText.MeasureTarget(new[] { (label, topLeft) });
+        var target = NeonGradientText.MeasureTarget(new[] { (label, topLeft) }, includeGlyphInk: true);
         var expectedPosition = new Vector2(MathF.Floor(topLeft.X) - 2f, MathF.Floor(topLeft.Y) - 2f);
         var expectedSize = new Point(
             (int)MathF.Ceiling(topLeft.X + label.Size.X - expectedPosition.X) + 2,
@@ -311,7 +375,7 @@ public sealed class NeonSongTransitionTextTests
         var topLeft = label.TopLeft(SongSelectionNeonLayout.Featured.TitleLeft);
         var parts = new[] { (label, topLeft) };
         var boxOnly = NeonGradientText.MeasureTarget(parts, includeGlyphInk: false);
-        var inkAware = NeonGradientText.MeasureTarget(parts);
+        var inkAware = NeonGradientText.MeasureTarget(parts, includeGlyphInk: true);
         var expectedPosition = new Vector2(MathF.Floor(topLeft.X) - 2f, MathF.Floor(topLeft.Y) - 2f);
         var expectedSize = new Point(
             (int)MathF.Ceiling(topLeft.X + label.Size.X - expectedPosition.X) + 2,
@@ -490,11 +554,18 @@ public sealed class NeonSongTransitionTextTests
         Assert.Equal(54.81f, widths[1], 2);
         Assert.Equal(70.47f, widths[2], 2);
 
+        var (titleFace, title) = FitTitle(fonts, "Solar Veil");
+        float titleWidth = SongTransitionNeonLayout.Title.LayoutWidth(titleFace, title);
+        Assert.Equal(423f, titleWidth, 2);
         float rowMin = SongTransitionNeonLayout.Facts.MinWidth(widths[0], widths[1], widths[2]);
         float contentWidth = SongTransitionNeonLayout.Content.Width(
-            titleWidth: 421f, badgeWidth: 214f, factsMinWidth: rowMin);
-        Assert.Equal(421f, contentWidth, 3);
+            titleWidth, badgeWidth: 214f, factsMinWidth: rowMin);
+        Assert.Equal(423f, contentWidth, 3);
         var cells = SongTransitionNeonLayout.Facts.Cells(contentWidth, widths[0], widths[1], widths[2]);
+        Assert.Equal(new Rectangle(625, 428, 36, 36), cells[0].IconBounds);
+        Assert.Equal(new Rectangle(935, 428, 36, 36), cells[2].IconBounds);
+        Assert.Equal(977.53f, cells[2].ValueLeft.X, 2);
+        Assert.Equal(445f, cells[2].ValueLeft.Y, 2);
         AssertInsidePanel(cells, widths, contentWidth);
     }
 
@@ -591,7 +662,12 @@ public sealed class NeonSongTransitionTextTests
         float nameWidth = SongTransitionNeonLayout.Content.LabelWidth(
             name, SongTransitionNeonLayout.Badge.NameSpacing);
         var box = SongTransitionNeonLayout.Badge.Bounds(nameWidth, levelWidth);
-        float contentWidth = SongTransitionNeonLayout.Content.Width(title?.Size.X ?? 0f, box.Width, factsMin);
+        float contentWidth = SongTransitionNeonLayout.Content.Width(
+            title is { } fittedTitle
+                ? SongTransitionNeonLayout.Title.LayoutWidth(
+                    SongTransitionNeonLayout.Title.Fit(fonts, content.Title).Face, fittedTitle)
+                : 0f,
+            box.Width, factsMin);
         var cells = SongTransitionNeonLayout.Facts.Cells(contentWidth, widths[0], widths[1], widths[2]);
 
         Assert.True(contentWidth <= SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
@@ -664,16 +740,6 @@ public sealed class NeonSongTransitionTextTests
         Assert.Equal(left + contentWidth, cells[2].ValueLeft.X + widths[2], 3);
     }
 
-    private static Vector2 DrawnTopLeft(NeonLabel label)
-    {
-        var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
-        var position = NeonGradientText.MeasureTarget(new[] { (label, topLeft) }).Position;
-        var at = topLeft - position;
-        return new Vector2(
-            position.X + MathF.Round(at.X),
-            position.Y + MathF.Round(at.Y));
-    }
-
     private static void AssertInsideTitlePanel(NeonLabel label)
     {
         var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
@@ -683,51 +749,28 @@ public sealed class NeonSongTransitionTextTests
         var pivot = SongTransitionNeonLayout.Title.PivotPoint(label);
         Assert.Equal(SongTransitionNeonLayout.Title.Left.Y + label.Drop, pivot.Y, 3);
 
-        var drawn = DrawnTopLeft(label);
-        var rotation = Matrix.CreateRotationZ(
-            MathHelper.ToRadians(SongTransitionNeonLayout.Title.RotationDegrees));
-        var corners = new[]
-        {
-            drawn,
-            drawn + new Vector2(label.Size.X, 0f),
-            drawn + label.Size,
-            drawn + new Vector2(0f, label.Size.Y)
-        };
-        foreach (var corner in corners)
-        {
-            var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
-            Assert.InRange(
-                rotated.X,
-                SongTransitionNeonLayout.Content.PanelLeft - 0.01f,
-                SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
-            Assert.InRange(rotated.Y, 0f, SongTransitionNeonLayout.Screen.Height);
-        }
+        var extent = SongTransitionNeonLayout.Title.RotatedExtent(label);
+        Assert.True(
+            extent.Right <=
+            SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+        Assert.InRange(extent.Top, -0.01f, SongTransitionNeonLayout.Screen.Height);
+        Assert.InRange(extent.Bottom, -0.01f, SongTransitionNeonLayout.Screen.Height);
         Assert.True(SongTransitionNeonLayout.Title.FitsPanel(label));
         AssertRotatedInkInsidePanel(label);
     }
 
     private static void AssertRotatedInkInsidePanel(NeonLabel label)
     {
-        var ink = GlyphInk(label);
-        var drawn = DrawnTopLeft(label);
-        var pivot = SongTransitionNeonLayout.Title.PivotPoint(label);
-        var rotation = Matrix.CreateRotationZ(
-            MathHelper.ToRadians(SongTransitionNeonLayout.Title.RotationDegrees));
-        foreach (var corner in new[]
-                 {
-                     drawn + new Vector2(ink.Left, ink.Top),
-                     drawn + new Vector2(ink.Right, ink.Top),
-                     drawn + new Vector2(ink.Right, ink.Bottom),
-                     drawn + new Vector2(ink.Left, ink.Bottom)
-                 })
-        {
-            var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
-            Assert.InRange(
-                rotated.X,
-                SongTransitionNeonLayout.Content.PanelLeft - 0.01f,
-                SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
-            Assert.InRange(rotated.Y, 0f, SongTransitionNeonLayout.Screen.Height);
-        }
+        var ink = SongTransitionNeonLayout.Title.RotatedInkExtent(label);
+        Assert.InRange(
+            ink.Left,
+            SongTransitionNeonLayout.Content.PanelLeft - 0.01f,
+            SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+        Assert.True(
+            ink.Right <=
+            SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+        Assert.InRange(ink.Top, 0f, SongTransitionNeonLayout.Screen.Height);
+        Assert.InRange(ink.Bottom, 0f, SongTransitionNeonLayout.Screen.Height);
     }
 
     /// <summary>Glyph ink measured straight from the baked font, independently of the game helper.</summary>

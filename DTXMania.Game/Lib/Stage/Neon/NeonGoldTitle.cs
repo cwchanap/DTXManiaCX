@@ -11,7 +11,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// The target is sized from the label box unless <paramref name="includeGlyphInk"/> is true.
         /// </summary>
         public static NeonGradientText Render(
-            SpriteBatch batch, NeonFace face, NeonLabel label, Vector2 anchor, bool includeGlyphInk = false)
+            SpriteBatch batch, NeonFace face, NeonLabel label, Vector2 anchor, bool includeGlyphInk)
         {
             float inkHalf = NeonFontSet.Spec(face).Size * 0.5f;
             var glow = NeonPalette.TitleEdge * 0.07f;

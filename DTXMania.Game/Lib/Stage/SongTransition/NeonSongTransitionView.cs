@@ -61,7 +61,6 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
         private SpriteBatch? _textBatch;
         private double _elapsed;
         private bool _stale = true;
-        private bool _built;
         private bool _released;
 
         private NeonSongTransitionView(
@@ -139,18 +138,10 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
             if (!_stale)
                 return;
 
-            try
-            {
-                Rebuild();
-                _stale = false;
-                _built = true;
-            }
-            catch when (_built)
-            {
-                // A device-reset rebuild failed after the screen was already shown: keep
-                // _stale so the next update retries, and let the stage keep updating.
-                // Activation failures still reach the stage, which falls back to classic.
-            }
+            // Activation and device-reset rebuild failures both reach the stage as one
+            // explicit unavailable state; it releases the view and draws classic.
+            Rebuild();
+            _stale = false;
         }
 
         /// <summary>Begins and ends its own batches.</summary>
@@ -307,7 +298,9 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
                 widths[i] = _facts[i] is { } value ? SongTransitionNeonLayout.Content.LabelWidth(value) : 0f;
 
             _contentWidth = SongTransitionNeonLayout.Content.Width(
-                _title?.Size.X ?? 0f,
+                _title is { } titleLayout
+                    ? SongTransitionNeonLayout.Title.LayoutWidth(_titleFace, titleLayout)
+                    : 0f,
                 _content.HasChart ? _badgeBox.Width : 0,
                 SongTransitionNeonLayout.Facts.MinWidth(widths[0], widths[1], widths[2]));
             _factCells = SongTransitionNeonLayout.Facts.Cells(_contentWidth, widths[0], widths[1], widths[2]);
@@ -440,7 +433,9 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
                 _canvas.Gradient(
                     _titleText, SongTransitionNeonLayout.Title.PivotPoint(title),
                     SongTransitionNeonLayout.Title.RotationDegrees);
-                _canvas.Image(TexturePath.NeonTitleSwoosh, SongTransitionNeonLayout.Title.Swoosh(title.Size.X));
+                var swoosh = SongTransitionNeonLayout.Title.Swoosh(title);
+                _canvas.TurnedImage(
+                    TexturePath.NeonTitleSwoosh, swoosh.Bounds, swoosh.RotationDegrees);
             }
 
             if (!string.IsNullOrEmpty(_content.Artist))

@@ -49,6 +49,8 @@ internal sealed class NeonSkinMock
     public GraphicsDevice? Device { get; init; }
     /// <summary>Runs inside every DrawString of a handed-out font.</summary>
     public Action? OnDrawString { get; set; }
+    /// <summary>Runs inside every MeasureString of a handed-out font.</summary>
+    public Action? OnMeasureString { get; set; }
     public Dictionary<string, Point> Sizes { get; } = new()
     {
         [TexturePath.UiIcons] = new Point(384, 480),
@@ -169,10 +171,14 @@ internal sealed class NeonSkinMock
         font.SetupGet(f => f.Size).Returns(size);
         font.SetupGet(f => f.IsDefaultFontFallback).Returns(isDefault);
         // Without a device the fonts measure nothing, so the view writes no text textures.
+        font.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) =>
+            {
+                OnMeasureString?.Invoke();
+                return Device != null ? new Vector2(10f * text.Length, size) : Vector2.Zero;
+            });
         if (Device != null)
         {
-            font.Setup(f => f.MeasureString(It.IsAny<string>()))
-                .Returns((string text) => new Vector2(10f * text.Length, size));
             font.Setup(f => f.DrawString(
                     It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
                     It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),

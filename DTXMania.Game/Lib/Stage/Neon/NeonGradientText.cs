@@ -40,7 +40,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// every side.
         /// </summary>
         internal static (Vector2 Position, Point Size) MeasureTarget(
-            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts, bool includeGlyphInk = true)
+            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts, bool includeGlyphInk)
         {
             var min = new Vector2(float.MaxValue);
             var max = new Vector2(float.MinValue);
@@ -88,7 +88,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
             float inkBottom,
             IReadOnlyList<(float At, Color Color)> stops,
             IReadOnlyList<(Vector2 Offset, Color Color)> copies,
-            bool includeGlyphInk = false)
+            bool includeGlyphInk)
         {
             var (position, size) = MeasureTarget(parts, includeGlyphInk);
 

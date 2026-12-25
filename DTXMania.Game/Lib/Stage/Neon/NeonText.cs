@@ -65,17 +65,36 @@ namespace DTXMania.Game.Lib.Stage.Neon
         internal static NeonInkBounds InkBounds(NeonLabel label, float spacing = 0f)
         {
             var box = new NeonInkBounds(0f, 0f, label.Size.X, label.Size.Y);
+            var glyphs = GlyphInkBounds(label, spacing);
+            float left = float.MaxValue, top = float.MaxValue;
+            float right = float.MinValue, bottom = float.MinValue;
+            foreach (var glyph in glyphs)
+            {
+                left = MathF.Min(left, glyph.Left);
+                top = MathF.Min(top, glyph.Top);
+                right = MathF.Max(right, glyph.Right);
+                bottom = MathF.Max(bottom, glyph.Bottom);
+            }
+            return glyphs.Count == 0 ? box : new NeonInkBounds(left, top, right, bottom);
+        }
+
+        /// <summary>
+        /// One ink rectangle per drawn glyph, relative to the label's top-left, in draw
+        /// order. A label whose font has no baked glyph table yields one box-sized rectangle.
+        /// </summary>
+        internal static IReadOnlyList<NeonInkBounds> GlyphInkBounds(NeonLabel label, float spacing = 0f)
+        {
+            var box = new NeonInkBounds(0f, 0f, label.Size.X, label.Size.Y);
             var font = label.Run.Font.SpriteFont;
             if (font == null || string.IsNullOrEmpty(label.Run.Text) || font.Glyphs == null)
-                return box;
+                return new[] { box };
 
             var glyphs = font.GetGlyphs();
             var scale = label.Run.Scale;
             float glyphSpacing = font.Spacing + (scale.X != 0f ? spacing / scale.X : 0f);
             float offsetX = 0f, offsetY = 0f;
-            float left = float.MaxValue, top = float.MaxValue;
-            float right = float.MinValue, bottom = float.MinValue;
-            bool first = true, any = false;
+            bool first = true;
+            var bounds = new List<NeonInkBounds>();
             foreach (char c in label.Run.Text)
             {
                 if (c == '\r')
@@ -105,18 +124,15 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 {
                     float inkLeft = offsetX + glyph.Cropping.X;
                     float inkTop = offsetY + glyph.Cropping.Y;
-                    left = MathF.Min(left, inkLeft);
-                    top = MathF.Min(top, inkTop);
-                    right = MathF.Max(right, inkLeft + glyph.BoundsInTexture.Width);
-                    bottom = MathF.Max(bottom, inkTop + glyph.BoundsInTexture.Height);
-                    any = true;
+                    bounds.Add(new NeonInkBounds(
+                        inkLeft * scale.X, inkTop * scale.Y,
+                        (inkLeft + glyph.BoundsInTexture.Width) * scale.X,
+                        (inkTop + glyph.BoundsInTexture.Height) * scale.Y));
                 }
                 offsetX += glyph.Width + glyph.RightSideBearing;
             }
 
-            return any
-                ? new NeonInkBounds(left * scale.X, top * scale.Y, right * scale.X, bottom * scale.Y)
-                : box;
+            return bounds.Count > 0 ? bounds : new[] { box };
         }
 
         private static bool TryResolveGlyph(
