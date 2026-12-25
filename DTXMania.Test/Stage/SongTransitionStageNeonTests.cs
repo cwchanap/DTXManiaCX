@@ -206,6 +206,28 @@ public sealed class SongTransitionStageNeonTests
         skin.AssertNothingHeld();
     }
 
+    [Theory]
+    [InlineData("texture")]
+    [InlineData("font")]
+    public void Activate_WhenALoaderThrows_ShouldUseClassicLayoutWithOneLogLineAndNoReference(string failing)
+    {
+        var skin = failing == "texture"
+            ? new NeonSkinMock { ThrowingTexture = TexturePath.NeonTransitionDisk }
+            : new NeonSkinMock { ThrowingFont = ("Oxanium", 23) };
+        using var screen = new Screen(skin);
+
+        screen.Activate(new SongPlayRequest(CreateSong(ExtremeChart()), 0));
+
+        Assert.Null(screen.Field<NeonSongTransitionView>("_neonView"));
+        Assert.NotNull(screen.Field<UIManager>("_uiManager"));
+        Assert.NotNull(screen.Field<ITexture>("_whitePixelResource"));
+        var line = Assert.Single(screen.Log);
+        Assert.Contains("unavailable", line);
+        Assert.Contains("loading screen", line);
+        screen.Stage.Deactivate();
+        skin.AssertNothingHeld();
+    }
+
     [Fact]
     public void Activate_DefaultJacketFailureWhiteFallback_ShouldDisposeItOnceAndPassNoJacket()
     {
@@ -347,6 +369,36 @@ public sealed class SongTransitionStageNeonTests
     }
 
     [Fact]
+    public void Activate_WhenAlreadyActive_ShouldBeANoOpAndReleaseTheOneViewOnDeactivate()
+    {
+        using var screen = new Screen();
+        var payload = new SongPlayRequest(CreateSong(ExtremeChart()), 0);
+
+        screen.Activate(payload);
+        var view = screen.Field<NeonSongTransitionView>("_neonView");
+        Assert.NotNull(view);
+        Assert.Equal(StagePhase.Normal, screen.Stage.CurrentPhase);
+
+        screen.Activate(payload);
+
+        Assert.Same(view, screen.Field<NeonSongTransitionView>("_neonView"));
+        Assert.Equal(StagePhase.Normal, screen.Stage.CurrentPhase);
+        Assert.Equal(1, screen.Stage.SpriteBatchesCreated);
+        screen.Sound.Verify(sound => sound.Play(0.9f), Times.Once);
+        screen.Skin.Graphics.VerifyAdd(g => g.DeviceReset += It.IsAny<EventHandler>(), Times.Once);
+        Assert.Empty(screen.Log);
+
+        screen.Stage.Deactivate();
+
+        Assert.Null(screen.Field<NeonSongTransitionView>("_neonView"));
+        Assert.Equal(StagePhase.Inactive, screen.Stage.CurrentPhase);
+        screen.Sound.Verify(sound => sound.RemoveReference(), Times.Once);
+        screen.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
+        screen.Skin.AssertNothingHeld();
+        Assert.Empty(screen.Log);
+    }
+
+    [Fact]
     public void ActivateDeactivateTwice_ShouldLeaveNoReferenceOrListenerBehind()
     {
         using var screen = new Screen();
@@ -396,6 +448,21 @@ public sealed class SongTransitionStageNeonTests
         };
     }
 
+    private sealed class ScreenStage : SongTransitionStage
+    {
+        public ScreenStage(IStageGame game) : base(game)
+        {
+        }
+
+        public int SpriteBatchesCreated { get; private set; }
+
+        protected override SpriteBatch? CreateSpriteBatch(GraphicsDevice graphicsDevice)
+        {
+            SpriteBatchesCreated++;
+            return base.CreateSpriteBatch(graphicsDevice);
+        }
+    }
+
     private sealed class Screen : IDisposable
     {
         private readonly Mock<IConfigManager> _configManager = new();
@@ -425,7 +492,7 @@ public sealed class SongTransitionStageNeonTests
             _game.Setup(game => game.LoggerFactory).Returns(loggerFactory.Object);
             _game.Setup(game => game.CanPerformStageTransition()).Returns(true);
             _game.Setup(game => game.MarkStageTransition()).Callback(() => Marks++);
-            Stage = new SongTransitionStage(_game.Object) { StageManager = Stages.Object };
+            Stage = new ScreenStage(_game.Object) { StageManager = Stages.Object };
         }
 
         public NeonSkinMock Skin { get; }
@@ -434,7 +501,7 @@ public sealed class SongTransitionStageNeonTests
         public Mock<ISound> Sound { get; } = new();
         public Mock<IStageManager> Stages { get; } = new();
         public List<string> Log { get; } = new();
-        public SongTransitionStage Stage { get; }
+        public ScreenStage Stage { get; }
         public int Marks { get; private set; }
 
         public void Activate(SongPlayRequest payload) => Stage.Activate(payload);

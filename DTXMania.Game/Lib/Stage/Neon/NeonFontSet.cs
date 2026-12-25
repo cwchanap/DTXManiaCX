@@ -105,9 +105,12 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>
         /// The requested faces and the CJK fallbacks, or null with nothing held. Faces are
         /// loaded by their table entry, never by their place in a full list.
+        /// <paramref name="logLoadFailures"/> adds a debug entry for a throwing loader; the
+        /// loading screen turns it off so its single unavailable line is the only one.
         /// </summary>
         public static NeonFontSet? TryLoad(
-            IResourceManager resources, ILogger? logger, IReadOnlyList<NeonFace> faces, string screenName)
+            IResourceManager resources, ILogger? logger, IReadOnlyList<NeonFace> faces, string screenName,
+            bool logLoadFailures = true)
         {
             var wanted = faces.Distinct()
                 .Select(face => (Face: (NeonFace?)face, Spec: Spec(face)))
@@ -128,7 +131,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 }
                 catch (Exception ex)
                 {
-                    logger?.LogDebug(ex, "Loading the font {Family} {Size} failed", spec.Family, spec.Size);
+                    if (logLoadFailures)
+                        logger?.LogDebug(ex, "Loading the font {Family} {Size} failed", spec.Family, spec.Size);
                 }
 
                 // For a missing font the resource manager hands out its default one instead.
