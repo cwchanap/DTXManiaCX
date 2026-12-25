@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.Stage.SongTransition;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -32,6 +33,10 @@ internal sealed class NeonSkinMock
     public string? Missing { get; init; }
     public bool OfferWhiteFallback { get; init; }
     public string? MissingFontFamily { get; init; }
+    /// <summary>Fails only this baked family-size request (e.g. Marker37 without Marker62).</summary>
+    public (string Family, int Size)? MissingFont { get; init; }
+    /// <summary>Size the loader hands back for a requested family-size; defaults to the request.</summary>
+    public Func<string, int, int> FontSize { get; init; } = (_, size) => size;
     /// <summary>Hands out the default font for the missing family, as the resource manager does.</summary>
     public bool OfferDefaultFont { get; init; }
     /// <summary>Fails when the pad sheet's pixels are asked for.</summary>
@@ -75,15 +80,25 @@ internal sealed class NeonSkinMock
 
     public NeonSongSelectView? CreateView(SongListDisplay? list = null)
     {
+        return NeonSongSelectView.TryCreate(
+            Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
+            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), CaptureLogger());
+    }
+
+    public NeonSongTransitionView? CreateTransitionView(ITexture? jacket, NeonSongTransitionContent content)
+    {
+        return NeonSongTransitionView.TryCreate(
+            Resources.Object, Device, Graphics.Object, jacket, content, CaptureLogger());
+    }
+
+    private ILogger CaptureLogger()
+    {
         var logger = new Mock<ILogger>();
         logger.Setup(l => l.Log(
                 It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
                 It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
             .Callback(new InvocationAction(call => Log.Add(call.Arguments[2].ToString()!)));
-
-        return NeonSongSelectView.TryCreate(
-            Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
-            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), logger.Object);
+        return logger.Object;
     }
 
     /// <summary>Every texture and font handed out was given back exactly once.</summary>
@@ -110,11 +125,17 @@ internal sealed class NeonSkinMock
         }
         resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() => Texture("white"));
         resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
-            .Returns((string family, int size) => family != MissingFontFamily ? Font(size)
-                : OfferDefaultFont ? Font(14, isDefault: true)
-                : null!);
+            .Returns((string family, int size) =>
+            {
+                if (IsMissingFont(family, size))
+                    return OfferDefaultFont ? Font(14, isDefault: true) : null!;
+                return Font(FontSize(family, size));
+            });
         return resources;
     }
+
+    private bool IsMissingFont(string family, int size) =>
+        family == MissingFontFamily || (MissingFont is { } missing && missing.Family == family && missing.Size == size);
 
     private ITexture Texture(string path)
     {

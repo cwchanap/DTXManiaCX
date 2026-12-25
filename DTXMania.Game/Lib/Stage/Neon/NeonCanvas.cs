@@ -37,6 +37,13 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public void Image(ITexture texture, Rectangle destination, Rectangle? source, Color color) =>
             texture.Draw(Pass(false), destination, source, color, 0f, Vector2.Zero, SpriteEffects.None, 0f);
 
+        /// <summary>A rendered picture (e.g. the loading screen's blurred backdrop).</summary>
+        public void Image(Texture2D? texture, Rectangle destination, Color color)
+        {
+            if (texture != null)
+                Pass(false).Draw(texture, destination, color);
+        }
+
         /// <summary>A picture turned about the middle of its place.</summary>
         public void Turned(
             ITexture texture, Vector2 center, Point size, Rectangle source, float degrees, Color color) =>
@@ -44,11 +51,12 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 Pass(false), new Rectangle(center.ToPoint(), size), source, color,
                 MathHelper.ToRadians(degrees), source.Size.ToVector2() / 2f, SpriteEffects.None, 0f);
 
-        public void Sliced(string path, Rectangle destination, int left, int right, float alpha = 1f)
+        public void Sliced(
+            string path, Rectangle destination, int left, int right, float alpha = 1f, Color? tint = null)
         {
             var texture = _art[path];
             var (start, middle, end) = NeonShapes.Slices(texture.Width, texture.Height, destination, left, right);
-            var color = Color.White * alpha;
+            var color = (tint ?? Color.White) * alpha;
             Image(texture, start.Destination, start.Source, color);
             Image(texture, middle.Destination, middle.Source, color);
             Image(texture, end.Destination, end.Source, color);
@@ -122,6 +130,29 @@ namespace DTXMania.Game.Lib.Stage.Neon
             // At height 0 the slant shift is exactly what the matrix takes from this row.
             float shift = NeonText.SlantedPosition(new Vector2(0f, middleY), 0f).X;
             text.Draw(Pass(true), text.Position, 0f, shift);
+        }
+
+        /// <summary>
+        /// Runs one SpriteBatch pass under <paramref name="transform"/> (e.g. the loading
+        /// screen's skewed progress strip) and ends it again, even when drawing fails.
+        /// </summary>
+        public void Transformed(Matrix transform, Action<SpriteBatch> draw)
+        {
+            var batch = _batch!;
+            if (_open)
+            {
+                batch.End();
+                _open = false;
+            }
+            batch.Begin(transformMatrix: transform);
+            try
+            {
+                draw(batch);
+            }
+            finally
+            {
+                batch.End();
+            }
         }
 
         internal static void Write(
