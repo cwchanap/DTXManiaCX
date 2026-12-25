@@ -5,6 +5,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.Utilities;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 
 namespace DTXMania.Game.Lib.Stage.Neon
 {
@@ -14,6 +15,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>Drawn size on screen, before the slant.</summary>
         internal Vector2 Size => Font.MeasureString(Text) * Scale;
     }
+
+    /// <summary>Glyph ink bounds relative to a label's top-left, before any slant or turn.</summary>
+    internal readonly record struct NeonInkBounds(float Left, float Top, float Right, float Bottom);
 
     /// <summary>
     /// Text rules of the Neon song select (HPA-1107): which face draws a string, how it
@@ -51,6 +55,79 @@ namespace DTXMania.Game.Lib.Stage.Neon
         {
             var topLeft = label.TopLeft(anchor, align, spacing);
             return SlantedPosition(topLeft, (anchor.Y - topLeft.Y) * 2f);
+        }
+
+        /// <summary>
+        /// Ink rectangle of the glyphs <paramref name="label"/> draws, relative to its
+        /// top-left. Mirrors SpriteBatch.DrawString's pen advance and glyph resolution with
+        /// the baked glyph bounds, so ink wider than the measured advance is included.
+        /// </summary>
+        internal static NeonInkBounds InkBounds(NeonLabel label, float spacing = 0f)
+        {
+            var box = new NeonInkBounds(0f, 0f, label.Size.X, label.Size.Y);
+            var font = label.Run.Font.SpriteFont;
+            if (font == null || string.IsNullOrEmpty(label.Run.Text) || font.Glyphs == null)
+                return box;
+
+            var glyphs = font.GetGlyphs();
+            var scale = label.Run.Scale;
+            float glyphSpacing = font.Spacing + (scale.X != 0f ? spacing / scale.X : 0f);
+            float offsetX = 0f, offsetY = 0f;
+            float left = float.MaxValue, top = float.MaxValue;
+            float right = float.MinValue, bottom = float.MinValue;
+            bool first = true, any = false;
+            foreach (char c in label.Run.Text)
+            {
+                if (c == '\r')
+                    continue;
+                if (c == '\n')
+                {
+                    offsetX = 0f;
+                    offsetY += font.LineSpacing;
+                    first = true;
+                    continue;
+                }
+                if (!TryResolveGlyph(font, glyphs, c, out var glyph))
+                    continue;
+                if (first)
+                {
+                    offsetX = MathF.Max(glyph.LeftSideBearing, 0f);
+                    first = false;
+                }
+                else
+                {
+                    offsetX += glyphSpacing + glyph.LeftSideBearing;
+                }
+
+                // A mapped whitespace glyph can park a blank texel far outside the line.
+                if (!(char.IsWhiteSpace(c) && glyphs.ContainsKey(c))
+                    && glyph.BoundsInTexture.Width > 0 && glyph.BoundsInTexture.Height > 0)
+                {
+                    float inkLeft = offsetX + glyph.Cropping.X;
+                    float inkTop = offsetY + glyph.Cropping.Y;
+                    left = MathF.Min(left, inkLeft);
+                    top = MathF.Min(top, inkTop);
+                    right = MathF.Max(right, inkLeft + glyph.BoundsInTexture.Width);
+                    bottom = MathF.Max(bottom, inkTop + glyph.BoundsInTexture.Height);
+                    any = true;
+                }
+                offsetX += glyph.Width + glyph.RightSideBearing;
+            }
+
+            return any
+                ? new NeonInkBounds(left * scale.X, top * scale.Y, right * scale.X, bottom * scale.Y)
+                : box;
+        }
+
+        private static bool TryResolveGlyph(
+            SpriteFont font, IReadOnlyDictionary<char, SpriteFont.Glyph> glyphs, char c,
+            out SpriteFont.Glyph glyph)
+        {
+            if (glyphs.TryGetValue(c, out glyph))
+                return true;
+            if (glyphs.TryGetValue(char.IsUpper(c) ? char.ToLower(c) : char.ToUpper(c), out glyph))
+                return true;
+            return font.DefaultCharacter is { } fallback && glyphs.TryGetValue(fallback, out glyph);
         }
 
         /// <summary>

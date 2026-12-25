@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Test.Helpers;
@@ -322,6 +323,73 @@ public sealed class NeonFontSetTests
         Assert.Equal(31.5f, name.Size.Y, 3);
         Assert.Equal(0f, name.Drop, 3);
     }
+
+    [Theory]
+    [InlineData(1.5f, 1f)]
+    [InlineData(-1f, 1f)]
+    [InlineData(1.5f, 0.6f)]
+    [InlineData(-1f, 0.6f)]
+    public void Write_WithSuccessfulDraw_ShouldApplyTheScaledSpacingAndRestoreTheFaceAfterwards(
+        float spacing, float horizontalScale)
+    {
+        var face = FreshFace();
+        float own = face.Spacing;
+        float? during = null;
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(face);
+        font.Setup(f => f.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),
+                It.IsAny<float>()))
+            .Callback(() => during = face.Spacing);
+        var label = new NeonLabel(
+            new NeonRun(font.Object, "Narrow Title", new Vector2(horizontalScale, 1f)),
+            new Vector2(120f * horizontalScale, 20f), 0f);
+
+        NeonCanvas.Write(null!, label, Vector2.Zero, Color.White, 0f, Vector2.Zero, spacing);
+
+        Assert.NotNull(during);
+        Assert.Equal(own + spacing / horizontalScale, during!.Value, 4);
+        Assert.Equal(own, face.Spacing);
+    }
+
+    [Theory]
+    [InlineData(1.5f, 1f)]
+    [InlineData(-1f, 1f)]
+    [InlineData(1.5f, 0.6f)]
+    [InlineData(-1f, 0.6f)]
+    public void SlantedText_WithSuccessfulDraw_ShouldApplyTheScaledSpacingAndRestoreTheFaceAfterwards(
+        float spacing, float horizontalScale)
+    {
+        var face = FreshFace();
+        float own = face.Spacing;
+        float? during = null;
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(face);
+        font.Setup(f => f.DrawString(
+                It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
+                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),
+                It.IsAny<float>()))
+            .Callback(() => during = face.Spacing);
+        var label = new NeonLabel(
+            new NeonRun(font.Object, "Narrow Title", new Vector2(horizontalScale, 1f)),
+            new Vector2(120f * horizontalScale, 20f), 0f);
+        var canvas = new NeonCanvas(null!);
+        canvas.Start(null!);
+        // The slanted pass is already open for this headless draw, so Pass(true) returns
+        // the (unused) batch without asking a device to Begin.
+        typeof(NeonCanvas).GetField("_open", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(canvas, true);
+        typeof(NeonCanvas).GetField("_slanted", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(canvas, true);
+
+        canvas.SlantedText(label, new Vector2(100f, 50f), Color.White, NeonAlign.Right, spacing);
+
+        Assert.NotNull(during);
+        Assert.Equal(own + spacing / horizontalScale, during!.Value, 4);
+        Assert.Equal(own, face.Spacing);
+    }
+
+    private static SpriteFont FreshFace() => SpriteFontXnb.ReadSpriteFont(
+        Path.Combine(AppContext.BaseDirectory, "Content", Asset("Kanit-Medium", 13) + ".xnb"));
 
     [Fact]
     public void Write_WhenDrawingThrows_ShouldGiveTheSharedFaceItsSpacingBack()
