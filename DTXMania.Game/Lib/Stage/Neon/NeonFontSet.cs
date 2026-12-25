@@ -24,13 +24,17 @@ namespace DTXMania.Game.Lib.Stage.Neon
     /// </summary>
     internal readonly record struct NeonLabel(NeonRun Run, Vector2 Size, float Drop)
     {
-        public Vector2 TopLeft(Vector2 anchor, NeonAlign align = NeonAlign.Left) => new(
-            anchor.X - Size.X * align switch
+        /// <summary>Drawn width with <paramref name="spacing"/> pixels added between its letters.</summary>
+        public float Width(float spacing = 0f) =>
+            Size.X + spacing * Math.Max(0, Run.Text.Length - 1);
+
+        public Vector2 TopLeft(Vector2 anchor, NeonAlign align = NeonAlign.Left, float spacing = 0f) => new(
+            anchor.X - Width(spacing) * (align switch
             {
                 NeonAlign.Center => 0.5f,
                 NeonAlign.Right => 1f,
                 _ => 0f
-            },
+            }),
             anchor.Y - Size.Y / 2f + Drop);
     }
 
@@ -153,15 +157,19 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>The font loaded for a requested face, or null when this screen did not ask for it.</summary>
         public IFont? LoadedFont(NeonFace face) => _faces.TryGetValue(face, out var font) ? font : null;
 
-        /// <summary><see cref="NeonText.Fit"/> in a face of the table; null when nothing can draw it.</summary>
-        public NeonLabel? Label(NeonFace face, string? text, int maxWidth = 0, float spacing = 0f)
+        /// <summary>
+        /// <see cref="NeonText.Fit"/> in a face of the table at <paramref name="scale"/> times
+        /// its baked draw size; null when nothing can draw it. A scale of 1 is the table face.
+        /// </summary>
+        public NeonLabel? Label(
+            NeonFace face, string? text, int maxWidth = 0, float spacing = 0f, float scale = 1f)
         {
             if (LoadedFont(face) is not { } font)
                 return null;
 
             var spec = Spec(face);
             var fallbacks = DisplayText.CanRender(_gothic[0], text ?? string.Empty) ? _gothic : _serif;
-            if (NeonText.Fit(text, font, DrawSize(face), fallbacks, maxWidth, spacing) is not { } run)
+            if (NeonText.Fit(text, font, DrawSize(face) * scale, fallbacks, maxWidth, spacing) is not { } run)
                 return null;
 
             // The gothic sits close enough to its line box to need no correction.

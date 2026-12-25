@@ -139,19 +139,34 @@ namespace DTXMania.Game.Lib.UI.Layout
                 Math.Min(PanelWidth, Math.Max(titleWidth, Math.Max(badgeWidth, factsMinWidth)));
 
             /// <summary>Drawn width of a label including the extra pixels between its letters.</summary>
-            public static float LabelWidth(NeonLabel label, float spacing = 0f) =>
-                label.Size.X + spacing * Math.Max(0, label.Run.Text.Length - 1);
+            public static float LabelWidth(NeonLabel label, float spacing = 0f) => label.Width(spacing);
         }
 
-        /// <summary>The gold title (5_neon_title_swoosh.png) under the badge.</summary>
+        /// <summary>
+        /// The gold title (5_neon_title_swoosh.png) under the badge. The mockup's Brush 81 px
+        /// text ink is 258.2..320.8 px (centre 289.5; its line box centre 285.5 is not the ink
+        /// centre), and Marker62's 62 px capital ink centred on the anchor fills 258.5..320.5.
+        /// The title turns -3 degrees about its label-box centre, like the mockup's centre
+        /// transform-origin; <see cref="Left"/> reserves the overhang so the rotated corners
+        /// stay inside the 555 px panel.
+        /// </summary>
         public static class Title
         {
-            public static readonly Vector2 Left = new(Content.PanelLeft, 285f);
-            public const int MaxWidth = Content.PanelWidth;
+            /// <summary>Left room reserved for the -3 degree rotation overhang (119/2 * sin 3° = 3.11 px).</summary>
+            public const float RotationInset = 3.2f;
+
+            /// <summary>Mockup title ink centre at 1280x720 (cap-middle anchor); 285.5 is the line-box centre.</summary>
+            public const float InkCentreY = 289.5f;
+
+            public static readonly Vector2 Left = new(Content.PanelLeft + RotationInset, InkCentreY);
+
+            /// <summary>555 px panel less the inset and the rotated Marker62 height overhang (6.3 px), floored.</summary>
+            public const int MaxWidth = 549;
+
             public const NeonFace LargeFace = NeonFace.Marker62;
             public const NeonFace SmallFace = NeonFace.Marker37;
             public const float RotationDegrees = -3f;
-            public const float Pivot = 0.4f;
+            public const float Pivot = 0.5f;
 
             /// <summary>The swoosh art sits 5 px left of the title's own edge.</summary>
             public const float SwooshY = 317f;
@@ -161,17 +176,38 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>Large face when the title at 62 pt fits the panel, else the 37 pt face.</summary>
             public static NeonFace Face(float widthAt62) => widthAt62 <= MaxWidth ? LargeFace : SmallFace;
 
+            /// <summary>
+            /// The title's face and fitted label: Marker62 when the whole title at its natural
+            /// width fits <see cref="MaxWidth"/>, else Marker37; the chosen face is narrowed to
+            /// 60% and cut with an ellipsis if it still does not fit. Null label only when the
+            /// chosen face is not loaded.
+            /// </summary>
+            public static (NeonFace Face, NeonLabel? Label) Fit(NeonFontSet fonts, string? title)
+            {
+                var natural = fonts.Label(LargeFace, title);
+                var face = Face(natural?.Size.X ?? float.PositiveInfinity);
+                return (face, fonts.Label(face, title, MaxWidth));
+            }
+
+            /// <summary>
+            /// The screen point the title turns about: the centre of its label box, so it
+            /// includes <see cref="NeonLabel.Drop"/> (anchor.Y + Drop at <see cref="Pivot"/> 0.5,
+            /// e.g. 287 for Marker62), matching the mockup's centre transform-origin.
+            /// </summary>
+            public static Vector2 PivotPoint(NeonLabel label) => label.TopLeft(Left) + label.Size * Pivot;
+
             public static Rectangle Swoosh(float titleWidth) => new(
                 (int)(Content.PanelLeft - 5f), (int)SwooshY,
                 (int)MathF.Round(titleWidth) + SwooshWidthExtra, SwooshHeight);
         }
 
-        /// <summary>The artist under the title, one line inside the panel.</summary>
+        /// <summary>The artist under the title, one line inside the panel (mockup Kanit Medium 25 px).</summary>
         public static class Artist
         {
             public static readonly Vector2 Left = new(Content.PanelLeft, 368f);
             public const int MaxWidth = Content.PanelWidth;
             public const float Spacing = 1.3f;
+            public const NeonFace Face = NeonFace.Medium19;
         }
 
         /// <summary>
@@ -191,7 +227,19 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float Gap = 22f;
             public const float SkewDegrees = -10f;
             public const float TextCenterY = BoxTop + Height / 2f;
-            public const float NameSpacing = 1f;
+
+            /// <summary>
+            /// Real baked sizing for the mockup badge (Kanit Black 21 px; Oxanium 28 px):
+            /// Kanit-Black 17 pt is 15 px caps; at 0.90 it is 13.5 px caps and 99 px for the
+            /// sample name. Its baked +1 px tracking is the mockup's 1 px letter-spacing, so
+            /// no extra spacing is added. Oxanium 23 pt at 0.89 is 19.6 px digits and 53 px
+            /// for "7.35" with the mockup's -1 px level spacing.
+            /// </summary>
+            public const NeonFace NameFace = NeonFace.Black17;
+            public const float NameScale = 0.9f;
+            public const float NameSpacing = 0f;
+            public const NeonFace LevelFace = NeonFace.Oxanium23;
+            public const float LevelScale = 0.89f;
             public const float LevelSpacing = -1f;
 
             public const int ArtWidth = 278;
@@ -239,6 +287,21 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const float IconCenterY = 446f;
             public const float ValueCenterY = 445f;
 
+            /// <summary>
+            /// Real baked sizing for the mockup values (Oxanium 27 px, no tracking): Oxanium
+            /// 23 pt at 0.87 is 27 px, 19.1 px digits and 46.98/54.81/70.47 px for the sample
+            /// 176 / 3:42 / 1,186 (mockup 46.82/54.57/70.17).
+            /// </summary>
+            public const NeonFace ValueFace = NeonFace.Oxanium23;
+            public const float ValueScale = 0.87f;
+
+            /// <summary>
+            /// Each value's equal share of the panel's value room: (555 - 3*(36+7) - 2*27) / 3
+            /// = 124 px, so three fitted values never push a cell past the 555 px row.
+            /// </summary>
+            public const int ValueMaxWidth =
+                (Content.PanelWidth - 3 * (IconSize + IconTextGap) - 2 * MinGap) / 3;
+
             private static readonly NeonIcon[] Icons = { NeonIcon.Tempo, NeonIcon.Duration, NeonIcon.Notes };
 
             /// <summary>The narrowest row that still keeps the 27 px minimum gaps.</summary>
@@ -246,9 +309,24 @@ namespace DTXMania.Game.Lib.UI.Layout
                 3f * (IconSize + IconTextGap) + bpmWidth + durationWidth + notesWidth + 2f * MinGap;
 
             /// <summary>
+            /// The three fitted value labels in tempo, duration and notes order. Each is
+            /// narrowed to 60% and then cut to <see cref="ValueMaxWidth"/> by the shared
+            /// <see cref="NeonText.Fit"/> rule; null only when the face is not loaded.
+            /// </summary>
+            public static IReadOnlyList<NeonLabel?> FitValues(
+                NeonFontSet fonts, string? bpm, string? duration, string? notes) =>
+                new[]
+                {
+                    fonts.Label(ValueFace, bpm, ValueMaxWidth, 0f, ValueScale),
+                    fonts.Label(ValueFace, duration, ValueMaxWidth, 0f, ValueScale),
+                    fonts.Label(ValueFace, notes, ValueMaxWidth, 0f, ValueScale)
+                };
+
+            /// <summary>
             /// The three cells across <paramref name="width"/>, with equal space to spare
             /// between them (callers pass a width from <see cref="Content.Width"/> with
-            /// <see cref="MinWidth"/>, so the gap is never below <see cref="MinGap"/>).
+            /// <see cref="MinWidth"/> and widths measured from <see cref="FitValues"/>, so the
+            /// gap is never below <see cref="MinGap"/>).
             /// </summary>
             public static IReadOnlyList<NeonFactCell> Cells(
                 float width, float bpmWidth, float durationWidth, float notesWidth)
@@ -286,6 +364,12 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public static class Status
         {
+            /// <summary>Kanit-Black 17 pt (22.7 px, 15 px caps) matches the mockup's Kanit 900 23 px.</summary>
+            public const NeonFace Face = NeonFace.Black17;
+
+            /// <summary>No extra tracking: Kanit-Black 17 bakes the mockup's 1 px letter-spacing.</summary>
+            public const float Spacing = 0f;
+
             public const float Left = 68f;
             public const float Width = 1144f;
             public const float Bottom = 52f;
