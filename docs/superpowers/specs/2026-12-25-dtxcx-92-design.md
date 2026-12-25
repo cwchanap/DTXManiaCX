@@ -59,6 +59,7 @@ View and content live in `Lib/Stage/Result/`. With the view active, the stage do
 - The view opens its own sprite batches. The stage therefore chooses the layout before it begins its own batch, and in both cases asks for the automatic screenshot after drawing.
 - `BaseStage` loads the background picture before the stage's own activation, so before there is a view. The stage therefore names no background picture when the theme asks for the Neon layout. After a fallback the classic renderer still loads that picture itself.
 - Title and score textures are made outside draw and again after a device reset.
+- Making them can fail even when every file loaded, in the first update or after a device reset. The stage then releases the view, logs one line and loads only the classic visuals for the same run, as the loading screen does. The save, the reveal, the sounds and the one-time screenshot carry on where they are. For this the stage's visual loading is separated from its sound loading.
 
 ### 3. What the screen shows
 
@@ -114,7 +115,7 @@ New files, drawn by a new `skingen` module and registered in `manifest.json` and
 | `new_record.png`, `save_error.png` | the two banners, with their text |
 | `jacket_frame.png` | the small tilted frame |
 | `row.png` | one judgment row, tinted per judgment |
-| `bar_glow.png` | the soft glow around the coloured part of a judgment bar, white, tinted, drawn in three slices so that any length keeps its ends |
+| `bar_glow.png` | the soft glow around the coloured part of a judgment bar, white, tinted, drawn in three slices so that any length keeps its ends. A bar of 0 px has no glow. On a very short bar each end is cut to at most half of the glow's width, so the middle never gets a negative width; the bar itself keeps its true length |
 | `facts.png` | the panel behind combo, skill and notes |
 
 The sky, title swoosh, icons and pad pictures are existing files. The difficulty badge is the chip of DTXCX-97. The bars themselves are flat colours in the mockup, without gradient or rounded corners. The shared `NeonCanvas` can write slanted text but not fill a slanted bar, so it gets one small new method, `SlantedFill`, with the same 8 degree lean. No existing file in `System/Graphics/` changes, including the old `8_rank*` and `8_arcade*` files.
