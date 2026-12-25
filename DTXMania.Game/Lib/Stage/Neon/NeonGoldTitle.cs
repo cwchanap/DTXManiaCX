@@ -6,8 +6,12 @@ namespace DTXMania.Game.Lib.Stage.Neon
     /// <summary>The gold title of the Neon screens: gradient, edge glow and drop shadow.</summary>
     internal static class NeonGoldTitle
     {
-        /// <summary>Makes the title texture for <paramref name="label"/> placed at <paramref name="anchor"/>.</summary>
-        public static NeonGradientText Render(SpriteBatch batch, NeonFace face, NeonLabel label, Vector2 anchor)
+        /// <summary>
+        /// Makes the title texture for <paramref name="label"/> placed at <paramref name="anchor"/>.
+        /// The target is sized from the label box unless <paramref name="includeGlyphInk"/> is true.
+        /// </summary>
+        public static NeonGradientText Render(
+            SpriteBatch batch, NeonFace face, NeonLabel label, Vector2 anchor, bool includeGlyphInk = false)
         {
             float inkHalf = NeonFontSet.Spec(face).Size * 0.5f;
             var glow = NeonPalette.TitleEdge * 0.07f;
@@ -20,7 +24,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
                     (new(-3f, -3f), glow), (new(3f, -3f), glow), (new(-3f, 5f), glow), (new(3f, 5f), glow),
                     (new(0f, 4f), NeonPalette.TitleDrop), (new(-1f, 5f), NeonPalette.TitleDrop),
                     (new(-1f, 2f), NeonPalette.TitleEdge)
-                });
+                },
+                includeGlyphInk);
         }
     }
 }

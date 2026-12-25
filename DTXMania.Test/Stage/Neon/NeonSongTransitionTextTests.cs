@@ -302,6 +302,30 @@ public sealed class NeonSongTransitionTextTests
     }
 
     [Theory]
+    [InlineData("E2E Neon Box")]
+    [InlineData("Violet Hour]")]
+    public void GradientText_BoxOnlyMeasureTarget_ShouldRestoreTheOldBoxSizingAndDifferFromInkAware(string title)
+    {
+        var label = Fonts().Label(
+            NeonFace.Marker37, title, SongSelectionNeonLayout.Featured.PlainTitleMaxWidth)!.Value;
+        var topLeft = label.TopLeft(SongSelectionNeonLayout.Featured.TitleLeft);
+        var parts = new[] { (label, topLeft) };
+        var boxOnly = NeonGradientText.MeasureTarget(parts, includeGlyphInk: false);
+        var inkAware = NeonGradientText.MeasureTarget(parts);
+        var expectedPosition = new Vector2(MathF.Floor(topLeft.X) - 2f, MathF.Floor(topLeft.Y) - 2f);
+        var expectedSize = new Point(
+            (int)MathF.Ceiling(topLeft.X + label.Size.X - expectedPosition.X) + 2,
+            (int)MathF.Ceiling(topLeft.Y + label.Size.Y - expectedPosition.Y) + 2);
+
+        Assert.Equal(expectedPosition, boxOnly.Position);
+        Assert.Equal(expectedSize, boxOnly.Size);
+        Assert.True(
+            boxOnly != inkAware,
+            $"{title}: box-only {boxOnly.Position}/{boxOnly.Size} should differ from ink-aware " +
+            $"{inkAware.Position}/{inkAware.Size}");
+    }
+
+    [Theory]
     [InlineData("Signal Coast")]
     [InlineData(LongLatinTitle)]
     [InlineData(LongJapaneseTitle)]

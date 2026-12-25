@@ -347,7 +347,8 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
             {
                 if (_title is { } title && title.Size.X > 0f)
                     _titleText = NeonGoldTitle.Render(
-                        TextBatch, _titleFace, title, SongTransitionNeonLayout.Title.Left);
+                        TextBatch, _titleFace, title, SongTransitionNeonLayout.Title.Left,
+                        includeGlyphInk: true);
                 if (_jacket?.Texture != null)
                     _backdrop = RenderBackdrop(_device, TextBatch, _jacket);
             }
