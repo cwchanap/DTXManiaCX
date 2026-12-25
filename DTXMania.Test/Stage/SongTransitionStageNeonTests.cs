@@ -422,6 +422,51 @@ public sealed class SongTransitionStageNeonTests
         Assert.Empty(screen.Log);
     }
 
+    [Fact]
+    public void Update_WhenNeonViewFailsAfterActivation_ShouldReleaseAndSwitchToClassicWithoutRestart()
+    {
+        using var screen = new Screen();
+        screen.Activate(new SongPlayRequest(CreateSong(ExtremeChart()), 0));
+        var view = screen.Field<NeonSongTransitionView>("_neonView")!;
+        Assert.NotNull(view);
+        Assert.Null(screen.Field<UIManager>("_uiManager"));
+        Assert.Null(screen.Field<ITexture>("_whitePixelResource"));
+        screen.Stage.Update(0.5);
+        Assert.Equal(0.5, screen.Field<double>("_elapsedTime"), 3);
+        Assert.Empty(screen.Log);
+        screen.Sound.Verify(sound => sound.Play(0.9f), Times.Once);
+
+        screen.Skin.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
+        screen.Skin.OnMeasureString = () => throw new InvalidOperationException("rebuild failed");
+
+        var failure = Record.Exception(() => screen.Stage.Update(0.1));
+
+        Assert.Null(failure);
+        Assert.Null(screen.Field<NeonSongTransitionView>("_neonView"));
+        Assert.True(GetPrivateField<bool>(view, "_released"));
+        Assert.Null(GetPrivateField<NeonGradientText?>(view, "_titleText"));
+        Assert.Null(GetPrivateField<RenderTarget2D?>(view, "_backdrop"));
+        Assert.NotNull(screen.Field<UIManager>("_uiManager"));
+        Assert.NotNull(screen.Field<ITexture>("_whitePixelResource"));
+        Assert.NotNull(screen.Field<IFont>("_titleFont"));
+        Assert.Equal(0.6, screen.Field<double>("_elapsedTime"), 3);
+        var line = Assert.Single(screen.Log);
+        Assert.Contains("unavailable", line);
+        Assert.Contains("loading screen", line);
+        screen.Sound.Verify(sound => sound.Play(0.9f), Times.Once);
+        screen.Skin.Resources.Verify(resources => resources.LoadSound(It.IsAny<string>()), Times.Once);
+        screen.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
+
+        // The classic layout keeps drawing on the same clock with no retry or log spam.
+        screen.Skin.OnMeasureString = null;
+        screen.Stage.Update(0.1);
+        screen.Stage.Update(0.1);
+        Assert.Single(screen.Log);
+        Assert.Equal(0.8, screen.Field<double>("_elapsedTime"), 3);
+        screen.Stage.Deactivate();
+        screen.Skin.AssertNothingHeld();
+    }
+
     private static SongChart ExtremeChart() => new()
     {
         FilePath = "extreme.dtx",

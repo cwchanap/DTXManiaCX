@@ -132,7 +132,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _title = _fonts.Label(NeonFace.Marker37, _parts.Title, _parts.TitleMaxWidth);
             _titleText = _title is { } title && title.Size.X > 0
                 ? NeonGoldTitle.Render(
-                    TextBatch(), NeonFace.Marker37, title, SongSelectionNeonLayout.Featured.TitleLeft)
+                    TextBatch(), NeonFace.Marker37, title, SongSelectionNeonLayout.Featured.TitleLeft,
+                    includeGlyphInk: false)
                 : null;
         }
 
@@ -232,7 +233,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 {
                     (new Vector2(-2f, 0f), glow), (new Vector2(3f, 1f), glow),
                     (new Vector2(0f, -2f), glow), (new Vector2(0f, 4f), glow), style.LevelShadow
-                });
+                }, includeGlyphInk: false);
         }
 
         private void BuildRecord()

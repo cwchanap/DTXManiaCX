@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CX Neon loading screen (SongTransition) art (DTXCX-97).
 
-Drawn from the approved Loading.html mockup's CSS at 1280x720. The seven
+Drawn from the approved Loading.html mockup's CSS at 1280x720. The eight
 pictures are simple shapes; text, jackets and icons are drawn by the game.
 generate_source.py calls build().
 """

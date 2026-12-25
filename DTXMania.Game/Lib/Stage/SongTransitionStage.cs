@@ -221,6 +221,23 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
+        /// A failed Neon update or device-reset rebuild releases the view and switches this
+        /// stage to the classic loading layout on the same elapsed time and already-playing
+        /// sound, with one unavailable line and the classic resources loaded once.
+        /// </summary>
+        private void FallBackFromNeon(Exception exception)
+        {
+            _neonView?.Release();
+            _neonView = null;
+            Logger.LogWarning(exception, "CX Neon loading screen unavailable");
+
+            _whitePixelResource = _resourceManager!.CreateTextureFromColor(Color.White);
+            _whitePixel = _whitePixelResource?.Texture;
+            LoadBackground();
+            InitializeUI();
+        }
+
+        /// <summary>
         /// Creates the <see cref="SpriteBatch"/> used by this stage. Extracted as a seam so
         /// headless tests can activate the stage without a graphics device.
         /// </summary>
@@ -808,8 +825,20 @@ namespace DTXMania.Game.Lib.Stage
             // Handle input
             HandleInput();
 
-            // Update the Neon view (disk spin, progress bar, device-reset rebuilds).
-            _neonView?.Update(_elapsedTime);
+            // Update the Neon view (disk spin, progress bar, device-reset rebuilds). A failed
+            // rebuild is an explicit unavailable state: release it and draw classic from the
+            // same clock without replaying the sound.
+            if (_neonView is { } neonView)
+            {
+                try
+                {
+                    neonView.Update(_elapsedTime);
+                }
+                catch (Exception ex)
+                {
+                    FallBackFromNeon(ex);
+                }
+            }
 
             // Update UI
             _uiManager?.Update(deltaTime);

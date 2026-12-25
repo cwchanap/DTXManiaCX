@@ -366,7 +366,7 @@ public sealed class NeonSongTransitionViewTests
     }
 
     [GraphicsFact]
-    public void Update_AfterDeviceReset_WhenTheFirstRebuildThrows_ShouldStayStaleAndRetryOnTheNextUpdate()
+    public void Update_AfterDeviceReset_WhenRebuildThrows_ShouldPropagateAndLeaveNoPartialTargets()
     {
         using var service = new TestGraphicsDeviceService();
         var device = service.RequiredDevice;
@@ -392,9 +392,9 @@ public sealed class NeonSongTransitionViewTests
         skin.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
         throwOnDraw = true;
 
-        var failure = Record.Exception(() => view.Update(0.1));
+        var failure = Assert.Throws<InvalidOperationException>(() => view.Update(0.1));
 
-        Assert.Null(failure);
+        Assert.Equal("bad glyph", failure.Message);
         Assert.True(GetPrivateField<bool>(view, "_stale"));
         Assert.True(firstTitle.IsDisposed);
         Assert.True(firstBackdrop.IsDisposed);
@@ -405,22 +405,7 @@ public sealed class NeonSongTransitionViewTests
         batch.Begin();
         batch.End();
 
-        throwOnDraw = false;
-        view.Update(0.2);
-
-        Assert.False(GetPrivateField<bool>(view, "_stale"));
-        var secondTitle = written[^1];
-        var secondBackdrop = GetPrivateField<RenderTarget2D>(view, "_backdrop")!;
-        Assert.NotSame(firstTitle, secondTitle);
-        Assert.NotSame(firstBackdrop, secondBackdrop);
-        Assert.Equal(new Point(100, 100), new Point(secondBackdrop.Width, secondBackdrop.Height));
-        Assert.False(secondTitle.IsDisposed);
-        Assert.False(secondBackdrop.IsDisposed);
-        Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
-
         view.Release();
-        Assert.True(secondTitle.IsDisposed);
-        Assert.True(secondBackdrop.IsDisposed);
         skin.AssertNothingHeld();
         device.SetRenderTarget(null);
     }

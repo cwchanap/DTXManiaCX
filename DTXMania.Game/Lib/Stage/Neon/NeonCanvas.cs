@@ -37,6 +37,19 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public void Image(ITexture texture, Rectangle destination, Rectangle? source, Color color) =>
             texture.Draw(Pass(false), destination, source, color, 0f, Vector2.Zero, SpriteEffects.None, 0f);
 
+        /// <summary>A picture stretched into <paramref name="destination"/> and turned about its centre.</summary>
+        public void TurnedImage(string path, Rectangle destination, float degrees)
+        {
+            var texture = _art[path];
+            var center = new Vector2(
+                destination.X + destination.Width / 2f, destination.Y + destination.Height / 2f);
+            var scale = new Vector2(
+                destination.Width / (float)texture.Width, destination.Height / (float)texture.Height);
+            texture.Draw(
+                Pass(false), center, scale, MathHelper.ToRadians(degrees),
+                new Vector2(texture.Width / 2f, texture.Height / 2f));
+        }
+
         /// <summary>A rendered picture (e.g. the loading screen's blurred backdrop).</summary>
         public void Image(Texture2D? texture, Rectangle destination, Color color)
         {
