@@ -59,6 +59,19 @@ namespace DTXMania.Game.Lib.Stage.Neon
         }
 
         /// <summary>
+        /// Screen top-left where a label at <paramref name="topLeft"/> is written into a
+        /// target whose top-left sits at <paramref name="targetPosition"/>: <see cref="Render"/>
+        /// rounds the in-target draw position to whole pixels.
+        /// </summary>
+        internal static Vector2 DrawnOrigin(Vector2 topLeft, Vector2 targetPosition)
+        {
+            var at = topLeft - targetPosition;
+            return new Vector2(
+                targetPosition.X + MathF.Round(at.X),
+                targetPosition.Y + MathF.Round(at.Y));
+        }
+
+        /// <summary>
         /// Writes <paramref name="parts"/>, each at its screen position, into one texture.
         /// The gradient runs from screen row <paramref name="inkTop"/> to
         /// <paramref name="inkBottom"/>. Restores the render targets it found.
@@ -88,9 +101,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 {
                     foreach (var (label, topLeft) in parts)
                     {
-                        var at = topLeft - position;
+                        var at = DrawnOrigin(topLeft, position) - position;
                         label.Run.Font.DrawString(
-                            batch, label.Run.Text, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), Color.White,
+                            batch, label.Run.Text, at, Color.White,
                             0f, Vector2.Zero, label.Run.Scale, SpriteEffects.None, 0f);
                     }
                 }

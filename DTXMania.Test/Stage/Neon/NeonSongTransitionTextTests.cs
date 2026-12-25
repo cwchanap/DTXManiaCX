@@ -224,6 +224,64 @@ public sealed class NeonSongTransitionTextTests
         AssertInsideTitlePanel(label);
     }
 
+    [Fact]
+    public void Title_MultilineDirectoryName_ShouldFitAsOneLineInsideThePanel()
+    {
+        // A DTX with no #TITLE inherits its directory name (SongLibraryScanner), which can
+        // contain line breaks and tabs; every form must collapse to one line inside the panel.
+        const string shortName = "Neon\nFolder\r\nMusic\tStage";
+        const string longName =
+            "A\nfolder\r\nwhose\tname\nhas many\r\nlines and a very long directory name " +
+            "that cannot fit on one line in the title panel";
+        foreach (var (directoryName, expected, cut) in new[]
+                 {
+                     (shortName, "Neon Folder Music Stage", false),
+                     (longName,
+                         "A folder whose name has many lines and a very long directory name " +
+                         "that cannot fit on one line in the title panel",
+                         true)
+                 })
+        {
+            var chart = new SongChart
+            {
+                FilePath = "untitled.dtx",
+                HasDrumChart = true,
+                DrumLevel = 100,
+                DifficultyLevel = 1,
+                DifficultyLabel = "basic"
+            };
+            var song = new SongEntity
+            {
+                Title = directoryName,
+                Artist = "Artist",
+                Charts = new List<SongChart> { chart }
+            };
+            var node = SongListNode.CreateSongNode(song, chart, hydratePersistedScores: false);
+            node.ExistingCharts = new[] { chart };
+
+            var content = NeonSongTransitionContent.Create(node, 0, 100, 0);
+            Assert.Equal(directoryName, content.Title);
+
+            var (_, label) = FitTitle(Fonts(), content.Title);
+            string shown = label.Run.Text;
+            Assert.DoesNotContain('\n', shown);
+            Assert.DoesNotContain('\r', shown);
+            Assert.DoesNotContain('\t', shown);
+            Assert.DoesNotContain("  ", shown);
+            if (cut)
+            {
+                Assert.EndsWith("...", shown);
+                Assert.StartsWith(shown[..^3], expected);
+            }
+            else
+            {
+                Assert.Equal(expected, shown);
+            }
+            Assert.True(SongTransitionNeonLayout.Title.FitsPanel(label));
+            AssertInsideTitlePanel(label);
+        }
+    }
+
     [Theory]
     [InlineData(2, "Solar Veil")]      // NeonFace.Marker62
     [InlineData(1, "Solar Veil")]      // NeonFace.Marker37
@@ -582,6 +640,16 @@ public sealed class NeonSongTransitionTextTests
         Assert.Equal(left + contentWidth, cells[2].ValueLeft.X + widths[2], 3);
     }
 
+    private static Vector2 DrawnTopLeft(NeonLabel label)
+    {
+        var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
+        var position = NeonGradientText.MeasureTarget(new[] { (label, topLeft) }).Position;
+        var at = topLeft - position;
+        return new Vector2(
+            position.X + MathF.Round(at.X),
+            position.Y + MathF.Round(at.Y));
+    }
+
     private static void AssertInsideTitlePanel(NeonLabel label)
     {
         var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
@@ -591,14 +659,15 @@ public sealed class NeonSongTransitionTextTests
         var pivot = SongTransitionNeonLayout.Title.PivotPoint(label);
         Assert.Equal(SongTransitionNeonLayout.Title.Left.Y + label.Drop, pivot.Y, 3);
 
+        var drawn = DrawnTopLeft(label);
         var rotation = Matrix.CreateRotationZ(
             MathHelper.ToRadians(SongTransitionNeonLayout.Title.RotationDegrees));
         var corners = new[]
         {
-            topLeft,
-            topLeft + new Vector2(label.Size.X, 0f),
-            topLeft + label.Size,
-            topLeft + new Vector2(0f, label.Size.Y)
+            drawn,
+            drawn + new Vector2(label.Size.X, 0f),
+            drawn + label.Size,
+            drawn + new Vector2(0f, label.Size.Y)
         };
         foreach (var corner in corners)
         {
@@ -609,22 +678,23 @@ public sealed class NeonSongTransitionTextTests
                 SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
             Assert.InRange(rotated.Y, 0f, SongTransitionNeonLayout.Screen.Height);
         }
+        Assert.True(SongTransitionNeonLayout.Title.FitsPanel(label));
         AssertRotatedInkInsidePanel(label);
     }
 
     private static void AssertRotatedInkInsidePanel(NeonLabel label)
     {
         var ink = GlyphInk(label);
-        var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
+        var drawn = DrawnTopLeft(label);
         var pivot = SongTransitionNeonLayout.Title.PivotPoint(label);
         var rotation = Matrix.CreateRotationZ(
             MathHelper.ToRadians(SongTransitionNeonLayout.Title.RotationDegrees));
         foreach (var corner in new[]
                  {
-                     topLeft + new Vector2(ink.Left, ink.Top),
-                     topLeft + new Vector2(ink.Right, ink.Top),
-                     topLeft + new Vector2(ink.Right, ink.Bottom),
-                     topLeft + new Vector2(ink.Left, ink.Bottom)
+                     drawn + new Vector2(ink.Left, ink.Top),
+                     drawn + new Vector2(ink.Right, ink.Top),
+                     drawn + new Vector2(ink.Right, ink.Bottom),
+                     drawn + new Vector2(ink.Left, ink.Bottom)
                  })
         {
             var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
