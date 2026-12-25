@@ -28,8 +28,35 @@ namespace DTXMania.Game.Lib.Stage.Neon
             _copies = copies;
         }
 
-        /// <summary>Top left of the texture on screen, before any slant or turn.</summary>
+        /// <summary>
+        /// Top left of the texture on screen, before any slant or turn.
+        /// </summary>
         public Vector2 Position { get; }
+
+        /// <summary>
+        /// Position and pixel size of the texture <see cref="Render"/> makes for
+        /// <paramref name="parts"/>: the labels' boxes plus any glyph ink overhang and
+        /// <see cref="Padding"/> pixels on every side.
+        /// </summary>
+        internal static (Vector2 Position, Point Size) MeasureTarget(
+            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts)
+        {
+            var min = new Vector2(float.MaxValue);
+            var max = new Vector2(float.MinValue);
+            foreach (var (label, topLeft) in parts)
+            {
+                min = Vector2.Min(min, topLeft);
+                max = Vector2.Max(max, topLeft + label.Size);
+                var ink = NeonText.InkBounds(label);
+                min = Vector2.Min(min, topLeft + new Vector2(ink.Left, ink.Top));
+                max = Vector2.Max(max, topLeft + new Vector2(ink.Right, ink.Bottom));
+            }
+            var position = new Vector2(MathF.Floor(min.X) - Padding, MathF.Floor(min.Y) - Padding);
+            var size = new Point(
+                (int)MathF.Ceiling(max.X - position.X) + Padding,
+                (int)MathF.Ceiling(max.Y - position.Y) + Padding);
+            return (position, size);
+        }
 
         /// <summary>
         /// Writes <paramref name="parts"/>, each at its screen position, into one texture.
@@ -44,16 +71,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
             IReadOnlyList<(float At, Color Color)> stops,
             IReadOnlyList<(Vector2 Offset, Color Color)> copies)
         {
-            var min = new Vector2(float.MaxValue);
-            var max = new Vector2(float.MinValue);
-            foreach (var (label, topLeft) in parts)
-            {
-                min = Vector2.Min(min, topLeft);
-                max = Vector2.Max(max, topLeft + label.Size);
-            }
-            var position = new Vector2(MathF.Floor(min.X) - Padding, MathF.Floor(min.Y) - Padding);
-            var size = new Point(
-                (int)MathF.Ceiling(max.X - position.X) + Padding, (int)MathF.Ceiling(max.Y - position.Y) + Padding);
+            var (position, size) = MeasureTarget(parts);
 
             var device = batch.GraphicsDevice;
             var target = new RenderTarget2D(

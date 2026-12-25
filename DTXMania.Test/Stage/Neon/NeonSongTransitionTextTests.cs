@@ -3,16 +3,22 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Neon;
+using DTXMania.Game.Lib.Stage.SongTransition;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
+using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 
 namespace DTXMania.Test.Stage.Neon;
 
@@ -144,6 +150,97 @@ public sealed class NeonSongTransitionTextTests
         Assert.Equal(title, label.Run.Text);
         Assert.Equal(421f, label.Size.X, 3);
         Assert.InRange(label.Size.X, 418.76f - 3f, 418.76f + 3f);
+    }
+
+    [Theory]
+    [InlineData("Violet Hour ]")]
+    [InlineData("Violet Hour }")]
+    public void Title_NaturalWidthBelowMaxWithOverhangingGlyph_ShouldStepDownToMarker37InsidePanel(string title)
+    {
+        var (face, label) = FitTitle(Fonts(), title);
+
+        Assert.Equal(NeonFace.Marker37, face);
+        Assert.Equal(title, label.Run.Text);
+        AssertRotatedInkInsidePanel(label);
+        AssertInsideTitlePanel(label);
+    }
+
+    [Fact]
+    public void Title_Marker37AdvanceAtMaxWithOverhangingGlyph_ShouldNarrowToKeepRotatedInkInsidePanel()
+    {
+        const string title = "A very long song title]";
+        var (face, label) = FitTitle(Fonts(), title);
+
+        Assert.Equal(NeonFace.Marker37, face);
+        Assert.Equal(title, label.Run.Text);
+        Assert.True(label.Run.Scale.X < label.Run.Scale.Y);
+        Assert.True(label.Size.X < SongTransitionNeonLayout.Title.MaxWidth);
+        AssertRotatedInkInsidePanel(label);
+        AssertInsideTitlePanel(label);
+    }
+
+    [Theory]
+    [InlineData("Violet Hour]")]
+    [InlineData("Violet Hour}")]
+    [InlineData("Violet Hour ]")]
+    [InlineData("Violet Hour }")]
+    public void Title_OverhangingGlyph_ShouldSizeTheGradientTargetAndKeepRotatedInkInsidePanel(string title)
+    {
+        var (face, label) = FitTitle(Fonts(), title);
+        var expectedInk = GlyphInk(label);
+        var ink = NeonText.InkBounds(label);
+
+        Assert.Equal(expectedInk.Left, ink.Left, 3);
+        Assert.Equal(expectedInk.Top, ink.Top, 3);
+        Assert.Equal(expectedInk.Right, ink.Right, 3);
+        Assert.Equal(expectedInk.Bottom, ink.Bottom, 3);
+        Assert.True(ink.Right > label.Size.X);
+
+        var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
+        var target = NeonGradientText.MeasureTarget(new[] { (label, topLeft) });
+        float targetRight = target.Position.X + target.Size.X;
+        float targetBottom = target.Position.Y + target.Size.Y;
+        float boxOnlyRight = MathF.Ceiling(topLeft.X + label.Size.X) + 2f;
+
+        Assert.True(target.Position.X <= topLeft.X + ink.Left);
+        Assert.True(target.Position.Y <= topLeft.Y + ink.Top);
+        Assert.True(targetRight >= MathF.Ceiling(topLeft.X + ink.Right) + 2f);
+        Assert.True(targetBottom >= MathF.Ceiling(topLeft.Y + MathF.Max(label.Size.Y, ink.Bottom)) + 2f);
+        Assert.True(targetRight > boxOnlyRight);
+        Assert.True(face == NeonFace.Marker62 || face == NeonFace.Marker37);
+        AssertRotatedInkInsidePanel(label);
+        AssertInsideTitlePanel(label);
+    }
+
+    [Fact]
+    public void Title_VeryLongTitleEndingInOverhangingGlyph_ShouldCutAndKeepInkInsidePanel()
+    {
+        const string title = "A very long song title that still ends in ]";
+        var (face, label) = FitTitle(Fonts(), title);
+
+        Assert.Equal(NeonFace.Marker37, face);
+        Assert.EndsWith("...", label.Run.Text);
+        AssertRotatedInkInsidePanel(label);
+        AssertInsideTitlePanel(label);
+    }
+
+    [Theory]
+    [InlineData(2, "Solar Veil")]      // NeonFace.Marker62
+    [InlineData(1, "Solar Veil")]      // NeonFace.Marker37
+    [InlineData(1, "Paper Lanterns")]  // NeonFace.Marker37
+    public void GradientText_MeasureTarget_NormalTitleShouldKeepTheBoxOnlySize(int faceValue, string title)
+    {
+        var label = Fonts().Label(
+            (NeonFace)faceValue, title, SongTransitionNeonLayout.Title.MaxWidth)!.Value;
+        var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
+        var target = NeonGradientText.MeasureTarget(new[] { (label, topLeft) });
+        var expectedPosition = new Vector2(MathF.Floor(topLeft.X) - 2f, MathF.Floor(topLeft.Y) - 2f);
+        var expectedSize = new Point(
+            (int)MathF.Ceiling(topLeft.X + label.Size.X - expectedPosition.X) + 2,
+            (int)MathF.Ceiling(topLeft.Y + label.Size.Y - expectedPosition.Y) + 2);
+
+        Assert.Equal(expectedPosition, target.Position);
+        Assert.Equal(expectedSize, target.Size);
     }
 
     [Theory]
@@ -350,6 +447,89 @@ public sealed class NeonSongTransitionTextTests
     }
 
     [Fact]
+    public void Facts_AcceptedChartExtremes_ShouldFitValuesAndKeepEveryCellInsideThePanel()
+    {
+        var chart = new SongChart
+        {
+            FilePath = "maximum.dtx",
+            HasDrumChart = true,
+            DrumLevel = 100,
+            DifficultyLevel = 3,
+            DifficultyLabel = "extreme",
+            Bpm = double.MaxValue,
+            Duration = SongChartHelper.MaxRepresentableDurationSeconds,
+            DrumNoteCount = int.MaxValue
+        };
+        var song = new SongEntity
+        {
+            Title = "Maximum",
+            Artist = "Signal Coast",
+            Charts = new List<SongChart> { chart }
+        };
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = song.Title,
+            DatabaseSong = song,
+            DatabaseChart = chart,
+            ExistingCharts = new[] { chart }
+        };
+
+        var content = NeonSongTransitionContent.Create(node, 0, 100, 0);
+        var fonts = Fonts();
+        var values = SongTransitionNeonLayout.Facts.FitValues(fonts, content.Bpm, content.Duration, content.Notes);
+        var widths = values.Select(value => SongTransitionNeonLayout.Content.LabelWidth(value!.Value)).ToArray();
+
+        Assert.Equal(double.MaxValue.ToString("F0", CultureInfo.InvariantCulture), content.Bpm);
+        Assert.Equal(
+            SongStatusPanel.FormatDuration(SongChartHelper.MaxRepresentableDurationSeconds),
+            content.Duration);
+        Assert.StartsWith("256204778:", content.Duration);
+        Assert.Equal("2,147,483,647", content.Notes);
+        Assert.All(values, value => Assert.NotNull(value));
+        Assert.All(widths, width => Assert.InRange(width, 0f, SongTransitionNeonLayout.Facts.ValueMaxWidth + 0.01f));
+        Assert.All(values, value => Assert.True(value!.Value.Run.Scale.X < value.Value.Run.Scale.Y));
+
+        float factsMin = SongTransitionNeonLayout.Facts.MinWidth(widths[0], widths[1], widths[2]);
+        Assert.True(factsMin <= SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+
+        // Production title/badge sizing gives the same row width Task 4 hands to Cells.
+        var (_, title) = SongTransitionNeonLayout.Title.Fit(fonts, content.Title);
+        var level = fonts.Label(
+            SongTransitionNeonLayout.Badge.LevelFace, content.Level, 0,
+            SongTransitionNeonLayout.Badge.LevelSpacing,
+            SongTransitionNeonLayout.Badge.LevelScale)!.Value;
+        float levelWidth = SongTransitionNeonLayout.Content.LabelWidth(
+            level, SongTransitionNeonLayout.Badge.LevelSpacing);
+        var name = fonts.Label(
+            SongTransitionNeonLayout.Badge.NameFace, content.DifficultyName,
+            SongTransitionNeonLayout.Badge.NameMaxWidth(levelWidth),
+            SongTransitionNeonLayout.Badge.NameSpacing,
+            SongTransitionNeonLayout.Badge.NameScale)!.Value;
+        float nameWidth = SongTransitionNeonLayout.Content.LabelWidth(
+            name, SongTransitionNeonLayout.Badge.NameSpacing);
+        var box = SongTransitionNeonLayout.Badge.Bounds(nameWidth, levelWidth);
+        float contentWidth = SongTransitionNeonLayout.Content.Width(title?.Size.X ?? 0f, box.Width, factsMin);
+        var cells = SongTransitionNeonLayout.Facts.Cells(contentWidth, widths[0], widths[1], widths[2]);
+
+        Assert.True(contentWidth <= SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+        Assert.Equal(3, cells.Count);
+        for (int i = 0; i < widths.Length; i++)
+        {
+            Assert.InRange(cells[i].IconBounds.Left, 625, 1180);
+            Assert.InRange(cells[i].IconBounds.Right, 625, 1180);
+            Assert.InRange(cells[i].ValueLeft.X, 625f, 1180f);
+            Assert.InRange(cells[i].ValueLeft.X + widths[i], 625f, 1180f + 0.01f);
+            if (i > 0)
+            {
+                float previousRight = cells[i - 1].ValueLeft.X + widths[i - 1];
+                Assert.True(cells[i].IconBounds.Left - previousRight >= SongTransitionNeonLayout.Facts.MinGap - 0.5f);
+            }
+        }
+        Assert.Equal(625f + contentWidth, cells[2].ValueLeft.X + widths[2], 3);
+    }
+
+    [Fact]
     public void Status_SampleMockup_RealBakedFacesShouldMatchTheMockupText()
     {
         var fonts = Fonts();
@@ -429,5 +609,92 @@ public sealed class NeonSongTransitionTextTests
                 SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
             Assert.InRange(rotated.Y, 0f, SongTransitionNeonLayout.Screen.Height);
         }
+        AssertRotatedInkInsidePanel(label);
+    }
+
+    private static void AssertRotatedInkInsidePanel(NeonLabel label)
+    {
+        var ink = GlyphInk(label);
+        var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
+        var pivot = SongTransitionNeonLayout.Title.PivotPoint(label);
+        var rotation = Matrix.CreateRotationZ(
+            MathHelper.ToRadians(SongTransitionNeonLayout.Title.RotationDegrees));
+        foreach (var corner in new[]
+                 {
+                     topLeft + new Vector2(ink.Left, ink.Top),
+                     topLeft + new Vector2(ink.Right, ink.Top),
+                     topLeft + new Vector2(ink.Right, ink.Bottom),
+                     topLeft + new Vector2(ink.Left, ink.Bottom)
+                 })
+        {
+            var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
+            Assert.InRange(
+                rotated.X,
+                SongTransitionNeonLayout.Content.PanelLeft - 0.01f,
+                SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+            Assert.InRange(rotated.Y, 0f, SongTransitionNeonLayout.Screen.Height);
+        }
+    }
+
+    /// <summary>Glyph ink measured straight from the baked font, independently of the game helper.</summary>
+    private static (float Left, float Top, float Right, float Bottom) GlyphInk(NeonLabel label)
+    {
+        var font = label.Run.Font.SpriteFont!;
+        var glyphs = font.GetGlyphs();
+        var scale = label.Run.Scale;
+        float offsetX = 0f, offsetY = 0f;
+        float left = float.MaxValue, top = float.MaxValue;
+        float right = float.MinValue, bottom = float.MinValue;
+        bool first = true, any = false;
+        foreach (char c in label.Run.Text)
+        {
+            if (c == '\r')
+                continue;
+            if (c == '\n')
+            {
+                offsetX = 0f;
+                offsetY += font.LineSpacing;
+                first = true;
+                continue;
+            }
+            if (!TryGlyph(font, glyphs, c, out var glyph))
+                continue;
+            if (first)
+            {
+                offsetX = MathF.Max(glyph.LeftSideBearing, 0f);
+                first = false;
+            }
+            else
+            {
+                offsetX += font.Spacing + glyph.LeftSideBearing;
+            }
+            if (!(char.IsWhiteSpace(c) && glyphs.ContainsKey(c))
+                && glyph.BoundsInTexture.Width > 0 && glyph.BoundsInTexture.Height > 0)
+            {
+                float inkLeft = offsetX + glyph.Cropping.X;
+                float inkTop = offsetY + glyph.Cropping.Y;
+                left = MathF.Min(left, inkLeft);
+                top = MathF.Min(top, inkTop);
+                right = MathF.Max(right, inkLeft + glyph.BoundsInTexture.Width);
+                bottom = MathF.Max(bottom, inkTop + glyph.BoundsInTexture.Height);
+                any = true;
+            }
+            offsetX += glyph.Width + glyph.RightSideBearing;
+        }
+
+        return any
+            ? (left * scale.X, top * scale.Y, right * scale.X, bottom * scale.Y)
+            : (0f, 0f, label.Size.X, label.Size.Y);
+    }
+
+    private static bool TryGlyph(
+        SpriteFont font, IReadOnlyDictionary<char, SpriteFont.Glyph> glyphs, char c,
+        out SpriteFont.Glyph glyph)
+    {
+        if (glyphs.TryGetValue(c, out glyph))
+            return true;
+        if (glyphs.TryGetValue(char.IsUpper(c) ? char.ToLower(c) : char.ToUpper(c), out glyph))
+            return true;
+        return font.DefaultCharacter is { } fallback && glyphs.TryGetValue(fallback, out glyph);
     }
 }

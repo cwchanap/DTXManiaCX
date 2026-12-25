@@ -178,15 +178,86 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>
             /// The title's face and fitted label: Marker62 when the whole title at its natural
-            /// width fits <see cref="MaxWidth"/>, else Marker37; the chosen face is narrowed to
-            /// 60% and cut with an ellipsis if it still does not fit. Null label only when the
-            /// chosen face is not loaded.
+            /// width fits <see cref="MaxWidth"/>, else Marker37; the chosen face is fitted so
+            /// both its rotated label box and real glyph ink stay in the panel (narrowing to
+            /// 60% and cutting with an ellipsis when needed). Null label only when the chosen
+            /// face is not loaded.
             /// </summary>
             public static (NeonFace Face, NeonLabel? Label) Fit(NeonFontSet fonts, string? title)
             {
                 var natural = fonts.Label(LargeFace, title);
                 var face = Face(natural?.Size.X ?? float.PositiveInfinity);
-                return (face, fonts.Label(face, title, MaxWidth));
+                if (face == LargeFace && natural is { } large && !FitsPanel(large))
+                    face = SmallFace;
+                return (face, FitToPanel(fonts, face, title));
+            }
+
+            /// <summary>
+            /// Axis-aligned screen bounds of the rotated label box and its real glyph ink
+            /// (which can overhang the measured advance, e.g. Permanent Marker's ']' or '}').
+            /// </summary>
+            public static NeonInkBounds RotatedExtent(NeonLabel label)
+            {
+                var topLeft = label.TopLeft(Left);
+                var ink = NeonText.InkBounds(label);
+                var pivot = PivotPoint(label);
+                var rotation = Matrix.CreateRotationZ(MathHelper.ToRadians(RotationDegrees));
+                var corners = new[]
+                {
+                    topLeft,
+                    topLeft + new Vector2(label.Size.X, 0f),
+                    topLeft + label.Size,
+                    topLeft + new Vector2(0f, label.Size.Y),
+                    topLeft + new Vector2(ink.Left, ink.Top),
+                    topLeft + new Vector2(ink.Right, ink.Top),
+                    topLeft + new Vector2(ink.Right, ink.Bottom),
+                    topLeft + new Vector2(ink.Left, ink.Bottom)
+                };
+                float left = float.MaxValue, top = float.MaxValue;
+                float right = float.MinValue, bottom = float.MinValue;
+                foreach (var corner in corners)
+                {
+                    var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
+                    left = MathF.Min(left, rotated.X);
+                    top = MathF.Min(top, rotated.Y);
+                    right = MathF.Max(right, rotated.X);
+                    bottom = MathF.Max(bottom, rotated.Y);
+                }
+                return new NeonInkBounds(left, top, right, bottom);
+            }
+
+            /// <summary>Whether the rotated label box and glyph ink all stay in the panel.</summary>
+            public static bool FitsPanel(NeonLabel label)
+            {
+                var extent = RotatedExtent(label);
+                const float tolerance = 0.01f;
+                return extent.Left >= Content.PanelLeft - tolerance
+                    && extent.Right <= Content.PanelLeft + Content.PanelWidth + tolerance
+                    && extent.Top >= -tolerance
+                    && extent.Bottom <= Screen.Height + tolerance;
+            }
+
+            private static NeonLabel? FitToPanel(NeonFontSet fonts, NeonFace face, string? title)
+            {
+                // NeonText.Fit caps the advance, not overhanging glyph ink; shrink the
+                // advance cap by the rotated overflow until its narrow/cut result fits too.
+                int limit = MaxWidth;
+                NeonLabel? fitted = null;
+                while (limit > 0)
+                {
+                    if (fonts.Label(face, title, limit) is not { } label)
+                        return null;
+                    fitted = label;
+                    if (FitsPanel(label))
+                        return label;
+
+                    float overrun = RotatedExtent(label).Right -
+                        (Content.PanelLeft + Content.PanelWidth);
+                    if (overrun <= 0f)
+                        return label;
+                    limit -= Math.Max(1, (int)MathF.Ceiling(overrun) + 1);
+                }
+                return fitted;
             }
 
             /// <summary>
