@@ -42,7 +42,7 @@ internal sealed class NeonSkinMock
     public Action? OnDrawString { get; set; }
     public Dictionary<string, Point> Sizes { get; } = new()
     {
-        [TexturePath.UiIcons] = new Point(384, 480),
+        [TexturePath.UiIcons] = new Point(384, 576),
         [TexturePath.PadCaps] = new Point(384, 288)
     };
     public Mock<ITexture> Fallback { get; } = new();

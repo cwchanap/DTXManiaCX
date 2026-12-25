@@ -3897,7 +3897,7 @@
       "width": 8
     },
     "Graphics/ui_icons.png": {
-      "height": 480,
+      "height": 576,
       "optional": false,
       "recipe": {
         "source": "ui_icons.png",

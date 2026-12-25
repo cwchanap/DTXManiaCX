@@ -727,9 +727,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Color ActiveColor = Color.White;
             public static readonly Color InactiveColor = new Color(150, 150, 150);
 
-            /// <summary>Whether a loaded ui_icons.png has its 4x5 cells.</summary>
+            /// <summary>Whether a loaded ui_icons.png has four columns and at least five complete rows.</summary>
             public static bool IsIconSheet(int width, int height) =>
-                width == 4 * IconCell && height == 5 * IconCell;
+                width == 4 * IconCell && height >= 5 * IconCell && height % IconCell == 0;
         }
 
         #endregion
