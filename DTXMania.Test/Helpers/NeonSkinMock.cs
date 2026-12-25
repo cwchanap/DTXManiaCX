@@ -32,9 +32,13 @@ internal sealed class NeonSkinMock
 
     public string? Missing { get; init; }
     public bool OfferWhiteFallback { get; init; }
+    /// <summary>Throws from the texture loader for this path (a failing loader, not a missing file).</summary>
+    public string? ThrowingTexture { get; init; }
     public string? MissingFontFamily { get; init; }
     /// <summary>Fails only this baked family-size request (e.g. Marker37 without Marker62).</summary>
     public (string Family, int Size)? MissingFont { get; init; }
+    /// <summary>Throws from the font loader for this exact family-size.</summary>
+    public (string Family, int Size)? ThrowingFont { get; init; }
     /// <summary>Size the loader hands back for a requested family-size; defaults to the request.</summary>
     public Func<string, int, int> FontSize { get; init; } = (_, size) => size;
     /// <summary>Hands out the default font for the missing family, as the resource manager does.</summary>
@@ -51,6 +55,8 @@ internal sealed class NeonSkinMock
         [TexturePath.PadCaps] = new Point(384, 288)
     };
     public Mock<ITexture> Fallback { get; } = new();
+    /// <summary>The white pixel last handed out by <c>CreateTextureFromColor</c>.</summary>
+    public Mock<ITexture>? White { get; private set; }
     public Mock<IGraphicsManager> Graphics { get; } = new();
     public List<string> Log { get; } = new();
 
@@ -117,16 +123,24 @@ internal sealed class NeonSkinMock
             resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
                 .Returns(new TryLoadTextureResult((string requested, out ITexture texture) =>
                 {
+                    if (requested == ThrowingTexture)
+                        throw new InvalidOperationException($"loading {requested} failed");
                     texture = missing
                         ? (OfferWhiteFallback ? Fallback.Object : null!)
-                        : Texture(requested);
+                        : Texture(requested).Object;
                     return !missing;
                 }));
         }
-        resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() => Texture("white"));
+        resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() =>
+        {
+            White = Texture("white");
+            return White.Object;
+        });
         resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
             .Returns((string family, int size) =>
             {
+                if (ThrowingFont is { } thrown && thrown.Family == family && thrown.Size == size)
+                    throw new InvalidOperationException($"loading {family}-{size} failed");
                 if (IsMissingFont(family, size))
                     return OfferDefaultFont ? Font(14, isDefault: true) : null!;
                 return Font(FontSize(family, size));
@@ -137,7 +151,7 @@ internal sealed class NeonSkinMock
     private bool IsMissingFont(string family, int size) =>
         family == MissingFontFamily || (MissingFont is { } missing && missing.Family == family && missing.Size == size);
 
-    private ITexture Texture(string path)
+    private Mock<ITexture> Texture(string path)
     {
         var size = Sizes.TryGetValue(path, out var known) ? known : new Point(100, 100);
         var texture = new Mock<ITexture>();
@@ -146,7 +160,7 @@ internal sealed class NeonSkinMock
         if (UnreadablePadPixels && path == TexturePath.PadCaps)
             texture.SetupGet(t => t.Texture).Throws(new InvalidOperationException("unreadable"));
         _textures.Add(texture);
-        return texture.Object;
+        return texture;
     }
 
     private IFont Font(int size, bool isDefault = false)

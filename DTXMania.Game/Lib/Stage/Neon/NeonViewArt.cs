@@ -25,9 +25,12 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>
         /// Null, with nothing held and one line logged naming the screen, when one of
         /// <paramref name="files"/> is missing or a shared sheet has the wrong size.
+        /// <paramref name="logLoadFailures"/> adds a debug entry for a throwing loader; the
+        /// loading screen turns it off so its single unavailable line is the only one.
         /// </summary>
         public static NeonViewArt? TryLoad(
-            IResourceManager resources, ILogger? logger, IReadOnlyList<string> files, string screenName)
+            IResourceManager resources, ILogger? logger, IReadOnlyList<string> files, string screenName,
+            bool logLoadFailures = true)
         {
             var textures = new Dictionary<string, ITexture>(files.Count);
             foreach (var path in files)
@@ -39,7 +42,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 }
                 catch (Exception ex)
                 {
-                    logger?.LogDebug(ex, "Loading {File} failed", path);
+                    if (logLoadFailures)
+                        logger?.LogDebug(ex, "Loading {File} failed", path);
                 }
 
                 if (texture != null && HasItsCells(path, texture))

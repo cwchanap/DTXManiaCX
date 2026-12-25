@@ -182,6 +182,23 @@ public sealed class NeonSongTransitionViewTests
         Assert.Contains("loading screen", line);
     }
 
+    [Theory]
+    [InlineData("texture")]
+    [InlineData("font")]
+    public void TryCreate_WhenALoaderThrows_ShouldLogOnlyOneUnavailableLineAndHoldNothing(string failing)
+    {
+        var skin = failing == "texture"
+            ? new NeonSkinMock { ThrowingTexture = TexturePath.NeonTransitionDisk }
+            : new NeonSkinMock { ThrowingFont = ("Oxanium", 23) };
+
+        Assert.Null(skin.CreateTransitionView(null, SampleContent()));
+
+        skin.AssertNothingHeld();
+        var line = Assert.Single(skin.Log);
+        Assert.Contains("unavailable", line);
+        Assert.Contains("loading screen", line);
+    }
+
     [Fact]
     public void CreateTransitionView_WithoutJacket_ShouldKeepNoJacketOrBackdrop()
     {
@@ -274,6 +291,40 @@ public sealed class NeonSongTransitionViewTests
     }
 
     [GraphicsFact]
+    public void RenderBackdrop_WhenALaterStepThrows_ShouldDisposeCompletedTargetsRestoreThePreviousTargetAndCloseBatch()
+    {
+        using var service = new TestGraphicsDeviceService();
+        var device = service.RequiredDevice;
+        using var batch = new SpriteBatch(device);
+        using var jacketTexture = new Texture2D(device, 400, 400);
+        var jacket = Jacket(jacketTexture);
+        using var outer = new RenderTarget2D(device, 4, 4);
+        var created = new List<RenderTarget2D>();
+        device.SetRenderTarget(outer);
+
+        var failure = Assert.Throws<InvalidOperationException>(() => NeonSongTransitionView.RenderBackdrop(
+            device, batch, jacket, (width, height) =>
+            {
+                if (width == 100)
+                    throw new InvalidOperationException("no target");
+                var target = new RenderTarget2D(
+                    device, width, height, false, SurfaceFormat.Color, DepthFormat.None, 0,
+                    RenderTargetUsage.PreserveContents);
+                created.Add(target);
+                return target;
+            }));
+
+        Assert.Equal("no target", failure.Message);
+        Assert.Equal(new[] { 400, 200 }, created.Select(target => target.Width));
+        Assert.All(created, target => Assert.True(target.IsDisposed));
+        Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
+        // A begun batch would throw here.
+        batch.Begin();
+        batch.End();
+        device.SetRenderTarget(null);
+    }
+
+    [GraphicsFact]
     public void Update_DeviceReset_ShouldReplaceTheTitleAndBackdropAndReleaseDisposeThem()
     {
         using var service = new TestGraphicsDeviceService();
@@ -303,6 +354,66 @@ public sealed class NeonSongTransitionViewTests
         Assert.NotSame(firstBackdrop, secondBackdrop);
         Assert.True(firstTitle.IsDisposed);
         Assert.True(firstBackdrop.IsDisposed);
+        Assert.False(secondTitle.IsDisposed);
+        Assert.False(secondBackdrop.IsDisposed);
+        Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
+
+        view.Release();
+        Assert.True(secondTitle.IsDisposed);
+        Assert.True(secondBackdrop.IsDisposed);
+        skin.AssertNothingHeld();
+        device.SetRenderTarget(null);
+    }
+
+    [GraphicsFact]
+    public void Update_AfterDeviceReset_WhenTheFirstRebuildThrows_ShouldStayStaleAndRetryOnTheNextUpdate()
+    {
+        using var service = new TestGraphicsDeviceService();
+        var device = service.RequiredDevice;
+        var written = new List<RenderTarget2D>();
+        var throwOnDraw = false;
+        var skin = new NeonSkinMock { Device = device };
+        skin.OnDrawString = () =>
+        {
+            if (throwOnDraw)
+                throw new InvalidOperationException("bad glyph");
+            written.Add((RenderTarget2D)device.GetRenderTargets().Single().RenderTarget);
+        };
+        using var jacketTexture = new Texture2D(device, 400, 400);
+        var jacket = Jacket(jacketTexture);
+        var view = skin.CreateTransitionView(jacket, SampleContent())!;
+        using var outer = new RenderTarget2D(device, 4, 4);
+        device.SetRenderTarget(outer);
+
+        view.Update(0);
+        var firstTitle = Assert.Single(written);
+        var firstBackdrop = GetPrivateField<RenderTarget2D>(view, "_backdrop")!;
+
+        skin.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
+        throwOnDraw = true;
+
+        var failure = Record.Exception(() => view.Update(0.1));
+
+        Assert.Null(failure);
+        Assert.True(GetPrivateField<bool>(view, "_stale"));
+        Assert.True(firstTitle.IsDisposed);
+        Assert.True(firstBackdrop.IsDisposed);
+        Assert.Null(GetPrivateField<NeonGradientText?>(view, "_titleText"));
+        Assert.Null(GetPrivateField<RenderTarget2D?>(view, "_backdrop"));
+        Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
+        var batch = GetPrivateField<SpriteBatch>(view, "_textBatch")!;
+        batch.Begin();
+        batch.End();
+
+        throwOnDraw = false;
+        view.Update(0.2);
+
+        Assert.False(GetPrivateField<bool>(view, "_stale"));
+        var secondTitle = written[^1];
+        var secondBackdrop = GetPrivateField<RenderTarget2D>(view, "_backdrop")!;
+        Assert.NotSame(firstTitle, secondTitle);
+        Assert.NotSame(firstBackdrop, secondBackdrop);
+        Assert.Equal(new Point(100, 100), new Point(secondBackdrop.Width, secondBackdrop.Height));
         Assert.False(secondTitle.IsDisposed);
         Assert.False(secondBackdrop.IsDisposed);
         Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
@@ -389,6 +500,17 @@ public sealed class NeonSongTransitionViewTests
         Assert.Null(GetPrivateField<RenderTarget2D?>(view, "_backdrop"));
         Assert.NotNull(GetPrivateField<NeonGradientText?>(view, "_titleText"));
         Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
+        skin.White!.Verify(texture => texture.Draw(
+            It.IsAny<SpriteBatch>(),
+            new Rectangle(
+                SongTransitionNeonLayout.Jacket.Center.ToPoint(),
+                new Point(SongTransitionNeonLayout.Jacket.PictureSize)),
+            new Rectangle(0, 0, 1, 1),
+            SongTransitionNeonLayout.Jacket.PlaceholderColor,
+            MathHelper.ToRadians(SongTransitionNeonLayout.Jacket.RotationDegrees),
+            new Vector2(0.5f, 0.5f),
+            SpriteEffects.None,
+            0f), Times.Once);
         view.Release();
         skin.AssertNothingHeld();
         device.SetRenderTarget(null);
@@ -401,9 +523,13 @@ public sealed class NeonSongTransitionViewTests
         var device = service.RequiredDevice;
         var skin = new NeonSkinMock { Device = device };
         using var one = new Texture2D(device, 1, 1);
-        var jacket = Jacket(one);
-        var view = skin.CreateTransitionView(jacket, SampleContent())!;
+        var jacket = new Mock<ITexture>();
+        jacket.SetupGet(texture => texture.Width).Returns(1);
+        jacket.SetupGet(texture => texture.Height).Returns(1);
+        jacket.SetupGet(texture => texture.Texture).Returns(one);
+        using var batch = new SpriteBatch(device);
         using var outer = new RenderTarget2D(device, 4, 4);
+        var view = skin.CreateTransitionView(jacket.Object, SampleContent())!;
         device.SetRenderTarget(outer);
 
         view.Update(0);
@@ -411,6 +537,32 @@ public sealed class NeonSongTransitionViewTests
         var backdrop = GetPrivateField<RenderTarget2D>(view, "_backdrop")!;
         Assert.Equal(new Point(1, 1), new Point(backdrop.Width, backdrop.Height));
         Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
+
+        view.Draw(batch);
+
+        var picture = new Rectangle(
+            SongTransitionNeonLayout.Jacket.Center.ToPoint(),
+            new Point(SongTransitionNeonLayout.Jacket.PictureSize));
+        var source = SongTransitionNeonLayout.Jacket.PictureSource(1, 1);
+        jacket.Verify(texture => texture.Draw(
+            It.IsAny<SpriteBatch>(),
+            picture,
+            source,
+            Color.White,
+            MathHelper.ToRadians(SongTransitionNeonLayout.Jacket.RotationDegrees),
+            source.Size.ToVector2() / 2f,
+            SpriteEffects.None,
+            0f), Times.Once);
+        skin.White!.Verify(texture => texture.Draw(
+            It.IsAny<SpriteBatch>(),
+            It.IsAny<Rectangle>(),
+            It.IsAny<Rectangle?>(),
+            SongTransitionNeonLayout.Jacket.PlaceholderColor,
+            It.IsAny<float>(),
+            It.IsAny<Vector2>(),
+            It.IsAny<SpriteEffects>(),
+            It.IsAny<float>()), Times.Never);
+
         view.Release();
         Assert.True(backdrop.IsDisposed);
         skin.AssertNothingHeld();

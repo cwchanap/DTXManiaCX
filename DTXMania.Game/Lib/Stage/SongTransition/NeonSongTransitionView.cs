@@ -61,6 +61,7 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
         private SpriteBatch? _textBatch;
         private double _elapsed;
         private bool _stale = true;
+        private bool _built;
         private bool _released;
 
         private NeonSongTransitionView(
@@ -95,11 +96,11 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
             NeonFontSet? fonts = null;
             try
             {
-                art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
+                art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName, logLoadFailures: false);
                 if (art != null)
                 {
                     art.Prepare(resources);
-                    fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);
+                    fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName, logLoadFailures: false);
                     if (fonts != null && HasBakedSizes(fonts, logger))
                     {
                         return new NeonSongTransitionView(
@@ -132,8 +133,18 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
             if (!_stale)
                 return;
 
-            _stale = false;
-            Rebuild();
+            try
+            {
+                Rebuild();
+                _stale = false;
+                _built = true;
+            }
+            catch when (_built)
+            {
+                // A device-reset rebuild failed after the screen was already shown: keep
+                // _stale so the next update retries, and let the stage keep updating.
+                // Activation failures still reach the stage, which falls back to classic.
+            }
         }
 
         /// <summary>Begins and ends its own batches.</summary>

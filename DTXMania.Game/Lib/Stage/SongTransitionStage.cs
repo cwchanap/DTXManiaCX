@@ -116,6 +116,11 @@ namespace DTXMania.Game.Lib.Stage
 
         public override void Activate(StageTransitionPayload? payload = null)
         {
+            // Match BaseStage: an active stage ignores a repeated Activate, so the
+            // view, SpriteBatch and resources of the first activation stay owned once.
+            if (_currentPhase != StagePhase.Inactive)
+                return;
+
             base.Activate(payload);
 
             // Get song information from the typed play request
