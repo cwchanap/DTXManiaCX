@@ -281,6 +281,48 @@ public sealed class NeonFontSetTests
         Assert.Equal(12f / 13f, label.Run.Scale.Y, 3);
     }
 
+    [Theory]
+    [InlineData(NeonAlignCase.Left, 1.5f)]
+    [InlineData(NeonAlignCase.Center, 1.5f)]
+    [InlineData(NeonAlignCase.Right, 1.5f)]
+    [InlineData(NeonAlignCase.Left, -1f)]
+    [InlineData(NeonAlignCase.Center, -1f)]
+    [InlineData(NeonAlignCase.Right, -1f)]
+    public void TopLeft_SpacedLabel_ShouldAlignByTheSpacedWidth(int alignCase, float spacing)
+    {
+        var label = Fonts().Label(NeonFace.Black17, "EXTREME")!.Value;
+        var anchor = new Vector2(400f, 300f);
+        var align = (NeonAlign)alignCase;
+        float width = label.Width(spacing);
+        float share = align == NeonAlign.Center ? 0.5f : align == NeonAlign.Right ? 1f : 0f;
+
+        Assert.NotEqual(label.Size.X, width);
+        Assert.Equal(label.Size.X + spacing * ("EXTREME".Length - 1), width, 3);
+
+        var topLeft = label.TopLeft(anchor, align, spacing);
+
+        Assert.Equal(400f - width * share, topLeft.X, 3);
+        Assert.Equal(label.TopLeft(anchor, align).Y, topLeft.Y, 3);
+    }
+
+    [Fact]
+    public void Label_WithScale_ShouldScaleGlyphsTheLineBoxAndTheCapDrop()
+    {
+        var title = Fonts(new[] { NeonFace.Marker62 })
+            .Label(NeonFace.Marker62, "Solar Veil", 0, 0f, 0.5f)!.Value;
+        var name = Fonts(new[] { NeonFace.Black17 })
+            .Label(NeonFace.Black17, "EXTREME", 0, 0f, 0.9f)!.Value;
+
+        Assert.Equal(new Vector2(0.5f, 0.5f), title.Run.Scale);
+        Assert.Equal(210.5f, title.Size.X, 3);
+        Assert.Equal(59.5f, title.Size.Y, 3);
+        Assert.Equal(-1.25f, title.Drop, 3);
+        Assert.Equal(new Vector2(0.9f, 0.9f), name.Run.Scale);
+        Assert.Equal(99f, name.Size.X, 3);
+        Assert.Equal(31.5f, name.Size.Y, 3);
+        Assert.Equal(0f, name.Drop, 3);
+    }
+
     [Fact]
     public void Write_WhenDrawingThrows_ShouldGiveTheSharedFaceItsSpacingBack()
     {

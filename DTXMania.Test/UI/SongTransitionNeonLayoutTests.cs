@@ -249,13 +249,16 @@ namespace DTXMania.Test.UI
             Assert.Equal(45f, SongTransitionNeonLayout.Content.LabelWidth(label), 3);
             Assert.Equal(47f, SongTransitionNeonLayout.Content.LabelWidth(label, 1f), 3);
             Assert.Equal(44f, SongTransitionNeonLayout.Content.LabelWidth(label, -0.5f), 3);
+            Assert.Equal(45f, label.Width(), 3);
+            Assert.Equal(47f, label.Width(1f), 3);
+            Assert.Equal(44f, label.Width(-0.5f), 3);
         }
 
         [Theory]
         [InlineData(0f, 2)]      // NeonFace.Marker62
         [InlineData(500f, 2)]    // NeonFace.Marker62
-        [InlineData(555f, 2)]    // NeonFace.Marker62
-        [InlineData(555.01f, 1)] // NeonFace.Marker37
+        [InlineData(549f, 2)]    // NeonFace.Marker62
+        [InlineData(549.01f, 1)] // NeonFace.Marker37
         [InlineData(1200f, 1)]   // NeonFace.Marker37
         public void Title_Face_ShouldUseMarker62WhenItFitsThePanelOtherwiseMarker37(
             float widthAt62, int expected)
@@ -264,15 +267,65 @@ namespace DTXMania.Test.UI
         }
 
         [Fact]
-        public void Title_ShouldMatchTheMockupPanelPlacementAndSwoosh()
+        public void Title_ShouldMatchTheMockupRotationCentreInkAnchorAndSwoosh()
         {
-            Assert.Equal(new Vector2(625f, 285f), Layout.Title.Left);
-            Assert.Equal(555, Layout.Title.MaxWidth);
+            // Y is the mockup title's actual ink centre (Brush 81 px: 289.5), not its line-box
+            // centre (285.5); X adds the -3 degree overhang so every rotated corner stays in the panel.
+            Assert.Equal(new Vector2(628.2f, 289.5f), Layout.Title.Left);
+            Assert.Equal(549, Layout.Title.MaxWidth);
             Assert.Equal(NeonFace.Marker62, Layout.Title.LargeFace);
             Assert.Equal(NeonFace.Marker37, Layout.Title.SmallFace);
             Assert.Equal(-3f, Layout.Title.RotationDegrees);
-            Assert.Equal(0.4f, Layout.Title.Pivot);
+            Assert.Equal(0.5f, Layout.Title.Pivot);
             Assert.Equal(new Rectangle(620, 317, 413, 24), Layout.Title.Swoosh(400f));
+        }
+
+        [Fact]
+        public void Title_PivotPoint_ShouldBeTheLabelBoxCentreIncludingItsCapDrop()
+        {
+            var font = new Mock<IFont>();
+            font.Setup(f => f.MeasureString("Hi")).Returns(new Vector2(300f, 100f));
+            var label = new NeonLabel(
+                new NeonRun(font.Object, "Hi", Vector2.One), new Vector2(300f, 100f), -2.5f);
+
+            var pivot = Layout.Title.PivotPoint(label);
+
+            Assert.Equal(Layout.Title.Left.X + 150f, pivot.X, 3);
+            Assert.Equal(Layout.Title.Left.Y + label.Drop, pivot.Y, 3);
+            Assert.Equal(287f, pivot.Y, 3);
+        }
+
+        [Theory]
+        [InlineData(119f, -2.5f)] // Marker62 line box and cap drop
+        [InlineData(71f, -1.5f)]  // Marker37 line box and cap drop
+        public void Title_RotatedBounds_ShouldStayInsideThePanelForTheWidestFittedTitle(
+            float height, float drop)
+        {
+            var label = new NeonLabel(
+                new NeonRun(new Mock<IFont>().Object, "Title", Vector2.One),
+                new Vector2(Layout.Title.MaxWidth, height), drop);
+            var pivot = Layout.Title.PivotPoint(label);
+            var topLeft = label.TopLeft(Layout.Title.Left);
+            var rotation = Matrix.CreateRotationZ(
+                MathHelper.ToRadians(Layout.Title.RotationDegrees));
+
+            Assert.All(
+                new[]
+                {
+                    topLeft,
+                    topLeft + new Vector2(label.Size.X, 0f),
+                    topLeft + label.Size,
+                    topLeft + new Vector2(0f, label.Size.Y)
+                },
+                corner =>
+                {
+                    var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
+                    Assert.InRange(
+                        rotated.X,
+                        Layout.Content.PanelLeft - 0.01f,
+                        Layout.Content.PanelLeft + Layout.Content.PanelWidth + 0.01f);
+                    Assert.InRange(rotated.Y, 0f, Layout.Screen.Height);
+                });
         }
 
         [Fact]
@@ -281,6 +334,7 @@ namespace DTXMania.Test.UI
             Assert.Equal(new Vector2(625f, 368f), Layout.Artist.Left);
             Assert.Equal(555, Layout.Artist.MaxWidth);
             Assert.Equal(1.3f, Layout.Artist.Spacing);
+            Assert.Equal(NeonFace.Medium19, Layout.Artist.Face);
         }
 
         [Fact]
@@ -296,7 +350,11 @@ namespace DTXMania.Test.UI
             Assert.Equal(22f, Layout.Badge.Gap);
             Assert.Equal(-10f, Layout.Badge.SkewDegrees);
             Assert.Equal(183f, Layout.Badge.TextCenterY);
-            Assert.Equal(1f, Layout.Badge.NameSpacing);
+            Assert.Equal(NeonFace.Black17, Layout.Badge.NameFace);
+            Assert.Equal(0.9f, Layout.Badge.NameScale);
+            Assert.Equal(0f, Layout.Badge.NameSpacing);
+            Assert.Equal(NeonFace.Oxanium23, Layout.Badge.LevelFace);
+            Assert.Equal(0.89f, Layout.Badge.LevelScale);
             Assert.Equal(-1f, Layout.Badge.LevelSpacing);
             Assert.Equal(214f, Layout.Badge.BoxWidth(100f, 52f), 3);
             Assert.Equal(new Rectangle(625, 162, 214, 42), box);
@@ -359,6 +417,25 @@ namespace DTXMania.Test.UI
             Assert.Equal(446f, Layout.Facts.IconCenterY);
             Assert.Equal(445f, Layout.Facts.ValueCenterY);
             Assert.Equal(358f, Layout.Facts.MinWidth(45f, 55f, 75f), 3);
+            Assert.Equal(NeonFace.Oxanium23, Layout.Facts.ValueFace);
+            Assert.Equal(0.87f, Layout.Facts.ValueScale);
+            Assert.Equal(124, Layout.Facts.ValueMaxWidth);
+            Assert.Equal(555f, Layout.Facts.MinWidth(
+                Layout.Facts.ValueMaxWidth, Layout.Facts.ValueMaxWidth, Layout.Facts.ValueMaxWidth), 3);
+        }
+
+        [Fact]
+        public void Facts_Cells_AtTheValueMaxWidth_ShouldFillThePanelWithMinimumGaps()
+        {
+            var cells = Layout.Facts.Cells(555f, 124f, 124f, 124f);
+
+            Assert.Equal(new Rectangle(625, 428, 36, 36), cells[0].IconBounds);
+            Assert.Equal(new Rectangle(819, 428, 36, 36), cells[1].IconBounds);
+            Assert.Equal(new Rectangle(1013, 428, 36, 36), cells[2].IconBounds);
+            Assert.Equal(new Vector2(668f, 445f), cells[0].ValueLeft);
+            Assert.Equal(new Vector2(862f, 445f), cells[1].ValueLeft);
+            Assert.Equal(new Vector2(1056f, 445f), cells[2].ValueLeft);
+            Assert.Equal(1180f, cells[2].ValueLeft.X + 124f, 3);
         }
 
         [Fact]
@@ -391,6 +468,8 @@ namespace DTXMania.Test.UI
             Assert.Equal(new Vector2(68f, 626f), Layout.Status.LoadingLeft);
             Assert.Equal(new Vector2(1212f, 626f), Layout.Status.PercentRight);
             Assert.Equal(new Vector2(640f, 626f), Layout.Status.PlaybackCenter);
+            Assert.Equal(NeonFace.Black17, Layout.Status.Face);
+            Assert.Equal(0f, Layout.Status.Spacing);
             Assert.Equal(626f, Layout.Status.TextCenterY);
             Assert.Equal(900, Layout.Status.PlaybackMaxWidth);
             Assert.Equal(Layout.Status.TextCenterY, Layout.Status.LoadingLeft.Y);

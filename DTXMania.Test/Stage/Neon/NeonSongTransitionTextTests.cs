@@ -4,6 +4,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.UI.Layout;
@@ -22,6 +23,16 @@ public sealed class NeonSongTransitionTextTests
 {
     private const string LongLatinTitle = "A very long song title that cannot possibly fit in the panel";
     private const string LongJapaneseTitle = "とても長い曲名で一行には収まらないものをここに書く";
+
+    // Mockup measurements at 1280x720 (Loading.css/Loading.png, DOM/canvas at 1x):
+    // badge box 214x42, badge name "EXTREME" ~100 px, level "7.35" ~52.6 px,
+    // facts "176"/"3:42"/"1,186" 46.82/54.57/70.17 px, status "LOADING"/"78%" 106.75/47.62 px.
+    private const float MockupBadgeBox = 214f;
+    private const float MockupBadgeNameWidth = 100.8f;
+    private const float MockupBadgeLevelWidth = 52.6f;
+    private static readonly float[] MockupFactWidths = { 46.82f, 54.57f, 70.17f };
+    private const float MockupLoadingWidth = 106.75f;
+    private const float MockupPercentWidth = 47.62f;
 
     private static readonly ConcurrentDictionary<string, SpriteFont> Baked = new();
 
@@ -42,17 +53,16 @@ public sealed class NeonSongTransitionTextTests
             faces ?? new[]
             {
                 NeonFace.Marker62, NeonFace.Marker37, NeonFace.Medium19,
-                NeonFace.Black19, NeonFace.Oxanium26
+                NeonFace.Black17, NeonFace.Oxanium23
             },
             "loading screen")!;
     }
 
     private static (NeonFace Face, NeonLabel Label) FitTitle(NeonFontSet fonts, string title)
     {
-        var natural = fonts.Label(NeonFace.Marker62, title)!.Value;
-        var face = SongTransitionNeonLayout.Title.Face(natural.Size.X);
-        var label = fonts.Label(face, title, SongTransitionNeonLayout.Title.MaxWidth)!.Value;
-        return (face, label);
+        var (face, label) = SongTransitionNeonLayout.Title.Fit(fonts, title);
+        Assert.NotNull(label);
+        return (face, label!.Value);
     }
 
     [Theory]
@@ -124,6 +134,18 @@ public sealed class NeonSongTransitionTextTests
         AssertInsideTitlePanel(label);
     }
 
+    [Fact]
+    public void Title_SampleMockup_RealBakedWidthShouldMatchTheMockup()
+    {
+        const string title = "Solar Veil";
+        var (face, label) = FitTitle(Fonts(), title);
+
+        Assert.Equal(NeonFace.Marker62, face);
+        Assert.Equal(title, label.Run.Text);
+        Assert.Equal(421f, label.Size.X, 3);
+        Assert.InRange(label.Size.X, 418.76f - 3f, 418.76f + 3f);
+    }
+
     [Theory]
     [InlineData("Signal Coast")]
     [InlineData(LongLatinTitle)]
@@ -132,7 +154,7 @@ public sealed class NeonSongTransitionTextTests
     {
         var fonts = Fonts();
         var label = fonts.Label(
-            NeonFace.Medium19, artist, SongTransitionNeonLayout.Artist.MaxWidth,
+            SongTransitionNeonLayout.Artist.Face, artist, SongTransitionNeonLayout.Artist.MaxWidth,
             SongTransitionNeonLayout.Artist.Spacing)!.Value;
 
         float width = SongTransitionNeonLayout.Content.LabelWidth(
@@ -156,7 +178,7 @@ public sealed class NeonSongTransitionTextTests
     {
         var fonts = Fonts();
         var label = fonts.Label(
-            NeonFace.Medium19, artist, SongTransitionNeonLayout.Artist.MaxWidth,
+            SongTransitionNeonLayout.Artist.Face, artist, SongTransitionNeonLayout.Artist.MaxWidth,
             SongTransitionNeonLayout.Artist.Spacing)!.Value;
 
         float width = SongTransitionNeonLayout.Content.LabelWidth(
@@ -166,10 +188,79 @@ public sealed class NeonSongTransitionTextTests
     }
 
     [Fact]
+    public void Artist_SampleMockup_RealBakedWidthShouldMatchTheMockup()
+    {
+        var label = Fonts().Label(
+            SongTransitionNeonLayout.Artist.Face, "Signal Coast", SongTransitionNeonLayout.Artist.MaxWidth,
+            SongTransitionNeonLayout.Artist.Spacing)!.Value;
+        float width = SongTransitionNeonLayout.Content.LabelWidth(
+            label, SongTransitionNeonLayout.Artist.Spacing);
+
+        Assert.Equal("Signal Coast", label.Run.Text);
+        Assert.Equal(156.3f, width, 2);
+        // Mockup: Kanit Medium 25 px, letter-spacing 1.3 px -> 154.78 px.
+        Assert.InRange(width, 154.78f - 2f, 154.78f + 2f);
+    }
+
+    [Fact]
+    public void Badge_SampleMockup_RealBakedFacesShouldMatchTheMockupBoxSizing()
+    {
+        var fonts = Fonts();
+        var level = fonts.Label(
+            SongTransitionNeonLayout.Badge.LevelFace, "7.35", 0,
+            SongTransitionNeonLayout.Badge.LevelSpacing,
+            SongTransitionNeonLayout.Badge.LevelScale)!.Value;
+        float levelWidth = SongTransitionNeonLayout.Content.LabelWidth(
+            level, SongTransitionNeonLayout.Badge.LevelSpacing);
+        var name = fonts.Label(
+            SongTransitionNeonLayout.Badge.NameFace, "EXTREME", 0,
+            SongTransitionNeonLayout.Badge.NameSpacing,
+            SongTransitionNeonLayout.Badge.NameScale)!.Value;
+        float nameWidth = SongTransitionNeonLayout.Content.LabelWidth(
+            name, SongTransitionNeonLayout.Badge.NameSpacing);
+        var box = SongTransitionNeonLayout.Badge.Bounds(nameWidth, levelWidth);
+
+        Assert.Equal("EXTREME", name.Run.Text);
+        Assert.Equal("7.35", level.Run.Text);
+        Assert.InRange(nameWidth, MockupBadgeNameWidth - 2.5f, MockupBadgeNameWidth + 1.5f);
+        Assert.InRange(levelWidth, MockupBadgeLevelWidth - 1.5f, MockupBadgeLevelWidth + 1.5f);
+        Assert.Equal(MockupBadgeBox, box.Width);
+        Assert.Equal(new Rectangle(625, 162, 214, 42), box);
+
+        // The name is left-aligned and the level right-aligned at their anchors using the
+        // spaced widths measured above.
+        var nameLeft = SongTransitionNeonLayout.Badge.NameLeft(box);
+        var levelRight = SongTransitionNeonLayout.Badge.LevelRight(box);
+        var nameTopLeft = name.TopLeft(nameLeft, NeonAlign.Left, SongTransitionNeonLayout.Badge.NameSpacing);
+        var levelTopLeft = level.TopLeft(levelRight, NeonAlign.Right, SongTransitionNeonLayout.Badge.LevelSpacing);
+        Assert.Equal(nameLeft.X, nameTopLeft.X, 3);
+        Assert.Equal(nameLeft.X + nameWidth, nameTopLeft.X + name.Width(SongTransitionNeonLayout.Badge.NameSpacing), 3);
+        Assert.Equal(levelRight.X, levelTopLeft.X + level.Width(SongTransitionNeonLayout.Badge.LevelSpacing), 3);
+        Assert.Equal(levelRight.X - levelWidth, levelTopLeft.X, 3);
+        Assert.True(nameTopLeft.X + nameWidth < levelTopLeft.X);
+        Assert.InRange(levelTopLeft.X - (nameTopLeft.X + nameWidth), 21f, 23f);
+
+        // The slanted pass places the same spaced edges on the badge anchors.
+        float lean = MathF.Tan(MathHelper.ToRadians(NeonText.SlantDegrees));
+        var nameSlanted = NeonText.SlantedTopLeft(
+            name, nameLeft, NeonAlign.Left, SongTransitionNeonLayout.Badge.NameSpacing);
+        var levelSlanted = NeonText.SlantedTopLeft(
+            level, levelRight, NeonAlign.Right, SongTransitionNeonLayout.Badge.LevelSpacing);
+        Assert.Equal(nameLeft.X, nameSlanted.X - lean * nameLeft.Y, 3);
+        Assert.Equal(
+            levelRight.X,
+            levelSlanted.X - lean * levelRight.Y + level.Width(SongTransitionNeonLayout.Badge.LevelSpacing),
+            3);
+    }
+
+    [Fact]
     public void Badge_LongNameNextToLevel360_ShouldCutTheNameAndKeepTheWholeLevelInsideThePanel()
     {
         var fonts = Fonts();
-        var level = fonts.Label(NeonFace.Oxanium26, "3.60")!.Value;
+        var level = fonts.Label(
+            SongTransitionNeonLayout.Badge.LevelFace, "3.60", 0,
+            SongTransitionNeonLayout.Badge.LevelSpacing,
+            SongTransitionNeonLayout.Badge.LevelScale)!.Value;
         Assert.Equal("3.60", level.Run.Text);
         float levelWidth = SongTransitionNeonLayout.Content.LabelWidth(
             level, SongTransitionNeonLayout.Badge.LevelSpacing);
@@ -178,7 +269,9 @@ public sealed class NeonSongTransitionTextTests
         var longName = "EXTREMELY LONG DIFFICULTY NAME " + new string('X', 60);
         int maxName = SongTransitionNeonLayout.Badge.NameMaxWidth(levelWidth);
         var name = fonts.Label(
-            NeonFace.Black19, longName, maxName, SongTransitionNeonLayout.Badge.NameSpacing)!.Value;
+            SongTransitionNeonLayout.Badge.NameFace, longName, maxName,
+            SongTransitionNeonLayout.Badge.NameSpacing,
+            SongTransitionNeonLayout.Badge.NameScale)!.Value;
         float nameWidth = SongTransitionNeonLayout.Content.LabelWidth(
             name, SongTransitionNeonLayout.Badge.NameSpacing);
 
@@ -199,12 +292,142 @@ public sealed class NeonSongTransitionTextTests
         Assert.InRange((levelRight.X - levelWidth) - (nameLeft.X + nameWidth), 21f, 23f);
     }
 
+    [Fact]
+    public void Facts_SampleMockup_RealBakedFacesShouldMatchTheMockupWidthsAndRow()
+    {
+        var fonts = Fonts();
+        var values = SongTransitionNeonLayout.Facts.FitValues(fonts, "176", "3:42", "1,186");
+        Assert.Equal(3, values.Count);
+        Assert.Equal("176", values[0]!.Value.Run.Text);
+        Assert.Equal("3:42", values[1]!.Value.Run.Text);
+        Assert.Equal("1,186", values[2]!.Value.Run.Text);
+        var widths = values.Select(value => SongTransitionNeonLayout.Content.LabelWidth(value!.Value)).ToArray();
+
+        for (int i = 0; i < widths.Length; i++)
+        {
+            Assert.InRange(widths[i], MockupFactWidths[i] - 1f, MockupFactWidths[i] + 1f);
+        }
+        Assert.Equal(46.98f, widths[0], 2);
+        Assert.Equal(54.81f, widths[1], 2);
+        Assert.Equal(70.47f, widths[2], 2);
+
+        float rowMin = SongTransitionNeonLayout.Facts.MinWidth(widths[0], widths[1], widths[2]);
+        float contentWidth = SongTransitionNeonLayout.Content.Width(
+            titleWidth: 421f, badgeWidth: 214f, factsMinWidth: rowMin);
+        Assert.Equal(421f, contentWidth, 3);
+        var cells = SongTransitionNeonLayout.Facts.Cells(contentWidth, widths[0], widths[1], widths[2]);
+        AssertInsidePanel(cells, widths, contentWidth);
+    }
+
+    [Fact]
+    public void Facts_OversizedValues_ShouldNarrowOrCutEachLabelAndKeepAllThreeCellsInsideThePanel()
+    {
+        var fonts = Fonts();
+        var values = SongTransitionNeonLayout.Facts.FitValues(
+            fonts, new string('9', 40), new string('1', 40) + ":59", new string('8', 60));
+        var widths = values.Select(value => SongTransitionNeonLayout.Content.LabelWidth(value!.Value)).ToArray();
+
+        Assert.All(widths, width => Assert.InRange(width, 0f, SongTransitionNeonLayout.Facts.ValueMaxWidth + 0.01f));
+        Assert.All(values, value => Assert.EndsWith("...", value!.Value.Run.Text));
+        Assert.All(values, value => Assert.Equal(0.6f * value!.Value.Run.Scale.Y, value.Value.Run.Scale.X, 4));
+
+        // The same shared narrow rule keeps a value that is over the cap but within 60% whole.
+        var narrowed = fonts.Label(
+            SongTransitionNeonLayout.Facts.ValueFace, "12,345,678",
+            SongTransitionNeonLayout.Facts.ValueMaxWidth, 0f,
+            SongTransitionNeonLayout.Facts.ValueScale)!.Value;
+        Assert.Equal("12,345,678", narrowed.Run.Text);
+        Assert.True(narrowed.Run.Scale.X < narrowed.Run.Scale.Y);
+        Assert.Equal(124f, SongTransitionNeonLayout.Content.LabelWidth(narrowed), 2);
+
+        float rowMin = SongTransitionNeonLayout.Facts.MinWidth(widths[0], widths[1], widths[2]);
+        Assert.True(rowMin <= SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+        float contentWidth = SongTransitionNeonLayout.Content.Width(
+            SongTransitionNeonLayout.Content.PanelWidth, SongTransitionNeonLayout.Content.PanelWidth, rowMin);
+        Assert.Equal((float)SongTransitionNeonLayout.Content.PanelWidth, contentWidth, 3);
+        var cells = SongTransitionNeonLayout.Facts.Cells(contentWidth, widths[0], widths[1], widths[2]);
+        AssertInsidePanel(cells, widths, contentWidth);
+    }
+
+    [Fact]
+    public void Status_SampleMockup_RealBakedFacesShouldMatchTheMockupText()
+    {
+        var fonts = Fonts();
+        var loading = fonts.Label(
+            SongTransitionNeonLayout.Status.Face, "LOADING", 0,
+            SongTransitionNeonLayout.Status.Spacing)!.Value;
+        var percent = fonts.Label(
+            SongTransitionNeonLayout.Status.Face, "78%", 0,
+            SongTransitionNeonLayout.Status.Spacing)!.Value;
+        float loadingWidth = SongTransitionNeonLayout.Content.LabelWidth(
+            loading, SongTransitionNeonLayout.Status.Spacing);
+        float percentWidth = SongTransitionNeonLayout.Content.LabelWidth(
+            percent, SongTransitionNeonLayout.Status.Spacing);
+
+        Assert.Equal("LOADING", loading.Run.Text);
+        Assert.Equal("78%", percent.Run.Text);
+        Assert.InRange(loadingWidth, MockupLoadingWidth - 1.5f, MockupLoadingWidth + 1.5f);
+        Assert.InRange(percentWidth, MockupPercentWidth - 1.5f, MockupPercentWidth + 1.5f);
+        Assert.Equal(107f, loadingWidth, 2);
+        Assert.Equal(47f, percentWidth, 2);
+
+        // Black17 bakes 1 px tracking (the mockup's letter-spacing: 1px) and 15 px caps
+        // (mockup ink height 15.33 px).
+        var glyph = loading.Run.Font.SpriteFont!.GetGlyphs()['L'];
+        Assert.InRange(glyph.BoundsInTexture.Height * loading.Run.Scale.Y, 14.5f, 16f);
+    }
+
+    private static void AssertInsidePanel(
+        IReadOnlyList<NeonFactCell> cells, IReadOnlyList<float> widths, float contentWidth)
+    {
+        float left = SongTransitionNeonLayout.Content.PanelLeft;
+        float right = left + SongTransitionNeonLayout.Content.PanelWidth;
+        Assert.Equal(3, cells.Count);
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var icon = cells[i].IconBounds;
+            var value = cells[i].ValueLeft;
+            Assert.InRange(icon.Left, (int)left, (int)right);
+            Assert.InRange(icon.Right, (int)left, (int)right);
+            Assert.True(value.X >= left);
+            Assert.True(value.X + widths[i] <= right + 0.01f);
+            if (i > 0)
+            {
+                float previousRight = cells[i - 1].ValueLeft.X + widths[i - 1];
+                Assert.True(
+                    icon.Left - previousRight >= SongTransitionNeonLayout.Facts.MinGap - 0.01f,
+                    $"cell {i} starts {icon.Left - previousRight} px after the previous value");
+            }
+        }
+        Assert.Equal(left + contentWidth, cells[2].ValueLeft.X + widths[2], 3);
+    }
+
     private static void AssertInsideTitlePanel(NeonLabel label)
     {
         var topLeft = label.TopLeft(SongTransitionNeonLayout.Title.Left);
         Assert.Equal(SongTransitionNeonLayout.Title.Left.X, topLeft.X, 3);
-        Assert.True(
-            topLeft.X + label.Size.X <=
-            SongTransitionNeonLayout.Title.Left.X + SongTransitionNeonLayout.Title.MaxWidth + 0.01f);
+        Assert.Equal(0.5f, SongTransitionNeonLayout.Title.Pivot);
+
+        var pivot = SongTransitionNeonLayout.Title.PivotPoint(label);
+        Assert.Equal(SongTransitionNeonLayout.Title.Left.Y + label.Drop, pivot.Y, 3);
+
+        var rotation = Matrix.CreateRotationZ(
+            MathHelper.ToRadians(SongTransitionNeonLayout.Title.RotationDegrees));
+        var corners = new[]
+        {
+            topLeft,
+            topLeft + new Vector2(label.Size.X, 0f),
+            topLeft + label.Size,
+            topLeft + new Vector2(0f, label.Size.Y)
+        };
+        foreach (var corner in corners)
+        {
+            var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
+            Assert.InRange(
+                rotated.X,
+                SongTransitionNeonLayout.Content.PanelLeft - 0.01f,
+                SongTransitionNeonLayout.Content.PanelLeft + SongTransitionNeonLayout.Content.PanelWidth + 0.01f);
+            Assert.InRange(rotated.Y, 0f, SongTransitionNeonLayout.Screen.Height);
+        }
     }
 }

@@ -86,17 +86,18 @@ namespace DTXMania.Game.Lib.Stage.Neon
             NeonLabel? label, Vector2 anchor, Color color, NeonAlign align = NeonAlign.Left, float spacing = 0f)
         {
             if (label is { } text)
-                Write(Pass(false), text, Round(text.TopLeft(anchor, align)), color, 0f, Vector2.Zero, spacing);
+                Write(Pass(false), text, Round(text.TopLeft(anchor, align, spacing)), color, 0f, Vector2.Zero, spacing);
         }
 
-        public void SlantedText(NeonLabel? label, Vector2 anchor, Color color, NeonAlign align = NeonAlign.Left)
+        /// <param name="spacing">Pixels added between letters, the same the layout measured.</param>
+        public void SlantedText(
+            NeonLabel? label, Vector2 anchor, Color color, NeonAlign align = NeonAlign.Left, float spacing = 0f)
         {
             if (label is not { } text)
                 return;
 
-            var topLeft = text.TopLeft(anchor, align);
-            var position = NeonText.SlantedPosition(topLeft, (anchor.Y - topLeft.Y) * 2f);
-            Write(Pass(true), text, Round(position), color, 0f, Vector2.Zero);
+            var position = NeonText.SlantedTopLeft(text, anchor, align, spacing);
+            Write(Pass(true), text, Round(position), color, 0f, Vector2.Zero, spacing);
         }
 
         /// <summary>Text turned about the left end of its middle line.</summary>

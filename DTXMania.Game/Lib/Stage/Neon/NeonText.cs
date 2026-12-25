@@ -42,6 +42,18 @@ namespace DTXMania.Game.Lib.Stage.Neon
             new(position.X + SlantTangent * (position.Y + height / 2f), position.Y);
 
         /// <summary>
+        /// Draw position inside <see cref="SlantMatrix"/> for <paramref name="label"/> at
+        /// <paramref name="anchor"/>, aligned by its width with <paramref name="spacing"/>
+        /// between letters and leaning about its own middle row.
+        /// </summary>
+        internal static Vector2 SlantedTopLeft(
+            NeonLabel label, Vector2 anchor, NeonAlign align = NeonAlign.Left, float spacing = 0f)
+        {
+            var topLeft = label.TopLeft(anchor, align, spacing);
+            return SlantedPosition(topLeft, (anchor.Y - topLeft.Y) * 2f);
+        }
+
+        /// <summary>
         /// The run that draws <paramref name="text"/> in a role of <paramref name="pointSize"/>.
         /// The face is <paramref name="roleFont"/> when it covers the whole string, else
         /// the CJK fallback: the first of <paramref name="fallbacks"/> (smallest first) at least
@@ -51,7 +63,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// room has to hold too. Null when neither face was loaded.
         /// </summary>
         internal static NeonRun? Fit(
-            string? text, IFont? roleFont, int pointSize, IReadOnlyList<IFont?> fallbacks, int maxWidth = 0,
+            string? text, IFont? roleFont, float pointSize, IReadOnlyList<IFont?> fallbacks, int maxWidth = 0,
             float spacing = 0f)
         {
             var fallback = fallbacks.FirstOrDefault(f => f?.Size >= pointSize)
