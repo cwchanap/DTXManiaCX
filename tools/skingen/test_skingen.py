@@ -56,7 +56,7 @@ class ArcadeSheetTests(unittest.TestCase):
             self.assertIsNone(alpha.crop((245, 0, 280, 53)).getbbox())
 
     def test_bundled_sheets_have_art_in_every_mapped_cell(self):
-        for name, rows, used in (("7_pads.png", 3, 10), ("ui_icons.png", 5, 20)):
+        for name, rows, used in (("7_pads.png", 3, 10), ("ui_icons.png", 6, 24)):
             with Image.open(os.path.join(skingen.REPO_ROOT, "System", "Graphics", name)) as sheet:
                 self.assertEqual(sheet.size, (384, 96 * rows))
                 alpha = sheet.getchannel("A")

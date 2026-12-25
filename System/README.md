@@ -45,6 +45,7 @@ The remaining UI icons are available to the other stages.
 | 2 | Left pedal, bass drum, empty, empty | Trophy, skill, combo, clear |
 | 3 | | Back, confirm, difficulty, folder |
 | 4 | | Settings, kick pedal, reset, edit |
+| 5 | | By artist (microphone), delete (trash can), download (cloud), by author (drum chart and pencil) |
 
 The chips, long notes and lane strips use the NX drum colors plus mint
 (`#35F5B4`) for ride. Keep `LANE_COLORS` in `generate_source.py` aligned

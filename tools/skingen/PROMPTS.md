@@ -961,8 +961,8 @@ Workflow: generate each image with your image AI, save into `tools/skingen/sourc
 
 ## `Graphics/ui_icons.png`
 
-- **Target size:** 384x480 (generate at 2x or larger)
+- **Target size:** 384x576 (generate at 2x or larger)
 - **Prompt:**
 
-> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. UI panel plate on transparent background: rounded-chamfered rectangle, #1E293B surface at ~92% opacity, 1px neon cyan edge stroke with soft outer glow, faint inner grid texture. Transparent 4 by 5 sheet of 96px icons for navigation, song facts, records and actions. See System/README.md for cell order.
+> Synthwave arcade game UI asset, dark slate background #0F172A, neon cyan #22D3EE and magenta #E879F9 accents, thin glowing grid lines and subtle scanlines, chamfered corners, soft neon outer glow, crisp vector-like edges, flat dark surfaces (#1E293B), high contrast, no text, no watermark, no logo. UI panel plate on transparent background: rounded-chamfered rectangle, #1E293B surface at ~92% opacity, 1px neon cyan edge stroke with soft outer glow, faint inner grid texture. Transparent 4 by 6 sheet of glossy neon 96px pictograms with dark blue outlines and upper-left highlights. Row six: stage microphone, red (#E9453A) trash can, cyan cloud with white down arrow, drum chart with vertical lanes and notes under a yellow pencil. See System/README.md for cell order.
 
