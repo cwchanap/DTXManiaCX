@@ -73,6 +73,9 @@ public sealed class NeonSongTransitionViewTests
         Assert.Equal("Signal Coast", content.Artist);
         Assert.Equal(NeonFace.Marker62, GetPrivateField<NeonFace>(view!, "_titleFace"));
         Assert.NotNull(GetPrivateField<NeonLabel?>(view!, "_title"));
+        Assert.Equal(
+            SongTransitionNeonLayout.Title.Swoosh(GetPrivateField<NeonLabel?>(view!, "_title")!.Value),
+            GetPrivateField<NeonSwooshPlacement>(view!, "_swoosh"));
         Assert.NotNull(GetPrivateField<NeonLabel?>(view!, "_artist"));
         Assert.NotNull(GetPrivateField<NeonLabel?>(view!, "_badgeName"));
         Assert.NotNull(GetPrivateField<NeonLabel?>(view!, "_badgeLevel"));

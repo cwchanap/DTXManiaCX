@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.Utilities;
@@ -32,6 +33,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
         internal const float SlantDegrees = 8f;
 
         private static readonly float SlantTangent = MathF.Tan(MathHelper.ToRadians(SlantDegrees));
+
+        private static readonly ConditionalWeakTable<SpriteFont, Dictionary<char, SpriteFont.Glyph>> GlyphTables = new();
 
         /// <summary>SpriteBatch transform of the slanted pass: letter tops lean right.</summary>
         internal static Matrix SlantMatrix => Matrix.Identity with { M21 = -SlantTangent };
@@ -89,7 +92,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
             if (font == null || string.IsNullOrEmpty(label.Run.Text) || font.Glyphs == null)
                 return new[] { box };
 
-            var glyphs = font.GetGlyphs();
+            var glyphs = GlyphTables.GetValue(font, static f => f.GetGlyphs());
             var scale = label.Run.Scale;
             float glyphSpacing = font.Spacing + (scale.X != 0f ? spacing / scale.X : 0f);
             float offsetX = 0f, offsetY = 0f;

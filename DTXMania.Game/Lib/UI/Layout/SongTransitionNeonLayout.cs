@@ -425,11 +425,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                     (int)MathF.Round((label.Size.X + SwooshPadding) * SwooshWidthScale),
                     panelRight - x);
                 width = Math.Max(1, width);
+                var quads = RotatedGlyphInkQuads(label);
                 for (int y = (int)SwooshY; y <= Screen.Height - SwooshHeight; y++)
                 {
                     var placement = new NeonSwooshPlacement(
                         new Rectangle(x, y, width, SwooshHeight), SwooshRotationDegrees);
-                    if (!SwooshOverlapsInk(label, placement))
+                    if (!SwooshOverlapsInk(quads, placement))
                         return placement;
                 }
                 return new NeonSwooshPlacement(
@@ -437,10 +438,14 @@ namespace DTXMania.Game.Lib.UI.Layout
             }
 
             /// <summary>Whether the shared swoosh art's convex hull intersects rotated glyph ink.</summary>
-            internal static bool SwooshOverlapsInk(NeonLabel label, NeonSwooshPlacement placement)
+            internal static bool SwooshOverlapsInk(NeonLabel label, NeonSwooshPlacement placement) =>
+                SwooshOverlapsInk(RotatedGlyphInkQuads(label), placement);
+
+            private static bool SwooshOverlapsInk(
+                IReadOnlyList<Vector2[]> quads, NeonSwooshPlacement placement)
             {
                 var hull = SwooshHull(placement.Bounds, placement.RotationDegrees);
-                foreach (var quad in RotatedGlyphInkQuads(label))
+                foreach (var quad in quads)
                 {
                     if (PolygonsOverlap(hull, quad))
                         return true;

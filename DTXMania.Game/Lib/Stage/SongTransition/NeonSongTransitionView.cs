@@ -44,6 +44,7 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
 
         private NeonFace _titleFace;
         private NeonLabel? _title;
+        private NeonSwooshPlacement _swoosh;
         private NeonLabel? _artist;
         private Rectangle _badgeBox;
         private NeonLabel? _badgeName;
@@ -267,6 +268,8 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
         private void BuildContent()
         {
             (_titleFace, _title) = SongTransitionNeonLayout.Title.Fit(_fonts, _content.Title);
+            if (_title is { } title)
+                _swoosh = SongTransitionNeonLayout.Title.Swoosh(title);
             _artist = string.IsNullOrEmpty(_content.Artist)
                 ? null
                 : _fonts.Label(
@@ -433,9 +436,8 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
                 _canvas.Gradient(
                     _titleText, SongTransitionNeonLayout.Title.PivotPoint(title),
                     SongTransitionNeonLayout.Title.RotationDegrees);
-                var swoosh = SongTransitionNeonLayout.Title.Swoosh(title);
                 _canvas.TurnedImage(
-                    TexturePath.NeonTitleSwoosh, swoosh.Bounds, swoosh.RotationDegrees);
+                    TexturePath.NeonTitleSwoosh, _swoosh.Bounds, _swoosh.RotationDegrees);
             }
 
             if (!string.IsNullOrEmpty(_content.Artist))
