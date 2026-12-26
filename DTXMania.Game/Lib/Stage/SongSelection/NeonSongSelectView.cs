@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
@@ -35,6 +36,39 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// </summary>
     internal sealed class NeonSongSelectView
     {
+        private static readonly string[] ArtFiles =
+        {
+            TexturePath.NeonBackground, TexturePath.NeonSongPlate, TexturePath.NeonHeader,
+            TexturePath.NeonFooterPads, TexturePath.NeonFooterKeys, TexturePath.NeonKeycap,
+            TexturePath.NeonHelp, TexturePath.NeonHelpOn,
+            TexturePath.NeonSwitchPads, TexturePath.NeonSwitchKeys,
+            TexturePath.NeonTab, TexturePath.NeonTabActive,
+            TexturePath.NeonRow, TexturePath.NeonRowSelected,
+            TexturePath.NeonJacketRing, TexturePath.NeonJacketFrame, TexturePath.NeonTitleSwoosh,
+            TexturePath.NeonFacts, TexturePath.NeonDivider,
+            TexturePath.NeonCardBasic, TexturePath.NeonCardBasicSelected,
+            TexturePath.NeonCardAdvanced, TexturePath.NeonCardAdvancedSelected,
+            TexturePath.NeonCardExtreme, TexturePath.NeonCardExtremeSelected,
+            TexturePath.NeonCardMaster, TexturePath.NeonCardMasterSelected,
+            TexturePath.NeonCardEncore, TexturePath.NeonCardEncoreSelected,
+            TexturePath.NeonCardSingle, TexturePath.NeonCardPointer,
+            TexturePath.NeonRecord, TexturePath.NeonRankEmpty,
+            TexturePath.NeonRankSS, TexturePath.NeonRankS, TexturePath.NeonRankA, TexturePath.NeonRankB,
+            TexturePath.NeonRankC, TexturePath.NeonRankD, TexturePath.NeonRankE,
+            TexturePath.UiIcons, TexturePath.PadCaps, TexturePath.DrumKitSet
+        };
+
+        private static readonly NeonFace[] Faces =
+        {
+            NeonFace.Marker23, NeonFace.Marker37, NeonFace.Medium13, NeonFace.Bold11, NeonFace.Bold12,
+            NeonFace.Bold13, NeonFace.Bold15, NeonFace.Bold18, NeonFace.Black12, NeonFace.Black17,
+            NeonFace.Black19, NeonFace.Oxanium12, NeonFace.Oxanium15, NeonFace.Oxanium18, NeonFace.Oxanium23,
+            NeonFace.Oxanium26, NeonFace.Oxanium31, NeonFace.Oxanium33, NeonFace.Oxanium38, NeonFace.Oxanium47,
+            NeonFace.Caps10
+        };
+
+        private const string ScreenName = "song select";
+
         /// <summary>The selected row draws its jacket at 68 px.</summary>
         private const int ThumbnailSize = 72;
 
@@ -93,11 +127,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             NeonFontSet? fonts = null;
             try
             {
-                art = NeonViewArt.TryLoad(resources, logger);
+                art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
                 if (art != null)
                 {
                     art.Prepare(resources);
-                    fonts = NeonFontSet.TryLoad(resources, logger);
+                    fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);
                     if (fonts != null)
                     {
                         return new NeonSongSelectView(
@@ -198,7 +232,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 bool active = cells[i].Tab == _state.Tab;
                 var slot = SongSelectionNeonLayout.Tabs.Slot(i, captions);
                 var caption = captions ? _tabCaptions[i] : null;
-                var (icon, textLeft) = SongSelectionNeonLayout.CenterIconText(
+                var (icon, textLeft) = NeonIconCells.CenterIconText(
                     new Vector2(slot.Center.X, SongSelectionNeonLayout.Tabs.ContentCenterY),
                     SongSelectionNeonLayout.Tabs.IconSize(captions, active),
                     caption?.Size.X ?? 0f);

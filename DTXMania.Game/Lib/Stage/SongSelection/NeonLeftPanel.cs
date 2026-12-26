@@ -6,6 +6,7 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
@@ -17,6 +18,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     {
         /// <summary>The mockup letter-spaces the featured artist.</summary>
         private const float ArtistSpacing = 1.5f;
+        private const int StripePitch = 5;
 
         private static readonly Color[] RecordColors =
         {
@@ -128,22 +130,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 NeonFace.Medium13, _parts.Subtitle, SongSelectionNeonLayout.Featured.ArtistMaxWidth,
                 _parts.SongDetails ? ArtistSpacing : 0f);
             _title = _fonts.Label(NeonFace.Marker37, _parts.Title, _parts.TitleMaxWidth);
-            if (_title is not { } label || label.Size.X <= 0)
-                return;
-
-            var anchor = SongSelectionNeonLayout.Featured.TitleLeft;
-            float inkHalf = NeonFontSet.Spec(NeonFace.Marker37).Size * 0.5f;
-            var glow = NeonPalette.TitleEdge * 0.07f;
-            _titleText = NeonGradientText.Render(
-                TextBatch(), new[] { (label, label.TopLeft(anchor)) }, anchor.Y - inkHalf, anchor.Y + inkHalf,
-                NeonPalette.TitleStops,
-                new (Vector2, Color)[]
-                {
-                    (new(-4f, 0f), glow), (new(4f, 0f), glow), (new(0f, -4f), glow), (new(0f, 6f), glow),
-                    (new(-3f, -3f), glow), (new(3f, -3f), glow), (new(-3f, 5f), glow), (new(3f, 5f), glow),
-                    (new(0f, 4f), NeonPalette.TitleDrop), (new(-1f, 5f), NeonPalette.TitleDrop),
-                    (new(-1f, 2f), NeonPalette.TitleEdge)
-                });
+            _titleText = _title is { } title && title.Size.X > 0
+                ? NeonGoldTitle.Render(
+                    TextBatch(), NeonFace.Marker37, title, SongSelectionNeonLayout.Featured.TitleLeft,
+                    includeGlyphInk: false)
+                : null;
         }
 
         private void BuildFacts()
@@ -162,7 +153,27 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _graphTitle = _fonts.Label(NeonFace.Caps10, "NOTES BY LANE");
             _gridLines = SongSelectionNeonLayout.Graph.GridLines(_captions);
             foreach (var bar in SongSelectionNeonLayout.Graph.Bars(_content.LaneCounts, _captions))
-                _bars.Add(NeonShapes.BarStrips(bar.Bounds, bar.Color));
+                _bars.Add(BarStrips(bar.Bounds, bar.Color));
+        }
+
+        /// <summary>
+        /// A graph bar as one strip per pixel row from the bottom: shaded towards the foot,
+        /// a dark line every fifth row and a light cap.
+        /// </summary>
+        internal static IReadOnlyList<(Rectangle Bounds, Color Color)> BarStrips(Rectangle bar, Color color)
+        {
+            var strips = new (Rectangle, Color)[bar.Height];
+            var foot = NeonPalette.Mix(color, NeonPalette.BarShade, 0.4f);
+            for (int i = 0; i < bar.Height; i++)
+            {
+                var strip = Color.Lerp(foot, color, i / MathF.Max(1f, bar.Height - 1f));
+                if (i >= bar.Height - SongSelectionNeonLayout.Graph.CapHeight)
+                    strip = NeonPalette.BarCap;
+                else if (i % StripePitch == StripePitch - 1)
+                    strip = NeonPalette.Mix(NeonPalette.BarStripe, strip, NeonPalette.BarStripeShare);
+                strips[i] = (new Rectangle(bar.X, bar.Bottom - 1 - i, bar.Width, 1), strip);
+            }
+            return strips;
         }
 
         private void BuildCards()
@@ -222,7 +233,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 {
                     (new Vector2(-2f, 0f), glow), (new Vector2(3f, 1f), glow),
                     (new Vector2(0f, -2f), glow), (new Vector2(0f, 4f), glow), style.LevelShadow
-                });
+                }, includeGlyphInk: false);
         }
 
         private void BuildRecord()
@@ -318,7 +329,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Image(TexturePath.NeonFacts, SongSelectionNeonLayout.Facts.ArtPosition);
             for (int i = 0; i < _facts.Length; i++)
             {
-                var (icon, textLeft) = SongSelectionNeonLayout.CenterIconText(
+                var (icon, textLeft) = NeonIconCells.CenterIconText(
                     SongSelectionNeonLayout.Facts.ValueCenter(i, _captions),
                     SongSelectionNeonLayout.Facts.IconSize(_captions), _facts[i]?.Size.X ?? 0f);
                 canvas.Icon(SongSelectionNeonLayout.Facts.Cells[i].Icon, icon, Color.White);
@@ -421,7 +432,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Image(record.BadgePath, SongSelectionNeonLayout.Record.Badge);
             for (int i = 0; i < _record.Length; i++)
             {
-                var (icon, textLeft) = SongSelectionNeonLayout.CenterIconText(
+                var (icon, textLeft) = NeonIconCells.CenterIconText(
                     SongSelectionNeonLayout.Record.ValueCenter(i, _captions),
                     SongSelectionNeonLayout.Record.IconSize, _record[i]?.Size.X ?? 0f);
                 canvas.Icon(SongSelectionNeonLayout.Record.Cells[i].Icon, icon, Color.White);

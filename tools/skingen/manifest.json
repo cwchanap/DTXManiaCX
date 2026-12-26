@@ -2004,6 +2004,78 @@
       },
       "width": 1280
     },
+    "Graphics/6_neon_chip.png": {
+      "height": 106,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_chip.png",
+        "type": "copy"
+      },
+      "width": 278
+    },
+    "Graphics/6_neon_chip_shade.png": {
+      "height": 106,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_chip_shade.png",
+        "type": "copy"
+      },
+      "width": 278
+    },
+    "Graphics/6_neon_disk.png": {
+      "height": 536,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_disk.png",
+        "type": "copy"
+      },
+      "width": 536
+    },
+    "Graphics/6_neon_jacket_frame.png": {
+      "height": 580,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_jacket_frame.png",
+        "type": "copy"
+      },
+      "width": 580
+    },
+    "Graphics/6_neon_progress_fill.png": {
+      "height": 60,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_progress_fill.png",
+        "type": "copy"
+      },
+      "width": 1200
+    },
+    "Graphics/6_neon_progress_stripes.png": {
+      "height": 10,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_progress_stripes.png",
+        "type": "copy"
+      },
+      "width": 1138
+    },
+    "Graphics/6_neon_progress_track.png": {
+      "height": 16,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_progress_track.png",
+        "type": "copy"
+      },
+      "width": 1144
+    },
+    "Graphics/6_neon_split.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "6_neon_split.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
     "Graphics/7_Bonus.png": {
       "height": 88,
       "optional": false,

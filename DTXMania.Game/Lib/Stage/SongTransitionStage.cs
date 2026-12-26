@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Extensions.Logging;
 using DTXMania.Game;
 using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
@@ -16,6 +17,7 @@ using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Stage.SongTransition;
 
 namespace DTXMania.Game.Lib.Stage
 {
@@ -89,6 +91,9 @@ namespace DTXMania.Game.Lib.Stage
         // Sound
         private ISound? _nowLoadingSound;
 
+        // DTXCX-97: the CX Neon loading view when the theme asks for it; null on the classic layout.
+        private NeonSongTransitionView? _neonView;
+
         // Timing
         private double _elapsedTime;
 
@@ -111,6 +116,11 @@ namespace DTXMania.Game.Lib.Stage
 
         public override void Activate(StageTransitionPayload? payload = null)
         {
+            // Match BaseStage: an active stage ignores a repeated Activate, so the
+            // view, SpriteBatch and resources of the first activation stay owned once.
+            if (_currentPhase != StagePhase.Inactive)
+                return;
+
             base.Activate(payload);
 
             // Get song information from the typed play request
@@ -128,34 +138,96 @@ namespace DTXMania.Game.Lib.Stage
             _inputManager?.ResetKeyRepeatStates();
 
             // Initialize graphics resources
-            _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
+            _spriteBatch = CreateSpriteBatch(_game.GraphicsDevice);
             _resourceManager = _game.ResourceManager;
 
-            // HPA-796: acquire the cached white pixel once per activation from the
-            // ResourceManager cache; no private 1×1 texture.
-            _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
-            _whitePixel = _whitePixelResource?.Texture;
+            var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+            if (!SongTransitionNeonLayout.UsesNeonLayout(theme) || !TryActivateNeonLayout())
+                ActivateClassicLayout();
 
-            // Load background
-            LoadBackground();
-
-            // Load sound
             LoadSound();
-
-            // Initialize UI
-            InitializeUI();
-
-            // Play the now loading sound
             PlayNowLoadingSound();
-
-            // Reset timing and start in normal phase (no fade)
             _elapsedTime = 0;
             _currentPhase = StagePhase.Normal;
-
         }
+
+        private void ActivateClassicLayout()
+        {
+            _whitePixelResource = _resourceManager!.CreateTextureFromColor(Color.White);
+            _whitePixel = _whitePixelResource?.Texture;
+            LoadBackground();
+            InitializeUI();
+        }
+
+        private bool TryActivateNeonLayout()
+        {
+            try
+            {
+                LoadPreviewImageCore(optionalDefault: true);
+
+                var config = _game.ConfigManager?.Config;
+                var playSpeedPercent = PlaySpeedRange.SnapAndClamp(
+                    config?.PlaySpeedPercent ?? PlaySpeedRange.Default);
+                var pitchSemitones = PitchRange.SnapAndClamp(
+                    config?.PitchSemitones ?? PitchRange.Default);
+                var content = NeonSongTransitionContent.Create(
+                    _selectedSong, _selectedDifficulty, playSpeedPercent, pitchSemitones);
+
+                var view = NeonSongTransitionView.TryCreate(
+                    _resourceManager!, _game.GraphicsDevice, _game.GraphicsManager, _previewTexture,
+                    content, Logger);
+                if (view == null)
+                    return false;
+
+                try
+                {
+                    // The stage is drawn before its first update, so the first frame is made here.
+                    view.Update(0);
+                }
+                catch (Exception)
+                {
+                    view.Release();
+                    throw;
+                }
+
+                _neonView = view;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "CX Neon loading screen unavailable");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// A failed Neon update or device-reset rebuild releases the view and switches this
+        /// stage to the classic loading layout on the same elapsed time and already-playing
+        /// sound, with one unavailable line and the classic resources loaded once.
+        /// </summary>
+        private void FallBackFromNeon(Exception exception)
+        {
+            _neonView?.Release();
+            _neonView = null;
+            Logger.LogWarning(exception, "CX Neon loading screen unavailable");
+            ActivateClassicLayout();
+        }
+
+        /// <summary>
+        /// Creates the <see cref="SpriteBatch"/> used by this stage. Extracted as a seam so
+        /// headless tests can activate the stage without a graphics device.
+        /// </summary>
+        protected virtual SpriteBatch? CreateSpriteBatch(GraphicsDevice graphicsDevice)
+            => graphicsDevice != null ? new SpriteBatch(graphicsDevice) : null;
+
+        /// <summary>This stage loads its own background (classic) or none (Neon); BaseStage loads none.</summary>
+        protected override string? GetBackgroundTexturePath() => null;
 
         public override void Deactivate()
         {
+            // Release the Neon view before the jacket it borrows is released.
+            _neonView?.Release();
+            _neonView = null;
 
             // Clean up UI
             if (_uiManager != null)
@@ -507,9 +579,16 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void LoadPreviewImage()
-        {
+        private void LoadPreviewImage() => LoadPreviewImageCore(optionalDefault: false);
 
+        /// <summary>
+        /// The jacket lookup shared by both layouts: preview image, then the common file
+        /// names, then the skin's default picture. With <paramref name="optionalDefault"/>
+        /// (Neon) the default step reports a failed load instead of keeping the white 1×1
+        /// fallback, so the view shows its placeholder and no backdrop.
+        /// </summary>
+        private void LoadPreviewImageCore(bool optionalDefault)
+        {
             try
             {
                 // Clean up existing preview texture first
@@ -583,7 +662,9 @@ namespace DTXMania.Game.Lib.Stage
                 {
                     try
                     {
-                        _previewTexture = _resourceManager?.LoadTexture(TexturePath.ResultDefaultPreview);
+                        _previewTexture = optionalDefault
+                            ? _resourceManager?.LoadOptionalTexture(TexturePath.ResultDefaultPreview)
+                            : _resourceManager?.LoadTexture(TexturePath.ResultDefaultPreview);
                     }
                     catch (Exception)
                     {
@@ -720,6 +801,21 @@ namespace DTXMania.Game.Lib.Stage
             // Handle input
             HandleInput();
 
+            // Update the Neon view (disk spin, progress bar, device-reset rebuilds). A failed
+            // rebuild is an explicit unavailable state: release it and draw classic from the
+            // same clock without replaying the sound.
+            if (_neonView is { } neonView)
+            {
+                try
+                {
+                    neonView.Update(_elapsedTime);
+                }
+                catch (Exception ex)
+                {
+                    FallBackFromNeon(ex);
+                }
+            }
+
             // Update UI
             _uiManager?.Update(deltaTime);
 
@@ -743,6 +839,19 @@ namespace DTXMania.Game.Lib.Stage
             var spriteBatch = _spriteBatch;
             if (spriteBatch == null)
                 return;
+
+            if (_neonView != null)
+            {
+                try
+                {
+                    _neonView.Draw(spriteBatch);
+                }
+                catch (Exception ex)
+                {
+                    FallBackFromNeon(ex);
+                }
+                return;
+            }
 
             spriteBatch.Begin();
 

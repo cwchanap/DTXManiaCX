@@ -120,6 +120,10 @@ public sealed class NeonSongSelectSmokeTests
                 var result = await WaitForCompletedResultAsync(client, token);
                 // Loading lasts about 3 s, too short to rely on catching; the log proves it ran.
                 Assert.Contains("Stage transition to SongTransition completed", process.StandardOutput);
+                // The bundled skin has the loading art and font, so the Neon view must not fall back.
+                Assert.DoesNotContain(
+                    process.StandardOutput.Split('\n'),
+                    line => line.Contains("CX Neon loading screen unavailable", StringComparison.Ordinal));
                 Assert.Equal(title, result.SelectedSongTitle);
                 Assert.Equal(difficulty, result.SelectedDifficulty);
                 // Title and difficulty only repeat the request; the note count names the file.

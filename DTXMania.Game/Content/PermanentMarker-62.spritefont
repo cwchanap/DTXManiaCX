@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+PermanentMarker 62pt (CX Neon loading screen): song title.
+The regions are exactly the cmap of PermanentMarker-Regular.ttf, so a string with any other
+character is detected and drawn whole in BIZ UDPGothic (NeonText).
+-->
+<XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
+  <Asset Type="Graphics:FontDescription">
+    <FontName>PermanentMarker-Regular.ttf</FontName>
+    <Size>62</Size>
+    <Spacing>-1</Spacing>
+    <UseKerning>true</UseKerning>
+    <Style>Regular</Style>
+    <DefaultCharacter>*</DefaultCharacter>
+    <CharacterRegions>
+      <CharacterRegion><Start>&#x20;</Start><End>&#x7E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xA0;</Start><End>&#xFF;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x131;</Start><End>&#x131;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x141;</Start><End>&#x142;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x152;</Start><End>&#x153;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x160;</Start><End>&#x161;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x178;</Start><End>&#x178;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x17D;</Start><End>&#x17E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2C6;</Start><End>&#x2C7;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2D8;</Start><End>&#x2DD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2013;</Start><End>&#x2014;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2018;</Start><End>&#x201A;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x201C;</Start><End>&#x201E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2022;</Start><End>&#x2022;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2026;</Start><End>&#x2026;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2030;</Start><End>&#x2030;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2039;</Start><End>&#x203A;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2044;</Start><End>&#x2044;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20AC;</Start><End>&#x20AC;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2206;</Start><End>&#x2206;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2212;</Start><End>&#x2212;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2248;</Start><End>&#x2248;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xFB01;</Start><End>&#xFB02;</End></CharacterRegion>
+    </CharacterRegions>
+  </Asset>
+</XnaContent>

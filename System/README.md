@@ -92,3 +92,41 @@ file is usually larger than its shape.
 | `rank_<rank>.png`, `rank_empty.png` | 96x96 | rank badge; ranks `ss`, `s`, `a` to `e` |
 
 `<tier>` is `basic`, `advanced`, `extreme`, `master` or `encore`.
+
+## Neon loading screen
+
+`Transition.Layout=neon` (set in this skin's `Theme.ini`) asks for the loading
+screen built from the `6_neon_*` files and the existing song select sky
+(`5_neon_background.png`), title swoosh (`5_neon_title_swoosh.png`) and icons.
+NX skins fall back to this folder for art they lack, so these are new names; no
+existing file in `Graphics/` changed for them. `tools/skingen/neon_song_transition.py`
+draws them from the approved mockup, sharing the drawing primitives in
+`tools/skingen/neon_art.py` with `neon_song_select.py`.
+
+Screen positions live in `SongTransitionNeonLayout`
+(`DTXMania.Game/Lib/UI/Layout/`). Glows and shadows are part of the files.
+
+| File (`6_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `split.png` | 1280x720 | drawn at (0, 0) over the backdrop: angled dark panel, bright edge, fine diagonal lines |
+| `disk.png` | 536x536 | drawn at (32, 52), centred on (300, 320): 455 px record disk with its 120-tick ring; rotate about (300, 320) by elapsed time; behind the jacket |
+| `jacket_frame.png` | 580x580 | drawn at (10, 30), centred on (300, 320): tilted -6 degree frame with 3 px border, 4 px padding, 6 px outer rings and glow; open in the middle for the 366x366 jacket |
+| `chip.png` | 278x106 | difficulty badge base: white 214x42 box at local (32, 32), skewed -10 degrees, with glow; tint with the tier colour |
+| `chip_shade.png` | 278x106 | same box and skew: 135 degree gradient shade and 1 px border, drawn untinted over `chip.png` |
+| `progress_track.png` | 1144x16 | empty bar, unskewed, drawn at pre-skew (68, 652) under `ProgressSkewMatrix` |
+| `progress_fill.png` | 1200x60 | gradient and glow, unskewed, 1138x10 content box at local (31, 25), drawn under `ProgressSkewMatrix` scaled horizontally by the filled share |
+| `progress_stripes.png` | 1138x10 | fixed 12 px stripe overlay (10 px transparent, 2 px `#050c48bf`), unskewed, drawn at pre-skew (71, 655) with source width = fill width under `ProgressSkewMatrix` |
+
+The texture is 278 px wide and three-sliced: keep 48 px of it at each end and
+stretch the middle horizontally; the badge box is 214x42 at local (32, 32). For
+the jacket, draw the 366x366 picture at (117, 137), rotated -6 degrees about
+(300, 320), under `jacket_frame.png`.
+
+The progress strip draws all three pieces in one SpriteBatch pass with
+`SongTransitionNeonLayout.ProgressSkewMatrix` (CSS `skewX(-16deg)` about
+(640, 660): `M21 = -tan(16deg)`, `M41 = 660 * tan(16deg)`). Pre-skew positions:
+let `W = clamp(round(1138 * progress), 0, 1138)`; draw the track at (68, 652);
+if `W > 0`, draw the fill at position `(71 - 31s, 630)` with scale `(s, 1)`
+where `s = W / 1138` (content left stays at x=71, width W), then draw the
+stripes source rect `(0, 0, W, 10)` at (71, 655). The shared matrix shears the
+scaled fill and the fixed stripes together with the track at every progress.

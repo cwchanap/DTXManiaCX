@@ -1,7 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>The colours of the CX Neon song select (HPA-1107), from the mockup's CSS.</summary>
     internal static class NeonPalette
@@ -88,6 +88,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public static readonly Color TimesTwo = new(255, 228, 112);
         public static readonly Color HelpText = new(173, 243, 255);
         public static readonly Color HelpOnText = new(18, 28, 54);
+
+        // Loading screen.
+        public static readonly Color LoadingText = new(242, 247, 255);
+        public static readonly Color LoadingStatus = new(148, 250, 255);
+        public static readonly Color LoadingRule = Clear(0x67, 0x80, 0xAF, 0x8C);
 
         // Drum guide.
         public static readonly Color GuideShade = Clear(3, 6, 34, 232);

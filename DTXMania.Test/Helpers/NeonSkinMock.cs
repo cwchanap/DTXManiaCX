@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.Stage.SongTransition;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -31,7 +32,15 @@ internal sealed class NeonSkinMock
 
     public string? Missing { get; init; }
     public bool OfferWhiteFallback { get; init; }
+    /// <summary>Throws from the texture loader for this path (a failing loader, not a missing file).</summary>
+    public string? ThrowingTexture { get; init; }
     public string? MissingFontFamily { get; init; }
+    /// <summary>Fails only this baked family-size request (e.g. Marker37 without Marker62).</summary>
+    public (string Family, int Size)? MissingFont { get; init; }
+    /// <summary>Throws from the font loader for this exact family-size.</summary>
+    public (string Family, int Size)? ThrowingFont { get; init; }
+    /// <summary>Size the loader hands back for a requested family-size; defaults to the request.</summary>
+    public Func<string, int, int> FontSize { get; init; } = (_, size) => size;
     /// <summary>Hands out the default font for the missing family, as the resource manager does.</summary>
     public bool OfferDefaultFont { get; init; }
     /// <summary>Fails when the pad sheet's pixels are asked for.</summary>
@@ -40,36 +49,64 @@ internal sealed class NeonSkinMock
     public GraphicsDevice? Device { get; init; }
     /// <summary>Runs inside every DrawString of a handed-out font.</summary>
     public Action? OnDrawString { get; set; }
+    /// <summary>Runs inside every MeasureString of a handed-out font.</summary>
+    public Action? OnMeasureString { get; set; }
     public Dictionary<string, Point> Sizes { get; } = new()
     {
         [TexturePath.UiIcons] = new Point(384, 576),
         [TexturePath.PadCaps] = new Point(384, 288)
     };
     public Mock<ITexture> Fallback { get; } = new();
+    /// <summary>The white pixel last handed out by <c>CreateTextureFromColor</c>.</summary>
+    public Mock<ITexture>? White { get; private set; }
     public Mock<IGraphicsManager> Graphics { get; } = new();
     public List<string> Log { get; } = new();
 
     /// <summary>Set the mock up as configured above, on first use.</summary>
     public Mock<IResourceManager> Resources => _resources ??= CreateResources();
 
-    /// <summary>Every new file and the shared files the view draws, not the view's own list.</summary>
-    public static IEnumerable<string> ArtFiles() => typeof(TexturePath)
+    /// <summary>Every song select file and the shared files the view draws, not the view's own list.</summary>
+    public static IEnumerable<string> SongSelectArtFiles() =>
+        NeonConstants("Graphics/5_neon_").Concat(SharedArt);
+
+    /// <summary>
+    /// Every loading screen file it must load: its own 6_neon_* files, the song select sky
+    /// and title swoosh, and the shared UI icon sheet. No pads or other song select art.
+    /// </summary>
+    public static IEnumerable<string> LoadingArtFiles() => new[]
+    {
+        TexturePath.NeonBackground,
+        TexturePath.NeonTitleSwoosh,
+        TexturePath.UiIcons
+    }.Concat(NeonConstants("Graphics/6_neon_"));
+
+    private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
         .Select(field => (string)field.GetRawConstantValue()!)
-        .Concat(SharedArt);
+        .Where(path => path.StartsWith(pathPrefix, StringComparison.Ordinal));
 
     public NeonSongSelectView? CreateView(SongListDisplay? list = null)
+    {
+        return NeonSongSelectView.TryCreate(
+            Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
+            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), CaptureLogger());
+    }
+
+    public NeonSongTransitionView? CreateTransitionView(ITexture? jacket, NeonSongTransitionContent content)
+    {
+        return NeonSongTransitionView.TryCreate(
+            Resources.Object, Device, Graphics.Object, jacket, content, CaptureLogger());
+    }
+
+    private ILogger CaptureLogger()
     {
         var logger = new Mock<ILogger>();
         logger.Setup(l => l.Log(
                 It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
                 It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
             .Callback(new InvocationAction(call => Log.Add(call.Arguments[2].ToString()!)));
-
-        return NeonSongSelectView.TryCreate(
-            Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
-            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), logger.Object);
+        return logger.Object;
     }
 
     /// <summary>Every texture and font handed out was given back exactly once.</summary>
@@ -82,27 +119,41 @@ internal sealed class NeonSkinMock
     private Mock<IResourceManager> CreateResources()
     {
         var resources = new Mock<IResourceManager>();
-        foreach (var path in ArtFiles())
+        foreach (var path in SongSelectArtFiles().Concat(LoadingArtFiles()).Distinct())
         {
             bool missing = path == Missing;
             resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
                 .Returns(new TryLoadTextureResult((string requested, out ITexture texture) =>
                 {
+                    if (requested == ThrowingTexture)
+                        throw new InvalidOperationException($"loading {requested} failed");
                     texture = missing
                         ? (OfferWhiteFallback ? Fallback.Object : null!)
-                        : Texture(requested);
+                        : Texture(requested).Object;
                     return !missing;
                 }));
         }
-        resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() => Texture("white"));
+        resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() =>
+        {
+            White = Texture("white");
+            return White.Object;
+        });
         resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
-            .Returns((string family, int size) => family != MissingFontFamily ? Font(size)
-                : OfferDefaultFont ? Font(14, isDefault: true)
-                : null!);
+            .Returns((string family, int size) =>
+            {
+                if (ThrowingFont is { } thrown && thrown.Family == family && thrown.Size == size)
+                    throw new InvalidOperationException($"loading {family}-{size} failed");
+                if (IsMissingFont(family, size))
+                    return OfferDefaultFont ? Font(14, isDefault: true) : null!;
+                return Font(FontSize(family, size));
+            });
         return resources;
     }
 
-    private ITexture Texture(string path)
+    private bool IsMissingFont(string family, int size) =>
+        family == MissingFontFamily || (MissingFont is { } missing && missing.Family == family && missing.Size == size);
+
+    private Mock<ITexture> Texture(string path)
     {
         var size = Sizes.TryGetValue(path, out var known) ? known : new Point(100, 100);
         var texture = new Mock<ITexture>();
@@ -111,7 +162,7 @@ internal sealed class NeonSkinMock
         if (UnreadablePadPixels && path == TexturePath.PadCaps)
             texture.SetupGet(t => t.Texture).Throws(new InvalidOperationException("unreadable"));
         _textures.Add(texture);
-        return texture.Object;
+        return texture;
     }
 
     private IFont Font(int size, bool isDefault = false)
@@ -120,10 +171,14 @@ internal sealed class NeonSkinMock
         font.SetupGet(f => f.Size).Returns(size);
         font.SetupGet(f => f.IsDefaultFontFallback).Returns(isDefault);
         // Without a device the fonts measure nothing, so the view writes no text textures.
+        font.Setup(f => f.MeasureString(It.IsAny<string>()))
+            .Returns((string text) =>
+            {
+                OnMeasureString?.Invoke();
+                return Device != null ? new Vector2(10f * text.Length, size) : Vector2.Zero;
+            });
         if (Device != null)
         {
-            font.Setup(f => f.MeasureString(It.IsAny<string>()))
-                .Returns((string text) => new Vector2(10f * text.Length, size));
             font.Setup(f => f.DrawString(
                     It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
                     It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),

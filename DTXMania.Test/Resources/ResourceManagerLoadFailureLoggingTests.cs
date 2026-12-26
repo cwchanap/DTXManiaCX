@@ -154,6 +154,27 @@ public class ResourceManagerLoadFailureLoggingTests
     }
 
     [Fact]
+    public void QuietProbe_NestedOptionalMiss_ShouldReportFailureAndPreserveNextWarning()
+    {
+        var logger = CreateLoggerMock();
+        using var manager = new ThrowingDecodeResourceManager(
+            RD.CreateUninitialized<GraphicsDevice>(), logger.Object);
+        var path = $"quiet-{Guid.NewGuid():N}.png";
+        using (new ResourceProbe(quiet: true))
+        {
+            Assert.False(manager.TryLoadTexture(path, out var fallback));
+            fallback.Dispose();
+        }
+        VerifyNever(logger, LogLevel.Debug);
+        VerifyNever(logger, LogLevel.Warning);
+
+        Exception? failure = null;
+        manager.ResourceLoadFailed += (_, e) => failure = e.Exception;
+        manager.LoadTexture(path).Dispose();
+        VerifyLoggedOnce(logger, LogLevel.Warning, path, Assert.IsType<FileNotFoundException>(failure));
+    }
+
+    [Fact]
     public void LoadTexture_UnexpectedDecodeFailure_ShouldLogWarningOnceWithOriginalException()
     {
         var logger = CreateLoggerMock();

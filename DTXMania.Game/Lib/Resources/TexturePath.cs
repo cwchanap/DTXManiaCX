@@ -651,6 +651,44 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Song Transition
+
+        // Art for Transition.Layout=neon, drawn by tools/skingen/neon_song_transition.py.
+        // 1280x720 full-screen overlay: angled dark panel, bright edge and fine diagonal
+        // lines, drawn at (0, 0) above the blurred backdrop and below the screen content.
+        public const string NeonTransitionSplit = "Graphics/6_neon_split.png";
+
+        // 536x536, centred on (300, 320): 455 px record disk with its tick ring, drawn
+        // behind the jacket and rotated by elapsed time about its centre.
+        public const string NeonTransitionDisk = "Graphics/6_neon_disk.png";
+
+        // 580x580, centred on (300, 320) (drawn at (10, 30)): tilted -6 degrees frame,
+        // 3 px border, 4 px padding and glow open in the middle for the 366x366 jacket.
+        public const string NeonTransitionJacketFrame = "Graphics/6_neon_jacket_frame.png";
+
+        // 278x106 badge pieces (214x42 box at local (32, 32), skewed -10 degrees about its
+        // centre with 32 px glow margin). chip is white and tier-tinted; chip_shade adds the
+        // gradient shade and border drawn untinted on top. Three-slice: keep 48 px of the
+        // texture at each end and stretch the middle horizontally.
+        public const string NeonTransitionChip = "Graphics/6_neon_chip.png";
+        public const string NeonTransitionChipShade = "Graphics/6_neon_chip_shade.png";
+
+        // 1144x16 unskewed empty progress bar; draw at pre-skew (68, 652) under
+        // SongTransitionNeonLayout.ProgressSkewMatrix (skewX(-16deg) about (640, 660)).
+        public const string NeonTransitionProgressTrack = "Graphics/6_neon_progress_track.png";
+
+        // 1200x60 unskewed full-width fill gradient and glow (1138x10 content box at local
+        // (31, 25), no stripes), drawn under ProgressSkewMatrix and scaled horizontally so
+        // the content left edge stays at x=71: position (71 - 31s, 630), scale (s, 1) where
+        // s = fillWidth / 1138.
+        public const string NeonTransitionProgressFill = "Graphics/6_neon_progress_fill.png";
+
+        // 1138x10 unskewed stripe overlay (12 px period: 10 px transparent, 2 px #050c48bf);
+        // draw under ProgressSkewMatrix at pre-skew (71, 655) with source width = fillWidth.
+        public const string NeonTransitionProgressStripes = "Graphics/6_neon_progress_stripes.png";
+
+        #endregion
+
         #region Helper Methods
 
         /// <summary>
@@ -805,7 +843,15 @@ namespace DTXMania.Game.Lib.Resources
                 NeonRankB,
                 NeonRankC,
                 NeonRankD,
-                NeonRankE
+                NeonRankE,
+                NeonTransitionSplit,
+                NeonTransitionDisk,
+                NeonTransitionJacketFrame,
+                NeonTransitionChip,
+                NeonTransitionChipShade,
+                NeonTransitionProgressTrack,
+                NeonTransitionProgressFill,
+                NeonTransitionProgressStripes
             };
 
             paths.AddRange(GetLaneHitEffectPaths());
