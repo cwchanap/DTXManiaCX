@@ -12,9 +12,9 @@ namespace DTXMania.E2E;
 
 /// <summary>
 /// HPA-1107 black-box smoke for the CX Neon song select: clicks, keys and drum pads browse the
-/// library and start one chart, and Result's note count proves that chart was played. A second
-/// launch on a skin without a Theme.ini shows that the Neon click targets are not there on
-/// classic skins.
+/// library and start one chart, and Result's note count proves that chart was played. The same
+/// run keeps the game's picture of the CX Neon results screen (DTXCX-92). A second launch on a
+/// skin without a Theme.ini shows that the Neon click targets are not there on classic skins.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class NeonSongSelectSmokeTests
@@ -129,6 +129,15 @@ public sealed class NeonSongSelectSmokeTests
                 // Title and difficulty only repeat the request; the note count names the file.
                 Assert.Equal(E2EFixtureBuilder.NeonMultiNoteCounts[difficulty], result.TotalNotes);
                 await E2EArtifactWriter.WriteJsonAsync(fixture, "neon-result-state.json", result);
+
+                // The game writes this picture by itself once the entrance is over.
+                var picture = await WaitForResultScreenshotAsync(fixture, token);
+                await CopyValidatedPngAsync(picture, "neon-result.png", fixture.ArtifactRoot, token);
+                // The classic screen writes the same picture, so only the log tells them apart.
+                // Read it last, to include a fallback during the entrance.
+                Assert.DoesNotContain(
+                    process.StandardOutput.Split('\n'),
+                    line => line.Contains("CX Neon results screen unavailable", StringComparison.Ordinal));
             });
     }
 
