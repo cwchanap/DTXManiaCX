@@ -9,6 +9,7 @@ from PIL import Image, ImageChops
 
 import generate_source
 import neon_art
+import neon_result
 import neon_song_select
 import neon_song_transition
 import skingen
@@ -136,6 +137,168 @@ class NeonSongSelectArtTests(unittest.TestCase):
         self.assertLessEqual(abs(top - (96 - bottom)), 1)
 
 
+class NeonResultArtTests(unittest.TestCase):
+    """DTXCX-92 results screen art: new 8_neon_* files only, sized as registered."""
+
+    RANKS = ("ss", "s", "a", "b", "c", "d", "e")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder()
+                     for rel, builder in neon_result.pieces(generate_source.LANE_COLORS)}
+
+    def art(self, name):
+        return self.built["Graphics/8_neon_%s.png" % name]
+
+    def test_pieces_are_the_twenty_new_results_files(self):
+        names = ["header", "footer", "rays", "clear", "full_combo", "excellent", "failed",
+                 "new_record", "save_error", "jacket_frame", "row", "bar_glow", "facts"]
+        names += ["rank_" + rank for rank in self.RANKS]
+        self.assertEqual({"Graphics/8_neon_%s.png" % n for n in names}, set(self.built))
+        self.assertEqual(len(self.built), 20)
+
+    def test_every_piece_has_a_texture_constant(self):
+        self.assertEqual(
+            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/8_neon_")},
+            set(self.built))
+
+    def test_every_piece_is_registered_with_its_size(self):
+        assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
+        for rel, image in self.built.items():
+            with self.subTest(rel=rel):
+                entry = assets[rel]
+                self.assertEqual((entry["width"], entry["height"]), image.size)
+                self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
+                self.assertEqual(image.mode, "RGBA")
+
+    def test_committed_art_matches_the_generator(self):
+        for rel, image in self.built.items():
+            path = os.path.join(skingen.REPO_ROOT, "System", rel)
+            with self.subTest(rel=rel), Image.open(path) as committed:
+                self.assertEqual(committed.size, image.size)
+                diff = ImageChops.difference(
+                    committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
+                self.assertLessEqual(
+                    max(high for _, high in diff.getextrema()), 2,
+                    "stale art: run generate_source.py, then skingen.py compose")
+
+    def test_no_prompt_is_written_for_results_art(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = os.path.join(tmp, "manifest.json")
+            descriptors = os.path.join(tmp, "descriptors.json")
+            out = os.path.join(tmp, "PROMPTS.md")
+            with open(manifest, "w", encoding="utf-8") as f:
+                json.dump({"assets": {
+                    rel: {"width": image.width, "height": image.height, "optional": False,
+                          "recipe": {"type": "copy", "source": rel[len("Graphics/"):]}}
+                    for rel, image in self.built.items()}}, f)
+            with open(descriptors, "w", encoding="utf-8") as f:
+                json.dump({"families": {}, "assets": {}}, f)
+
+            missing = skingen.render_prompts(manifest, descriptors, "S", out)
+
+            self.assertEqual(missing, [])
+            with open(out, encoding="utf-8") as f:
+                text = f.read()
+            for rel in self.built:
+                self.assertNotIn(rel, text)
+
+    def test_glow_and_shadow_art_fade_inside_their_files(self):
+        names = ["rays", "clear", "full_combo", "excellent", "failed", "new_record",
+                 "save_error", "jacket_frame"] + ["rank_" + r for r in self.RANKS]
+        for name in names:
+            alpha = self.art(name).getchannel("A")
+            width, height = alpha.size
+            for side, box in (("left", (0, 0, 1, height)), ("top", (0, 0, width, 1)),
+                              ("right", (width - 1, 0, width, height)),
+                              ("bottom", (0, height - 1, width, height))):
+                with self.subTest(name=name, side=side):
+                    self.assertEqual(alpha.crop(box).getextrema()[1], 0)
+
+    def test_tinted_art_is_white(self):
+        for name in ("rays", "bar_glow"):
+            with self.subTest(name=name):
+                visible = [p for p in self.art(name).getdata() if p[3] > 0]
+                self.assertTrue(visible)
+                self.assertGreaterEqual(min(min(p[:3]) for p in visible), 250)
+
+    def test_rank_badges_are_fitted_into_one_square_without_stretching(self):
+        sizes = {rank: self.art("rank_" + rank).size for rank in self.RANKS}
+        self.assertEqual(set(sizes.values()), {neon_result.RANK_SIZE})
+
+        for rank in self.RANKS:
+            path = os.path.join(neon_song_select.RANK_DIR, "rank-%s.png" % rank)
+            with Image.open(path) as source:
+                ratio = source.width / source.height
+            solid = self.art("rank_" + rank).getchannel("A").point(
+                lambda v: 255 if v >= 250 else 0).getbbox()
+            width = solid[2] - solid[0]
+            # SS keeps a hard 6 px drop shadow below, so only the width is exact.
+            with self.subTest(rank=rank):
+                self.assertAlmostEqual(width, neon_result.BADGE_BOX * min(1, ratio), delta=2)
+                self.assertAlmostEqual(solid[0] + solid[2], self.art("rank_" + rank).width, delta=1,
+                                 msg="centred across")
+
+    def test_wide_badge_fits_a_rectangle_without_stretching(self):
+        source = Image.new("RGBA", (256, 245), (255, 0, 0, 255))
+
+        fitted = neon_song_select.fit_badge(source, (207, 243))
+
+        self.assertEqual(fitted.size, (207, 243))
+        left, top, right, bottom = fitted.getchannel("A").getbbox()
+        self.assertEqual((left, right), (0, 207))
+        self.assertAlmostEqual(bottom - top, 207 * 245 / 256, delta=1)
+        self.assertLessEqual(abs(top - (243 - bottom)), 1)
+
+    def test_row_holds_a_neutral_half_and_a_white_tint_half(self):
+        row = self.art("row").convert("RGBA")
+        self.assertEqual(row.size, (677, 102))
+        neutral = row.crop((0, 0, 677, 50))
+        tint = row.crop((0, 52, 677, 102))
+        # Neutral: opaque row body from dark start to neutral end, and the track.
+        self.assertEqual(neutral.getpixel((12, 25)), (6, 15, 47, 255))
+        self.assertEqual(neutral.getpixel((640, 25))[3], 255)
+        self.assertEqual(neutral.getpixel((300, 25)), (52, 64, 108, 255))
+        # Tint: white, solid left edge, a faint start that is gone past 54 %, no track.
+        visible = [p for p in tint.getdata() if p[3] > 0]
+        self.assertGreaterEqual(min(min(p[:3]) for p in visible), 250)
+        self.assertEqual(tint.getpixel((6, 25))[3], 255)
+        self.assertGreater(tint.getpixel((20, 25))[3], 30)
+        self.assertLess(tint.getpixel((20, 25))[3], 60)
+        self.assertEqual(tint.getpixel((500, 25))[3], 0)
+        self.assertEqual(tint.getpixel((300, 25))[3], 0)
+        self.assertEqual(neutral.getpixel((2, 25))[3], 0, "nothing under the border's edge")
+
+    def test_bar_glow_wraps_the_bar_and_can_be_stretched_in_the_middle(self):
+        glow = self.art("bar_glow").getchannel("A")
+        width, height = glow.size
+        end = neon_result.GLOW_END
+        self.assertEqual((width, height), (2 * end + neon_result.GLOW_MIDDLE, 33))
+        # The bar itself is open: the glow only lies around it.
+        self.assertLessEqual(glow.getpixel((width // 2, height // 2)), 2)
+        self.assertGreater(glow.getpixel((width // 2, 11)), 40)
+        middle = [glow.crop((x, 0, x + 1, height)).tobytes()
+                  for x in range(end, width - end)]
+        self.assertEqual(len(set(middle)), 1)
+        for box in ((0, 0, 1, height), (width - 1, 0, width, height), (0, 0, width, 1),
+                    (0, height - 1, width, height)):
+            self.assertEqual(glow.crop(box).getextrema()[1], 0)
+
+    def test_jacket_frame_is_open_behind_the_picture(self):
+        alpha = self.art("jacket_frame").getchannel("A")
+        width, height = alpha.size
+
+        self.assertEqual(alpha.crop((width // 2 - 40, height // 2 - 40,
+                                     width // 2 + 40, height // 2 + 40)).getextrema()[1], 0)
+
+    def test_facts_panel_has_its_rules_top_and_bottom(self):
+        facts = self.art("facts").convert("RGBA")
+        self.assertEqual(facts.size, (669, 66))
+        self.assertEqual(facts.getpixel((300, 0)), (66, 92, 170, 255))
+        self.assertEqual(facts.getpixel((300, 65)), (66, 92, 170, 255))
+        self.assertEqual(facts.getpixel((300, 30)), (11, 18, 62, 221))
+
+
 class NeonSongTransitionArtTests(unittest.TestCase):
     """DTXCX-97 loading screen art: new 6_neon_* files only, sized as registered."""
 
@@ -188,6 +351,10 @@ class NeonSongTransitionArtTests(unittest.TestCase):
         self.assertIs(neon_song_select.drop_shadow, neon_art.drop_shadow)
         self.assertIs(neon_song_select.rotate, neon_art.rotate)
         self.assertIs(neon_song_select.skew, neon_art.skew)
+        for module in (neon_song_select, neon_result):
+            with self.subTest(module=module.__name__):
+                self.assertIs(module.neon_line, neon_art.neon_line)
+                self.assertIs(module.pad_cap, neon_art.pad_cap)
 
     def test_no_prompt_is_written_for_loading_art(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -989,7 +1156,8 @@ class PromptsTests(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_prompts_skips_the_art_that_code_draws(self):
-        for rel in ("Graphics/5_neon_header.png", "Graphics/6_neon_disk.png"):
+        for rel in ("Graphics/5_neon_header.png", "Graphics/6_neon_disk.png",
+                    "Graphics/8_neon_rays.png"):
             with self.subTest(rel=rel):
                 manifest = self._write("manifest.json", {"assets": {
                     rel: {"width": 1280, "height": 112, "optional": False,
@@ -1038,7 +1206,8 @@ class GenerateSourceSmokeTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp, patch.object(generate_source, "SOURCE_ROOT", tmp), \
                 patch.object(generate_source, "FORCE_OVERWRITE", False):
-            for name in ("5_neon_keycap.png", "6_neon_disk.png", "6_neon_progress_track.png"):
+            for name in ("5_neon_keycap.png", "6_neon_disk.png", "6_neon_progress_track.png",
+                         "8_neon_row.png"):
                 with self.subTest(name=name):
                     path = os.path.join(tmp, name)
                     Image.new("RGBA", (8, 8), "blue").save(path)
@@ -1075,7 +1244,10 @@ class GenerateSourceSmokeTests(unittest.TestCase):
                         "Graphics/5_neon_rank_ss.png",
                         "Graphics/6_neon_split.png",
                         "Graphics/6_neon_disk.png",
-                        "Graphics/6_neon_progress_fill.png"):
+                        "Graphics/6_neon_progress_fill.png",
+                        "Graphics/8_neon_header.png",
+                        "Graphics/8_neon_rank_ss.png",
+                        "Graphics/8_neon_row.png"):
                 self.assertIn(key, sources,
                               "build_all() missing key asset: %s" % key)
 

@@ -16,8 +16,9 @@ from typing import Callable, List, Sequence, Tuple
 from PIL import Image, ImageChops, ImageDraw
 
 from neon_art import (
-    Art, Color, HERE, REPO_ROOT, SUPERSAMPLE, _font, box_shadow, chamfered, color_at,
-    drop_shadow, inset_shadow, mix, rgba, rotate, skew, slanted_bar, stroke, text_mask,
+    Art, Color, FOOTER_BAR, FOOTER_STRIKE, HERE, REPO_ROOT, SUPERSAMPLE, _font, box_shadow,
+    chamfered, color_at, drop_shadow, inset_shadow, mix, neon_line, pad_cap, rgba, rotate,
+    skew, slanted_bar, stroke, text_mask,
 )
 
 WORDMARK_FONT = os.path.join(REPO_ROOT, "DTXMania.Game", "Content", "Kanit-Black.ttf")
@@ -214,17 +215,11 @@ def song_plate() -> Image.Image:
 
 # --- header and footers ----------------------------------------------------
 
-def _neon_line(art: Art, y: float) -> None:
-    """The 2 px cyan-to-magenta rule under the header and over the footers."""
-    box = (0, y, 1280, 2)
-    mask = art.rect(*box)
-    art.add(box_shadow(mask, "#3a84ff99", sigma=4.5))
-    art.paint(art.gradient(box, 90, [
-        (0, "#03dafb"), (.27, "#79faff"), (.32, "#217ef1"), (.64, "#5431c9"),
-        (.94, "#fe8fff"), (1, "#251e78")]), mask)
-
-
-def header() -> Image.Image:
+def header(first=("SONG", 79.0), second=("SELECT", 207.5), divider_x: float = 378.5,
+           wordmark=(399.5, 480.8, 15, 42.5, -.4), kern: dict = None) -> Image.Image:
+    """The top bar: two words from their left edges, then "| DTXManiaCX". The
+    wordmark is (x of DTXMania, x of CX, size, baseline, tracking). The results
+    screen reuses it with its own words and places."""
     art = Art(0, 0, 1280, 112)
     box = (0, 0, 1280, 74)
     bar = art.rect(*box)
@@ -239,12 +234,13 @@ def header() -> Image.Image:
     font = _font(WORDMARK_FONT)
     top, height, baseline = 16.1, 41.8, 52.1
     words = art.layer()
-    art.paint(art.gradient((77, top, 119.5, height), 180, [
+    (first_text, first_x), (second_text, second_x) = first, second
+    art.paint(art.gradient((first_x - 2, top, 119.5, height), 180, [
         (.2, "white"), (.48, "#e1f2ff"), (.52, "#96bdff"), (.8, "white")]),
-        text_mask(art, "SONG", font, 44, 79, baseline, -.25), words)
-    art.paint(art.gradient((205.5, top, 152, height), 178, [
+        text_mask(art, first_text, font, 44, first_x, baseline, -.25, kern), words)
+    art.paint(art.gradient((second_x - 2, top, 152, height), 178, [
         (.05, "white"), (.38, "#69ffff"), (.52, "#17f5ff"), (.55, "#06adff"), (.78, "#57efff")]),
-        text_mask(art, "SELECT", font, 44, 207.5, baseline, -.25), words)
+        text_mask(art, second_text, font, 44, second_x, baseline, -.25, kern), words)
     words = drop_shadow(words, "#132560", dy=2)
     words = drop_shadow(words, "#1d91ff", dx=-1, dy=2)
     words = drop_shadow(words, "#010335", sigma=2, dy=4)
@@ -252,51 +248,29 @@ def header() -> Image.Image:
 
     # "| DTXManiaCX"
     mode = art.layer()
-    art.paint("#607cd4", art.rect(378.5, 27.5, 2, 19), mode)
+    art.paint("#607cd4", art.rect(divider_x, 27.5, 2, 19), mode)
     font = _font(CAPTION_FONT, "Black")
-    name = text_mask(art, "DTXMania", font, 15, 399.5, 42.5, -.4)
+    name_x, cx_x, size, baseline, tracking = wordmark
+    name = text_mask(art, "DTXMania", font, size, name_x, baseline, tracking)
     art.paint("#c9dbff", name, mode)
-    art.paint("#59f9ff", text_mask(art, "CX", font, 15, 480.8, 42.5, -.4), mode)
+    art.paint("#59f9ff", text_mask(art, "CX", font, size, cx_x, baseline, tracking), mode)
     art.add(skew(art, mode, -12, 37))
 
-    _neon_line(art, 72)
+    neon_line(art, 72)
     return art.finish()
-
-
-def _pad_cap(art: Art, x: float, color: Color, on_strike: bool) -> None:
-    """The slanted key behind a footer pad picture (.cap:before)."""
-    box = (x, 665, 57, 45)
-    shape = art.rounded(*box, 7)
-    cap = art.layer()
-    if on_strike:
-        cap.alpha_composite(box_shadow(shape, "#d5fcff", dy=1))
-        fill = art.gradient(box, 150, [(0, mix(color, 33, "#10183b")), (1, "#080f2e")])
-        edge, shade = "#082354", mix(color, 55, "#091a39")
-    else:
-        cap.alpha_composite(box_shadow(shape, mix(color, 24), sigma=5))
-        fill = art.gradient(box, 150, [(0, mix(color, 32, "#10173d")), (.83, "#060a24")])
-        edge, shade = mix(color, 67, "#ced9ff"), mix(color, 53, "#14244a")
-    art.paint(fill, shape, cap)
-    cap.alpha_composite(inset_shadow(art.rounded(x + 1, 666, 55, 43, 6), shade, dy=-3))
-    art.paint(edge, art.ring(*box, 7, 1), cap)
-    art.add(skew(art, cap, -10, 687.5))
 
 
 def footer_pads(lane_colors: Sequence[Color]) -> Image.Image:
     art = Art(0, 645, 1280, 75)
     bar = (0, 655, 1280, 65)
-    art.paint(art.gradient(bar, 108, [(0, "#151f52"), (.52, "#060c26"), (1, "#14154a")]),
-              art.rect(*bar))
-    _neon_line(art, 655)
+    art.paint(art.gradient(bar, 108, FOOTER_BAR), art.rect(*bar))
+    neon_line(art, 655)
 
     # The light strike panel that holds both ride pads and the confirm icon.
-    art.paint(art.gradient((1005, 655, 275, 65), 112, [
-        (0, "#5fabff"), (.10, "#5fabff"), (.102, "#e2ffff"), (.23, "#61f6ff"), (.82, "#0bd6ff"),
-        (.823, "#0096eb"), (.85, "#0096eb"), (.854, "#31ecff"), (.87, "#31ecff"),
-        (.874, "#00aeff")]),
-        art.polygon([(1030, 655), (1280, 655), (1280, 720), (1005, 720)]))
+    art.paint(art.gradient((1005, 655, 275, 65), 112, FOOTER_STRIKE),
+              art.polygon([(1030, 655), (1280, 655), (1280, 720), (1005, 720)]))
     for x, lane, on_strike in FOOTER_CAPS:
-        _pad_cap(art, x, lane_colors[lane], on_strike)
+        pad_cap(art, x, lane_colors[lane], on_strike)
 
     for x in (137, 379, 528, 661, 816):
         art.paint("#42528c", art.polygon(slanted_bar(x, 674, 1, 27, 9)))
@@ -324,7 +298,7 @@ def footer_keys() -> Image.Image:
     art = Art(0, 651, 1280, 69)
     bar = (0, 661, 1280, 59)
     art.paint(art.gradient(bar, 95, [(0, "#0e1749"), (1, "#080b2aec")]), art.rect(*bar))
-    _neon_line(art, 661)
+    neon_line(art, 661)
 
     # The SELECT button: plate, ENTER key outline and arrow. The words are text.
     art.paint(art.gradient((1015, 661, 265, 59), 115, [
@@ -693,15 +667,17 @@ def rank_empty() -> Image.Image:
     return art.finish()
 
 
-def fit_badge(source: Image.Image, box: int = 96) -> Image.Image:
-    """Scales a painted badge to fit a transparent box, centred. Premultiplied
-    so that transparent pixels' colour cannot fringe the edge."""
+def fit_badge(source: Image.Image, box=96) -> Image.Image:
+    """Scales a painted badge to fit a transparent box (a side of a square, or
+    width and height) without stretching, centred. Premultiplied so that
+    transparent pixels' colour cannot fringe the edge."""
+    width, height = (box, box) if isinstance(box, int) else box
     image = source.convert("RGBA")
-    scale = box / max(image.size)
+    scale = min(width / image.width, height / image.height)
     size = (round(image.width * scale), round(image.height * scale))
     small = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
-    fitted = Image.new("RGBA", (box, box))
-    fitted.paste(small, ((box - size[0]) // 2, (box - size[1]) // 2))
+    fitted = Image.new("RGBA", (width, height))
+    fitted.paste(small, ((width - size[0]) // 2, (height - size[1]) // 2))
     return fitted
 
 

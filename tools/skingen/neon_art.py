@@ -191,10 +191,15 @@ def inset_shadow(mask, color, sigma: float = 0, dy: float = 0) -> Image.Image:
     return _tinted(ImageChops.multiply(alpha, mask), color)
 
 
+def cast_shadow(layer, color, sigma: float = 0, dx: float = 0, dy: float = 0) -> Image.Image:
+    """The shadow that layer's shape throws, without the shape itself."""
+    return _tinted(_blur(_shift(layer.getchannel("A"), dx, dy), sigma), color)
+
+
 def drop_shadow(layer, color, sigma: float = 0, dx: float = 0, dy: float = 0) -> Image.Image:
     """CSS filter: drop-shadow() over everything drawn in layer. sigma is the
     CSS blur value itself (unlike box-shadow)."""
-    shadow = _tinted(_blur(_shift(layer.getchannel("A"), dx, dy), sigma), color)
+    shadow = cast_shadow(layer, color, sigma=sigma, dx=dx, dy=dy)
     shadow.alpha_composite(layer)
     return shadow
 
@@ -239,10 +244,15 @@ def slanted_bar(x: float, y: float, w: float, h: float, degrees: float) -> List[
 
 
 def text_mask(art: Art, text: str, font, size: float, x: float, baseline: float,
-              tracking: float) -> Image.Image:
-    """Text of a CSS font size from x on the baseline; font comes from _font."""
+              tracking: float, kern: dict = None) -> Image.Image:
+    """Text of a CSS font size from x on the baseline; font comes from _font.
+    kern maps a pair of letters to its adjustment in 1/EM, which the basic
+    layout does not apply."""
     scale = size * SUPERSAMPLE / EM
     advances = [font.getlength(char) + tracking * EM / size for char in text]
+    if kern:
+        for i in range(len(text) - 1):
+            advances[i] += kern.get(text[i:i + 2], 0)
     line = Image.new("L", (math.ceil(sum(advances)) + 2 * EM, 2 * EM))
     draw = ImageDraw.Draw(line)
     pen, line_baseline = EM, 1.5 * EM
@@ -263,3 +273,42 @@ def _font(path: str, variation: str = None):
     if variation:
         font.set_variation_by_name(variation)
     return font
+
+
+# --- pieces shared by the header and footer art ----------------------------
+
+# The pads footer: its dark bar (at 108deg) and the light strike panel (at 112deg).
+FOOTER_BAR = [(0, "#151f52"), (.52, "#060c26"), (1, "#14154a")]
+FOOTER_STRIKE = [
+    (0, "#5fabff"), (.10, "#5fabff"), (.102, "#e2ffff"), (.23, "#61f6ff"), (.82, "#0bd6ff"),
+    (.823, "#0096eb"), (.85, "#0096eb"), (.854, "#31ecff"), (.87, "#31ecff"),
+    (.874, "#00aeff")]
+
+
+def neon_line(art: Art, y: float) -> None:
+    """The 2 px cyan-to-magenta rule under the header and over the footers."""
+    box = (0, y, 1280, 2)
+    mask = art.rect(*box)
+    art.add(box_shadow(mask, "#3a84ff99", sigma=4.5))
+    art.paint(art.gradient(box, 90, [
+        (0, "#03dafb"), (.27, "#79faff"), (.32, "#217ef1"), (.64, "#5431c9"),
+        (.94, "#fe8fff"), (1, "#251e78")]), mask)
+
+
+def pad_cap(art: Art, x: float, color: Color, on_strike: bool) -> None:
+    """The slanted key behind a footer pad picture (.cap:before)."""
+    box = (x, 665, 57, 45)
+    shape = art.rounded(*box, 7)
+    cap = art.layer()
+    if on_strike:
+        cap.alpha_composite(box_shadow(shape, "#d5fcff", dy=1))
+        fill = art.gradient(box, 150, [(0, mix(color, 33, "#10183b")), (1, "#080f2e")])
+        edge, shade = "#082354", mix(color, 55, "#091a39")
+    else:
+        cap.alpha_composite(box_shadow(shape, mix(color, 24), sigma=5))
+        fill = art.gradient(box, 150, [(0, mix(color, 32, "#10173d")), (.83, "#060a24")])
+        edge, shade = mix(color, 67, "#ced9ff"), mix(color, 53, "#14244a")
+    art.paint(fill, shape, cap)
+    cap.alpha_composite(inset_shadow(art.rounded(x + 1, 666, 55, 43, 6), shade, dy=-3))
+    art.paint(edge, art.ring(*box, 7, 1), cap)
+    art.add(skew(art, cap, -10, 687.5))

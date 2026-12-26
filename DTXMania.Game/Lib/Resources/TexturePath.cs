@@ -689,6 +689,60 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Results
+
+        // Art for Result.Layout=neon, drawn by tools/skingen/neon_result.py. Positions are
+        // the 1280x720 top-left a file is drawn at, 1:1, unless said otherwise.
+        // 1280x112 at (0, 0): "STAGE RESULT | DTXManiaCX"; the difficulty badge is not in it.
+        public const string NeonResultHeader = "Graphics/8_neon_header.png";
+
+        // 1280x75 at (0, 645): bar, strike panel and pad caps; no pad pictures or icons.
+        public const string NeonResultFooter = "Graphics/8_neon_footer.png";
+
+        // 323x323 at (116, 97): the painted badge fitted into the 243 px square at
+        // (156, 137), with its shadow.
+        public const string NeonResultRankSS = "Graphics/8_neon_rank_ss.png";
+        public const string NeonResultRankS = "Graphics/8_neon_rank_s.png";
+        public const string NeonResultRankA = "Graphics/8_neon_rank_a.png";
+        public const string NeonResultRankB = "Graphics/8_neon_rank_b.png";
+        public const string NeonResultRankC = "Graphics/8_neon_rank_c.png";
+        public const string NeonResultRankD = "Graphics/8_neon_rank_d.png";
+        public const string NeonResultRankE = "Graphics/8_neon_rank_e.png";
+
+        // 640x640 white sunburst and centre glow: centre it on (277.5, 279), turn it there
+        // and tint it.
+        public const string NeonResultRays = "Graphics/8_neon_rays.png";
+
+        // 500x170 at (28, 335): the outcome lettering.
+        public const string NeonResultClear = "Graphics/8_neon_clear.png";
+        public const string NeonResultFullCombo = "Graphics/8_neon_full_combo.png";
+        public const string NeonResultExcellent = "Graphics/8_neon_excellent.png";
+        public const string NeonResultFailed = "Graphics/8_neon_failed.png";
+
+        // 245x73 at (155, 562): the "NEW RECORD" banner.
+        public const string NeonResultNewRecord = "Graphics/8_neon_new_record.png";
+
+        // 350x90 at (103, 558): the "Score could not be saved" banner.
+        public const string NeonResultSaveError = "Graphics/8_neon_save_error.png";
+
+        // 188x188 at (520, 55): tilted -5 degrees frame and glow about (614, 149), open for
+        // the 90x90 jacket, which turns about the same point.
+        public const string NeonResultJacketFrame = "Graphics/8_neon_jacket_frame.png";
+
+        // 677x102, two 677x50 pictures drawn over each other at (551, row top): source
+        // (0, 0) is the neutral row and bar track, drawn as it is; source (0, 52) is the
+        // white edge and tinted start, drawn with the judgment's colour.
+        public const string NeonResultRow = "Graphics/8_neon_row.png";
+
+        // 52x33 white glow of a judgment bar, three-slice: 24 px ends and a 4 px middle to
+        // stretch. The bar's left edge and top are 12 px inside.
+        public const string NeonResultBarGlow = "Graphics/8_neon_bar_glow.png";
+
+        // 669x66 at (555, 535): the panel behind combo, skill and notes.
+        public const string NeonResultFacts = "Graphics/8_neon_facts.png";
+
+        #endregion
+
         #region Helper Methods
 
         /// <summary>
@@ -851,7 +905,27 @@ namespace DTXMania.Game.Lib.Resources
                 NeonTransitionChipShade,
                 NeonTransitionProgressTrack,
                 NeonTransitionProgressFill,
-                NeonTransitionProgressStripes
+                NeonTransitionProgressStripes,
+                NeonResultHeader,
+                NeonResultFooter,
+                NeonResultRankSS,
+                NeonResultRankS,
+                NeonResultRankA,
+                NeonResultRankB,
+                NeonResultRankC,
+                NeonResultRankD,
+                NeonResultRankE,
+                NeonResultRays,
+                NeonResultClear,
+                NeonResultFullCombo,
+                NeonResultExcellent,
+                NeonResultFailed,
+                NeonResultNewRecord,
+                NeonResultSaveError,
+                NeonResultJacketFrame,
+                NeonResultRow,
+                NeonResultBarGlow,
+                NeonResultFacts
             };
 
             paths.AddRange(GetLaneHitEffectPaths());

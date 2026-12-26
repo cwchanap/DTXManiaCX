@@ -22,6 +22,7 @@ namespace DTXMania.Test.Resources
         [InlineData("Kanit-OFL.txt")]
         [InlineData("Oxanium-OFL.txt")]
         [InlineData("SairaCondensed-OFL.txt")]
+        [InlineData("Tomorrow-OFL.txt")]
         [InlineData("PermanentMarker-Apache.txt")]
         public void LicenseFile_ShouldExistInContentDirectory(string fileName)
         {
@@ -51,6 +52,7 @@ namespace DTXMania.Test.Resources
             Assert.Contains("Licenses\\Kanit-OFL.txt", content);
             Assert.Contains("Licenses\\Oxanium-OFL.txt", content);
             Assert.Contains("Licenses\\SairaCondensed-OFL.txt", content);
+            Assert.Contains("Licenses\\Tomorrow-OFL.txt", content);
             Assert.Contains("Licenses\\PermanentMarker-Apache.txt", content);
             Assert.Contains("CopyToOutputDirectory", content);
         }

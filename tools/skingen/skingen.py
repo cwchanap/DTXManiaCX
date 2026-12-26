@@ -21,6 +21,7 @@ import tempfile
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import neon_result
 import neon_song_select
 import neon_song_transition
 
@@ -492,7 +493,8 @@ def render_prompts(manifest_path, descriptors_path, base_style, out_path):
     asset_descs = descriptors.get("assets", {})
     # Listing the registry draws nothing, so it needs no lane colours.
     code_drawn = ({rel for rel, _ in neon_song_select.pieces(())}
-                  | {rel for rel, _ in neon_song_transition.pieces()})
+                  | {rel for rel, _ in neon_song_transition.pieces()}
+                  | {rel for rel, _ in neon_result.pieces(())})
 
     missing = []
     sections = []
