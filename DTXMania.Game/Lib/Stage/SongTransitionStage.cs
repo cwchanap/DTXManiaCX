@@ -842,7 +842,14 @@ namespace DTXMania.Game.Lib.Stage
 
             if (_neonView != null)
             {
-                _neonView.Draw(spriteBatch);
+                try
+                {
+                    _neonView.Draw(spriteBatch);
+                }
+                catch (Exception ex)
+                {
+                    FallBackFromNeon(ex);
+                }
                 return;
             }
 

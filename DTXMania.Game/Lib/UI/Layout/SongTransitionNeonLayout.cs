@@ -209,6 +209,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                 NeonFontSet fonts, string? title)
             {
                 title = SingleLine(title);
+                if (string.IsNullOrEmpty(title))
+                    return (LargeFace, null, default);
                 if (fonts.Label(LargeFace, title) is { } large && large.Size.X <= MaxWidth)
                 {
                     var label = ScaleWidth(large, LargeFaceHorizontalScale);

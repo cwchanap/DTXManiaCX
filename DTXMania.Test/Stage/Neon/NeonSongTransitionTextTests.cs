@@ -72,6 +72,19 @@ public sealed class NeonSongTransitionTextTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   \t  ")]
+    [InlineData("\n\r\n")]
+    public void Title_Blank_ShouldHaveNoLabelOrSwoosh(string? title)
+    {
+        var (_, label, swoosh) = SongTransitionNeonLayout.Title.Fit(Fonts(), title);
+
+        Assert.Null(label);
+        Assert.Equal(default, swoosh);
+    }
+
+    [Theory]
     [InlineData("Ion")]
     [InlineData("Solar Veil")]
     [InlineData("Éclair")]
