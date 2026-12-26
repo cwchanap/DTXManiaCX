@@ -16,11 +16,10 @@ from typing import Callable, List, Sequence, Tuple
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-import neon_song_select
 from neon_art import (
-    Art, Color, EM, FOOTER_BAR, FOOTER_STRIKE, REPO_ROOT, SUPERSAMPLE, _font, box_shadow,
-    cast_shadow, color_at, drop_shadow, neon_line, pad_cap, rotate, skew, slanted_bar,
-    text_mask,
+    Art, Color, EM, FOOTER_BAR, FOOTER_STRIKE, RANK_DIR, RANKS, REPO_ROOT, SUPERSAMPLE,
+    _font, box_shadow, cast_shadow, color_at, fit_badge, header as header_bar, neon_line,
+    pad_cap, rotate, skew, slanted_bar, text_mask,
 )
 
 CONTENT = os.path.join(REPO_ROOT, "DTXMania.Game", "Content")
@@ -39,9 +38,10 @@ WORD_KERN = {"TA": -85, "AG": -55, "LT": -70}
 
 def header() -> Image.Image:
     """(0, 0). "STAGE RESULT | DTXManiaCX"; the difficulty badge is drawn by the game."""
-    return neon_song_select.header(
+    return header_bar(
         ("STAGE", 78.9), ("RESULT", 223.0), divider_x=398,
-        wordmark=(419.35, 504.9, 16, 43.2, -.6), kern=WORD_KERN)
+        wordmark=(417.8, 503.3, 16, 43.2, -.6), kern=WORD_KERN,
+        divider_color="#5368af", name_color="#c6dafc")
 
 
 # Footer pad caps: left edge, lane and whether the cap sits on the strike panel.
@@ -67,27 +67,41 @@ def footer(lane_colors: Sequence[Color]) -> Image.Image:
 # --- rank badges -----------------------------------------------------------
 
 # The mockup fits each painted badge into a 243 px square; the file keeps a
-# margin around it for the shadows. Draw at (116, 97): the square is at
-# (156, 137), centred on (277.5, 258.5).
+# margin around it for the glow and the shadows. Draw at (100, 81): the square
+# is at (156, 137), centred on (277.5, 258.5).
 BADGE_BOX = 243
-BADGE_PAD = 40
+BADGE_PAD = 56
 RANK_SIZE = (BADGE_BOX + 2 * BADGE_PAD, BADGE_BOX + 2 * BADGE_PAD)
+
+# The CSS drop-shadow(0 0 28px #30a2ff99), at the strength the pictures show:
+# faint under S, where the CSS leaves it out, and fainter still under E.
+BADGE_GLOW = "#30a2ff66"
+BADGE_GLOWS = {"s": "#30a2ff26", "e": "#30a2ff1a"}
+
+# SS also stands on a hard slate shelf, seen below the hexagon's lower edges but
+# not under the wings: (left, top, width, height) in the badge square.
+SS_SHELF = (43, 163, 157, 86)
 
 
 def rank_badge(rank: str) -> Image.Image:
-    with Image.open(os.path.join(neon_song_select.RANK_DIR, "rank-%s.png" % rank)) as source:
-        fitted = neon_song_select.fit_badge(source, (BADGE_BOX, BADGE_BOX))
+    with Image.open(os.path.join(RANK_DIR, "rank-%s.png" % rank)) as source:
+        fitted = fit_badge(source, BADGE_BOX)
     art = Art(0, 0, *RANK_SIZE)
-    layer = art.layer()
+    badge = art.layer()
     side = BADGE_BOX * SUPERSAMPLE
     # Nearest, so that finish() gives the fitted pixels back unchanged.
-    layer.paste(fitted.resize((side, side), Image.Resampling.NEAREST),
+    badge.paste(fitted.resize((side, side), Image.Resampling.NEAREST),
                 (BADGE_PAD * SUPERSAMPLE, BADGE_PAD * SUPERSAMPLE))
-    # The pictures show a soft dark halo under every badge and, under SS, a
-    # half-clear slate edge as well.
+    # From the bottom up: the blue glow, a soft dark halo, then the badge.
+    art.add(cast_shadow(badge, BADGE_GLOWS.get(rank, BADGE_GLOW), sigma=24))
+    art.add(cast_shadow(badge, "#05082ab8", sigma=8, dy=8))
     if rank == "ss":
-        layer = drop_shadow(layer, "#282a3a80", dy=6)
-    art.add(drop_shadow(layer, "#05082a99", sigma=6, dy=8))
+        shelf = cast_shadow(badge, "#282a3a80", dy=6)
+        left, top, width, height = SS_SHELF
+        window = art.rect(BADGE_PAD + left, BADGE_PAD + top, width, height)
+        shelf.putalpha(ImageChops.multiply(shelf.getchannel("A"), window))
+        art.add(shelf)
+    art.add(badge)
     return art.finish()
 
 
@@ -331,7 +345,7 @@ def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.I
         ("bar_glow.png", bar_glow),
         ("facts.png", facts),
     ]
-    for rank in neon_song_select.RANKS:
+    for rank in RANKS:
         builders.append(("rank_%s.png" % rank, lambda r=rank: rank_badge(r)))
     return [("Graphics/8_neon_" + name, builder) for name, builder in builders]
 

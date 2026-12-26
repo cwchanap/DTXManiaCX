@@ -132,13 +132,13 @@ namespace DTXMania.Game.Lib.UI.Layout
             }
         }
 
-        /// <summary>Art: 8_neon_rank_*.png (323x323).</summary>
+        /// <summary>Art: 8_neon_rank_*.png (355x355).</summary>
         public static class Rank
         {
             public static readonly Rectangle Box = new(156, 137, 243, 243);
 
-            /// <summary>The room the art keeps around the badge for its shadow.</summary>
-            private const int ArtMargin = 40;
+            /// <summary>The room the art keeps around the badge for its glow and shadows.</summary>
+            private const int ArtMargin = 56;
 
             public static readonly Point ArtPosition = new(Box.X - ArtMargin, Box.Y - ArtMargin);
         }

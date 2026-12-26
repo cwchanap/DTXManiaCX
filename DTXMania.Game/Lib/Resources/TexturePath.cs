@@ -699,8 +699,8 @@ namespace DTXMania.Game.Lib.Resources
         // 1280x75 at (0, 645): bar, strike panel and pad caps; no pad pictures or icons.
         public const string NeonResultFooter = "Graphics/8_neon_footer.png";
 
-        // 323x323 at (116, 97): the painted badge fitted into the 243 px square at
-        // (156, 137), with its shadow.
+        // 355x355 at (100, 81): the painted badge fitted into the 243 px square at
+        // (156, 137), with its glow and shadows.
         public const string NeonResultRankSS = "Graphics/8_neon_rank_ss.png";
         public const string NeonResultRankS = "Graphics/8_neon_rank_s.png";
         public const string NeonResultRankA = "Graphics/8_neon_rank_a.png";

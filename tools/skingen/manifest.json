@@ -3434,67 +3434,67 @@
       "width": 245
     },
     "Graphics/8_neon_rank_a.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_a.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rank_b.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_b.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rank_c.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_c.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rank_d.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_d.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rank_e.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_e.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rank_s.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_s.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rank_ss.png": {
-      "height": 323,
+      "height": 355,
       "optional": false,
       "recipe": {
         "source": "8_neon_rank_ss.png",
         "type": "copy"
       },
-      "width": 323
+      "width": 355
     },
     "Graphics/8_neon_rays.png": {
       "height": 640,

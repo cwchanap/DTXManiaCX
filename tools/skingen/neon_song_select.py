@@ -16,16 +16,11 @@ from typing import Callable, List, Sequence, Tuple
 from PIL import Image, ImageChops, ImageDraw
 
 from neon_art import (
-    Art, Color, FOOTER_BAR, FOOTER_STRIKE, HERE, REPO_ROOT, SUPERSAMPLE, _font, box_shadow,
-    chamfered, color_at, drop_shadow, inset_shadow, mix, neon_line, pad_cap, rgba, rotate,
-    skew, slanted_bar, stroke, text_mask,
+    Art, Color, FOOTER_BAR, FOOTER_STRIKE, RANK_DIR, RANKS, SUPERSAMPLE, box_shadow,
+    chamfered, color_at, drop_shadow, fit_badge, header, inset_shadow, mix, neon_line,
+    pad_cap, rgba, rotate, skew, slanted_bar, stroke,
 )
 
-WORDMARK_FONT = os.path.join(REPO_ROOT, "DTXMania.Game", "Content", "Kanit-Black.ttf")
-CAPTION_FONT = os.path.join(HERE, "fonts", "Orbitron.ttf")
-RANK_DIR = os.path.join(HERE, "source", "neon_ranks")
-
-RANKS = ("ss", "s", "a", "b", "c", "d", "e")
 TIERS = (
     ("basic", "#38b4ff"),
     ("advanced", "#ffcc36"),
@@ -213,52 +208,7 @@ def song_plate() -> Image.Image:
     return plate.finish()
 
 
-# --- header and footers ----------------------------------------------------
-
-def header(first=("SONG", 79.0), second=("SELECT", 207.5), divider_x: float = 378.5,
-           wordmark=(399.5, 480.8, 15, 42.5, -.4), kern: dict = None) -> Image.Image:
-    """The top bar: two words from their left edges, then "| DTXManiaCX". The
-    wordmark is (x of DTXMania, x of CX, size, baseline, tracking). The results
-    screen reuses it with its own words and places."""
-    art = Art(0, 0, 1280, 112)
-    box = (0, 0, 1280, 74)
-    bar = art.rect(*box)
-    art.add(box_shadow(bar, "#01022499", sigma=15, dy=5))
-    art.paint(art.gradient(box, 98, [(0, "#0a2656fa"), (.44, "#0a0b2ee0"), (1, "#161049f0")]),
-              bar)
-    art.paint(art.stripes((0, 0, 82, 74), 115,
-                          [("#62fcff", 8), ("#21c3ff", 6), ("transparent", 5)]),
-              art.polygon([(0, 0), (82, 0), (82 * .57, 74), (0, 74)]))
-
-    # "SONG SELECT", placed from the mockup's glyph boxes.
-    font = _font(WORDMARK_FONT)
-    top, height, baseline = 16.1, 41.8, 52.1
-    words = art.layer()
-    (first_text, first_x), (second_text, second_x) = first, second
-    art.paint(art.gradient((first_x - 2, top, 119.5, height), 180, [
-        (.2, "white"), (.48, "#e1f2ff"), (.52, "#96bdff"), (.8, "white")]),
-        text_mask(art, first_text, font, 44, first_x, baseline, -.25, kern), words)
-    art.paint(art.gradient((second_x - 2, top, 152, height), 178, [
-        (.05, "white"), (.38, "#69ffff"), (.52, "#17f5ff"), (.55, "#06adff"), (.78, "#57efff")]),
-        text_mask(art, second_text, font, 44, second_x, baseline, -.25, kern), words)
-    words = drop_shadow(words, "#132560", dy=2)
-    words = drop_shadow(words, "#1d91ff", dx=-1, dy=2)
-    words = drop_shadow(words, "#010335", sigma=2, dy=4)
-    art.add(skew(art, words, -14, 37))
-
-    # "| DTXManiaCX"
-    mode = art.layer()
-    art.paint("#607cd4", art.rect(divider_x, 27.5, 2, 19), mode)
-    font = _font(CAPTION_FONT, "Black")
-    name_x, cx_x, size, baseline, tracking = wordmark
-    name = text_mask(art, "DTXMania", font, size, name_x, baseline, tracking)
-    art.paint("#c9dbff", name, mode)
-    art.paint("#59f9ff", text_mask(art, "CX", font, size, cx_x, baseline, tracking), mode)
-    art.add(skew(art, mode, -12, 37))
-
-    neon_line(art, 72)
-    return art.finish()
-
+# --- footers ----------------------------------------------------------------
 
 def footer_pads(lane_colors: Sequence[Color]) -> Image.Image:
     art = Art(0, 645, 1280, 75)
@@ -665,20 +615,6 @@ def rank_empty() -> Image.Image:
     art = Art(0, 0, 96, 96)
     art.paint("#5a6fa8", art.ring(22, 22, 52, 52, 26, 5))
     return art.finish()
-
-
-def fit_badge(source: Image.Image, box=96) -> Image.Image:
-    """Scales a painted badge to fit a transparent box (a side of a square, or
-    width and height) without stretching, centred. Premultiplied so that
-    transparent pixels' colour cannot fringe the edge."""
-    width, height = (box, box) if isinstance(box, int) else box
-    image = source.convert("RGBA")
-    scale = min(width / image.width, height / image.height)
-    size = (round(image.width * scale), round(image.height * scale))
-    small = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
-    fitted = Image.new("RGBA", (width, height))
-    fitted.paste(small, ((width - size[0]) // 2, (height - size[1]) // 2))
-    return fitted
 
 
 def rank_badge(rank: str) -> Image.Image:

@@ -11,6 +11,12 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 
+WORDMARK_FONT = os.path.join(REPO_ROOT, "DTXMania.Game", "Content", "Kanit-Black.ttf")
+CAPTION_FONT = os.path.join(HERE, "fonts", "Orbitron.ttf")
+# The painted rank badges, one rank-<rank>.png each.
+RANK_DIR = os.path.join(HERE, "source", "neon_ranks")
+RANKS = ("ss", "s", "a", "b", "c", "d", "e")
+
 SUPERSAMPLE = 4
 # Units per em of both header fonts. FreeType releases hint smaller text differently
 # (Pillow 11 against 13 moves it by 2 px); at this size there is nothing to round.
@@ -312,3 +318,63 @@ def pad_cap(art: Art, x: float, color: Color, on_strike: bool) -> None:
     cap.alpha_composite(inset_shadow(art.rounded(x + 1, 666, 55, 43, 6), shade, dy=-3))
     art.paint(edge, art.ring(*box, 7, 1), cap)
     art.add(skew(art, cap, -10, 687.5))
+
+
+def header(first=("SONG", 79.0), second=("SELECT", 207.5), divider_x: float = 378.5,
+           wordmark=(399.5, 480.8, 15, 42.5, -.4), kern: dict = None,
+           divider_color="#607cd4", name_color="#c9dbff") -> Image.Image:
+    """The top bar: two words from their left edges, then "| DTXManiaCX". The
+    wordmark is (x of DTXMania, x of CX, size, baseline, tracking). The results
+    screen reuses it with its own words, places and colours."""
+    art = Art(0, 0, 1280, 112)
+    box = (0, 0, 1280, 74)
+    bar = art.rect(*box)
+    art.add(box_shadow(bar, "#01022499", sigma=15, dy=5))
+    art.paint(art.gradient(box, 98, [(0, "#0a2656fa"), (.44, "#0a0b2ee0"), (1, "#161049f0")]),
+              bar)
+    art.paint(art.stripes((0, 0, 82, 74), 115,
+                          [("#62fcff", 8), ("#21c3ff", 6), ("transparent", 5)]),
+              art.polygon([(0, 0), (82, 0), (82 * .57, 74), (0, 74)]))
+
+    # "SONG SELECT", placed from the mockup's glyph boxes.
+    font = _font(WORDMARK_FONT)
+    top, height, baseline = 16.1, 41.8, 52.1
+    words = art.layer()
+    (first_text, first_x), (second_text, second_x) = first, second
+    art.paint(art.gradient((first_x - 2, top, 119.5, height), 180, [
+        (.2, "white"), (.48, "#e1f2ff"), (.52, "#96bdff"), (.8, "white")]),
+        text_mask(art, first_text, font, 44, first_x, baseline, -.25, kern), words)
+    art.paint(art.gradient((second_x - 2, top, 152, height), 178, [
+        (.05, "white"), (.38, "#69ffff"), (.52, "#17f5ff"), (.55, "#06adff"), (.78, "#57efff")]),
+        text_mask(art, second_text, font, 44, second_x, baseline, -.25, kern), words)
+    words = drop_shadow(words, "#132560", dy=2)
+    words = drop_shadow(words, "#1d91ff", dx=-1, dy=2)
+    words = drop_shadow(words, "#010335", sigma=2, dy=4)
+    art.add(skew(art, words, -14, 37))
+
+    # "| DTXManiaCX"
+    mode = art.layer()
+    art.paint(divider_color, art.rect(divider_x, 27.5, 2, 19), mode)
+    font = _font(CAPTION_FONT, "Black")
+    name_x, cx_x, size, baseline, tracking = wordmark
+    name = text_mask(art, "DTXMania", font, size, name_x, baseline, tracking)
+    art.paint(name_color, name, mode)
+    art.paint("#59f9ff", text_mask(art, "CX", font, size, cx_x, baseline, tracking), mode)
+    art.add(skew(art, mode, -12, 37))
+
+    neon_line(art, 72)
+    return art.finish()
+
+
+# --- rank badges -----------------------------------------------------------
+
+def fit_badge(source: Image.Image, box: int = 96) -> Image.Image:
+    """Scales a painted badge to fit a transparent box, centred. Premultiplied
+    so that transparent pixels' colour cannot fringe the edge."""
+    image = source.convert("RGBA")
+    scale = box / max(image.size)
+    size = (round(image.width * scale), round(image.height * scale))
+    small = image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
+    fitted = Image.new("RGBA", (box, box))
+    fitted.paste(small, ((box - size[0]) // 2, (box - size[1]) // 2))
+    return fitted

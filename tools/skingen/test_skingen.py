@@ -227,28 +227,47 @@ class NeonResultArtTests(unittest.TestCase):
         self.assertEqual(set(sizes.values()), {neon_result.RANK_SIZE})
 
         for rank in self.RANKS:
-            path = os.path.join(neon_song_select.RANK_DIR, "rank-%s.png" % rank)
+            path = os.path.join(neon_art.RANK_DIR, "rank-%s.png" % rank)
             with Image.open(path) as source:
                 ratio = source.width / source.height
             solid = self.art("rank_" + rank).getchannel("A").point(
                 lambda v: 255 if v >= 250 else 0).getbbox()
             width = solid[2] - solid[0]
-            # SS keeps a hard 6 px drop shadow below, so only the width is exact.
+            # SS keeps a hard 6 px shelf below, so only the width is exact.
             with self.subTest(rank=rank):
                 self.assertAlmostEqual(width, neon_result.BADGE_BOX * min(1, ratio), delta=2)
                 self.assertAlmostEqual(solid[0] + solid[2], self.art("rank_" + rank).width, delta=1,
                                  msg="centred across")
 
-    def test_wide_badge_fits_a_rectangle_without_stretching(self):
-        source = Image.new("RGBA", (256, 245), (255, 0, 0, 255))
+    def test_rank_badges_glow_blue_and_more_faintly_under_s_and_e(self):
+        # drop-shadow(0 0 28px #30a2ff99), as strong as each picture shows it.
+        beside = (neon_result.BADGE_PAD - 4, neon_result.RANK_SIZE[1] // 2)
+        glows = {rank: self.art("rank_" + rank).getpixel(beside) for rank in ("a", "s", "e")}
 
-        fitted = neon_song_select.fit_badge(source, (207, 243))
+        for rank, (red, _, blue, _) in glows.items():
+            with self.subTest(rank=rank):
+                self.assertGreater(blue - red, 150)
+        self.assertGreater(glows["a"][3], glows["s"][3])
+        self.assertGreater(glows["s"][3], glows["e"][3])
 
-        self.assertEqual(fitted.size, (207, 243))
-        left, top, right, bottom = fitted.getchannel("A").getbbox()
-        self.assertEqual((left, right), (0, 207))
-        self.assertAlmostEqual(bottom - top, 207 * 245 / 256, delta=1)
-        self.assertLessEqual(abs(top - (243 - bottom)), 1)
+    def test_ss_shelf_shows_below_the_hexagon_but_not_under_the_wings(self):
+        alpha = self.art("rank_ss").getchannel("A")
+        pad = neon_result.BADGE_PAD
+        # (column, lowest badge row) in the badge square: a wing, then the
+        # hexagon's lower left edge.
+        under_wing = alpha.getpixel((pad + 14, pad + 134 + 3))
+        under_hexagon = alpha.getpixel((pad + 70, pad + 202 + 3))
+
+        self.assertLess(under_wing, 170)
+        self.assertGreater(under_hexagon, 185)
+
+    def test_results_header_has_its_own_divider_and_wordmark_colours(self):
+        header = self.art("header").convert("RGBA")
+
+        self.assertEqual(header.getpixel((399, 36))[:3], (0x53, 0x68, 0xaf))
+        name = header.crop((418, 30, 500, 44))
+        colours = [pixel[:3] for pixel in name.getdata()]
+        self.assertIn((0xc6, 0xda, 0xfc), colours)
 
     def test_row_holds_a_neutral_half_and_a_white_tint_half(self):
         row = self.art("row").convert("RGBA")
@@ -351,10 +370,14 @@ class NeonSongTransitionArtTests(unittest.TestCase):
         self.assertIs(neon_song_select.drop_shadow, neon_art.drop_shadow)
         self.assertIs(neon_song_select.rotate, neon_art.rotate)
         self.assertIs(neon_song_select.skew, neon_art.skew)
+        self.assertIs(neon_song_select.header, neon_art.header)
+        self.assertIs(neon_song_select.fit_badge, neon_art.fit_badge)
         for module in (neon_song_select, neon_result):
             with self.subTest(module=module.__name__):
                 self.assertIs(module.neon_line, neon_art.neon_line)
                 self.assertIs(module.pad_cap, neon_art.pad_cap)
+        self.assertFalse(hasattr(neon_result, "neon_song_select"),
+                         "the results art must not need the song select module")
 
     def test_no_prompt_is_written_for_loading_art(self):
         with tempfile.TemporaryDirectory() as tmp:
