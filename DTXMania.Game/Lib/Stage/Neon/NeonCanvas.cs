@@ -23,9 +23,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         public void Finish()
         {
-            if (_open)
-                _batch!.End();
-            _open = false;
+            EndPass();
             _batch = null;
         }
 
@@ -163,20 +161,16 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         /// <summary>
         /// Runs one SpriteBatch pass cut off at <paramref name="clip"/>, and gives the device
-        /// back the scissor rectangle and rasterizer state it had, even when drawing fails.
+        /// back the scissor rectangle it had, even when drawing fails. The next pass sets its
+        /// own rasterizer state.
         /// </summary>
         public void Clipped(Rectangle clip, Action<SpriteBatch> draw)
         {
             var batch = _batch!;
-            if (_open)
-            {
-                batch.End();
-                _open = false;
-            }
+            EndPass();
 
             var device = batch.GraphicsDevice;
             var previousClip = device.ScissorRectangle;
-            var previousState = device.RasterizerState;
             // One per canvas: a state object stays with the device that first used it.
             _scissor ??= new RasterizerState { ScissorTestEnable = true };
             try
@@ -195,7 +189,6 @@ namespace DTXMania.Game.Lib.Stage.Neon
             finally
             {
                 device.ScissorRectangle = previousClip;
-                device.RasterizerState = previousState;
             }
         }
 
@@ -213,11 +206,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public void Transformed(Matrix transform, Action<SpriteBatch> draw)
         {
             var batch = _batch!;
-            if (_open)
-            {
-                batch.End();
-                _open = false;
-            }
+            EndPass();
             batch.Begin(transformMatrix: transform);
             try
             {
@@ -255,14 +244,20 @@ namespace DTXMania.Game.Lib.Stage.Neon
         private static Vector2 Round(Vector2 position) =>
             new(MathF.Round(position.X), MathF.Round(position.Y));
 
+        private void EndPass()
+        {
+            if (_open)
+                _batch!.End();
+            _open = false;
+        }
+
         private SpriteBatch Pass(bool slanted)
         {
             var batch = _batch!;
             if (_open && _slanted == slanted)
                 return batch;
 
-            if (_open)
-                batch.End();
+            EndPass();
             batch.Begin(transformMatrix: slanted ? NeonText.SlantMatrix : null);
             _open = true;
             _slanted = slanted;

@@ -530,7 +530,12 @@ public sealed class ResultNeonLayoutTests
         Assert.Equal(mark.Right, slow.Left);
         Assert.Equal(bar.Right, slow.Right);
         Assert.InRange(fast.Width, bar.Width * fastShare - 0.5, bar.Width * fastShare + 0.5);
-        Assert.InRange(mark.Width, 0, (int)Math.Ceiling(bar.Width * 0.01));
+        // The mark shows where the two sides meet, so one side alone has none. Hits
+        // that were all at 0 ms arrive as an even split.
+        if (fastShare is > 0.0 and < 1.0)
+            Assert.InRange(mark.Width, 1, (int)Math.Ceiling(bar.Width * 0.01));
+        else
+            Assert.Equal(0, mark.Width);
         Assert.InRange(slow.Width, 0, bar.Width);
         if (fastShare == 0.5)
             Assert.Equal(bar.Center.X, mark.Left);

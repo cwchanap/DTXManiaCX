@@ -465,7 +465,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>
         /// FAST and its count, a bar split in the proportion of the two, SLOW and its count,
-        /// with the average on a plate over the bar's middle.
+        /// with the average on a plate just above the bar's middle.
         /// </summary>
         public static class Timing
         {
@@ -477,7 +477,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             private const int PlatePadding = 8;
             private const int PlateHeight = 16;
 
-            /// <summary>The white mark at the split, as a share of the bar.</summary>
+            /// <summary>
+            /// The white mark where the two sides meet, as a share of the bar. With hits on
+            /// one side only there is no meeting point, and so no mark.
+            /// </summary>
             private const double MarkShare = 0.01;
 
             public static Color FastColor => NeonPalette.ResultFastBar;
@@ -501,8 +504,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new(NeonFace.Bold11, Color.White, Align: NeonAlign.Center);
 
             /// <summary>
-            /// Between the facts panel and the bar. On the bar, as in the mockup, the plate
-            /// would hide the split of most runs.
+            /// Between the facts panel and the bar. On the bar the plate would hide the split
+            /// of most runs.
             /// </summary>
             private static float AverageCenterY => (Facts.Box.Bottom + BarTop) / 2f;
 
@@ -528,8 +531,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 int fast = (int)Math.Round(
                     bar.Width * Math.Clamp(fastShare, 0.0, 1.0), MidpointRounding.AwayFromZero);
-                int mark = Math.Min(
-                    (int)Math.Round(bar.Width * MarkShare, MidpointRounding.AwayFromZero), bar.Width - fast);
+                int mark = fastShare is > 0.0 and < 1.0
+                    ? Math.Min(
+                        (int)Math.Round(bar.Width * MarkShare, MidpointRounding.AwayFromZero), bar.Width - fast)
+                    : 0;
                 return (
                     new Rectangle(bar.X, bar.Y, fast, bar.Height),
                     new Rectangle(bar.X + fast, bar.Y, mark, bar.Height),
