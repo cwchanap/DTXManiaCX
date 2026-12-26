@@ -11,20 +11,20 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 0: Before captures
 
-- [ ] Capture the NX reference results for A4 from commit `77a83299`: an S clear and a failed run, on GALAXY WAVE JPN and the default NX skin. Capture the same from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
+- [x] Capture the NX reference results for A4 from commit `77a83299`: an S clear and a failed run, on GALAXY WAVE JPN and the default NX skin. Capture the same from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
 
 ### Task 1: Art, fonts and opt-in
 
-- [ ] New `skingen` module for the `8_neon_*` files in spec section 6. Shapes, colours and lettering come from `Results-States.html`; the badge's art, size and place from the pictures with the painted badges. `fit_badge` fits every badge into a square. Change no existing file in `System/Graphics/`.
-- [ ] Register them in `manifest.json` and `TexturePath`, as the results group next to the song select and loading groups. The same group goes into every place that lists the Neon files by screen: the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
-- [ ] Add Tomorrow with its OFL text, linked in both game projects: one size, Bold, for the achievement rate. Bake Oxanium at 63 pt for the score.
-- [ ] `System/Theme.ini`: add `Result.Layout=neon` and keep all existing `Result.*` keys. Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack, font mapping, font license (`FontLicenseFilesTests`) and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
+- [x] New `skingen` module for the `8_neon_*` files in spec section 6. Shapes, colours and lettering come from `Results-States.html`; the badge's art, size and place from the pictures with the painted badges. `fit_badge` fits every badge into a square. Change no existing file in `System/Graphics/`.
+- [x] Register them in `manifest.json` and `TexturePath`, as the results group next to the song select and loading groups. The same group goes into every place that lists the Neon files by screen: the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
+- [x] Add Tomorrow with its OFL text, linked in both game projects: one size, Bold, for the achievement rate. Bake Oxanium at 63 pt for the score.
+- [x] `System/Theme.ini`: add `Result.Layout=neon` and keep all existing `Result.*` keys. Update `System/README.md` and `tools/README.md`.
+- [x] Tests: pack, font mapping, font license (`FontLicenseFilesTests`) and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
 
 ### Task 2: Content and layout
 
-- [ ] `NeonResultContent.Create(model, chart, playerName)` and `ResultNeonLayout` as in spec sections 2 to 4, measured from the mockups at 1280x720. Reuse `NeonChartFacts`, `InputAdjustRange.Format` and `PlaybackProfileFormatter`.
-- [ ] Tests:
+- [x] `NeonResultContent.Create(model, chart, playerName)` and `ResultNeonLayout` as in spec sections 2 to 4, measured from the mockups at 1280x720. Reuse `NeonChartFacts`, `InputAdjustRange.Format` and `PlaybackProfileFormatter`.
+- [x] Tests:
   - Each of the seven ranks gives its own badge, SS not the S one, on clears and on failed runs.
   - Clear, full combo, all perfect and failed give their own lettering. A failed run with a high rate still reads FAILED, and a cleared run with rank E does not.
   - The notice slot for every save state with and without a new record, for a failed run and for autoplay. NEW RECORD only when saved. A failed save followed by a successful retry shows it.
@@ -37,15 +37,15 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 3: View and stage
 
-- [ ] Shared helpers: `NeonCanvas.SlantedFill` with a test of its position and lean, and the font size check moved from the loading view to `NeonFontSet`.
-- [ ] `NeonResultView`: load everything or nothing; make the title and score textures outside draw and redo them after a device reset; release all on deactivation.
-- [ ] `ResultStage`: try the view on activation when the theme asks for it, before the classic fonts are loaded; otherwise or on failure take today's path. Pass it the reveal and save state in each update. Everything else in the stage stays as it is. Five points are easy to get wrong:
+- [x] Shared helpers: `NeonCanvas.SlantedFill` with a test of its position and lean, and the font size check moved from the loading view to `NeonFontSet`.
+- [x] `NeonResultView`: load everything or nothing; make the title and score textures outside draw and redo them after a device reset; release all on deactivation.
+- [x] `ResultStage`: try the view on activation when the theme asks for it, before the classic fonts are loaded; otherwise or on failure take today's path. Pass it the reveal and save state in each update. Everything else in the stage stays as it is. Five points are easy to get wrong:
   - `InitializeComponents` runs before the reveal state is made. The view's first update comes after that.
   - `OnDraw` chooses the layout before `spriteBatch.Begin()`, because the view opens its own batches, as in `SongSelectionStage`. `TryScheduleResultScreenshot` still runs after either layout.
   - The jacket goes through `LoadOptionalTexture`, not through a copy of the classic loader or a 1x1 size check. The default picture is not tried a second time when it is already the song's picture.
   - The white pixel is loaded on the classic path only, and `GetBackgroundTexturePath` returns null when the theme asks for the Neon layout. It is called before `OnActivate`, so it cannot ask whether the view exists.
   - When the first update or a rebuild after a device reset throws, switch to the classic visuals within the same run, like `FallBackFromNeon` in `SongTransitionStage`. Split the visual part out of `InitializeComponents` for this. Do not run `OnActivate` or the sound loading again, because that would save and play twice.
-- [ ] Tests, with the real activation and no device:
+- [x] Tests, with the real activation and no device:
   - Existing `ResultStage*` and `ResultScreenRenderer*` tests pass unchanged on the classic path.
   - Each missing `8_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic layout with nothing left held.
   - With the view active: skip of the entrance, leaving, blocked leaving while saving, retry, sounds, telemetry and the one automatic screenshot are the same as before.
@@ -54,19 +54,19 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - While the view is active, no classic font or `8_background.jpg` is asked for, and the stage's own white pixel stays null. The view holds exactly one white pixel, and leaving the screen releases it.
   - A first update that throws, and a rebuild after a device reset that throws, for example when the title is made and the score fails: the view and its reset subscription are gone, one log line, the classic layout is drawn. The run is saved once, the reveal goes on from the same time, each sound plays once and one screenshot is taken. Nothing is left held after leaving.
   - Activating and deactivating twice leaves no reference behind.
-- [ ] Device tests (`[GraphicsFact]`): the view draws the data of all five mockup states without an open batch or a changed render target; a device reset replaces the old textures; release disposes them. Only when an environment variable is set, this test also writes the five frames as PNG files for A2.
+- [x] Device tests (`[GraphicsFact]`): the view draws the data of all five mockup states without an open batch or a changed render target; a device reset replaces the old textures; release disposes them. Only when an environment variable is set, this test also writes the five frames as PNG files for A2.
 
 ### Task 4: E2E
 
-- [ ] Extend `NeonSongSelectSmokeTests`: after its existing run reaches Result, assert that the log has no "unavailable" line for the Neon results screen. Then wait with `E2EStageHelpers.WaitForResultScreenshotAsync` and copy that picture to the artifacts. This shows the finished entrance and proves that the automatic screenshot still works. The pack test on `Result.Layout=neon` in Task 1 covers the case that the key is never set.
+- [x] Extend `NeonSongSelectSmokeTests`: after its existing run reaches Result, assert that the log has no "unavailable" line for the Neon results screen. Then wait with `E2EStageHelpers.WaitForResultScreenshotAsync` and copy that picture to the artifacts. This shows the finished entrance and proves that the automatic screenshot still works. The pack test on `Result.Layout=neon` in Task 1 covers the case that the key is never set.
 
 ### Task 5: Final gates
 
-- [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
-- [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
-- [ ] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
-- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
+- [x] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
+- [x] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
+- [x] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
+- [x] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
+- [x] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 
