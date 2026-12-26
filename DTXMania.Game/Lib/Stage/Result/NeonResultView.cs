@@ -33,7 +33,7 @@ namespace DTXMania.Game.Lib.Stage.Result
 
         private static readonly NeonFace[] Faces =
         {
-            NeonFace.Marker62, NeonFace.Medium19, NeonFace.Medium13, NeonFace.Bold11, NeonFace.Bold12,
+            NeonFace.Marker62, NeonFace.Medium19, NeonFace.Medium13, NeonFace.Bold11, NeonFace.Bold15,
             NeonFace.Bold13, NeonFace.Black19, SongTransitionNeonLayout.Badge.NameFace, NeonFace.Oxanium15,
             SongTransitionNeonLayout.Badge.LevelFace, NeonFace.Oxanium63, NeonFace.Tomorrow16
         };
@@ -43,7 +43,8 @@ namespace DTXMania.Game.Lib.Stage.Result
         /// <summary>One line of text that stays as it is while the screen is open.</summary>
         private readonly record struct Line(NeonLabel? Label, ResultTextSlot Slot);
 
-        private readonly record struct Row(Line Label, Line Count, Line Percent, Rectangle Bar, Color Tint);
+        private readonly record struct Row(
+            Line Label, Line Count, Line Percent, Rectangle Bar, IReadOnlyList<NeonSlice> Glow, Color Tint);
 
         private readonly record struct Strip(
             Line FastLabel, Line Fast, Rectangle Bar, Line SlowLabel, Line Slow, Line Average);
@@ -234,11 +235,13 @@ namespace DTXMania.Game.Lib.Stage.Result
             for (int i = 0; i < _rows.Length; i++)
             {
                 var row = _content.Judgments[i];
+                var bar = ResultNeonLayout.Rows.BarFill(i, row.Share);
                 _rows[i] = new Row(
                     Fit(ResultNeonLayout.Rows.Label(i), row.Label),
                     Fit(ResultNeonLayout.Rows.Count(i), row.Count),
                     Fit(ResultNeonLayout.Rows.Percent(i), row.Percent),
-                    ResultNeonLayout.Rows.BarFill(i, row.Share),
+                    bar,
+                    ResultNeonLayout.Rows.Glow(bar),
                     ResultNeonLayout.Rows.Tint(i));
             }
 
@@ -463,7 +466,7 @@ namespace DTXMania.Game.Lib.Stage.Result
                 _canvas.Image(art, bounds, ResultNeonLayout.Rows.TintSource, row.Tint * _panelAlpha);
                 if (row.Bar.Width > 0)
                 {
-                    foreach (var slice in ResultNeonLayout.Rows.Glow(row.Bar))
+                    foreach (var slice in row.Glow)
                         _canvas.SlantedImage(glow, slice.Destination, slice.Source, row.Tint * _panelAlpha);
                     _canvas.SlantedFill(row.Bar, row.Tint * _panelAlpha);
                 }

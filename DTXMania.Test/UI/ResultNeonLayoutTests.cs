@@ -104,6 +104,20 @@ public sealed class ResultNeonLayoutTests
         }
     }
 
+    [Fact]
+    public void PlayerName_ShouldStandAsTallAsTheMockupsInLineWithTheRate()
+    {
+        var fonts = Fonts();
+
+        var name = Ink(Layout.PlayerRow.Name, Fit(fonts, Layout.PlayerRow.Name, "HAPADONA"));
+        var rate = Ink(Layout.PlayerRow.Rate, Fit(fonts, Layout.PlayerRow.Rate, "90.53%"));
+
+        // The mockup's capitals are about 12 px high; the glyph boxes add a soft pixel at each side.
+        Assert.InRange(name.Height, 13, 15);
+        Assert.InRange(name.Center.Y, rate.Center.Y - 1, rate.Center.Y + 1);
+        Assert.Equal(Layout.PlayerRow.Name.Face, Layout.PlayerRow.Profile.Face);
+    }
+
     // --- the badge ----------------------------------------------------------
 
     [Fact]
@@ -389,6 +403,27 @@ public sealed class ResultNeonLayoutTests
         Assert.Equal(52, slices[^1].Source.Right);
         Assert.Equal(slices[0].Destination.Width, slices[0].Source.Width);
         Assert.Equal(slices[^1].Destination.Width, slices[^1].Source.Width);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(23)]
+    public void Glow_OddShortBar_ShouldGiveTheSparePixelToAnEndAndDrawNoMiddle(int length)
+    {
+        var slices = Layout.Rows.Glow(new Rectangle(737, 270, length, 9));
+
+        // The middle of the art is at full strength: between two cut ends it stands out.
+        Assert.Equal(2, slices.Count);
+        Assert.Equal(1, slices[0].Destination.Width - slices[1].Destination.Width);
+    }
+
+    [Fact]
+    public void Glow_LongerThanBothEnds_ShouldStretchTheMiddleBetweenWholeEnds()
+    {
+        var slices = Layout.Rows.Glow(new Rectangle(737, 270, 25, 9));
+
+        Assert.Equal(new[] { 24, 1, 24 }, slices.Select(slice => slice.Destination.Width));
     }
 
     [Fact]
