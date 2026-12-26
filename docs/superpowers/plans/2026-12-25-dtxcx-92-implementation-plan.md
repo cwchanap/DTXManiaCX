@@ -3,7 +3,7 @@
 - **Plane:** [DTXCX-92](https://app.plane.so/cwchanap/browse/DTXCX-92/)
 - **Spec:** [../specs/2026-12-25-dtxcx-92-design.md](../specs/2026-12-25-dtxcx-92-design.md)
 - **Scope:** one PR. Implementer Sonnet, reviewer Opus.
-- **Prerequisite:** DTXCX-97 ([PR #305](https://github.com/cwchanap/DTXManiaCX/pull/305)) is merged. Its code is ready. If it is not merged, the first commit of this PR takes over its shared parts: the helper move, `NeonChartFacts`, the `neon_art.py` split, the difficulty chip, the registries for more than one Neon screen, and the check that a loaded font has its baked size.
+- **Prerequisite:** DTXCX-97 ([PR #305](https://github.com/cwchanap/DTXManiaCX/pull/305)), merged.
 
 ## Single-PR checklist
 
@@ -15,9 +15,9 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 1: Art, fonts and opt-in
 
-- [ ] New `skingen` module for the `8_neon_*` files in spec section 6. Shapes, colours and lettering come from `Results-States.html`; the badge's art, size and place from the pictures with the painted badges. Extend `fit_badge` to rectangles, for the wide SS original. Change no existing file in `System/Graphics/`.
+- [ ] New `skingen` module for the `8_neon_*` files in spec section 6. Shapes, colours and lettering come from `Results-States.html`; the badge's art, size and place from the pictures with the painted badges. `fit_badge` fits every badge into a square. Change no existing file in `System/Graphics/`.
 - [ ] Register them in `manifest.json` and `TexturePath`, as the results group next to the song select and loading groups. The same group goes into every place that lists the Neon files by screen: the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
-- [ ] Add Tomorrow with its OFL text, linked in both game projects: the score size and the small sizes, all with the same digits and signs. Take the weight from the mockup HTML.
+- [ ] Add Tomorrow with its OFL text, linked in both game projects: one size, Bold, for the achievement rate. Bake Oxanium at 63 pt for the score.
 - [ ] `System/Theme.ini`: add `Result.Layout=neon` and keep all existing `Result.*` keys. Update `System/README.md` and `tools/README.md`.
 - [ ] Tests: pack, font mapping, font license (`FontLicenseFilesTests`) and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
 

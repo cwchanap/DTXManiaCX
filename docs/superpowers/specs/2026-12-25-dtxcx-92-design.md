@@ -4,7 +4,7 @@
 
 - **Plane:** [DTXCX-92 — [Results] CX Neon · Build the arcade rank and judgment summary](https://app.plane.so/cwchanap/browse/DTXCX-92/) (was [HPA-1003](https://linear.app/cwchanap/issue/HPA-1003))
 - **Mockups:** `Results-S.png`, `-SS.png`, `-A.png`, `-Failed.png`, `-SaveError.png` with the painted rank badges (1920x1080, on the Plane ticket), and `Results-States.html` (on the Linear ticket, still with the old badges)
-- **Builds on:** HPA-1107, the CX Neon song select ([PR #302](https://github.com/cwchanap/DTXManiaCX/pull/302), merged), and DTXCX-97, the loading screen ([PR #305](https://github.com/cwchanap/DTXManiaCX/pull/305), built, not merged yet)
+- **Builds on:** HPA-1107, the CX Neon song select ([PR #302](https://github.com/cwchanap/DTXManiaCX/pull/302), merged), and DTXCX-97, the loading screen ([PR #305](https://github.com/cwchanap/DTXManiaCX/pull/305), merged)
 
 ## Goal
 
@@ -31,9 +31,7 @@ Non-goals:
 
 ### 1. Order of work
 
-DTXCX-97 moves the Neon drawing helpers out of song select into `Lib/Stage/Neon/` and lets each screen name the files and fonts it needs. This screen is the third user of those helpers, so **DTXCX-97 should be merged first**. Its code is ready in PR #305, and this spec uses its names.
-
-If this ticket is built first after all, its first commit takes over the shared parts of that PR: the helper move, the chart facts, the art and test registries that know more than one screen, and the check that a font loaded at its baked size. Without that check a missing large score font would silently become a small one. Nothing is copied in either case.
+DTXCX-97 (merged) moved the Neon drawing helpers out of song select into `Lib/Stage/Neon/` and lets each screen name the files and fonts it needs. This screen is the third user of those helpers and copies nothing.
 
 ### 2. Opt-in, fallback and structure
 
@@ -51,7 +49,7 @@ View and content live in `Lib/Stage/Result/`. With the view active, the stage do
 
 **Content.** `NeonResultContent.Create(model, chart, playerName)`. The model alone is not enough: it has no chart tier, and its difficulty text turns every custom name into `DTX`. The stage already has the chart, and `NeonChartFacts` of DTXCX-97 gives tier, name and level from it. The player name comes from today's `ResultScreenRenderer.ResolvePlayerName`. The average and the play speed and pitch use the existing formatters.
 
-**Font size check.** DTXCX-97 keeps this check inside its view. This screen is the second user, so the check moves to `NeonFontSet`.
+**Font size check.** A font loaded at another size than the baked one would draw the score small. DTXCX-97 checks this inside its view. This screen is the second user, so the check moves to `NeonFontSet`.
 
 **Rules for the stage:**
 
@@ -75,7 +73,7 @@ View and content live in `Lib/Stage/Result/`. With the view active, the stage do
 | Player row | Player name on the left, achievement rate on the right, play speed and pitch between them only when not at the default |
 | Judgment rows | Label, bar, count and percentage for PERFECT, GREAT, GOOD, POOR and MISS |
 | Facts | Max combo, skill of this run, number of notes |
-| Timing strip | FAST and SLOW counts with a bar split in that proportion, and the average (`AVG +12 ms`) on a small plate at its middle. Hidden when the player hit nothing. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle |
+| Timing strip | FAST and SLOW counts with a bar split in that proportion, and the average (`AVG +12 ms`) on a small plate just above the middle of the bar. On the bar itself it would hide the split. Hidden when the player hit nothing. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle |
 | Footer | Crash pad with the back arrow; the two cymbal pads with the song list icon |
 
 - **Percentages** have one decimal, as in the mockup, and are shares of all notes in the chart. This is the rule of today's screen and of the achievement rate. The Failed mockup uses only the notes that were judged (54.3% for 355 perfects, where the game gives 29.9%). The game's rule wins, so the rows of a failed run add up to less than 100%.
@@ -109,25 +107,25 @@ New files, drawn by a new `skingen` module and registered in `manifest.json` and
 | File (`8_neon_` + name) | Use |
 | -- | -- |
 | `header.png`, `footer.png` | strips at the top and bottom, with the lettering and the empty pad caps |
-| `rank_ss.png` to `rank_e.png` | the seven painted badges at the size of this screen, about 207x243 px, made from the originals in `tools/skingen/source/neon_ranks/`. The SS original is wider than tall and the others are taller than wide, so each is fitted into the rectangle without stretching |
+| `rank_ss.png` to `rank_e.png` | the seven painted badges with their glow, made from the originals in `tools/skingen/source/neon_ranks/` and fitted into a 243 px square without stretching: S and A to E are about 207x243, the wider SS about 243x233 |
 | `rays.png` | sunburst and glow, white, tinted when drawn |
 | `clear.png`, `full_combo.png`, `excellent.png`, `failed.png` | the outcome lettering with its outline and glow |
 | `new_record.png`, `save_error.png` | the two banners, with their text |
 | `jacket_frame.png` | the small tilted frame |
-| `row.png` | one judgment row, tinted per judgment |
+| `row.png` | one judgment row as two halves of one picture: a neutral one with the empty bar, and a white one that is tinted per judgment |
 | `bar_glow.png` | the soft glow around the coloured part of a judgment bar, white, tinted, drawn in three slices so that any length keeps its ends. A bar of 0 px has no glow. On a very short bar each end is cut to at most half of the glow's width, so the middle never gets a negative width; the bar itself keeps its true length |
 | `facts.png` | the panel behind combo, skill and notes |
 
 The sky, title swoosh, icons and pad pictures are existing files. The difficulty badge is the chip of DTXCX-97. The bars themselves are flat colours in the mockup, without gradient or rounded corners. The shared `NeonCanvas` can write slanted text but not fill a slanted bar, so it gets one small new method, `SlantedFill`, with the same 8 degree lean. No existing file in `System/Graphics/` changes, including the old `8_rank*` and `8_arcade*` files.
 
-Fonts: **Tomorrow** (Google Fonts, OFL) is new, with its license. It is used for numbers only: one large size for the score and small sizes for counts, percentages and facts. All sizes hold the same small set of digits and signs, because a test requires that the sizes of one family match. All other text uses fonts and sizes that are already in the game. Outcome and banner texts never change, so they are pictures and need no large font.
+Fonts: **Tomorrow** (Google Fonts, OFL) is new, with its license. It is used for the achievement rate only. The mockup sets the score, counts, percentages and facts in Oxanium, which the game already has; the score needs one new large size of it (63 pt). All other text uses fonts and sizes that are already in the game. Outcome and banner texts never change, so they are pictures and need no large font.
 
 ## Affected files
 
 - `DTXMania.Game/Lib/Stage/ResultStage.cs`, new files in `Lib/Stage/Result/`
 - `DTXMania.Game/Lib/Stage/Neon/`: `NeonCanvas.SlantedFill`, the font size check in `NeonFontSet`
 - `DTXMania.Game/Lib/UI/Layout/`: new `ResultNeonLayout`
-- `DTXMania.Game/Lib/Resources/`: `TexturePath`, `ManagedFont`; Tomorrow font file, license and `.spritefont` files, `Content.mgcb`
+- `DTXMania.Game/Lib/Resources/`: `TexturePath`, `ManagedFont`; Tomorrow font file and license, `.spritefont` files for Tomorrow and Oxanium 63, `Content.mgcb`
 - `System/Theme.ini`, `System/Graphics/8_neon_*`, `System/README.md`, `tools/README.md`
 - `tools/skingen/`: a results module, `generate_source.py`, `skingen.py`, `manifest.json`
 - `DTXMania.Test/`, `DTXMania.E2E/NeonSongSelectSmokeTests.cs`
