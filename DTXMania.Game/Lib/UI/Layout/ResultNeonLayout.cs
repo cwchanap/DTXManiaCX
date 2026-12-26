@@ -526,15 +526,20 @@ namespace DTXMania.Game.Lib.UI.Layout
                     AverageText with { Anchor = new Vector2((barLeft + barRight) / 2f, AverageCenterY) });
             }
 
-            /// <summary>The fast part, the mark and the slow part, which together are the bar.</summary>
+            /// <summary>
+            /// The fast part, the mark and the slow part, which together are the bar. With hits
+            /// on both sides each keeps at least one pixel, however few they are.
+            /// </summary>
             public static (Rectangle Fast, Rectangle Mark, Rectangle Slow) Split(Rectangle bar, double fastShare)
             {
                 int fast = (int)Math.Round(
                     bar.Width * Math.Clamp(fastShare, 0.0, 1.0), MidpointRounding.AwayFromZero);
-                int mark = fastShare is > 0.0 and < 1.0
-                    ? Math.Min(
-                        (int)Math.Round(bar.Width * MarkShare, MidpointRounding.AwayFromZero), bar.Width - fast)
-                    : 0;
+                int mark = 0;
+                if (fastShare is > 0.0 and < 1.0)
+                {
+                    mark = (int)Math.Round(bar.Width * MarkShare, MidpointRounding.AwayFromZero);
+                    fast = Math.Clamp(fast, 1, bar.Width - mark - 1);
+                }
                 return (
                     new Rectangle(bar.X, bar.Y, fast, bar.Height),
                     new Rectangle(bar.X + fast, bar.Y, mark, bar.Height),

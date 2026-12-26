@@ -541,6 +541,19 @@ public sealed class ResultNeonLayoutTests
             Assert.Equal(bar.Center.X, mark.Left);
     }
 
+    [Theory]
+    [InlineData(1, 1280)]
+    [InlineData(1280, 1)]
+    public void Timing_Split_WithASingleHitOnOneSide_ShouldStillShowBothSidesAndTheMark(int fastHits, int slowHits)
+    {
+        var bar = new Rectangle(646, 626, 486, 6);
+
+        var (fast, mark, slow) = Layout.Timing.Split(bar, (double)fastHits / (fastHits + slowHits));
+
+        Assert.True(fast.Width > 0 && mark.Width > 0 && slow.Width > 0, $"{fast} {mark} {slow}");
+        Assert.Equal(bar.Width, fast.Width + mark.Width + slow.Width);
+    }
+
     [Fact]
     public void Timing_Plate_ShouldHoldTheAverageAboveTheBarsMiddleAndCoverNothing()
     {
