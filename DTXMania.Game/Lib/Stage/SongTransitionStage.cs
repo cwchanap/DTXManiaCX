@@ -845,15 +845,16 @@ namespace DTXMania.Game.Lib.Stage
                 try
                 {
                     _neonView.Draw(spriteBatch);
+                    return;
                 }
                 catch (Exception ex)
                 {
                     FallBackFromNeon(ex);
+                    ClearDrawSurfaceCore(Color.Black);
                 }
-                return;
             }
 
-            spriteBatch.Begin();
+            BeginSpriteBatchCore(spriteBatch);
 
             // Draw background
             DrawBackground(spriteBatch);
@@ -886,19 +887,28 @@ namespace DTXMania.Game.Lib.Stage
             if (!jacketUnderText)
                 DrawPreviewImage(spriteBatch);
 
-            spriteBatch.End();
+            EndSpriteBatchCore(spriteBatch);
         }
+
+        [ExcludeFromCodeCoverage]
+        protected virtual void BeginSpriteBatchCore(SpriteBatch spriteBatch) => spriteBatch.Begin();
+
+        [ExcludeFromCodeCoverage]
+        protected virtual void EndSpriteBatchCore(SpriteBatch spriteBatch) => spriteBatch.End();
+
+        [ExcludeFromCodeCoverage]
+        protected virtual void ClearDrawSurfaceCore(Color color) => _game.GraphicsDevice.Clear(color);
 
         private void DrawBackground(SpriteBatch spriteBatch)
         {
-            var viewport = _game.GraphicsDevice.Viewport;
-
             if (_backgroundTexture != null)
             {
                 _backgroundTexture.Draw(spriteBatch, Vector2.Zero);
             }
             else if (_whitePixel != null)
             {
+                var viewport = _game.GraphicsDevice.Viewport;
+
                 // Fallback to a simple gradient background using layout constants
                 var topColor = SongTransitionUILayout.Background.GradientTopColor;
                 var bottomColor = SongTransitionUILayout.Background.GradientBottomColor;

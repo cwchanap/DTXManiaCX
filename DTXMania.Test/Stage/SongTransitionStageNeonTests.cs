@@ -471,9 +471,15 @@ public sealed class SongTransitionStageNeonTests
     }
 
     [Fact]
-    public void Draw_WhenNeonViewThrows_ShouldReleaseAndSwitchToClassicWithoutThrowing()
+    public void Draw_WhenNeonViewThrows_ShouldReleaseAndDrawClassicInTheSameFrame()
     {
         using var screen = new Screen();
+        var background = new Mock<ITexture>();
+        screen.Skin.Resources.Setup(resources => resources.LoadTexture(
+                SongTransitionUILayout.Background.DefaultBackgroundPath))
+            .Returns(background.Object);
+        background.Setup(texture => texture.Draw(It.IsAny<SpriteBatch>(), Vector2.Zero))
+            .Callback(() => screen.Stage.DrawEvents.Add("background"));
         screen.Activate(new SongPlayRequest(CreateSong(ExtremeChart()), 0));
         var view = screen.Field<NeonSongTransitionView>("_neonView")!;
         Assert.NotNull(view);
@@ -488,6 +494,8 @@ public sealed class SongTransitionStageNeonTests
         Assert.NotNull(screen.Field<UIManager>("_uiManager"));
         Assert.NotNull(screen.Field<ITexture>("_whitePixelResource"));
         Assert.NotNull(screen.Field<IFont>("_titleFont"));
+        background.Verify(texture => texture.Draw(It.IsAny<SpriteBatch>(), Vector2.Zero), Times.Once);
+        Assert.Equal(new[] { "clear", "begin", "background", "end" }, screen.Stage.DrawEvents);
         var line = Assert.Single(screen.Log);
         Assert.Contains("unavailable", line);
         Assert.Contains("loading screen", line);
@@ -495,6 +503,7 @@ public sealed class SongTransitionStageNeonTests
 
         SetPrivateField(screen.Stage, "_spriteBatch", null);
         screen.Stage.Deactivate();
+        background.Verify(texture => texture.RemoveReference(), Times.Once);
         screen.Skin.AssertNothingHeld();
     }
 
@@ -531,11 +540,22 @@ public sealed class SongTransitionStageNeonTests
         }
 
         public int SpriteBatchesCreated { get; private set; }
+        public List<string> DrawEvents { get; } = new();
 
         protected override SpriteBatch? CreateSpriteBatch(GraphicsDevice graphicsDevice)
         {
             SpriteBatchesCreated++;
             return base.CreateSpriteBatch(graphicsDevice);
+        }
+
+        protected override void BeginSpriteBatchCore(SpriteBatch spriteBatch) => DrawEvents.Add("begin");
+
+        protected override void EndSpriteBatchCore(SpriteBatch spriteBatch) => DrawEvents.Add("end");
+
+        protected override void ClearDrawSurfaceCore(Color color)
+        {
+            Assert.Equal(Color.Black, color);
+            DrawEvents.Add("clear");
         }
     }
 
