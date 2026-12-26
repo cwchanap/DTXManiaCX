@@ -144,7 +144,10 @@ public sealed class SongTransitionStageNeonTests
         Assert.Contains("unavailable", line);
         Assert.Contains("loading screen", line);
         Assert.Contains(missing, line);
+        screen.Skin.Resources.Verify(resources => resources.LoadSound(It.IsAny<string>()), Times.Once);
+        screen.Sound.Verify(sound => sound.Play(0.9f), Times.Once);
         screen.Stage.Deactivate();
+        screen.Sound.Verify(sound => sound.RemoveReference(), Times.Once);
         screen.Skin.AssertNothingHeld();
     }
 

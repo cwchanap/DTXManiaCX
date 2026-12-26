@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
 using Microsoft.Xna.Framework;
@@ -159,10 +158,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>
             /// Allow for tall accented capitals rotating left past the cap-height ink.
             /// </summary>
-            public const float LeftInset = 3f;
+            private const float LeftInset = 3f;
 
             /// <summary>Mockup title ink centre at 1280x720 (cap-middle anchor); 285.5 is the line-box centre.</summary>
-            public const float InkCentreY = 289.5f;
+            private const float InkCentreY = 289.5f;
 
             public static readonly Vector2 Left = new(Content.PanelLeft + LeftInset, InkCentreY);
 
@@ -172,21 +171,20 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const NeonFace LargeFace = NeonFace.Marker62;
             public const NeonFace SmallFace = NeonFace.Marker37;
             public const float RotationDegrees = -3f;
-            public const float Pivot = 0.5f;
 
             /// <summary>
             /// Loading-only horizontal calibration of the large face: Permanent Marker 62's
             /// upper ink is 6 px wider than the mockup's Brush 81 (420 vs 417 px ink), so the
             /// large title's ink is scaled 0.99x horizontally; photo-calibrated on Solar Veil.
             /// </summary>
-            public const float LargeFaceHorizontalScale = 0.99f;
+            private const float LargeFaceHorizontalScale = 0.99f;
 
             /// <summary>
             /// Added to the title's unscaled layout width for the shared rules/facts row:
             /// mockup .paint is 422.76 px (Brush 418.76 + 4 px padding) while Marker62 is
             /// 421 px, giving Solar Veil's measured 423 px row.
             /// </summary>
-            public const float LayoutPadding = 2f;
+            private const float LayoutPadding = 2f;
 
             /// <summary>
             /// Loading-only swoosh placement, measured against Loading.png/Loading.html at
@@ -194,41 +192,44 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// CSS gradient, so the destination is shifted 12 px right of the old left -5;
             /// its scale maps the art's 247 px opaque span onto the mockup's title +9 px box.
             /// </summary>
-            public const float SwooshX = Content.PanelLeft + 7f;
-            public const float SwooshY = 318f;
-            public const int SwooshHeight = 26;
-            public const float SwooshRotationDegrees = -1.4f;
-            public const float SwooshPadding = 9f;
-            public const float SwooshWidthScale = 256f / 247f;
-
-            /// <summary>Convex hull of 5_neon_title_swoosh.png's non-transparent pixels in its 256x24 source.</summary>
-            private static readonly Vector2[] SwooshShape =
-            {
-                new(4f, 17f), new(42f, 12f), new(94f, 8f), new(149f, 5f), new(221f, 3f),
-                new(250f, 3f), new(250f, 5f), new(241f, 8f), new(24f, 22f), new(13f, 22f),
-                new(4f, 19f)
-            };
-
-            /// <summary>Large face when the title at 62 pt fits the panel, else the 37 pt face.</summary>
-            public static NeonFace Face(float widthAt62) => widthAt62 <= MaxWidth ? LargeFace : SmallFace;
+            private const float SwooshX = Content.PanelLeft + 7f;
+            private const float SwooshY = 318f;
+            private const int SwooshHeight = 26;
+            private const float SwooshRotationDegrees = -1.4f;
+            private static readonly float SwooshSlope = MathF.Tan(MathHelper.ToRadians(SwooshRotationDegrees));
+            private const float SwooshPadding = 9f;
+            private const float SwooshWidthScale = 256f / 247f;
 
             /// <summary>
-            /// The title's face and fitted label: line breaks and whitespace runs collapse to
-            /// single spaces, then Marker62 is used when the whole title at its natural width
-            /// fits <see cref="MaxWidth"/>, else Marker37; the chosen face is fitted so both
-            /// its rotated label box and real glyph ink stay in the panel (narrowing to 60%
-            /// and cutting with an ellipsis when needed). Null when the chosen face is not
-            /// loaded or the title cannot fit the panel at any width.
+            /// Use the large face only if the entire title and its underline fit. The small
+            /// face narrows and ellipsizes through NeonText.Fit. Only right-hand overhang
+            /// can be fixed by reducing the advance, so retain the text for other overruns.
             /// </summary>
-            public static (NeonFace Face, NeonLabel? Label) Fit(NeonFontSet fonts, string? title)
+            public static (NeonFace Face, NeonLabel? Label, NeonSwooshPlacement Swoosh) Fit(
+                NeonFontSet fonts, string? title)
             {
                 title = SingleLine(title);
-                var natural = fonts.Label(LargeFace, title);
-                var face = Face(natural?.Size.X ?? float.PositiveInfinity);
-                if (face == LargeFace && natural is { } large
-                    && !FitsPanel(ScaleWidth(large, LargeFaceHorizontalScale)))
-                    face = SmallFace;
-                return (face, FitToPanel(fonts, face, title));
+                if (fonts.Label(LargeFace, title) is { } large && large.Size.X <= MaxWidth)
+                {
+                    var label = ScaleWidth(large, LargeFaceHorizontalScale);
+                    var measured = Measure(label);
+                    var stroke = measured.Swoosh.Bounds;
+                    // Reserve the top 11 px of the artist's line above its centre.
+                    float bottom = stroke.Bottom + MathF.Abs(SwooshSlope) * stroke.Width / 2f;
+                    if (measured.FitsPanel && bottom <= Artist.Left.Y - 11f)
+                        return (LargeFace, label, measured.Swoosh);
+                }
+
+                int limit = MaxWidth;
+                while (fonts.Label(SmallFace, title, limit) is { } small)
+                {
+                    var measured = Measure(small);
+                    float overrun = measured.Extent.Right - (Content.PanelLeft + Content.PanelWidth);
+                    if (overrun <= 0.01f || limit == 1)
+                        return (SmallFace, small, measured.Swoosh);
+                    limit = Math.Max(1, limit - (int)MathF.Ceiling(overrun) - 1);
+                }
+                return (SmallFace, null, default);
             }
 
             /// <summary>
@@ -243,104 +244,66 @@ namespace DTXMania.Game.Lib.UI.Layout
             }
 
             /// <summary>
-            /// Axis-aligned screen bounds of the rotated label box and its real glyph ink
-            /// (which can overhang the measured advance, e.g. Permanent Marker's ']' or '}'),
-            /// using the rounded draw origin that <see cref="NeonGradientText.Render"/> writes.
+            /// Measure the rotated ink and label box together. The stroke rises 12 px
+            /// across its width before rotation. Keep each glyph above that diagonal
+            /// by moving the stroke down once, by the largest required clearance.
             /// </summary>
-            public static NeonInkBounds RotatedExtent(NeonLabel label)
+            internal static (NeonInkBounds Ink, NeonInkBounds Extent, NeonSwooshPlacement Swoosh, bool FitsPanel)
+                Measure(NeonLabel label)
             {
+                int x = (int)SwooshX;
+                int width = Math.Clamp((int)MathF.Round((label.Size.X + SwooshPadding) * SwooshWidthScale),
+                    1, (int)Content.PanelLeft + Content.PanelWidth - x);
+                float y = SwooshY;
                 var drawn = DrawnTopLeft(label);
                 var pivot = PivotPoint(label);
                 var rotation = Matrix.CreateRotationZ(MathHelper.ToRadians(RotationDegrees));
-                float left = float.MaxValue, top = float.MaxValue;
-                float right = float.MinValue, bottom = float.MinValue;
-                foreach (var corner in new[]
-                         {
-                             drawn,
-                             drawn + new Vector2(label.Size.X, 0f),
-                             drawn + label.Size,
-                             drawn + new Vector2(0f, label.Size.Y)
-                         })
+                var min = new Vector2(float.MaxValue);
+                var max = new Vector2(float.MinValue);
+
+                Vector2 Include(float left, float top)
                 {
-                    var rotated = pivot + Vector2.Transform(corner - pivot, rotation);
-                    left = MathF.Min(left, rotated.X);
-                    top = MathF.Min(top, rotated.Y);
-                    right = MathF.Max(right, rotated.X);
-                    bottom = MathF.Max(bottom, rotated.Y);
+                    var point = pivot + Vector2.Transform(drawn + new Vector2(left, top) - pivot, rotation);
+                    min = Vector2.Min(min, point);
+                    max = Vector2.Max(max, point);
+                    return point;
                 }
-                foreach (var quad in RotatedGlyphInkQuads(label))
+
+                void ClearStroke(Vector2 point)
                 {
-                    foreach (var corner in quad)
-                    {
-                        left = MathF.Min(left, corner.X);
-                        top = MathF.Min(top, corner.Y);
-                        right = MathF.Max(right, corner.X);
-                        bottom = MathF.Max(bottom, corner.Y);
-                    }
+                    float along = point.X - x;
+                    float strokeTop = 12f * (1f - along / width) + SwooshSlope * (along - width / 2f);
+                    y = MathF.Max(y, point.Y - strokeTop);
                 }
-                return new NeonInkBounds(left, top, right, bottom);
+
+                foreach (var glyph in NeonText.GlyphInkBounds(label))
+                {
+                    Include(glyph.Left, glyph.Top);
+                    Include(glyph.Right, glyph.Top);
+                    ClearStroke(Include(glyph.Left, glyph.Bottom));
+                    ClearStroke(Include(glyph.Right, glyph.Bottom));
+                }
+                var ink = new NeonInkBounds(min.X, min.Y, max.X, max.Y);
+                var bounds = new Rectangle(x, (int)MathF.Ceiling(y), width, SwooshHeight);
+
+                // The empty left margin of the rotated label box can extend outside
+                // the panel. Its right edge and all visible ink must stay inside.
+                Include(0, 0);
+                Include(label.Size.X, 0);
+                Include(0, label.Size.Y);
+                Include(label.Size.X, label.Size.Y);
+                var extent = new NeonInkBounds(min.X, min.Y, max.X, max.Y);
+                bool fits = ink.Left >= Content.PanelLeft - 0.01f
+                    && extent.Right <= Content.PanelLeft + Content.PanelWidth + 0.01f
+                    && extent.Top >= 0 && extent.Bottom <= Screen.Height;
+                return (ink, extent, new NeonSwooshPlacement(bounds, SwooshRotationDegrees), fits);
             }
 
-            /// <summary>Axis-aligned bounds of the rotated real glyph ink (no label box).</summary>
-            public static NeonInkBounds RotatedInkExtent(NeonLabel label)
-            {
-                float left = float.MaxValue, top = float.MaxValue;
-                float right = float.MinValue, bottom = float.MinValue;
-                foreach (var quad in RotatedGlyphInkQuads(label))
-                {
-                    foreach (var corner in quad)
-                    {
-                        left = MathF.Min(left, corner.X);
-                        top = MathF.Min(top, corner.Y);
-                        right = MathF.Max(right, corner.X);
-                        bottom = MathF.Max(bottom, corner.Y);
-                    }
-                }
-                return new NeonInkBounds(left, top, right, bottom);
-            }
-
-            /// <summary>
-            /// Whether the rotated glyph ink stays in the panel and the label box/ink stay on
-            /// screen: the left side checks glyph ink only (the un-drawn rotated label box may
-            /// overhang left), the right/top/bottom also keep the box inside.
-            /// </summary>
-            public static bool FitsPanel(NeonLabel label)
-            {
-                var extent = RotatedExtent(label);
-                const float tolerance = 0.01f;
-                return RotatedInkExtent(label).Left >= Content.PanelLeft - tolerance
-                    && extent.Right <= Content.PanelLeft + Content.PanelWidth + tolerance
-                    && extent.Top >= -tolerance
-                    && extent.Bottom <= Screen.Height + tolerance;
-            }
-
-            private static string? SingleLine(string? title)
-            {
-                if (string.IsNullOrEmpty(title))
-                    return title;
-                var text = new StringBuilder(title.Length);
-                bool gap = false;
-                foreach (char c in title)
-                {
-                    if (char.IsWhiteSpace(c))
-                    {
-                        gap = text.Length > 0;
-                        continue;
-                    }
-                    if (gap)
-                    {
-                        text.Append(' ');
-                        gap = false;
-                    }
-                    text.Append(c);
-                }
-                return text.ToString();
-            }
+            private static string? SingleLine(string? title) =>
+                title == null ? null : string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
             private static NeonLabel ScaleWidth(NeonLabel label, float scaleX)
             {
-                if (scaleX == 1f)
-                    return label;
                 var run = label.Run with
                 {
                     Scale = new Vector2(label.Run.Scale.X * scaleX, label.Run.Scale.Y)
@@ -348,35 +311,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return label with { Run = run, Size = run.Size };
             }
 
-            private static NeonLabel? FitToPanel(NeonFontSet fonts, NeonFace face, string? title)
-            {
-                // NeonText.Fit caps the advance, not overhanging glyph ink; shrink the
-                // advance cap by the rotated overflow until its narrow/cut result fits too.
-                float inkScale = face == LargeFace ? LargeFaceHorizontalScale : 1f;
-                int limit = MaxWidth;
-                while (limit > 0)
-                {
-                    if (fonts.Label(face, title, limit) is not { } fitted)
-                        return null;
-                    var label = ScaleWidth(fitted, inkScale);
-                    if (FitsPanel(label))
-                        return label;
-
-                    float overrun = RotatedExtent(label).Right -
-                        (Content.PanelLeft + Content.PanelWidth);
-                    if (overrun <= 0f)
-                        return null;
-                    limit -= Math.Max(1, (int)MathF.Ceiling(overrun) + 1);
-                }
-                return null;
-            }
-
             /// <summary>
             /// The screen point the title turns about: the centre of its label box, so it
-            /// includes <see cref="NeonLabel.Drop"/> (anchor.Y + Drop at <see cref="Pivot"/> 0.5,
+            /// includes <see cref="NeonLabel.Drop"/> (anchor.Y + Drop,
             /// e.g. 287 for Marker62), matching the mockup's centre transform-origin.
             /// </summary>
-            public static Vector2 PivotPoint(NeonLabel label) => label.TopLeft(Left) + label.Size * Pivot;
+            public static Vector2 PivotPoint(NeonLabel label) => label.TopLeft(Left) + label.Size / 2f;
 
             /// <summary>Screen top-left after the gradient target's whole-pixel draw-origin rounding.</summary>
             internal static Vector2 DrawnTopLeft(NeonLabel label)
@@ -385,117 +325,6 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var position = NeonGradientText.MeasureTarget(
                     new[] { (label, topLeft) }, includeGlyphInk: true).Position;
                 return NeonGradientText.DrawnOrigin(topLeft, position);
-            }
-
-            /// <summary>The four rotated screen corners of each drawn glyph's ink rectangle.</summary>
-            internal static IReadOnlyList<Vector2[]> RotatedGlyphInkQuads(NeonLabel label)
-            {
-                var drawn = DrawnTopLeft(label);
-                var pivot = PivotPoint(label);
-                var rotation = Matrix.CreateRotationZ(MathHelper.ToRadians(RotationDegrees));
-                var quads = new List<Vector2[]>();
-                foreach (var ink in NeonText.GlyphInkBounds(label))
-                {
-                    var corners = new[]
-                    {
-                        drawn + new Vector2(ink.Left, ink.Top),
-                        drawn + new Vector2(ink.Right, ink.Top),
-                        drawn + new Vector2(ink.Right, ink.Bottom),
-                        drawn + new Vector2(ink.Left, ink.Bottom)
-                    };
-                    for (int i = 0; i < corners.Length; i++)
-                        corners[i] = pivot + Vector2.Transform(corners[i] - pivot, rotation);
-                    quads.Add(corners);
-                }
-                return quads;
-            }
-
-            /// <summary>
-            /// The swoosh placement for <paramref name="label"/>: the mockup-aligned base
-            /// (Solar Veil lands within 3 px of Loading.png/Loading.html), lowered in whole
-            /// pixels only when needed so the rotated glyph ink (brackets, descenders, short
-            /// CJK fallback titles) never overlaps the shared art's visible shape.
-            /// </summary>
-            public static NeonSwooshPlacement Swoosh(NeonLabel label)
-            {
-                int x = (int)MathF.Round(SwooshX);
-                int panelRight = (int)(Content.PanelLeft + Content.PanelWidth);
-                int width = Math.Min(
-                    (int)MathF.Round((label.Size.X + SwooshPadding) * SwooshWidthScale),
-                    panelRight - x);
-                width = Math.Max(1, width);
-                var quads = RotatedGlyphInkQuads(label);
-                for (int y = (int)SwooshY; y <= Screen.Height - SwooshHeight; y++)
-                {
-                    var placement = new NeonSwooshPlacement(
-                        new Rectangle(x, y, width, SwooshHeight), SwooshRotationDegrees);
-                    if (!SwooshOverlapsInk(quads, placement))
-                        return placement;
-                }
-                return new NeonSwooshPlacement(
-                    new Rectangle(x, (int)SwooshY, width, SwooshHeight), SwooshRotationDegrees);
-            }
-
-            /// <summary>Whether the shared swoosh art's convex hull intersects rotated glyph ink.</summary>
-            internal static bool SwooshOverlapsInk(NeonLabel label, NeonSwooshPlacement placement) =>
-                SwooshOverlapsInk(RotatedGlyphInkQuads(label), placement);
-
-            private static bool SwooshOverlapsInk(
-                IReadOnlyList<Vector2[]> quads, NeonSwooshPlacement placement)
-            {
-                var hull = SwooshHull(placement.Bounds, placement.RotationDegrees);
-                foreach (var quad in quads)
-                {
-                    if (PolygonsOverlap(hull, quad))
-                        return true;
-                }
-                return false;
-            }
-
-            private static Vector2[] SwooshHull(Rectangle bounds, float rotationDegrees)
-            {
-                var center = new Vector2(
-                    bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f);
-                var rotation = Matrix.CreateRotationZ(MathHelper.ToRadians(rotationDegrees));
-                var hull = new Vector2[SwooshShape.Length];
-                for (int i = 0; i < hull.Length; i++)
-                {
-                    var local = new Vector2(
-                        SwooshShape[i].X * bounds.Width / 256f - bounds.Width / 2f,
-                        SwooshShape[i].Y * bounds.Height / 24f - bounds.Height / 2f);
-                    hull[i] = center + Vector2.Transform(local, rotation);
-                }
-                return hull;
-            }
-
-            private static bool PolygonsOverlap(IReadOnlyList<Vector2> first, IReadOnlyList<Vector2> second) =>
-                !Separated(first, second) && !Separated(second, first);
-
-            private static bool Separated(IReadOnlyList<Vector2> first, IReadOnlyList<Vector2> second)
-            {
-                for (int i = 0; i < first.Count; i++)
-                {
-                    var a = first[i];
-                    var b = first[(i + 1) % first.Count];
-                    var axis = new Vector2(-(b.Y - a.Y), b.X - a.X);
-                    float minFirst = float.MaxValue, maxFirst = float.MinValue;
-                    float minSecond = float.MaxValue, maxSecond = float.MinValue;
-                    foreach (var point in first)
-                    {
-                        float value = point.X * axis.X + point.Y * axis.Y;
-                        minFirst = MathF.Min(minFirst, value);
-                        maxFirst = MathF.Max(maxFirst, value);
-                    }
-                    foreach (var point in second)
-                    {
-                        float value = point.X * axis.X + point.Y * axis.Y;
-                        minSecond = MathF.Min(minSecond, value);
-                        maxSecond = MathF.Max(maxSecond, value);
-                    }
-                    if (maxFirst <= minSecond + 0.0001f || maxSecond <= minFirst + 0.0001f)
-                        return true;
-                }
-                return false;
             }
         }
 

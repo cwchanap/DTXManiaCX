@@ -257,45 +257,6 @@ namespace DTXMania.Test.UI
             Assert.Equal(44f, label.Width(-0.5f), 3);
         }
 
-        [Theory]
-        [InlineData(0f, 2)]      // NeonFace.Marker62
-        [InlineData(500f, 2)]    // NeonFace.Marker62
-        [InlineData(548f, 2)]    // NeonFace.Marker62
-        [InlineData(548.01f, 1)] // NeonFace.Marker37
-        [InlineData(1200f, 1)]   // NeonFace.Marker37
-        public void Title_Face_ShouldUseMarker62WhenItFitsThePanelOtherwiseMarker37(
-            float widthAt62, int expected)
-        {
-            Assert.Equal((NeonFace)expected, SongTransitionNeonLayout.Title.Face(widthAt62));
-        }
-
-        [Fact]
-        public void Title_ShouldMatchTheMockupRotationCentreInkAnchorAndSwoosh()
-        {
-            // Y is the mockup's ink centre, not its line-box centre (285.5).
-            Assert.Equal(new Vector2(628f, 289.5f), Layout.Title.Left);
-            Assert.Equal(3f, Layout.Title.LeftInset);
-            Assert.Equal(548, Layout.Title.MaxWidth);
-            Assert.Equal(NeonFace.Marker62, Layout.Title.LargeFace);
-            Assert.Equal(NeonFace.Marker37, Layout.Title.SmallFace);
-            Assert.Equal(-3f, Layout.Title.RotationDegrees);
-            Assert.Equal(0.5f, Layout.Title.Pivot);
-            Assert.Equal(0.99f, Layout.Title.LargeFaceHorizontalScale);
-            Assert.Equal(2f, Layout.Title.LayoutPadding);
-            Assert.Equal(632f, Layout.Title.SwooshX);
-            Assert.Equal(318f, Layout.Title.SwooshY);
-            Assert.Equal(26, Layout.Title.SwooshHeight);
-            Assert.Equal(-1.4f, Layout.Title.SwooshRotationDegrees);
-            Assert.Equal(9f, Layout.Title.SwooshPadding);
-            Assert.Equal(256f / 247f, Layout.Title.SwooshWidthScale, 4);
-            var font = new Mock<IFont>();
-            var label = new NeonLabel(
-                new NeonRun(font.Object, "Title", Vector2.One), new Vector2(400f, 10f), 0f);
-            var swoosh = Layout.Title.Swoosh(label);
-            Assert.Equal(new Rectangle(632, 318, 424, 26), swoosh.Bounds);
-            Assert.Equal(-1.4f, swoosh.RotationDegrees);
-        }
-
         [Fact]
         public void Title_LayoutWidth_ShouldAddTheMockupPaddingIndependentlyOfTheInkScale()
         {
@@ -332,8 +293,7 @@ namespace DTXMania.Test.UI
             float height, float drop)
         {
             var label = MarkerTitleLabel(height, drop, Layout.Title.MaxWidth);
-            var bounds = Layout.Title.RotatedExtent(label);
-            var ink = Layout.Title.RotatedInkExtent(label);
+            var (ink, bounds, _, fitsPanel) = Layout.Title.Measure(label);
 
             Assert.InRange(
                 ink.Left,
@@ -345,7 +305,7 @@ namespace DTXMania.Test.UI
                 Layout.Content.PanelLeft + Layout.Content.PanelWidth + 0.01f);
             Assert.InRange(bounds.Top, -0.01f, Layout.Screen.Height);
             Assert.InRange(bounds.Bottom, -0.01f, Layout.Screen.Height);
-            Assert.True(Layout.Title.FitsPanel(label));
+            Assert.True(fitsPanel);
         }
 
         [Fact]
@@ -359,7 +319,7 @@ namespace DTXMania.Test.UI
 
             Assert.NotEqual(topLeft, drawn);
             var expected = RotatedBounds(label, drawn);
-            var actual = Layout.Title.RotatedExtent(label);
+            var actual = Layout.Title.Measure(label).Extent;
             Assert.Equal(expected.Left, actual.Left, 3);
             Assert.Equal(expected.Top, actual.Top, 3);
             Assert.Equal(expected.Right, actual.Right, 3);
@@ -390,11 +350,10 @@ namespace DTXMania.Test.UI
 
             Assert.InRange(unrounded.Right, panelRight - 0.05f, panelRight);
             Assert.True(rounded.Right > panelRight + 0.01f);
-            Assert.Equal(rounded.Right, Layout.Title.RotatedExtent(label).Right, 3);
-            Assert.False(Layout.Title.FitsPanel(label));
+            var measured = Layout.Title.Measure(label);
+            Assert.Equal(rounded.Right, measured.Extent.Right, 3);
+            Assert.False(measured.FitsPanel);
         }
-
-        private static Vector2 DrawnTopLeft(NeonLabel label) => Layout.Title.DrawnTopLeft(label);
 
         private static NeonInkBounds RotatedBounds(NeonLabel label, Vector2 origin)
         {

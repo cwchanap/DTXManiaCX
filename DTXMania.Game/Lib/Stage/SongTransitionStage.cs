@@ -142,47 +142,27 @@ namespace DTXMania.Game.Lib.Stage
             _resourceManager = _game.ResourceManager;
 
             var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
-            if (SongTransitionNeonLayout.UsesNeonLayout(theme) && TryActivateNeonLayout())
-            {
-                PlayNowLoadingSound();
-                _elapsedTime = 0;
-                _currentPhase = StagePhase.Normal;
-                return;
-            }
+            if (!SongTransitionNeonLayout.UsesNeonLayout(theme) || !TryActivateNeonLayout())
+                ActivateClassicLayout();
 
-            // HPA-796: acquire the cached white pixel once per activation from the
-            // ResourceManager cache; no private 1×1 texture.
-            _whitePixelResource = _resourceManager!.CreateTextureFromColor(Color.White);
-            _whitePixel = _whitePixelResource?.Texture;
-
-            // Load background
-            LoadBackground();
-
-            // Load sound
             LoadSound();
-
-            // Initialize UI
-            InitializeUI();
-
-            // Play the now loading sound
             PlayNowLoadingSound();
-
-            // Reset timing and start in normal phase (no fade)
             _elapsedTime = 0;
             _currentPhase = StagePhase.Normal;
-
         }
 
-        /// <summary>
-        /// With the Neon view active the stage loads only the sound and the jacket; the
-        /// view owns the art, fonts, background and rendered textures. On any failure the
-        /// view releases what it acquired and the classic path runs unchanged.
-        /// </summary>
+        private void ActivateClassicLayout()
+        {
+            _whitePixelResource = _resourceManager!.CreateTextureFromColor(Color.White);
+            _whitePixel = _whitePixelResource?.Texture;
+            LoadBackground();
+            InitializeUI();
+        }
+
         private bool TryActivateNeonLayout()
         {
             try
             {
-                LoadSound();
                 LoadPreviewImageCore(optionalDefault: true);
 
                 var config = _game.ConfigManager?.Config;
@@ -230,11 +210,7 @@ namespace DTXMania.Game.Lib.Stage
             _neonView?.Release();
             _neonView = null;
             Logger.LogWarning(exception, "CX Neon loading screen unavailable");
-
-            _whitePixelResource = _resourceManager!.CreateTextureFromColor(Color.White);
-            _whitePixel = _whitePixelResource?.Texture;
-            LoadBackground();
-            InitializeUI();
+            ActivateClassicLayout();
         }
 
         /// <summary>

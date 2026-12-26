@@ -94,19 +94,14 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
         {
             NeonViewArt? art = null;
             NeonFontSet? fonts = null;
-            // The probe is quiet at the resource/font loader level: this screen reports
-            // its own single unavailable line, and song select / the classic layout keep
-            // their loader logs.
-            using IDisposable? quiet = resources is ResourceManager
-                ? ResourceManager.SuppressLoadFailureLogging()
-                : null;
             try
             {
-                art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName, logLoadFailures: false);
+                using var probe = new ResourceProbe(quiet: true);
+                art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
                 if (art != null)
                 {
                     art.Prepare(resources);
-                    fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName, logLoadFailures: false);
+                    fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);
                     if (fonts != null && HasBakedSizes(fonts, logger))
                     {
                         return new NeonSongTransitionView(
@@ -267,9 +262,7 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
 
         private void BuildContent()
         {
-            (_titleFace, _title) = SongTransitionNeonLayout.Title.Fit(_fonts, _content.Title);
-            if (_title is { } title)
-                _swoosh = SongTransitionNeonLayout.Title.Swoosh(title);
+            (_titleFace, _title, _swoosh) = SongTransitionNeonLayout.Title.Fit(_fonts, _content.Title);
             _artist = string.IsNullOrEmpty(_content.Artist)
                 ? null
                 : _fonts.Label(

@@ -177,9 +177,9 @@ namespace DTXMania.Game.Lib.Resources
             {
                 // Direct font creation bypasses ResourceManager failure
                 // reporting, so log the silent fallback once per asset —
-                // callers only see a successfully created font. A suppressed
-                // loading-screen probe does not consume the one report.
-                if (!ResourceManager.LoadFailureLoggingSuppressed
+                // callers only see a successfully created font. A quiet
+                // resource probe does not consume the one report.
+                if (!ResourceProbe.IsQuiet
                     && _reportedFontFailures.Add(assetName))
                 {
                     _logger.LogWarning(ex,
@@ -249,7 +249,7 @@ namespace DTXMania.Game.Lib.Resources
             {
                 // Requested asset and default font both failed:
                 // font creation is unavailable — report once.
-                if (!ResourceManager.LoadFailureLoggingSuppressed
+                if (!ResourceProbe.IsQuiet
                     && _reportedFontFailures.Add(DefaultFontAssetName))
                 {
                     _logger.LogError(defaultEx,
