@@ -217,6 +217,13 @@
 /processorParam:TextureFormat=Color
 /build:Kanit-Black-12.spritefont
 
+#begin Oxanium-63.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Oxanium-63.spritefont
+
 #begin Oxanium-47.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor

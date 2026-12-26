@@ -73,7 +73,7 @@ namespace DTXMania.Test.Resources
             ("Kanit-Medium", "Kanit-Medium.ttf", new[] { 13, 19 }),
             ("Kanit-Bold", "Kanit-Bold.ttf", new[] { 11, 13, 15, 18 }),
             ("Kanit-Black", "Kanit-Black.ttf", new[] { 12, 17, 19 }),
-            ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 15, 18, 23, 26, 31, 33, 38, 47 }),
+            ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 15, 18, 23, 26, 31, 33, 38, 47, 63 }),
             ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10 }),
             ("Tomorrow", "Tomorrow-Bold.ttf", new[] { 16 })
         };
