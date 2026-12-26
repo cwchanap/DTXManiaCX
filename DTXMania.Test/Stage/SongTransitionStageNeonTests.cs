@@ -470,6 +470,34 @@ public sealed class SongTransitionStageNeonTests
         screen.Skin.AssertNothingHeld();
     }
 
+    [Fact]
+    public void Draw_WhenNeonViewThrows_ShouldReleaseAndSwitchToClassicWithoutThrowing()
+    {
+        using var screen = new Screen();
+        screen.Activate(new SongPlayRequest(CreateSong(ExtremeChart()), 0));
+        var view = screen.Field<NeonSongTransitionView>("_neonView")!;
+        Assert.NotNull(view);
+        Assert.Null(screen.Field<UIManager>("_uiManager"));
+        SetPrivateField(screen.Stage, "_spriteBatch", CreateUninitializedSpriteBatch());
+
+        var failure = Record.Exception(() => InvokePrivateMethod(screen.Stage, "OnDraw", 0.0));
+
+        Assert.Null(failure);
+        Assert.Null(screen.Field<NeonSongTransitionView>("_neonView"));
+        Assert.True(GetPrivateField<bool>(view, "_released"));
+        Assert.NotNull(screen.Field<UIManager>("_uiManager"));
+        Assert.NotNull(screen.Field<ITexture>("_whitePixelResource"));
+        Assert.NotNull(screen.Field<IFont>("_titleFont"));
+        var line = Assert.Single(screen.Log);
+        Assert.Contains("unavailable", line);
+        Assert.Contains("loading screen", line);
+        screen.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
+
+        SetPrivateField(screen.Stage, "_spriteBatch", null);
+        screen.Stage.Deactivate();
+        screen.Skin.AssertNothingHeld();
+    }
+
     private static SongChart ExtremeChart() => new()
     {
         FilePath = "extreme.dtx",
