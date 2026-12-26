@@ -32,7 +32,7 @@ namespace DTXMania.Game.Lib.UI.Layout
     /// <summary>Where the trophy (none on a failed run) and the left end of the score go.</summary>
     internal readonly record struct ResultScorePlacement(Rectangle? Trophy, Vector2 TextLeft);
 
-    /// <summary>The timing strip laid out around the widths of its four texts.</summary>
+    /// <summary>The timing strip laid out around the widths of its four side texts.</summary>
     internal readonly record struct ResultTimingPlacement(
         ResultTextSlot FastLabel, ResultTextSlot Fast, Rectangle Bar,
         ResultTextSlot SlowLabel, ResultTextSlot Slow, ResultTextSlot Average);
@@ -455,7 +455,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>
         /// FAST and its count, a bar split in the proportion of the two, SLOW and its count,
-        /// with the average on a plate at the bar's middle.
+        /// with the average on a plate over the bar's middle.
         /// </summary>
         public static class Timing
         {
@@ -490,6 +490,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             private static readonly ResultTextSlot AverageText =
                 new(NeonFace.Bold11, Color.White, Align: NeonAlign.Center);
 
+            /// <summary>
+            /// Between the facts panel and the bar. On the bar, as in the mockup, the plate
+            /// would hide the split of most runs.
+            /// </summary>
+            private static float AverageCenterY => (Facts.Box.Bottom + BarTop) / 2f;
+
             public static ResultTimingPlacement Arrange(
                 float fastLabelWidth, float fastWidth, float slowLabelWidth, float slowWidth)
             {
@@ -504,7 +510,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                     bar,
                     SlowLabel with { Anchor = new Vector2(slowLabelRight, CenterY) },
                     Count with { Anchor = new Vector2(RightEdge, CenterY), Align = NeonAlign.Right },
-                    AverageText with { Anchor = new Vector2((barLeft + barRight) / 2f, CenterY) });
+                    AverageText with { Anchor = new Vector2((barLeft + barRight) / 2f, AverageCenterY) });
             }
 
             /// <summary>The fast part, the mark and the slow part, which together are the bar.</summary>
