@@ -149,8 +149,8 @@ and shadows are part of the files, so a file is usually larger than its shape
 | --- | --- | --- |
 | `header.png` | 1280x112 | (0, 0): "STAGE RESULT", wordmark and rule; the difficulty badge is drawn by the game |
 | `footer.png` | 1280x75 | (0, 645): bar, strike panel and pad caps; no pad pictures or icons |
-| `rank_<rank>.png` | 323x323 | (116, 97): rank badge with its shadow; box 243x243 at (156, 137), the badge fitted into it; ranks `ss`, `s`, `a` to `e` |
-| `rays.png` | 640x640 | centre on (277.5, 279) and turn there; white, so tint it: S `#FFBD46`, other clears `#8AD5FA`, failed `#FF9ABB` |
+| `rank_<rank>.png` | 355x355 | (100, 81): rank badge with its glow and shadows; box 243x243 at (156, 137), the badge fitted into it; ranks `ss`, `s`, `a` to `e` |
+| `rays.png` | 640x640 | centre on (277.5, 279) and turn there; white, so tint it: S `#FFBD46`, other clears `#8AD5FA`, failed `#FF9ABB`; clip it at x = 555, since the turning file reaches into the right column |
 | `clear.png`, `full_combo.png`, `excellent.png`, `failed.png` | 500x170 | (28, 335): outcome lettering, centred on x = 277.5 |
 | `new_record.png` | 245x73 | (155, 562): banner; box 197x33 at (179, 582) before its -12 degree skew |
 | `save_error.png` | 350x90 | (103, 558): banner; box 293x42 at (131, 582) before its -12 degree skew |
@@ -166,5 +166,6 @@ The five judgment rows have their tops at y = 249, 304, 359, 414 and 469 and are
 start of the row). One tinted picture could not keep the dark end neutral. The
 bar track is 250x9 at x = 737, 20.5 px below the row top.
 
-The numbers of the achievement rate use Tomorrow Bold (`Tomorrow-16`, digits
-and number signs only).
+The score uses Oxanium ExtraBold at 63 pt (`Oxanium-63`). The numbers of the
+achievement rate use Tomorrow Bold (`Tomorrow-16`, digits and number signs
+only).

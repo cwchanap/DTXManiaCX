@@ -476,7 +476,7 @@ public sealed class ResultNeonLayoutTests
     [Fact]
     public void Rank_Art_ShouldSurroundTheBadgeSquareEvenly()
     {
-        var art = new Rectangle(Layout.Rank.ArtPosition, new Point(323, 323));
+        var art = new Rectangle(Layout.Rank.ArtPosition, new Point(355, 355));
 
         Assert.Equal(Layout.Rank.Box.Center, art.Center);
     }
