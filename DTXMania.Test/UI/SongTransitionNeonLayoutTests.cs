@@ -272,11 +272,9 @@ namespace DTXMania.Test.UI
         [Fact]
         public void Title_ShouldMatchTheMockupRotationCentreInkAnchorAndSwoosh()
         {
-            // X is panel left + 2 (mockup ink starts at 626; 627 keeps rotated glyph ink
-            // inside the panel after draw-origin rounding); Y is the mockup title's actual
-            // ink centre (Brush 81 px: 289.5), not its line-box centre (285.5).
-            Assert.Equal(new Vector2(627f, 289.5f), Layout.Title.Left);
-            Assert.Equal(2f, Layout.Title.LeftInset);
+            // Y is the mockup's ink centre, not its line-box centre (285.5).
+            Assert.Equal(new Vector2(628f, 289.5f), Layout.Title.Left);
+            Assert.Equal(3f, Layout.Title.LeftInset);
             Assert.Equal(548, Layout.Title.MaxWidth);
             Assert.Equal(NeonFace.Marker62, Layout.Title.LargeFace);
             Assert.Equal(NeonFace.Marker37, Layout.Title.SmallFace);

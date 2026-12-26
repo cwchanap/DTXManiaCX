@@ -151,23 +151,22 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// text ink is 258.2..320.8 px (centre 289.5; its line box centre 285.5 is not the ink
         /// centre), and Marker62's 62 px capital ink centred on the anchor fills 258.5..320.5.
         /// The title turns -3 degrees about its label-box centre, like the mockup's centre
-        /// transform-origin. <see cref="Left"/> sits 2 px inside the panel: the rotated
+        /// transform-origin. <see cref="Left"/> sits 3 px inside the panel: the rotated
         /// glyph ink stays in the panel while the un-drawn label box may overhang to the left.
         /// </summary>
         public static class Title
         {
             /// <summary>
-            /// Mockup title ink starts at 626; anchoring at 627 (whole-pixel draw origin
-            /// rounding) keeps the rotated glyph ink inside the panel, within 1 px of mockup.
+            /// Allow for tall accented capitals rotating left past the cap-height ink.
             /// </summary>
-            public const float LeftInset = 2f;
+            public const float LeftInset = 3f;
 
             /// <summary>Mockup title ink centre at 1280x720 (cap-middle anchor); 285.5 is the line-box centre.</summary>
             public const float InkCentreY = 289.5f;
 
             public static readonly Vector2 Left = new(Content.PanelLeft + LeftInset, InkCentreY);
 
-            /// <summary>555 px panel less the rounded inset and the ~2.8 px rotated Marker62 overhang.</summary>
+            /// <summary>Natural advance cap before Marker62's horizontal scale and rotated bounds check.</summary>
             public const int MaxWidth = 548;
 
             public const NeonFace LargeFace = NeonFace.Marker62;
