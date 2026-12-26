@@ -156,7 +156,7 @@ and shadows are part of the files, so a file is usually larger than its shape
 | `save_error.png` | 350x90 | (103, 558): banner; box 293x42 at (131, 582) before its -12 degree skew |
 | `jacket_frame.png` | 188x188 | (520, 55): frame and glow tilted -5 degrees about (614, 149); box 102x102 at (563, 98), open for the 90x90 jacket, which turns about the same point |
 | `row.png` | 677x102 | two 677x50 pictures drawn over each other at (551, row top); see below |
-| `bar_glow.png` | 52x33 | white glow of a judgment bar; 24 px ends and a 4 px middle to stretch; the bar's left edge and top are 12 px inside |
+| `bar_glow.png` | 52x33 | white glow of a judgment bar; 24 px ends and a 4 px middle to stretch; the bar's left edge and top are 12 px inside. On a bar shorter than the two ends, each end is cut to half the glow's width, no middle is drawn, and an odd pixel goes to the left end |
 | `facts.png` | 669x66 | (555, 535): panel behind combo, skill and notes |
 
 The five judgment rows have their tops at y = 249, 304, 359, 414 and 469 and are

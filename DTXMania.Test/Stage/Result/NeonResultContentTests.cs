@@ -169,15 +169,6 @@ public sealed class NeonResultContentTests
     }
 
     [Fact]
-    public void RetryHint_ShouldBeTheModelsOwnGuidance()
-    {
-        Assert.Equal(
-            ResultScreenModel.FormatSaveGuidance(new ResultSavePresentation(ResultSaveState.Failed)),
-            NeonResultContent.RetryHint);
-        Assert.NotEmpty(NeonResultContent.RetryHint);
-    }
-
-    [Fact]
     public void Create_FullRun_ShouldShareAllNotesWithOneDecimal()
     {
         var content = Content(new PerformanceSummary

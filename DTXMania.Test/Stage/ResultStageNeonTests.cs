@@ -38,7 +38,9 @@ namespace DTXMania.Test.Stage;
 public sealed class ResultStageNeonTests
 {
     private const string Unavailable = "CX Neon results screen unavailable";
-    private static readonly string SongPicture = Path.Combine("/songs/solar", "jacket.png");
+    // Built with the platform's separators, as the model reads the folder back from the chart path.
+    private static readonly string SongFolder = Path.Combine(Path.GetTempPath(), "solar");
+    private static readonly string SongPicture = Path.Combine(SongFolder, "jacket.png");
 
     public static IEnumerable<object[]> EveryResultFile() =>
         NeonSkinMock.ResultArtFiles().Select(path => new object[] { path });
@@ -135,11 +137,11 @@ public sealed class ResultStageNeonTests
         screen.AssertClassicFallback();
     }
 
-    [Theory]
-    [MemberData(nameof(EveryResultFile))]
-    public void Activate_WhenAResultFileThrowsOnLoad_ShouldDrawClassicAndHoldNothingOfTheView(string broken)
+    // One file: each file's absence is covered above, and a throwing load takes one path for all.
+    [Fact]
+    public void Activate_WhenAResultFileThrowsOnLoad_ShouldDrawClassicAndHoldNothingOfTheView()
     {
-        using var screen = new Screen(new NeonSkinMock { ThrowingTexture = broken });
+        using var screen = new Screen(new NeonSkinMock { ThrowingTexture = TexturePath.NeonResultHeader });
 
         screen.Activate(Run());
 
@@ -469,7 +471,7 @@ public sealed class ResultStageNeonTests
         var chart = new SongChart
         {
             Id = 42,
-            FilePath = Path.Combine("/songs/solar", "extreme.dtx"),
+            FilePath = Path.Combine(SongFolder, "extreme.dtx"),
             PreviewImage = previewImage!,
             HasDrumChart = true,
             DrumLevel = 735,

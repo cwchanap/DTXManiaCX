@@ -73,7 +73,7 @@ View and content live in `Lib/Stage/Result/`. With the view active, the stage do
 | Player row | Player name on the left, achievement rate on the right, play speed and pitch between them only when not at the default |
 | Judgment rows | Label, bar, count and percentage for PERFECT, GREAT, GOOD, POOR and MISS |
 | Facts | Max combo, skill of this run, number of notes |
-| Timing strip | FAST and SLOW counts with a bar split in that proportion, and the average (`AVG +12 ms`) on a small plate just above the middle of the bar. On the bar itself it would hide the split. Hidden when the player hit nothing. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle |
+| Timing strip | FAST and SLOW counts with a bar split in that proportion and a white mark where the two meet, and the average (`AVG +12 ms`) on a small plate just above the middle of the bar. On the bar itself it would hide the split. Hidden when the player hit nothing. With hits on one side only the bar has no mark. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle, with the mark |
 | Footer | Crash pad with the back arrow; the two cymbal pads with the song list icon |
 
 - **Percentages** have one decimal, as in the mockup, and are shares of all notes in the chart. This is the rule of today's screen and of the achievement rate. The Failed mockup uses only the notes that were judged (54.3% for 355 perfects, where the game gives 29.9%). The game's rule wins, so the rows of a failed run add up to less than 100%.
@@ -116,18 +116,20 @@ New files, drawn by a new `skingen` module and registered in `manifest.json` and
 | `bar_glow.png` | the soft glow around the coloured part of a judgment bar, white, tinted, drawn in three slices so that any length keeps its ends. A bar of 0 px has no glow. On a very short bar each end is cut to at most half of the glow's width, so the middle never gets a negative width; the bar itself keeps its true length |
 | `facts.png` | the panel behind combo, skill and notes |
 
-The sky, title swoosh, icons and pad pictures are existing files. The difficulty badge is the chip of DTXCX-97. The bars themselves are flat colours in the mockup, without gradient or rounded corners. The shared `NeonCanvas` can write slanted text but not fill a slanted bar, so it gets one small new method, `SlantedFill`, with the same 8 degree lean. No existing file in `System/Graphics/` changes, including the old `8_rank*` and `8_arcade*` files.
+The sky, title swoosh, icons and pad pictures are existing files. The difficulty badge is the chip of DTXCX-97. The bars themselves are flat colours in the mockup, without gradient or rounded corners. The shared `NeonCanvas` can write slanted text but not fill a slanted bar, so it gets `SlantedFill`, with the same 8 degree lean, and `SlantedImage` behind it for the bar glow. The rays are cut off with `Clipped` (`Release` drops the state it keeps), and picture draws take an `alpha` for the entrance. No existing file in `System/Graphics/` changes, including the old `8_rank*` and `8_arcade*` files.
 
 Fonts: **Tomorrow** (Google Fonts, OFL) is new, with its license. It is used for the achievement rate only. The mockup sets the score, counts, percentages and facts in Oxanium, which the game already has; the score needs one new large size of it (63 pt). All other text uses fonts and sizes that are already in the game. Outcome and banner texts never change, so they are pictures and need no large font.
 
 ## Affected files
 
 - `DTXMania.Game/Lib/Stage/ResultStage.cs`, new files in `Lib/Stage/Result/`
-- `DTXMania.Game/Lib/Stage/Neon/`: `NeonCanvas.SlantedFill`, the font size check in `NeonFontSet`
-- `DTXMania.Game/Lib/UI/Layout/`: new `ResultNeonLayout`
+- `DTXMania.Game/Lib/Stage/Neon/`: `NeonCanvas` (the methods above), the font size check in `NeonFontSet`, and what the screens now share in `NeonGoldTitle`, `NeonGradientText`, `NeonPalette` and `NeonText`
+- `DTXMania.Game/Lib/Stage/SongTransition/NeonSongTransitionView.cs`, for the shared helpers
+- `DTXMania.Game/Lib/UI/Layout/`: new `ResultNeonLayout`; `SongTransitionNeonLayout`
 - `DTXMania.Game/Lib/Resources/`: `TexturePath`, `ManagedFont`; Tomorrow font file and license, `.spritefont` files for Tomorrow and Oxanium 63, `Content.mgcb`
+- `DTXMania.Game.Mac.csproj`, `DTXMania.Game.Windows.csproj` and `.github/workflows/release.yml`, to ship the Tomorrow license
 - `System/Theme.ini`, `System/Graphics/8_neon_*`, `System/README.md`, `tools/README.md`
-- `tools/skingen/`: a results module, `generate_source.py`, `skingen.py`, `manifest.json`
+- `tools/skingen/`: a results module (`neon_result.py`), `neon_art.py`, `neon_song_select.py`, `generate_source.py`, `skingen.py`, `manifest.json`, `test_skingen.py`
 - `DTXMania.Test/`, `DTXMania.E2E/NeonSongSelectSmokeTests.cs`
 
 ## Trade-offs
@@ -135,4 +137,5 @@ Fonts: **Tomorrow** (Google Fonts, OFL) is new, with its license. It is used for
 - **A second view beside the classic renderer**, not more switches in it. The classic renderer already serves two NX styles in 1,600 lines, and the Neon screen shares no position with them. The shared part is the model.
 - **Fixed lettering as pictures.** Changing a word means running `skingen` again. In return there are no large fonts to load and no extra gradient code.
 - **The automatic screenshot** is still taken when the entrance ends. If saving takes longer than that, the picture shows `Saving score…` in place of the banner. Saving normally takes a fraction of the 1.15 seconds, so the screenshot rule stays as it is.
+- **Two facts of the classic screen are dropped**, both accepted because the mockup has no place for them: the score bucket of a run at changed speed or pitch (`SCORE BUCKET: 1.25x · ALL PITCHES`), and max combo as a percentage.
 - **No shared base class for Neon screens.** The helpers are shared; the three screens have little else in common.

@@ -320,12 +320,11 @@ def pad_cap(art: Art, x: float, color: Color, on_strike: bool) -> None:
     art.add(skew(art, cap, -10, 687.5))
 
 
-def header(first=("SONG", 79.0), second=("SELECT", 207.5), divider_x: float = 378.5,
-           wordmark=(399.5, 480.8, 15, 42.5, -.4), kern: dict = None,
-           divider_color="#607cd4", name_color="#c9dbff") -> Image.Image:
-    """The top bar: two words from their left edges, then "| DTXManiaCX". The
-    wordmark is (x of DTXMania, x of CX, size, baseline, tracking). The results
-    screen reuses it with its own words, places and colours."""
+def header(first, second, divider_x: float, wordmark, divider_color: str,
+           name_color: str, kern: dict = None) -> Image.Image:
+    """The top bar of a neon screen: two words as (text, left edge), then
+    "| DTXManiaCX". The wordmark is (x of DTXMania, x of CX, size, baseline,
+    tracking)."""
     art = Art(0, 0, 1280, 112)
     box = (0, 0, 1280, 74)
     bar = art.rect(*box)
@@ -336,7 +335,7 @@ def header(first=("SONG", 79.0), second=("SELECT", 207.5), divider_x: float = 37
                           [("#62fcff", 8), ("#21c3ff", 6), ("transparent", 5)]),
               art.polygon([(0, 0), (82, 0), (82 * .57, 74), (0, 74)]))
 
-    # "SONG SELECT", placed from the mockup's glyph boxes.
+    # The two words, placed from the mockup's glyph boxes.
     font = _font(WORDMARK_FONT)
     top, height, baseline = 16.1, 41.8, 52.1
     words = art.layer()
