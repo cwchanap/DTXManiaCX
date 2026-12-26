@@ -73,7 +73,7 @@ View and content live in `Lib/Stage/Result/`. With the view active, the stage do
 | Player row | Player name on the left, achievement rate on the right, play speed and pitch between them only when not at the default |
 | Judgment rows | Label, bar, count and percentage for PERFECT, GREAT, GOOD, POOR and MISS |
 | Facts | Max combo, skill of this run, number of notes |
-| Timing strip | FAST and SLOW counts with a bar split in that proportion and a white mark where the two meet, and the average (`AVG +12 ms`) on a small plate just above the middle of the bar. On the bar itself it would hide the split. Hidden when the player hit nothing. With hits on one side only the bar has no mark. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle, with the mark |
+| Timing strip | FAST and SLOW counts with a bar split in that proportion and a white mark where the two meet, and the average (`AVG +12 ms`) on a small plate just above the middle of the bar. On the bar itself it would hide the split. Hidden when the player hit nothing. With hits on one side only the bar has no mark. With hits on both sides each side stays visible, however few they are. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle, with the mark |
 | Footer | Crash pad with the back arrow; the two cymbal pads with the song list icon |
 
 - **Percentages** have one decimal, as in the mockup, and are shares of all notes in the chart. This is the rule of today's screen and of the achievement rate. The Failed mockup uses only the notes that were judged (54.3% for 355 perfects, where the game gives 29.9%). The game's rule wins, so the rows of a failed run add up to less than 100%.
