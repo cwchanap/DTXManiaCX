@@ -104,11 +104,11 @@ namespace DTXMania.Game.Lib.Stage.Result
                 Failed = failed,
                 Score = Number(Math.Clamp(summary.Score, 0, 9_999_999)),
                 NewRecord = model.NewRecord,
-                Title = OneLine(model.Title),
-                Artist = OneLine(model.Artist),
+                Title = NeonText.SingleLine(model.Title),
+                Artist = NeonText.SingleLine(model.Artist),
                 JacketPaths = new[] { model.PreviewImagePath, TexturePath.ResultDefaultPreview }
                     .Distinct().ToArray(),
-                PlayerName = OneLine(playerName),
+                PlayerName = NeonText.SingleLine(playerName),
                 Rate = model.PlayingSkillText + "%",
                 PlaybackProfile = PlaybackProfileFormatter.IsDefault(
                     summary.PlaySpeedPercent, summary.PitchSemitones)
@@ -127,7 +127,11 @@ namespace DTXMania.Game.Lib.Stage.Result
             int count = Math.Max(0, summary.GetJudgementCount(type));
             // Shares of all notes, as on the classic screen: a failed run adds up to less than 100%.
             double share = summary.TotalNotes > 0 ? Math.Min(1.0, (double)count / summary.TotalNotes) : 0.0;
-            double percent = Math.Round(share * 100.0, 1, MidpointRounding.AwayFromZero);
+            // Not share * 100: dividing first can put a tie such as 23 of 80 just below its half.
+            double percent = summary.TotalNotes > 0
+                ? Math.Round(
+                    Math.Min(100.0, count * 100.0 / summary.TotalNotes), 1, MidpointRounding.AwayFromZero)
+                : 0.0;
             return new NeonJudgmentRow(
                 type.ToString().ToUpperInvariant(), Number(count),
                 percent.ToString("0.0", CultureInfo.InvariantCulture) + "%", share);
@@ -166,8 +170,5 @@ namespace DTXMania.Game.Lib.Stage.Result
         };
 
         private static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
-
-        private static string OneLine(string text) =>
-            string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 }

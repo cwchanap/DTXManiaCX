@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
@@ -73,6 +74,16 @@ public sealed class ResultNeonLayoutTests
 
         Assert.EndsWith("...", label.Run.Text);
         Assert.InRange(label.Width(), 1f, Layout.Title.Text.MaxWidth);
+    }
+
+    [Fact]
+    public void Title_GradientRows_ShouldFitTheCapitalsAsDrawnNotAsBaked()
+    {
+        var ink = NeonText.InkBounds(Fit(Fonts(), Layout.Title.Text, "HIH"));
+
+        float half = (ink.Bottom - ink.Top) / 2f;
+
+        Assert.InRange(Layout.Title.InkHalf, half - 4f, half + 4f);
     }
 
     [Theory]
@@ -174,6 +185,8 @@ public sealed class ResultNeonLayoutTests
             ("fast label", Ink(timing.FastLabel, Fit(fonts, timing.FastLabel, "FAST"))),
             ("fast", Ink(timing.Fast, Fit(fonts, timing.Fast, "99,999"))),
             ("timing bar", timing.Bar),
+            ("average plate", Layout.Timing.Plate(
+                timing.Average.Anchor, Fit(fonts, timing.Average, "AVG -999 ms").Width())),
             ("slow label", Ink(timing.SlowLabel, Fit(fonts, timing.SlowLabel, "SLOW"))),
             ("slow", Ink(timing.Slow, Fit(fonts, timing.Slow, "99,999")))
         };
@@ -312,14 +325,18 @@ public sealed class ResultNeonLayoutTests
         }
     }
 
-    [Fact]
-    public void Rows_Tints_ShouldGiveEveryJudgmentItsOwn()
+    [Theory]
+    [InlineData(JudgementType.Perfect, 170f, 200f)] // cyan
+    [InlineData(JudgementType.Great, 290f, 335f)]   // pink
+    [InlineData(JudgementType.Good, 120f, 160f)]    // green
+    [InlineData(JudgementType.Poor, 30f, 55f)]      // gold
+    [InlineData(JudgementType.Miss, 340f, 360f)]    // red
+    public void Rows_EachJudgment_ShouldHaveItsOwnColour(JudgementType judgement, float fromHue, float toHue)
     {
-        var colors = Enumerable.Range(0, Layout.Rows.RowCount).Select(Layout.Rows.Tint).ToList();
+        int row = (int)judgement;
 
-        Assert.Equal(colors.Count, colors.Distinct().Count());
-        for (int i = 0; i < colors.Count; i++)
-            Assert.Equal(colors[i], Layout.Rows.Label(i).Color);
+        Assert.InRange(Hue(Layout.Rows.Tint(row)), fromHue, toHue);
+        Assert.Equal(Layout.Rows.Tint(row), Layout.Rows.Label(row).Color);
     }
 
     [Fact]
@@ -408,7 +425,36 @@ public sealed class ResultNeonLayoutTests
         Assert.Equal(cells[1].IconBounds.Left - rights[0], cells[2].IconBounds.Left - rights[1], 0);
     }
 
+    [Fact]
+    public void Facts_Values_LargeCounts_ShouldStandWholeInThePanel()
+    {
+        var fonts = Fonts();
+        var labels = new[] { "99,999", "999.99", "99,999" }
+            .Select(text => Fit(fonts, Layout.Facts.Value, text))
+            .ToList();
+        var widths = labels.Select(label => label.Width(Layout.Facts.Value.Spacing)).ToList();
+
+        var cells = Layout.Facts.Cells(widths[0], widths[1], widths[2]);
+
+        for (int i = 0; i < cells.Count; i++)
+        {
+            // Neither narrowed nor cut.
+            Assert.Equal(labels[i].Run.Scale.Y, labels[i].Run.Scale.X);
+            var ink = Ink(Layout.Facts.Value with { Anchor = cells[i].ValueLeft }, labels[i]);
+            Assert.True(Layout.Facts.Box.Contains(ink), $"value {ink} leaves the panel");
+        }
+    }
+
     // --- timing strip ----------------------------------------------------------
+
+    [Fact]
+    public void Timing_FastAndSlow_ShouldBeBlueAndPink()
+    {
+        foreach (var color in new[] { Layout.Timing.FastLabel.Color, Layout.Timing.FastColor })
+            Assert.InRange(Hue(color), 170f, 220f);
+        foreach (var color in new[] { Layout.Timing.SlowLabel.Color, Layout.Timing.SlowColor })
+            Assert.InRange(Hue(color), 320f, 360f);
+    }
 
     [Theory]
     [InlineData("0", "0")]
@@ -456,19 +502,24 @@ public sealed class ResultNeonLayoutTests
     }
 
     [Fact]
-    public void Timing_Plate_ShouldSurroundTheAverageInsideTheBar()
+    public void Timing_Plate_ShouldHoldTheAverageAboveTheBarsMiddleAndCoverNothing()
     {
         var fonts = Fonts();
         var timing = Timing(fonts, "99,999", "99,999");
-        var label = Fit(fonts, timing.Average, "AVG -99 ms");
+        var label = Fit(fonts, timing.Average, "AVG -999 ms");
 
         var plate = Layout.Timing.Plate(timing.Average.Anchor, label.Width());
 
         Assert.True(plate.Contains(Ink(timing.Average, label)));
-        Assert.InRange(plate.Left, timing.Bar.Left, timing.Bar.Right);
-        Assert.InRange(plate.Right, timing.Bar.Left, timing.Bar.Right);
-        Assert.True(plate.Top > Layout.Facts.Box.Bottom);
-        Assert.True(plate.Bottom < Layout.Footer.Box.Top);
+        Assert.InRange(plate.Center.X, timing.Bar.Center.X - 1, timing.Bar.Center.X + 1);
+        Assert.False(plate.Intersects(Layout.Facts.Box), $"plate {plate} covers the facts");
+        Assert.False(plate.Intersects(timing.Bar), $"plate {plate} hides the split");
+        Assert.True(plate.Bottom <= timing.Bar.Top, $"plate {plate} is not above the bar");
+        foreach (var (slot, text) in new[] { (timing.FastLabel, "FAST"), (timing.SlowLabel, "SLOW") })
+        {
+            var words = Ink(slot, Fit(fonts, slot, text));
+            Assert.False(plate.Intersects(words), $"plate {plate} covers {text} {words}");
+        }
     }
 
     // --- badge, rays and footer -------------------------------------------------
@@ -526,6 +577,9 @@ public sealed class ResultNeonLayoutTests
     }
 
     // --- helpers ------------------------------------------------------------------
+
+    private static float Hue(Color color) =>
+        System.Drawing.Color.FromArgb(color.R, color.G, color.B).GetHue();
 
     private static NeonLabel Fit(NeonFontSet fonts, ResultTextSlot slot, string text)
     {

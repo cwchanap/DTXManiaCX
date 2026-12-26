@@ -234,6 +234,8 @@ public sealed class NeonResultContentTests
 
     [Theory]
     [InlineData(1, 16, "6.3%")] // 6.25 rounds away from zero
+    [InlineData(23, 80, "28.8%")] // a tie that dividing before multiplying would lose
+    [InlineData(41, 80, "51.3%")]
     [InlineData(2, 3, "66.7%")]
     [InlineData(1, 3, "33.3%")]
     [InlineData(16, 16, "100.0%")]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using DTXMania.Game.Lib.Resources;
@@ -35,6 +36,11 @@ namespace DTXMania.Game.Lib.Stage.Neon
         private static readonly float SlantTangent = MathF.Tan(MathHelper.ToRadians(SlantDegrees));
 
         private static readonly ConditionalWeakTable<SpriteFont, Dictionary<char, SpriteFont.Glyph>> GlyphTables = new();
+
+        /// <summary><paramref name="text"/> with each run of white space, line breaks too, as one space.</summary>
+        [return: NotNullIfNotNull(nameof(text))]
+        internal static string? SingleLine(string? text) =>
+            text == null ? null : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         /// <summary>SpriteBatch transform of the slanted pass: letter tops lean right.</summary>
         internal static Matrix SlantMatrix => Matrix.Identity with { M21 = -SlantTangent };

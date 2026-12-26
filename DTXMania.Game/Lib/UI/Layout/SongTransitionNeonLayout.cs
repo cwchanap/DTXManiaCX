@@ -208,7 +208,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static (NeonFace Face, NeonLabel? Label, NeonSwooshPlacement Swoosh) Fit(
                 NeonFontSet fonts, string? title)
             {
-                title = SingleLine(title);
+                title = NeonText.SingleLine(title);
                 if (string.IsNullOrEmpty(title))
                     return (LargeFace, null, default);
                 if (fonts.Label(LargeFace, title) is { } large && large.Size.X <= MaxWidth)
@@ -300,9 +300,6 @@ namespace DTXMania.Game.Lib.UI.Layout
                     && extent.Top >= 0 && extent.Bottom <= Screen.Height;
                 return (ink, extent, new NeonSwooshPlacement(bounds, SwooshRotationDegrees), fits);
             }
-
-            private static string? SingleLine(string? title) =>
-                title == null ? null : string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
             private static NeonLabel ScaleWidth(NeonLabel label, float scaleX)
             {
