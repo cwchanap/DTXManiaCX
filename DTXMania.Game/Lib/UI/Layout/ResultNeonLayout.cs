@@ -309,15 +309,14 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static class PlayerRow
         {
             private const float CenterY = 229f;
-            private const float Spacing = 1.2f;
 
             public static readonly ResultTextSlot Name = new(
-                NeonFace.Bold12, NeonPalette.ResultPlayer, new Vector2(RightLeft, CenterY),
-                MaxWidth: 180, Spacing: Spacing);
+                NeonFace.Bold15, NeonPalette.ResultPlayer, new Vector2(RightLeft, CenterY),
+                MaxWidth: 180);
 
             public static readonly ResultTextSlot Profile = new(
-                NeonFace.Bold12, NeonPalette.ResultPlayer, new Vector2(883.5f, CenterY), NeonAlign.Center,
-                MaxWidth: 260, Spacing: Spacing);
+                NeonFace.Bold15, NeonPalette.ResultPlayer, new Vector2(883.5f, CenterY), NeonAlign.Center,
+                MaxWidth: 260);
 
             public static readonly ResultTextSlot Rate = new(
                 NeonFace.Tomorrow16, NeonPalette.ResultRate, new Vector2(1212f, CenterY), NeonAlign.Right,
@@ -388,7 +387,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>
             /// The pieces of the glow around <paramref name="bar"/>; none for an empty bar.
             /// On a bar shorter than both ends each end is cut to half of the glow's width,
-            /// keeping its soft outer side.
+            /// keeping its soft outer side. There is no middle then, and an odd pixel goes to
+            /// the left end: the art's full-strength middle would stand out between cut ends.
             /// </summary>
             public static IReadOnlyList<NeonSlice> Glow(Rectangle bar)
             {
@@ -396,23 +396,24 @@ namespace DTXMania.Game.Lib.UI.Layout
                     return Array.Empty<NeonSlice>();
 
                 int width = bar.Width + 2 * GlowPad;
-                int end = Math.Min(GlowEnd, width / 2);
-                int middle = width - 2 * end;
+                int left = Math.Min(GlowEnd, width - width / 2);
+                int right = Math.Min(GlowEnd, width / 2);
+                int middle = width - left - right;
                 int x = bar.X - GlowPad;
                 int y = bar.Y - GlowPad;
 
                 var slices = new List<NeonSlice>
                 {
-                    new(new(0, 0, end, GlowArtHeight), new(x, y, end, GlowArtHeight))
+                    new(new(0, 0, left, GlowArtHeight), new(x, y, left, GlowArtHeight))
                 };
                 if (middle > 0)
                 {
                     slices.Add(new(
-                        new(GlowEnd, 0, GlowMiddle, GlowArtHeight), new(x + end, y, middle, GlowArtHeight)));
+                        new(GlowEnd, 0, GlowMiddle, GlowArtHeight), new(x + left, y, middle, GlowArtHeight)));
                 }
                 slices.Add(new(
-                    new(GlowArtWidth - end, 0, end, GlowArtHeight),
-                    new(x + end + middle, y, end, GlowArtHeight)));
+                    new(GlowArtWidth - right, 0, right, GlowArtHeight),
+                    new(x + left + middle, y, right, GlowArtHeight)));
                 return slices;
             }
         }
