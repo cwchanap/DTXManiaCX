@@ -1,9 +1,10 @@
 using System;
+using DTXMania.Game.Lib.Song.Entities;
 using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.Stage.Neon
 {
-    /// <summary>The colours of the CX Neon song select (HPA-1107), from the mockup's CSS.</summary>
+    /// <summary>The colours of the Neon screens (HPA-1107), from their mockups' CSS.</summary>
     internal static class NeonPalette
     {
         private static readonly Color[] Tiers =
@@ -93,6 +94,44 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public static readonly Color LoadingText = new(242, 247, 255);
         public static readonly Color LoadingStatus = new(148, 250, 255);
         public static readonly Color LoadingRule = Clear(0x67, 0x80, 0xAF, 0x8C);
+
+        // Results screen (DTXCX-92).
+        public static readonly Color ResultRaysGold = new(255, 189, 70);
+        public static readonly Color ResultRaysBlue = new(138, 213, 250);
+        public static readonly Color ResultRaysPink = new(255, 154, 187);
+        public static readonly (float, Color)[] ResultScoreStops =
+        {
+            (0.2f, Color.White), (0.4f, new Color(255, 247, 202)), (0.52f, new Color(255, 193, 51)),
+            (0.73f, new Color(255, 242, 138)), (0.93f, new Color(255, 152, 9))
+        };
+        public static readonly (float, Color)[] ResultFailedScoreStops =
+        {
+            (0.2f, Color.White), (0.54f, new Color(255, 205, 221)), (1f, new Color(244, 85, 124))
+        };
+        public static readonly Color ResultScoreDrop = new(189, 82, 7);
+        /// <summary>One of the eight copies that make the gold score's glow.</summary>
+        public static readonly Color ResultScoreGlow = Clear(237, 133, 0, 14);
+        public static readonly Color ResultFailedScoreDrop = new(123, 30, 62);
+
+        /// <summary>A judgment's colour: its row tint, label, bar and glow.</summary>
+        public static Color ResultJudgement(JudgementType judgement) => judgement switch
+        {
+            JudgementType.Perfect => new Color(84, 246, 255),
+            JudgementType.Great => new Color(255, 135, 225),
+            JudgementType.Good => new Color(128, 255, 172),
+            JudgementType.Poor => new Color(255, 204, 85),
+            _ => new Color(255, 84, 111)
+        };
+
+        public static readonly Color ResultPercent = new(185, 204, 233);
+        public static readonly Color ResultPlayer = new(180, 204, 255);
+        public static readonly Color ResultRate = new(104, 253, 255);
+        public static readonly Color ResultFast = new(105, 234, 255);
+        public static readonly Color ResultSlow = new(255, 128, 159);
+        public static readonly Color ResultFastBar = new(16, 190, 250);
+        public static readonly Color ResultSlowBar = new(253, 86, 127);
+        public static readonly Color ResultPlate = new(11, 18, 62);
+        public static readonly Color ResultPlateEdge = new(66, 92, 170);
 
         // Drum guide.
         public static readonly Color GuideShade = Clear(3, 6, 34, 232);
