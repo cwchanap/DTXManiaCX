@@ -292,6 +292,8 @@ class NeonResultArtTests(unittest.TestCase):
         middle = [glow.crop((x, 0, x + 1, height)).tobytes()
                   for x in range(end, width - end)]
         self.assertEqual(len(set(middle)), 1)
+        # Upright: the game leans it together with the bar.
+        self.assertEqual(glow.tobytes(), glow.transpose(Image.Transpose.FLIP_LEFT_RIGHT).tobytes())
         for box in ((0, 0, 1, height), (width - 1, 0, width, height), (0, 0, width, 1),
                     (0, height - 1, width, height)):
             self.assertEqual(glow.crop(box).getextrema()[1], 0)

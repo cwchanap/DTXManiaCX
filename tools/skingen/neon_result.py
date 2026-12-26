@@ -291,7 +291,8 @@ def row() -> Image.Image:
 
 
 # box-shadow 0 0 8px around the 9 px bar, cut into two ends and a middle that the
-# game stretches. The bar's own left edge and top are GLOW_PAD inside.
+# game stretches and leans with the bar. The bar's own left edge and top are GLOW_PAD
+# inside.
 GLOW_PAD = 12
 GLOW_END = 24
 GLOW_MIDDLE = 4
@@ -303,9 +304,7 @@ def bar_glow() -> Image.Image:
     long = 200
     art = Art(0, 0, long, height)
     bar = art.rect(GLOW_PAD, GLOW_PAD, long - 2 * GLOW_PAD, BAR_HEIGHT)
-    glow = art.layer()
-    glow.alpha_composite(box_shadow(bar, "white", sigma=4))
-    art.add(skew(art, glow, -8, height / 2))
+    art.add(box_shadow(bar, "white", sigma=4))
     full = art.finish()
 
     image = Image.new("RGBA", (2 * GLOW_END + GLOW_MIDDLE, height))
