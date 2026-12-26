@@ -80,6 +80,20 @@ internal sealed class NeonSkinMock
         TexturePath.UiIcons
     }.Concat(NeonConstants("Graphics/6_neon_"));
 
+    /// <summary>
+    /// Every results screen file it must load: its own 8_neon_* files, the song select sky
+    /// and title swoosh, the icon and pad sheets, and the loading screen's difficulty chip.
+    /// </summary>
+    public static IEnumerable<string> ResultArtFiles() => new[]
+    {
+        TexturePath.NeonBackground,
+        TexturePath.NeonTitleSwoosh,
+        TexturePath.UiIcons,
+        TexturePath.PadCaps,
+        TexturePath.NeonTransitionChip,
+        TexturePath.NeonTransitionChipShade
+    }.Concat(NeonConstants("Graphics/8_neon_"));
+
     private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
@@ -119,7 +133,7 @@ internal sealed class NeonSkinMock
     private Mock<IResourceManager> CreateResources()
     {
         var resources = new Mock<IResourceManager>();
-        foreach (var path in SongSelectArtFiles().Concat(LoadingArtFiles()).Distinct())
+        foreach (var path in SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles()).Distinct())
         {
             bool missing = path == Missing;
             resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))

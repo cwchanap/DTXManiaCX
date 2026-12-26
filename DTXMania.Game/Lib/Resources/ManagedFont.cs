@@ -195,7 +195,8 @@ namespace DTXMania.Game.Lib.Resources
         private static readonly string[] ShippedFontFamilies =
         {
             "ShareTechMono", "Orbitron", "BIZUDPGothic", "Bravura-Notation", "NotoSerifJP",
-            "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black", "Oxanium", "SairaCondensed"
+            "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black", "Oxanium", "SairaCondensed",
+            "Tomorrow"
         };
 
         /// <summary>
@@ -279,7 +280,9 @@ namespace DTXMania.Game.Lib.Resources
         /// SMuFL music-glyph family (single 60pt asset, no Bold);
         /// "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black",
         /// "Oxanium" and "SairaCondensed" the CX Neon song select display faces
-        /// (the weight is part of the family name, no Bold variant); every other
+        /// (the weight is part of the family name, no Bold variant); "Tomorrow"
+        /// the Neon results screen's numbers (single 16pt bake, digits and
+        /// number signs only); every other
         /// path uses the CJK-capable NotoSerifJP family (14/24/48px, Bold only
         /// at 14), so pre-existing callers keep their behavior. When no Bold
         /// asset is closer than the closest Regular one, the Regular asset wins
@@ -402,6 +405,10 @@ namespace DTXMania.Game.Lib.Resources
                     break;
                 case "SairaCondensed":
                     availableRegular = Bakes(10);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "Tomorrow":
+                    availableRegular = Bakes(16);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 default:

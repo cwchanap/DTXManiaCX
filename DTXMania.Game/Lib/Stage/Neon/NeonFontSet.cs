@@ -13,7 +13,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
     {
         Marker23, Marker37, Marker62, Medium13, Medium19, Bold11, Bold12, Bold13, Bold15, Bold18, Black12,
         Black17, Black19, Oxanium12, Oxanium15, Oxanium18, Oxanium23, Oxanium26, Oxanium31, Oxanium33,
-        Oxanium38, Oxanium47, Caps10
+        Oxanium38, Oxanium47, Caps10, Tomorrow16
     }
 
     internal enum NeonAlign { Left, Center, Right }
@@ -54,7 +54,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         /// <summary>
         /// Family, baked point size, and how far the middle of the face's capitals (digits
-        /// for Oxanium) lies above the middle of its line box, in baked pixels.
+        /// for Oxanium and Tomorrow) lies above the middle of its line box, in baked pixels.
         /// </summary>
         internal static (string Family, int Size, float Drop) Spec(NeonFace face) => face switch
         {
@@ -81,6 +81,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
             NeonFace.Oxanium38 => ("Oxanium", 38, 7f),
             NeonFace.Oxanium47 => ("Oxanium", 47, 9.5f),
             NeonFace.Caps10 => ("SairaCondensed", 10, -0.5f),
+            NeonFace.Tomorrow16 => ("Tomorrow", 16, -0.5f),
             _ => throw new ArgumentOutOfRangeException(nameof(face), face, null)
         };
 

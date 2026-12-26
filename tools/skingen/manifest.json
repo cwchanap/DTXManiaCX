@@ -3343,6 +3343,186 @@
       },
       "width": 1280
     },
+    "Graphics/8_neon_bar_glow.png": {
+      "height": 33,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_bar_glow.png",
+        "type": "copy"
+      },
+      "width": 52
+    },
+    "Graphics/8_neon_clear.png": {
+      "height": 170,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_clear.png",
+        "type": "copy"
+      },
+      "width": 500
+    },
+    "Graphics/8_neon_excellent.png": {
+      "height": 170,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_excellent.png",
+        "type": "copy"
+      },
+      "width": 500
+    },
+    "Graphics/8_neon_facts.png": {
+      "height": 66,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_facts.png",
+        "type": "copy"
+      },
+      "width": 669
+    },
+    "Graphics/8_neon_failed.png": {
+      "height": 170,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_failed.png",
+        "type": "copy"
+      },
+      "width": 500
+    },
+    "Graphics/8_neon_footer.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_footer.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/8_neon_full_combo.png": {
+      "height": 170,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_full_combo.png",
+        "type": "copy"
+      },
+      "width": 500
+    },
+    "Graphics/8_neon_header.png": {
+      "height": 112,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_header.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/8_neon_jacket_frame.png": {
+      "height": 188,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_jacket_frame.png",
+        "type": "copy"
+      },
+      "width": 188
+    },
+    "Graphics/8_neon_new_record.png": {
+      "height": 73,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_new_record.png",
+        "type": "copy"
+      },
+      "width": 245
+    },
+    "Graphics/8_neon_rank_a.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_a.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rank_b.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_b.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rank_c.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_c.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rank_d.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_d.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rank_e.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_e.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rank_s.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_s.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rank_ss.png": {
+      "height": 323,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rank_ss.png",
+        "type": "copy"
+      },
+      "width": 323
+    },
+    "Graphics/8_neon_rays.png": {
+      "height": 640,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_rays.png",
+        "type": "copy"
+      },
+      "width": 640
+    },
+    "Graphics/8_neon_row.png": {
+      "height": 102,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_row.png",
+        "type": "copy"
+      },
+      "width": 677
+    },
+    "Graphics/8_neon_save_error.png": {
+      "height": 90,
+      "optional": false,
+      "recipe": {
+        "source": "8_neon_save_error.png",
+        "type": "copy"
+      },
+      "width": 350
+    },
     "Graphics/8_progress_bar_panel.png": {
       "height": null,
       "note": "NX skin art: the renderer skips it (or falls back to text) when absent, and CX Neon's Theme.ini pins a layout that does not draw it; optional until CX Neon art is authored",

@@ -91,6 +91,14 @@ public sealed class NeonFontSetTests
     }
 
     [Fact]
+    public void Spec_ResultRate_ShouldBeTheSixteenPointTomorrow()
+    {
+        var rate = NeonFontSet.Spec(NeonFace.Tomorrow16);
+
+        Assert.Equal(("Tomorrow", 16), (rate.Family, rate.Size));
+    }
+
+    [Fact]
     public void Spec_LoadingFaces_ShouldBeMarker62AndMedium19()
     {
         var title = NeonFontSet.Spec(NeonFace.Marker62);
@@ -228,7 +236,8 @@ public sealed class NeonFontSetTests
     {
         var spec = NeonFontSet.Spec((NeonFace)face);
         var font = Load(Asset(spec.Family, spec.Size));
-        var glyph = font.GetGlyphs()[spec.Family == "Oxanium" ? '0' : 'H'];
+        // Oxanium is for digits, and Tomorrow holds nothing else.
+        var glyph = font.GetGlyphs()[spec.Family is "Oxanium" or "Tomorrow" ? '0' : 'H'];
         float inkCentre = glyph.Cropping.Y + glyph.BoundsInTexture.Height / 2f;
 
         Assert.InRange(font.LineSpacing / 2f - inkCentre - spec.Drop, -0.5f, 0.5f);

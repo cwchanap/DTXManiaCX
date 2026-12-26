@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Tomorrow Bold 16pt (CX Neon results screen, DTXCX-92): the achievement rate. Numbers only:
+space, % * + , - . / and the digits. A string with any other character is detected and
+drawn whole in BIZ UDPGothic (NeonText).
+-->
+<XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
+  <Asset Type="Graphics:FontDescription">
+    <FontName>Tomorrow-Bold.ttf</FontName>
+    <Size>16</Size>
+    <Spacing>1.5</Spacing>
+    <UseKerning>true</UseKerning>
+    <Style>Regular</Style>
+    <DefaultCharacter>*</DefaultCharacter>
+    <CharacterRegions>
+      <CharacterRegion><Start>&#x20;</Start><End>&#x20;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x25;</Start><End>&#x25;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2A;</Start><End>&#x39;</End></CharacterRegion>
+    </CharacterRegions>
+  </Asset>
+</XnaContent>

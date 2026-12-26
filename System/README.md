@@ -130,3 +130,41 @@ if `W > 0`, draw the fill at position `(71 - 31s, 630)` with scale `(s, 1)`
 where `s = W / 1138` (content left stays at x=71, width W), then draw the
 stripes source rect `(0, 0, W, 10)` at (71, 655). The shared matrix shears the
 scaled fill and the fixed stripes together with the track at every progress.
+
+## Neon results screen
+
+`Result.Layout=neon` (set in this skin's `Theme.ini`) asks for the results
+screen built from the `8_neon_*` files and the existing song select sky
+(`5_neon_background.png`), title swoosh, icons, pad pictures and the loading
+screen's difficulty badge (`6_neon_chip*.png`). NX skins fall back to this
+folder for art they lack, so these are new names; no existing file in
+`Graphics/` changed for them. `tools/skingen/neon_result.py` draws them from the
+approved mockup, sharing the drawing primitives in `tools/skingen/neon_art.py`.
+
+Positions are the 1280x720 top-left a file is drawn at, at its own size. Glows
+and shadows are part of the files, so a file is usually larger than its shape
+(given as "box"). Text that never changes is part of its picture.
+
+| File (`8_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `header.png` | 1280x112 | (0, 0): "STAGE RESULT", wordmark and rule; the difficulty badge is drawn by the game |
+| `footer.png` | 1280x75 | (0, 645): bar, strike panel and pad caps; no pad pictures or icons |
+| `rank_<rank>.png` | 323x323 | (116, 97): rank badge with its shadow; box 243x243 at (156, 137), the badge fitted into it; ranks `ss`, `s`, `a` to `e` |
+| `rays.png` | 640x640 | centre on (277.5, 279) and turn there; white, so tint it: S `#FFBD46`, other clears `#8AD5FA`, failed `#FF9ABB` |
+| `clear.png`, `full_combo.png`, `excellent.png`, `failed.png` | 500x170 | (28, 335): outcome lettering, centred on x = 277.5 |
+| `new_record.png` | 245x73 | (155, 562): banner; box 197x33 at (179, 582) before its -12 degree skew |
+| `save_error.png` | 350x90 | (103, 558): banner; box 293x42 at (131, 582) before its -12 degree skew |
+| `jacket_frame.png` | 188x188 | (520, 55): frame and glow tilted -5 degrees about (614, 149); box 102x102 at (563, 98), open for the 90x90 jacket, which turns about the same point |
+| `row.png` | 677x102 | two 677x50 pictures drawn over each other at (551, row top); see below |
+| `bar_glow.png` | 52x33 | white glow of a judgment bar; 24 px ends and a 4 px middle to stretch; the bar's left edge and top are 12 px inside |
+| `facts.png` | 669x66 | (555, 535): panel behind combo, skill and notes |
+
+The five judgment rows have their tops at y = 249, 304, 359, 414 and 469 and are
+50 px high (555 to 1224, skewed -7 degrees). Draw source `(0, 0, 677, 50)` of
+`row.png` untinted (neutral dark row with the bar track), then source
+`(0, 52, 677, 50)` tinted with the judgment's colour (white left edge and the
+start of the row). One tinted picture could not keep the dark end neutral. The
+bar track is 250x9 at x = 737, 20.5 px below the row top.
+
+The numbers of the achievement rate use Tomorrow Bold (`Tomorrow-16`, digits
+and number signs only).

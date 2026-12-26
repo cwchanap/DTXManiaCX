@@ -30,10 +30,17 @@ public sealed class NeonSongSelectViewTests
     public static IEnumerable<object[]> EveryArtFile() => NeonSkinMock.SongSelectArtFiles().Select(path => new object[] { path });
 
     [Fact]
-    public void ArtFiles_ShouldKeepSongSelectAndLoadingGroupsApart()
+    public void ArtFiles_ShouldKeepSongSelectLoadingAndResultGroupsApart()
     {
         var songSelect = NeonSkinMock.SongSelectArtFiles().ToList();
         var loading = NeonSkinMock.LoadingArtFiles().ToList();
+        var results = NeonSkinMock.ResultArtFiles().ToList();
+
+        Assert.Equal(20, results.Count(path => path.StartsWith("Graphics/8_neon_", StringComparison.Ordinal)));
+        Assert.DoesNotContain(songSelect, path => path.StartsWith("Graphics/8_neon_", StringComparison.Ordinal));
+        Assert.DoesNotContain(loading, path => path.StartsWith("Graphics/8_neon_", StringComparison.Ordinal));
+        Assert.DoesNotContain(results, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)
+            && path != TexturePath.NeonBackground && path != TexturePath.NeonTitleSwoosh);
 
         Assert.Equal(40, songSelect.Count(path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)));
         Assert.DoesNotContain(songSelect, path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal));

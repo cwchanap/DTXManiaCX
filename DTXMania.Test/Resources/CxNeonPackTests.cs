@@ -90,6 +90,69 @@ namespace DTXMania.Test.Resources
                 $"CX Neon loading texture is absent from manifest.json: {rel}");
         }
 
+        [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonResultLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(ResultNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void ResultNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(ResultNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(ResultNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Result.ShowRank=true" })));
+            Assert.False(ResultNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Result.Layout=unknown" })));
+            Assert.False(ResultNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Result.Layout=classic" })));
+            Assert.True(ResultNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Result.Layout= NEON " })));
+        }
+
+        public static IEnumerable<object[]> NeonResultTextures => new[]
+        {
+            new object[] { TexturePath.NeonResultHeader },
+            new object[] { TexturePath.NeonResultFooter },
+            new object[] { TexturePath.NeonResultRankSS },
+            new object[] { TexturePath.NeonResultRankS },
+            new object[] { TexturePath.NeonResultRankA },
+            new object[] { TexturePath.NeonResultRankB },
+            new object[] { TexturePath.NeonResultRankC },
+            new object[] { TexturePath.NeonResultRankD },
+            new object[] { TexturePath.NeonResultRankE },
+            new object[] { TexturePath.NeonResultRays },
+            new object[] { TexturePath.NeonResultClear },
+            new object[] { TexturePath.NeonResultFullCombo },
+            new object[] { TexturePath.NeonResultExcellent },
+            new object[] { TexturePath.NeonResultFailed },
+            new object[] { TexturePath.NeonResultNewRecord },
+            new object[] { TexturePath.NeonResultSaveError },
+            new object[] { TexturePath.NeonResultJacketFrame },
+            new object[] { TexturePath.NeonResultRow },
+            new object[] { TexturePath.NeonResultBarGlow },
+            new object[] { TexturePath.NeonResultFacts }
+        };
+
+        [Theory]
+        [MemberData(nameof(NeonResultTextures))]
+        public void CxNeonPack_ShouldShipEveryNewNeonResultTexture(string rel)
+        {
+            var repoRoot = FindRepoRoot();
+            var packRoot = Path.Combine(repoRoot, "System");
+
+            Assert.Contains(rel, TexturePath.GetAllTexturePaths());
+            Assert.True(File.Exists(Path.Combine(packRoot, rel.Replace('/', Path.DirectorySeparatorChar))),
+                $"Missing CX Neon results texture: {rel}");
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(repoRoot, "tools", "skingen", "manifest.json")));
+            Assert.True(doc.RootElement.GetProperty("assets").TryGetProperty(rel, out _),
+                $"CX Neon results texture is absent from manifest.json: {rel}");
+        }
+
         /// <summary>
         /// HPA-736 contract: the shipped CX Neon theme must not carry a
         /// Config.ItemBarX override — the divider strip resolves to the derived

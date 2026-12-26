@@ -362,6 +362,7 @@ jobs:
             'publish/win/Licenses/Kanit-OFL.txt',
             'publish/win/Licenses/Oxanium-OFL.txt',
             'publish/win/Licenses/SairaCondensed-OFL.txt',
+            'publish/win/Licenses/Tomorrow-OFL.txt',
             'publish/win/Licenses/PermanentMarker-Apache.txt'
           )
           foreach ($f in $licenses) {
@@ -592,7 +593,7 @@ jobs:
           # redistributed copy to include the license text. The .csproj copies
           # them to Licenses/ via None + CopyToOutputDirectory. Fail the build
           # if any file is missing from the publish output.
-          for f in publish/mac/Licenses/Orbitron-OFL.txt publish/mac/Licenses/ShareTechMono-OFL.txt publish/mac/Licenses/Bravura-OFL.txt publish/mac/Licenses/BIZUDPGothic-OFL.txt publish/mac/Licenses/Kanit-OFL.txt publish/mac/Licenses/Oxanium-OFL.txt publish/mac/Licenses/SairaCondensed-OFL.txt publish/mac/Licenses/PermanentMarker-Apache.txt; do
+          for f in publish/mac/Licenses/Orbitron-OFL.txt publish/mac/Licenses/ShareTechMono-OFL.txt publish/mac/Licenses/Bravura-OFL.txt publish/mac/Licenses/BIZUDPGothic-OFL.txt publish/mac/Licenses/Kanit-OFL.txt publish/mac/Licenses/Oxanium-OFL.txt publish/mac/Licenses/SairaCondensed-OFL.txt publish/mac/Licenses/Tomorrow-OFL.txt publish/mac/Licenses/PermanentMarker-Apache.txt; do
             if [ ! -f "$f" ]; then echo "::error::Missing font license file: $f" >&2; exit 1; fi
             echo "Found: $f"
           done

@@ -24,14 +24,16 @@ effects to STYLE.md tokens and NX sheet metrics. Stage backgrounds can be
 replaced later by dropping AI art over the matching files in
 `tools/skingen/source/` (e.g. `2_background.jpg`) and re-running `compose`.
 
-The `5_neon_*` song select art (HPA-1107) and `6_neon_*` loading screen art
-(DTXCX-97) come from `neon_song_select.py` and `neon_song_transition.py`,
-which share the drawing primitives in `neon_art.py`; `generate_source.py` calls
-both. Their sources are always redrawn, so change the drawing code rather than
-the PNGs. To rebuild only one art set, run `skingen.py compose --only 5_neon_`
-or `skingen.py compose --only 6_neon_` after the generator, and discard
-unrelated source changes (the generator redraws two font sheets with local
-system fonts).
+The `5_neon_*` song select art (HPA-1107), `6_neon_*` loading screen art
+(DTXCX-97) and `8_neon_*` results screen art (DTXCX-92) come from
+`neon_song_select.py`, `neon_song_transition.py` and `neon_result.py`, which
+share the drawing primitives in `neon_art.py`; `generate_source.py` calls all
+three. Their sources are always redrawn, so change the drawing code rather than
+the PNGs. To rebuild only one art set, run `skingen.py compose --only 5_neon_`,
+`--only 6_neon_` or `--only 8_neon_` after the generator, and discard unrelated
+source changes (the generator redraws two font sheets with local system
+fonts). Draw them with Pillow 10 or 11, as CI does: Pillow 12 changed glyph
+antialiasing.
 
 ### Delegated AI path
 
