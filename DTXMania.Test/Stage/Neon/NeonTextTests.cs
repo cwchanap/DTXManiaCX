@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
-using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
+using Moq;
 
-namespace DTXMania.Test.Stage;
+namespace DTXMania.Test.Stage.Neon;
 
 /// <summary>
 /// Neon song select text rules (HPA-1107), checked on the real baked fonts
@@ -162,6 +164,61 @@ public class NeonTextTests
         Assert.StartsWith(run.Text[..^3], title);
         Assert.Equal(0.6f * run.Scale.Y, run.Scale.X, 4);
         Assert.InRange(run.Size.X, limit * 0.85f, limit);
+    }
+
+    [Theory]
+    [InlineData(0, 1.5f)]  // Left
+    [InlineData(2, 1.5f)]  // Right
+    [InlineData(0, -1f)]
+    [InlineData(2, -1f)]
+    public void SlantedTopLeft_ShouldAlignLeftAndRightByTheSpacedWidth(int alignCase, float spacing)
+    {
+        var role = RowTitle();
+        var label = new NeonLabel(
+            new NeonRun(role, "Tidal Lock", Vector2.One), role.MeasureString("Tidal Lock"), 0f);
+        var anchor = new Vector2(640f, 200f);
+        var align = (NeonAlign)alignCase;
+        float width = label.Width(spacing);
+        float lean = MathF.Tan(MathHelper.ToRadians(NeonText.SlantDegrees));
+
+        var position = NeonText.SlantedTopLeft(label, anchor, align, spacing);
+
+        Assert.NotEqual(label.Size.X, width);
+        // The slant pass pulls the draw position left by lean * y; SlantedTopLeft adds
+        // the anchor row's shift back, so the middle row lands on the spaced text edge.
+        Assert.Equal(
+            anchor.X - width * (align == NeonAlign.Right ? 1f : 0f),
+            position.X - lean * anchor.Y, 3);
+        Assert.Equal(label.TopLeft(anchor, align, spacing).Y, position.Y, 3);
+    }
+
+    [Theory]
+    [InlineData('A', 'a')]
+    [InlineData('a', 'A')]
+    public void InkBounds_DefaultCharacterResolvedThroughItsOppositeCase_ShouldIncludeThatGlyphsInk(
+        char defaultCharacter, char bakedCharacter)
+    {
+        var spriteFont = new SpriteFont(
+            null!,
+            new List<Rectangle> { new(2, 3, 4, 5) },
+            new List<Rectangle> { new(1, 2, 4, 5) },
+            new List<char> { bakedCharacter },
+            lineSpacing: 16,
+            spacing: 0.5f,
+            kerning: new List<Vector3> { new(1f, 6f, 2f) },
+            defaultCharacter: defaultCharacter);
+        Assert.Equal(defaultCharacter, spriteFont.DefaultCharacter);
+        Assert.False(spriteFont.GetGlyphs().ContainsKey(defaultCharacter));
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.SpriteFont).Returns(spriteFont);
+        const string text = "?"; // missing from the font: MonoGame draws the default glyph
+        var label = new NeonLabel(
+            new NeonRun(font.Object, text, Vector2.One), spriteFont.MeasureString(text), 0f);
+
+        var ink = NeonText.InkBounds(label);
+
+        Assert.Equal(new NeonInkBounds(2f, 2f, 6f, 7f), ink);
+        Assert.NotEqual(new NeonInkBounds(0f, 0f, label.Size.X, label.Size.Y), ink);
     }
 
     [Theory]

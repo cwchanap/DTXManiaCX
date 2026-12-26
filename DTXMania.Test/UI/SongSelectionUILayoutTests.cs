@@ -739,9 +739,13 @@ namespace DTXMania.Test.UI
 
         [Theory]
         [InlineData(384, 480, true)]
+        [InlineData(384, 576, true)]
+        [InlineData(384, 672, true)]
+        [InlineData(384, 481, false)]
+        [InlineData(480, 576, false)]
         [InlineData(384, 479, false)]
         [InlineData(480, 384, false)]
-        public void IsIconSheet_ShouldAcceptOnlyFourByFiveCells(int width, int height, bool accepted)
+        public void IsIconSheet_ShouldAcceptFourColumnsAndAtLeastFiveCompleteRows(int width, int height, bool accepted)
         {
             Assert.Equal(accepted, SongSelectionUILayout.Tabs.IsIconSheet(width, height));
         }

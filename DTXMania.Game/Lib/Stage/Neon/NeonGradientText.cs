@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>
     /// SpriteBatch cannot shade inside letters, so gradient text is written white into a
@@ -28,21 +28,19 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _copies = copies;
         }
 
-        /// <summary>Top left of the texture on screen, before any slant or turn.</summary>
+        /// <summary>
+        /// Top left of the texture on screen, before any slant or turn.
+        /// </summary>
         public Vector2 Position { get; }
 
         /// <summary>
-        /// Writes <paramref name="parts"/>, each at its screen position, into one texture.
-        /// The gradient runs from screen row <paramref name="inkTop"/> to
-        /// <paramref name="inkBottom"/>. Restores the render targets it found.
+        /// Position and pixel size of the texture <see cref="Render"/> makes for
+        /// <paramref name="parts"/>: the labels' boxes, plus any glyph ink overhang when
+        /// <paramref name="includeGlyphInk"/> is true, and <see cref="Padding"/> pixels on
+        /// every side.
         /// </summary>
-        public static NeonGradientText Render(
-            SpriteBatch batch,
-            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts,
-            float inkTop,
-            float inkBottom,
-            IReadOnlyList<(float At, Color Color)> stops,
-            IReadOnlyList<(Vector2 Offset, Color Color)> copies)
+        internal static (Vector2 Position, Point Size) MeasureTarget(
+            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts, bool includeGlyphInk)
         {
             var min = new Vector2(float.MaxValue);
             var max = new Vector2(float.MinValue);
@@ -50,10 +48,49 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             {
                 min = Vector2.Min(min, topLeft);
                 max = Vector2.Max(max, topLeft + label.Size);
+                if (!includeGlyphInk)
+                    continue;
+                var ink = NeonText.InkBounds(label);
+                min = Vector2.Min(min, topLeft + new Vector2(ink.Left, ink.Top));
+                max = Vector2.Max(max, topLeft + new Vector2(ink.Right, ink.Bottom));
             }
             var position = new Vector2(MathF.Floor(min.X) - Padding, MathF.Floor(min.Y) - Padding);
             var size = new Point(
-                (int)MathF.Ceiling(max.X - position.X) + Padding, (int)MathF.Ceiling(max.Y - position.Y) + Padding);
+                (int)MathF.Ceiling(max.X - position.X) + Padding,
+                (int)MathF.Ceiling(max.Y - position.Y) + Padding);
+            return (position, size);
+        }
+
+        /// <summary>
+        /// Screen top-left where a label at <paramref name="topLeft"/> is written into a
+        /// target whose top-left sits at <paramref name="targetPosition"/>: <see cref="Render"/>
+        /// rounds the in-target draw position to whole pixels.
+        /// </summary>
+        internal static Vector2 DrawnOrigin(Vector2 topLeft, Vector2 targetPosition)
+        {
+            var at = topLeft - targetPosition;
+            return new Vector2(
+                targetPosition.X + MathF.Round(at.X),
+                targetPosition.Y + MathF.Round(at.Y));
+        }
+
+        /// <summary>
+        /// Writes <paramref name="parts"/>, each at its screen position, into one texture.
+        /// The gradient runs from screen row <paramref name="inkTop"/> to
+        /// <paramref name="inkBottom"/>. The target follows the labels' boxes unless
+        /// <paramref name="includeGlyphInk"/> is true, which also keeps glyph ink overhang
+        /// (used by the loading title). Restores the render targets it found.
+        /// </summary>
+        public static NeonGradientText Render(
+            SpriteBatch batch,
+            IReadOnlyList<(NeonLabel Label, Vector2 TopLeft)> parts,
+            float inkTop,
+            float inkBottom,
+            IReadOnlyList<(float At, Color Color)> stops,
+            IReadOnlyList<(Vector2 Offset, Color Color)> copies,
+            bool includeGlyphInk)
+        {
+            var (position, size) = MeasureTarget(parts, includeGlyphInk);
 
             var device = batch.GraphicsDevice;
             var target = new RenderTarget2D(
@@ -70,9 +107,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 {
                     foreach (var (label, topLeft) in parts)
                     {
-                        var at = topLeft - position;
+                        var at = DrawnOrigin(topLeft, position) - position;
                         label.Run.Font.DrawString(
-                            batch, label.Run.Text, new Vector2(MathF.Round(at.X), MathF.Round(at.Y)), Color.White,
+                            batch, label.Run.Text, at, Color.White,
                             0f, Vector2.Zero, label.Run.Scale, SpriteEffects.None, 0f);
                     }
                 }

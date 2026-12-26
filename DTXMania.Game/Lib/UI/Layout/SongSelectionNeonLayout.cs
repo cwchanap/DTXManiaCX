@@ -4,18 +4,12 @@ using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Stage.Neon;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
 namespace DTXMania.Game.Lib.UI.Layout
 {
-    /// <summary>The cells of ui_icons.png the Neon layout draws, in sheet order.</summary>
-    internal enum NeonIcon
-    {
-        AllSongs, Recent, Bookmarks, Search, Tempo, Duration, Notes, Drums, Trophy,
-        Skill, Combo, Clear, Back, Confirm, Difficulty, Folder, Settings
-    }
-
     internal readonly record struct NeonRow(int SongIndex, Rectangle Bounds, float Alpha, bool Selected);
 
     /// <summary>Where the parts of a row go. Only the selected row draws an artist.</summary>
@@ -55,8 +49,6 @@ namespace DTXMania.Game.Lib.UI.Layout
     /// </summary>
     internal static class SongSelectionNeonLayout
     {
-        private const int IconGap = 5;
-
         /// <summary>Neon only when the skin's theme asks for it by name.</summary>
         internal static bool UsesNeonLayout(ISkinTheme theme) =>
             string.Equals(theme.GetString("SongSelect.Layout", "classic"), "neon",
@@ -65,22 +57,6 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>Where a CSS skewX(-degrees) about the line at centreY moves a point's x.</summary>
         private static float Slanted(float x, float y, float centreY, float degrees) =>
             x + (centreY - y) * MathF.Tan(MathHelper.ToRadians(degrees));
-
-        /// <summary>The source cell of an icon in ui_icons.png, four to a row.</summary>
-        public static Rectangle IconSource(NeonIcon icon)
-        {
-            const int cell = SongSelectionUILayout.Tabs.IconCell;
-            return new Rectangle((int)icon % 4 * cell, (int)icon / 4 * cell, cell, cell);
-        }
-
-        /// <summary>Centres an icon and the text after it, as one group. A width of 0 centres the icon alone.</summary>
-        public static (Rectangle Icon, Vector2 TextLeft) CenterIconText(Vector2 center, int iconSize, float textWidth)
-        {
-            float width = textWidth > 0 ? iconSize + IconGap + textWidth : iconSize;
-            var icon = new Rectangle(
-                (int)MathF.Round(center.X - width / 2f), (int)MathF.Round(center.Y - iconSize / 2f), iconSize, iconSize);
-            return (icon, new Vector2(icon.Right + IconGap, center.Y));
-        }
 
         /// <summary>The click targets on screen. An open overlay takes every click, so it leaves none.</summary>
         public static IReadOnlyList<NeonClickTarget> ClickTargets(

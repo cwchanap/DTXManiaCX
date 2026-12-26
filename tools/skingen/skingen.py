@@ -22,6 +22,7 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import neon_song_select
+import neon_song_transition
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEXTUREPATH_CS = os.path.join(REPO_ROOT, "DTXMania.Game", "Lib", "Resources", "TexturePath.cs")
@@ -490,7 +491,8 @@ def render_prompts(manifest_path, descriptors_path, base_style, out_path):
     families = descriptors.get("families", {})
     asset_descs = descriptors.get("assets", {})
     # Listing the registry draws nothing, so it needs no lane colours.
-    code_drawn = {rel for rel, _ in neon_song_select.pieces(())}
+    code_drawn = ({rel for rel, _ in neon_song_select.pieces(())}
+                  | {rel for rel, _ in neon_song_transition.pieces()})
 
     missing = []
     sections = []

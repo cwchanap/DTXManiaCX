@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Xunit;
@@ -470,22 +471,6 @@ namespace DTXMania.Test.UI
         public void GraphBars_NoLaneCounts_ShouldBeEmpty()
         {
             Assert.Empty(Layout.Graph.Bars(Array.Empty<int>(), captions: false));
-        }
-
-        [Fact]
-        public void IconSource_ShouldFollowTheSheetFourToARow()
-        {
-            Assert.Equal(new Rectangle(288, 96, 96, 96), Layout.IconSource(NeonIcon.Drums));
-        }
-
-        [Fact]
-        public void CenterIconText_ShouldCentreTheIconAndTextAsOneGroup()
-        {
-            var (icon, textLeft) = Layout.CenterIconText(new Vector2(400, 210), iconSize: 30, textWidth: 65f);
-
-            Assert.Equal(new Rectangle(350, 195, 30, 30), icon);
-            Assert.Equal(new Vector2(385, 210), textLeft);
-            Assert.Equal(new Rectangle(385, 195, 30, 30), Layout.CenterIconText(new Vector2(400, 210), 30, 0f).Icon);
         }
 
         [Fact]

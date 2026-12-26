@@ -27,7 +27,83 @@ namespace DTXMania.Test.Stage;
 [Collection("GraphicsTests")]
 public sealed class NeonSongSelectViewTests
 {
-    public static IEnumerable<object[]> EveryArtFile() => NeonSkinMock.ArtFiles().Select(path => new object[] { path });
+    public static IEnumerable<object[]> EveryArtFile() => NeonSkinMock.SongSelectArtFiles().Select(path => new object[] { path });
+
+    [Fact]
+    public void ArtFiles_ShouldKeepSongSelectAndLoadingGroupsApart()
+    {
+        var songSelect = NeonSkinMock.SongSelectArtFiles().ToList();
+        var loading = NeonSkinMock.LoadingArtFiles().ToList();
+
+        Assert.Equal(40, songSelect.Count(path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)));
+        Assert.DoesNotContain(songSelect, path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal));
+        Assert.Equal(8, loading.Count(path => path.StartsWith("Graphics/6_neon_", StringComparison.Ordinal)));
+        Assert.DoesNotContain(loading, path => path.StartsWith("Graphics/5_neon_", StringComparison.Ordinal)
+            && path != TexturePath.NeonBackground && path != TexturePath.NeonTitleSwoosh);
+        Assert.Contains(TexturePath.UiIcons, songSelect);
+        Assert.Contains(TexturePath.NeonTransitionSplit, loading);
+        Assert.DoesNotContain(TexturePath.NeonTransitionSplit, songSelect);
+    }
+
+    [Fact]
+    public void LoadingArtFiles_ShouldBeTheLoadingScreensRequiredArt()
+    {
+        var expected = new[]
+        {
+            TexturePath.NeonBackground,
+            TexturePath.NeonTitleSwoosh,
+            TexturePath.UiIcons,
+            TexturePath.NeonTransitionSplit,
+            TexturePath.NeonTransitionDisk,
+            TexturePath.NeonTransitionJacketFrame,
+            TexturePath.NeonTransitionChip,
+            TexturePath.NeonTransitionChipShade,
+            TexturePath.NeonTransitionProgressTrack,
+            TexturePath.NeonTransitionProgressFill,
+            TexturePath.NeonTransitionProgressStripes
+        }.OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        var loading = NeonSkinMock.LoadingArtFiles().OrderBy(path => path, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(expected.Length, loading.Length);
+        Assert.Equal(expected, loading);
+    }
+
+    [Theory]
+    [InlineData(TexturePath.NeonBackground)]
+    [InlineData(TexturePath.NeonTitleSwoosh)]
+    [InlineData(TexturePath.UiIcons)]
+    public void LoadingArtFiles_ShouldIncludeEveryRequiredSharedFile(string path)
+    {
+        Assert.Contains(path, NeonSkinMock.LoadingArtFiles());
+    }
+
+    [Theory]
+    [InlineData(TexturePath.PadCaps)]
+    [InlineData(TexturePath.DrumKitSet)]
+    [InlineData(TexturePath.NeonHeader)]
+    [InlineData(TexturePath.NeonSongPlate)]
+    [InlineData(TexturePath.NeonFooterPads)]
+    [InlineData(TexturePath.NeonJacketFrame)]
+    [InlineData(TexturePath.NeonRankSS)]
+    public void LoadingArtFiles_ShouldExcludeUnrelatedSongSelectAndSharedArt(string path)
+    {
+        Assert.DoesNotContain(path, NeonSkinMock.LoadingArtFiles());
+        Assert.Contains(path, NeonSkinMock.SongSelectArtFiles());
+    }
+
+    [Fact]
+    public void LoadingArtFiles_ShouldAllBeServedByTheMock()
+    {
+        var skin = new NeonSkinMock();
+
+        foreach (var path in NeonSkinMock.LoadingArtFiles())
+        {
+            Assert.True(skin.Resources.Object.TryLoadTexture(path, out var texture), path);
+            texture.RemoveReference();
+        }
+
+        skin.AssertNothingHeld();
+    }
 
     [Theory]
     [MemberData(nameof(EveryArtFile))]
@@ -133,36 +209,6 @@ public sealed class NeonSongSelectViewTests
         view.Release();
         Assert.True(second.IsDisposed);
 
-        device.SetRenderTarget(null);
-    }
-
-    [GraphicsFact]
-    public void GradientText_WhenWritingThrows_ShouldLeaveNoBatchTargetOrBinding()
-    {
-        using var service = new TestGraphicsDeviceService();
-        var device = service.RequiredDevice;
-        using var batch = new SpriteBatch(device);
-        using var outer = new RenderTarget2D(device, 4, 4);
-        RenderTarget2D? written = null;
-        var font = new Mock<IFont>();
-        font.Setup(f => f.DrawString(
-                It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
-                It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(),
-                It.IsAny<float>()))
-            .Callback(() => written = (RenderTarget2D)device.GetRenderTargets().Single().RenderTarget)
-            .Throws(new InvalidOperationException("bad glyph"));
-        var label = new NeonLabel(new NeonRun(font.Object, "A", Vector2.One), new Vector2(10, 10), 0f);
-        device.SetRenderTarget(outer);
-
-        Assert.Throws<InvalidOperationException>(() => NeonGradientText.Render(
-            batch, new[] { (label, Vector2.Zero) }, 0f, 10f, NeonPalette.TitleStops,
-            Array.Empty<(Vector2, Color)>()));
-
-        Assert.True(written!.IsDisposed);
-        Assert.Same(outer, Assert.Single(device.GetRenderTargets()).RenderTarget);
-        // Begin throws when the batch was left begun.
-        batch.Begin();
-        batch.End();
         device.SetRenderTarget(null);
     }
 

@@ -140,6 +140,13 @@
 /processorParam:TextureFormat=Compressed
 /build:PermanentMarker-37.spritefont
 
+#begin PermanentMarker-62.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:PermanentMarker-62.spritefont
+
 #begin PermanentMarker-23.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
@@ -153,6 +160,13 @@
 /processorParam:PremultiplyAlpha=True
 /processorParam:TextureFormat=Color
 /build:Kanit-Medium-13.spritefont
+
+#begin Kanit-Medium-19.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Kanit-Medium-19.spritefont
 
 #begin Kanit-Bold-18.spritefont
 /importer:FontDescriptionImporter
