@@ -125,10 +125,11 @@ namespace DTXMania.Game.Lib.UI.Layout
 
                 int width = (int)MathF.Round(SongTransitionNeonLayout.Badge.BoxWidth(nameWidth, levelWidth));
                 var box = new Rectangle(Right - width, Top, width, (int)SongTransitionNeonLayout.Badge.Height);
+                // The mockup stands the two on one baseline: the taller digits rise above the name.
                 return new ResultChip(
                     box, SongTransitionNeonLayout.Badge.ArtBounds(box), NeonPalette.Tier(tier),
-                    nameLabel, nameText with { Anchor = new Vector2(box.X + inner, box.Center.Y) },
-                    levelLabel, LevelText with { Anchor = new Vector2(box.Right - inner, box.Center.Y) });
+                    nameLabel, nameText with { Anchor = new Vector2(box.X + inner, box.Center.Y + 1) },
+                    levelLabel, LevelText with { Anchor = new Vector2(box.Right - inner, box.Center.Y - 3) });
             }
         }
 
@@ -177,8 +178,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The mockup's 84 px line, over which its gradient runs.</summary>
             public static readonly Rectangle Box = new(0, 487, RightLeft, 84);
 
-            public const int TrophySize = 65;
-            private const int TrophyGap = 15;
+            /// <summary>The trophy art's box; the picture has a thin clear margin inside it.</summary>
+            public const int TrophySize = 68;
+            private const int TrophyGap = 11;
+
+            /// <summary>The trophy stands a little above the middle of the score's line.</summary>
+            private const int TrophyLift = 3;
 
             public static readonly ResultTextSlot Text = new(
                 NeonFace.Oxanium63, Color.White, new Vector2(ColumnCentre, 522f), NeonAlign.Center,
@@ -191,7 +196,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                 float left = ColumnCentre - (lead + textWidth) / 2f;
                 Rectangle? picture = trophy
                     ? new Rectangle(
-                        (int)MathF.Round(left), Box.Center.Y - TrophySize / 2, TrophySize, TrophySize)
+                        (int)MathF.Round(left), Box.Center.Y - TrophySize / 2 - TrophyLift,
+                        TrophySize, TrophySize)
                     : null;
                 return new ResultScorePlacement(picture, new Vector2(left + lead, Text.Anchor.Y));
             }
@@ -261,11 +267,14 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public static class Title
         {
-            /// <summary>The mockup's 58 px brush from the 62 pt bake, which is 82.7 px.</summary>
-            private const float Scale = 58f / (62f * 4f / 3f);
+            /// <summary>
+            /// The mockup's 58 px brush from the 62 pt bake, which is 82.7 px; one pixel more,
+            /// so that the baked face spans the mockup's width.
+            /// </summary>
+            private const float Scale = 59f / (62f * 4f / 3f);
 
             public static readonly ResultTextSlot Text = new(
-                NeonFace.Marker62, Color.White, new Vector2(695f, 133f), MaxWidth: 516, Scale: Scale);
+                NeonFace.Marker62, Color.White, new Vector2(695f, 132.5f), MaxWidth: 516, Scale: Scale);
 
             public const float RotationDegrees = -3f;
 
@@ -414,9 +423,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Rectangle Box = new(RightLeft, 535, RightWidth, 66);
             public static readonly Point ArtPosition = new(RightLeft, 535);
 
-            private const int Padding = 18;
-            private const int IconSize = 42;
-            private const int IconTop = 547;
+            private const int Padding = 17;
+            private const int IconSize = 44;
+            private const int IconTop = 546;
             private const int IconGap = 7;
             private const int MinGap = 20;
             private const float CenterY = 567.5f;

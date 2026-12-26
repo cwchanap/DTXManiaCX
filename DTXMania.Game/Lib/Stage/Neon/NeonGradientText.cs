@@ -134,16 +134,16 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// Draws into a begun batch, turned by <paramref name="rotation"/> about the screen
         /// point <paramref name="pivot"/> and moved right by <paramref name="shift"/>.
         /// </summary>
-        public void Draw(SpriteBatch batch, Vector2 pivot, float rotation, float shift)
+        public void Draw(SpriteBatch batch, Vector2 pivot, float rotation, float shift, float alpha = 1f)
         {
             var origin = pivot - Position;
             var at = new Vector2(pivot.X + shift, pivot.Y);
             foreach (var (offset, color) in _copies)
-                batch.Draw(_target, at, null, color, rotation, origin - offset, 1f, SpriteEffects.None, 0f);
+                batch.Draw(_target, at, null, color * alpha, rotation, origin - offset, 1f, SpriteEffects.None, 0f);
             foreach (var (source, color) in _bands)
             {
                 batch.Draw(
-                    _target, at, source, color, rotation, origin - new Vector2(0f, source.Y), 1f,
+                    _target, at, source, color * alpha, rotation, origin - new Vector2(0f, source.Y), 1f,
                     SpriteEffects.None, 0f);
             }
         }
