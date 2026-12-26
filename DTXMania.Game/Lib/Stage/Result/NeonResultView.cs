@@ -35,7 +35,7 @@ namespace DTXMania.Game.Lib.Stage.Result
         {
             NeonFace.Marker62, NeonFace.Medium19, NeonFace.Medium13, NeonFace.Bold11, NeonFace.Bold15,
             NeonFace.Bold13, NeonFace.Black19, SongTransitionNeonLayout.Badge.NameFace, NeonFace.Oxanium15,
-            SongTransitionNeonLayout.Badge.LevelFace, NeonFace.Oxanium63, NeonFace.Tomorrow16
+            SongTransitionNeonLayout.Badge.LevelFace, NeonFace.Oxanium23, NeonFace.Oxanium63, NeonFace.Tomorrow16
         };
 
         private const string ScreenName = "results screen";
