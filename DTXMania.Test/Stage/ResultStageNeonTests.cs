@@ -43,22 +43,29 @@ public sealed class ResultStageNeonTests
     public static IEnumerable<object[]> EveryResultFile() =>
         NeonSkinMock.ResultArtFiles().Select(path => new object[] { path });
 
-    public static IEnumerable<object[]> EveryRequiredFont() => new[]
+    // The faces the layout is measured in, each at its own baked size.
+    public static IEnumerable<object[]> EveryLayoutFont() => new[]
     {
         new object[] { "PermanentMarker", 62 },
         new object[] { "Kanit-Medium", 19 },
         new object[] { "Kanit-Medium", 13 },
         new object[] { "Kanit-Bold", 11 },
         new object[] { "Kanit-Bold", 13 },
+        new object[] { "Kanit-Bold", 15 },
         new object[] { "Kanit-Black", 19 },
         new object[] { "Kanit-Black", 17 },
         new object[] { "Oxanium", 15 },
         new object[] { "Oxanium", 23 },
         new object[] { "Oxanium", 63 },
-        new object[] { "Tomorrow", 16 },
+        new object[] { "Tomorrow", 16 }
+    };
+
+    // Those and the CJK fallbacks, which a skin may have in any size.
+    public static IEnumerable<object[]> EveryRequiredFont() => EveryLayoutFont().Concat(new[]
+    {
         new object[] { "BIZUDPGothic", 14 },
         new object[] { "NotoSerifJP", 24 }
-    };
+    });
 
     [Fact]
     public void Activate_OnNeonTheme_ShouldUseTheViewAndLoadNothingClassic()
@@ -86,6 +93,17 @@ public sealed class ResultStageNeonTests
         screen.Skin.White!.Verify(t => t.RemoveReference(), Times.Once);
         screen.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
         screen.Skin.AssertNothingHeld();
+    }
+
+    [Fact]
+    public void Activate_ShouldHandTheViewThePlayedChartAndTheSkinsPlayerName()
+    {
+        using var screen = new Screen(playerName: "HAPADONA");
+
+        screen.Activate(Run());
+
+        var content = GetPrivateField<NeonResultContent>(screen.View!, "_content")!;
+        Assert.Equal((true, "7.35", "HAPADONA"), (content.HasChart, content.Level, content.PlayerName));
     }
 
     [Fact]
@@ -140,12 +158,9 @@ public sealed class ResultStageNeonTests
     }
 
     [Theory]
-    [MemberData(nameof(EveryRequiredFont))]
+    [MemberData(nameof(EveryLayoutFont))]
     public void Activate_WhenAFontHasAnotherSize_ShouldDrawClassicAndHoldNothingOfTheView(string family, int size)
     {
-        // The gothic and serif are CJK fallbacks, loaded at whatever size the skin has.
-        if (family is "BIZUDPGothic" or "NotoSerifJP")
-            return;
         using var screen = new Screen(new NeonSkinMock
         {
             FontSize = (loaded, requested) => loaded == family && requested == size ? requested + 1 : requested
@@ -354,6 +369,29 @@ public sealed class ResultStageNeonTests
     }
 
     [Fact]
+    public void Jacket_WhenBuildingTheViewFailsAfterItLoaded_ShouldBeReleased()
+    {
+        using var screen = new Screen();
+        var picture = screen.Picture(SongPicture);
+        // The artist is measured while the view is built, after its jacket has loaded.
+        screen.Skin.OnMeasureText = text =>
+        {
+            if (text != "Signal Coast")
+                return;
+            screen.Skin.OnMeasureText = null;
+            throw new InvalidOperationException("artist failed");
+        };
+
+        screen.Activate(Run("jacket.png"));
+
+        Assert.Null(screen.View);
+        picture.Verify(t => t.RemoveReference(), Times.Once);
+        Assert.Contains(Unavailable, Assert.Single(screen.Log));
+        screen.Stage.Deactivate();
+        screen.Skin.AssertNothingHeld();
+    }
+
+    [Fact]
     public void FirstUpdate_WhenItThrows_ShouldFallBackWithinTheSameRun()
     {
         using var screen = new Screen();
@@ -548,12 +586,13 @@ public sealed class ResultStageNeonTests
         private readonly Mock<IStageGame> _game = new();
         private readonly Mock<ITexture> _background = new();
 
-        public Screen(NeonSkinMock? skin = null, bool neon = true)
+        public Screen(NeonSkinMock? skin = null, bool neon = true, string playerName = "")
         {
             Skin = skin ?? new NeonSkinMock();
             var resources = Skin.Resources;
-            resources.SetupGet(r => r.CurrentTheme)
-                .Returns(neon ? SkinTheme.Parse(new[] { "Result.Layout=neon" }) : SkinTheme.Empty);
+            resources.SetupGet(r => r.CurrentTheme).Returns(neon
+                ? SkinTheme.Parse(new[] { "Result.Layout=neon", "Result.PlayerName=" + playerName })
+                : SkinTheme.Empty);
             resources.Setup(r => r.ResourceExists(It.Is<string>(path => path.StartsWith("Sounds/"))))
                 .Returns(true);
             resources.Setup(r => r.TryLoadSound(It.IsAny<string>(), out It.Ref<ISound?>.IsAny))

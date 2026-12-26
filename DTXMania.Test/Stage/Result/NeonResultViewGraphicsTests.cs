@@ -87,6 +87,40 @@ public sealed class NeonResultViewGraphicsTests
     }
 
     [GraphicsFact]
+    public void NoticeSlot_ShouldShowTheSaveAsItStands()
+    {
+        using var rig = new Rig();
+        var view = rig.CreateView(Content(MockupRuns[0], null));
+        var reveal = Revealed();
+        // Below the score; and left of the error banner, where only the retry hint can be.
+        var slot = new Rectangle(0, 575, 555, 70);
+        var hintStart = new Rectangle(40, 630, 60, 16);
+
+        // No time passes, so the rays stand still and only the notice can differ.
+        Color[] Frame(ResultSaveState save)
+        {
+            view.Update(0.0, reveal, save);
+            return rig.Draw(view);
+        }
+
+        var none = Frame(ResultSaveState.NotStarted);
+        var saving = Frame(ResultSaveState.Saving);
+        var failed = Frame(ResultSaveState.Failed);
+        var record = Frame(ResultSaveState.Saved);
+        view.Release();
+
+        var slots = new[] { none, saving, failed, record }.Select(frame => Crop(frame, slot)).ToList();
+        for (int i = 0; i < slots.Count; i++)
+        {
+            for (int j = i + 1; j < slots.Count; j++)
+                Assert.False(slots[i].SequenceEqual(slots[j]), $"notices {i} and {j} look the same");
+        }
+        Assert.NotEqual(Crop(none, hintStart), Crop(failed, hintStart));
+        Assert.Equal(Crop(none, hintStart), Crop(saving, hintStart));
+        Assert.Equal(Crop(none, hintStart), Crop(record, hintStart));
+    }
+
+    [GraphicsFact]
     public void Entrance_ShouldShowTheBadgeThenTheRestAndHaveSkyHeaderAndFooterFromTheStart()
     {
         using var rig = new Rig();
@@ -211,10 +245,14 @@ public sealed class NeonResultViewGraphicsTests
         Assert.True(title.IsDisposed && score.IsDisposed);
         Assert.False(newTitle.IsDisposed || newScore.IsDisposed);
         var textBatch = GetPrivateField<SpriteBatch>(view, "_textBatch")!;
+        // The state the canvas clips the rays with is made by the first draw.
+        rig.Draw(view);
+        var clip = GetPrivateField<RasterizerState>(GetPrivateField<NeonCanvas>(view, "_canvas")!, "_scissor")!;
 
         view.Release();
 
         Assert.True(newTitle.IsDisposed && newScore.IsDisposed && textBatch.IsDisposed);
+        Assert.True(clip.IsDisposed);
         rig.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
     }
 
@@ -243,6 +281,11 @@ public sealed class NeonResultViewGraphicsTests
         view.Release();
         skin.AssertNothingHeld();
     }
+
+    private static Color[] Crop(Color[] frame, Rectangle area) => Enumerable
+        .Range(area.Top, area.Height)
+        .SelectMany(y => frame.Skip(y * 1280 + area.Left).Take(area.Width))
+        .ToArray();
 
     private static RenderTarget2D Target(NeonResultView view, string field) =>
         GetPrivateField<RenderTarget2D>(GetPrivateField<NeonGradientText>(view, field)!, "_target")!;
