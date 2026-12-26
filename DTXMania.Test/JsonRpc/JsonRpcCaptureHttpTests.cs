@@ -181,41 +181,6 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
         Directory.Delete(root, recursive: true);
     }
 
-    [Fact]
-    public async Task WarmUpClient_WhenPingStatusFails_ShouldDisposeClient()
-    {
-        var handler = new WarmUpHandler(statusCode: HttpStatusCode.InternalServerError);
-        var client = CreateWarmUpClient(handler);
-
-        await Assert.ThrowsAsync<HttpRequestException>(() => WarmUpClientAsync(client));
-
-        Assert.Equal(1, handler.DisposeCount);
-    }
-
-    [Fact]
-    public async Task WarmUpClient_WhenPingReturnsRpcError_ShouldFailAndDisposeClient()
-    {
-        var handler = new WarmUpHandler("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"Internal server error\"}}");
-        var client = CreateWarmUpClient(handler);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => WarmUpClientAsync(client));
-
-        Assert.Equal(1, handler.DisposeCount);
-    }
-
-    [Fact]
-    public async Task WarmUpClient_WhenPingSucceeds_ShouldTransferOwnership()
-    {
-        var handler = new WarmUpHandler("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"pong\":true,\"timestamp\":\"2026-12-26T00:00:00Z\"}}");
-        var client = CreateWarmUpClient(handler);
-
-        await WarmUpClientAsync(client);
-
-        Assert.Equal(0, handler.DisposeCount);
-        client.Dispose();
-        Assert.Equal(1, handler.DisposeCount);
-    }
-
     private async Task<HttpClient> StartServerAsync(
         IOfflineCaptureControl capture,
         TimeSpan? captureFinalizeTimeout = null)
@@ -244,17 +209,11 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
             {
                 await server.StartAsync();
                 _server = server;
-                var client = new HttpClient(new SocketsHttpHandler { UseCookies = false })
+                return new HttpClient(new SocketsHttpHandler { UseCookies = false })
                 {
-                    BaseAddress = new Uri($"http://127.0.0.1:{port}"),
+                    BaseAddress = new Uri($"http://localhost:{port}"),
                     Timeout = TimeSpan.FromSeconds(30)
                 };
-
-                // Keep first-request HTTP pipeline warm-up outside the abort tests'
-                // queueing window, using the same IPv4 loopback address Kestrel binds.
-                await WarmUpClientAsync(client);
-
-                return client;
             }
             catch (IOException) when (attempt < 5)
             {
@@ -262,37 +221,6 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
             }
         }
     }
-
-    private static async Task WarmUpClientAsync(HttpClient client)
-    {
-        try
-        {
-            using var warmup = await client.PostAsync("/jsonrpc", RpcBody("ping"));
-            warmup.EnsureSuccessStatusCode();
-            var body = await warmup.Content.ReadAsStringAsync();
-            using var document = JsonDocument.Parse(body);
-            var pong =
-                document.RootElement.TryGetProperty("result", out var result) &&
-                result.ValueKind == JsonValueKind.Object &&
-                result.TryGetProperty("pong", out var pongValue) &&
-                pongValue.ValueKind == JsonValueKind.True;
-            if (!pong)
-            {
-                throw new InvalidOperationException("The JSON-RPC ping warm-up did not return pong.");
-            }
-        }
-        catch
-        {
-            client.Dispose();
-            throw;
-        }
-    }
-
-    private static HttpClient CreateWarmUpClient(WarmUpHandler handler) =>
-        new(handler)
-        {
-            BaseAddress = new Uri("http://127.0.0.1:1")
-        };
 
     private static void CompleteCapturedFrame(FixedFrameClock clock, OfflineCaptureSession session)
     {
@@ -363,36 +291,6 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
         }
         catch (System.ComponentModel.Win32Exception)
         {
-        }
-    }
-
-    private sealed class WarmUpHandler : HttpMessageHandler
-    {
-        private readonly string _responseBody;
-        private readonly HttpStatusCode _statusCode;
-
-        public WarmUpHandler(string responseBody = "{}", HttpStatusCode statusCode = HttpStatusCode.OK)
-        {
-            _responseBody = responseBody;
-            _statusCode = statusCode;
-        }
-
-        public int DisposeCount { get; private set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(_statusCode)
-            {
-                Content = new StringContent(_responseBody, Encoding.UTF8, "application/json")
-            });
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                DisposeCount++;
-            }
-
-            base.Dispose(disposing);
         }
     }
 
