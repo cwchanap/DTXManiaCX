@@ -209,11 +209,20 @@ public sealed class JsonRpcCaptureHttpTests : IAsyncDisposable
             {
                 await server.StartAsync();
                 _server = server;
-                return new HttpClient(new SocketsHttpHandler { UseCookies = false })
+                var client = new HttpClient(new SocketsHttpHandler { UseCookies = false })
                 {
-                    BaseAddress = new Uri($"http://localhost:{port}"),
+                    BaseAddress = new Uri($"http://127.0.0.1:{port}"),
                     Timeout = TimeSpan.FromSeconds(30)
                 };
+
+                // Keep first-request HTTP pipeline warm-up outside the abort tests'
+                // queueing window, using the same IPv4 loopback address Kestrel binds.
+                using (var warmup = await client.PostAsync("/jsonrpc", RpcBody("ping")))
+                {
+                    warmup.EnsureSuccessStatusCode();
+                }
+
+                return client;
             }
             catch (IOException) when (attempt < 5)
             {
