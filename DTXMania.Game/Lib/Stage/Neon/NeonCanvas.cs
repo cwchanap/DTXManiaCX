@@ -86,6 +86,21 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         public void Fill(Rectangle bounds, Color color) => Image(_art.White, bounds, null, color);
 
+        /// <summary>A plain rectangle that leans like the slanted text.</summary>
+        public void SlantedFill(Rectangle bounds, Color color) => SlantedImage(_art.White, bounds, null, color);
+
+        /// <summary>
+        /// A picture that leans like the slanted text, about its own middle row: its middle
+        /// stays at <paramref name="destination"/>.
+        /// </summary>
+        public void SlantedImage(ITexture texture, Rectangle destination, Rectangle? source, Color color)
+        {
+            var shifted = NeonText.SlantedPosition(destination.Location.ToVector2(), destination.Height);
+            texture.Draw(
+                Pass(true), destination with { X = (int)MathF.Round(shifted.X) }, source, color, 0f, Vector2.Zero,
+                SpriteEffects.None, 0f);
+        }
+
         /// <summary>A straight stroke of the given width.</summary>
         public void Line(Vector2 from, Vector2 to, int width, Color color)
         {
