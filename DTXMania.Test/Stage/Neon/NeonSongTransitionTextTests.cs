@@ -74,6 +74,11 @@ public sealed class NeonSongTransitionTextTests
     [Theory]
     [InlineData("Ion")]
     [InlineData("Solar Veil")]
+    [InlineData("Éclair")]
+    [InlineData("Über")]
+    [InlineData("Ångel")]
+    [InlineData("Ñandu")]
+    [InlineData("À la vie")]
     public void Title_ShortLatin_ShouldUseMarker62InsideThePanel(string title)
     {
         var (face, label) = FitTitle(Fonts(), title);
