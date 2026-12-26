@@ -425,7 +425,7 @@ public sealed class NeonFontSetTests
         logger.Setup(l => l.Log(
                 It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
                 It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
-            .Callback(new InvocationAction(call => log.Add(call.Arguments[2].ToString()!)));
+            .Callback(new InvocationAction(call => log.Add(call.Arguments[2]!.ToString()!)));
 
         Assert.Equal(expected, fonts.HasBakedSizes(logger.Object, "results screen"));
 

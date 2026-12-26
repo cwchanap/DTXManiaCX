@@ -15,6 +15,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         private SpriteBatch? _batch;
         private bool _open;
         private bool _slanted;
+        private RasterizerState? _scissor;
 
         public NeonCanvas(NeonViewArt art) => _art = art;
 
@@ -146,18 +147,63 @@ namespace DTXMania.Game.Lib.Stage.Neon
             Write(Pass(false), text, anchor, color, MathHelper.ToRadians(degrees), origin, spacing);
         }
 
-        public void Gradient(NeonGradientText? text, Vector2 pivot, float degrees) =>
-            text?.Draw(Pass(false), pivot, MathHelper.ToRadians(degrees), 0f);
+        public void Gradient(NeonGradientText? text, Vector2 pivot, float degrees, float alpha = 1f) =>
+            text?.Draw(Pass(false), pivot, MathHelper.ToRadians(degrees), 0f, alpha);
 
         /// <summary>Gradient text in the slanted pass, leaning about <paramref name="middleY"/>.</summary>
-        public void SlantedGradient(NeonGradientText? text, float middleY)
+        public void SlantedGradient(NeonGradientText? text, float middleY, float alpha = 1f)
         {
             if (text == null)
                 return;
 
             // At height 0 the slant shift is exactly what the matrix takes from this row.
             float shift = NeonText.SlantedPosition(new Vector2(0f, middleY), 0f).X;
-            text.Draw(Pass(true), text.Position, 0f, shift);
+            text.Draw(Pass(true), text.Position, 0f, shift, alpha);
+        }
+
+        /// <summary>
+        /// Runs one SpriteBatch pass cut off at <paramref name="clip"/>, and gives the device
+        /// back the scissor rectangle and rasterizer state it had, even when drawing fails.
+        /// </summary>
+        public void Clipped(Rectangle clip, Action<SpriteBatch> draw)
+        {
+            var batch = _batch!;
+            if (_open)
+            {
+                batch.End();
+                _open = false;
+            }
+
+            var device = batch.GraphicsDevice;
+            var previousClip = device.ScissorRectangle;
+            var previousState = device.RasterizerState;
+            // One per canvas: a state object stays with the device that first used it.
+            _scissor ??= new RasterizerState { ScissorTestEnable = true };
+            try
+            {
+                device.ScissorRectangle = clip;
+                batch.Begin(rasterizerState: _scissor);
+                try
+                {
+                    draw(batch);
+                }
+                finally
+                {
+                    batch.End();
+                }
+            }
+            finally
+            {
+                device.ScissorRectangle = previousClip;
+                device.RasterizerState = previousState;
+            }
+        }
+
+        /// <summary>Drops the state object <see cref="Clipped"/> made.</summary>
+        public void Release()
+        {
+            _scissor?.Dispose();
+            _scissor = null;
         }
 
         /// <summary>

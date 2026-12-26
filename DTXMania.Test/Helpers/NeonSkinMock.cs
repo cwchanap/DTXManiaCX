@@ -51,6 +51,8 @@ internal sealed class NeonSkinMock
     public Action? OnDrawString { get; set; }
     /// <summary>Runs inside every MeasureString of a handed-out font.</summary>
     public Action? OnMeasureString { get; set; }
+    /// <summary>Like <see cref="OnMeasureString"/>, told which text is measured.</summary>
+    public Action<string>? OnMeasureText { get; set; }
     public Dictionary<string, Point> Sizes { get; } = new()
     {
         [TexturePath.UiIcons] = new Point(384, 576),
@@ -189,6 +191,7 @@ internal sealed class NeonSkinMock
             .Returns((string text) =>
             {
                 OnMeasureString?.Invoke();
+                OnMeasureText?.Invoke(text);
                 return Device != null ? new Vector2(10f * text.Length, size) : Vector2.Zero;
             });
         if (Device != null)

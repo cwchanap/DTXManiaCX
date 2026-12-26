@@ -9,14 +9,17 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>
         /// Makes the title texture for <paramref name="label"/> placed at <paramref name="anchor"/>.
         /// The target is sized from the label box unless <paramref name="includeGlyphInk"/> is true.
+        /// The gradient runs <paramref name="inkHalf"/> above and below the anchor; null takes
+        /// half the face's baked size, which fits a title drawn at that size.
         /// </summary>
         public static NeonGradientText Render(
-            SpriteBatch batch, NeonFace face, NeonLabel label, Vector2 anchor, bool includeGlyphInk)
+            SpriteBatch batch, NeonFace face, NeonLabel label, Vector2 anchor, bool includeGlyphInk,
+            float? inkHalf = null)
         {
-            float inkHalf = NeonFontSet.Spec(face).Size * 0.5f;
+            float half = inkHalf ?? NeonFontSet.Spec(face).Size * 0.5f;
             var glow = NeonPalette.TitleEdge * 0.07f;
             return NeonGradientText.Render(
-                batch, new[] { (label, label.TopLeft(anchor)) }, anchor.Y - inkHalf, anchor.Y + inkHalf,
+                batch, new[] { (label, label.TopLeft(anchor)) }, anchor.Y - half, anchor.Y + half,
                 NeonPalette.TitleStops,
                 new (Vector2, Color)[]
                 {

@@ -65,6 +65,10 @@ namespace DTXMania.Game.Lib.Stage
         private ResultScreenModel? _resultModel;
         private ResultRevealState? _revealState;
         private ResultScreenRenderer? _resultRenderer;
+        // The CX Neon screen, when the theme asks for it and it could be made; the classic
+        // fonts, renderer and white pixel above are then not loaded.
+        private NeonResultView? _neonView;
+        private SongChart? _playedChart;
         private ISound? _resultSound;
         private ISound? _newRecordSound;
         private Texture2D? _whitePixel;
@@ -167,6 +171,7 @@ namespace DTXMania.Game.Lib.Stage
             SetScoreSavePresentation(ResultSaveState.NotStarted);
 
             var selectedChart = ResolveSelectedChart();
+            _playedChart = selectedChart;
             var previousScore = ResolvePreviousScore(selectedChart);
             _resultModel = CreateResultScreenModel(
                 _performanceSummary,
@@ -183,6 +188,7 @@ namespace DTXMania.Game.Lib.Stage
             // StageManager caches this stage instance across plays: without the reset,
             // every result after the first would be silently skipped.
             _resultScreenshotRequested = false;
+            UpdateNeonView(0.0);
             PlayResultSound();
             PublishTelemetry();
 
@@ -206,6 +212,7 @@ namespace DTXMania.Game.Lib.Stage
             // Clean up components
             CleanupComponents();
             _resultModel = null;
+            _playedChart = null;
             _scoreSaveState = ResultSaveState.NotStarted;
             _scoreSaveError = null;
         }
@@ -219,6 +226,9 @@ namespace DTXMania.Game.Lib.Stage
 
             // Handle input
             HandleInput();
+
+            // After input, so that a skipped entrance shows in this frame.
+            UpdateNeonView(deltaTime);
 
             // Update UI manager
             _uiManager?.Update(deltaTime);
@@ -234,18 +244,35 @@ namespace DTXMania.Game.Lib.Stage
             // BaseGame now renders every stage into the fixed 1280×720 virtual render target and
             // letterbox-scales it once to the window, so no per-stage viewport transform is needed
             // here (the previous CreateViewportTransform call was always identity under that model).
-            spriteBatch.Begin();
-
-            if (_resultRenderer != null && _resultModel != null && _revealState != null)
+            if (_neonView != null)
             {
-                _resultRenderer.Draw(spriteBatch, _resultModel, _revealState);
-            }
-            else
-            {
-                DrawBackground(spriteBatch);
+                try
+                {
+                    // The view begins and ends its own batches.
+                    DrawNeonViewCore(_neonView, spriteBatch);
+                }
+                catch (Exception ex)
+                {
+                    FallBackFromNeon(ex);
+                    ClearDrawSurfaceCore(Color.Black);
+                }
             }
 
-            spriteBatch.End();
+            if (_neonView == null)
+            {
+                BeginSpriteBatchCore(spriteBatch);
+
+                if (_resultRenderer != null && _resultModel != null && _revealState != null)
+                {
+                    _resultRenderer.Draw(spriteBatch, _resultModel, _revealState);
+                }
+                else
+                {
+                    DrawBackground(spriteBatch);
+                }
+
+                EndSpriteBatchCore(spriteBatch);
+            }
 
             // Schedule after the batch has ended so the queued capture resolves to the
             // fully revealed Result frame from this same draw (HPA-16).
@@ -368,6 +395,75 @@ namespace DTXMania.Game.Lib.Stage
 
         private void InitializeComponents()
         {
+            if (!ThemeAsksForNeon || !TryCreateNeonView())
+                LoadClassicVisuals();
+
+            // Initialize sounds (optional — failure should not affect visuals)
+            try
+            {
+                _resultSound = LoadSoundForPlate(_resultModel?.PlateKind ?? ResultPlateKind.StageCleared);
+                _newRecordSound = _resultModel?.NewRecord == true ? TryLoadSound(NewRecordSoundPath) : null;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Failed to load result sounds");
+                _resultSound = null;
+                _newRecordSound = null;
+            }
+        }
+
+        private bool ThemeAsksForNeon =>
+            ResultNeonLayout.UsesNeonLayout(_resourceManager?.CurrentTheme ?? SkinTheme.Empty);
+
+        // The Neon screen draws its own sky. BaseStage asks before the view can exist, so
+        // this goes by the theme; the classic renderer loads its own background.
+        protected override string? GetBackgroundTexturePath() =>
+            ThemeAsksForNeon ? null : base.GetBackgroundTexturePath();
+
+        private bool TryCreateNeonView()
+        {
+            try
+            {
+                var theme = _resourceManager.CurrentTheme ?? SkinTheme.Empty;
+                var content = NeonResultContent.Create(
+                    _resultModel!, _playedChart, ResultScreenRenderer.ResolvePlayerName(theme));
+                _neonView = NeonResultView.TryCreate(
+                    _resourceManager, _game.GraphicsDevice, _game.GraphicsManager, content, Logger);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "CX Neon results screen unavailable");
+            }
+            return _neonView != null;
+        }
+
+        private void UpdateNeonView(double deltaTime)
+        {
+            if (_neonView == null || _revealState == null)
+                return;
+
+            try
+            {
+                _neonView.Update(deltaTime, _revealState, _scoreSaveState);
+            }
+            catch (Exception ex)
+            {
+                FallBackFromNeon(ex);
+            }
+        }
+
+        // The run goes on: only the visuals change, so the save, the sounds and the reveal
+        // are left alone.
+        private void FallBackFromNeon(Exception ex)
+        {
+            _neonView?.Release();
+            _neonView = null;
+            Logger.LogWarning(ex, "CX Neon results screen unavailable");
+            LoadClassicVisuals();
+        }
+
+        private void LoadClassicVisuals()
+        {
             // HPA-796: acquire the cached white pixel once per activation; the result
             // renderer borrows the raw texture and never disposes it.
             _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
@@ -418,19 +514,6 @@ namespace DTXMania.Game.Lib.Stage
                 _serifNormalResultFont = null;
                 _serifSmallResultFont = null;
                 _resultRenderer = null;
-            }
-
-            // Initialize sounds (optional — failure should not affect visuals)
-            try
-            {
-                _resultSound = LoadSoundForPlate(_resultModel?.PlateKind ?? ResultPlateKind.StageCleared);
-                _newRecordSound = _resultModel?.NewRecord == true ? TryLoadSound(NewRecordSoundPath) : null;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Failed to load result sounds");
-                _resultSound = null;
-                _newRecordSound = null;
             }
         }
 
@@ -607,6 +690,8 @@ namespace DTXMania.Game.Lib.Stage
         {
             // Cleanup resources — child renderers are disposed first; the cached white
             // pixel is released only afterwards (HPA-796 ownership order).
+            _neonView?.Release();
+            _neonView = null;
             _resultRenderer?.Dispose();
             _resultRenderer = null;
             _whitePixelResource?.RemoveReference();
@@ -966,6 +1051,19 @@ namespace DTXMania.Game.Lib.Stage
         #endregion
 
         #region Drawing
+
+        [ExcludeFromCodeCoverage]
+        protected virtual void BeginSpriteBatchCore(SpriteBatch spriteBatch) => spriteBatch.Begin();
+
+        [ExcludeFromCodeCoverage]
+        protected virtual void EndSpriteBatchCore(SpriteBatch spriteBatch) => spriteBatch.End();
+
+        [ExcludeFromCodeCoverage]
+        protected virtual void ClearDrawSurfaceCore(Color color) => _spriteBatch!.GraphicsDevice.Clear(color);
+
+        [ExcludeFromCodeCoverage]
+        internal virtual void DrawNeonViewCore(NeonResultView view, SpriteBatch spriteBatch) =>
+            view.Draw(spriteBatch);
 
         [ExcludeFromCodeCoverage]
         private void DrawBackground(SpriteBatch spriteBatch)
