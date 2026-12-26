@@ -17,7 +17,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 from neon_art import (
     Art, Color, FOOTER_BAR, FOOTER_STRIKE, RANK_DIR, RANKS, SUPERSAMPLE, box_shadow,
-    chamfered, color_at, drop_shadow, fit_badge, header, inset_shadow, mix, neon_line,
+    chamfered, color_at, drop_shadow, fit_badge, header as header_bar, inset_shadow, mix, neon_line,
     pad_cap, rgba, rotate, skew, slanted_bar, stroke,
 )
 
@@ -620,6 +620,14 @@ def rank_empty() -> Image.Image:
 def rank_badge(rank: str) -> Image.Image:
     with Image.open(os.path.join(RANK_DIR, "rank-%s.png" % rank)) as source:
         return fit_badge(source)
+
+
+def header() -> Image.Image:
+    """The "SONG SELECT" top bar."""
+    return header_bar(
+        ("SONG", 79.0), ("SELECT", 207.5), divider_x=378.5,
+        wordmark=(399.5, 480.8, 15, 42.5, -.4),
+        divider_color="#607cd4", name_color="#c9dbff")
 
 
 # --- registry --------------------------------------------------------------

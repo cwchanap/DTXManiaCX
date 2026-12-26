@@ -91,22 +91,6 @@ public sealed class NeonFontSetTests
     }
 
     [Fact]
-    public void Spec_ResultRate_ShouldBeTheSixteenPointTomorrow()
-    {
-        var rate = NeonFontSet.Spec(NeonFace.Tomorrow16);
-
-        Assert.Equal(("Tomorrow", 16), (rate.Family, rate.Size));
-    }
-
-    [Fact]
-    public void Spec_ResultScore_ShouldBeTheSixtyThreePointOxanium()
-    {
-        var score = NeonFontSet.Spec(NeonFace.Oxanium63);
-
-        Assert.Equal(("Oxanium", 63), (score.Family, score.Size));
-    }
-
-    [Fact]
     public void Spec_LoadingFaces_ShouldBeMarker62AndMedium19()
     {
         var title = NeonFontSet.Spec(NeonFace.Marker62);

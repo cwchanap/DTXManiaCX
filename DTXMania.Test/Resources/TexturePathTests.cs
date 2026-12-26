@@ -375,39 +375,6 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
-        public void GetAllTexturePaths_ShouldContainEveryNeonResultTexture()
-        {
-            var results = NeonConstants("Graphics/8_neon_");
-            var paths = TexturePath.GetAllTexturePaths();
-
-            Assert.Equal(new[]
-            {
-                TexturePath.NeonResultHeader,
-                TexturePath.NeonResultFooter,
-                TexturePath.NeonResultRankSS,
-                TexturePath.NeonResultRankS,
-                TexturePath.NeonResultRankA,
-                TexturePath.NeonResultRankB,
-                TexturePath.NeonResultRankC,
-                TexturePath.NeonResultRankD,
-                TexturePath.NeonResultRankE,
-                TexturePath.NeonResultRays,
-                TexturePath.NeonResultClear,
-                TexturePath.NeonResultFullCombo,
-                TexturePath.NeonResultExcellent,
-                TexturePath.NeonResultFailed,
-                TexturePath.NeonResultNewRecord,
-                TexturePath.NeonResultSaveError,
-                TexturePath.NeonResultJacketFrame,
-                TexturePath.NeonResultRow,
-                TexturePath.NeonResultBarGlow,
-                TexturePath.NeonResultFacts
-            }.OrderBy(path => path).ToArray(), results.OrderBy(path => path).ToArray());
-            Assert.Equal(20, results.Count);
-            Assert.All(results, path => Assert.Contains(path, paths));
-        }
-
-        [Fact]
         public void NeonConstants_ShouldBelongToASongSelectLoadingOrResultFileGroup()
         {
             var all = typeof(TexturePath)

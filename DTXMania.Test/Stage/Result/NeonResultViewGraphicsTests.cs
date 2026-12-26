@@ -315,11 +315,16 @@ public sealed class NeonResultViewGraphicsTests
         };
         var song = new SongEntity
         {
-            Title = "Solar Veil", Artist = "Signal Coast", Charts = new List<SongChart> { chart }
+            Title = "Solar Veil",
+            Artist = "Signal Coast",
+            Charts = new List<SongChart> { chart }
         };
         var node = new SongListNode
         {
-            Type = NodeType.Score, Title = song.Title, DatabaseSong = song, DatabaseChart = chart
+            Type = NodeType.Score,
+            Title = song.Title,
+            DatabaseSong = song,
+            DatabaseChart = chart
         };
         // The mockup's rate is (85 Perfect + 35 Great + 15 combo) of the notes, and its skill that
         // rate at the chart's level.

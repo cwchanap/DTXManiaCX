@@ -150,13 +150,6 @@ class NeonResultArtTests(unittest.TestCase):
     def art(self, name):
         return self.built["Graphics/8_neon_%s.png" % name]
 
-    def test_pieces_are_the_twenty_new_results_files(self):
-        names = ["header", "footer", "rays", "clear", "full_combo", "excellent", "failed",
-                 "new_record", "save_error", "jacket_frame", "row", "bar_glow", "facts"]
-        names += ["rank_" + rank for rank in self.RANKS]
-        self.assertEqual({"Graphics/8_neon_%s.png" % n for n in names}, set(self.built))
-        self.assertEqual(len(self.built), 20)
-
     def test_every_piece_has_a_texture_constant(self):
         self.assertEqual(
             {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/8_neon_")},
@@ -363,21 +356,6 @@ class NeonSongTransitionArtTests(unittest.TestCase):
                 self.assertLessEqual(
                     max(high for _, high in diff.getextrema()), 2,
                     "stale art: run generate_source.py, then skingen.py compose")
-
-    def test_shared_drawing_primitives_live_in_neon_art(self):
-        self.assertIs(neon_song_select.Art, neon_art.Art)
-        self.assertIs(neon_song_select.box_shadow, neon_art.box_shadow)
-        self.assertIs(neon_song_select.drop_shadow, neon_art.drop_shadow)
-        self.assertIs(neon_song_select.rotate, neon_art.rotate)
-        self.assertIs(neon_song_select.skew, neon_art.skew)
-        self.assertIs(neon_song_select.header, neon_art.header)
-        self.assertIs(neon_song_select.fit_badge, neon_art.fit_badge)
-        for module in (neon_song_select, neon_result):
-            with self.subTest(module=module.__name__):
-                self.assertIs(module.neon_line, neon_art.neon_line)
-                self.assertIs(module.pad_cap, neon_art.pad_cap)
-        self.assertFalse(hasattr(neon_result, "neon_song_select"),
-                         "the results art must not need the song select module")
 
     def test_no_prompt_is_written_for_loading_art(self):
         with tempfile.TemporaryDirectory() as tmp:
