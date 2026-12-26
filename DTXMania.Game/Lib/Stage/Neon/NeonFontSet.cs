@@ -157,6 +157,26 @@ namespace DTXMania.Game.Lib.Stage.Neon
             return new NeonFontSet(loadedFaces, gothic, new[] { serif! });
         }
 
+        /// <summary>
+        /// Whether every requested face came at its baked size, which the layouts measure
+        /// with. Logs the first that did not, naming the screen.
+        /// </summary>
+        public bool HasBakedSizes(ILogger? logger, string screenName)
+        {
+            foreach (var (face, font) in _faces)
+            {
+                var spec = Spec(face);
+                if (font.Size != spec.Size)
+                {
+                    logger?.LogInformation(
+                        "CX Neon {Screen} unavailable: font {Family}-{Size} loaded at {Loaded}",
+                        screenName, spec.Family, spec.Size, font.Size);
+                    return false;
+                }
+            }
+            return true;
+        }
+
         /// <summary>The font loaded for a requested face, or null when this screen did not ask for it.</summary>
         public IFont? LoadedFont(NeonFace face) => _faces.TryGetValue(face, out var font) ? font : null;
 

@@ -102,7 +102,7 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
                 {
                     art.Prepare(resources);
                     fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);
-                    if (fonts != null && HasBakedSizes(fonts, logger))
+                    if (fonts != null && fonts.HasBakedSizes(logger, ScreenName))
                     {
                         return new NeonSongTransitionView(
                             art, fonts, graphicsDevice, graphicsManager, jacket, content);
@@ -235,23 +235,6 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
             if (failure != null)
                 ExceptionDispatchInfo.Capture(failure).Throw();
             return previous!;
-        }
-
-        private static bool HasBakedSizes(NeonFontSet fonts, ILogger? logger)
-        {
-            foreach (var face in Faces)
-            {
-                var spec = NeonFontSet.Spec(face);
-                int? loaded = fonts.LoadedFont(face)?.Size;
-                if (loaded != spec.Size)
-                {
-                    logger?.LogInformation(
-                        "CX Neon {Screen} unavailable: font {Family}-{Size} loaded at {Loaded}",
-                        ScreenName, spec.Family, spec.Size, loaded);
-                    return false;
-                }
-            }
-            return true;
         }
 
         private void OnDeviceReset(object? sender, EventArgs e)

@@ -405,6 +405,38 @@ public sealed class NeonFontSetTests
         Assert.Equal(own, face.Spacing);
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void HasBakedSizes_ShouldRefuseAFaceTheSkinBakedAtAnotherSize(int extra, bool expected)
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns((string family, int size) =>
+            {
+                var font = new Mock<IFont>();
+                font.SetupGet(f => f.Size).Returns(family == "Oxanium" ? size + extra : size);
+                return font.Object;
+            });
+        var fonts = NeonFontSet.TryLoad(
+            resources.Object, null, new[] { NeonFace.Marker37, NeonFace.Oxanium18 }, "results screen")!;
+        var log = new List<string>();
+        var logger = new Mock<ILogger>();
+        logger.Setup(l => l.Log(
+                It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
+            .Callback(new InvocationAction(call => log.Add(call.Arguments[2].ToString()!)));
+
+        Assert.Equal(expected, fonts.HasBakedSizes(logger.Object, "results screen"));
+
+        Assert.Equal(
+            expected ? Array.Empty<string>() : new[]
+            {
+                "CX Neon results screen unavailable: font Oxanium-18 loaded at 19"
+            },
+            log);
+    }
+
     private static SpriteFont FreshFace() => SpriteFontXnb.ReadSpriteFont(
         Path.Combine(AppContext.BaseDirectory, "Content", Asset("Kanit-Medium", 13) + ".xnb"));
 
