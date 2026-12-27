@@ -11,8 +11,8 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
 
 ### Task 1: Folder builder
 
-- [ ] `SongGroupInfo` on `SongListNode`, and `SongGroupBuilder` with the level ranges, the artist rules and the view nodes (spec sections 2 and 3). One shared conversion of a chart's level to hundredths, used by `ChartLevelFormatter` too.
-- [ ] Tests:
+- [x] `SongGroupInfo` on `SongListNode`, and `SongGroupBuilder` with the level ranges, the artist rules and the view nodes (spec sections 2 and 3). One shared conversion of a chart's level to hundredths, used by `ChartLevelFormatter` too.
+- [x] Tests:
   - The 24 ranges have no gap or overlap. 2.99, 3.00, 4.99, 5.00, 7.99, 8.00, 8.99, 9.00, 9.89, 9.90, 9.95 and 10.50 each land in the right folder, in both level notations (`#DLEVEL` 73 with a decimal part, and 735).
   - A song with 2.45, 4.80, 7.35 and 9.10 is in four folders with one chart each. One with 7.05 and 7.40 is in one folder with two.
   - A view node's charts, scores at each play speed and difficulty names belong together. Jacket and preview sound are those of the library's node, also when only an out-of-range chart declares them. The library's own node is unchanged.

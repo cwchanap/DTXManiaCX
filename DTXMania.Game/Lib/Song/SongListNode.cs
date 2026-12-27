@@ -176,6 +176,16 @@ namespace DTXMania.Game.Lib.Song
         /// </summary>
         internal SongChart[]? ExistingCharts { get; set; }
 
+        /// <summary>
+        /// Set on the folders of the By level and By artist tabs; null for a folder on disk.
+        /// </summary>
+        public SongGroupInfo? Group { get; internal set; }
+
+        /// <summary>
+        /// Set on a level folder's entry for a song: the library's node it stands for.
+        /// </summary>
+        internal SongViewSource? ViewSource { get; set; }
+
         #endregion
 
         #region EF Core Integration Methods

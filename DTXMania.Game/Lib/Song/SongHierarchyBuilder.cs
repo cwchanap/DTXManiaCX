@@ -277,7 +277,7 @@ namespace DTXMania.Game.Lib.Song
             }
         }
 
-        private static int CompareSiblings(SongListNode left, SongListNode right)
+        internal static int CompareSiblings(SongListNode left, SongListNode right)
         {
             var leftIsBox = left.Type == NodeType.Box;
             if (leftIsBox != (right.Type == NodeType.Box))
