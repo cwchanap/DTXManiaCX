@@ -648,6 +648,42 @@ public class SongSelectionStageFolderTabTests
         Assert.Same(row, screen.Selected);
     }
 
+    [Fact]
+    public void AFilterWithoutItsRememberedRow_ShouldNotTakeTheRowOfTheOtherTab()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Song("Solar Wind", 3, "Artist", 500), Song("Solar Zone", 4, "Artist", 600));
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "Solar" });
+        screen.Select(2);
+        screen.Go(SongSelectionTab.ByArtist);
+
+        // The remembered song goes away, and the other tab ends on a song the filter shows too.
+        screen.Load(SolarVeil(), Song("Solar Wind", 3, "Artist", 500));
+        screen.Select(0);
+        screen.Send(InputCommandType.Activate);
+        screen.Select(1);
+        Assert.Equal("Solar Wind", screen.Selected!.Title);
+        screen.Go(SongSelectionTab.AllSongs);
+
+        Assert.Equal(new[] { "Solar Veil", "Solar Wind" }, screen.Titles);
+        Assert.Equal("Solar Veil", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void ANewFilter_ShouldKeepTheSelectedSong()
+    {
+        var screen = new Screen();
+        screen.Load(Paper(), SolarVeil(), Song("Solar Wind", 3, "Artist", 500));
+        screen.Select(2);
+        var song = screen.Selected;
+
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "Solar" });
+
+        Assert.Same(song, screen.Selected);
+    }
+
     [Theory]
     [InlineData(SongSelectionTab.RecentPlays)]
     [InlineData(SongSelectionTab.Bookmarks)]
@@ -664,7 +700,7 @@ public class SongSelectionStageFolderTabTests
         Assert.Equal("B", screen.Selected!.Title);
 
         screen.Select(2);
-        query.SetResult(Rows("B", "D", "C", "A"));
+        query.SetResult(Rows("B", "D", "A", "C"));
         await screen.WaitFor(() => screen.Titles.Length == 4);
 
         Assert.Equal("C", screen.Selected!.Title);

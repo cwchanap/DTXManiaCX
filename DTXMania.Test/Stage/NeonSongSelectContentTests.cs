@@ -456,6 +456,8 @@ namespace DTXMania.Test.Stage
             AddScore(song, chart, 0, new SongScore { PlayCount = 1, ClearCount = 1 });
 
             Assert.Equal(1, NeonSongSelectContent.Create(folder, 0, 100).Folder!.Cleared);
+            // Counting copies no scores: with thousands of songs that stops the screen.
+            Assert.Empty(folder.Children[0].ScoreVariants);
         }
 
         [Fact]

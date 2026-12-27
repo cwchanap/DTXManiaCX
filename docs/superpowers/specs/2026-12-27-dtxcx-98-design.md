@@ -65,7 +65,7 @@ Every consumer already picks its charts from the node: the CX Neon cards, the NX
 
 Bookmarks work unchanged, because both nodes point at the same database song. The folders are built on every visit, so a normal return from a song shows the new score.
 
-A save can also finish late, with song select already open. It updates the shared chart, which the card reads, and publishes a new score map on the library's node, which a copy would miss. So a view node remembers its library node and the score map it copied, if any. The stage compares the two maps before it shows a view node or counts CLEARED for a folder, and in the check it already runs for the selected row on every update. If they differ, the scores are copied again. Card, record and CLEARED count then always describe the same save.
+A save can also finish late, with song select already open. It updates the shared chart, which the card reads, and publishes a new score map on the library's node, which a copy would miss. So a view node remembers its library node and the score map it copied, if any. The stage compares the two maps before it shows a view node, and in the check it already runs for the selected row on every update. If they differ, the scores are copied again. The CLEARED count of a folder reads the library's nodes directly, because copying the scores of thousands of songs to count them would stop the screen.
 
 *Rejected:* passing a "current range" to every panel, stepper and stage. It touches about ten places, and one forgotten place starts a chart outside the range.
 
