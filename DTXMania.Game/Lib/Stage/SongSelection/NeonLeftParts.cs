@@ -25,11 +25,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var (title, subtitle) = content.Kind switch
             {
                 NeonContentKind.Folder =>
-                    (SongBarRenderer.GetBoxDisplayTitle(content.Title), content.FolderSummary),
+                    (SongBarRenderer.GetBoxDisplayTitle(content.Title), content.Folder?.Subtitle ?? content.FolderSummary),
                 NeonContentKind.Back => (SongBarRenderer.BackBoxDisplayText, ""),
                 _ => (SongBarRenderer.RandomDisplayText, "")
             };
-            return new(true, false, title, subtitle, SongSelectionNeonLayout.Featured.PlainTitleMaxWidth);
+            return new(
+                true, false, title, subtitle,
+                content.Folder == null
+                    ? SongSelectionNeonLayout.Featured.PlainTitleMaxWidth
+                    : SongSelectionNeonLayout.Featured.TitleMaxWidth);
         }
     }
 }

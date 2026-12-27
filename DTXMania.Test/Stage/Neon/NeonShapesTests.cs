@@ -121,4 +121,30 @@ public sealed class NeonShapesTests
         Assert.Equal((width, height), (fitted.Width, fitted.Height));
         Assert.Equal((100 + box / 2 - width / 2, 200 + box / 2 - height / 2), (fitted.X, fitted.Y));
     }
+
+    [Fact]
+    public void Disc_ShouldCoverACircleWithSoftEdges()
+    {
+        var center = new Vector2(50f, 60f);
+
+        var disc = NeonShapes.Disc(center, 20f);
+
+        Assert.InRange(disc.Sum(strip => strip.Bounds.Width * strip.Coverage), 1240f, 1273f); // pi r squared
+        Assert.All(disc, strip => Assert.True(new Rectangle(30, 40, 40, 40).Contains(strip.Bounds)));
+        Assert.All(disc, strip => Assert.InRange(strip.Coverage, 0f, 1f));
+        Assert.Contains(disc, strip => strip.Bounds.Width == 1 && strip.Coverage < 1f);
+    }
+
+    [Fact]
+    public void GradientSteps_ShouldTileTheBarFromTheFirstColourToTheLast()
+    {
+        var stops = new (float, Color)[] { (0f, Color.Black), (1f, Color.White) };
+
+        var steps = NeonShapes.GradientSteps(new Rectangle(10, 5, 95, 8), 25, stops);
+
+        Assert.Equal(new[] { 10, 35, 60, 85 }, steps.Select(step => step.Bounds.X));
+        Assert.Equal(new[] { 25, 25, 25, 20 }, steps.Select(step => step.Bounds.Width));
+        Assert.All(steps, step => Assert.Equal((5, 8), (step.Bounds.Y, step.Bounds.Height)));
+        Assert.True(steps[0].Color.R < 50 && steps[^1].Color.R > 200);
+    }
 }

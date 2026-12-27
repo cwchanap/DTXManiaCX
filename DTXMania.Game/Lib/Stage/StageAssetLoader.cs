@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Resources;
@@ -55,13 +56,14 @@ namespace DTXMania.Game.Lib.Stage
             Func<string?> resolvePath,
             Func<bool> isStillWanted,
             Action<TextureLoadResult> onLoaded,
-            int thumbnailSize = 0)
+            int thumbnailSize = 0,
+            bool mipmaps = false)
         {
             var scope = _getScope();
             if (scope == null)
                 return Task.CompletedTask;
 
-            return scope.RunAsync<(string? Path, DecodedImage? Image, bool CacheableFailure)>(
+            return scope.RunAsync<(string? Path, DecodedImage? Image, DecodedImage[] Smaller, bool CacheableFailure)>(
                 async token =>
                 {
                     await _imageDecodeSlots.WaitAsync(token).ConfigureAwait(false);
@@ -70,11 +72,12 @@ namespace DTXMania.Game.Lib.Stage
                         // A request that went stale while queued (the bar scrolled
                         // away, the stage left) is skipped before touching the disk.
                         if (token.IsCancellationRequested || !isStillWanted())
-                            return (null, null, false);
+                            return (null, null, [], false);
 
                         var path = resolvePath();
                         var image = ImageFileDecoder.TryDecode(path, out var cacheableFailure, thumbnailSize);
-                        return (path, image, cacheableFailure);
+                        var smaller = mipmaps && image != null ? image.Halves().ToArray() : [];
+                        return (path, image, smaller, cacheableFailure);
                     }
                     finally
                     {
@@ -93,7 +96,8 @@ namespace DTXMania.Game.Lib.Stage
                     {
                         try
                         {
-                            texture = ImageFileDecoder.CreateTexture(graphicsDevice, decoded.Image, decoded.Path!);
+                            texture = ImageFileDecoder.CreateTexture(
+                                graphicsDevice, decoded.Image, decoded.Path!, decoded.Smaller);
                         }
                         catch (Exception ex)
                         {

@@ -435,6 +435,12 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>Jacket thumbnail; this bar owns one reference.</summary>
         public ITexture? PreviewImage { get; set; }
 
+        /// <summary>
+        /// The jackets of a built folder's first songs, null where a song has none or it is
+        /// not loaded yet; this bar owns one reference each. Empty for every other bar.
+        /// </summary>
+        internal ITexture?[] FolderJackets { get; set; } = Array.Empty<ITexture?>();
+
         /// <summary>Clear lamp; owned by the renderer's generator.</summary>
         public ITexture? ClearLamp { get; set; }
 

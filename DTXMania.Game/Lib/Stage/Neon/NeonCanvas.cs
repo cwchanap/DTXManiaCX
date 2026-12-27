@@ -11,6 +11,10 @@ namespace DTXMania.Game.Lib.Stage.Neon
     /// </summary>
     internal sealed class NeonCanvas
     {
+        // Three passes at this share leave a pixel that only one of them covers half visible.
+        private const float SoftShare = 0.45f;
+        private static readonly float[] SoftShifts = { -1f / 3f, 0f, 1f / 3f };
+
         private readonly NeonViewArt _art;
         private SpriteBatch? _batch;
         private bool _open;
@@ -87,6 +91,35 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         /// <summary>A plain rectangle that leans like the slanted text.</summary>
         public void SlantedFill(Rectangle bounds, Color color) => SlantedImage(_art.White, bounds, null, color);
+
+        /// <summary>
+        /// As <see cref="SlantedFill"/> with soft left and right edges: three passes a third of
+        /// a pixel apart blur the steps of the lean. For opaque colours.
+        /// </summary>
+        public void SoftSlantedFill(Rectangle bounds, Color color)
+        {
+            foreach (float shift in SoftShifts)
+            {
+                var place = NeonText.SlantedPosition(bounds.Location.ToVector2(), bounds.Height);
+                _art.White.Draw(
+                    Pass(true), bounds with { X = (int)MathF.Round(place.X) }, null, color * SoftShare, 0f,
+                    new Vector2(shift / bounds.Width, 0f), SpriteEffects.None, 0f);
+            }
+            SlantedFill(new Rectangle(bounds.X + 1, bounds.Y, bounds.Width - 2, bounds.Height), color);
+        }
+
+        /// <summary>As <see cref="Line"/> with soft long edges, for a line that is neither level nor upright.</summary>
+        public void SoftLine(Vector2 from, Vector2 to, int width, Color color)
+        {
+            var step = to - from;
+            foreach (float shift in SoftShifts)
+            {
+                _art.White.Draw(
+                    Pass(false), new Rectangle(from.ToPoint(), new Point((int)MathF.Round(step.Length()), width)),
+                    null, color * SoftShare, MathF.Atan2(step.Y, step.X), new Vector2(0f, 0.5f + shift / width),
+                    SpriteEffects.None, 0f);
+            }
+        }
 
         /// <summary>
         /// A picture that leans like the slanted text, about its own middle row: its middle

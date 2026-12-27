@@ -1740,6 +1740,90 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
+    public void UpdateBarCache_BuiltFolder_ShouldLoadTheJacketsOfItsFirstFourSongs()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader, FolderJacketSize = 128 };
+        var songs = CreateSongsWithJackets(6);
+        songs[1].DatabaseChart!.PreviewImage = null;
+        var folder = CreateBuiltFolder(songs);
+        display.CurrentList = new List<SongListNode> { folder };
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.Equal(new[] { "jacket0.png", "jacket2.png", "jacket3.png" },
+            loader.TextureRequests.Select(r => Path.GetFileName(r.ResolvePath())));
+        Assert.All(loader.TextureRequests, r => Assert.Equal((128, true), (r.ThumbnailSize, r.Mipmaps)));
+        var third = CreateTexture();
+        Assert.True(loader.TextureRequests[1].Complete(third.Object));
+        Assert.Equal(new[] { null, null, third.Object, null }, display.GetCachedBar(folder)!.FolderJackets);
+    }
+
+    [Theory]
+    [InlineData(false, 128)] // an All Songs folder
+    [InlineData(true, 0)] // a skin that draws no folder jackets
+    public void UpdateBarCache_OtherFolder_ShouldLoadNoJackets(bool built, int size)
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader, FolderJacketSize = size };
+        var folder = built
+            ? CreateBuiltFolder(CreateSongsWithJackets(4))
+            : new SongListNode { Type = NodeType.Box, Title = "Box", Children = CreateSongsWithJackets(4) };
+        display.CurrentList = new List<SongListNode> { folder };
+
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.Empty(loader.TextureRequests);
+        Assert.Empty(display.GetCachedBar(folder)!.FolderJackets);
+    }
+
+    [Fact]
+    public void UpdateBarCache_BuiltFolderLeavesTheWindow_ShouldReleaseItsJacketsAndDropALateOne()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader, FolderJacketSize = 128 };
+        var list = CreateSongs(100);
+        list[0] = CreateBuiltFolder(CreateSongsWithJackets(3));
+        display.CurrentList = list;
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var loaded = new[] { CreateTexture(), CreateTexture() };
+        Assert.True(loader.TextureRequests[0].Complete(loaded[0].Object));
+        Assert.True(loader.TextureRequests[1].Complete(loaded[1].Object));
+
+        display.SelectedIndex = 50;
+        SetField(display, "_currentScrollCounter", GetField<int>(display, "_targetScrollCounter"));
+        InvokePrivate<object?>(display, "UpdateBarCache");
+
+        Assert.Null(display.GetCachedBar(list[0]));
+        Assert.All(loaded, jacket => jacket.Verify(x => x.RemoveReference(), Times.Once));
+        Assert.False(loader.TextureRequests[2].Complete(CreateTexture().Object));
+    }
+
+    [Fact]
+    public void Dispose_WithABuiltFolder_ShouldReleaseItsJacketsOnce()
+    {
+        var loader = new FakeBackgroundAssetLoader();
+        var display = new SongListDisplay { AssetLoader = loader, FolderJacketSize = 128 };
+        display.CurrentList = new List<SongListNode> { CreateBuiltFolder(CreateSongsWithJackets(1)) };
+        InvokePrivate<object?>(display, "UpdateBarCache");
+        var jacket = CreateTexture();
+        Assert.True(Assert.Single(loader.TextureRequests).Complete(jacket.Object));
+
+        display.Dispose();
+
+        jacket.Verify(x => x.RemoveReference(), Times.Once);
+    }
+
+    private static SongListNode CreateBuiltFolder(List<SongListNode> songs) => new()
+    {
+        Type = NodeType.Box,
+        Title = "Signal Coast",
+        Group = new SongGroupInfo(SongGroupKind.Artist, "artist:SIGNAL COAST"),
+        Children = songs
+    };
+
+    [Fact]
     public void UpdateBarCache_WhileScrollingThroughLargeList_ShouldStayBounded()
     {
         var display = new SongListDisplay();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
@@ -18,6 +19,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         // The mockup sets the selected title tighter than the baked face does.
         private const float SelectedTitleSpacing = -1f;
 
+        // The mockup's sizes for a built folder's small words, as shares of the baked ones.
+        private const float CountCaptionScale = 0.75f;
+        private const float CountCaptionSpacing = 1f;
+        private const float PlainDecimalsScale = 0.85f;
+        private const float LevelCaptionScale = 0.6f;
+        private const float LevelCaptionSpacing = 1f;
+
+        /// <summary>A level tile's colour ends this far down (CSS: 74% of a 150 degree gradient).</summary>
+        private const float LevelTileFade = 0.85f;
+
         /// <summary>The text of one row, fitted once for its difficulty, captions and bookmark.</summary>
         private sealed class RowText
         {
@@ -30,6 +41,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             public NeonLabel? Level;
             public NeonLabel? Tag;
             public Color TitleColor;
+
+            // Only for a built folder.
+            public NeonLabel? Count;
+            public NeonLabel? CountCaption;
+            public NeonLabel? LevelWhole;
+            public NeonLabel? LevelDecimals;
         }
 
         private readonly NeonFontSet _fonts;
@@ -38,11 +55,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly PreviewImagePanel _preview;
         private readonly Dictionary<(SongListNode Node, bool Selected), RowText> _texts = new();
         private readonly List<(NeonRow Row, SongListNode Node, RowText Text)> _visible = new();
+        private readonly NeonLabel? _levelCaption;
 
         private List<SongListNode>? _songs;
         private bool _captions;
 
-        private (SongSelectionTab, int, int, string) _headingKey;
+        private (SongSelectionTab, int, int, string, SongListNode?) _headingKey;
         private NeonListHeading _heading;
         private NeonLabel? _tabName;
         private NeonLabel? _filter;
@@ -59,6 +77,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _resources = resources;
             _list = list;
             _preview = preview;
+            _levelCaption = fonts.Label(
+                NeonFace.Oxanium12, "LV", spacing: LevelCaptionSpacing, scale: LevelCaptionScale);
         }
 
         public void Update(in NeonViewState state)
@@ -90,13 +110,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void UpdateHeading(in NeonViewState state, int count)
         {
-            var key = (state.Tab, _list.SelectedIndex, count, state.FilterSummary ?? "");
+            var key = (state.Tab, _list.SelectedIndex, count, state.FilterSummary ?? "", state.OpenFolder);
             if (key == _headingKey && _position != null)
                 return;
 
             _headingKey = key;
-            _heading = NeonListHeading.For(state.Tab, key.SelectedIndex, count, key.Item4);
-            _tabName = _fonts.Label(NeonFace.Oxanium12, _heading.TabName);
+            _heading = NeonListHeading.For(state.Tab, key.SelectedIndex, count, key.Item4, state.OpenFolder);
+            _tabName = _fonts.Label(
+                NeonFace.Oxanium12, _heading.TabName, SongSelectionNeonLayout.ListHeader.TabNameMaxWidth);
             _filter = _fonts.Label(NeonFace.Bold11, _heading.Filter, 340);
             _position = _fonts.Label(NeonFace.Oxanium12, _heading.Position);
             _total = _fonts.Label(NeonFace.Oxanium12, _heading.Total);
@@ -111,7 +132,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 return text;
 
             var model = NeonRowModel.From(node, difficulty, brushTitle: selected);
-            int titleWidth = SongSelectionNeonLayout.Rows.TitleMaxWidth(selected, model.IsBookmarked);
+            int titleWidth = node.Group != null
+                ? SongSelectionNeonLayout.Rows.FolderTitleMaxWidth(selected)
+                : SongSelectionNeonLayout.Rows.TitleMaxWidth(selected, model.IsBookmarked);
             var theme = _resources.CurrentTheme ?? SkinTheme.Empty;
 
             text = new RowText
@@ -128,13 +151,32 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Tag = _captions ? _fonts.Label(NeonFace.Bold11, model.Tag) : null,
                 TitleColor = TitleColor(node, selected, theme)
             };
+            if (node.Group is { } group)
+                AddFolderText(text, group, selected);
             _texts[(node, selected)] = text;
             return text;
         }
 
+        private void AddFolderText(RowText text, SongGroupInfo group, bool selected)
+        {
+            int songs = text.Model.FolderSongs ?? 0;
+            text.Count = _fonts.Label(
+                selected ? NeonFace.Oxanium23 : NeonFace.Oxanium18, songs.ToString(CultureInfo.InvariantCulture));
+            text.CountCaption = _fonts.Label(
+                NeonFace.Oxanium12, songs == 1 ? "SONG" : "SONGS", spacing: CountCaptionSpacing,
+                scale: CountCaptionScale);
+            if (group.Kind != SongGroupKind.Level)
+                return;
+
+            var (whole, decimals) = NeonShapes.SplitLevel(ChartLevelFormatter.FormatHundredths(group.MinLevel));
+            text.LevelWhole = _fonts.Label(NeonFace.Oxanium18, whole);
+            text.LevelDecimals = _fonts.Label(
+                NeonFace.Oxanium12, decimals, scale: selected ? 1f : PlainDecimalsScale);
+        }
+
         internal static Color TitleColor(SongListNode node, bool selected, ISkinTheme theme)
         {
-            if (node.Type == NodeType.Score)
+            if (node.Type == NodeType.Score || node.Group != null)
                 return selected ? NeonPalette.SelectedTitle : NeonPalette.RowTitle;
 
             var color = SongBarRenderer.GetNodeTypeColor(node, theme);
@@ -156,6 +198,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var model = text.Model;
             var parts = SongSelectionNeonLayout.Rows.Parts(row, _captions, model.IsBookmarked);
             float alpha = row.Alpha;
+            NeonFolderRowParts? folder =
+                node.Group != null ? SongSelectionNeonLayout.Rows.FolderParts(row) : null;
+            var titleLeft = folder?.TitleLeft ?? parts.TitleLeft;
 
             if (row.Selected)
             {
@@ -167,22 +212,25 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 canvas.Sliced(TexturePath.NeonRow, row.Bounds, 70, 160, alpha);
             }
 
-            DrawJacket(canvas, node, parts.Jacket, alpha);
+            if (folder is { } folderParts)
+                DrawFolder(canvas, node, folderParts, parts.Jacket, row.Selected, text, alpha);
+            else
+                DrawJacket(canvas, node, parts.Jacket, alpha);
 
             if (row.Selected)
             {
                 float degrees = SongSelectionNeonLayout.Rows.SelectedTitleRotationDegrees;
                 canvas.TurnedText(
-                    text.Title, parts.TitleLeft + new Vector2(0f, 1f), degrees, Color.White * alpha,
+                    text.Title, titleLeft + new Vector2(0f, 1f), degrees, Color.White * alpha,
                     SelectedTitleSpacing);
-                canvas.TurnedText(text.Title, parts.TitleLeft, degrees, text.TitleColor * alpha, SelectedTitleSpacing);
+                canvas.TurnedText(text.Title, titleLeft, degrees, text.TitleColor * alpha, SelectedTitleSpacing);
                 canvas.Text(text.Artist, parts.ArtistLeft, NeonPalette.SelectedArtist * alpha);
             }
             else
             {
                 canvas.SlantedText(
-                    text.Title, parts.TitleLeft + new Vector2(0f, 2f), NeonPalette.RowTitleShadow * alpha);
-                canvas.SlantedText(text.Title, parts.TitleLeft, text.TitleColor * alpha);
+                    text.Title, titleLeft + new Vector2(0f, 2f), NeonPalette.RowTitleShadow * alpha);
+                canvas.SlantedText(text.Title, titleLeft, text.TitleColor * alpha);
             }
 
             if (model.IsBookmarked)
@@ -197,9 +245,78 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 DrawLevel(canvas, row, parts, text, alpha);
         }
 
-        private void DrawJacket(NeonCanvas canvas, SongListNode node, Rectangle bounds, float alpha)
+        private void DrawFolder(
+            NeonCanvas canvas, SongListNode node, NeonFolderRowParts parts, Rectangle picture, bool selected,
+            RowText text, float alpha)
         {
-            var jacket = _list.GetCachedBar(node)?.PreviewImage ?? _preview.DefaultPreview;
+            if (node.Group!.Kind == SongGroupKind.Level)
+            {
+                DrawLevelTile(canvas, node.Group, parts, picture, text, alpha);
+            }
+            else
+            {
+                canvas.Fill(picture, NeonPalette.FolderTile * alpha);
+                var bar = _list.GetCachedBar(node);
+                var cells = SongSelectionNeonLayout.Rows.Mosaic(picture);
+                for (int i = 0; i < cells.Count; i++)
+                    DrawPicture(canvas, FolderPicture(bar, i, _preview.DefaultPreview), cells[i], alpha);
+            }
+
+            canvas.Icon(NeonIcon.Folder, parts.Icon, Color.White * alpha);
+            if (selected)
+            {
+                canvas.SlantedText(
+                    text.Count, parts.CountRight + new Vector2(0f, 2f), NeonPalette.SelectedCountShadow * alpha,
+                    NeonAlign.Right);
+            }
+            canvas.SlantedText(text.Count, parts.CountRight, Color.White * alpha, NeonAlign.Right);
+            canvas.SlantedText(
+                text.CountCaption, parts.CountCaptionRight, NeonPalette.ListIndex * alpha, NeonAlign.Right,
+                CountCaptionSpacing);
+        }
+
+        private void DrawLevelTile(
+            NeonCanvas canvas, SongGroupInfo group, NeonFolderRowParts parts, Rectangle tile, RowText text,
+            float alpha)
+        {
+            const int band = 2;
+            var top = NeonPalette.Mix(
+                NeonPalette.LevelBand(group.MinLevel), NeonPalette.FolderTile, NeonPalette.LevelBandShare);
+            for (int y = 0; y < tile.Height; y += band)
+            {
+                float t = MathF.Min(1f, (y + band / 2f) / (tile.Height * LevelTileFade));
+                canvas.Fill(
+                    new Rectangle(tile.X, tile.Y + y, tile.Width, Math.Min(band, tile.Height - y)),
+                    Color.Lerp(top, NeonPalette.FolderTile, t) * alpha);
+            }
+
+            float wholeWidth = text.LevelWhole?.Size.X ?? 0f;
+            float width = wholeWidth + (text.LevelDecimals?.Size.X ?? 0f);
+            var whole = new Vector2(parts.LevelCenter.X - width / 2f, parts.LevelCenter.Y);
+            var decimals = new Vector2(whole.X + wholeWidth, parts.DecimalsY);
+            var drop = new Vector2(0f, 2f);
+            canvas.SlantedText(text.LevelWhole, whole + drop, NeonPalette.LevelTileShadow * alpha);
+            canvas.SlantedText(text.LevelDecimals, decimals + drop, NeonPalette.LevelTileShadow * alpha);
+            canvas.SlantedText(text.LevelWhole, whole, Color.White * alpha);
+            canvas.SlantedText(text.LevelDecimals, decimals, Color.White * alpha);
+            canvas.Text(
+                _levelCaption, parts.LevelCaptionCenter, NeonPalette.LevelTileCaption * alpha, NeonAlign.Center,
+                LevelCaptionSpacing);
+        }
+
+        /// <summary>
+        /// One of a folder's four pictures. Fewer than four songs repeat their jackets, and a
+        /// song without one shows <paramref name="fallback"/>.
+        /// </summary>
+        internal static ITexture? FolderPicture(SongBarInfo? bar, int index, ITexture? fallback) =>
+            bar is { FolderJackets: { Length: > 0 } jackets } ? jackets[index % jackets.Length] ?? fallback : fallback;
+
+        private void DrawJacket(NeonCanvas canvas, SongListNode node, Rectangle bounds, float alpha) =>
+            DrawPicture(
+                canvas, _list.GetCachedBar(node)?.PreviewImage ?? _preview.DefaultPreview, bounds, alpha);
+
+        private static void DrawPicture(NeonCanvas canvas, ITexture? jacket, Rectangle bounds, float alpha)
+        {
             if (jacket == null)
             {
                 canvas.Fill(bounds, NeonPalette.Placeholder * alpha);

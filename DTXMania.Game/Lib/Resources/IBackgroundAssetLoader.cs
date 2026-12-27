@@ -22,13 +22,15 @@ namespace DTXMania.Game.Lib.Resources
         /// (release with RemoveReference) to <paramref name="onLoaded"/>, or a
         /// null texture when there was nothing to load or the load failed.
         /// A positive <paramref name="thumbnailSize"/> shrinks the image on the
-        /// worker so neither side of the texture exceeds it.
+        /// worker so neither side of the texture exceeds it. With <paramref name="mipmaps"/>
+        /// the texture stays clean when it is drawn much smaller than it is.
         /// </summary>
         Task LoadTexture(
             Func<string?> resolvePath,
             Func<bool> isStillWanted,
             Action<TextureLoadResult> onLoaded,
-            int thumbnailSize = 0);
+            int thumbnailSize = 0,
+            bool mipmaps = false);
 
         /// <summary>
         /// Decodes the sound on the worker and hands an owned sound (release

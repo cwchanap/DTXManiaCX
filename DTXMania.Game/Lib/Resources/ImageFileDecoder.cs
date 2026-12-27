@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework.Graphics;
@@ -23,6 +24,40 @@ namespace DTXMania.Game.Lib.Resources
         public int Width { get; }
         public int Height { get; }
         public byte[] Pixels { get; }
+
+        /// <summary>The image at half the size, and half again, down to one pixel: its mipmaps.</summary>
+        public IEnumerable<DecodedImage> Halves()
+        {
+            for (var image = this; image.Width > 1 || image.Height > 1;)
+            {
+                image = image.Half();
+                yield return image;
+            }
+        }
+
+        private DecodedImage Half()
+        {
+            int width = Math.Max(1, Width / 2);
+            int height = Math.Max(1, Height / 2);
+            // A side of one pixel stays, and is then averaged with itself.
+            int right = Width > 1 ? 4 : 0;
+            int down = Height > 1 ? Width * 4 : 0;
+            var pixels = new byte[width * height * 4];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int from = ((y * (Height > 1 ? 2 : 1) * Width) + (x * (Width > 1 ? 2 : 1))) * 4;
+                    int to = ((y * width) + x) * 4;
+                    for (int channel = 0; channel < 4; channel++, from++, to++)
+                    {
+                        pixels[to] = (byte)((Pixels[from] + Pixels[from + right] + Pixels[from + down]
+                            + Pixels[from + right + down] + 2) / 4);
+                    }
+                }
+            }
+            return new DecodedImage(width, height, pixels);
+        }
     }
 
     /// <summary>
@@ -106,14 +141,19 @@ namespace DTXMania.Game.Lib.Resources
         /// Creates the texture on the update thread. The returned texture
         /// carries one reference owned by the caller. It is not in any
         /// ResourceManager cache, so releasing the last reference
-        /// (RemoveReference) disposes it.
+        /// (RemoveReference) disposes it. <paramref name="mipmaps"/> are its
+        /// <see cref="DecodedImage.Halves"/>, or empty for a texture without them.
         /// </summary>
-        public static ITexture CreateTexture(GraphicsDevice graphicsDevice, DecodedImage image, string sourcePath)
+        public static ITexture CreateTexture(
+            GraphicsDevice graphicsDevice, DecodedImage image, string sourcePath, DecodedImage[] mipmaps)
         {
-            var texture2D = new Texture2D(graphicsDevice, image.Width, image.Height);
+            var texture2D = new Texture2D(
+                graphicsDevice, image.Width, image.Height, mipmaps.Length > 0, SurfaceFormat.Color);
             try
             {
                 texture2D.SetData(image.Pixels);
+                for (int i = 0; i < mipmaps.Length; i++)
+                    texture2D.SetData(i + 1, null, mipmaps[i].Pixels, 0, mipmaps[i].Pixels.Length);
             }
             catch
             {

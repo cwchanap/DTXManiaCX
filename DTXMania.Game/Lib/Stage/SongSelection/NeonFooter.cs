@@ -33,7 +33,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _song = fonts.Label(NeonFace.Medium13, "Song");
             _difficulty = fonts.Label(NeonFace.Medium13, "Difficulty");
             _enter = fonts.Label(
-                NeonFace.Bold11, ReboundKey(keys, InputCommandType.Activate, Keys.Enter) ?? "ENTER",
+                NeonFace.Bold11, ActivateKey(keys),
                 SongSelectionNeonLayout.KeyFooter.EnterWidth);
             _select = fonts.Label(NeonFace.Black19, "SELECT");
             _question = fonts.Label(NeonFace.Bold15, "?");
@@ -60,6 +60,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 }
             }
         }
+
+        /// <summary>The name of the key that selects.</summary>
+        internal static string ActivateKey(IReadOnlyDictionary<Keys, InputCommandType> keys) =>
+            ReboundKey(keys, InputCommandType.Activate, Keys.Enter) ?? "ENTER";
 
         /// <summary>
         /// Null while <paramref name="defaultKey"/> still gives the command, else a short name

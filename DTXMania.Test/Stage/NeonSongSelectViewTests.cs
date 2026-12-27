@@ -187,6 +187,7 @@ public sealed class NeonSongSelectViewTests
         skin.AssertNothingHeld();
         Assert.Single(skin.Log);
         Assert.Equal(SongSelectionUILayout.SongBars.PreviewImageSize, list.ThumbnailSize);
+        Assert.Equal(0, list.FolderJacketSize);
         Assert.True(list.RenderTitleTextures);
     }
 
@@ -228,6 +229,7 @@ public sealed class NeonSongSelectViewTests
 
         Assert.NotNull(view);
         Assert.Equal(72, list.ThumbnailSize);
+        Assert.Equal(128, list.FolderJacketSize);
         Assert.False(list.RenderTitleTextures);
         Assert.Empty(skin.Log);
         view!.Release();
@@ -242,6 +244,7 @@ public sealed class NeonSongSelectViewTests
         skin.CreateView(list);
 
         Assert.Equal(SongSelectionUILayout.SongBars.PreviewImageSize, list.ThumbnailSize);
+        Assert.Equal(0, list.FolderJacketSize);
         Assert.True(list.RenderTitleTextures);
     }
 

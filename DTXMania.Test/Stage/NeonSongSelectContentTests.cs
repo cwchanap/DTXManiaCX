@@ -382,6 +382,110 @@ namespace DTXMania.Test.Stage
             AssertNoChartParts(content);
         }
 
+        [Theory]
+        [InlineData(1, 1, 0)]
+        [InlineData(4, 4, 0)]
+        [InlineData(5, 4, 1)]
+        [InlineData(12, 4, 8)]
+        public void Create_LevelFolder_ShouldCountItsSongsAndListTheFirstFour(int songs, int listed, int more)
+        {
+            var folder = LevelFolder("Level 7.00 – 7.49", Enumerable.Range(0, songs).Select(
+                i => Titled($"Song {i:00}", "Echo Theory", Drum(245, slot: 1), Drum(700 + i, slot: 3))));
+
+            var content = NeonSongSelectContent.Create(folder, 0, 100);
+
+            Assert.Equal(NeonContentKind.Folder, content.Kind);
+            Assert.Equal("Level 7.00 – 7.49", content.Title);
+            var facts = content.Folder!;
+            Assert.Equal(("Drum charts from 7.00 to 7.49", songs, songs, 0, more),
+                (facts.Subtitle, facts.Songs, facts.Charts, facts.Cleared, facts.More));
+            Assert.Equal(Enumerable.Range(0, listed).Select(i => $"Song {i:00}"), facts.First.Select(s => s.Title));
+            Assert.All(facts.First, song => Assert.Equal("Echo Theory", song.Artist));
+            // Only the chart in range, in its own difficulty's colour.
+            Assert.Equal(new NeonFolderChip("7.00", 2), Assert.Single(facts.First[0].Charts));
+            AssertNoChartParts(content);
+        }
+
+        [Fact]
+        public void Create_ArtistFolder_ShouldCountEveryChart()
+        {
+            var folder = SongGroupBuilder.BuildArtistFolders(new[]
+            {
+                Titled("Orbit Lines", "蒼井ミラ", Drum(260, slot: 1), Drum(720, slot: 3)),
+                Titled("Last Light", "蒼井ミラ", Drum(230, slot: 1), Drum(655, slot: 3), Drum(835, slot: 4))
+            }).Single();
+
+            var content = NeonSongSelectContent.Create(folder, 0, 100);
+
+            Assert.Equal("蒼井ミラ", content.Title);
+            Assert.Equal(("Artist folder", 2, 5), (content.Folder!.Subtitle, content.Folder.Songs, content.Folder.Charts));
+            Assert.Equal(new NeonFolderChip[] { new("2.30", 0), new("6.55", 2), new("8.35", 3) },
+                content.Folder.First[0].Charts);
+        }
+
+        [Theory]
+        [InlineData(100, 1)]
+        [InlineData(125, 2)]
+        [InlineData(150, 0)]
+        public void Create_LevelFolder_ShouldCountSongsClearedInItAtThePlaySpeed(int speed, int cleared)
+        {
+            var easy = Drum(245, slot: 1);
+            var hard = Drum(705, slot: 3);
+            var both = Titled("Both", "A", easy, hard);
+            AddScore(both, hard, 1, new SongScore { PlayCount = 2, ClearCount = 1 });
+            AddScore(both, hard, 1, new SongScore { PlayCount = 1, ClearCount = 1, PlaySpeedPercent = 125 });
+            var second = Drum(710, slot: 3);
+            var fast = Titled("Fast", "B", second);
+            AddScore(fast, second, 0, new SongScore { PlayCount = 1, ClearCount = 0 });
+            AddScore(fast, second, 0, new SongScore { PlayCount = 1, ClearCount = 1, PlaySpeedPercent = 125 });
+            // Cleared only on a chart that is in another folder.
+            var other = Drum(250, slot: 1);
+            var elsewhere = Titled("Elsewhere", "C", other, Drum(720, slot: 3));
+            AddScore(elsewhere, other, 0, new SongScore { PlayCount = 1, ClearCount = 1 });
+            var folder = LevelFolder("Level 7.00 – 7.49", new[] { both, fast, elsewhere });
+
+            Assert.Equal(cleared, NeonSongSelectContent.Create(folder, 0, speed).Folder!.Cleared);
+        }
+
+        [Fact]
+        public void Create_LevelFolderAfterALateSave_ShouldCountTheNewClear()
+        {
+            var chart = Drum(705, slot: 3);
+            var song = Titled("Song", "A", chart);
+            var folder = LevelFolder("Level 7.00 – 7.49", new[] { song });
+            AddScore(song, chart, 0, new SongScore { PlayCount = 1, ClearCount = 1 });
+
+            Assert.Equal(1, NeonSongSelectContent.Create(folder, 0, 100).Folder!.Cleared);
+        }
+
+        [Fact]
+        public void Create_SongInALevelFolder_ShouldNoteTheRangeOnlyWhenChartsAreHidden()
+        {
+            var some = Titled("Some", "A", Drum(245, slot: 1), Drum(705, slot: 3));
+            var all = Titled("Whole", "B", Drum(710, slot: 3));
+            var folder = LevelFolder("Level 7.00 – 7.49", new[] { some, all });
+
+            string Note(SongListNode node, SongGroupInfo? open) =>
+                NeonSongSelectContent.Create(node, 0, 100, open).RangeNote;
+
+            Assert.Equal("Only charts in 7.00 – 7.49", Note(folder.Children[0], folder.Group));
+            Assert.Equal("", Note(folder.Children[1], folder.Group));
+            Assert.Equal("", Note(some, null));
+        }
+
+        /// <summary>The level folder of that name that the builder makes from the songs.</summary>
+        private static SongListNode LevelFolder(string title, IEnumerable<SongListNode> songs) =>
+            SongGroupBuilder.BuildLevelFolders(songs).Single(folder => folder.Title == title);
+
+        private static SongListNode Titled(string title, string artist, params SongChart[] charts)
+        {
+            var node = Node(charts);
+            node.Title = title;
+            node.DatabaseSong!.Title = title;
+            node.DatabaseSong.Artist = artist;
+            return node;
+        }
+
         private static void AssertNoChartParts(NeonSongSelectContent content)
         {
             Assert.Empty(content.Cards);

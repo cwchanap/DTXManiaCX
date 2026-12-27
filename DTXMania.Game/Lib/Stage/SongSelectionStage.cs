@@ -2605,7 +2605,8 @@ namespace DTXMania.Game.Lib.Stage
                 {
                     _neonContentKey = key;
                     _neonView.SetContent(
-                        NeonSongSelectContent.Create(key.Node, key.Difficulty, key.PlaySpeed));
+                        NeonSongSelectContent.Create(
+                            key.Node, key.Difficulty, key.PlaySpeed, _openFolder?.Group));
                 }
             }
 
@@ -2613,7 +2614,7 @@ namespace DTXMania.Game.Lib.Stage
             _neonView.Update(deltaTime, new NeonViewState(
                 _tabs.ActiveTab, _keyboardHints, _captions, _guideOpen, IsOverlayOpen,
                 SummarizeFilter(_filterCriteria), ResolveCurrentStatusMessage().Message,
-                string.IsNullOrEmpty(playSpeed) ? null : playSpeed));
+                string.IsNullOrEmpty(playSpeed) ? null : playSpeed, _openFolder));
         }
 
         /// <summary>

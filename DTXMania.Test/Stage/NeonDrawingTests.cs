@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -70,6 +71,71 @@ public sealed class NeonDrawingTests
         Assert.Equal(shown, row.Title);
         Assert.False(row.IsSong);
         Assert.Equal("", row.Level);
+    }
+
+    [Theory]
+    [InlineData(1, "1 song", "Drum levels 2.30 – 7.20")]
+    [InlineData(6, "6 songs", "Drum levels 2.30 – 7.20")]
+    public void Row_BuiltFolder_ShouldCountItsSongsAndSumItUpOnTheSelectedRow(
+        int songs, string levelSummary, string artistSummary)
+    {
+        var library = Enumerable.Range(0, songs)
+            .Select(_ => Song((230, 1, "Basic"), (720, 3, "Extreme"))).ToList();
+        var level = SongGroupBuilder.BuildLevelFolders(library)[^1];
+        var artist = Assert.Single(SongGroupBuilder.BuildArtistFolders(library));
+
+        var levelRow = NeonRowModel.From(level, 0, brushTitle: true);
+        var artistRow = NeonRowModel.From(artist, 0, brushTitle: true);
+
+        Assert.Equal(("Level 7.00 – 7.49", levelSummary, songs),
+            (levelRow.Title, levelRow.Artist, levelRow.FolderSongs));
+        Assert.Equal(("Artist", artistSummary, songs), (artistRow.Title, artistRow.Artist, artistRow.FolderSongs));
+        Assert.False(levelRow.IsSong);
+        // A plain row draws no second line.
+        Assert.Equal("", NeonRowModel.From(artist, 0).Artist);
+    }
+
+    [Fact]
+    public void Row_ArtistFolderWithOneLevel_ShouldNameItOnce()
+    {
+        var folder = SongGroupBuilder.BuildArtistFolders(new[] { Song((720, 3, "Extreme")) }).Single();
+
+        Assert.Equal("Drum level 7.20", NeonRowModel.From(folder, 0, brushTitle: true).Artist);
+    }
+
+    [Fact]
+    public void Row_LibraryFolder_ShouldHaveNoSongCount()
+    {
+        var row = NeonRowModel.From(new SongListNode { Type = NodeType.Box, Title = "Rock" }, 0, brushTitle: true);
+
+        Assert.Null(row.FolderSongs);
+        Assert.Equal("", row.Artist);
+    }
+
+    [Theory]
+    [InlineData(0, 56, 216, 255)]
+    [InlineData(299, 56, 216, 255)]
+    [InlineData(300, 63, 232, 176)]
+    [InlineData(450, 63, 232, 176)]
+    [InlineData(500, 255, 204, 54)]
+    [InlineData(650, 255, 138, 61)]
+    [InlineData(750, 255, 138, 61)]
+    [InlineData(800, 255, 63, 85)]
+    [InlineData(900, 207, 101, 255)]
+    [InlineData(990, 207, 101, 255)]
+    public void LevelBand_ShouldFollowTheMockupsSixBands(int level, int r, int g, int b)
+    {
+        Assert.Equal(new Color(r, g, b), NeonPalette.LevelBand(level));
+    }
+
+    [Fact]
+    public void TitleColor_BuiltFolder_ShouldReadLikeASong()
+    {
+        var folder = SongGroupBuilder.BuildArtistFolders(new[] { Song((720, 3, "Extreme")) }).Single();
+        var theme = SkinTheme.Parse(new[] { "[Layout]", "SongSelect.BoxTitleColor=#10C0F0" });
+
+        Assert.Equal(NeonPalette.RowTitle, NeonListPanel.TitleColor(folder, selected: false, theme));
+        Assert.Equal(NeonPalette.SelectedTitle, NeonListPanel.TitleColor(folder, selected: true, theme));
     }
 
     [Theory]
@@ -222,6 +288,22 @@ public sealed class NeonDrawingTests
     }
 
     [Fact]
+    public void LeftParts_BuiltFolder_ShouldShowItsOwnSubtitle()
+    {
+        var parts = NeonLeftParts.For(new NeonSongSelectContent
+        {
+            Kind = NeonContentKind.Folder,
+            Title = "Signal Coast",
+            Folder = new NeonFolderContent("Artist folder", 1, 2, 0, Array.Empty<NeonFolderSong>())
+        });
+
+        Assert.Equal(
+            ("Signal Coast", "Artist folder", SongSelectionNeonLayout.Featured.TitleMaxWidth),
+            (parts.Title, parts.Subtitle, parts.TitleMaxWidth));
+        Assert.False(parts.SongDetails);
+    }
+
+    [Fact]
     public void LeftParts_NoSelection_ShouldShowNothing()
     {
         var parts = NeonLeftParts.For(new NeonSongSelectContent());
@@ -247,9 +329,25 @@ public sealed class NeonDrawingTests
         SongSelectionTab tab, int selected, int count, string filter,
         bool search, string name, string shownFilter, string position, string total)
     {
-        var heading = NeonListHeading.For(tab, selected, count, filter);
+        var heading = NeonListHeading.For(tab, selected, count, filter, openFolder: null);
 
         Assert.Equal(new NeonListHeading(search, name, shownFilter, position, total), heading);
+    }
+
+    [Fact]
+    public void Heading_InsideABuiltFolder_ShouldNameIt()
+    {
+        var songs = new[] { Song((720, 3, "Extreme")) };
+        var level = SongGroupBuilder.BuildLevelFolders(songs).Single();
+        var artist = SongGroupBuilder.BuildArtistFolders(songs).Single();
+
+        Assert.Equal("BY LEVEL › 7.00 – 7.49",
+            NeonListHeading.For(SongSelectionTab.ByLevel, 0, 3, "", level).TabName);
+        Assert.Equal("BY ARTIST › ARTIST",
+            NeonListHeading.For(SongSelectionTab.ByArtist, 0, 3, "", artist).TabName);
+        Assert.Equal("",
+            NeonListHeading.For(
+                SongSelectionTab.AllSongs, 0, 3, "", new SongListNode { Type = NodeType.Box, Title = "Rock" }).TabName);
     }
 
     [Fact]
@@ -281,6 +379,33 @@ public sealed class NeonDrawingTests
         var row = Assert.Single(GetPrivateField<IList>(panel, "_visible")!.Cast<object>());
         var label = GetPrivateField<NeonLabel?>(GetPrivateField<object>(row, "Item3")!, "Title");
         Assert.Equal(title, label!.Value.Run.Text);
+    }
+
+    [Theory]
+    [InlineData(1, new[] { 0, 0, 0, 0 })]
+    [InlineData(2, new[] { 0, 1, 0, 1 })]
+    [InlineData(3, new[] { 0, 1, 2, 0 })]
+    [InlineData(4, new[] { 0, 1, 2, 3 })]
+    public void FolderPicture_FewerThanFourSongs_ShouldRepeatTheirJackets(int songs, int[] shown)
+    {
+        var jackets = Enumerable.Range(0, songs).Select(_ => new Mock<ITexture>().Object).ToArray();
+        var bar = new SongBarInfo { FolderJackets = jackets };
+
+        Assert.Equal(shown.Select(i => jackets[i]), Enumerable.Range(0, 4)
+            .Select(i => NeonListPanel.FolderPicture(bar, i, fallback: null)));
+    }
+
+    [Fact]
+    public void FolderPicture_WithoutAJacket_ShouldUseTheDefaultOne()
+    {
+        var fallback = new Mock<ITexture>().Object;
+        var jacket = new Mock<ITexture>().Object;
+
+        Assert.Same(fallback, NeonListPanel.FolderPicture(null, 0, fallback));
+        Assert.Same(fallback, NeonListPanel.FolderPicture(new SongBarInfo(), 2, fallback));
+        var bar = new SongBarInfo { FolderJackets = new[] { null, jacket } };
+        Assert.Same(fallback, NeonListPanel.FolderPicture(bar, 2, fallback));
+        Assert.Same(jacket, NeonListPanel.FolderPicture(bar, 3, fallback));
     }
 
     [Fact]
