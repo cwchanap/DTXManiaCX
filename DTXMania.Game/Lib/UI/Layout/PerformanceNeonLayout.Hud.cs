@@ -39,7 +39,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle ScoreBox = new(19, 82, 248, 105);
 
         public static readonly ResultTextSlot Score = new(
-            NeonFace.Oxanium32, new Color(0xf2, 0xf7, 0xff), new Vector2(141f, 150f), NeonAlign.Center,
+            NeonFace.Oxanium32, new Color(0xf2, 0xf7, 0xff), new Vector2(144.5f, 150f), NeonAlign.Center,
             MaxWidth: 232, Slanted: true);
 
         /// <summary>Digits and label; wide enough for four digits.</summary>
@@ -119,8 +119,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle ArtistBox = new(1032, 291, 232, 26);
 
         public static readonly ResultTextSlot Artist = new(
-            NeonFace.Medium13, NeonPalette.Artist, new Vector2(SongCentre, 304f), NeonAlign.Center,
-            MaxWidth: 228);
+            NeonFace.Medium13, NeonPalette.Artist, new Vector2(SongCentre, 303f), NeonAlign.Center,
+            MaxWidth: 228, Spacing: 0.7f);
 
         public static readonly Rectangle ChipBox = new(1059, 330, 179, 34);
 
@@ -182,8 +182,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly ResultTextSlot SkillValue = new(
             NeonFace.Tomorrow11, Color.White, new Vector2(1190f, FactsBottomRow), MaxWidth: 64);
 
-        private const float FastSlowLeft = 1187f;
-        private const float FastSlowGap = 2f;
+        private const float FastSlowLeft = 1190f;
+        private const float FastSlowGap = 3f;
 
         private static readonly ResultTextSlot FastValue = new(
             NeonFace.Tomorrow11, new Color(0x6d, 0xea, 0xff), new Vector2(FastSlowLeft, FactsTopRow));
@@ -217,10 +217,11 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle SongTimeBox = new(1044, 527, 212, 48);
 
         public static readonly ResultTextSlot ElapsedTime = new(
-            NeonFace.Oxanium14, Color.White, new Vector2(1046f, 561f), MaxWidth: 100);
+            NeonFace.Oxanium14, Color.White, new Vector2(1046f, 561f), MaxWidth: 100, Spacing: 1f);
 
         public static readonly ResultTextSlot TotalTime = new(
-            NeonFace.Oxanium14, Color.White, new Vector2(1251f, 561f), NeonAlign.Right, MaxWidth: 100);
+            NeonFace.Oxanium14, Color.White, new Vector2(1251f, 561f), NeonAlign.Right, MaxWidth: 100,
+            Spacing: 1f);
 
         #endregion
 

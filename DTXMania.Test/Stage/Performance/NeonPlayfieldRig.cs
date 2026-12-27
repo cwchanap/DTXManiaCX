@@ -87,6 +87,33 @@ internal sealed class NeonPlayfieldRig
         return new ChartManager(parsed);
     }
 
+    /// <summary>
+    /// Offers the jacket, the spark art and the timing numbers, a new mock per load, and
+    /// returns the list the loads are collected in.
+    /// </summary>
+    public IReadOnlyList<(string Path, Mock<ITexture> Texture)> OfferOptionalArt()
+    {
+        var loaded = new List<(string, Mock<ITexture>)>();
+        ITexture Load(string path)
+        {
+            var inner = ReflectionHelpers.CreateUninitialized<Texture2D>();
+            GC.SuppressFinalize(inner);
+            var texture = new Mock<ITexture>();
+            texture.SetupGet(t => t.Width).Returns(1024);
+            texture.SetupGet(t => t.Height).Returns(1024);
+            texture.SetupGet(t => t.Texture).Returns(inner);
+            loaded.Add((path, texture));
+            return texture.Object;
+        }
+
+        Skin.Resources.Setup(r => r.ResourceExists(It.IsAny<string>())).Returns(true);
+        Skin.Resources.Setup(r => r.LoadTexture(It.IsAny<string>())).Returns((string path) => Load(path));
+        // The jacket comes through TryLoadTexture; the node's chart names none.
+        var jacket = Load(TexturePath.ResultDefaultPreview);
+        Skin.Resources.Setup(r => r.TryLoadTexture(TexturePath.ResultDefaultPreview, out jacket)).Returns(true);
+        return loaded;
+    }
+
     /// <summary>A texture that looks usable to the timing number display.</summary>
     public void OfferTimingNumbers()
     {

@@ -96,12 +96,17 @@ public class NeonLanesPlayfieldTests
     public void Dispose_ShouldReleaseEverythingAndStopListeningForDeviceResets()
     {
         var rig = new NeonPlayfieldRig();
+        var optional = rig.OfferOptionalArt();
         var playfield = rig.Create()!;
 
         playfield.Dispose();
         playfield.Dispose();
 
         rig.Skin.AssertNothingHeld();
+        Assert.Contains(optional, art => art.Path == TexturePath.ResultDefaultPreview);
+        Assert.Contains(optional, art => art.Path == TexturePath.GetDrumChipFireLanePath(0));
+        Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
+        Assert.All(optional, art => art.Texture.Verify(t => t.RemoveReference(), Times.Once, art.Path));
         rig.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
     }
 
@@ -497,6 +502,23 @@ public class NeonLanesPlayfieldTests
 
         Assert.Null(playfield.Word(3));
         Assert.Equal(0, playfield.Timing.ActiveLaneCountForTesting);
+    }
+
+    [Fact]
+    public void Update_ShouldAgeSparksOnlyWhilePlaying()
+    {
+        var rig = new NeonPlayfieldRig();
+        rig.OfferOptionalArt();
+        using var playfield = rig.Create()!;
+        playfield.OnJudgement(Judged(3, JudgementType.Great), Frame(), false);
+        int sparks = playfield.Effects.ActivePrimarySparkCountForTesting;
+        Assert.True(sparks > 0);
+
+        playfield.Update(5.0, false);
+        Assert.Equal(sparks, playfield.Effects.ActivePrimarySparkCountForTesting);
+        playfield.Update(5.0, true);
+
+        Assert.Equal(0, playfield.Effects.ActivePrimarySparkCountForTesting);
     }
 
     #endregion
