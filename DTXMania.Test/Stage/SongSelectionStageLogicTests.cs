@@ -4799,22 +4799,6 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ReapplyPersistedFilterIfActive_WhenFilterActive_ShouldRebuildListState()
-        {
-            var stage = CreateStage();
-            var display = new SongListDisplay();
-            var breadcrumb = new UILabel("");
-            AttachCoreUi(stage, display: display, breadcrumb: breadcrumb);
-            SetPrivateField(stage, "_filterCriteria",
-                new SongFilterCriteria("missing", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
-
-            InvokePrivateMethod(stage, "ReapplyPersistedFilterIfActive");
-
-            Assert.Empty(display.CurrentList);
-            Assert.True(GetPrivateField<bool>(stage, "_showEmptyFilterMessage"));
-        }
-
-        [Fact]
         public void RebuildFilteredView_WhenFilterServiceThrows_ShouldResetFilterState()
         {
             var stage = CreateStage();
@@ -4846,7 +4830,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_filteredView", filteredView);
 
-            InvokePrivateMethod(stage, "PopulateFilteredSongList");
+            InvokePrivateMethod(stage, "PopulateFilteredSongList", new object?[] { null }!);
 
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Same(song, display.CurrentList[0]);
@@ -4933,7 +4917,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_filteredView", filteredView);
 
-            InvokePrivateMethod(stage, "PopulateSongListForCurrentMode");
+            InvokePrivateMethod(stage, "PopulateSongListForCurrentMode", new object?[] { null }!);
 
             Assert.Single(display.CurrentList);
             Assert.Same(song, display.CurrentList[0]);
@@ -4949,7 +4933,7 @@ namespace DTXMania.Test.Stage
             AllSongsBrowse(stage).CurrentList = new List<SongListNode> { song };
             SetPrivateField(stage, "_filteredView", null);
 
-            InvokePrivateMethod(stage, "PopulateSongListForCurrentMode");
+            InvokePrivateMethod(stage, "PopulateSongListForCurrentMode", new object?[] { null }!);
 
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Same(song, display.CurrentList[0]);

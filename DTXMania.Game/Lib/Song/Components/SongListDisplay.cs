@@ -191,6 +191,14 @@ namespace DTXMania.Game.Lib.Song.Components
         public SongListNode? SelectedSong { get; private set; }
 
         /// <summary>
+        /// The row a scroll is heading for; the selected song while the list rests. Null
+        /// while the list is empty.
+        /// </summary>
+        internal SongListNode? DestinationSong => _currentList.Count == 0
+            ? null
+            : _currentList[WrapIndex(_targetScrollCounter / SCROLL_UNIT, _currentList.Count)];
+
+        /// <summary>
         /// Whether an empty list draws the generic "No songs found" fallback. Flat song-select
         /// tabs disable it because the stage owns their pending/empty/error status copy.
         /// </summary>
@@ -1869,8 +1877,10 @@ namespace DTXMania.Game.Lib.Song.Components
                 ? -CENTER_INDEX - row
                 : (VISIBLE_ITEMS - 1 - CENTER_INDEX) + row;
             int rawIndex = centerSongIndex + offset;
-            return ((rawIndex % count) + count) % count;
+            return WrapIndex(rawIndex, count);
         }
+
+        private static int WrapIndex(int index, int count) => ((index % count) + count) % count;
 
         /// <summary>
         /// Returns the node's cache entry, creating it when missing. With

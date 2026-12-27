@@ -503,7 +503,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void PopulateRecentPlaysList_WithLatestVariantSpeed_ShouldLabelVisibleRow()
+        public void RecentTab_WithLatestVariantSpeed_ShouldLabelVisibleRow()
         {
             // A real row loaded through the constructor loader seam: the display
             // assignment is only meaningfully wired when it projects a non-empty owner
@@ -529,7 +529,7 @@ namespace DTXMania.Test.Stage
                     TimeSpan.FromSeconds(5)),
                 "the Recent-plays load was never applied on the update thread");
 
-            InvokePrivateMethod(stage, "PopulateRecentPlaysList");
+            InvokePrivateMethod(stage, "RefreshSongListForActiveTab");
 
             var visible = Assert.Single(display.CurrentList);
             Assert.Same(row, visible);

@@ -374,9 +374,9 @@ namespace DTXMania.Test.Stage
 
         // Regression guard for the stale-refresh-flag bug: Activate must clear any
         // pending refresh left over from a prior activation so the first OnUpdate
-        // doesn't repopulate the All Songs list and reset the user's selection.
+        // doesn't repopulate the list and reset the user's selection.
         [Fact]
-        public void StaleTabListNeedsRefresh_OnReactivation_DoesNotResetAllSongsSelection()
+        public void StaleTabListNeedsRefresh_OnReactivation_DoesNotResetTheSelection()
         {
             var (stage, tabs) = CreateStageWithTabs();
             var display = new SongListDisplay
@@ -390,8 +390,8 @@ namespace DTXMania.Test.Stage
             InvokePrivateMethod(stage, "SwitchToNextTab");
             Assert.True(tabs.TabListNeedsRefresh);
 
-            // Simulate re-Activate: the owner resets tab state (tab back to AllSongs,
-            // refresh protocol cleared) without touching the durable write state.
+            // Simulate re-Activate: the owner resets tab state (refresh protocol cleared,
+            // tab kept) without touching the durable write state.
             tabs.ResetForActivation();
             SetPrivateField(stage, "_uiManager", null);
 

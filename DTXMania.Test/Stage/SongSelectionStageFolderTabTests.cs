@@ -489,6 +489,215 @@ public class SongSelectionStageFolderTabTests
 
     #endregion
 
+    #region Remembering the place
+
+    [Theory]
+    [InlineData(SongSelectionTab.AllSongs)]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void EachFolderTab_ShouldRememberItsRow(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(tab);
+        screen.Select(1);
+        var row = screen.Selected;
+
+        screen.Go(tab == SongSelectionTab.ByLevel ? SongSelectionTab.ByArtist : SongSelectionTab.ByLevel);
+        screen.Select(0);
+        screen.Go(tab);
+
+        Assert.Same(row, screen.Selected);
+    }
+
+    [Fact]
+    public void ATab_ShouldRememberTheRowTheListIsScrollingTo()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper(), Song("Third", 3, "Artist", 500));
+        screen.Select(0);
+        screen.Send(InputCommandType.MoveDown);
+        screen.Send(InputCommandType.MoveDown);
+
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Go(SongSelectionTab.AllSongs);
+
+        Assert.Equal("Third", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void AFilter_ShouldRememberItsRow()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper(), Song("Solar Wind", 3, "Artist", 500));
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "Solar" });
+        screen.Select(1);
+        var row = screen.Selected;
+
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Go(SongSelectionTab.AllSongs);
+
+        Assert.Same(row, screen.Selected);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    public async Task NewRows_ShouldKeepTheSongThePlayerMovedTo(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        await screen.ShowFlatTab(tab, "A", "B", "C");
+        screen.Select(1);
+
+        // Entering again shows the old rows while the query runs.
+        screen.Go(SongSelectionTab.AllSongs);
+        var query = screen.HoldQuery();
+        screen.Go(tab);
+        Assert.Equal("B", screen.Selected!.Title);
+
+        screen.Select(2);
+        query.SetResult(Rows("B", "D", "C", "A"));
+        await screen.WaitFor(() => screen.Titles.Length == 4);
+
+        Assert.Equal("C", screen.Selected!.Title);
+        Assert.Same(screen.Selected, GetPrivateField<SongListNode>(screen.Stage, "_selectedSong"));
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    public async Task AFailedQuery_ShouldKeepTheSongThePlayerMovedTo(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        await screen.ShowFlatTab(tab, "A", "B", "C");
+        screen.Select(1);
+        screen.Go(SongSelectionTab.AllSongs);
+        var query = screen.HoldQuery();
+        screen.Go(tab);
+
+        screen.Select(2);
+        query.SetException(new IOException("locked"));
+        await screen.WaitFor(() => screen.StatusMessage != null);
+
+        Assert.Equal(new[] { "A", "B", "C" }, screen.Titles);
+        Assert.Equal("C", screen.Selected!.Title);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    public async Task NewRowsWithoutTheSong_ShouldSelectAndRememberTheFirst(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        await screen.ShowFlatTab(tab, "A", "B", "C");
+        screen.Select(2);
+        screen.Go(SongSelectionTab.AllSongs);
+        var query = screen.HoldQuery();
+        screen.Go(tab);
+
+        query.SetResult(Rows("B", "D"));
+        await screen.WaitFor(() => screen.Titles.Length == 2);
+        Assert.Equal("B", screen.Selected!.Title);
+
+        screen.Go(SongSelectionTab.AllSongs);
+        query = screen.HoldQuery();
+        screen.Go(tab);
+        query.SetResult(Rows("C", "D", "B"));
+        await screen.WaitFor(() => screen.Titles.Length == 3);
+        Assert.Equal("B", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task AQueryThatEndsOnAnotherTab_ShouldNotMoveThatTab()
+    {
+        var screen = new Screen();
+        await screen.ShowFlatTab(SongSelectionTab.RecentPlays, "A", "B", "C");
+        screen.Select(2);
+        var query = screen.HoldQuery();
+        screen.Go(SongSelectionTab.RecentPlays);
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Select(1);
+        var row = screen.Selected;
+
+        query.SetResult(Rows("C", "D", "B", "E"));
+        await screen.WaitFor(() => screen.Tabs.RecentPlayNodes!.Count == 4);
+
+        Assert.Same(row, screen.Selected);
+        screen.HoldQuery();
+        screen.Go(SongSelectionTab.RecentPlays);
+        Assert.Equal("C", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void ALibraryChange_ShouldKeepTheRowInTheOpenFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+
+        screen.Load(Song("Another", 7, "Artist", 705), SolarVeil(), Paper());
+
+        Assert.Equal(new[] { "..", "Another", "Paper", "Solar Veil", "Random Select" }, screen.Titles);
+        Assert.Equal("Solar Veil", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void ALibraryChange_ThatRemovesTheSong_ShouldSelectTheFirstRowOfTheFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+
+        // A rescan with another level moves the song to another folder.
+        screen.Load(Song("Solar Veil", 1, "Signal Coast", 245, 755, 815), Paper());
+
+        Assert.Equal(new[] { "..", "Paper", "Random Select" }, screen.Titles);
+        Assert.Equal(NodeType.BackBox, screen.Selected!.Type);
+
+        screen.Send(InputCommandType.Back);
+        Assert.Contains("Level 7.50 – 7.99", screen.Titles);
+    }
+
+    [Fact]
+    public void ALibraryChange_ThatRemovesTheFolder_ShouldShowTheFolderList()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+
+        // Solar Veil stays in the library, in other folders.
+        screen.Load(Song("Solar Veil", 1, "Signal Coast", 245, 815));
+
+        Assert.Equal(
+            new[] { "Level 0.00 – 2.99", "Level 8.00 – 8.19", "Random Select" }, screen.Titles);
+        Assert.Equal("Level 0.00 – 2.99", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void AFailedLibraryUpdate_ShouldRestoreThePlaceOnANewTab()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+        int events = 0;
+        screen.Display.SelectionChanged += (_, _) =>
+        {
+            if (events++ == 0)
+                throw new InvalidOperationException("a panel failed");
+        };
+
+        Assert.ThrowsAny<Exception>(() => screen.Load(Song("Only", 7, "Artist", 300)));
+
+        Assert.Equal(new[] { "..", "Paper", "Solar Veil", "Random Select" }, screen.Titles);
+        Assert.Equal("Solar Veil", screen.Selected!.Title);
+    }
+
+    #endregion
+
+    private static List<SongListNode> Rows(params string[] titles) =>
+        titles.Select(title => Song(title, 100 + title[0], "Artist", 500)).ToList();
+
     /// <summary>Charts at 2.45, 7.35 and 8.15.</summary>
     private static SongListNode SolarVeil() => Song("Solar Veil", 1, "Signal Coast", 245, 735, 815);
 
@@ -618,6 +827,22 @@ public class SongSelectionStageFolderTabTests
             Select(folderRow);
             Send(InputCommandType.Activate);
             Select(Array.IndexOf(Titles, title));
+        }
+
+        /// <summary>The next Recent or Bookmarks query ends when the test says so.</summary>
+        public TaskCompletionSource<List<SongListNode>> HoldQuery()
+        {
+            var query = new TaskCompletionSource<List<SongListNode>>();
+            _query = query.Task;
+            return query;
+        }
+
+        public async Task ShowFlatTab(SongSelectionTab tab, params string[] titles)
+        {
+            Load(Rows("A", "B", "C", "D", "E").ToArray());
+            HoldQuery().SetResult(Rows(titles));
+            Go(tab);
+            await WaitFor(() => Titles.Length == titles.Length);
         }
 
         public async Task WaitFor(Func<bool> condition)

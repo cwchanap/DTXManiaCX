@@ -129,6 +129,74 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
     }
 
+    [Theory]
+    [InlineData(SongSelectionTab.AllSongs, "Gamma")]
+    [InlineData(SongSelectionTab.ByLevel, "Level 5.50 – 5.99")]
+    [InlineData(SongSelectionTab.ByArtist, "Artist")]
+    public void EnteringAgain_ShouldReturnToTheTabAndItsRow(SongSelectionTab tab, string row)
+    {
+        var screen = EnterWithLibrary();
+        screen.Click(TabCentre(tab));
+        screen.Select(row);
+
+        screen.Reenter();
+
+        Assert.Equal(tab, screen.Read().Tab);
+        Assert.Equal(row, screen.Selected!.Title);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel, "Level 5.50 – 5.99")]
+    [InlineData(SongSelectionTab.ByArtist, "Artist")]
+    public void EnteringAgain_ShouldReturnToTheOpenFolderAndItsSong(SongSelectionTab tab, string folder)
+    {
+        var screen = EnterWithLibrary();
+        screen.Click(TabCentre(tab));
+        screen.Select(folder);
+        screen.Settle();
+        screen.Press("Key.Enter");
+        screen.Select("Beta");
+
+        screen.Reenter();
+
+        Assert.Equal(tab, screen.Read().Tab);
+        Assert.Equal(new[] { "..", "Alpha", "Beta", "Gamma", "Random Select" }, screen.Titles);
+        Assert.Equal("Beta", screen.Selected!.Title);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    public void EnteringAgain_ShouldReturnToTheSongOnAFlatTab(SongSelectionTab tab)
+    {
+        var screen = EnterWithLibrary();
+        screen.Click(TabCentre(tab));
+        screen.WaitForRows(3);
+        screen.Select("Beta");
+
+        // The song just played moves to the top of Recent.
+        screen.FlatRows.Reverse();
+        screen.Reenter();
+        screen.WaitForRows(3);
+
+        Assert.Equal(tab, screen.Read().Tab);
+        Assert.Equal("Beta", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public void EnteringAgain_ShouldKeepTheFilterAndItsRow()
+    {
+        var screen = EnterWithLibrary();
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "a" });
+        screen.Select("Gamma");
+
+        screen.Reenter();
+
+        Assert.DoesNotContain("Random Select", screen.Titles);
+        Assert.Equal("Gamma", screen.Selected!.Title);
+    }
+
     [Fact]
     public void Click_OnAnInactiveTab_ShouldSwitchOnceWithTheCursorSound()
     {
@@ -587,6 +655,18 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.Equal("No usable song folder - see CONFIG > Song Folders", screen.ViewState.Message);
     }
 
+    /// <summary>On the root of a library with three songs, which the flat tabs list too.</summary>
+    private Screen EnterWithLibrary()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        var songs = new[] { Screen.Song("Alpha", 1), Screen.Song("Beta", 2), Screen.Song("Gamma", 3) };
+        screen.AddToLibrary(songs);
+        screen.FlatRows.AddRange(songs);
+        screen.Activate(withSongs: false);
+        return screen;
+    }
+
     private Screen Enter(NeonSkinMock? skin = null, bool neon = true)
     {
         var screen = new Screen(skin ?? new NeonSkinMock(), neon);
@@ -648,7 +728,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             game.Setup(g => g.GetTextInputSource()).Returns(Mock.Of<ITextInputSource>());
             game.Setup(g => g.CanPerformStageTransition()).Returns(true);
 
-            Stage = new HeadlessStage(game.Object) { StageManager = _stages.Object };
+            Stage = new HeadlessStage(game.Object, () => Task.FromResult(FlatRows)) { StageManager = _stages.Object };
             SetPrivateField(Stage, "_resourceManager", skin.Resources.Object);
         }
 
@@ -656,6 +736,9 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         /// <summary>The physical keyboard; injected keys never repeat.</summary>
         public ScriptedKeyboardStateProvider Keyboard { get; } = new();
         public ConfigData Config { get; } = new();
+        /// <summary>What the Recent and Bookmarks queries return.</summary>
+        public List<SongListNode> FlatRows { get; } = new();
+        public string[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
         public int CursorSounds { get; private set; }
         public bool GuideOpen => Field<bool>("_guideOpen");
         public bool KeyboardHints => Field<bool>("_keyboardHints");
@@ -747,8 +830,31 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         /// <summary>A real MIDI note, which arrives with the next update.</summary>
         public void HitPad(int lane) => Assert.True(_input.InjectMidiNote(60 + lane, 100, isPressed: true));
 
-        public void AddToLibrary(params SongListNode[] songs) =>
+        public void AddToLibrary(params SongListNode[] songs)
+        {
             GetPrivateField<List<SongListNode>>(_library, "_rootSongs")!.AddRange(songs);
+            SetPrivateField(_library, "_currentSearchPaths", new[] { AppContext.BaseDirectory });
+        }
+
+        public void Select(string title) => Display.SelectedIndex = Array.IndexOf(Titles, title);
+
+        /// <summary>Leaves song select, as starting a song does, and comes back.</summary>
+        public void Reenter()
+        {
+            Stage.Deactivate();
+            SetPrivateField(Stage, "_resourceManager", _skin.Resources.Object);
+            Stage.Activate();
+            Frame();
+        }
+
+        public void WaitForRows(int count)
+        {
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                Frame();
+                return Titles.Length == count;
+            }, TimeSpan.FromSeconds(5)));
+        }
 
         public void Click(Point point)
         {
@@ -808,8 +914,10 @@ public sealed class SongSelectionStageNeonTests : IDisposable
 
         private sealed class HeadlessStage : SongSelectionStage
         {
-            public HeadlessStage(IStageGame game)
+            public HeadlessStage(IStageGame game, Func<Task<List<SongListNode>>> loadFlatRows)
                 : base(game, createPreviewInstance: null,
+                    loadRecentPlaysAsync: loadFlatRows,
+                    loadBookmarkedNodesAsync: loadFlatRows,
                     setBookmarkAsync: (_, _, _) => Task.CompletedTask,
                     mouseStateProvider: () => TestMouseStates.At(0, 0, pressed: false))
             {

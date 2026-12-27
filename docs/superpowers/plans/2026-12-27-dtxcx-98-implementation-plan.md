@@ -53,8 +53,8 @@ Two commits, so that a regression can be told apart:
 
 ### Task 4: Remember the place
 
-- [ ] `ResetForActivation` keeps the active tab. Each folder tab keeps its place. Recent and Bookmarks follow the rule for replaced rows in spec section 4. Two existing tests that expect All Songs after a reset change.
-- [ ] Tests:
+- [x] `ResetForActivation` keeps the active tab. Each folder tab keeps its place. Recent and Bookmarks follow the rule for replaced rows in spec section 4. Two existing tests that expect All Songs after a reset change.
+- [x] Tests:
   - Leave and re-enter from each of the five tabs, inside and outside a folder.
   - Recent and Bookmarks, each with a held query over rows that are already shown: enter with B remembered, move to C, then release rows in a new order with C not first. C stays selected. The same with a query that fails and keeps the rows, and with rows that no longer have C, where the first row is selected. The empty list at the start of a visit does not erase the remembered song, and a tab switch during the query does not move the other tab.
   - A library change that removes the song, the folder, or both. A rescan that changes a level moves the song to its new folder.
