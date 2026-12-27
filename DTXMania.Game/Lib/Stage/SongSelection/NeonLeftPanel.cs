@@ -43,6 +43,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     SongSelectionNeonLayout.Folder.BadgeRadius + spread))
                 .ToArray();
 
+        private static readonly NeonIcon[] SongFactIcons =
+            SongSelectionNeonLayout.Facts.Cells.Select(cell => cell.Icon).ToArray();
+        private static readonly NeonIcon[] FolderFactIcons =
+            SongSelectionNeonLayout.Folder.Facts.Select(cell => cell.Icon).ToArray();
+
         private static readonly Color[] RecordColors =
         {
             NeonPalette.BestScore, NeonPalette.Skill, NeonPalette.Combo, NeonPalette.Clears
@@ -364,7 +369,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 _subtitle, SongSelectionNeonLayout.Featured.ArtistLeft, NeonPalette.Artist,
                 spacing: SubtitleSpacing);
 
-            DrawFacts(canvas, SongSelectionNeonLayout.Facts.Cells.Select(cell => cell.Icon));
+            DrawFacts(canvas, SongFactIcons);
             DrawGraph(canvas);
             DrawHeading(canvas, NeonIcon.Drums, _speed, _rangeNote);
             DrawCards(canvas);
@@ -437,7 +442,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void DrawFolder(NeonCanvas canvas, NeonFolderContent folder)
         {
-            DrawFacts(canvas, SongSelectionNeonLayout.Folder.Facts.Select(cell => cell.Icon));
+            DrawFacts(canvas, FolderFactIcons);
 
             var keycap = SongSelectionNeonLayout.Folder.Keycap;
             canvas.Sliced(TexturePath.NeonKeycap, keycap, 8, 8);
@@ -514,15 +519,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 new Rectangle(box.X + 4, box.Y + 2, box.Width - 9, box.Height - 4), NeonPalette.Bookmark);
         }
 
-        private void DrawFacts(NeonCanvas canvas, IEnumerable<NeonIcon> icons)
+        private void DrawFacts(NeonCanvas canvas, NeonIcon[] icons)
         {
             canvas.Image(TexturePath.NeonFacts, SongSelectionNeonLayout.Facts.ArtPosition);
-            foreach (var (picture, i) in icons.Select((icon, i) => (icon, i)))
+            for (int i = 0; i < icons.Length; i++)
             {
                 var (icon, textLeft) = NeonIconCells.CenterIconText(
                     SongSelectionNeonLayout.Facts.ValueCenter(i, _captions),
                     SongSelectionNeonLayout.Facts.IconSize(_captions), _facts[i]?.Size.X ?? 0f);
-                canvas.Icon(picture, icon, Color.White);
+                canvas.Icon(icons[i], icon, Color.White);
                 canvas.SlantedText(_facts[i], textLeft, Color.White);
                 if (_captions)
                 {

@@ -174,8 +174,10 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         screen.WaitForRows(3);
         screen.Select("Beta");
 
-        // The song just played moves to the top of Recent.
-        screen.FlatRows.Reverse();
+        // Newer plays move the song down. Neither its old place nor the first row is right now.
+        var beta = screen.FlatRows.Single(song => song.Title == "Beta");
+        screen.FlatRows.Remove(beta);
+        screen.FlatRows.Add(beta);
         screen.Reenter();
         screen.WaitForRows(3);
 
