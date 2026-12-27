@@ -255,15 +255,17 @@ namespace DTXMania.Game.Lib.Song.Components
         public List<SongListNode> CurrentList
         {
             get => _currentList;
-            set
-            {
-                _currentList = value ?? new List<SongListNode>();
-                _selectedIndex = 0;
-                _targetScrollCounter = 0;
-                _currentScrollCounter = 0;
-                _scrollStepElapsedMs = 0.0;
-                UpdateSelection();
-            }
+            set => ShowList(value, 0);
+        }
+
+        /// <summary>
+        /// Replaces the list with the given row at the centre. Raises the selection event
+        /// for that row only.
+        /// </summary>
+        internal void ShowList(List<SongListNode>? list, int selectedIndex)
+        {
+            _currentList = list ?? new List<SongListNode>();
+            JumpToRow(selectedIndex, forceSelectionEvent: false);
         }
 
         /// <summary>

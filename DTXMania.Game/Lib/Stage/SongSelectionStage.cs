@@ -934,7 +934,11 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Song List Management
 
-        private void PopulateSongList()
+        /// <summary>
+        /// Shows the current folder's rows with the given node selected, or the first row
+        /// when it is not among them.
+        /// </summary>
+        private void PopulateSongList(SongListNode? selected = null)
         {
             _songListDisplay.ShowEmptyListMessage = true;
             var displayList = new List<SongListNode>();
@@ -954,7 +958,7 @@ namespace DTXMania.Game.Lib.Stage
             // Add all songs and folders
             displayList.AddRange(_allSongsBrowse.CurrentList);
             displayList.Add(SongListNode.CreateRandomNode());
-            _songListDisplay.CurrentList = displayList; // Update the song list display
+            _songListDisplay.ShowList(displayList, selected == null ? 0 : Math.Max(0, displayList.IndexOf(selected)));
         }
 
         /// <summary>
@@ -1935,8 +1939,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (_allSongsBrowse.IsInFolder)
             {
-                _allSongsBrowse.Leave();
-                PopulateSongList();
+                PopulateSongList(selected: _allSongsBrowse.Leave());
             }
         }
 

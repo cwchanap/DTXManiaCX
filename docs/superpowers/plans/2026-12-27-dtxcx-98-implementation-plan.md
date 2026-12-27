@@ -24,8 +24,8 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
 
 Two commits, so that a regression can be told apart:
 
-- [ ] **2a:** Move All Songs navigation into `SongBrowseState` without changing behaviour. The nine test files that reach the moved fields by reflection change only how they set up and read them, through one shared helper; no expectation changes.
-- [ ] **2b:** Leaving a folder selects that folder, with its tests.
+- [x] **2a:** Move All Songs navigation into `SongBrowseState` without changing behaviour. The nine test files that reach the moved fields by reflection change only how they set up and read them, through one shared helper; no expectation changes.
+- [x] **2b:** Leaving a folder selects that folder, with its tests.
 
 ### Task 3: The two tabs
 

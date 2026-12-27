@@ -48,15 +48,24 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 : $"{Breadcrumb} > {folder.DisplayTitle}";
         }
 
-        /// <summary>Goes back to the list outside the open folder. Does nothing at the top.</summary>
-        internal void Leave()
+        /// <summary>The folder whose nodes show, or null at the top.</summary>
+        internal SongListNode? OpenFolder =>
+            IsInFolder ? FindFolder(OuterLists.Peek().Children, CurrentList) : null;
+
+        /// <summary>
+        /// Goes back to the list outside the open folder and returns that folder. Does
+        /// nothing at the top.
+        /// </summary>
+        internal SongListNode? Leave()
         {
             if (!IsInFolder)
-                return;
+                return null;
 
+            var folder = OpenFolder;
             var outer = OuterLists.Pop();
             CurrentList = outer.Children;
             Breadcrumb = outer.Title ?? "";
+            return folder;
         }
 
         /// <summary>The keys of the open folders, outermost first.</summary>
@@ -70,8 +79,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 var innerList = index + 1 < outerLists.Count
                     ? outerLists[index + 1].Children
                     : CurrentList;
-                var key = GetFolderKey(outerLists[index].Children.FirstOrDefault(node =>
-                    node.Type == NodeType.Box && ReferenceEquals(node.Children, innerList)));
+                var key = GetFolderKey(FindFolder(outerLists[index].Children, innerList));
                 if (key == null)
                     break;
                 path.Add(key);
@@ -97,6 +105,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Open(folder);
             }
         }
+
+        private static SongListNode? FindFolder(List<SongListNode> nodes, List<SongListNode>? content) =>
+            nodes.FirstOrDefault(node =>
+                node.Type == NodeType.Box && ReferenceEquals(node.Children, content));
 
         /// <summary>Finds a folder again after the library was rebuilt. Null for other nodes.</summary>
         internal static string? GetFolderKey(SongListNode? node)
