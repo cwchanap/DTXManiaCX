@@ -439,6 +439,9 @@ namespace DTXMania.Game.Lib.Stage
 
             spriteBatch.End();
 
+            // Columns and judgment words, which the playfield draws in its own batches.
+            DrawPlayfieldColumns(spriteBatch);
+
             // UI pass: UI elements on top of everything else
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
 
@@ -457,6 +460,9 @@ namespace DTXMania.Game.Lib.Stage
 
             spriteBatch.End();
         }
+
+        /// <summary>Runs while no batch is open; the headless seam passes a null batch.</summary>
+        internal void DrawPlayfieldColumns(SpriteBatch? batch) => _playfield?.DrawColumns(batch!, CurrentFrame);
 
         internal void DrawPlayfieldBase(SpriteBatch? batch)
         {
@@ -522,6 +528,21 @@ namespace DTXMania.Game.Lib.Stage
             Rules = new GameplayRules(config);
         }
 
+        /// <summary>
+        /// The CX Neon Lanes screen (DTXCX-93) when the theme asks for it and the player
+        /// plays in Lanes. Null otherwise, and when it cannot load: the classic factory
+        /// then makes the playfield. It needs no graphics device to be made.
+        /// </summary>
+        private IPerformancePlayfield? CreateNeonPlayfield()
+        {
+            if (_visualGates.RequestedNoteDisplayStyle != DrumsNoteDisplayStyle.Lanes
+                || !PerformanceNeonLayout.UsesNeonLayout(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+                return null;
+            return NeonLanesPlayfield.TryCreate(
+                _resourceManager!, _spriteBatch?.GraphicsDevice, _game.GraphicsManager, _selectedSong,
+                _selectedDifficulty, _game.ConfigManager.Config, Logger);
+        }
+
         private bool InitializeComponents(StageBackgroundWorkScope? scope)
         {
             ITexture? pixel = null;
@@ -559,7 +580,9 @@ namespace DTXMania.Game.Lib.Stage
                     _ = installed.LoadBackgroundAsync();
                     if (!ReferenceEquals(scope, BackgroundWork)) return false;
                 }
-                candidate = CreateLanesPlayfield(_spriteBatch?.GraphicsDevice, whitePixel);
+                candidate = CreateNeonPlayfield();
+                if (!ReferenceEquals(scope, BackgroundWork)) return false;
+                candidate ??= CreateLanesPlayfield(_spriteBatch?.GraphicsDevice, whitePixel);
                 if (!ReferenceEquals(scope, BackgroundWork)) return false;
                 _playfield = candidate;
                 candidate = null;
@@ -1821,7 +1844,9 @@ namespace DTXMania.Game.Lib.Stage
             // Update background renderer
             _backgroundRenderer?.Update(deltaTime);
 
-            _playfield?.Update(deltaTime, !_isLoading && !(_isReady && _readyCountdown > 0));
+            // Nothing that belongs to play moves on while the song timer is paused.
+            _playfield?.Update(deltaTime,
+                !_isLoading && !(_isReady && _readyCountdown > 0) && _audioSession?.IsPaused != true);
 
         }
 
@@ -1919,12 +1944,26 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Draw shutter at UI overlay depth - should appear above gameplay elements
                 var shutterPos = PerformanceUILayout.Shutter.StartPosition;
-                var shutterRect = new Rectangle((int)shutterPos.X, (int)shutterPos.Y, _shutterTexture.Width, _shutterTexture.Height);
+                var shutterRect = CoverLaneArea(
+                    new Rectangle((int)shutterPos.X, (int)shutterPos.Y, _shutterTexture.Width, _shutterTexture.Height));
                 // ITexture.Draw's contract stays non-nullable; the seam's null batch
                 // flows to the texture (test-pinned) exactly as pre-task.
                 var batch = spriteBatch!;
                 _shutterTexture.Draw(batch, shutterRect, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0.2f);
             }
+        }
+
+        /// <summary>
+        /// The shutter is made for the classic lane area. Over a playfield with another area
+        /// it takes that area's left edge and width.
+        /// </summary>
+        private Rectangle CoverLaneArea(Rectangle shutter)
+        {
+            var classic = (Left: LaneGeometry.Classic.AreaLeft, Right: LaneGeometry.Classic.AreaRight);
+            var area = _playfield?.LaneArea ?? classic;
+            return area == classic
+                ? shutter
+                : new Rectangle(area.Left, shutter.Y, area.Right - area.Left, shutter.Height);
         }
 
         internal virtual void DrawFallbackRectangle(Rectangle destinationRectangle, Color color, float layerDepth)

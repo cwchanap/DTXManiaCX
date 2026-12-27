@@ -173,10 +173,11 @@ only).
 ## Neon gameplay art
 
 `Performance.Layout=neon` (set in this skin's `Theme.ini`) asks for the gameplay
-screen built from the `7_neon_*` files (DTXCX-93). `NeonLanesPlayfield` draws
-them; the performance stage does not choose it yet. No existing file in
-`Graphics/` changed for them. `tools/skingen/neon_gameplay.py` draws them from the approved
-mockup. The cells inside the sheets are in `PerformanceNeonLayout.cs`.
+screen built from the `7_neon_*` files (DTXCX-93). The performance stage uses
+`NeonLanesPlayfield` when the player's note display is Lanes; a missing file or
+font gives classic Lanes. No existing file in `Graphics/` changed for them.
+`tools/skingen/neon_gameplay.py` draws them from the approved mockup. The cells
+inside the sheets are in `PerformanceNeonLayout.cs`.
 
 | File (`7_neon_` + name) | Size | Draw position and use |
 | --- | --- | --- |

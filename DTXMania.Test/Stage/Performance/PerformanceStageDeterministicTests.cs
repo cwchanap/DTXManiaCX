@@ -6157,6 +6157,7 @@ public class PerformanceStageDeterministicTests
         PerformanceResult? result = null;
         GameTelemetrySnapshot? telemetryAtTransition = null;
         PerformanceFrameState frameAtTransition = default;
+        IReadOnlyList<string>? rowsAtTransition = null;
         int? skillPoorAtTransition = null;
         manager.Setup(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()))
             .Callback<StageType, IStageTransition, StageTransitionPayload>((_, _, payload) =>
@@ -6166,6 +6167,7 @@ public class PerformanceStageDeterministicTests
                 stage.PopulateTelemetry(telemetryAtTransition);
                 skillPoorAtTransition = stage.Rules!.SkillManager!.PoorCount;
                 frameAtTransition = stage.Rules.BuildFrameState(1100);
+                rowsAtTransition = NeonRows(stage.CurrentFrame);
             });
         stage.StageManager = manager.Object;
         var chart = new ParsedChart("poor-failure.dtx") { DurationMs = 10000 };
@@ -6183,6 +6185,9 @@ public class PerformanceStageDeterministicTests
 
         Assert.NotNull(result);
         Assert.Equal(CompletionReason.PlayerFailed, result.Summary.CompletionReason);
+        // The CX Neon rows, although this last judgment is never drawn (DTXCX-93).
+        Assert.Equal(SummaryRows(result.Summary), rowsAtTransition);
+        Assert.Equal(TelemetryRows(telemetryAtTransition!), rowsAtTransition);
         Assert.Equal(500000, result.Summary.Score);
         Assert.Equal(1, result.Summary.MaxCombo);
         Assert.Equal(1, result.Summary.PerfectCount);
@@ -6207,6 +6212,60 @@ public class PerformanceStageDeterministicTests
         manager.Verify(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()), Times.Once);
         stage.Deactivate();
     }
+
+    [Fact]
+    public void RiskyFailureAfterASharedCymbalHit_ShouldShowTheResultCountsInTheNeonRows()
+    {
+        var config = new ConfigData { Risky = 5, ShareCymbalLanes = true };
+        using var input = DTXMania.Test.Helpers.InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+        using var stage = new HeadlessPerformanceStage(CreateHeadlessGame(new StageTestLogger(), config, input));
+        var manager = new Mock<IStageManager>();
+        PerformanceResult? result = null;
+        GameTelemetrySnapshot? telemetry = null;
+        PerformanceFrameState frame = default;
+        manager.Setup(m => m.ChangeStage(StageType.Result, It.IsAny<IStageTransition>(), It.IsAny<StageTransitionPayload>()))
+            .Callback<StageType, IStageTransition, StageTransitionPayload>((_, _, payload) =>
+            {
+                result = (PerformanceResult)payload;
+                telemetry = new GameTelemetrySnapshot();
+                stage.PopulateTelemetry(telemetry);
+                frame = stage.CurrentFrame;
+            });
+        stage.StageManager = manager.Object;
+        var chart = new ParsedChart("cymbal-failure.dtx") { DurationMs = 10000 };
+        chart.Notes.Add(new Note { Id = 0, LaneIndex = (int)PerformanceUILayout.LaneType.RD, TimeMs = 500 });
+        for (int id = 1; id <= 5; id++)
+            chart.Notes.Add(new Note { Id = id, LaneIndex = 0, TimeMs = 1000 + id * 100 });
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Song" }, 0, chart));
+        UpdateUntil(stage, () => stage.AudioSession != null);
+        stage.Update(1.1);
+
+        // CY hits the RD note.
+        stage.Rules!.JudgementManager!.EnqueueLaneHit((int)PerformanceUILayout.LaneType.CY, "Test");
+        stage.Update(0.5);
+        stage.Update(2.5);
+
+        Assert.NotNull(result);
+        Assert.Equal(CompletionReason.PlayerFailed, result.Summary.CompletionReason);
+        Assert.Equal(4, frame.MissCount);
+        var rows = NeonRows(frame);
+        Assert.Equal(new[] { "1", "0", "0", "0", "5" }, rows);
+        Assert.Equal(SummaryRows(result.Summary), rows);
+        Assert.Equal(TelemetryRows(telemetry!), rows);
+    }
+
+    private static IReadOnlyList<string> NeonRows(PerformanceFrameState frame) =>
+        new NeonLanesContent(null, 0, SkinTheme.Empty).Texts(frame, 100).Counts;
+
+    private static IReadOnlyList<string> SummaryRows(PerformanceSummary summary) => Rows(
+        summary.PerfectCount, summary.GreatCount, summary.GoodCount, summary.PoorCount, summary.MissCount);
+
+    private static IReadOnlyList<string> TelemetryRows(GameTelemetrySnapshot telemetry) => Rows(
+        telemetry.PerfectCount!.Value, telemetry.GreatCount!.Value, telemetry.GoodCount!.Value, telemetry.PoorCount!.Value,
+        telemetry.MissCount!.Value);
+
+    private static IReadOnlyList<string> Rows(params int[] counts) =>
+        counts.Select(count => count.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 
     [Fact]
     public void RiskyFailureSynchronousDeactivation_ShouldStopFanoutAfterGauge()

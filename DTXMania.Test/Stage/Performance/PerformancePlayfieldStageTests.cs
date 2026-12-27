@@ -1831,9 +1831,12 @@ public class PerformancePlayfieldStageTests
             Pixel = oldPixel.Object,
             TabFactoryWithCreate = create => create()
         };
-        bool retired = false;
+        bool retired = false, retiring = false;
         resources.SetupGet(x => x.CurrentTheme).Returns(() =>
         {
+            // The new activation reads the theme too, to choose its Lanes screen.
+            if (retiring) return null!;
+            retiring = true;
             events.Add($"theme:{oldRefs}");
             stage.Deactivate();
             config.NoteDisplayStyle = DrumsNoteDisplayStyle.Lanes;
@@ -1888,6 +1891,8 @@ public class PerformancePlayfieldStageTests
             stage.LanesFactory = () => newLanes.Object;
             stage.Activate(new SongPlayRequest(new SongListNode { Title = "New delegate" }, 0,
                 new ParsedChart("delegate-new.dtx")));
+            // The new activation read the theme; the stale delegate must read nothing.
+            resources.Invocations.Clear();
             result = create();
             called = true;
             return result;
