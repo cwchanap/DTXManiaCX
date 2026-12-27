@@ -276,12 +276,12 @@ public sealed class NeonSongSelectSmokeTests
             $"'{title}' selected",
             cancellationToken);
 
-    /// <summary>Clicks the middle of a tab's CX Neon icon, captions off.</summary>
+    /// <summary>Clicks the middle of a tab's CX Neon icon.</summary>
     private static Task ClickNeonTabAsync(
         JsonRpcGameClient client, SongSelectionTab tab, CancellationToken cancellationToken)
     {
         var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
-        var centre = SongSelectionNeonLayout.Tabs.Slot(index, captions: false).Center;
+        var centre = SongSelectionNeonLayout.Tabs.Slot(index).Center;
         return client.ClickAsync(centre.X, centre.Y, cancellationToken);
     }
 

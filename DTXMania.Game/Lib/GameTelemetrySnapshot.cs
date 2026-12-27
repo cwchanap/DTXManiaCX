@@ -11,8 +11,14 @@ public sealed class GameTelemetrySnapshot
     public bool IsTransitioning { get; set; }
     public string? SkinPath { get; set; }
 
-    /// <summary>Active song select tab name (AllSongs, RecentPlays, Bookmarks); null outside song select.</summary>
+    /// <summary>Active <see cref="Song.SongSelectionTab"/> name; null outside song select.</summary>
     public string? SongSelectTab { get; set; }
+
+    /// <summary>Name of the open song select folder; null at the top of a tab.</summary>
+    public string? SongSelectFolder { get; set; }
+
+    /// <summary>Drum level of the chart that would start, such as 7.35; null when there is none.</summary>
+    public double? SelectedChartLevel { get; set; }
 
     public string? SelectedSongTitle { get; set; }
     public int? SelectedDifficulty { get; set; }

@@ -63,7 +63,7 @@ Two commits, so that a regression can be told apart:
 
 ### Task 5: Game state
 
-- [ ] `songSelectFolder` and `selectedChartLevel` in `GameTelemetrySnapshot`, `PopulateTelemetry` and `GameStateSnapshot`, with their contract tests. Add both to the text of `GameStateSnapshot` for failure logs.
+- [x] `songSelectFolder` and `selectedChartLevel` in `GameTelemetrySnapshot`, `PopulateTelemetry` and `GameStateSnapshot`, with their contract tests. Add both to the text of `GameStateSnapshot` for failure logs.
 
 ### Task 6: CX Neon look
 
