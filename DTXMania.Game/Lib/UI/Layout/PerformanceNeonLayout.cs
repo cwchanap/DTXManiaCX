@@ -119,16 +119,16 @@ namespace DTXMania.Game.Lib.UI.Layout
         // Upright places on screen; the game leans each bar by its CSS skewX about its
         // middle row. For a share of a bar, the fill is stretched to that width, the stripes
         // are cut to it by source width, and the edge goes round it in three slices.
-        public static readonly Rectangle LifeBar = new(35, 658, 215, 22);
+        public static readonly Rectangle LifeBar = new(35, 658, 198, 22);
         public const float LifeSkewDegrees = -12f;
         public static readonly Rectangle SongBar = new(1046, 529, 205, 16);
         public static readonly Rectangle SongBarFill = new(1049, 532, 199, 10);
         public const float SongSkewDegrees = -16f;
 
         // Sources in bars.png.
-        public static readonly Rectangle LifeTrack = new(0, 0, 215, 22);
-        public static readonly Rectangle LifeFill = new(0, 24, 215, 22);
-        public static readonly Rectangle LifeStripes = new(0, 48, 215, 22);
+        public static readonly Rectangle LifeTrack = new(0, 0, 198, 22);
+        public static readonly Rectangle LifeFill = new(0, 24, 198, 22);
+        public static readonly Rectangle LifeStripes = new(0, 48, 198, 22);
         public static readonly Rectangle LifeEdge = new(0, 72, 36, 46);
         public static readonly Rectangle SongTrack = new(0, 120, 205, 16);
         public static readonly Rectangle SongFill = new(0, 138, 199, 10);

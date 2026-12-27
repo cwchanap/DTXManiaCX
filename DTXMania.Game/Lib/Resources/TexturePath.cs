@@ -715,7 +715,7 @@ namespace DTXMania.Game.Lib.Resources
         public const string NeonPlayIcons = "Graphics/7_neon_icons.png";
         // 220x220: the tilted jacket frame.
         public const string NeonPlayJacketFrame = "Graphics/7_neon_jacket_frame.png";
-        // 215x200: the pieces of the life and song time bars.
+        // 205x200: the pieces of the life and song time bars.
         public const string NeonPlayBars = "Graphics/7_neon_bars.png";
 
         #endregion

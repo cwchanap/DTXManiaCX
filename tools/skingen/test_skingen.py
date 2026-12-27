@@ -222,7 +222,7 @@ class NeonGameplayArtTests(unittest.TestCase):
                 cell = sheet.crop((rank * pitch_x, row * pitch_y,
                                    rank * pitch_x + 80, row * pitch_y + 21))
                 # The glow fades out at the edge; outline and letters never reach it.
-                limit = 0 if row == 0 else 48
+                limit = 0 if row == 0 else 12
                 for edge in ((0, 0, 80, 1), (0, 20, 80, 21), (0, 0, 1, 21), (79, 0, 80, 21)):
                     with self.subTest(word=word, row=row, edge=edge):
                         self.assertLessEqual(cell.crop(edge).getextrema()[1], limit)
@@ -242,6 +242,24 @@ class NeonGameplayArtTests(unittest.TestCase):
             listed = re.search(r"ComboAdvances[^{]*{([^}]*)}", f.read()).group(1)
 
         self.assertEqual([int(v) for v in listed.split(",")], neon_gameplay.combo_advances())
+
+    def test_the_layout_cuts_the_bar_pieces_where_they_are_drawn(self):
+        path = os.path.join(skingen.REPO_ROOT, "DTXMania.Game", "Lib", "UI", "Layout",
+                            "PerformanceNeonLayout.cs")
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+        listed = {
+            name: tuple(int(v) for v in values.split(","))
+            for name, values in re.findall(
+                r"Rectangle ((?:Life|Song)(?:Track|Fill|Stripes|Edge)) = new\(([^)]*)\)", source)}
+        drawn = {name.title().replace("_", ""): rect
+                 for name, rect in neon_gameplay.bar_rects().items()}
+
+        self.assertEqual(listed, drawn)
+        for constant, value in (("LifeEdgePad", neon_gameplay.LIFE_EDGE_PAD),
+                                ("SongEdgePad", neon_gameplay.SONG_EDGE_PAD),
+                                ("BarEdgeInset", neon_gameplay.EDGE_END)):
+            self.assertIn("int %s = %d;" % (constant, value), source)
 
     def test_lane_frame_stands_outside_the_floor(self):
         alpha = self.art("lanes").getchannel("A")
