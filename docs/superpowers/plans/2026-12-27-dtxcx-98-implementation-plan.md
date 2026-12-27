@@ -67,9 +67,9 @@ Two commits, so that a regression can be told apart:
 
 ### Task 6: CX Neon look
 
-- [ ] Folder rows, the folder panel, the headings and the range note (spec section 5), measured from the mockups at 1280x720. Texts, counts, colours and positions come from pure functions with tests: one song, four, five and many; a long and a Japanese artist name; no jackets; the CLEARED count at another play speed.
-- [ ] Up to four jackets per folder bar in the bar cache of `SongListDisplay`; the left panel reads the selected bar. Tests: they are released when a bar leaves the cache and when the stage closes, a result that arrives late is dropped, and ordinary boxes load none.
-- [ ] Device tests (`[GraphicsFact]`) draw the four mockup states.
+- [x] Folder rows, the folder panel, the headings and the range note (spec section 5), measured from the mockups at 1280x720. Texts, counts, colours and positions come from pure functions with tests: one song, four, five and many; a long and a Japanese artist name; no jackets; the CLEARED count at another play speed.
+- [x] Up to four jackets per folder bar in the bar cache of `SongListDisplay`; the left panel reads the selected bar. Tests: they are released when a bar leaves the cache and when the stage closes, a result that arrives late is dropped, and ordinary boxes load none.
+- [x] Device tests (`[GraphicsFact]`) draw the four mockup states.
 
 ### Task 7: E2E
 

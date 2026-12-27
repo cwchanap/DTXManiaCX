@@ -195,6 +195,106 @@ namespace DTXMania.Test.UI
         }
 
         [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void FolderRowParts_ShouldPutTheIconBeforeTheNameAndTheCountAfterIt(bool selected)
+        {
+            var row = Layout.Rows.Resolve(300, 9, atRest: true)[selected ? 3 : 1];
+
+            var jacket = Layout.Rows.Parts(row, captions: false, bookmarked: false).Jacket;
+            var parts = Layout.Rows.FolderParts(row);
+
+            Assert.True(parts.Icon.X > jacket.Right);
+            Assert.True(parts.TitleLeft.X > parts.Icon.Right);
+            // The count has its own place at the end of the row.
+            Assert.True(parts.TitleLeft.X + Layout.Rows.FolderTitleMaxWidth(selected) < parts.CountRight.X - 60);
+            Assert.True(row.Bounds.Contains(parts.CountRight));
+            Assert.True(row.Bounds.Contains(parts.CountCaptionRight));
+            Assert.True(parts.CountCaptionRight.Y > parts.CountRight.Y);
+            Assert.True(jacket.Contains(parts.LevelCenter));
+            Assert.True(jacket.Contains(parts.LevelCaptionCenter));
+        }
+
+        [Theory]
+        [InlineData(53)]
+        [InlineData(68)]
+        public void Mosaic_ShouldFillTheJacketPlaceWithFourEqualPictures(int size)
+        {
+            var place = new Rectangle(100, 200, size, size);
+
+            var cells = Layout.Rows.Mosaic(place);
+
+            Assert.Equal(4, cells.Count);
+            Assert.Single(cells.Select(cell => cell.Size).Distinct());
+            Assert.All(cells, cell => Assert.True(place.Contains(cell)));
+            Assert.Equal(place, cells.Aggregate(Rectangle.Union));
+            AssertDisjointOnScreen(cells);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(5)]
+        public void FolderChips_ShouldEndTogetherWithRoomForTheTitle(int count)
+        {
+            var widths = Enumerable.Repeat(40f, count).ToArray();
+
+            var chips = Layout.Folder.Chips(1, widths);
+
+            Assert.Equal(count, chips.Count);
+            Assert.Equal(665, chips[^1].Right);
+            Assert.All(chips, chip => Assert.True(Layout.Folder.SongRow(1).Contains(chip)));
+            Assert.Equal(chips.OrderBy(chip => chip.X), chips);
+            AssertDisjointOnScreen(chips);
+            Assert.True(Layout.Folder.SongTextMaxWidth(chips) >= 200);
+        }
+
+        [Fact]
+        public void FolderPanel_ShouldKeepItsPartsApartAboveTheFooter()
+        {
+            var rows = Enumerable.Range(0, 4).Select(Layout.Folder.SongRow).ToList();
+
+            AssertDisjointOnScreen(rows);
+            Assert.True(rows[0].Y > Layout.DifficultyHeading.Icon.Bottom);
+            Assert.True(rows[3].Bottom < Layout.Folder.MoreLeft.Y);
+            Assert.True(Layout.Folder.MoreLeft.Y < Layout.PadFooter.ArtPosition.Y);
+            Assert.True(Layout.Folder.Keycap.Right < Layout.Folder.HintLeft.X);
+        }
+
+        [Fact]
+        public void FolderPictures_ShouldFillTheFrameWithASeamOnEachEdgeBetweenThem()
+        {
+            var back = Matrix.CreateRotationZ(-MathHelper.ToRadians(Layout.Jacket.RotationDegrees));
+            Vector2 Upright(Vector2 point) => Vector2.Transform(point - Layout.Jacket.Center, back);
+
+            const float half = Layout.Jacket.Size / 2f;
+            var centers = Enumerable.Range(0, 4).Select(i => Upright(Layout.Folder.PictureCenter(i))).ToList();
+            Assert.Equal(-half, centers[0].X - Layout.Folder.PictureSize / 2f, 0.01f);
+            Assert.Equal(half, centers[3].Y + Layout.Folder.PictureSize / 2f, 0.01f);
+            Assert.True(centers[1].X - centers[0].X <= Layout.Folder.PictureSize);
+
+            var seams = Layout.Folder.Seams.Select(seam => (From: Upright(seam.From), To: Upright(seam.To))).ToList();
+            Assert.Equal(2, seams.Count);
+            Assert.Equal(0f, seams[0].From.Y, 0.01f);
+            Assert.Equal(-half, seams[0].From.X, 0.01f);
+            Assert.Equal(half, seams[0].To.X, 0.01f);
+            Assert.Equal(0f, seams[1].To.X, 0.01f);
+            Assert.Equal(half, seams[1].To.Y, 0.01f);
+        }
+
+        [Fact]
+        public void RangeNote_ShouldFollowWhatStandsBeforeItAndLeaveTheDividerRoom()
+        {
+            var alone = Layout.DifficultyHeading.RangeNote(Layout.DifficultyHeading.Icon.Right, 217f);
+            // With both captions on: "DRUM DIFFICULTY" and a play speed.
+            var last = Layout.DifficultyHeading.RangeNote(330f, 217f);
+
+            Assert.Equal(new Rectangle(76, 383, 238, 26), alone);
+            Assert.True(last.X > 330);
+            // The divider art's fixed ends take 85 px.
+            Assert.True(Layout.DifficultyHeading.Divider(last.Right).Width >= 85);
+        }
+
+        [Theory]
         [InlineData(false, 1219f)]
         [InlineData(true, 1218.5f)]
         public void TierMarks_ShouldEndWhereTheMockupEndsThem(bool selected, float centre)

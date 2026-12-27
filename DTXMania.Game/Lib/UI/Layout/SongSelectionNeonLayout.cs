@@ -23,6 +23,19 @@ namespace DTXMania.Game.Lib.UI.Layout
         Vector2 LevelRight,
         Vector2 TierTagRight);
 
+    /// <summary>
+    /// The parts of a built folder's row. The level's whole part and decimals are centred
+    /// together on <paramref name="LevelCenter"/>, in the row's picture.
+    /// </summary>
+    internal readonly record struct NeonFolderRowParts(
+        Rectangle Icon,
+        Vector2 TitleLeft,
+        Vector2 CountRight,
+        Vector2 CountCaptionRight,
+        Vector2 LevelCenter,
+        float DecimalsY,
+        Vector2 LevelCaptionCenter);
+
     /// <summary>The level's whole part and decimals are centred together on <paramref name="LevelCenter"/>.</summary>
     internal readonly record struct NeonCardText(
         Vector2 NameCenter, float NameMaxWidth, Vector2 LevelCenter, float DecimalsY, Vector2 RateCenter);
@@ -168,6 +181,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>Drawn and clickable on All Songs only.</summary>
             public static readonly Rectangle SearchIcon = new(743, 87, 31, 31);
             public static readonly Vector2 TabNameLeft = new(743, 102);
+            public const int TabNameMaxWidth = 380;
             public static readonly Vector2 FilterSummaryLeft = new(783, 103);
             public static readonly Vector2 PositionRight = new(1247, 102);
 
@@ -259,6 +273,50 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 var bounds = selected ? SelectedBounds : new Rectangle(0, 0, NarrowestRestingWidth, PlainHeight);
                 return (int)Parts(new NeonRow(0, bounds, 1f, selected), captions: false, bookmarked).TitleMaxWidth;
+            }
+
+            public static NeonFolderRowParts FolderParts(NeonRow row)
+            {
+                var bounds = row.Bounds;
+                var jacket = Parts(row, captions: false, bookmarked: false).Jacket;
+                var center = new Vector2(jacket.X + jacket.Width / 2f, jacket.Y + jacket.Height / 2f);
+                return row.Selected
+                    ? new NeonFolderRowParts(
+                        new Rectangle(bounds.X + 96, bounds.Y + 18, 28, 28),
+                        new Vector2(bounds.X + 130, bounds.Y + 32.5f),
+                        new Vector2(bounds.Right - 21, bounds.Y + 37f),
+                        new Vector2(bounds.Right - 23, bounds.Y + 59.5f),
+                        center - new Vector2(0f, 1.7f),
+                        center.Y + 1.3f,
+                        center + new Vector2(0f, 23.3f))
+                    : new NeonFolderRowParts(
+                        new Rectangle(bounds.X + 77, bounds.Y + 20, 24, 24),
+                        new Vector2(bounds.X + 107, bounds.Y + 32.5f),
+                        new Vector2(bounds.Right - 20, bounds.Y + 26f),
+                        new Vector2(bounds.Right - 23, bounds.Y + 45.5f),
+                        center - new Vector2(0f, 2f),
+                        center.Y + 0.5f,
+                        center + new Vector2(0f, 18.2f));
+            }
+
+            /// <summary>As <see cref="TitleMaxWidth"/>, for a built folder's name.</summary>
+            public static int FolderTitleMaxWidth(bool selected)
+            {
+                var bounds = selected ? SelectedBounds : new Rectangle(0, 0, NarrowestRestingWidth, PlainHeight);
+                var parts = FolderParts(new NeonRow(0, bounds, 1f, selected));
+                return (int)(bounds.Right - (selected ? 128 : 94) - parts.TitleLeft.X);
+            }
+
+            /// <summary>Four pictures in the place of one, with a line between them.</summary>
+            public static IReadOnlyList<Rectangle> Mosaic(Rectangle place)
+            {
+                int size = (place.Width - 1) / 2;
+                int second = place.Width - size;
+                return new Rectangle[]
+                {
+                    new(place.X, place.Y, size, size), new(place.X + second, place.Y, size, size),
+                    new(place.X, place.Y + second, size, size), new(place.X + second, place.Y + second, size, size)
+                };
             }
 
             /// <summary>tier + 1 marks, left to right. With captions a tier tag takes their place.</summary>
@@ -444,12 +502,91 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Vector2 PlaySpeedLeft(bool captions, float captionWidth) =>
                 new(captions ? CaptionLeft.X + captionWidth + 7 : CaptionLeft.X, CaptionLeft.Y);
 
+            /// <summary>The box of a level folder's note, after what stands on the line.</summary>
+            public static Rectangle RangeNote(float contentRight, float textWidth) =>
+                new((int)MathF.Round(contentRight) + 5, 383, (int)MathF.Round(textWidth) + 21, 26);
+
             /// <summary>The divider art, starting where the icon or the last text ends.</summary>
             public static Rectangle Divider(float contentRight)
             {
                 int left = (int)MathF.Round(contentRight) - 1;
                 return new Rectangle(left, 382, 689 - left, 27);
             }
+        }
+
+        /// <summary>The left side for a selected folder of the By level and By artist tabs.</summary>
+        public static class Folder
+        {
+            /// <summary>In the places of <see cref="Facts.Cells"/>.</summary>
+            public static readonly IReadOnlyList<(NeonIcon Icon, string Caption)> Facts = new[]
+            {
+                (NeonIcon.AllSongs, "SONGS"), (NeonIcon.Drums, "CHARTS"), (NeonIcon.Clear, "CLEARED")
+            };
+
+            /// <summary>Each of the four pictures. Together they fill the frame; the seams cover where they meet.</summary>
+            public const int PictureSize = (Jacket.Size + 1) / 2;
+            public const int SeamWidth = 2;
+
+            /// <summary>The lines between the pictures, across and then down.</summary>
+            public static readonly IReadOnlyList<(Vector2 From, Vector2 To)> Seams = new[]
+            {
+                (InFrame(new(-Jacket.Size / 2f, 0f)), InFrame(new(Jacket.Size / 2f, 0f))),
+                (InFrame(new(0f, -Jacket.Size / 2f)), InFrame(new(0f, Jacket.Size / 2f)))
+            };
+
+            public static readonly Vector2 BadgeCenter = new(294f, 328f);
+            public const float BadgeRadius = 40f;
+            public const float BadgeRing = 3f;
+            public static readonly Rectangle BadgeIcon = new(268, 302, 52, 52);
+
+            public static readonly Rectangle Keycap = new(346, 268, 80, 28);
+            public static readonly Vector2 HintLeft = new(437, 282);
+
+            /// <summary>"+ 2 more songs"</summary>
+            public static readonly Vector2 MoreLeft = new(45, 636);
+
+            private const int ChipPadding = 16;
+            private const int ChipGap = 6;
+            private const int ChipsRight = 665;
+            private const int TextGap = 12;
+
+            /// <summary>The middle of a picture, 0 to 3 in reading order, turned with the frame.</summary>
+            public static Vector2 PictureCenter(int index)
+            {
+                const float offset = (Jacket.Size - PictureSize) / 2f;
+                return InFrame(new Vector2(index % 2 == 0 ? -offset : offset, index < 2 ? -offset : offset));
+            }
+
+            private static Vector2 InFrame(Vector2 fromMiddle) => Jacket.Center + Vector2.Transform(
+                fromMiddle, Matrix.CreateRotationZ(MathHelper.ToRadians(Jacket.RotationDegrees)));
+
+            /// <summary>The row of one of the first songs. It leans like the slanted text.</summary>
+            public static Rectangle SongRow(int index) => new(31, 423 + index * 51, 650, 44);
+
+            public static Rectangle SongJacket(int index) => new(38, SongRow(index).Y + 4, 36, 36);
+
+            public static Vector2 SongTitleLeft(int index) => new(87, SongRow(index).Y + 22.5f);
+
+            /// <summary>The levels of a song's charts, ending together at the right.</summary>
+            public static IReadOnlyList<Rectangle> Chips(int index, IReadOnlyList<float> textWidths)
+            {
+                var chips = new Rectangle[textWidths.Count];
+                int right = ChipsRight;
+                for (int i = chips.Length - 1; i >= 0; i--)
+                {
+                    int width = (int)MathF.Round(textWidths[i]) + ChipPadding;
+                    chips[i] = new Rectangle(right - width, SongRow(index).Y + 9, width, 27);
+                    right -= width + ChipGap;
+                }
+                return chips;
+            }
+
+            /// <summary>The room for a song's title and artist, left of its chips.</summary>
+            public static int SongTextMaxWidth(IReadOnlyList<Rectangle> chips) =>
+                (chips.Count > 0 ? chips[0].X : ChipsRight) - TextGap - (int)SongTitleLeft(0).X;
+
+            public static Vector2 SongArtistLeft(int index, float titleWidth) =>
+                SongTitleLeft(index) + new Vector2(titleWidth + TextGap, 1f);
         }
 
         public static class Cards

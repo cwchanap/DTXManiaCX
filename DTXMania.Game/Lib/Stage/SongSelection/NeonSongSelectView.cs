@@ -27,7 +27,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         bool OverlayOpen,
         string FilterSummary,
         string? Message,
-        string? PlaySpeed);
+        string? PlaySpeed,
+        SongListNode? OpenFolder = null);
 
     /// <summary>
     /// The CX Neon song select screen (HPA-1107). It draws what the list, the preview panel,
@@ -72,6 +73,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>The selected row draws its jacket at 68 px.</summary>
         private const int ThumbnailSize = 72;
 
+        /// <summary>A quarter of the large picture of a folder.</summary>
+        private const int FolderJacketSize = 128;
+
         private readonly NeonViewArt _art;
         private readonly NeonFontSet _fonts;
         private readonly IGraphicsManager _graphics;
@@ -94,7 +98,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _fonts = fonts;
             _graphics = graphicsManager;
             _canvas = new NeonCanvas(art);
-            _left = new NeonLeftPanel(art, fonts, preview, graphicsDevice);
+            _left = new NeonLeftPanel(
+                art, fonts, list, preview, graphicsDevice, NeonFooter.ActivateKey(keys));
             _list = new NeonListPanel(fonts, resources, list, preview);
             _footer = new NeonFooter(fonts, keys);
             _guide = new NeonDrumGuide(fonts);
@@ -105,6 +110,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             graphicsManager.DeviceReset += OnDeviceReset;
             // Last: a view that cannot be built leaves the list as it was.
             list.ThumbnailSize = ThumbnailSize;
+            list.FolderJacketSize = FolderJacketSize;
             list.RenderTitleTextures = false;
         }
 

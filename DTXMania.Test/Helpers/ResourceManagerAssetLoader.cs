@@ -20,7 +20,8 @@ internal sealed class ResourceManagerAssetLoader : IBackgroundAssetLoader
     }
 
     public Task LoadTexture(
-        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0)
+        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0,
+        bool mipmaps = false)
     {
         if (isStillWanted())
             onLoaded(new TextureLoadResult(null, resolvePath(), CacheableFailure: false));

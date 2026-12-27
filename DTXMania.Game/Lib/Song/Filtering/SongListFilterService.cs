@@ -98,7 +98,7 @@ namespace DTXMania.Game.Lib.Song.Filtering
             return flat.Where(r => Match(r.Node, status, playSpeedPercent)).ToList();
         }
 
-        private static bool Match(
+        internal static bool Match(
             SongListNode node,
             PlayedStatus status,
             int playSpeedPercent)

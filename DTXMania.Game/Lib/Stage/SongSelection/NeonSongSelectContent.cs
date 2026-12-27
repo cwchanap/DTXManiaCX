@@ -6,6 +6,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Filtering;
 using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
@@ -17,6 +18,22 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
     /// <summary>The record strip of the chart that will start.</summary>
     internal sealed record NeonRecord(string BadgePath, string BestScore, string Skill, string MaxCombo, string Clears);
+
+    /// <summary>One chart of a folder's song: its level in the colour of its difficulty.</summary>
+    internal readonly record struct NeonFolderChip(string Level, int Tier);
+
+    internal sealed record NeonFolderSong(string Title, string Artist, IReadOnlyList<NeonFolderChip> Charts);
+
+    /// <summary>A folder made by <see cref="SongGroupBuilder"/>. <paramref name="First"/> is its first songs.</summary>
+    internal sealed record NeonFolderContent(
+        string Subtitle, int Songs, int Charts, int Cleared, IReadOnlyList<NeonFolderSong> First)
+    {
+        /// <summary>The folder's row, whose bar holds the jackets.</summary>
+        public SongListNode? Node { get; init; }
+
+        /// <summary>The songs that are not in <see cref="First"/>.</summary>
+        public int More => Songs - First.Count;
+    }
 
     /// <summary>
     /// Plain data for the left side of the Neon song select (HPA-1107), following the
@@ -41,10 +58,18 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         public NeonRecord? Record { get; init; }
 
-        /// <summary>"5 songs · 1 folder" for a folder, otherwise empty.</summary>
+        /// <summary>"5 songs · 1 folder" for a library folder, otherwise empty.</summary>
         public string FolderSummary { get; init; } = string.Empty;
 
-        public static NeonSongSelectContent Create(SongListNode? node, int difficulty, int playSpeedPercent)
+        /// <summary>Only for a folder made by <see cref="SongGroupBuilder"/>.</summary>
+        public NeonFolderContent? Folder { get; init; }
+
+        /// <summary>"Only charts in 7.00 – 7.49" when the open folder hides charts of the song, otherwise empty.</summary>
+        public string RangeNote { get; init; } = string.Empty;
+
+        /// <param name="openFolder">The built folder the list shows, if any.</param>
+        public static NeonSongSelectContent Create(
+            SongListNode? node, int difficulty, int playSpeedPercent, SongGroupInfo? openFolder = null)
         {
             if (node == null)
                 return new NeonSongSelectContent();
@@ -52,7 +77,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var content = new NeonSongSelectContent { Title = node.DisplayTitle };
             return node.Type switch
             {
-                NodeType.Score => WithChart(content, node, difficulty, playSpeedPercent),
+                NodeType.Score => WithChart(content, node, difficulty, playSpeedPercent) with
+                {
+                    RangeNote = RangeNoteFor(node, openFolder)
+                },
+                NodeType.Box when node.Group is { } group => content with
+                {
+                    Kind = NeonContentKind.Folder,
+                    Folder = FolderFor(group, node.Children, playSpeedPercent) with { Node = node }
+                },
                 NodeType.Box => content with { Kind = NeonContentKind.Folder, FolderSummary = Summarize(node) },
                 NodeType.BackBox => content with { Kind = NeonContentKind.Back },
                 _ => content with { Kind = NeonContentKind.Random }
@@ -88,6 +121,43 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Record = RecordFor(SongStatusPanel.ResolveScore(node, difficulty, playSpeedPercent))
             };
         }
+
+        private static string RangeNoteFor(SongListNode song, SongGroupInfo? openFolder)
+        {
+            if (openFolder is not { Kind: SongGroupKind.Level } || song.ViewSource is not { } source
+                || source.Slots.Count == SongGroupBuilder.SlotCharts(source.Node).Count)
+            {
+                return string.Empty;
+            }
+
+            return $"Only charts in {SongGroupBuilder.FormatRange(openFolder.MinLevel, openFolder.MaxLevel)}";
+        }
+
+        private static NeonFolderContent FolderFor(
+            SongGroupInfo group, IReadOnlyList<SongListNode> songs, int playSpeedPercent)
+        {
+            foreach (var song in songs)
+                SongGroupBuilder.RenewScores(song);
+
+            var subtitle = group.Kind == SongGroupKind.Level
+                ? $"Drum charts from {ChartLevelFormatter.FormatHundredths(group.MinLevel)}"
+                    + $" to {ChartLevelFormatter.FormatHundredths(group.MaxLevel)}"
+                : "Artist folder";
+            return new NeonFolderContent(
+                subtitle,
+                songs.Count,
+                songs.Sum(song => SongGroupBuilder.SlotCharts(song).Count),
+                songs.Count(song => SongListFilterService.Match(song, PlayedStatus.Cleared, playSpeedPercent)),
+                songs.Take(SongListDisplay.FolderJacketCount).Select(FolderSongFor).ToList());
+        }
+
+        private static NeonFolderSong FolderSongFor(SongListNode song) => new(
+            song.DisplayTitle,
+            song.DatabaseSong?.Artist ?? string.Empty,
+            SongGroupBuilder.SlotCharts(song)
+                .Select(chart => NeonChartFacts.For(chart))
+                .Select(facts => new NeonFolderChip(facts.Level, facts.Tier))
+                .ToList());
 
         private static NeonChartCard CardFor(SongChart chart, int playSpeedPercent)
         {

@@ -55,14 +55,14 @@ public sealed class NeonResultViewGraphicsTests
     [GraphicsFact]
     public void Draw_EveryMockupState_ShouldLeaveNoBatchTargetOrDeviceStateBehind()
     {
-        using var rig = new Rig();
+        using var rig = new NeonRig();
         var folder = Environment.GetEnvironmentVariable(FramesVariable);
         var jacket = Environment.GetEnvironmentVariable(JacketVariable);
         var scissor = new Rectangle(3, 5, 7, 11);
 
         foreach (var run in MockupRuns)
         {
-            var view = rig.CreateView(Content(run, jacket));
+            var view = CreateView(rig, Content(run, jacket));
             view.Update(0.0, Revealed(), run.Save, run.Stored);
             rig.Device.SetRenderTarget(rig.Frame);
             rig.Device.ScissorRectangle = scissor;
@@ -79,8 +79,8 @@ public sealed class NeonResultViewGraphicsTests
             rig.Device.SetRenderTarget(null);
 
             var pixels = rig.FramePixels();
-            Assert.NotEqual(rig.Sky(900, 270), Rig.At(pixels, 900, 270));
-            Assert.NotEqual(rig.Sky(277, 260), Rig.At(pixels, 277, 260));
+            Assert.NotEqual(rig.Sky(900, 270), NeonRig.At(pixels, 900, 270));
+            Assert.NotEqual(rig.Sky(277, 260), NeonRig.At(pixels, 277, 260));
             if (!string.IsNullOrEmpty(folder))
                 rig.Save(Path.Combine(folder, $"Results-{run.Name}-720.png"));
             view.Release();
@@ -90,8 +90,8 @@ public sealed class NeonResultViewGraphicsTests
     [GraphicsFact]
     public void NoticeSlot_ShouldShowTheSaveAsItStands()
     {
-        using var rig = new Rig();
-        var view = rig.CreateView(Content(MockupRuns[0], null));
+        using var rig = new NeonRig();
+        var view = CreateView(rig, Content(MockupRuns[0], null));
         var reveal = Revealed();
         // Below the score; and left of the error banner, where only the retry hint can be.
         var slot = new Rectangle(0, 575, 555, 70);
@@ -101,7 +101,7 @@ public sealed class NeonResultViewGraphicsTests
         Color[] Frame(ResultSaveState save, bool stored = false)
         {
             view.Update(0.0, reveal, save, stored);
-            return rig.Draw(view);
+            return Draw(rig, view);
         }
 
         var none = Frame(ResultSaveState.NotStarted);
@@ -132,17 +132,17 @@ public sealed class NeonResultViewGraphicsTests
     [GraphicsFact]
     public void Entrance_ShouldShowTheBadgeThenTheRestAndHaveSkyHeaderAndFooterFromTheStart()
     {
-        using var rig = new Rig();
+        using var rig = new NeonRig();
         var content = Content(MockupRuns[0], null);
-        var view = rig.CreateView(content);
+        var view = CreateView(rig, content);
         // The same run with another lettering and score.
-        var other = rig.CreateView(content with { OutcomeTexture = TexturePath.NeonResultFailed, Score = "1" });
+        var other = CreateView(rig, content with { OutcomeTexture = TexturePath.NeonResultFailed, Score = "1" });
         var reveal = new ResultRevealState();
 
         Color[] Frame(NeonResultView shown)
         {
             shown.Update(0.0, reveal, ResultSaveState.Saved);
-            return rig.Draw(shown);
+            return Draw(rig, shown);
         }
 
         var start = Frame(view);
@@ -162,31 +162,31 @@ public sealed class NeonResultViewGraphicsTests
             new Point(614, 149), new Point(720, 132), new Point(900, 270), new Point(900, 567),
             new Point(700, 629)
         };
-        Assert.All(left.Concat(right), p => Assert.Equal(rig.Sky(p.X, p.Y), Rig.At(start, p.X, p.Y)));
-        Assert.All(left, p => Assert.NotEqual(rig.Sky(p.X, p.Y), Rig.At(badge, p.X, p.Y)));
-        Assert.All(right, p => Assert.Equal(rig.Sky(p.X, p.Y), Rig.At(badge, p.X, p.Y)));
-        Assert.All(right, p => Assert.NotEqual(rig.Sky(p.X, p.Y), Rig.At(done, p.X, p.Y)));
+        Assert.All(left.Concat(right), p => Assert.Equal(rig.Sky(p.X, p.Y), NeonRig.At(start, p.X, p.Y)));
+        Assert.All(left, p => Assert.NotEqual(rig.Sky(p.X, p.Y), NeonRig.At(badge, p.X, p.Y)));
+        Assert.All(right, p => Assert.Equal(rig.Sky(p.X, p.Y), NeonRig.At(badge, p.X, p.Y)));
+        Assert.All(right, p => Assert.NotEqual(rig.Sky(p.X, p.Y), NeonRig.At(done, p.X, p.Y)));
         // Lettering and score come with the right side.
         Assert.Equal(badge, otherBadge);
         Assert.NotEqual(done, otherDone);
         foreach (var p in new[] { new Point(30, 30), new Point(30, 710) })
         {
-            Assert.NotEqual(rig.Sky(p.X, p.Y), Rig.At(start, p.X, p.Y));
-            Assert.Equal(Rig.At(start, p.X, p.Y), Rig.At(done, p.X, p.Y));
+            Assert.NotEqual(rig.Sky(p.X, p.Y), NeonRig.At(start, p.X, p.Y));
+            Assert.Equal(NeonRig.At(start, p.X, p.Y), NeonRig.At(done, p.X, p.Y));
         }
     }
 
     [GraphicsFact]
     public void Rays_ShouldKeepTurningAfterTheRevealAndStayInTheLeftColumn()
     {
-        using var rig = new Rig();
-        var view = rig.CreateView(Content(MockupRuns[0], null));
+        using var rig = new NeonRig();
+        var view = CreateView(rig, Content(MockupRuns[0], null));
         var reveal = Revealed();
 
         view.Update(2.0, reveal, ResultSaveState.Saved);
-        var first = rig.Draw(view);
+        var first = Draw(rig, view);
         view.Update(5.0, reveal, ResultSaveState.Saved);
-        var later = rig.Draw(view);
+        var later = Draw(rig, view);
         view.Release();
 
         var changed = new List<Point>();
@@ -194,7 +194,7 @@ public sealed class NeonResultViewGraphicsTests
         {
             for (int x = 0; x < 1280; x++)
             {
-                if (Rig.At(first, x, y) != Rig.At(later, x, y))
+                if (NeonRig.At(first, x, y) != NeonRig.At(later, x, y))
                     changed.Add(new Point(x, y));
             }
         }
@@ -205,7 +205,7 @@ public sealed class NeonResultViewGraphicsTests
     [GraphicsFact]
     public void Jacket_ShouldDrawThePlaceholderOrEvenA1x1Picture()
     {
-        using var rig = new Rig();
+        using var rig = new NeonRig();
         var folder = Directory.CreateTempSubdirectory("dtx-result-jacket-").FullName;
         try
         {
@@ -218,18 +218,18 @@ public sealed class NeonResultViewGraphicsTests
             }
             var centre = ResultNeonLayout.Jacket.Center.ToPoint();
 
-            var shown = rig.CreateView(Content(MockupRuns[0], path));
+            var shown = CreateView(rig, Content(MockupRuns[0], path));
             shown.Update(0.0, Revealed(), ResultSaveState.Saved);
-            var picture = rig.Draw(shown);
+            var picture = Draw(rig, shown);
             shown.Release();
-            var none = rig.CreateView(
+            var none = CreateView(rig,
                 Content(MockupRuns[0], null) with { JacketPaths = new[] { Path.Combine(folder, "gone.png") } });
             none.Update(0.0, Revealed(), ResultSaveState.Saved);
-            var placeholder = rig.Draw(none);
+            var placeholder = Draw(rig, none);
             none.Release();
 
-            Assert.Equal(Color.Lime, Rig.At(picture, centre.X, centre.Y));
-            Assert.Equal(ResultNeonLayout.Jacket.PlaceholderColor, Rig.At(placeholder, centre.X, centre.Y));
+            Assert.Equal(Color.Lime, NeonRig.At(picture, centre.X, centre.Y));
+            Assert.Equal(ResultNeonLayout.Jacket.PlaceholderColor, NeonRig.At(placeholder, centre.X, centre.Y));
         }
         finally
         {
@@ -240,8 +240,8 @@ public sealed class NeonResultViewGraphicsTests
     [GraphicsFact]
     public void DeviceReset_ShouldReplaceTheTextTexturesAndReleaseShouldDisposeThem()
     {
-        using var rig = new Rig();
-        var view = rig.CreateView(Content(MockupRuns[0], null));
+        using var rig = new NeonRig();
+        var view = CreateView(rig, Content(MockupRuns[0], null));
         view.Update(0.0, Revealed(), ResultSaveState.Saved);
         var title = Target(view, "_titleText");
         var score = Target(view, "_scoreText");
@@ -255,7 +255,7 @@ public sealed class NeonResultViewGraphicsTests
         Assert.False(newTitle.IsDisposed || newScore.IsDisposed);
         var textBatch = GetPrivateField<SpriteBatch>(view, "_textBatch")!;
         // The state the canvas clips the rays with is made by the first draw.
-        rig.Draw(view);
+        Draw(rig, view);
         var clip = GetPrivateField<RasterizerState>(GetPrivateField<NeonCanvas>(view, "_canvas")!, "_scissor")!;
 
         view.Release();
@@ -268,7 +268,7 @@ public sealed class NeonResultViewGraphicsTests
     [GraphicsFact]
     public void Update_WhenTheScoreFailsAfterTheTitleWasMade_ShouldDisposeTheTitle()
     {
-        using var rig = new Rig();
+        using var rig = new NeonRig();
         var written = new List<RenderTarget2D>();
         var skin = new NeonSkinMock { Device = rig.Device };
         skin.OnDrawString = () =>
@@ -365,72 +365,10 @@ public sealed class NeonResultViewGraphicsTests
     }
 
     // The game's device and its bundled skin and fonts.
-    private sealed class Rig : IDisposable
-    {
-        private readonly Microsoft.Xna.Framework.Game _game = new();
-        private readonly ContentManager _contentManager;
-        private readonly ResourceManager _resources;
-        private readonly Color[] _sky = new Color[1280 * 720];
 
-        public Rig()
-        {
-            _ = new GraphicsDeviceManager(_game);
-            _game.RunOneFrame();
-            _contentManager = new ContentManager(
-                _game.Services, Path.Combine(AppContext.BaseDirectory, "Content"));
-            ManagedFont.ResetFontFactoryForTesting();
-            ManagedFont.InitializeFontFactory(_contentManager);
-            _resources = new ResourceManager(Device);
-            Batch = new SpriteBatch(Device);
-            Frame = new RenderTarget2D(Device, 1280, 720);
-            var sky = _resources.LoadTexture(TexturePath.NeonBackground);
-            sky.Texture!.GetData(_sky);
-            sky.RemoveReference();
-        }
+    private static NeonResultView CreateView(NeonRig rig, NeonResultContent content) =>
+        NeonResultView.TryCreate(rig.Resources, rig.Device, rig.Graphics.Object, content)
+        ?? throw new InvalidOperationException("The bundled skin gave no results view.");
 
-        public GraphicsDevice Device => _game.GraphicsDevice;
-        public SpriteBatch Batch { get; }
-        public RenderTarget2D Frame { get; }
-        public Mock<IGraphicsManager> Graphics { get; } = new();
-
-        public NeonResultView CreateView(NeonResultContent content) =>
-            NeonResultView.TryCreate(_resources, Device, Graphics.Object, content)
-            ?? throw new InvalidOperationException("The bundled skin gave no results view.");
-
-        public Color Sky(int x, int y) => At(_sky, x, y);
-
-        public static Color At(Color[] pixels, int x, int y) => pixels[y * 1280 + x];
-
-        public Color[] Draw(NeonResultView view)
-        {
-            Device.SetRenderTarget(Frame);
-            view.Draw(Batch);
-            Device.SetRenderTarget(null);
-            return FramePixels();
-        }
-
-        public Color[] FramePixels()
-        {
-            var pixels = new Color[1280 * 720];
-            Frame.GetData(pixels);
-            return pixels;
-        }
-
-        public void Save(string path)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using var stream = File.Create(path);
-            Frame.SaveAsPng(stream, Frame.Width, Frame.Height);
-        }
-
-        public void Dispose()
-        {
-            Frame.Dispose();
-            Batch.Dispose();
-            _resources.Dispose();
-            _contentManager.Dispose();
-            ManagedFont.ResetFontFactoryForTesting();
-            _game.Dispose();
-        }
-    }
+    private static Color[] Draw(NeonRig rig, NeonResultView view) => rig.Draw(view.Draw);
 }

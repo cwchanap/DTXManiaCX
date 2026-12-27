@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI.Layout;
@@ -7,14 +9,25 @@ using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.SongSelection
 {
-    /// <summary>What a list row says (HPA-1107). A folder, Back or Random row has a title only.</summary>
+    /// <summary>
+    /// What a list row says (HPA-1107). A library folder, Back or Random row has a title only.
+    /// A folder made by <see cref="SongGroupBuilder"/> has its songs' number too, and on the
+    /// selected row a summary in the artist's place.
+    /// </summary>
     internal readonly record struct NeonRowModel(
-        string Title, string Artist, bool IsSong, bool IsBookmarked, int Tier, string Level, string Tag)
+        string Title, string Artist, bool IsSong, bool IsBookmarked, int Tier, string Level, string Tag,
+        int? FolderSongs = null)
     {
         /// <summary>A song shows the chart that <paramref name="difficulty"/> would start on it.</summary>
         /// <param name="brushTitle">The title is drawn in the brush font, as on the selected plate.</param>
         public static NeonRowModel From(SongListNode node, int difficulty, bool brushTitle = false)
         {
+            if (node.Group is { } group)
+            {
+                return new(
+                    node.DisplayTitle, brushTitle ? Summarize(group, node.Children) : "", false, false, 0, "", "",
+                    node.Children.Count);
+            }
             if (node.Type != NodeType.Score)
                 return new(SongBarRenderer.GetDisplayText(node), "", false, false, 0, "", "");
 
@@ -39,6 +52,18 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             };
         }
 
+        private static string Summarize(SongGroupInfo group, IReadOnlyList<SongListNode> songs)
+        {
+            if (group.Kind == SongGroupKind.Level)
+                return songs.Count == 1 ? "1 song" : $"{songs.Count} songs";
+
+            var levels = songs.SelectMany(SongGroupBuilder.SlotCharts).Select(SongGroupBuilder.LevelOf).ToList();
+            int min = levels.Min(), max = levels.Max();
+            return min == max
+                ? $"Drum level {ChartLevelFormatter.FormatHundredths(min)}"
+                : $"Drum levels {SongGroupBuilder.FormatRange(min, max)}";
+        }
+
         /// <summary>
         /// The brush font writes 1 and 0 like I and O, so where a brush title is drawn a
         /// Recent row's play speed goes before the artist instead.
@@ -58,17 +83,28 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         bool ShowSearch, string TabName, string Filter, string Position, string Total)
     {
         public static NeonListHeading For(
-            SongSelectionTab tab, int selectedIndex, int songCount, string filterSummary)
+            SongSelectionTab tab, int selectedIndex, int songCount, string filterSummary,
+            SongListNode? openFolder)
         {
             // The list wraps, so its selected index runs past both ends.
             int position = songCount > 0 ? ((selectedIndex % songCount) + songCount) % songCount + 1 : 0;
             bool allSongs = tab == SongSelectionTab.AllSongs;
             return new(
                 allSongs,
-                SongSelectionNeonLayout.Tabs.For(tab).Heading,
+                NameFor(tab, openFolder),
                 allSongs ? filterSummary : "",
                 position.ToString("00", CultureInfo.InvariantCulture),
                 " / " + songCount.ToString("00", CultureInfo.InvariantCulture));
+        }
+
+        private static string NameFor(SongSelectionTab tab, SongListNode? openFolder)
+        {
+            var name = SongSelectionNeonLayout.Tabs.For(tab).Heading;
+            return openFolder?.Group is not { } group
+                ? name
+                : group.Kind == SongGroupKind.Level
+                    ? $"{name} › {SongGroupBuilder.FormatRange(group.MinLevel, group.MaxLevel)}"
+                    : $"{name} › {openFolder.DisplayTitle.ToUpperInvariant()}";
         }
     }
 }

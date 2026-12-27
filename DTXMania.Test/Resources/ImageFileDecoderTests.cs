@@ -127,6 +127,24 @@ public class ImageFileDecoderTests : IDisposable
         Assert.Equal(new byte[] { 255, 0, 0, 255 }, image.Pixels[12..16]);
     }
 
+    [Fact]
+    public void Halves_ShouldAverageDownToOnePixel()
+    {
+        static byte[] Pixel(byte value) => [value, value, value, 255];
+        var image = new DecodedImage(
+            4, 2,
+            [
+                .. Pixel(0), .. Pixel(40), .. Pixel(100), .. Pixel(100),
+                .. Pixel(80), .. Pixel(120), .. Pixel(200), .. Pixel(200)
+            ]);
+
+        var levels = image.Halves().ToList();
+
+        Assert.Equal(new[] { (2, 1), (1, 1) }, levels.Select(level => (level.Width, level.Height)));
+        Assert.Equal([.. Pixel(60), .. Pixel(150)], levels[0].Pixels);
+        Assert.Equal(Pixel(105), levels[1].Pixels);
+    }
+
     [Theory]
     [InlineData(2, 1, 44, 2, 1)]     // already small: kept at its own size
     [InlineData(100, 10, 44, 44, 10)] // only the long side shrinks

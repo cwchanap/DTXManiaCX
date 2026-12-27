@@ -15,6 +15,17 @@ namespace DTXMania.Game.Lib.Stage.Neon
         /// <summary>The colour of a difficulty slot, 0 to 4.</summary>
         public static Color Tier(int tier) => Tiers[Math.Clamp(tier, 0, Tiers.Length - 1)];
 
+        /// <summary>The colour of a level folder, by its lowest level in hundredths.</summary>
+        public static Color LevelBand(int level) => level switch
+        {
+            < 300 => new(56, 216, 255),
+            < 500 => new(63, 232, 176),
+            < 650 => new(255, 204, 54),
+            < 800 => new(255, 138, 61),
+            < 900 => new(255, 63, 85),
+            _ => new(207, 101, 255)
+        };
+
         /// <summary>CSS color-mix: <paramref name="share"/> of the first colour, the rest of the second.</summary>
         public static Color Mix(Color first, Color second, float share) => Color.Lerp(second, first, share);
 
@@ -79,6 +90,30 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public static readonly Color ScrollThumb = new(89, 249, 255);
         public static readonly Color ScrollGlow = Clear(3, 204, 255, 16);
         public static readonly Color Message = new(183, 201, 239);
+
+        // Folders made by the By level and By artist tabs.
+        public static readonly Color FolderTile = new(11, 20, 64);
+        public const float LevelBandShare = 0.62f;
+        public static readonly Color LevelTileShadow = new(5, 7, 41);
+        public static readonly Color LevelTileCaption = Clear(232, 251, 255, 217);
+        public static readonly Color SelectedCountShadow = new(0, 38, 122);
+        public static readonly Color FolderMosaic = new(13, 21, 73);
+        public static readonly Color BadgeRing = new(127, 246, 255);
+        public static readonly Color BadgeFill = new(10, 26, 85);
+        public static readonly Color BadgeGlow = Clear(46, 230, 255, 26);
+        public static readonly Color OpenHint = new(223, 248, 255);
+        public static readonly Color FolderSongEdge = new(95, 212, 255);
+        public static readonly (float, Color)[] FolderSongStops =
+        {
+            (0f, Clear(29, 47, 107, 221)), (0.6f, Clear(12, 20, 64, 221)), (1f, Clear(28, 29, 82, 221))
+        };
+        public static readonly Color FolderSongArtist = new(173, 192, 235);
+        public static readonly Color JacketEdge = Clear(170, 199, 255, 136);
+        public static readonly Color ChipBase = new(10, 16, 53);
+        public const float ChipTierShare = 0.26f;
+        public static readonly Color RangeNote = new(255, 224, 138);
+        public static readonly Color RangeNoteEdge = new(122, 108, 88);
+        public static readonly Color RangeNoteFill = new(36, 33, 47);
 
         // Header and footers.
         public static readonly Color TabCaption = new(203, 219, 255);

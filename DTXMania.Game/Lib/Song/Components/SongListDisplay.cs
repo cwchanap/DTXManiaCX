@@ -251,6 +251,15 @@ namespace DTXMania.Game.Lib.Song.Components
         /// <summary>Largest side a bar's jacket is decoded at; set before the list is filled.</summary>
         internal int ThumbnailSize { get; set; } = SongSelectionUILayout.SongBars.PreviewImageSize;
 
+        /// <summary>
+        /// Largest side the jackets of a folder built by <see cref="SongGroupBuilder"/> are
+        /// decoded at, or 0 for a layout that shows none. Set before the list is filled.
+        /// </summary>
+        internal int FolderJacketSize { get; set; }
+
+        /// <summary>How many of a built folder's songs show their jackets.</summary>
+        internal const int FolderJacketCount = 4;
+
         /// <summary>False for a layout that draws its own titles (HPA-1107).</summary>
         internal bool RenderTitleTextures { get; set; } = true;
 
@@ -1962,39 +1971,60 @@ namespace DTXMania.Game.Lib.Song.Components
 
         /// <summary>
         /// Starts the off-thread jacket decode for a score bar once, shrunk to
-        /// <see cref="ThumbnailSize"/> (NX's bar thumbnail by default). The result is dropped if the bar
-        /// left the cache meanwhile.
+        /// <see cref="ThumbnailSize"/> (NX's bar thumbnail by default). A built folder asks for
+        /// the jackets of its first songs instead. The result is dropped if the bar left the
+        /// cache meanwhile.
         /// </summary>
         private void RequestPreviewImage(SongBarInfo barInfo)
         {
             if (barInfo.PreviewImageRequested)
                 return;
 
-            if (barInfo.BarType != BarType.Score || AssetLoader == null)
+            bool isFolder = FolderJacketSize > 0 && barInfo.SongNode.Group != null;
+            if ((barInfo.BarType != BarType.Score && !isFolder) || AssetLoader == null)
                 return;
 
             barInfo.PreviewImageRequested = true;
 
-            var path = SongBarRenderer.GetResolvedPreviewImagePath(barInfo.SongNode);
+            if (isFolder)
+            {
+                var songs = barInfo.SongNode.Children;
+                barInfo.FolderJackets = new ITexture?[Math.Min(songs.Count, FolderJacketCount)];
+                for (int i = 0; i < barInfo.FolderJackets.Length; i++)
+                {
+                    int index = i;
+                    LoadJacket(
+                        barInfo, songs[i], FolderJacketSize, mipmaps: true,
+                        jacket => barInfo.FolderJackets[index] = jacket);
+                }
+                return;
+            }
+
+            LoadJacket(barInfo, barInfo.SongNode, ThumbnailSize, mipmaps: false, jacket =>
+            {
+                barInfo.PreviewImage?.RemoveReference();
+                barInfo.PreviewImage = jacket;
+            });
+        }
+
+        private void LoadJacket(SongBarInfo barInfo, SongListNode song, int size, bool mipmaps, Action<ITexture> onLoaded)
+        {
+            var path = SongBarRenderer.GetResolvedPreviewImagePath(song);
             if (path == null || _failedPreviewImagePaths.Contains(path))
                 return;
 
-            AssetLoader.LoadTexture(
+            AssetLoader!.LoadTexture(
                 () => path,
                 () => !barInfo.Released,
                 result =>
                 {
                     if (result.Texture != null)
-                    {
-                        barInfo.PreviewImage?.RemoveReference();
-                        barInfo.PreviewImage = result.Texture;
-                    }
+                        onLoaded(result.Texture);
                     else if (result.CacheableFailure)
-                    {
                         _failedPreviewImagePaths.Add(path);
-                    }
                 },
-                ThumbnailSize);
+                size,
+                mipmaps);
         }
 
         private ITexture? RentTitleTarget()
@@ -2024,6 +2054,9 @@ namespace DTXMania.Game.Lib.Song.Components
 
             barInfo.PreviewImage?.RemoveReference();
             barInfo.PreviewImage = null;
+            foreach (var jacket in barInfo.FolderJackets)
+                jacket?.RemoveReference();
+            barInfo.FolderJackets = Array.Empty<ITexture?>();
             barInfo.ClearLamp = null;
         }
 

@@ -16,9 +16,10 @@ internal sealed class FakeBackgroundAssetLoader : IBackgroundAssetLoader
     public List<SoundRequest> SoundRequests { get; } = new();
 
     public Task LoadTexture(
-        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0)
+        Func<string?> resolvePath, Func<bool> isStillWanted, Action<TextureLoadResult> onLoaded, int thumbnailSize = 0,
+        bool mipmaps = false)
     {
-        TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded, thumbnailSize));
+        TextureRequests.Add(new TextureRequest(resolvePath, isStillWanted, onLoaded, thumbnailSize, mipmaps));
         return Task.CompletedTask;
     }
 
@@ -32,7 +33,8 @@ internal sealed class FakeBackgroundAssetLoader : IBackgroundAssetLoader
         Func<string?> ResolvePath,
         Func<bool> IsStillWanted,
         Action<TextureLoadResult> OnLoaded,
-        int ThumbnailSize = 0)
+        int ThumbnailSize = 0,
+        bool Mipmaps = false)
     {
         public bool Complete(ITexture? texture, bool cacheableFailure = false)
         {

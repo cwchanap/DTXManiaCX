@@ -57,6 +57,47 @@ namespace DTXMania.Game.Lib.Stage.Neon
             return new Rectangle(box.X + column, box.Y, 1, box.Height - notch);
         }
 
+        /// <summary>
+        /// A filled circle as one strip per pixel row, with a part-covered pixel at each end
+        /// so that its edge is soft.
+        /// </summary>
+        public static IReadOnlyList<(Rectangle Bounds, float Coverage)> Disc(Vector2 center, float radius)
+        {
+            var strips = new List<(Rectangle, float)>();
+            int bottom = (int)MathF.Ceiling(center.Y + radius);
+            for (int y = (int)MathF.Floor(center.Y - radius); y < bottom; y++)
+            {
+                float away = y + 0.5f - center.Y;
+                float half = MathF.Sqrt(MathF.Max(0f, radius * radius - away * away));
+                int left = (int)MathF.Ceiling(center.X - half);
+                int right = (int)MathF.Floor(center.X + half);
+                if (right <= left)
+                    continue;
+
+                strips.Add((new Rectangle(left, y, right - left, 1), 1f));
+                if (left - (center.X - half) is > 0f and var leftEdge)
+                    strips.Add((new Rectangle(left - 1, y, 1, 1), leftEdge));
+                if (center.X + half - right is > 0f and var rightEdge)
+                    strips.Add((new Rectangle(right, y, 1, 1), rightEdge));
+            }
+            return strips;
+        }
+
+        /// <summary>A left to right gradient as plain pieces of <paramref name="step"/> pixels.</summary>
+        public static IReadOnlyList<(Rectangle Bounds, Color Color)> GradientSteps(
+            Rectangle bounds, int step, IReadOnlyList<(float At, Color Color)> stops)
+        {
+            var steps = new List<(Rectangle, Color)>();
+            for (int x = 0; x < bounds.Width; x += step)
+            {
+                int width = Math.Min(step, bounds.Width - x);
+                steps.Add((
+                    new Rectangle(bounds.X + x, bounds.Y, width, bounds.Height),
+                    ColorAt(stops, (x + width / 2f) / bounds.Width)));
+            }
+            return steps;
+        }
+
         /// <summary>The smallest part of a cell that holds what shows in it; the cell when nothing does.</summary>
         public static Rectangle OpaqueBounds(Color[] pixels, int sheetWidth, Rectangle cell)
         {
