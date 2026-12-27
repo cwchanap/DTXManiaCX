@@ -24,7 +24,7 @@ In scope, as one PR:
 Non-goals:
 
 - By author (DTXCX-87), Latest songs (DTXCX-85) and Delete (DTXCX-96). The mockups' `DEL Delete` hint is not drawn here.
-- Search & Filter in the new tabs. It stays on All Songs, and so does its footer hint.
+- Search & Filter in the new tabs. It stays on All Songs; how it is opened does not change (section 4).
 - Changes to the song database, scanning or files on disk.
 - Remembering the tab after the game is closed.
 - New art. The icons are already in `ui_icons.png`. NX skins keep the tab display they have today.
@@ -45,7 +45,7 @@ By author later adds one builder rule and one browse state. That is the only ext
 
 ### 2. Folders
 
-The builder walks all songs of the applied library snapshot, through every folder. A song that appears twice in the tree counts once. Songs without a drum-slot chart are left out.
+The builder walks all songs of the applied library snapshot, through every folder. A song that appears twice in the tree counts once. A song's difficulties are the ones All Songs shows for it: the first five of `GetDifficultySlotCharts`. A song without a drum level therefore stands at the level the game shows for it today, for example 5.00. Only songs without any chart are left out.
 
 **By level.** 24 fixed ranges, lower bound included: 0.00–2.99, 3.00–3.99, 4.00–4.99, then steps of 0.50 up to 7.99, steps of 0.20 up to 8.99, steps of 0.10 up to 9.89, and 9.90–9.99, which also takes everything above. The level is the one the game shows (`GetDrumSlotLevel` with the rules of `ChartLevelFormatter`), compared as whole hundredths, so 2.99 and 3.00 never round into the wrong folder. Formatter and builder share one conversion. Empty folders are hidden. Folders go from low to high; songs by their lowest level in the range, then by title.
 
@@ -55,15 +55,14 @@ Folders are built when a new tab is first opened during a visit, and again when 
 
 ### 3. Only the difficulties in range
 
-A song in a level folder is a **view node**: a second `SongListNode` for the same database song that lists only the charts in range. Its score slots and difficulty names are lined up with those charts, and the score objects are shared, not copied.
+A song in a level folder is a **view node**: a second `SongListNode` for the same database song that lists only the charts in range. Its difficulty names and its scores for every play speed are copied into slots that match those charts, through `PublishScoreVariants`. Its `DatabaseChart` stays the one of the library's node, even when that chart is out of range. The jacket and the preview sound come from it, so both are the same as on All Songs. The chart to play never does, because the view node has its own list.
 
-Every consumer already picks its charts from the node: the CX Neon cards, the NX status panel, the clear lamp, Left/Right, the hi-hat double hit, Random, loading, gameplay and results. They stay in range without knowing about levels. Three rules go with it:
+Every consumer already picks its charts from the node: the CX Neon cards, the NX status panel, the clear lamp, Left/Right, the hi-hat double hit, Random, loading, gameplay and results. They stay in range without knowing about levels. Two rules go with it:
 
 - The difficulty cursor stays the player's preference. Passing a song with fewer charts does not change it.
-- Left/Right and the hi-hat step from the chart shown on the row. Today stepping back starts from the raw cursor and does nothing when that lies past the song's last chart, which short lists would make common.
-- Only the five slots song select can reach are considered, as on All Songs.
+- Left/Right and the hi-hat share one pure step function. It starts from the chart shown on the row (`ResolveEffectiveDifficultyIndex`). With fewer than two difficulties it does nothing: no new cursor, no event, no sound. Today both directions start from the raw cursor. With the cursor on MASTER and a one-chart row, Right would reset the preference to BASIC, and Left would do nothing on a longer row. This applies to All Songs too.
 
-Bookmarks work unchanged, because both nodes point at the same database song. Scores are read when the folders are built, so a normal return from a song shows the new score. A save that finishes after its timeout, with song select already open, appears on the next visit, as on the Recent tab.
+Bookmarks work unchanged, because both nodes point at the same database song. Scores are read when the folders are built, which happens on every visit, so a normal return from a song shows the new score. A save that finishes after its timeout, with song select already open, appears on the next visit, as on the Recent tab.
 
 *Rejected:* passing a "current range" to every panel, stepper and stage. It touches about ten places, and one forgotten place starts a chart outside the range.
 
@@ -72,17 +71,26 @@ Bookmarks work unchanged, because both nodes point at the same database song. Sc
 Opening, Back and the Back and Random rows work as in All Songs folders, on keys, pads and clicks. "Is this All Songs?" checks in the stage are split by meaning: folder browsing applies to three tabs, Search & Filter to All Songs only. Specific points:
 
 - An active All Songs filter must not affect the new tabs. Today `HandleActivateInput` and the status panel's folder hint look at the filter without checking the tab, so Enter would not open a folder.
+- Backspace opens Search & Filter on All Songs only. Two floor tom hits keep working from every tab, as today: they jump to All Songs and open it there. The first hit already changes the tab, so the second cannot depend on the tab it lands on.
 - Random at the top of a new tab picks from all its folders, whatever the "random from sub-boxes" setting says. In a level folder it starts a chart in range.
 - Escape, left crash or the Back row leaves a folder and selects that folder in the list. At the top of a tab, Escape goes to the title screen.
 - The empty-library message and the preview picture follow the All Songs rules.
 
-**Remembering the place.** Each folder tab keeps its browse state. Recent and Bookmarks keep only the selected song, and apply it when their rows arrive, because they load in the background. On return, folder and song are found again by a stable key: the path for a disk folder, `level:700` or `artist:<name>` for ours, and the existing song identity. If the folder is gone, the tab shows its top level. If only the song is gone, the first row is selected. This also covers a library reload from Config.
+**Remembering the place.** Each folder tab keeps its browse state. On return, folder and song are found again by a stable key: the path for a disk folder, `level:700` or `artist:<name>` for ours, and the existing song identity. If the folder is gone, the tab shows its top level. If only the song is gone, the first row is selected. This also covers a library reload from Config.
+
+Recent and Bookmarks load in the background, after the visit has started. While their list is still empty, today's code clears the selection. So these two tabs follow their own rule:
+
+- Each remembers the identity of the last song selected in it. An empty list, a reload or the automatic jump to the first row never changes it.
+- Entering the tab, also at the start of a visit, arms one restore. When rows arrive and the tab is still open, the song is selected and the restore is spent. If the song is gone, the first row stays.
+- Moving in the list or changing the tab before that cancels the restore, so a slow load never pulls the player back.
 
 The video recorder prepares a chart on All Songs, wherever the player was. That stays.
 
 ### 5. CX Neon look
 
-**Header.** The slots become 79 px wide with 4 px between them, a pitch of 83 px. Seven of them fit from x 667 to 1244, so DTXCX-87 and DTXCX-85 only add a table entry. The width no longer changes with the labels: a label goes under its icon as one short word (ALL, RECENT, BOOKMARKS, LEVEL, ARTIST) in the condensed face that is already loaded. The drum/keyboard switch and its click areas move 40 px to the left. By level uses the difficulty bars icon (cell 14), By artist the microphone (cell 20).
+**Header.** The slots become 79 px wide with 4 px between them, a pitch of 83 px. The tabs stay aligned to the right edge at x 1244. The five of this PR start at x 833 and seven will start at x 667, so DTXCX-87 and DTXCX-85 only add a table entry. The width no longer changes with the labels: a label goes under its icon as one short word (ALL, RECENT, BOOKMARKS, LEVEL, ARTIST) in the condensed face that is already loaded. The drum/keyboard switch and its click areas move 40 px to the left, as in the mockup. The image files of the switch and the first of seven tabs then overlap by 8 px, but only in their transparent margins: the visible switch ends at x 653, and the visible tab edge starts at x 660 at its lowest point. Click areas do not overlap.
+
+**Icons.** By level uses the difficulty bars (cell 14), By artist the microphone (cell 20). `NeonIcon` ends at cell 16 and is numbered by position, so the new entry gets its cell number explicitly. The microphone is in the sixth row of `ui_icons.png`, while the size check accepts five rows. It now asks for six; a skin with a shorter sheet falls back as it does for any wrong sheet.
 
 **Rows.** Only folders built by us get the new parts: a level badge or a 2x2 mosaic of jackets on the left, the folder icon before the name, and the song count on the right. The selected row adds a second line: `6 songs` for a level, `Drum levels 2.30 – 9.10` for an artist. Badge and count colours follow the mockup's six level bands. With fewer than four songs the mosaic repeats jackets.
 
@@ -90,7 +98,7 @@ The video recorder prepares a chart on All Songs, wherever the player was. That 
 
 **Inside a folder.** The heading reads `BY LEVEL › 7.00 – 7.49` or `BY ARTIST › SIGNAL COAST`. When a level folder hides charts of the selected song, the note `Only charts in 7.00 – 7.49` stands above the cards. One chart uses the existing single wide card.
 
-Mosaics use the list's jacket loading: off the update thread, shrunk to the size drawn, and released with the row.
+**Jackets.** The list's existing bar cache holds them. A bar of a folder built by us loads up to four jackets instead of one, off the update thread, and releases them with the bar. They are decoded once at 128 px, which fits the quarter of the large mosaic. The left panel reads the selected folder's bar, both for the mosaic and for the four songs under it. There is no second cache and no new loading path.
 
 ### 6. NX skins
 
@@ -119,6 +127,11 @@ Folders are ordinary BOX bars, so they need no new drawing. The status panel sho
 - **Moving All Songs into the shared browse state** touches code with many tests, but avoids a second and third copy of folder navigation. It is done first, on its own commit, with no change in behaviour.
 - **The place is not saved to disk.** A restart opens All Songs.
 - **Random in By level** picks a song-in-folder entry, so a song with charts in four ranges is four times as likely as one with a single chart. All entries are equally likely, which is simple and good enough.
+
+## Risks
+
+- `SongSelectionStage.cs` has 3,900 lines, and nine test files reach its navigation fields by reflection. The move into `SongBrowseState` therefore comes first and changes no behaviour. The later steps build on a green suite.
+- A view node that lines up a wrong score or name would show another chart's result. The builder tests cover this, and the acceptance checks compare the note count of the played chart.
 
 ## Choices where the ticket and mockups leave room
 
