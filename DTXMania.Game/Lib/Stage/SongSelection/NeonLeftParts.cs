@@ -24,8 +24,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
             var (title, subtitle) = content.Kind switch
             {
+                NeonContentKind.Folder when content.Folder is { } folder => (content.Title, folder.Subtitle),
                 NeonContentKind.Folder =>
-                    (SongBarRenderer.GetBoxDisplayTitle(content.Title), content.Folder?.Subtitle ?? content.FolderSummary),
+                    (SongBarRenderer.GetBoxDisplayTitle(content.Title), content.FolderSummary),
                 NeonContentKind.Back => (SongBarRenderer.BackBoxDisplayText, ""),
                 _ => (SongBarRenderer.RandomDisplayText, "")
             };

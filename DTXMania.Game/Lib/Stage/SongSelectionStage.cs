@@ -106,6 +106,9 @@ namespace DTXMania.Game.Lib.Stage
         // The folder whose songs the list shows. The game API thread reads it.
         private SongListNode? _openFolder;
 
+        /// <summary>Stands for the Random row in <see cref="_rememberedRows"/>: every list makes its own.</summary>
+        private const string RandomRow = "random";
+
         // The row to select when a tab's rows are put into the list, by stable identity, and
         // the tab whose rows the list holds now.
         private readonly Dictionary<SongSelectionTab, string?> _rememberedRows = new();
@@ -989,7 +992,7 @@ namespace DTXMania.Game.Lib.Stage
 
             // Add all songs and folders
             displayList.AddRange(nodes);
-            displayList.Add(SongListNode.CreateRandomNode());
+            displayList.Add(selected?.Type == NodeType.Random ? selected : SongListNode.CreateRandomNode());
             ShowRows(displayList, selected);
         }
 
@@ -2171,7 +2174,10 @@ namespace DTXMania.Game.Lib.Stage
             RememberRow();
             _listedTab = _tabs.ActiveTab;
             _openFolder = null;
-            var row = FindVisibleSongByIdentity(_rememberedRows.GetValueOrDefault(_listedTab));
+            var remembered = _rememberedRows.GetValueOrDefault(_listedTab);
+            var row = remembered == RandomRow
+                ? SongListNode.CreateRandomNode()
+                : FindVisibleSongByIdentity(remembered);
 
             _songListDisplay.ShowEmptyListMessage = _tabs.ActiveTab.HasFolders();
             if (_tabs.ActiveTab == SongSelectionTab.RecentPlays)
@@ -2196,7 +2202,8 @@ namespace DTXMania.Game.Lib.Stage
         private void RememberRow()
         {
             if (_songListDisplay?.DestinationSong is { } row)
-                _rememberedRows[_listedTab] = GetStableSelectionIdentity(row);
+                _rememberedRows[_listedTab] =
+                    row.Type == NodeType.Random ? RandomRow : GetStableSelectionIdentity(row);
         }
 
         /// <summary>Puts the rows on screen with the given one selected, else the first.</summary>
