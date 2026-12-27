@@ -37,8 +37,8 @@ Non-goals:
 | -- | -- |
 | `SongGroupBuilder` (new, `Lib/Song`) | Pure function: library songs in, folder nodes out. Holds the level ranges and the artist rules. No UI, no database |
 | `SongGroupInfo` (new, on `SongListNode`) | Marks a folder as built by us: kind, stable key, and for a level folder its range |
-| `SongBrowseState` (new, `Lib/Stage/SongSelection`) | One folder tab's place: top-level list, open folders, current list, breadcrumb, selected row |
-| `SongSelectionStage` | Uses the active tab's browse state for opening, going back, restoring and showing a list. Owns input and policy as today |
+| `SongBrowseState` (new, `Lib/Stage/SongSelection`) | One folder tab's place: top-level list, open folders, current list, breadcrumb |
+| `SongSelectionStage` | Uses the active tab's browse state for opening, going back, restoring and showing a list. Owns input and policy as today, and the remembered row of every tab |
 | `SongSelectionTabs` | Active tab plus the Recent and Bookmarks lists as today. Keeps the active tab between visits |
 
 By author later adds one builder rule and one browse state. That is the only extension point; there is no plug-in system for tabs.
@@ -55,7 +55,7 @@ Folders are built when a new tab is first opened during a visit, and again when 
 
 ### 3. Only the difficulties in range
 
-A song in a level folder is a **view node**: a second `SongListNode` for the same database song that lists only the charts in range. Its difficulty names and its scores for every play speed are copied into slots that match those charts, through `PublishScoreVariants`. Its `DatabaseChart` stays the one of the library's node, even when that chart is out of range. The jacket and the preview sound come from it, so both are the same as on All Songs. The chart to play never does, because the view node has its own list.
+A song in a level folder is a **view node**: a second `SongListNode` for the same database song that lists only the charts in range. Its difficulty names and its scores for every play speed are copied into slots that match those charts. The scores are copied when the node is first shown or counted, which keeps the build under the 50 ms of section 2. Its `DatabaseChart` stays the one of the library's node, even when that chart is out of range. The jacket and the preview sound come from it, so both are the same as on All Songs. The chart to play never does, because the view node has its own list.
 
 Every consumer already picks its charts from the node: the CX Neon cards, the NX status panel, the clear lamp, Left/Right, the hi-hat double hit, Random, loading, gameplay and results. They stay in range without knowing about levels. Three rules go with it:
 
@@ -65,7 +65,7 @@ Every consumer already picks its charts from the node: the CX Neon cards, the NX
 
 Bookmarks work unchanged, because both nodes point at the same database song. The folders are built on every visit, so a normal return from a song shows the new score.
 
-A save can also finish late, with song select already open. It updates the shared chart, which the card reads, and publishes a new score map on the library's node, which a copy would miss. So a view node remembers its library node and the score map it copied. The stage compares the two maps before it shows a view node or counts CLEARED for a folder, and in the check it already runs for the selected row on every update. If they differ, the scores are copied again. Card, record and CLEARED count then always describe the same save.
+A save can also finish late, with song select already open. It updates the shared chart, which the card reads, and publishes a new score map on the library's node, which a copy would miss. So a view node remembers its library node and the score map it copied, if any. The stage compares the two maps before it shows a view node or counts CLEARED for a folder, and in the check it already runs for the selected row on every update. If they differ, the scores are copied again. Card, record and CLEARED count then always describe the same save.
 
 *Rejected:* passing a "current range" to every panel, stepper and stage. It touches about ten places, and one forgotten place starts a chart outside the range.
 
