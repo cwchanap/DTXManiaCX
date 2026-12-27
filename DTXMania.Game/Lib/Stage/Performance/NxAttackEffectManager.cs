@@ -108,6 +108,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private readonly NxAttackEffectSettings _settings;
         private readonly Random _random;
+        private readonly LaneGeometry _geometry;
         private readonly IResourceManager? _resourceManager;
         private readonly List<PrimarySparkInstance> _primarySparks = new List<PrimarySparkInstance>();
         private readonly List<ParticleInstance> _particles = new List<ParticleInstance>();
@@ -122,7 +123,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public NxAttackEffectManager(
             IResourceManager resourceManager,
             NxAttackEffectSettings? settings = null,
-            Random? random = null)
+            Random? random = null,
+            LaneGeometry? geometry = null)
         {
             ArgumentNullException.ThrowIfNull(resourceManager);
 
@@ -130,6 +132,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // Production uses a runtime-seeded random so particle motion varies across
             // sessions. Tests inject an explicit Random (e.g. new Random(0)) for determinism.
             _random = random ?? new Random();
+            _geometry = geometry ?? LaneGeometry.Classic;
             _resourceManager = resourceManager;
             _nxChipSheet = NoteRenderer.UsesNxChipSheet(resourceManager.CurrentTheme ?? SkinTheme.Empty);
 
@@ -190,7 +193,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
             }
 
-            var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(lane);
+            var origin = new Vector2(_geometry.CentreX(lane), _geometry.HitLineY);
             var artLane = GetArtLane(lane, channel, colorCodedLeftBass);
             if (_laneSparkTextures[artLane] != null)
             {
