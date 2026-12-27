@@ -78,12 +78,12 @@ Two commits, so that a regression can be told apart:
 
 ### Task 8: Final gates
 
-- [ ] Measure the builder: both tabs for 5,000 generated songs with five difficulties, Release build, median of ten runs. Put the number in the PR. Above 50 ms, the build moves to the background worker (spec section 2). This is a separate run, not a CI test with a time limit, because a busy CI machine would make it fail at random.
-- [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
-- [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj` and `dotnet test DTXMania.Automation.Tests/DTXMania.Automation.Tests.csproj`
-- [ ] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and the two smoke tests of Task 7
-- [ ] Update the song select part of `CLAUDE.md` for the new units
+- [x] Measure the builder: both tabs for 5,000 generated songs with five difficulties, Release build, median of ten runs. Put the number in the PR. Above 50 ms, the build moves to the background worker (spec section 2). This is a separate run, not a CI test with a time limit, because a busy CI machine would make it fail at random.
+- [x] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
+- [x] `dotnet test DTXMania.Test/DTXMania.Test.csproj` and `dotnet test DTXMania.Automation.Tests/DTXMania.Automation.Tests.csproj`
+- [x] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
+- [x] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and the two smoke tests of Task 7
+- [x] Update the song select part of `CLAUDE.md` for the new units
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 

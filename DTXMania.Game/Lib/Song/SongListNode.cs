@@ -47,9 +47,11 @@ namespace DTXMania.Game.Lib.Song
     /// </summary>
     public class SongListNode
     {
-        private readonly object _scoreVariantLock = new();
-        private IReadOnlyDictionary<ScoreVariantKey, SongScore> _scoreVariants =
+        private static readonly IReadOnlyDictionary<ScoreVariantKey, SongScore> NoScoreVariants =
             CreateReadOnlyVariantMap(new Dictionary<ScoreVariantKey, SongScore>());
+
+        private readonly object _scoreVariantLock = new();
+        private IReadOnlyDictionary<ScoreVariantKey, SongScore> _scoreVariants = NoScoreVariants;
 
         #region Core Properties
 

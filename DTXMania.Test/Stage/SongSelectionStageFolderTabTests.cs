@@ -816,7 +816,7 @@ public class SongSelectionStageFolderTabTests
         public int CursorSounds { get; private set; }
 
         public string Breadcrumb => _breadcrumb.Text;
-        public string[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
+        public string?[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
         public SongListNode? Selected => Display.SelectedSong;
         public int Difficulty => GetPrivateField<int>(Stage, "_currentDifficulty");
         public SongChart? ShownChart => Selected.GetCurrentDifficultyChart(Difficulty);

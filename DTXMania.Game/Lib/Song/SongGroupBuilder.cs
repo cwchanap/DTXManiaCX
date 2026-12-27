@@ -31,14 +31,12 @@ namespace DTXMania.Game.Lib.Song
             foreach (var song in CollectSongs(rootNodes))
             {
                 var charts = SlotCharts(song);
-                var slotsByRange = Enumerable.Range(0, charts.Count)
-                    .GroupBy(slot => RangeIndexOf(LevelOf(charts[slot])));
-                foreach (var range in slotsByRange)
+                var levels = charts.ConvertAll(LevelOf);
+                var ranges = levels.ConvertAll(RangeIndexOf);
+                foreach (int range in ranges.Distinct())
                 {
-                    var slots = range.ToList();
-                    folders[range.Key].Add((
-                        CreateView(song, charts, slots),
-                        slots.Min(slot => LevelOf(charts[slot]))));
+                    var slots = Enumerable.Range(0, charts.Count).Where(slot => ranges[slot] == range).ToArray();
+                    folders[range].Add((CreateView(song, charts, slots), slots.Min(slot => levels[slot])));
                 }
             }
 
@@ -95,9 +93,10 @@ namespace DTXMania.Game.Lib.Song
             $"{ChartLevelFormatter.FormatHundredths(min)} – {ChartLevelFormatter.FormatHundredths(max)}";
 
         /// <summary>
-        /// Copies the scores of a level folder's entry again when its library node has new
-        /// ones. A save that finishes late updates only the library's node. Does nothing for
-        /// other nodes.
+        /// Copies the scores of a level folder's entry from its library node, before the first
+        /// use and again when that node has new ones: a save that finishes late updates only the
+        /// library's node. Building the folders leaves this out, as it would double their time.
+        /// Does nothing for other nodes.
         /// </summary>
         internal static void RenewScores(SongListNode? node)
         {
@@ -194,14 +193,14 @@ namespace DTXMania.Game.Lib.Song
 
         private static SongListNode CreateFolder(
             string title, SongGroupInfo group, IEnumerable<SongListNode> songs) => new()
-        {
-            Type = NodeType.Box,
-            Title = title,
-            BreadcrumbPath = title,
-            Group = group,
-            // Not AddChild: it would move the library's nodes out of their own folders.
-            Children = songs.ToList()
-        };
+            {
+                Type = NodeType.Box,
+                Title = title,
+                BreadcrumbPath = title,
+                Group = group,
+                // Not AddChild: it would move the library's nodes out of their own folders.
+                Children = songs.ToList()
+            };
 
         private static SongListNode CreateView(
             SongListNode song, IReadOnlyList<SongChart> charts, IReadOnlyList<int> slots)
@@ -225,7 +224,6 @@ namespace DTXMania.Game.Lib.Song
             };
             for (int slot = 0; slot < slots.Count; slot++)
                 view.DifficultyLabels[slot] = song.DifficultyLabels[slots[slot]];
-            RenewScores(view);
             return view;
         }
     }
