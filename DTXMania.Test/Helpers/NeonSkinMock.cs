@@ -96,6 +96,20 @@ internal sealed class NeonSkinMock
         TexturePath.NeonTransitionChipShade
     }.Concat(NeonConstants("Graphics/8_neon_"));
 
+    /// <summary>
+    /// Every gameplay file it must load: its own 7_neon_* files, the song select sky and
+    /// title swoosh, the icon and pad sheets, and the loading screen's difficulty chip.
+    /// </summary>
+    public static IEnumerable<string> PerformanceArtFiles() => new[]
+    {
+        TexturePath.NeonBackground,
+        TexturePath.NeonTitleSwoosh,
+        TexturePath.UiIcons,
+        TexturePath.PadCaps,
+        TexturePath.NeonTransitionChip,
+        TexturePath.NeonTransitionChipShade
+    }.Concat(NeonConstants("Graphics/7_neon_"));
+
     private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
@@ -135,7 +149,8 @@ internal sealed class NeonSkinMock
     private Mock<IResourceManager> CreateResources()
     {
         var resources = new Mock<IResourceManager>();
-        var known = SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles()).ToHashSet();
+        var known = SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles())
+            .Concat(PerformanceArtFiles()).ToHashSet();
         // One setup for all files: Moq is slow at dozens of setups with an out parameter.
         resources.Setup(r => r.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny))
             .Returns(new TryLoadTextureResult((string path, out ITexture texture) =>

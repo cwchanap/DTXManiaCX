@@ -153,6 +153,61 @@ namespace DTXMania.Test.Resources
                 $"CX Neon results texture is absent from manifest.json: {rel}");
         }
 
+        [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonPerformanceLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(PerformanceNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void PerformanceNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(PerformanceNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(PerformanceNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Performance.ComboStyle=meter" })));
+            Assert.False(PerformanceNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Performance.Layout=unknown" })));
+            Assert.False(PerformanceNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Performance.Layout=classic" })));
+            Assert.True(PerformanceNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Performance.Layout= NEON " })));
+        }
+
+        public static IEnumerable<object[]> NeonPerformanceTextures => new[]
+        {
+            new object[] { TexturePath.NeonPlayLanes },
+            new object[] { TexturePath.NeonPlayLaneTint },
+            new object[] { TexturePath.NeonPlayPadStrip },
+            new object[] { TexturePath.NeonPlayHitLine },
+            new object[] { TexturePath.NeonPlayChips },
+            new object[] { TexturePath.NeonPlayJudgements },
+            new object[] { TexturePath.NeonPlayCombo },
+            new object[] { TexturePath.NeonPlayLeftPanel },
+            new object[] { TexturePath.NeonPlayRightPanel },
+            new object[] { TexturePath.NeonPlayIcons },
+            new object[] { TexturePath.NeonPlayJacketFrame },
+            new object[] { TexturePath.NeonPlayBars }
+        };
+
+        [Theory]
+        [MemberData(nameof(NeonPerformanceTextures))]
+        public void CxNeonPack_ShouldShipEveryNewNeonPerformanceTexture(string rel)
+        {
+            var repoRoot = FindRepoRoot();
+            var packRoot = Path.Combine(repoRoot, "System");
+
+            Assert.Contains(rel, TexturePath.GetAllTexturePaths());
+            Assert.True(File.Exists(Path.Combine(packRoot, rel.Replace('/', Path.DirectorySeparatorChar))),
+                $"Missing CX Neon gameplay texture: {rel}");
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(repoRoot, "tools", "skingen", "manifest.json")));
+            Assert.True(doc.RootElement.GetProperty("assets").TryGetProperty(rel, out _),
+                $"CX Neon gameplay texture is absent from manifest.json: {rel}");
+        }
+
         /// <summary>
         /// HPA-736 contract: the shipped CX Neon theme must not carry a
         /// Config.ItemBarX override — the divider strip resolves to the derived

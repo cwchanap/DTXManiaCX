@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import tempfile
 import unittest
 
@@ -9,6 +10,7 @@ from PIL import Image, ImageChops
 
 import generate_source
 import neon_art
+import neon_gameplay
 import neon_result
 import neon_song_select
 import neon_song_transition
@@ -135,6 +137,149 @@ class NeonSongSelectArtTests(unittest.TestCase):
         left, top, right, bottom = fitted.getchannel("A").getbbox()
         self.assertLessEqual(abs(left - (96 - right)), 1)
         self.assertLessEqual(abs(top - (96 - bottom)), 1)
+
+
+class NeonGameplayArtTests(unittest.TestCase):
+    """DTXCX-93 Lanes gameplay art: new 7_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder()
+                     for rel, builder in neon_gameplay.pieces(generate_source.LANE_COLORS)}
+
+    def art(self, name):
+        return self.built["Graphics/7_neon_%s.png" % name]
+
+    def test_every_piece_has_a_texture_constant(self):
+        self.assertEqual(
+            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/7_neon_")},
+            set(self.built))
+
+    def test_every_piece_is_registered_with_its_size(self):
+        assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
+        for rel, image in self.built.items():
+            with self.subTest(rel=rel):
+                entry = assets[rel]
+                self.assertEqual((entry["width"], entry["height"]), image.size)
+                self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
+                self.assertEqual(image.mode, "RGBA")
+
+    def test_committed_art_matches_the_generator(self):
+        for rel, image in self.built.items():
+            path = os.path.join(skingen.REPO_ROOT, "System", rel)
+            with self.subTest(rel=rel), Image.open(path) as committed:
+                self.assertEqual(committed.size, image.size)
+                diff = ImageChops.difference(
+                    committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
+                self.assertLessEqual(
+                    max(high for _, high in diff.getextrema()), 2,
+                    "stale art: run generate_source.py, then skingen.py compose")
+
+    def test_no_prompt_is_written_for_gameplay_art(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = os.path.join(tmp, "manifest.json")
+            descriptors = os.path.join(tmp, "descriptors.json")
+            out = os.path.join(tmp, "PROMPTS.md")
+            with open(manifest, "w", encoding="utf-8") as f:
+                json.dump({"assets": {
+                    rel: {"width": image.width, "height": image.height, "optional": False,
+                          "recipe": {"type": "copy", "source": rel[len("Graphics/"):]}}
+                    for rel, image in self.built.items()}}, f)
+            with open(descriptors, "w", encoding="utf-8") as f:
+                json.dump({"families": {}, "assets": {}}, f)
+
+            self.assertEqual(skingen.render_prompts(manifest, descriptors, "S", out), [])
+
+            with open(out, encoding="utf-8") as f:
+                text = f.read()
+            for rel in self.built:
+                self.assertNotIn(rel, text)
+
+    def test_chips_take_their_colours_from_the_palette_with_the_bass_last(self):
+        palette = [(10 * i + 20, 200 - 15 * i, 90, 255) for i in range(10)]
+        sheet = neon_gameplay.chips(palette)
+        cell_w, _ = neon_gameplay.CHIP_CELL
+        margin = neon_gameplay.CHIP_MARGIN
+        # Row 5 of the body is the pure lane colour between the top light and the stripe.
+        colors = [sheet.getpixel((i * cell_w + margin + 30, margin + 5))[:3] for i in range(11)]
+
+        for seen, wanted in zip(colors, palette + [palette[5]]):
+            for a, b in zip(seen, wanted[:3]):
+                self.assertAlmostEqual(a, b, delta=25)
+        self.assertEqual(colors[10], colors[5])
+
+    def test_chip_body_is_62_by_15(self):
+        cell = self.art("chips").crop((0, 0) + neon_gameplay.CHIP_CELL)
+        body = cell.getchannel("A").point(lambda v: 255 if v > 250 else 0).getbbox()
+
+        self.assertEqual((body[2] - body[0], body[3] - body[1]), neon_gameplay.CHIP_BODY)
+
+    def test_judgment_words_stay_off_their_cell_edges(self):
+        sheet = self.art("judgements").getchannel("A")
+        pitch_x, pitch_y = neon_gameplay.WORD_PITCH
+        for rank, word in enumerate(neon_gameplay.WORDS):
+            for row in (0, 1):
+                cell = sheet.crop((rank * pitch_x, row * pitch_y,
+                                   rank * pitch_x + 80, row * pitch_y + 21))
+                # The glow fades out at the edge; outline and letters never reach it.
+                limit = 0 if row == 0 else 48
+                for edge in ((0, 0, 80, 1), (0, 20, 80, 21), (0, 0, 1, 21), (79, 0, 80, 21)):
+                    with self.subTest(word=word, row=row, edge=edge):
+                        self.assertLessEqual(cell.crop(edge).getextrema()[1], limit)
+
+    def test_letters_keep_their_counters_open(self):
+        # A letter's hole shows the dark outline, not the letter's own ink.
+        mask = neon_gameplay.judgement_word(3, False).convert("RGB")
+        light = [sum(mask.getpixel((x, y))) > 300 for y in (8,) for x in range(80)]
+        runs = sum(1 for before, now in zip([False] + light, light) if now and not before)
+
+        self.assertGreaterEqual(runs, 7, "P, O, O and R each show both sides of their hole")
+
+    def test_the_layout_steps_combo_digits_as_the_font_does(self):
+        path = os.path.join(skingen.REPO_ROOT, "DTXMania.Game", "Lib", "UI", "Layout",
+                            "PerformanceNeonLayout.cs")
+        with open(path, encoding="utf-8") as f:
+            listed = re.search(r"ComboAdvances[^{]*{([^}]*)}", f.read()).group(1)
+
+        self.assertEqual([int(v) for v in listed.split(",")], neon_gameplay.combo_advances())
+
+    def test_lane_frame_stands_outside_the_floor(self):
+        alpha = self.art("lanes").getchannel("A")
+        left = neon_gameplay.LANES_LEFT - 258
+        self.assertEqual(alpha.getpixel((left, 360)), 255)
+        self.assertEqual(alpha.getpixel((left - 1, 360)), 255)
+        self.assertLess(alpha.getpixel((0, 360)), 40)
+
+    def test_hit_line_is_three_white_rows_on_581(self):
+        line = self.art("hit_line").convert("RGBA")
+        rows = [y for y in range(line.height) if line.getpixel((350, y)) == (255, 255, 255, 255)]
+
+        self.assertEqual([561 + y for y in rows], [580, 581, 582])
+
+    def test_jacket_frame_is_open_behind_the_picture(self):
+        alpha = self.art("jacket_frame").getchannel("A")
+        centre = 110
+
+        self.assertEqual(alpha.crop((centre - 62, centre - 62, centre + 62, centre + 62))
+                         .getextrema()[1], 0)
+
+    def test_bar_stripes_repeat_every_12_px_so_any_cut_keeps_the_segments(self):
+        x, y, w, h = neon_gameplay.bar_rects()["life_stripes"]
+        row = [self.art("bars").getpixel((x + i, y + h // 2))[3] for i in range(w)]
+
+        self.assertEqual(row[:12], [0] * 10 + [row[10]] * 2)
+        self.assertGreater(row[10], 150)
+        self.assertEqual(row[12:24], row[:12])
+
+    def test_bar_edges_have_one_repeated_column_to_stretch(self):
+        for name, pad in (("life_edge", neon_gameplay.LIFE_EDGE_PAD),
+                          ("song_edge", neon_gameplay.SONG_EDGE_PAD)):
+            x, y, w, h = neon_gameplay.bar_rects()[name]
+            end = pad + neon_gameplay.EDGE_END
+            columns = {self.art("bars").crop((x + i, y, x + i + 1, y + h)).tobytes()
+                       for i in range(end, w - end)}
+            with self.subTest(name=name):
+                self.assertEqual(len(columns), 1)
 
 
 class NeonResultArtTests(unittest.TestCase):
@@ -1160,7 +1305,7 @@ class PromptsTests(unittest.TestCase):
 
     def test_prompts_skips_the_art_that_code_draws(self):
         for rel in ("Graphics/5_neon_header.png", "Graphics/6_neon_disk.png",
-                    "Graphics/8_neon_rays.png"):
+                    "Graphics/8_neon_rays.png", "Graphics/7_neon_chips.png"):
             with self.subTest(rel=rel):
                 manifest = self._write("manifest.json", {"assets": {
                     rel: {"width": 1280, "height": 112, "optional": False,
