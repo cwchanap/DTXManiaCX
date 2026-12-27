@@ -1435,11 +1435,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const double StarLifetimeSeconds = 0.34;
             public const double ChipFragmentLifetimeSeconds = 0.44;
             public const double WaveLifetimeSeconds = 0.42;
-
-            public static Vector2 GetEffectOrigin(int laneIndex)
-            {
-                return new Vector2(GetLaneX(laneIndex), JudgelineY);
-            }
         }
 
         /// <summary>
@@ -1515,16 +1510,6 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var sourceX = bankOrigin.X + (slot % ColumnsPerBank) * GlyphWidth;
                 var sourceY = bankOrigin.Y + (slot / ColumnsPerBank) * GlyphHeight;
                 return new Rectangle(sourceX, sourceY, GlyphWidth, GlyphHeight);
-            }
-
-            public static Vector2 GetLaneRunPosition(int laneIndex, int glyphCount)
-            {
-                if (glyphCount < 0)
-                    throw new ArgumentOutOfRangeException(nameof(glyphCount));
-                if (laneIndex < 0 || laneIndex >= LaneCount)
-                    throw new ArgumentOutOfRangeException(nameof(laneIndex));
-
-                return LaneGeometry.Classic.TimingNumberPosition(laneIndex, glyphCount);
             }
         }
 

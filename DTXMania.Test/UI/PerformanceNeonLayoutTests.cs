@@ -71,13 +71,13 @@ public class PerformanceNeonLayoutTests
     public void LaneSheetSlices_ShouldCutTheFrameFromTheFloor()
     {
         var left = PerformanceNeonLayout.LanesLeftFrame;
-        var floor = PerformanceNeonLayout.LanesFloor;
         var right = PerformanceNeonLayout.LanesRightFrame;
 
-        Assert.Equal((0, left.Right, floor.Right), (left.Left, floor.Left, right.Left));
+        Assert.Equal(0, left.Left);
         Assert.Equal(Sheet(TexturePath.NeonPlayLanes).Right, right.Right);
-        Assert.Equal(289, PerformanceNeonLayout.Lanes.X + floor.Left);
-        Assert.Equal(991, PerformanceNeonLayout.Lanes.X + floor.Right);
+        // The floor lies between the two frame slices.
+        Assert.Equal(289, PerformanceNeonLayout.Lanes.X + left.Right);
+        Assert.Equal(991, PerformanceNeonLayout.Lanes.X + right.Left);
     }
 
     [Fact]

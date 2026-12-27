@@ -109,7 +109,7 @@ public class HitTimingFeedbackDisplayTests
         display.Draw(CreateSpriteBatchStub());
 
         var projection = PerformanceUILayout.HitTimingFeedback.ProjectDelta(deltaMs);
-        var position = PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(lane, projection.GlyphSlots.Count);
+        var position = LaneGeometry.Classic.TimingNumberPosition(lane, projection.GlyphSlots.Count);
         Assert.Equal(expectedText, projection.Text);
         Assert.Equal(projection.GlyphSlots.Count, texture.Draws.Count);
 

@@ -640,14 +640,14 @@ public sealed class ResultNeonLayoutTests
     private static float Hue(Color color) =>
         System.Drawing.Color.FromArgb(color.R, color.G, color.B).GetHue();
 
-    private static NeonLabel Fit(NeonFontSet fonts, ResultTextSlot slot, string text)
+    private static NeonLabel Fit(NeonFontSet fonts, NeonTextSlot slot, string text)
     {
         var label = slot.Fit(fonts, text);
         Assert.NotNull(label);
         return label!.Value;
     }
 
-    private static Rectangle Ink(ResultTextSlot slot, NeonLabel label) => Around(
+    private static Rectangle Ink(NeonTextSlot slot, NeonLabel label) => Around(
         NeonText.InkBounds(label, slot.Spacing), label.TopLeft(slot.Anchor, slot.Align, slot.Spacing));
 
     private static Rectangle Around(NeonInkBounds ink, Vector2 topLeft)
@@ -682,7 +682,7 @@ public sealed class ResultNeonLayoutTests
 
     private static ResultTimingPlacement Timing(NeonFontSet fonts, string fast, string slow)
     {
-        float Width(ResultTextSlot slot, string text) => Fit(fonts, slot, text).Width(slot.Spacing);
+        float Width(NeonTextSlot slot, string text) => Fit(fonts, slot, text).Width(slot.Spacing);
 
         return Layout.Timing.Arrange(
             Width(Layout.Timing.FastLabel, "FAST"), Width(Layout.Timing.Count, fast),

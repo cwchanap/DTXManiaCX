@@ -41,7 +41,7 @@ namespace DTXMania.Game.Lib.Stage.Result
         private const string ScreenName = "results screen";
 
         /// <summary>One line of text that stays as it is while the screen is open.</summary>
-        private readonly record struct Line(NeonLabel? Label, ResultTextSlot Slot);
+        private readonly record struct Line(NeonLabel? Label, NeonTextSlot Slot);
 
         private readonly record struct Row(
             Line Label, Line Count, Line Percent, Rectangle Bar, IReadOnlyList<NeonSlice> Glow, Color Tint);
@@ -199,7 +199,7 @@ namespace DTXMania.Game.Lib.Stage.Result
                 _stale = true;
         }
 
-        private Line Fit(ResultTextSlot slot, string? text) => new(slot.Fit(_fonts, text), slot);
+        private Line Fit(NeonTextSlot slot, string? text) => new(slot.Fit(_fonts, text), slot);
 
         private static float Width(Line line) => line.Label?.Width(line.Slot.Spacing) ?? 0f;
 

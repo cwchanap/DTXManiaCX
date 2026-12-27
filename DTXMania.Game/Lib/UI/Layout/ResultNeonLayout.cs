@@ -8,34 +8,20 @@ using Microsoft.Xna.Framework;
 namespace DTXMania.Game.Lib.UI.Layout
 {
     /// <summary>
-    /// How one line of the results screen is written: face, colour, size, the widest it may
-    /// be (0 = no limit) and where its anchor is. An anchor's Y is the vertical centre of
-    /// the capitals or digits. <paramref name="Slanted"/> lines go through the slanted pass.
-    /// </summary>
-    internal readonly record struct ResultTextSlot(
-        NeonFace Face, Color Color, Vector2 Anchor = default, NeonAlign Align = NeonAlign.Left,
-        int MaxWidth = 0, float Scale = 1f, float Spacing = 0f, bool Slanted = false)
-    {
-        /// <summary><paramref name="text"/> in this line's face, narrowed or cut to its width.</summary>
-        public NeonLabel? Fit(NeonFontSet fonts, string? text) =>
-            fonts.Label(Face, text, MaxWidth, Spacing, Scale);
-    }
-
-    /// <summary>
     /// The header's difficulty badge: its box, where the chip art goes around it, the
     /// tier's tint for that art and the two texts on it.
     /// </summary>
     internal readonly record struct ResultChip(
         Rectangle Box, Rectangle ArtBounds, Color Tint,
-        NeonLabel? Name, ResultTextSlot NameSlot, NeonLabel? Level, ResultTextSlot LevelSlot);
+        NeonLabel? Name, NeonTextSlot NameSlot, NeonLabel? Level, NeonTextSlot LevelSlot);
 
     /// <summary>Where the trophy (none on a failed run) and the left end of the score go.</summary>
     internal readonly record struct ResultScorePlacement(Rectangle? Trophy, Vector2 TextLeft);
 
     /// <summary>The timing strip laid out around the widths of its four side texts.</summary>
     internal readonly record struct ResultTimingPlacement(
-        ResultTextSlot FastLabel, ResultTextSlot Fast, Rectangle Bar,
-        ResultTextSlot SlowLabel, ResultTextSlot Slow, ResultTextSlot Average);
+        NeonTextSlot FastLabel, NeonTextSlot Fast, Rectangle Bar,
+        NeonTextSlot SlowLabel, NeonTextSlot Slow, NeonTextSlot Average);
 
     /// <summary>
     /// The CX Neon results screen layout (DTXCX-92), measured from the mockup at 1280x720.
@@ -98,12 +84,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The header's lettering ends just left of here.</summary>
             public const int MinLeft = 560;
 
-            private static readonly ResultTextSlot NameText = new(
+            private static readonly NeonTextSlot NameText = new(
                 SongTransitionNeonLayout.Badge.NameFace, Color.White,
                 Scale: SongTransitionNeonLayout.Badge.NameScale,
                 Spacing: SongTransitionNeonLayout.Badge.NameSpacing, Slanted: true);
 
-            private static readonly ResultTextSlot LevelText = new(
+            private static readonly NeonTextSlot LevelText = new(
                 SongTransitionNeonLayout.Badge.LevelFace, Color.White, Align: NeonAlign.Right,
                 Scale: SongTransitionNeonLayout.Badge.LevelScale,
                 Spacing: SongTransitionNeonLayout.Badge.LevelSpacing, Slanted: true);
@@ -185,7 +171,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The trophy stands a little above the middle of the score's line.</summary>
             private const int TrophyLift = 3;
 
-            public static readonly ResultTextSlot Text = new(
+            public static readonly NeonTextSlot Text = new(
                 NeonFace.Oxanium63, Color.White, new Vector2(ColumnCentre, 522f), NeonAlign.Center,
                 MaxWidth: 435, Slanted: true);
 
@@ -236,11 +222,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Point SaveErrorArtPosition = new(103, 558);
             public static readonly Rectangle SaveErrorBox = new(131, 582, 293, 42);
 
-            public static readonly ResultTextSlot Saving = new(
+            public static readonly NeonTextSlot Saving = new(
                 NeonFace.Medium13, NeonPalette.ResultPlayer, new Vector2(ColumnCentre, 601f), NeonAlign.Center);
 
             /// <summary>How to retry or leave, below the save error banner.</summary>
-            public static readonly ResultTextSlot Hint = new(
+            public static readonly NeonTextSlot Hint = new(
                 NeonFace.Medium13, NeonPalette.LoadingText, new Vector2(ColumnCentre, 639f), NeonAlign.Center,
                 MaxWidth: 535);
         }
@@ -273,7 +259,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// </summary>
             private const float Scale = 59f / (62f * 4f / 3f);
 
-            public static readonly ResultTextSlot Text = new(
+            public static readonly NeonTextSlot Text = new(
                 NeonFace.Marker62, Color.White, new Vector2(695f, 132.5f), MaxWidth: 516, Scale: Scale);
 
             public const float RotationDegrees = -3f;
@@ -300,7 +286,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         public static class Artist
         {
-            public static readonly ResultTextSlot Text = new(
+            public static readonly NeonTextSlot Text = new(
                 NeonFace.Medium19, NeonPalette.Artist, new Vector2(695f, 189f),
                 MaxWidth: RightEdge - 695, Scale: 0.79f, Spacing: 1.3f);
         }
@@ -310,15 +296,15 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             private const float CenterY = 229f;
 
-            public static readonly ResultTextSlot Name = new(
+            public static readonly NeonTextSlot Name = new(
                 NeonFace.Bold15, NeonPalette.ResultPlayer, new Vector2(RightLeft, CenterY),
                 MaxWidth: 180);
 
-            public static readonly ResultTextSlot Profile = new(
+            public static readonly NeonTextSlot Profile = new(
                 NeonFace.Bold15, NeonPalette.ResultPlayer, new Vector2(883.5f, CenterY), NeonAlign.Center,
                 MaxWidth: 260);
 
-            public static readonly ResultTextSlot Rate = new(
+            public static readonly NeonTextSlot Rate = new(
                 NeonFace.Tomorrow16, NeonPalette.ResultRate, new Vector2(1212f, CenterY), NeonAlign.Right,
                 MaxWidth: 150);
         }
@@ -358,15 +344,15 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The judgment's colour, for the row's tint, label, bar and glow.</summary>
             public static Color Tint(int row) => NeonPalette.ResultJudgement((JudgementType)row);
 
-            public static ResultTextSlot Label(int row) => new(
+            public static NeonTextSlot Label(int row) => new(
                 NeonFace.Black19, Tint(row), new Vector2(582f, Top(row) + 25), MaxWidth: 150,
                 Spacing: -1f, Slanted: true);
 
-            public static ResultTextSlot Count(int row) => new(
+            public static NeonTextSlot Count(int row) => new(
                 NeonFace.Oxanium23, Color.White, new Vector2(1102f, Top(row) + 23),
                 NeonAlign.Right, MaxWidth: 110, Scale: 28f / (23f * 4f / 3f), Slanted: true);
 
-            public static ResultTextSlot Percent(int row) => new(
+            public static NeonTextSlot Percent(int row) => new(
                 NeonFace.Oxanium15, NeonPalette.ResultPercent, new Vector2(1202f, Top(row) + 25),
                 NeonAlign.Right, MaxWidth: 95, Slanted: true);
 
@@ -438,7 +424,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 (RightWidth - 2 * Padding - 3 * (IconSize + IconGap) - 2 * MinGap) / 3;
 
             /// <summary>A value; its anchor is <see cref="NeonFactCell.ValueLeft"/> of its cell.</summary>
-            public static readonly ResultTextSlot Value = new(
+            public static readonly NeonTextSlot Value = new(
                 NeonFace.Oxanium23, NeonPalette.LoadingText, MaxWidth: ValueMaxWidth,
                 Scale: 29f / (23f * 4f / 3f), Slanted: true);
 
@@ -489,18 +475,18 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Color PlateColor => NeonPalette.ResultPlate;
             public static Color PlateEdgeColor => NeonPalette.ResultPlateEdge;
 
-            private static readonly ResultTextSlot Words = new(
+            private static readonly NeonTextSlot Words = new(
                 NeonFace.Bold13, Color.White, new Vector2(RightLeft, CenterY), Scale: 1.04f, Spacing: -1f);
 
-            public static readonly ResultTextSlot FastLabel = Words with { Color = NeonPalette.ResultFast };
+            public static readonly NeonTextSlot FastLabel = Words with { Color = NeonPalette.ResultFast };
 
-            public static readonly ResultTextSlot SlowLabel =
+            public static readonly NeonTextSlot SlowLabel =
                 Words with { Color = NeonPalette.ResultSlow, Align = NeonAlign.Right };
 
             /// <summary>Either count.</summary>
-            public static readonly ResultTextSlot Count = Words;
+            public static readonly NeonTextSlot Count = Words;
 
-            private static readonly ResultTextSlot AverageText =
+            private static readonly NeonTextSlot AverageText =
                 new(NeonFace.Bold11, Color.White, Align: NeonAlign.Center);
 
             /// <summary>

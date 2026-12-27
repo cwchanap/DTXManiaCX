@@ -152,7 +152,7 @@ public class LaneGeometryTests
         {
             var draws = DrawTimingNumber(null, lane, -117);
 
-            var position = PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(lane, 4);
+            var position = LaneGeometry.Classic.TimingNumberPosition(lane, 4);
             Assert.Equal(
                 Enumerable.Range(0, 4).Select(i => new Rectangle(
                     (int)MathF.Round(position.X + i * 15), (int)MathF.Round(position.Y), 15, 19)),

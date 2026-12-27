@@ -186,12 +186,13 @@ public sealed class NeonLanesPlayfieldGraphicsTests
     {
         using var rig = new Rig();
         var frame = new PerformanceFrameState();
-        var playfield = rig.Create();
-        var none = rig.Render(playfield, frame, null);
+        var first = rig.Create();
+        var none = rig.Render(first, frame, null);
+        first.Dispose();
 
         for (int lane = 0; lane < 10; lane++)
         {
-            playfield.Reset();
+            var playfield = rig.Create();
             playfield.OnJudgement(
                 new JudgementEvent(1, lane, lane % 2 == 0 ? -117 : 34, JudgementType.Great, Channels[lane]), frame,
                 true);
@@ -207,8 +208,8 @@ public sealed class NeonLanesPlayfieldGraphicsTests
             var number = new Rectangle(
                 x - 8, PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(lane) + 15, 16, 12);
             Assert.NotEqual(Crop(none, number), Crop(pixels, number));
+            playfield.Dispose();
         }
-        playfield.Dispose();
     }
 
     [GraphicsFact]

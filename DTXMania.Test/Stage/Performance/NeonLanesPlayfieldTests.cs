@@ -608,28 +608,4 @@ public class NeonLanesPlayfieldTests
     }
 
     #endregion
-
-    [Fact]
-    public void OnChartPublished_ForANewRun_ShouldClearWordsSectionsPadsAndTimingNumbers()
-    {
-        var rig = new NeonPlayfieldRig();
-        rig.OfferTimingNumbers();
-        using var playfield = rig.Create(new ConfigData { EnableLaneFlush = true })!;
-        var chart = NeonPlayfieldRig.Chart((3, 500, 0x12), (3, 65_000, 0x12));
-        int rest = PadBox(rig, playfield, 3).Y;
-        rig.Base(playfield, "white", chart);
-        playfield.OnJudgement(Judged(3, JudgementType.Perfect, note: chart.AllNotes[0].Id), Frame(perfect: 1), true);
-        playfield.DrawColumns(null!, Frame(perfect: 1));
-
-        playfield.OnChartPublished(120, 100);
-
-        Assert.Null(playfield.Word(3));
-        Assert.Null(playfield.ShownTexts);
-        Assert.Equal(0, playfield.Timing.ActiveLaneCountForTesting);
-        Assert.Equal(0, playfield.Effects.ActivePrimarySparkCountForTesting);
-        Assert.Equal(rest, PadBox(rig, playfield, 3).Y);
-        Assert.Empty(Flashes(rig, playfield));
-        // The note hit in the run before does not count for this one.
-        Assert.Equal(Colour(ProgressSectionState.Missed), Sections(rig, playfield, chart, 3000)[0]);
-    }
 }

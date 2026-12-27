@@ -103,10 +103,10 @@ namespace DTXMania.Test.UI
         [InlineData(0, 1)]
         [InlineData(3, 2)]
         [InlineData(9, 5)]
-        public void HitTimingFeedback_GetLaneRunPosition_ShouldCenterFullRunBelowJudgementText(
+        public void TimingNumberPosition_ShouldCenterFullRunBelowJudgementText(
             int laneIndex, int glyphCount)
         {
-            var position = PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(laneIndex, glyphCount);
+            var position = LaneGeometry.Classic.TimingNumberPosition(laneIndex, glyphCount);
 
             var expectedX = PerformanceUILayout.GetLaneX(laneIndex)
                 - (glyphCount * PerformanceUILayout.HitTimingFeedback.GlyphWidth) / 2f;
@@ -134,15 +134,6 @@ namespace DTXMania.Test.UI
         {
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 PerformanceUILayout.HitTimingFeedback.GetSourceRectangle(slot, slowBank: false));
-        }
-
-        [Theory]
-        [InlineData(-1)]
-        [InlineData(-5)]
-        public void HitTimingFeedback_GetLaneRunPosition_WhenGlyphCountNegative_ShouldThrow(int glyphCount)
-        {
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(0, glyphCount));
         }
 
         [Fact]
@@ -355,12 +346,10 @@ namespace DTXMania.Test.UI
         [InlineData(0)]
         [InlineData(5)]
         [InlineData(9)]
-        public void NxAttackEffectAssets_GetEffectOrigin_ShouldReturnLaneCenterXAtJudgementLine(int laneIndex)
+        public void LaneGeometry_Classic_ShouldPutEffectsAtLaneCentreOnJudgementLine(int laneIndex)
         {
-            var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(laneIndex);
-
-            Assert.Equal(PerformanceUILayout.GetLaneX(laneIndex), origin.X);
-            Assert.Equal(PerformanceUILayout.JudgelineY, origin.Y);
+            Assert.Equal(PerformanceUILayout.GetLaneX(laneIndex), LaneGeometry.Classic.CentreX(laneIndex));
+            Assert.Equal(PerformanceUILayout.JudgelineY, LaneGeometry.Classic.HitLineY);
         }
 
         [Fact]

@@ -242,7 +242,7 @@ public sealed class PerformanceNeonHudLayoutTests
         Assert.True(right <= Layout.FactsBox.Right, $"reaches {right}");
     }
 
-    private static void AssertInside(Rectangle box, ResultTextSlot slot, NeonFontSet fonts, string text)
+    private static void AssertInside(Rectangle box, NeonTextSlot slot, NeonFontSet fonts, string text)
     {
         var label = slot.Fit(fonts, text)!.Value;
         var left = label.TopLeft(slot.Anchor, slot.Align).X;
