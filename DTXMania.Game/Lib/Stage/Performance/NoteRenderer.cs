@@ -42,11 +42,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
 
 
-        /// <summary>
-        /// Grace period below judgement line before notes are dropped (20 pixels as specified)
-        /// </summary>
-        private const int DropGracePeriod = 20;
-
         #endregion
 
         #region Private Fields
@@ -59,6 +54,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private ITexture? _whiteTextureResource;
         private ManagedSpriteTexture? _drumChipsTexture;
         private bool _disposed = false;
+
+        // Null only in tests that skip the constructor, which then get today's lanes.
+        private readonly LaneGeometry? _geometry;
+        private LaneGeometry Geometry => _geometry ?? LaneGeometry.Classic;
 
         // Cached lane positions for performance
         private readonly Vector2[] _lanePositions;
@@ -94,7 +93,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>
         /// Judgement line Y position
         /// </summary>
-        public int JudgementY => PerformanceUILayout.JudgelineY;
+        public int JudgementY => Geometry.HitLineY;
 
         /// <summary>
         /// Whether the renderer is ready to draw
@@ -117,7 +116,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         public double MeasureLinePastGraceMs =>
             _scrollPixelsPerMs > 0
-                ? DropGracePeriod / _scrollPixelsPerMs
+                ? LaneScroll.GracePixels / _scrollPixelsPerMs
                 : 0.0;
 
         /// <summary>
@@ -134,8 +133,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="graphicsDevice">Graphics device for rendering</param>
         /// <param name="resourceManager">Resource manager for loading textures</param>
-        public NoteRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager)
+        /// <param name="geometry">Lane positions and hit line; today's when omitted</param>
+        public NoteRenderer(
+            GraphicsDevice graphicsDevice, IResourceManager resourceManager, LaneGeometry? geometry = null)
         {
+            _geometry = geometry;
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
             var theme = resourceManager.CurrentTheme ?? SkinTheme.Empty;
@@ -155,7 +157,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             for (int i = 0; i < PerformanceUILayout.LaneCount; i++)
             {
-                var laneX = PerformanceUILayout.GetLaneX(i);
+                var laneX = Geometry.CentreX(i);
                 _lanePositions[i] = new Vector2(laneX - DefaultNoteSize.X / 2, 0); // Center note in lane
                 _laneColors[i] = PerformanceUILayout.GetLaneColor(i, arcadeArtwork);
                 _laneFlashAlpha[i] = 0.0f; // Initialize flash alpha to 0
@@ -179,13 +181,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (scrollSpeedSetting <= 0)
                 throw new ArgumentException("Scroll speed must be greater than 0", nameof(scrollSpeedSetting));
 
-            // User scroll speed multiplier (100 = normal, 200 = 2x faster, 50 = 0.5x slower)
-            var scrollSpeedMultiplier = scrollSpeedSetting / 100.0;
-
-            _scrollPixelsPerMs = PerformanceUILayout.NoteBaseScrollPixelsPerMs * scrollSpeedMultiplier;
-            // Chips are centred on their time position, so one is still half-visible
-            // until its centre is half a sprite above the top edge.
-            EffectiveLookAheadMs = (JudgementY + DrumChipsSpriteHeight / 2.0) / _scrollPixelsPerMs;
+            _scrollPixelsPerMs = LaneScroll.PixelsPerMs(scrollSpeedSetting);
+            EffectiveLookAheadMs = LaneScroll.LookAheadMs(JudgementY, _scrollPixelsPerMs, DrumChipsSpriteHeight);
         }
 
         /// <summary>
@@ -251,7 +248,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 var destination =
                     PerformanceUILayout.MeasureLine.GetDestinationRect(lineY);
                 if (destination.Bottom <= 0 ||
-                    lineY > JudgementY + DropGracePeriod)
+                    LaneScroll.IsPastHitLine(lineY, JudgementY))
                 {
                     continue;
                 }
@@ -283,13 +280,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount)
                 return;
 
-            // Calculate Y position: y = JudgementY - (scrollPxPerMs * (noteTime – songTime))
-            var timeDifference = note.TimeMs - currentSongTimeMs;
-            var yOffset = _scrollPixelsPerMs * timeDifference;
-            var noteY = JudgementY - yOffset;
+            var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
 
-
-            if (IsNoteOutsideVisibleRange(noteY))
+            if (IsNoteOutsideVisibleRange(noteY, JudgementY))
                 return;
 
             // Get lane position and color
@@ -415,13 +408,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount)
                 return;
 
-            // Calculate Y position: y = JudgementY - (scrollPxPerMs * (noteTime – songTime))
-            var timeDifference = note.TimeMs - currentSongTimeMs;
-            var yOffset = _scrollPixelsPerMs * timeDifference;
-            var noteY = JudgementY - yOffset;
+            var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
 
             // Skip notes that have passed the drop grace period or are entirely above screen
-            if (IsNoteOutsideVisibleRange(noteY))
+            if (IsNoteOutsideVisibleRange(noteY, JudgementY))
                 return;
 
             // Only draw overlay if we have drum chips texture with valid, non-disposed texture
@@ -487,9 +477,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <returns>Y position on screen</returns>
         public double GetNoteScreenY(double noteTimeMs, double currentSongTimeMs)
         {
-            var timeDifference = noteTimeMs - currentSongTimeMs;
-            var yOffset = _scrollPixelsPerMs * timeDifference;
-            return JudgementY - yOffset;
+            return LaneScroll.NoteY(JudgementY, _scrollPixelsPerMs, noteTimeMs, currentSongTimeMs);
         }
 
         /// <summary>
@@ -512,7 +500,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public bool ShouldDropNote(Note note, double currentSongTimeMs)
         {
             var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
-            return noteY > JudgementY + DropGracePeriod;
+            return LaneScroll.IsPastHitLine(noteY, JudgementY);
         }
 
         /// <summary>
@@ -558,8 +546,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         #endregion
 
-        internal static bool IsNoteOutsideVisibleRange(double noteY) =>
-            noteY > PerformanceUILayout.JudgelineY + DropGracePeriod || noteY < -DrumChipsSpriteHeight / 2.0;
+        internal static bool IsNoteOutsideVisibleRange(
+            double noteY, int hitLineY = PerformanceUILayout.JudgelineY) =>
+            LaneScroll.IsPastHitLine(noteY, hitLineY) || noteY < -DrumChipsSpriteHeight / 2.0;
 
         #region Private Methods
 
@@ -596,7 +585,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (_laneFlashAlpha[i] > 0.0f)
                 {
                     // Get lane rectangle (full height)
-                    var laneRect = PerformanceUILayout.GetLaneRectangle(i);
+                    var laneRect = Geometry.LaneRectangle(i);
 
                     // Create semi-transparent white color based on flash alpha
                     var flashColor = Color.White * _laneFlashAlpha[i];

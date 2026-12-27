@@ -6,6 +6,12 @@ using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.Stage.Performance
 {
+    /// <summary>What a section of the progress bar shows; Empty draws nothing.</summary>
+    internal enum ProgressSectionState { Empty, Upcoming, Cleared, Missed }
+
+    /// <summary>One section now: its state and its note density as a width of up to 20 px.</summary>
+    internal readonly record struct ProgressSection(ProgressSectionState State, int Width);
+
     /// <summary>
     /// NX's section progress bar beside the lanes (CActPerfProgressBar): the chart is cut
     /// into 64 time sections drawn bottom-up, each as wide as its note density. A section
@@ -132,22 +138,51 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             int top = SectionTop(section);
             int bottom = section == 0 ? Height : SectionTop(section - 1);
-            int blocks = Math.Min(MaxBlocks, (int)(chipCount / (ChipsForFullWidth / MaxBlocks / SectionCount)) + 1);
-            return new Rectangle(0, top, blocks * (Width / MaxBlocks), bottom - top);
+            return new Rectangle(0, top, GetSectionWidth(chipCount), bottom - top);
         }
+
+        private static int GetSectionWidth(int chipCount) =>
+            Math.Min(MaxBlocks, (int)(chipCount / (ChipsForFullWidth / MaxBlocks / SectionCount)) + 1)
+                * (Width / MaxBlocks);
 
         private static int SectionTop(int section) =>
             (int)Math.Round(Height - (section + 1.0) * Height / SectionCount);
 
-        /// <summary>The colour NX gives a section now, or null when it draws nothing.</summary>
-        internal static Color? GetSectionColor(int section, int chipCount, int hitCount,
+        private static ProgressSectionState GetSectionState(int section, int chipCount, int hitCount,
             double songMs, double spanMs, bool allAutoPlay)
         {
-            if (allAutoPlay) return chipCount > 0 ? UpcomingColor : null;
-            if (!IsReached(section, songMs, spanMs)) return UpcomingColor;
-            if (chipCount <= 0) return null;
-            return hitCount == chipCount ? ClearedColor : MissedColor;
+            if (allAutoPlay) return chipCount > 0 ? ProgressSectionState.Upcoming : ProgressSectionState.Empty;
+            if (!IsReached(section, songMs, spanMs)) return ProgressSectionState.Upcoming;
+            if (chipCount <= 0) return ProgressSectionState.Empty;
+            return hitCount == chipCount ? ProgressSectionState.Cleared : ProgressSectionState.Missed;
         }
+
+        private static Color? GetStateColor(ProgressSectionState state) => state switch
+        {
+            ProgressSectionState.Upcoming => UpcomingColor,
+            ProgressSectionState.Cleared => ClearedColor,
+            ProgressSectionState.Missed => MissedColor,
+            _ => null
+        };
+
+        /// <summary>The colour NX gives a section now, or null when it draws nothing.</summary>
+        internal static Color? GetSectionColor(int section, int chipCount, int hitCount,
+            double songMs, double spanMs, bool allAutoPlay) =>
+            GetStateColor(GetSectionState(section, chipCount, hitCount, songMs, spanMs, allAutoPlay));
+
+        /// <summary>Section <paramref name="section"/> now; empty while no chart is bound.</summary>
+        public ProgressSection GetSection(int section, double songMs, bool allAutoPlay) =>
+            IsBound
+                ? new ProgressSection(
+                    GetSectionState(section, _chipCounts[section], _hitCounts[section], songMs, SpanMs, allAutoPlay),
+                    GetSectionWidth(_chipCounts[section]))
+                : default;
+
+        /// <summary>The song's place in the section span, 0 to 1.</summary>
+        public float GetFraction(double songMs) => (float)GetFraction(songMs, SpanMs);
+
+        private static double GetFraction(double songMs, double spanMs) =>
+            spanMs > 0 ? Math.Clamp(songMs / spanMs, 0.0, 1.0) : 0.0;
 
         /// <summary>The blocks to draw now, in screen coordinates.</summary>
         public IEnumerable<(Rectangle Bounds, Color Color)> GetBlocks(double songMs, bool allAutoPlay)
@@ -155,7 +190,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (!IsBound) yield break;
             for (int i = 0; i < SectionCount; i++)
             {
-                if (GetSectionColor(i, _chipCounts[i], _hitCounts[i], songMs, SpanMs, allAutoPlay) is not { } color)
+                if (GetStateColor(GetSection(i, songMs, allAutoPlay).State) is not { } color)
                     continue;
                 var rect = GetSectionRect(i, _chipCounts[i]);
                 rect.Offset(Origin);
@@ -165,7 +200,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>Height of the rising fill: song position over the section span.</summary>
         internal static int GetFillHeight(double songMs, double spanMs) =>
-            spanMs > 0 ? Math.Clamp((int)(songMs / spanMs * Height), 0, Height) : 0;
+            (int)(GetFraction(songMs, spanMs) * Height);
 
         /// <summary>The striped background: alternating 5px rows, 2px wider than the bar.</summary>
         public static IEnumerable<(Rectangle Bounds, Color Color)> GetStripes()

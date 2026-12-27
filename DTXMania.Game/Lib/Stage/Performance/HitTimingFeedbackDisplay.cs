@@ -49,15 +49,17 @@ public sealed class HitTimingFeedbackDisplay : IDisposable
     private readonly HitTimingFeedbackState?[] _activeStates;
     private readonly IResourceManager? _resourceManager;
     private readonly Func<ITexture, bool> _isInvalidTexture;
+    private readonly LaneGeometry _geometry;
     private ITexture? _lagNumbersTexture;
     private bool _reloadAttempted;
     private bool _disposed;
 
-    public HitTimingFeedbackDisplay(IResourceManager resourceManager)
+    public HitTimingFeedbackDisplay(IResourceManager resourceManager, LaneGeometry? geometry = null)
     {
         ArgumentNullException.ThrowIfNull(resourceManager);
 
         _resourceManager = resourceManager;
+        _geometry = geometry ?? LaneGeometry.Classic;
         _isInvalidTexture = IsInvalidTexture;
         _activeStates = new HitTimingFeedbackState?[PerformanceUILayout.LaneCount];
         _lagNumbersTexture = LoadLagNumbersTexture(resourceManager);
@@ -67,8 +69,10 @@ public sealed class HitTimingFeedbackDisplay : IDisposable
     private HitTimingFeedbackDisplay(
         ITexture? lagNumbersTexture,
         IResourceManager? resourceManager,
-        Func<ITexture, bool>? isInvalidTexture)
+        Func<ITexture, bool>? isInvalidTexture,
+        LaneGeometry? geometry)
     {
+        _geometry = geometry ?? LaneGeometry.Classic;
         _lagNumbersTexture = lagNumbersTexture;
         _resourceManager = resourceManager;
         _isInvalidTexture = isInvalidTexture ?? IsInvalidTexture;
@@ -80,9 +84,10 @@ public sealed class HitTimingFeedbackDisplay : IDisposable
     internal static HitTimingFeedbackDisplay CreateForTesting(
         ITexture? lagNumbersTexture,
         IResourceManager? resourceManager = null,
-        Func<ITexture, bool>? isInvalidTexture = null)
+        Func<ITexture, bool>? isInvalidTexture = null,
+        LaneGeometry? geometry = null)
     {
-        return new HitTimingFeedbackDisplay(lagNumbersTexture, resourceManager, isInvalidTexture);
+        return new HitTimingFeedbackDisplay(lagNumbersTexture, resourceManager, isInvalidTexture, geometry);
     }
 
     internal IReadOnlyList<HitTimingFeedbackState?> ActiveStatesForTesting => _activeStates;
@@ -146,9 +151,8 @@ public sealed class HitTimingFeedbackDisplay : IDisposable
             if (state?.IsActive != true || state.Alpha <= 0f)
                 continue;
 
-            var position = PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(
-                state.LaneIndex,
-                state.GlyphCount);
+            var position = _geometry.TimingNumberPosition(state.LaneIndex, state.GlyphCount);
+            var glyph = _geometry.TimingGlyph;
             var tint = state.Projection.IsSlow ? Color.Red : Color.Cyan;
 
             try
@@ -159,10 +163,10 @@ public sealed class HitTimingFeedbackDisplay : IDisposable
                         state.Projection.GlyphSlots[glyphIndex],
                         state.Projection.IsSlow);
                     var destination = new Rectangle(
-                        (int)MathF.Round(position.X + glyphIndex * PerformanceUILayout.HitTimingFeedback.GlyphWidth),
+                        (int)MathF.Round(position.X + glyphIndex * glyph.X),
                         (int)MathF.Round(position.Y),
-                        PerformanceUILayout.HitTimingFeedback.GlyphWidth,
-                        PerformanceUILayout.HitTimingFeedback.GlyphHeight);
+                        glyph.X,
+                        glyph.Y);
 
                     texture.Draw(
                         spriteBatch,

@@ -1521,12 +1521,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 if (glyphCount < 0)
                     throw new ArgumentOutOfRangeException(nameof(glyphCount));
+                if (laneIndex < 0 || laneIndex >= LaneCount)
+                    throw new ArgumentOutOfRangeException(nameof(laneIndex));
 
-                var x = GetLaneX(laneIndex) - (glyphCount * GlyphWidth) / 2f;
-                // NX draws the lag run at its 43px judge text top + 34.
-                var y = SpriteJudgementTextAssets.GetLaneTextCenterY(laneIndex)
-                    - SpriteJudgementTextAssets.NxTextHalfHeight + 34;
-                return new Vector2(x, y);
+                return LaneGeometry.Classic.TimingNumberPosition(laneIndex, glyphCount);
             }
         }
 

@@ -2,8 +2,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Performance;
 using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout
@@ -13,7 +15,7 @@ namespace DTXMania.Game.Lib.UI.Layout
     /// is drawn and the cells inside the sheets. Rectangles named after a picture or a bar are
     /// on screen; cells and pieces are source rectangles in their sheet.
     /// </summary>
-    internal static class PerformanceNeonLayout
+    internal static partial class PerformanceNeonLayout
     {
         /// <summary>Neon only when the skin's theme asks for it by name.</summary>
         internal static bool UsesNeonLayout(ISkinTheme theme) =>
@@ -47,6 +49,53 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The section strip; its faint fill is part of the right panel.</summary>
         public static readonly Rectangle SectionStrip = new(1007, 28, 20, 548);
+
+        public const int HitLineY = 581;
+
+        /// <summary>
+        /// Ten lanes of 70.2 px from x 289, cut where the pad boxes are, in the frame from
+        /// x 285 to 995. The timing number starts 14 px below the word's centre at three
+        /// quarters of NX's 15x19.
+        /// </summary>
+        public static readonly LaneGeometry Geometry = new(
+            Enumerable.Range(0, PerformanceUILayout.LaneCount).Select(lane => (
+                PadStrip.X + PadCell(lane).X,
+                PadCell(lane).Width,
+                // The mockup's centres; decimal keeps the halfway one exact.
+                (int)Math.Round(PadStrip.X + 70.2m * lane + 35.1m, MidpointRounding.AwayFromZero))),
+            HitLineY, areaLeft: 285, areaRight: 995, timingOffsetY: 14, timingGlyph: new Point(11, 14));
+
+        private const float SectionGap = 2f;
+
+        /// <summary>
+        /// A section's bar in the strip: 64 of them bottom-up with 2 px gaps, each
+        /// <paramref name="width"/> pixels from the left, up to the strip's width.
+        /// </summary>
+        public static Rectangle SectionRect(int section, int width)
+        {
+            float pitch = (SectionStrip.Height + SectionGap) / NxProgressRecord.SectionCount;
+            float bottom = SectionStrip.Bottom - section * pitch;
+            int top = (int)Math.Round(bottom - pitch + SectionGap);
+            return new Rectangle(
+                SectionStrip.X, top, Math.Clamp(width, 0, SectionStrip.Width), (int)Math.Round(bottom) - top);
+        }
+
+        /// <summary>The bar colour of a section's state, or null when it draws nothing.</summary>
+        public static Color? SectionColor(ProgressSectionState state) => state switch
+        {
+            ProgressSectionState.Upcoming => new Color(0x64, 0x72, 0x9a),
+            ProgressSectionState.Cleared => new Color(0xff, 0xdc, 0x65),
+            ProgressSectionState.Missed => new Color(0x36, 0xcf, 0xff),
+            _ => null
+        };
+
+        /// <summary>The 2 px white line at the current place, 0 at the bottom to 1 at the top.</summary>
+        public static Rectangle NowLine(float fraction)
+        {
+            int y = SectionStrip.Bottom - (int)Math.Round(Math.Clamp(fraction, 0f, 1f) * SectionStrip.Height) - 1;
+            return new Rectangle(
+                SectionStrip.X, Math.Clamp(y, SectionStrip.Top, SectionStrip.Bottom - 2), SectionStrip.Width, 2);
+        }
 
         #endregion
 
