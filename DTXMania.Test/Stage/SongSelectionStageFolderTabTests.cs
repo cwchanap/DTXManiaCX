@@ -565,6 +565,32 @@ public class SongSelectionStageFolderTabTests
     }
 
     [Fact]
+    public void AFilteredSong_ShouldNameItsFolderOnAllSongsOnly()
+    {
+        // The artist folder holds the library's own row, so the same row stays selected.
+        var paper = Paper();
+        var screen = new Screen();
+        screen.Load(SongSelectionStageTestFactory.Box("Pop", "/library/pop", paper));
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "Paper" });
+        Assert.Equal("Pop", screen.StatusPanel.FolderHint);
+
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Send(InputCommandType.Activate);
+        screen.Select(1);
+        Assert.Same(paper, screen.Selected);
+        Assert.Equal("", screen.StatusPanel.FolderHint);
+
+        screen.Go(SongSelectionTab.AllSongs);
+        Assert.Same(paper, screen.Selected);
+        Assert.Equal("Pop", screen.StatusPanel.FolderHint);
+
+        screen.Go(SongSelectionTab.ByArtist);
+        Assert.Same(paper, screen.Selected);
+        Assert.Equal("", screen.StatusPanel.FolderHint);
+    }
+
+    [Fact]
     public void AFilter_ShouldRememberItsRow()
     {
         var screen = new Screen();

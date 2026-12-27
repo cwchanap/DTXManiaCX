@@ -898,7 +898,6 @@ namespace DTXMania.Game.Lib.Stage
                     ClearNavigationForPendingLibrary();
                     RebuildFilteredView();
                     RefreshSongListForActiveTab();
-                    UpdateStatusPanelFolderHint();
 
                     // Apply the newest coherent snapshot on the update thread at the next
                     // drain (HPA-799), fetched when the callback runs so an old initializer
@@ -1069,9 +1068,9 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Projects the no-library state for the active tab. All Songs keeps the empty
-        /// placeholder list; Recent/Bookmarks never receive that placeholder because
-        /// assigning it can fault selection callbacks before their intact caches are
-        /// projected. Flat rows are restored first and the pre-failure selection is then
+        /// placeholder list; the other tabs never receive that placeholder because
+        /// assigning it can fault selection callbacks before their intact rows are
+        /// projected. The rows are restored first and the pre-failure selection is then
         /// re-applied as a separate contained step, so restore faults never mask the
         /// original reconciliation failure.
         /// </summary>
@@ -2159,8 +2158,9 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Repopulates the visible song list according to the active tab.
         /// AllSongs uses the existing hierarchical/filtered view, By level and By artist
-        /// their folders; RecentPlays/Bookmarks show the tab owner's projected flat rows (row building and empty/error flags
-        /// are the tabs owner's; assigning them to the display is the stage's).
+        /// their folders; RecentPlays/Bookmarks show the tab owner's projected flat rows
+        /// (row building and empty/error flags are the tabs owner's; assigning them to the
+        /// display is the stage's).
         /// </summary>
         private void RefreshSongListForActiveTab()
         {
@@ -2179,8 +2179,10 @@ namespace DTXMania.Game.Lib.Stage
 
             // Same repopulate path as tab switches and load completions: the caption must
             // follow the active tab (cleared on Recent/Bookmarks, restored on All Songs)
-            // even when those lists are empty and no selection callback fires.
+            // even when those lists are empty and no selection callback fires. So must the
+            // folder hint: By artist and All Songs can have the same row selected.
             UpdateBreadcrumb();
+            UpdateStatusPanelFolderHint();
         }
 
         /// <summary>

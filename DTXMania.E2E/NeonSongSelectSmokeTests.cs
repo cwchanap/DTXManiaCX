@@ -16,8 +16,8 @@ namespace DTXMania.E2E;
 /// library and start one chart, and Result's note count proves that chart was played. A level
 /// folder then starts the same song on its hardest chart and is still open afterwards
 /// (DTXCX-98). The same run keeps a picture of the CX Neon gameplay screen (DTXCX-93) and the
-/// game's picture of the CX Neon results screen (DTXCX-92). A second launch on a
-/// skin without a Theme.ini shows that the Neon click targets are not there on classic skins.
+/// game's picture of the CX Neon results screen (DTXCX-92). A second launch on a skin without
+/// a Theme.ini shows that the Neon click targets are not there on classic skins.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class NeonSongSelectSmokeTests
