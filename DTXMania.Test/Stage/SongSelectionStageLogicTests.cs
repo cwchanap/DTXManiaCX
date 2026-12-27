@@ -170,7 +170,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             AllSongsBrowse(stage).CurrentList = new List<SongListNode>();
 
-            InvokePrivateMethod(stage, "PopulateSongList");
+            InvokePrivateMethod(stage, "PopulateSongList", new object?[] { null });
 
             Assert.Empty(display.CurrentList);
         }
@@ -189,7 +189,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             AllSongsBrowse(stage).CurrentList = songs;
 
-            InvokePrivateMethod(stage, "PopulateSongList");
+            InvokePrivateMethod(stage, "PopulateSongList", new object?[] { null });
 
             Assert.Equal(3, display.CurrentList.Count);
             Assert.Same(songs[0], display.CurrentList[0]);
@@ -217,7 +217,7 @@ namespace DTXMania.Test.Stage
             AllSongsBrowse(stage).CurrentList = songs;
             AllSongsBrowse(stage).OuterLists.Push(new SongListNode { Title = "Root" });
 
-            InvokePrivateMethod(stage, "PopulateSongList");
+            InvokePrivateMethod(stage, "PopulateSongList", new object?[] { null });
 
             Assert.Equal(4, display.CurrentList.Count);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
@@ -754,6 +754,29 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
+        public void NavigateBack_ShouldSelectTheFolderThatWasLeft()
+        {
+            var stage = CreateStage();
+            var display = new SongListDisplay();
+            var inner = CreateBoxNode("Inner", CreateScoreNode("Song"));
+            var outer = CreateBoxNode("Outer", CreateScoreNode("A"), inner);
+            AttachCoreUi(stage, display: display);
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Root Song"), outer };
+            InvokePrivateMethod(stage, "NavigateIntoBox", outer);
+            InvokePrivateMethod(stage, "NavigateIntoBox", inner);
+            var selections = new List<SongListNode?>();
+            display.SelectionChanged += (_, e) => selections.Add(e.SelectedSong);
+
+            InvokePrivateMethod(stage, "NavigateBack");
+            Assert.Same(inner, display.SelectedSong);
+
+            InvokePrivateMethod(stage, "NavigateBack");
+            Assert.Same(outer, display.SelectedSong);
+            // No other row is selected on the way, so nothing starts loading for it.
+            Assert.Equal(new SongListNode?[] { inner, outer }, selections);
+        }
+
+        [Fact]
         public void NavigateBack_WhenStackEmpty_ShouldLeaveCurrentStateUnchanged()
         {
             var stage = CreateStage();
@@ -959,7 +982,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             stage.StageManager = stageManager.Object;
             AllSongsBrowse(stage).CurrentList = currentSongList;
-            InvokePrivateMethod(stage, "PopulateSongList");
+            InvokePrivateMethod(stage, "PopulateSongList", new object?[] { null });
 
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
