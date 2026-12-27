@@ -98,6 +98,7 @@ public class SongGroupBuilderTests
         var before = song.ScoreVariants;
 
         var view = SongGroupBuilder.BuildLevelFolders(new[] { song })[1].Children[0];
+        SongGroupBuilder.RenewScores(view);
 
         Assert.Equal(735, SongGroupBuilder.LevelOf(view.GetCurrentDifficultyChart(0)!));
         Assert.Equal(745, SongGroupBuilder.LevelOf(view.GetCurrentDifficultyChart(4)!));
@@ -175,6 +176,7 @@ public class SongGroupBuilderTests
     {
         var song = CreateSong("Song", "Artist", Drums(200), Drums(735));
         var view = SongGroupBuilder.BuildLevelFolders(new[] { song })[1].Children[0];
+        SongGroupBuilder.RenewScores(view);
         var copied = view.ScoreVariants;
 
         SongGroupBuilder.RenewScores(view);

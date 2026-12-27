@@ -738,7 +738,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         public ConfigData Config { get; } = new();
         /// <summary>What the Recent and Bookmarks queries return.</summary>
         public List<SongListNode> FlatRows { get; } = new();
-        public string[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
+        public string?[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
         public int CursorSounds { get; private set; }
         public bool GuideOpen => Field<bool>("_guideOpen");
         public bool KeyboardHints => Field<bool>("_keyboardHints");
