@@ -136,9 +136,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private static NeonFolderContent FolderFor(
             SongGroupInfo group, IReadOnlyList<SongListNode> songs, int playSpeedPercent)
         {
-            foreach (var song in songs)
-                SongGroupBuilder.RenewScores(song);
-
             var subtitle = group.Kind == SongGroupKind.Level
                 ? $"Drum charts from {ChartLevelFormatter.FormatHundredths(group.MinLevel)}"
                     + $" to {ChartLevelFormatter.FormatHundredths(group.MaxLevel)}"
@@ -147,9 +144,19 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 subtitle,
                 songs.Count,
                 songs.Sum(song => SongGroupBuilder.SlotCharts(song).Count),
-                songs.Count(song => SongListFilterService.Match(song, PlayedStatus.Cleared, playSpeedPercent)),
+                songs.Count(song => IsCleared(song, playSpeedPercent)),
                 songs.Take(SongListDisplay.FolderJacketCount).Select(FolderSongFor).ToList());
         }
+
+        /// <summary>
+        /// Reads a level folder's entry from its library node. Copying the scores of a whole
+        /// folder just to count it takes longer than a frame.
+        /// </summary>
+        private static bool IsCleared(SongListNode song, int playSpeedPercent) =>
+            song.ViewSource is { } source
+                ? source.Slots.Any(slot => SongListFilterService.ResolveScore(source.Node, slot, playSpeedPercent)
+                    is { PlayCount: > 0, ClearCount: > 0 })
+                : SongListFilterService.Match(song, PlayedStatus.Cleared, playSpeedPercent);
 
         private static NeonFolderSong FolderSongFor(SongListNode song) => new(
             song.DisplayTitle,

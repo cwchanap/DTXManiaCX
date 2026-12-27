@@ -2088,7 +2088,7 @@ namespace DTXMania.Game.Lib.Stage
             }
             _filterCriteria = criteria;
             RebuildFilteredView();
-            PopulateSongListForCurrentMode();
+            PopulateSongListForCurrentMode(_songListDisplay.SelectedSong);
             UpdateBreadcrumb();
             UpdateStatusPanelFolderHint();
             _inputManager?.ClearPendingCommands();
@@ -2216,7 +2216,7 @@ namespace DTXMania.Game.Lib.Stage
             var displayList = new System.Collections.Generic.List<SongListNode>(_filteredView!.Count);
             foreach (var r in _filteredView)
                 displayList.Add(r.Node);
-            ShowRows(displayList, selected ?? _songListDisplay.SelectedSong);
+            ShowRows(displayList, selected);
         }
 
         private void UpdateBreadcrumb()
@@ -3673,7 +3673,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Played/unplayed filters read the scores for the active speed.
                 RebuildFilteredView();
                 if (_tabs.ActiveTab == SongSelectionTab.AllSongs)
-                    PopulateSongListForCurrentMode();
+                    PopulateSongListForCurrentMode(_songListDisplay.SelectedSong);
             }
             _statusPanel?.UpdateSongInfo(_selectedSong, _currentDifficulty, playSpeedPercent);
             _playHistoryPanel?.UpdateSongInfo(_selectedSong, _currentDifficulty, playSpeedPercent);

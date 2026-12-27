@@ -31,7 +31,7 @@ namespace DTXMania.Game.Lib.Song
             foreach (var song in CollectSongs(rootNodes))
             {
                 var charts = SlotCharts(song);
-                var levels = charts.ConvertAll(LevelOf);
+                var levels = charts.Select(LevelOf).ToList();
                 var ranges = levels.ConvertAll(RangeIndexOf);
                 foreach (int range in ranges.Distinct())
                 {
@@ -83,11 +83,17 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>The charts song select offers for the song, in slot order.</summary>
-        internal static List<SongChart> SlotCharts(SongListNode song) =>
-            ((IEnumerable<SongChart>?)song.ExistingCharts ?? song.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
+        internal static IReadOnlyList<SongChart> SlotCharts(SongListNode song)
+        {
+            // A level folder's entry was made from slot charts.
+            if (song is { ViewSource: not null, ExistingCharts: { } slotCharts })
+                return slotCharts;
+
+            return ((IEnumerable<SongChart>?)song.ExistingCharts ?? song.DatabaseSong?.Charts ?? Enumerable.Empty<SongChart>())
                 .GetDifficultySlotCharts()
                 .Take(song.Scores.Length)
                 .ToList();
+        }
 
         internal static string FormatRange(int min, int max) =>
             $"{ChartLevelFormatter.FormatHundredths(min)} – {ChartLevelFormatter.FormatHundredths(max)}";
