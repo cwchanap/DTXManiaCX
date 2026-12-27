@@ -26,10 +26,13 @@ internal sealed class NeonPlayfieldRig
     public NeonSkinMock Skin { get; init; } = new();
 
     public NeonLanesPlayfield? Create(
-        ConfigData? config = null, Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null) =>
-        NeonLanesPlayfield.TryCreate(
-            Skin.Resources.Object, null, Skin.Graphics.Object, Node(), 0, config ?? new ConfigData(),
-            Skin.Logger, renderTitle);
+        ConfigData? config = null, Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
+    {
+        config ??= new ConfigData();
+        return NeonLanesPlayfield.TryCreate(
+            Skin.Resources.Object, null, Skin.Graphics.Object, Node(), 0, config,
+            config.ShowCombo, config.AutoPlayLanes, Skin.Logger, renderTitle);
+    }
 
     /// <summary>The draws of one frame's base step on a texture file.</summary>
     public IReadOnlyList<Drawn> Base(

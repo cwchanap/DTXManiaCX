@@ -540,7 +540,7 @@ namespace DTXMania.Game.Lib.Stage
                 return null;
             return NeonLanesPlayfield.TryCreate(
                 _resourceManager!, _spriteBatch?.GraphicsDevice, _game.GraphicsManager, _selectedSong,
-                _selectedDifficulty, _game.ConfigManager.Config, Logger);
+                _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes, Logger);
         }
 
         private bool InitializeComponents(StageBackgroundWorkScope? scope)

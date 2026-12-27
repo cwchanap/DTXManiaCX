@@ -261,6 +261,20 @@ public class NeonLanesPlayfieldTests
             Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart)).Destination);
     }
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(400)]
+    public void DrawBase_AfterAMissedNotePassesTheHitLine_ShouldNotDrawItOverThePads(int scrollSpeed)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = scrollSpeed })!;
+        var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A));
+        double pastGraceMs = (LaneScroll.GracePixels + 1) / LaneScroll.PixelsPerMs(scrollSpeed);
+
+        Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000));
+        Assert.Empty(rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000 + pastGraceMs));
+    }
+
     [Fact]
     public void DrawBase_WhileTheSongHasNotStarted_ShouldDrawNoNotes()
     {

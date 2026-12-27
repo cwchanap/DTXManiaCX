@@ -328,8 +328,10 @@ public sealed class NeonLanesPlayfieldGraphicsTests
                 DatabaseChart = chart,
                 ExistingCharts = new[] { chart }
             };
+            config ??= new ConfigData();
             return NeonLanesPlayfield.TryCreate(
-                    Resources, Device, Graphics.Object, node, 0, config ?? new ConfigData(), Logger, renderTitle)
+                    Resources, Device, Graphics.Object, node, 0, config,
+                    config.ShowCombo, config.AutoPlayLanes, Logger, renderTitle)
                 ?? throw new InvalidOperationException("The bundled skin gave no gameplay screen.");
         }
 

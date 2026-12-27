@@ -91,6 +91,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private NeonLanesPlayfield(
             NeonViewArt art, NeonFontSet fonts, IResourceManager resources, GraphicsDevice? device,
             IGraphicsManager graphics, ITexture? jacket, NeonLanesContent content, ConfigData config,
+            bool showCombo, IReadOnlySet<int> autoPlayLanes,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle, ILogger? logger)
         {
             _art = art;
@@ -102,12 +103,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _showHitLine = config.ShowJudgementLine;
             _laneFlash = config.EnableLaneFlush;
             _colorCodedLeftBass = config.ColorCodeLeftBass;
-            _allAutoPlay = LanesPlayfield.AllLanesAutoPlay(config.AutoPlayLanes);
+            _allAutoPlay = LanesPlayfield.AllLanesAutoPlay(autoPlayLanes);
             _scrollSpeedPercent = config.ScrollSpeed;
             _canvas = new NeonCanvas(art);
             _words = new NeonJudgementText(art[TexturePath.NeonPlayJudgements], fonts);
             _hud = new NeonLanesHud(
-                art, fonts, device, jacket, content, config.ShowCombo, renderTitle, logger);
+                art, fonts, device, jacket, content, showCombo, renderTitle, logger);
             Effects = new NxAttackEffectManager(resources, geometry: Layout.Geometry);
             Timing = new HitTimingFeedbackDisplay(resources, Layout.Geometry);
             _hud.UpdateTitle();
@@ -119,6 +120,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// needs is missing, a face loaded in another size than its baked one, or building
         /// fails; the stage then keeps classic Lanes. A missing jacket is no such reason.
         /// </summary>
+        /// <param name="config">The display options no run state holds; read once, here.</param>
+        /// <param name="showCombo">The run's frozen combo option.</param>
+        /// <param name="autoPlayLanes">The run's frozen autoplay lanes.</param>
         /// <param name="renderTitle">Makes the title texture; null uses the gold title.</param>
         public static NeonLanesPlayfield? TryCreate(
             IResourceManager resources,
@@ -127,6 +131,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             SongListNode? song,
             int difficulty,
             ConfigData config,
+            bool showCombo,
+            IReadOnlySet<int> autoPlayLanes,
             ILogger? logger = null,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
         {
@@ -154,7 +160,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     var content = new NeonLanesContent(song, difficulty, resources.CurrentTheme ?? SkinTheme.Empty);
                     return new NeonLanesPlayfield(
                         art, fonts, resources, graphicsDevice, graphicsManager, jacket, content, config,
-                        renderTitle, logger);
+                        showCombo, autoPlayLanes, renderTitle, logger);
                 }
             }
             catch (Exception ex)
@@ -390,13 +396,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
             double lookAhead = LaneScroll.LookAheadMs(Layout.HitLineY, speed, Layout.ChipCell(0).Height);
             foreach (var note in chart.GetActiveNotes(songTimeMs, lookAhead))
             {
-                if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount)
+                double y = LaneScroll.NoteY(Layout.HitLineY, speed, note.TimeMs, songTimeMs);
+                if (note.LaneIndex < 0 || note.LaneIndex >= PerformanceUILayout.LaneCount
+                    || LaneScroll.IsPastHitLine(y, Layout.HitLineY))
                     continue;
                 // DTX channel 1C is the left bass drum, on the left pedal's lane.
                 var cell = _colorCodedLeftBass && note.Channel == 0x1C
                     ? Layout.ChipBassCell
                     : Layout.ChipCell(note.LaneIndex);
-                double y = LaneScroll.NoteY(Layout.HitLineY, speed, note.TimeMs, songTimeMs);
                 Draw(batch, chips, Layout.ChipBounds(note.LaneIndex, y), cell, ChipDepth);
             }
         }
