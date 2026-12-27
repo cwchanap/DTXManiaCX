@@ -13,9 +13,10 @@ namespace DTXMania.E2E;
 
 /// <summary>
 /// HPA-1107 black-box smoke for the CX Neon song select: clicks, keys and drum pads browse the
-/// library and start one chart, and Result's note count proves that chart was played. The same
-/// run keeps a picture of the CX Neon gameplay screen (DTXCX-93) and the game's picture of the
-/// CX Neon results screen (DTXCX-92). A second launch on a
+/// library and start one chart, and Result's note count proves that chart was played. A level
+/// folder then starts the same song on its hardest chart and is still open afterwards
+/// (DTXCX-98). The same run keeps a picture of the CX Neon gameplay screen (DTXCX-93) and the
+/// game's picture of the CX Neon results screen (DTXCX-92). A second launch on a
 /// skin without a Theme.ini shows that the Neon click targets are not there on classic skins.
 /// </summary>
 [Trait("Category", "E2E")]
@@ -42,7 +43,13 @@ public sealed class NeonSongSelectSmokeTests
     private static readonly TimeSpan FloorTomQuiet = TimeSpan.FromSeconds(1);
 
     private static readonly SongSelectionTab[] TabCycle =
-        { SongSelectionTab.RecentPlays, SongSelectionTab.Bookmarks, SongSelectionTab.AllSongs };
+    {
+        SongSelectionTab.RecentPlays,
+        SongSelectionTab.Bookmarks,
+        SongSelectionTab.ByLevel,
+        SongSelectionTab.ByArtist,
+        SongSelectionTab.AllSongs,
+    };
 
     [Fact(Timeout = 420_000)]
     public async Task CxNeon_ShouldBrowseAndPlayByClicksKeysAndPads()
@@ -154,7 +161,83 @@ public sealed class NeonSongSelectSmokeTests
                 Assert.DoesNotContain(
                     process.StandardOutput.Split('\n'),
                     line => line.Contains("CX Neon results screen unavailable", StringComparison.Ordinal));
+
+                await PlayFromLevelFolderAsync(client, token);
             });
+    }
+
+    /// <summary>
+    /// From Result: opens the level folder that holds only the song's third chart, plays it and
+    /// comes back to the same row.
+    /// </summary>
+    private static async Task PlayFromLevelFolderAsync(JsonRpcGameClient client, CancellationToken token)
+    {
+        const string folder = "Level 7.00 \u2013 7.49";
+        const string song = E2EFixtureBuilder.NeonMultiSongTitle;
+
+        await LeaveResultAsync(client, token);
+        await WaitSongAsync(client, song, token);
+        await ClickNeonTabAsync(client, SongSelectionTab.ByLevel, token);
+        var state = await WaitTabAsync(client, SongSelectionTab.ByLevel, token);
+
+        // The bundled practice songs have level folders of their own, so walk down the list.
+        for (var row = 0; row < 24 && state.SelectedSongTitle != folder; row++)
+        {
+            var left = state.SelectedSongTitle;
+            await HitAsync(client, LowTomNote, token);
+            state = await WaitSongSelectAsync(
+                client, s => s.SelectedSongTitle != left, TimeSpan.FromSeconds(20), $"the row after '{left}'", token);
+        }
+
+        Assert.Equal(folder, state.SelectedSongTitle);
+        await HitAsync(client, RideNote, token);
+        await WaitSongSelectAsync(
+            client, s => s.SongSelectFolder == folder, TimeSpan.FromSeconds(20), $"'{folder}' open", token);
+        // A folder opens on its Back row.
+        await HitAsync(client, LowTomNote, token);
+        state = await WaitSongAsync(client, song, token);
+        Assert.Equal(7.0, state.SelectedChartLevel);
+
+        await HitAsync(client, RideNote, token);
+        var result = await WaitForCompletedResultAsync(client, token);
+        Assert.Equal(song, result.SelectedSongTitle);
+        Assert.Equal(E2EFixtureBuilder.NeonMultiNoteCounts[2], result.TotalNotes);
+
+        await LeaveResultAsync(client, token);
+        await WaitSongSelectAsync(
+            client,
+            s => s.SongSelectTab == nameof(SongSelectionTab.ByLevel)
+                && s.SongSelectFolder == folder
+                && s.SelectedSongTitle == song,
+            TimeSpan.FromSeconds(45),
+            $"'{song}' in '{folder}' again",
+            token);
+    }
+
+    /// <summary>
+    /// Enter leaves Result, but while the entrance plays it only finishes that, so it is pressed
+    /// again if the game is still there.
+    /// </summary>
+    private static async Task LeaveResultAsync(JsonRpcGameClient client, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            await client.SendKeyAsync("Enter", TimeSpan.FromMilliseconds(50), token);
+            try
+            {
+                await Eventually.UntilAsync(
+                    t => client.GetGameStateAsync(t),
+                    s => s.StageType != "Result" || s.IsTransitioning,
+                    TimeSpan.FromSeconds(5),
+                    TimeSpan.FromMilliseconds(50),
+                    "Enter to leave Result",
+                    token);
+                return;
+            }
+            catch (TimeoutException) when (attempt < 5)
+            {
+            }
+        }
     }
 
     [Fact(Timeout = 240_000)]
