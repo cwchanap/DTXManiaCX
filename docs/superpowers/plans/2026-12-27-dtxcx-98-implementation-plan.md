@@ -73,8 +73,8 @@ Two commits, so that a regression can be told apart:
 
 ### Task 7: E2E
 
-- [ ] Extend the tab cycle in `NeonSongSelectSmokeTests` to five tabs, by click, key and floor tom. Then open `Level 7.00 – 7.49`, start its song, check on Results that the note count is the EXTREME chart's, and return to the same tab, folder and song. The existing fixture has the charts for this. It plays with AutoPlay, so it proves the chart, not the save; A7 covers that.
-- [ ] Update `SongSelectCornerTabsSmokeTests` for the cycle of five tabs back to All Songs. The ring itself is not in the game state, so Task 3 covers it.
+- [x] Extend the tab cycle in `NeonSongSelectSmokeTests` to five tabs, by click, key and floor tom. Then open `Level 7.00 – 7.49`, start its song, check on Results that the note count is the EXTREME chart's, and return to the same tab, folder and song. The existing fixture has the charts for this. It plays with AutoPlay, so it proves the chart, not the save; A7 covers that.
+- [x] Update `SongSelectCornerTabsSmokeTests` for the cycle of five tabs back to All Songs. The ring itself is not in the game state, so Task 3 covers it.
 
 ### Task 8: Final gates
 

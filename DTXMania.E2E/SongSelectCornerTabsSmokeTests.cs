@@ -18,10 +18,10 @@ namespace DTXMania.E2E;
 /// click, or everything below would pass or fail on the bundled CX Neon
 /// fallback instead:
 /// 1. Full pack: clicking Recent, Bookmarks and All Songs in turn lands on
-///    each tab.
-/// 2. Three Tab presses and, separately, three floor tom hits (spaced beyond
+///    each tab. The header art has no icons for By level and By artist.
+/// 2. Five Tab presses and, separately, five floor tom hits (spaced beyond
 ///    the 0.5 s double-hit window, measured from each observed switch) cycle
-///    Recent -> Bookmarks -> All Songs. Each Tab tap is held down until the
+///    Recent -> Bookmarks -> By level -> By artist -> All Songs. Each Tab tap is held down until the
 ///    new tab is observed and only then released: a press and release of one
 ///    tap drained in the same update would lose the rising edge. Two
 ///    completed screenshots follow, one after the other, before the next
@@ -30,7 +30,7 @@ namespace DTXMania.E2E;
 /// 3. Partial pack (no 5_tab cursor.png): the control is off, so a click on
 ///    the Bookmarks slot is ignored and a following Tab press goes All Songs
 ///    -> Recent; had the click been honored, Tab would have gone Bookmarks
-///    -> All Songs and the wait below would time out instead.
+///    -> By level and the wait below would time out instead.
 /// </summary>
 [Trait("Category", "E2E")]
 public sealed class SongSelectCornerTabsSmokeTests
@@ -266,16 +266,15 @@ public sealed class SongSelectCornerTabsSmokeTests
             await ClickAndExpectTabAsync(BookmarksClickX, "Bookmarks", token);
             await ClickAndExpectTabAsync(AllSongsClickX, "AllSongs", token);
 
-            // 2. Tab key three times cycles Recent -> Bookmarks -> All Songs.
-            await TapTabKeyAndExpectTabAsync("RecentPlays", "corner-tabs-full-key-tap-1", token);
-            await TapTabKeyAndExpectTabAsync("Bookmarks", "corner-tabs-full-key-tap-2", token);
-            await TapTabKeyAndExpectTabAsync("AllSongs", "corner-tabs-full-key-tap-3", token);
+            // 2. The Tab key goes through all five tabs and back to All Songs.
+            string[] cycle = { "RecentPlays", "Bookmarks", "ByLevel", "ByArtist", "AllSongs" };
+            foreach (var tab in cycle)
+                await TapTabKeyAndExpectTabAsync(tab, $"corner-tabs-full-key-{tab}", token);
 
-            // Floor tom three times does the same, spaced beyond the double-hit
-            // window so each hit cycles exactly one tab.
-            await TapFloorTomAndExpectTabAsync("RecentPlays", "corner-tabs-full-floor-tom-1", token);
-            await TapFloorTomAndExpectTabAsync("Bookmarks", "corner-tabs-full-floor-tom-2", token);
-            await TapFloorTomAndExpectTabAsync("AllSongs", "corner-tabs-full-floor-tom-3", token);
+            // The floor tom does the same, spaced beyond the double-hit window
+            // so each hit cycles exactly one tab.
+            foreach (var tab in cycle)
+                await TapFloorTomAndExpectTabAsync(tab, $"corner-tabs-full-floor-tom-{tab}", token);
         }
 
         async Task PartialPackScenarioAsync(CancellationToken token)
@@ -285,7 +284,7 @@ public sealed class SongSelectCornerTabsSmokeTests
             // barrier the Tab taps use (tab wait + two completed screenshots)
             // proves the click has settled before Tab is pressed, so a stalled
             // runner cannot race it. A honored click would have moved to
-            // Bookmarks, where Tab goes to AllSongs and the wait below would
+            // Bookmarks, where Tab goes to ByLevel and the wait below would
             // time out instead.
             await currentClient!.ClickAsync(BookmarksClickX, TabClickY, token);
             await AwaitTabBarrierAsync("AllSongs", $"{currentPrefix}-click", token);
