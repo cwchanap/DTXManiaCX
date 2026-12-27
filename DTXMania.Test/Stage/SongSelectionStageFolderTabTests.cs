@@ -566,6 +566,31 @@ public class SongSelectionStageFolderTabTests
         Assert.Same(row, screen.Selected);
     }
 
+    [Theory]
+    [InlineData(SongSelectionTab.AllSongs)]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void EachFolderTab_ShouldRememberItsRandomRow(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(tab);
+        screen.Select(screen.Titles.Length - 1);
+
+        screen.Go(SongSelectionTab.RecentPlays);
+        screen.Go(tab);
+
+        Assert.Equal(NodeType.Random, screen.Selected!.Type);
+        Assert.Single(screen.Titles, "Random Select");
+
+        // Opening a folder still starts on its Back row.
+        if (tab == SongSelectionTab.AllSongs)
+            return;
+        screen.Select(0);
+        screen.Send(InputCommandType.Activate);
+        Assert.Equal(NodeType.BackBox, screen.Selected!.Type);
+    }
+
     [Fact]
     public void ATab_ShouldRememberTheRowTheListIsScrollingTo()
     {

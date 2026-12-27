@@ -312,6 +312,20 @@ public sealed class NeonDrawingTests
         Assert.False(parts.SongDetails);
     }
 
+    [Fact]
+    public void LeftParts_ArtistFolder_ShouldKeepTheWholeName()
+    {
+        // Only a folder on disk has a DTXFiles. prefix to hide.
+        var parts = NeonLeftParts.For(new NeonSongSelectContent
+        {
+            Kind = NeonContentKind.Folder,
+            Title = "DTXFiles.Band",
+            Folder = new NeonFolderContent("Artist folder", 1, 1, 0, [])
+        });
+
+        Assert.Equal("DTXFiles.Band", parts.Title);
+    }
+
     /// <summary>Public stand-ins: xUnit theory data cannot name the internal enum.</summary>
     public static class NeonContentKind_
     {
