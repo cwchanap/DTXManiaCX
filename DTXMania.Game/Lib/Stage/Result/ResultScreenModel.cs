@@ -1,11 +1,11 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.IO;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI.Layout;
 
@@ -140,7 +140,7 @@ namespace DTXMania.Game.Lib.Stage.Result
                     : SongChartHelper.GetBadgeTier(resolvedChart),
                 Title = ResolveTitle(selectedSong),
                 Artist = ResolveArtist(selectedSong),
-                PreviewImagePath = ResolvePreviewImagePath(resolvedChart),
+                PreviewImagePath = NeonJacket.ResolvePath(resolvedChart),
                 NewRecord = IsNewRecord(safeSummary, previousScore),
                 PlaybackProfileText = FormatPlaybackProfile(
                     safeSummary.PlaySpeedPercent,
@@ -344,25 +344,6 @@ namespace DTXMania.Game.Lib.Stage.Result
             return UnknownArtistName;
         }
 
-        private static string ResolvePreviewImagePath(SongChart? chart)
-        {
-            if (chart == null || !HasText(chart.PreviewImage))
-                return TexturePath.ResultDefaultPreview;
-
-            var previewImagePath = NormalizePreviewImagePath(chart.PreviewImage);
-
-            if (IsRootedPreviewImagePath(previewImagePath))
-                return previewImagePath;
-
-            var chartDirectory = HasText(chart.FilePath)
-                ? Path.GetDirectoryName(chart.FilePath)
-                : null;
-
-            return HasText(chartDirectory)
-                ? Path.Combine(chartDirectory!, previewImagePath)
-                : previewImagePath;
-        }
-
         private static bool IsNewRecord(PerformanceSummary summary, SongScore? previousScore)
         {
             // Assisted or non-completed runs are never persisted, so they can
@@ -395,24 +376,6 @@ namespace DTXMania.Game.Lib.Stage.Result
         private static bool HasText([NotNullWhen(true)] string? value)
         {
             return !string.IsNullOrWhiteSpace(value);
-        }
-
-        private static string NormalizePreviewImagePath(string previewImagePath)
-        {
-            return previewImagePath.Replace('\\', Path.DirectorySeparatorChar);
-        }
-
-        private static bool IsRootedPreviewImagePath(string previewImagePath)
-        {
-            return Path.IsPathRooted(previewImagePath) || IsWindowsAbsolutePath(previewImagePath);
-        }
-
-        private static bool IsWindowsAbsolutePath(string previewImagePath)
-        {
-            return previewImagePath.Length >= 3
-                && char.IsLetter(previewImagePath[0])
-                && previewImagePath[1] == ':'
-                && (previewImagePath[2] == '/' || previewImagePath[2] == '\\');
         }
     }
 }

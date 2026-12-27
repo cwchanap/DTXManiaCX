@@ -122,7 +122,7 @@ namespace DTXMania.Game.Lib.Stage.Result
                 }
                 if (art != null && fonts != null && fonts.HasBakedSizes(logger, ScreenName))
                 {
-                    jacket = LoadJacket(resources, content.JacketPaths, logger);
+                    jacket = NeonJacket.Load(resources, content.JacketPaths, logger);
                     return new NeonResultView(art, fonts, graphicsDevice, graphicsManager, jacket, content);
                 }
             }
@@ -191,24 +191,6 @@ namespace DTXMania.Game.Lib.Stage.Result
             _art.Release();
             _fonts.Release();
             _jacket?.RemoveReference();
-        }
-
-        private static ITexture? LoadJacket(
-            IResourceManager resources, IReadOnlyList<string> paths, ILogger? logger)
-        {
-            foreach (var path in paths)
-            {
-                try
-                {
-                    if (resources.LoadOptionalTexture(path) is { } picture)
-                        return picture;
-                }
-                catch (Exception ex)
-                {
-                    logger?.LogDebug(ex, "Loading the jacket {File} failed", path);
-                }
-            }
-            return null;
         }
 
         private void OnDeviceReset(object? sender, EventArgs e)
