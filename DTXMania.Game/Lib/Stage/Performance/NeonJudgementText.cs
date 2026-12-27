@@ -69,8 +69,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        public void Clear() => Array.Clear(_slots);
-
         public NeonWord? Word(int lane)
         {
             if (lane < 0 || lane >= _slots.Length || _slots[lane] is not { } word)

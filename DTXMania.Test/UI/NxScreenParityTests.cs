@@ -395,16 +395,30 @@ namespace DTXMania.Test.UI
         [Fact]
         public void ProgressBar_SectionColor_ShouldFollowNxRules()
         {
-            const double span = 64_000; // 1000 ms a section
+            // 64 s of chart, so 1000 ms a section: four notes in section 1, none in 2 or 5.
+            var notes = Enumerable.Range(0, 4).Select(i => new Note { Id = i, TimeMs = 1000 + i })
+                .Append(new Note { Id = 4, TimeMs = 64_000 })
+                .ToList();
+            var bar = new ProgressSectionBar();
+            bar.Bind(notes, 0);
+            Color? SectionColor(int section, bool allAutoPlay) => bar.GetBlocks(4000, allAutoPlay)
+                .Where(block => block.Bounds.Bottom ==
+                    ProgressSectionBar.Origin.Y + ProgressSectionBar.GetSectionRect(section, 0).Bottom)
+                .Select(block => (Color?)block.Color)
+                .SingleOrDefault();
+
             // Ahead of the song position: grey, even without notes.
-            Assert.Equal(ProgressSectionBar.UpcomingColor, ProgressSectionBar.GetSectionColor(5, 0, 0, 4000, span, false));
+            Assert.Equal(ProgressSectionBar.UpcomingColor, SectionColor(5, false));
             // Played: yellow when every note was hit Good or better, blue otherwise, nothing when empty.
-            Assert.Equal(ProgressSectionBar.ClearedColor, ProgressSectionBar.GetSectionColor(1, 4, 4, 4000, span, false));
-            Assert.Equal(ProgressSectionBar.MissedColor, ProgressSectionBar.GetSectionColor(1, 4, 3, 4000, span, false));
-            Assert.Null(ProgressSectionBar.GetSectionColor(1, 0, 0, 4000, span, false));
+            for (int id = 0; id < 3; id++)
+                bar.Record(id, JudgementType.Good);
+            Assert.Equal(ProgressSectionBar.MissedColor, SectionColor(1, false));
+            bar.Record(3, JudgementType.Good);
+            Assert.Equal(ProgressSectionBar.ClearedColor, SectionColor(1, false));
+            Assert.Null(SectionColor(2, false));
             // Every lane on autoplay: grey wherever there are notes.
-            Assert.Equal(ProgressSectionBar.UpcomingColor, ProgressSectionBar.GetSectionColor(1, 4, 4, 4000, span, true));
-            Assert.Null(ProgressSectionBar.GetSectionColor(1, 0, 0, 4000, span, true));
+            Assert.Equal(ProgressSectionBar.UpcomingColor, SectionColor(1, true));
+            Assert.Null(SectionColor(2, true));
         }
 
         [Fact]

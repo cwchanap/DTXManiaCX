@@ -165,11 +165,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _ => null
         };
 
-        /// <summary>The colour NX gives a section now, or null when it draws nothing.</summary>
-        internal static Color? GetSectionColor(int section, int chipCount, int hitCount,
-            double songMs, double spanMs, bool allAutoPlay) =>
-            GetStateColor(GetSectionState(section, chipCount, hitCount, songMs, spanMs, allAutoPlay));
-
         /// <summary>Section <paramref name="section"/> now; empty while no chart is bound.</summary>
         public ProgressSection GetSection(int section, double songMs, bool allAutoPlay) =>
             IsBound

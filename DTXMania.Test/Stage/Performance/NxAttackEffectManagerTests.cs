@@ -105,7 +105,7 @@ public class NxAttackEffectManagerTests
             draws.Where(draw => draw.Path == TexturePath.DrumChips).Min(draw => draw.Source!.Value.X));
 
         // Whatever the colour, the effect stays on the pedal lane.
-        var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(2);
+        var origin = ClassicOrigin(2);
         Assert.All(draws.Where(draw => draw.Path == TexturePath.GetDrumChipFireLanePath(artLane)),
             draw => Assert.InRange(draw.Destination.Center.X, origin.X - 1, origin.X + 1));
     }
@@ -293,7 +293,7 @@ public class NxAttackEffectManagerTests
         var starDraws = new List<(Rectangle Destination, Vector2 Origin)>();
         var chipDraws = new List<(Rectangle Destination, Rectangle? Source, Vector2 Origin)>();
         var waveDraws = new List<(Rectangle Destination, Vector2 Origin)>();
-        var originPosition = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0);
+        var originPosition = ClassicOrigin(0);
         var expectedDestinationOrigin = new Point(
             (int)MathF.Round(originPosition.X),
             (int)MathF.Round(originPosition.Y));
@@ -421,8 +421,8 @@ public class NxAttackEffectManagerTests
         Assert.NotEmpty(draws);
 
         var expectedCenter = new Vector2(
-            PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0).X,
-            PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0).Y);
+            ClassicOrigin(0).X,
+            ClassicOrigin(0).Y);
 
         foreach (var draw in draws)
         {
@@ -446,6 +446,9 @@ public class NxAttackEffectManagerTests
             Assert.InRange(renderedCenter.Y, expectedCenter.Y - 1f, expectedCenter.Y + 1f);
         }
     }
+
+    private static Vector2 ClassicOrigin(int lane) =>
+        new(LaneGeometry.Classic.CentreX(lane), LaneGeometry.Classic.HitLineY);
 
     private static void SetupTextureDrawCapture(
         Mock<ITexture> texture,
@@ -680,7 +683,7 @@ public class NxAttackEffectManagerTests
             "_particles", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(particlesField);
         var particles = (System.Collections.IList)particlesField!.GetValue(manager)!;
-        var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0);
+        var origin = ClassicOrigin(0);
         var waveParticle = NxAttackEffectManager.ParticleInstance.CreateWave(
             0, origin, delaySeconds: 0.0, durationSeconds: 0.42);
         particles.Add(waveParticle);
@@ -722,7 +725,7 @@ public class NxAttackEffectManagerTests
             "_particles", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(particlesField);
         var particles = (System.Collections.IList)particlesField!.GetValue(manager)!;
-        var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0);
+        var origin = ClassicOrigin(0);
         var waveParticle = NxAttackEffectManager.ParticleInstance.CreateWave(
             0, origin, delaySeconds: 0.5, durationSeconds: 0.42);
         particles.Add(waveParticle);
@@ -746,7 +749,7 @@ public class NxAttackEffectManagerTests
             "_particles", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(particlesField);
         var particles = (System.Collections.IList)particlesField!.GetValue(manager)!;
-        var origin = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0);
+        var origin = ClassicOrigin(0);
         var waveParticle = NxAttackEffectManager.ParticleInstance.CreateWave(
             0, origin, delaySeconds: 0.3, durationSeconds: 0.42);
         particles.Add(waveParticle);

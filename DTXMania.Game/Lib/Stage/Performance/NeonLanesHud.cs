@@ -23,9 +23,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             private string? _text;
 
-            public Line(ResultTextSlot slot) => Slot = slot;
+            public Line(NeonTextSlot slot) => Slot = slot;
 
-            public ResultTextSlot Slot { get; set; }
+            public NeonTextSlot Slot { get; set; }
             public NeonLabel? Label { get; private set; }
 
             public void Set(NeonFontSet fonts, string text)
@@ -54,8 +54,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly Line[] _countLabels = new Line[5];
         private readonly Line[] _counts = new Line[5];
         private readonly NeonLabel? _title, _chipName, _chipLevel;
-        private IReadOnlyList<(NeonLabel? Label, ResultTextSlot Slot)> _fastSlow =
-            Array.Empty<(NeonLabel?, ResultTextSlot)>();
+        private IReadOnlyList<(NeonLabel? Label, NeonTextSlot Slot)> _fastSlow =
+            Array.Empty<(NeonLabel?, NeonTextSlot)>();
 
         private float _lifeShare, _songShare, _comboPen;
         private int _combo;
@@ -146,14 +146,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _fastSlow = Layout.FastSlow(_fonts, texts.Fast, texts.Slow);
         }
 
-        /// <summary>Forgets the run shown so far.</summary>
-        public void Reset()
-        {
-            ShownTexts = null;
-            _combo = 0;
-            _lifeShare = _songShare = 0f;
-        }
-
         /// <summary>The title texture is made again by the next <see cref="UpdateTitle"/>.</summary>
         public void InvalidateTitle() => _titleStale = true;
 
@@ -226,7 +218,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _textBatch, Layout.Title.Face, title, left, includeGlyphInk: true, inkHalf: inkHalf);
         }
 
-        private Line Fixed(ResultTextSlot slot, string text)
+        private Line Fixed(NeonTextSlot slot, string text)
         {
             var line = new Line(slot);
             line.Set(_fonts, text);
@@ -238,7 +230,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private static void Write(NeonCanvas canvas, Line line) => Write(canvas, line.Label, line.Slot);
 
-        private static void Write(NeonCanvas canvas, NeonLabel? label, ResultTextSlot slot)
+        private static void Write(NeonCanvas canvas, NeonLabel? label, NeonTextSlot slot)
         {
             if (slot.Slanted)
                 canvas.SlantedText(label, slot.Anchor, slot.Color, slot.Align, slot.Spacing);

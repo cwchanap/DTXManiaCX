@@ -30,7 +30,6 @@ namespace DTXMania.Game.Lib.UI.Layout
         // Sources in lanes.png, each drawn at Lanes.Location plus its own. Without the lane
         // background only the two frame slices are drawn.
         public static readonly Rectangle LanesLeftFrame = new(0, 0, 31, 720);
-        public static readonly Rectangle LanesFloor = new(31, 0, 702, 720);
         public static readonly Rectangle LanesRightFrame = new(733, 0, 31, 720);
 
         public static readonly Rectangle LaneTint = new(289, 439, 702, 281);

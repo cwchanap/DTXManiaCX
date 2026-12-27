@@ -120,7 +120,7 @@ public class JudgementTextPopupLogicTests
             var center = popups[lane].CurrentPosition + new Vector2(40, 12);
             Assert.Equal(PerformanceUILayout.GetLaneX(lane), center.X);
             Assert.Equal(PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextCenterY(lane), center.Y);
-            lagOffsets.Add(PerformanceUILayout.HitTimingFeedback.GetLaneRunPosition(lane, 2).Y - center.Y);
+            lagOffsets.Add(LaneGeometry.Classic.TimingNumberPosition(lane, 2).Y - center.Y);
         }
 
         // Every lag run sits the same distance below its word, and the LC and

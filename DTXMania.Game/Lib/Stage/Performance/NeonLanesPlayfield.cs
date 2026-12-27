@@ -80,7 +80,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly bool _allAutoPlay;
         private readonly double[] _padMs = new double[PerformanceUILayout.LaneCount];
         private readonly float[] _flash = new float[PerformanceUILayout.LaneCount];
-        private ProgressSectionBar _sections = new();
+        private readonly ProgressSectionBar _sections = new();
         private int _scrollSpeedPercent;
         private bool _transportActive;
         // The last frame drawn while the song played. Stopping the audio (Back, or the end
@@ -205,24 +205,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _flash[lane] = _flash[lane] * decay < 0.01f ? 0f : _flash[lane] * decay;
         }
 
-        /// <summary>A published chart starts a new run.</summary>
-        public void OnChartPublished(double bpm, int scrollSpeedPercent)
-        {
-            Reset();
-            _scrollSpeedPercent = scrollSpeedPercent;
-        }
-
-        /// <summary>Clears words, sections, pads, sparks, timing numbers and the shown counts.</summary>
-        public void Reset()
-        {
-            _words.Clear();
-            _sections = new ProgressSectionBar();
-            Array.Clear(_padMs);
-            Array.Clear(_flash);
-            Effects.ClearAll();
-            Timing.ClearAll();
-            _hud.Reset();
-        }
+        public void OnChartPublished(double bpm, int scrollSpeedPercent) => _scrollSpeedPercent = scrollSpeedPercent;
 
         public void OnLaneInput(int lane) => PressPad(lane);
         public void OnAutoHit(int lane) => PressPad(lane);

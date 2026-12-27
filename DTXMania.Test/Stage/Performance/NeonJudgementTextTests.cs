@@ -91,17 +91,6 @@ public class NeonJudgementTextTests
         Assert.Equal(shown, words.Word(3) != null);
     }
 
-    [Fact]
-    public void Clear_ShouldDropEveryWord()
-    {
-        var words = Words();
-        words.Spawn(Judged(3, JudgementType.Miss));
-
-        words.Clear();
-
-        Assert.Null(words.Word(3));
-    }
-
     [Theory]
     [InlineData(-1)]
     [InlineData(10)]
