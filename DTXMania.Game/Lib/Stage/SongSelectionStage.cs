@@ -2025,6 +2025,10 @@ namespace DTXMania.Game.Lib.Stage
         {
             _game.MarkStageTransition();
 
+            // Random starts a level folder's entry that was never shown, and Results
+            // compares the new score with the scores on the node.
+            SongGroupBuilder.RenewScores(songNode);
+
             // Hand the typed play request to the transition stage
             var request = new SongPlayRequest(songNode, _currentDifficulty);
 

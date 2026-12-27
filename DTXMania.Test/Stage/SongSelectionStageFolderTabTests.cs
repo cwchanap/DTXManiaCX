@@ -293,6 +293,23 @@ public class SongSelectionStageFolderTabTests
     }
 
     [Fact]
+    public void Random_AtTheTopOfByLevel_ShouldStartWithTheScoresOfTheSong()
+    {
+        // Results compares the new score with these, and no folder has been opened yet.
+        var song = Song("Song", 5, "Artist", 710);
+        song.SetScoreVariant(0, 100, new SongScore { PlayCount = 1, ClearCount = 1, BestScore = 777 });
+        var screen = new Screen();
+        screen.Load(song);
+        screen.Go(SongSelectionTab.ByLevel);
+        Assert.Equal("Random Select", screen.Titles[^1]);
+
+        screen.Select(screen.Titles.Length - 1);
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal(777, screen.StartedRequest!.Song.GetScore(0)!.BestScore);
+    }
+
+    [Fact]
     public void Random_OnAllSongs_ShouldStillFollowTheSubBoxSetting()
     {
         var screen = new Screen();
@@ -848,11 +865,13 @@ public class SongSelectionStageFolderTabTests
         public SongChart? ShownChart => Selected.GetCurrentDifficultyChart(Difficulty);
         public string? StatusMessage => Stage.ResolveCurrentStatusMessage().Message;
 
-        public SongChart? StartedChart => Stages.Invocations
+        public SongPlayRequest? StartedRequest => Stages.Invocations
             .SelectMany(call => call.Arguments)
             .OfType<SongPlayRequest>()
-            .Select(request => request.Song.GetCurrentDifficultyChart(request.Difficulty))
             .LastOrDefault();
+
+        public SongChart? StartedChart =>
+            StartedRequest?.Song.GetCurrentDifficultyChart(StartedRequest.Difficulty);
 
         public void Load(params SongListNode[] rootNodes)
         {
