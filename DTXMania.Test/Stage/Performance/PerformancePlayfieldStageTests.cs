@@ -1834,10 +1834,13 @@ public class PerformancePlayfieldStageTests
         bool retired = false, retiring = false;
         resources.SetupGet(x => x.CurrentTheme).Returns(() =>
         {
-            // The new activation reads the theme too, to choose its Lanes screen.
-            if (retiring) return null!;
-            retiring = true;
+            // The new activation reads the theme too, to choose its Lanes screen: that
+            // nested read is not the stale Tab path's.
+            if (retiring && !retired) return null!;
             events.Add($"theme:{oldRefs}");
+            // A later read only shows up in the events; retiring again would recurse.
+            if (retired) return null!;
+            retiring = true;
             stage.Deactivate();
             config.NoteDisplayStyle = DrumsNoteDisplayStyle.Lanes;
             stage.Pixel = newPixel.Object;
