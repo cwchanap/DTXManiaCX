@@ -189,7 +189,7 @@ public sealed class SongSelectionStagePreparedChartTests
         var (stage, tabs) = CreateStageWithSnapshot(root, box);
         var display = new SongListDisplay();
         AttachCoreUi(stage, display: display);
-        SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
+        AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
 
         var resolution = Resolve(stage, chartPath);
         Assert.NotNull(resolution);
@@ -199,7 +199,7 @@ public sealed class SongSelectionStagePreparedChartTests
         Assert.True(projected);
         Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
         Assert.Null(GetPrivateField<object>(stage, "_filteredView"));
-        Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
+        Assert.Single(AllSongsBrowse(stage).OuterLists);
         Assert.Same(node, display.SelectedSong);
         Assert.Equal(0, display.CurrentDifficulty);
         Assert.False(GetPrivateField<bool>(stage, "_isProjectingPreparedSelection"));
@@ -218,12 +218,10 @@ public sealed class SongSelectionStagePreparedChartTests
         AttachCoreUi(stage, display: display);
 
         var previousSongList = new List<SongListNode> { visibleNode };
-        SetPrivateField(stage, "_currentSongList", previousSongList);
+        AllSongsBrowse(stage).CurrentList = previousSongList;
         var previousBreadcrumb = "root > box";
-        SetPrivateField(stage, "_currentBreadcrumb", previousBreadcrumb);
-        var navStack = new Stack<SongListNode>();
-        navStack.Push(new SongListNode { Title = "root", Children = new List<SongListNode> { box } });
-        SetPrivateField(stage, "_navigationStack", navStack);
+        AllSongsBrowse(stage).Breadcrumb = previousBreadcrumb;
+        AllSongsBrowse(stage).OuterLists.Push(new SongListNode { Title = "root", Children = new List<SongListNode> { box } });
         var previousFilter = new SongFilterCriteria(
             "test", null, null, PlayedStatus.All, SongSortCriteria.Title, false);
         SetPrivateField(stage, "_filterCriteria", previousFilter);
@@ -238,11 +236,11 @@ public sealed class SongSelectionStagePreparedChartTests
         var projected = InvokePrivateMethod<bool>(stage, "ProjectPreparedChartSelection", orphanResolution);
 
         Assert.False(projected);
-        Assert.Same(previousSongList, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-        Assert.Equal(previousBreadcrumb, GetPrivateField<string>(stage, "_currentBreadcrumb"));
+        Assert.Same(previousSongList, AllSongsBrowse(stage).CurrentList);
+        Assert.Equal(previousBreadcrumb, AllSongsBrowse(stage).Breadcrumb);
         Assert.Equal(previousFilter, GetPrivateField<SongFilterCriteria>(stage, "_filterCriteria"));
         Assert.Same(previousFilteredView, GetPrivateField<object>(stage, "_filteredView"));
-        var restoredNav = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+        var restoredNav = AllSongsBrowse(stage).OuterLists;
         Assert.Single(restoredNav);
         Assert.False(GetPrivateField<bool>(stage, "_isProjectingPreparedSelection"));
     }

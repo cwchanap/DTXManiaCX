@@ -45,6 +45,10 @@ namespace DTXMania.Test.Stage
             };
         }
 
+        /// <summary>The place in the All Songs tab: its list, breadcrumb and open folders.</summary>
+        public static SongBrowseState AllSongsBrowse(SongSelectionStage stage) =>
+            GetPrivateField<SongBrowseState>(stage, "_allSongsBrowse")!;
+
         public static SongSelectionStage CreateStage(
             BaseGame? game = null,
             Func<Microsoft.Xna.Framework.Input.MouseState>? mouseStateProvider = null)

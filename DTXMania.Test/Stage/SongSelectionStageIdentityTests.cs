@@ -7,6 +7,7 @@ using System.Reflection;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.Stage.SongSelection;
 using Xunit;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 using static DTXMania.Test.Stage.SongSelectionStageTestFactory;
@@ -17,39 +18,39 @@ namespace DTXMania.Test.Stage;
 public sealed class SongSelectionStageIdentityTests
 {
     [Fact]
-    public void GetStableBoxPath_WhenNodeIsBoxWithValidPath_ShouldReturnNormalizedPath()
+    public void GetFolderKey_WhenNodeIsBoxWithValidPath_ShouldReturnNormalizedPath()
     {
         var node = Box("BOX", "/library/one/BOX");
 
-        var result = InvokeStatic<string?>("GetStableBoxPath", node);
+        var result = SongBrowseState.GetFolderKey(node);
 
         Assert.Equal(SongPathIdentity.Normalize("/library/one/BOX"), result);
     }
 
     [Fact]
-    public void GetStableBoxPath_WhenNodeIsNull_ShouldReturnNull()
+    public void GetFolderKey_WhenNodeIsNull_ShouldReturnNull()
     {
-        var result = InvokeStatic<string?>("GetStableBoxPath", new object?[] { null });
+        var result = SongBrowseState.GetFolderKey(null);
 
         Assert.Null(result);
     }
 
     [Fact]
-    public void GetStableBoxPath_WhenNodeIsNotBox_ShouldReturnNull()
+    public void GetFolderKey_WhenNodeIsNotBox_ShouldReturnNull()
     {
         var node = Score("Song", 1, "/library/song.dtx");
 
-        var result = InvokeStatic<string?>("GetStableBoxPath", node);
+        var result = SongBrowseState.GetFolderKey(node);
 
         Assert.Null(result);
     }
 
     [Fact]
-    public void GetStableBoxPath_WhenBoxPathCannotBeNormalized_ShouldReturnNull()
+    public void GetFolderKey_WhenBoxPathCannotBeNormalized_ShouldReturnNull()
     {
         var node = Box("BOX", "/bad\0path");
 
-        var result = InvokeStatic<string?>("GetStableBoxPath", node);
+        var result = SongBrowseState.GetFolderKey(node);
 
         Assert.Null(result);
     }

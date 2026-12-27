@@ -40,10 +40,10 @@ namespace DTXMania.Test.Stage
             var preview = new PreviewImagePanel();
             AttachCoreUi(stage, display: display, previewPanel: preview);
             display.SelectedIndex = 1;
-            SetPrivateField(stage, "_currentSongList", oldBox.Children);
-            SetPrivateField(stage, "_currentBreadcrumb", "BOX");
+            AllSongsBrowse(stage).CurrentList = oldBox.Children;
+            AllSongsBrowse(stage).Breadcrumb = "BOX";
             SetPrivateField(stage, "_selectedSong", oldSong);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+            AllSongsBrowse(stage).OuterLists.Push(
                 new SongListNode { Children = new List<SongListNode> { oldBox }, Title = "" });
 
             var retainedSong = Score("Retained", 42, "/library/one/BOX/retained.dtx");
@@ -52,9 +52,9 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "ReconcileLibrarySnapshot", snapshot);
 
-            Assert.Same(retainedBox.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            Assert.Equal("BOX", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(retainedBox.Children, AllSongsBrowse(stage).CurrentList);
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
+            Assert.Equal("BOX", AllSongsBrowse(stage).Breadcrumb);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(retainedSong, display.SelectedSong);
             Assert.Equal(new[] { rootPath }, preview.ActiveSongRootPaths);
@@ -85,10 +85,10 @@ namespace DTXMania.Test.Stage
             try
             {
                 AttachCoreUi(stage, display: display);
-                SetPrivateField(stage, "_currentSongList", oldBox.Children);
-                SetPrivateField(stage, "_currentBreadcrumb", "BOX");
+                AllSongsBrowse(stage).CurrentList = oldBox.Children;
+                AllSongsBrowse(stage).Breadcrumb = "BOX";
                 SetPrivateField(stage, "_selectedSong", oldSong);
-                GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+                AllSongsBrowse(stage).OuterLists.Push(
                     new SongListNode { Children = new List<SongListNode> { oldBox }, Title = "" });
                 rootSongs.Clear();
                 rootSongs.Add(replacement);
@@ -98,8 +98,8 @@ namespace DTXMania.Test.Stage
 
                 InvokePrivateMethod(stage, "InitializeSongList");
 
-                Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-                Assert.Equal("", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+                Assert.Empty(AllSongsBrowse(stage).OuterLists);
+                Assert.Equal("", AllSongsBrowse(stage).Breadcrumb);
                 Assert.Equal(2, display.CurrentList.Count);
                 Assert.Same(replacement, display.CurrentList[0]);
                 Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -126,7 +126,7 @@ namespace DTXMania.Test.Stage
             };
             AttachCoreUi(stage, display: display);
             display.SelectedIndex = 1;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { firstOldBox, selectedOldBox });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { firstOldBox, selectedOldBox };
             SetPrivateField(stage, "_selectedSong", selectedOldBox);
 
             var firstReplacementBox = Box("First replacement", "/library/one/FIRST");
@@ -160,9 +160,9 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display, previewPanel: preview);
             SetPrivateField(preview, "_currentSong", oldSong);
             SetPrivateField(preview, "_currentPreviewTexture", oldTexture.Object);
-            SetPrivateField(stage, "_currentSongList", oldBox.Children);
+            AllSongsBrowse(stage).CurrentList = oldBox.Children;
             SetPrivateField(stage, "_selectedSong", oldSong);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+            AllSongsBrowse(stage).OuterLists.Push(
                 new SongListNode { Children = new List<SongListNode> { oldBox }, Title = "" });
 
             var replacement = Score("Replacement", 77, "/library/one/replacement.dtx");
@@ -170,8 +170,8 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "ReconcileLibrarySnapshot", snapshot);
 
-            Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            Assert.Single(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+            Assert.Empty(AllSongsBrowse(stage).OuterLists);
+            Assert.Single(AllSongsBrowse(stage).CurrentList!);
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Same(replacement, display.CurrentList[0]);
             Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -186,7 +186,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay { CurrentList = new List<SongListNode> { oldSong } };
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { oldSong });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { oldSong };
             SetPrivateField(stage, "_selectedSong", oldSong);
 
             var replacement = Score("Renamed", 42, "/library/one/renamed.dtx");
@@ -206,7 +206,7 @@ namespace DTXMania.Test.Stage
             var preview = new PreviewImagePanel();
             var oldTexture = new Mock<ITexture>();
             AttachCoreUi(stage, display: display, previewPanel: preview);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { oldSong });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { oldSong };
             SetPrivateField(stage, "_selectedSong", oldSong);
             SetPrivateField(preview, "_currentSong", oldSong);
             SetPrivateField(preview, "_currentPreviewTexture", oldTexture.Object);
@@ -424,10 +424,10 @@ namespace DTXMania.Test.Stage
                 SetPrivateField(songManager, "_currentSearchPaths", new[] { "/library/shared" });
                 SetPrivateField(songManager, "_publicationVersion", 82L);
                 display.SelectedIndex = 1;
-                SetPrivateField(stage, "_currentSongList", oldBox.Children);
-                SetPrivateField(stage, "_currentBreadcrumb", "BOX");
+                AllSongsBrowse(stage).CurrentList = oldBox.Children;
+                AllSongsBrowse(stage).Breadcrumb = "BOX";
                 SetPrivateField(stage, "_selectedSong", oldSong);
-                GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+                AllSongsBrowse(stage).OuterLists.Push(
                     new SongListNode { Children = new List<SongListNode> { oldBox }, Title = "" });
 
                 // v81 is reconciled as the already-applied publication; the nav stack and
@@ -441,9 +441,9 @@ namespace DTXMania.Test.Stage
                 // The newer snapshot (v82) reconciles the nested selection against the
                 // replacement box from the same coherent tree.
                 Assert.Same(replacementBox.Children,
-                    GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-                Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-                Assert.Equal("BOX", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+                    AllSongsBrowse(stage).CurrentList);
+                Assert.Single(AllSongsBrowse(stage).OuterLists);
+                Assert.Equal("BOX", AllSongsBrowse(stage).Breadcrumb);
                 Assert.Same(replacementSong, display.SelectedSong);
                 Assert.True(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
             }
@@ -505,14 +505,14 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { Score("Existing", 1, "/library/existing.dtx") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { Score("Existing", 1, "/library/existing.dtx") };
 
             // The initializer's failure fallback (fetch/apply faulted on the update thread):
             // with no snapshot applied yet it shows an empty placeholder list and marks the
             // initialization completed so an open modal stops waiting.
             InvokePrivateMethod(stage, "ApplyLibraryInitializationFailure");
 
-            Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+            Assert.Empty(AllSongsBrowse(stage).CurrentList!);
             Assert.True(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
             Assert.True(modal.IsLibraryReady);
         }
@@ -584,7 +584,7 @@ namespace DTXMania.Test.Stage
                 Assert.True(throwerInvocations > 0);
                 Assert.Null(intake.AppliedSnapshot);
                 Assert.Equal(0L, intake.CommittedVersion);
-                Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Empty(AllSongsBrowse(stage).CurrentList!);
                 Assert.Empty(display.CurrentList);
                 Assert.Null(display.SelectedSong);
                 Assert.Null(GetPrivateField<SongListNode>(stage, "_selectedSong"));
@@ -637,7 +637,7 @@ namespace DTXMania.Test.Stage
                 SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
                 stage.Deactivate();
 
-                Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Empty(AllSongsBrowse(stage).CurrentList!);
                 Assert.Empty(display.CurrentList);
             }
             finally
@@ -660,7 +660,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay { CurrentList = new List<SongListNode> { oldNode } };
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { oldNode });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { oldNode };
             SetPrivateField(stage, "_selectedSong", oldNode);
 
             var oldSnapshotReader = Task.Run(() =>
@@ -748,7 +748,7 @@ namespace DTXMania.Test.Stage
             Assert.Same(priorNode, display.CurrentList[0]);
             Assert.Same(priorNode, display.SelectedSong);
             Assert.Equal(new[] { priorNode },
-                GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                AllSongsBrowse(stage).CurrentList!);
 
             // Failure readiness: the next publication still reconciles normally.
             InvokePrivateMethod(stage, "ReconcileLibrarySnapshot", laterSnapshot);
@@ -794,7 +794,7 @@ namespace DTXMania.Test.Stage
                 Assert.Null(intake.AppliedSnapshot);
                 Assert.Equal(0L, intake.CommittedVersion);
                 Assert.Empty(display.CurrentList);
-                Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Empty(AllSongsBrowse(stage).CurrentList!);
                 Assert.True(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
             }
             finally
@@ -866,10 +866,10 @@ namespace DTXMania.Test.Stage
 
             // Browse into the prior folder, then reconcile the prior snapshot so the
             // stage is legitimately showing it (committed 11) with the folder open.
-            SetPrivateField(stage, "_currentSongList", priorBox.Children);
-            SetPrivateField(stage, "_currentBreadcrumb", "BOX");
+            AllSongsBrowse(stage).CurrentList = priorBox.Children;
+            AllSongsBrowse(stage).Breadcrumb = "BOX";
             SetPrivateField(stage, "_selectedSong", priorSong);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+            AllSongsBrowse(stage).OuterLists.Push(
                 new SongListNode { Children = new List<SongListNode> { priorBox }, Title = "" });
             display.CurrentList = new List<SongListNode>
             {
@@ -897,9 +897,9 @@ namespace DTXMania.Test.Stage
             // of a root restart against the post-failure navigation.
             Assert.Same(priorSnapshot, intake.AppliedSnapshot);
             Assert.Equal(11L, intake.CommittedVersion);
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            Assert.Equal("BOX", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Same(priorBox.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
+            Assert.Equal("BOX", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Same(priorBox.Children, AllSongsBrowse(stage).CurrentList);
             Assert.Same(priorSong, GetPrivateField<SongListNode>(stage, "_selectedSong"));
             Assert.Equal(new[] { "/library/prior" }, preview.ActiveSongRootPaths);
             Assert.Equal(3, display.CurrentList.Count);
@@ -926,10 +926,10 @@ namespace DTXMania.Test.Stage
             var failedSnapshot = Snapshot(12, new[] { newNode }, new[] { "/library/new" });
             var display = new SongListDisplay();
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", priorBox.Children);
-            SetPrivateField(stage, "_currentBreadcrumb", "BOX");
+            AllSongsBrowse(stage).CurrentList = priorBox.Children;
+            AllSongsBrowse(stage).Breadcrumb = "BOX";
             SetPrivateField(stage, "_selectedSong", priorSong);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+            AllSongsBrowse(stage).OuterLists.Push(
                 new SongListNode { Children = new List<SongListNode> { priorBox }, Title = "" });
             display.CurrentList = new List<SongListNode>
             {
@@ -964,9 +964,9 @@ namespace DTXMania.Test.Stage
             // selected song inside it match the pre-attempt state. (UI polish that runs
             // after the faulting projection, e.g. label text, cannot complete; the next
             // successful reconciliation refreshes it.)
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            Assert.Equal("BOX", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Same(priorBox.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
+            Assert.Equal("BOX", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Same(priorBox.Children, AllSongsBrowse(stage).CurrentList);
             Assert.Same(priorSong, GetPrivateField<SongListNode>(stage, "_selectedSong"));
             Assert.Null(GetPrivateField<System.Collections.Generic.IReadOnlyList<FilteredSongResult>>(stage, "_filteredView"));
         }
@@ -1003,7 +1003,7 @@ namespace DTXMania.Test.Stage
             Assert.False(GetPrivateField<bool>(stage, "_showEmptyFilterMessage"));
             Assert.Empty(preview.ActiveSongRootPaths);
             Assert.Empty(display.CurrentList);
-            Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+            Assert.Empty(AllSongsBrowse(stage).CurrentList!);
 
             // The stale-row route from the review: switch away and back to All Songs,
             // then the deferred repopulation runs — no failed row may reappear.
@@ -1281,10 +1281,10 @@ namespace DTXMania.Test.Stage
             var preview = new PreviewImagePanel();
             var statusPanel = new SongStatusPanel();
             AttachCoreUi(stage, display: display, statusPanel: statusPanel, previewPanel: preview);
-            SetPrivateField(stage, "_currentSongList", priorBox.Children);
-            SetPrivateField(stage, "_currentBreadcrumb", "BOX");
+            AllSongsBrowse(stage).CurrentList = priorBox.Children;
+            AllSongsBrowse(stage).Breadcrumb = "BOX";
             SetPrivateField(stage, "_selectedSong", priorSong);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(
+            AllSongsBrowse(stage).OuterLists.Push(
                 new SongListNode { Children = new List<SongListNode> { priorBox }, Title = "" });
             display.CurrentList = new List<SongListNode>
             {
@@ -1318,9 +1318,9 @@ namespace DTXMania.Test.Stage
             Assert.Same(priorSong, GetPrivateField<SongListNode>(stage, "_selectedSong"));
             Assert.Same(priorSong, GetPrivateField<SongListNode>(preview, "_currentSong"));
             Assert.True(statusPanel.Visible);
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            Assert.Equal("BOX", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Same(priorBox.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
+            Assert.Equal("BOX", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Same(priorBox.Children, AllSongsBrowse(stage).CurrentList);
             Assert.Equal(new[] { "/library/prior" }, preview.ActiveSongRootPaths);
             Assert.DoesNotContain(newNode, display.CurrentList);
         }

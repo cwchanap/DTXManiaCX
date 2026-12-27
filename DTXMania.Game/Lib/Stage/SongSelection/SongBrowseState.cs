@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DTXMania.Game.Lib.Song;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>
+    /// The place in one folder tab of song select: which folders are open and which list
+    /// shows. Holds no UI; the stage puts the list on screen.
+    /// </summary>
+    internal sealed class SongBrowseState
+    {
+        /// <summary>The nodes at the current place, or null before the library was shown.</summary>
+        internal List<SongListNode>? CurrentList { get; set; }
+
+        /// <summary>The names of the open folders, empty at the top.</summary>
+        internal string Breadcrumb { get; set; } = "";
+
+        /// <summary>
+        /// One entry for each open folder, with the list (Children) and the breadcrumb
+        /// (Title) to go back to.
+        /// </summary>
+        internal Stack<SongListNode> OuterLists { get; } = new();
+
+        internal bool IsInFolder => OuterLists.Count > 0;
+
+        internal void ShowTopLevel(List<SongListNode> nodes)
+        {
+            OuterLists.Clear();
+            Breadcrumb = "";
+            CurrentList = nodes;
+        }
+
+        internal void Open(SongListNode folder)
+        {
+            var currentList = CurrentList ?? throw new InvalidOperationException(
+                "Song selection cannot navigate into a box before the current song list is initialized.");
+
+            OuterLists.Push(new SongListNode
+            {
+                Children = currentList,
+                Title = Breadcrumb
+            });
+            CurrentList = folder.Children;
+            Breadcrumb = string.IsNullOrEmpty(Breadcrumb)
+                ? folder.DisplayTitle
+                : $"{Breadcrumb} > {folder.DisplayTitle}";
+        }
+
+        /// <summary>Goes back to the list outside the open folder. Does nothing at the top.</summary>
+        internal void Leave()
+        {
+            if (!IsInFolder)
+                return;
+
+            var outer = OuterLists.Pop();
+            CurrentList = outer.Children;
+            Breadcrumb = outer.Title ?? "";
+        }
+
+        /// <summary>The keys of the open folders, outermost first.</summary>
+        internal List<string> CapturePath()
+        {
+            var outerLists = OuterLists.Reverse().ToList();
+            var path = new List<string>(outerLists.Count);
+
+            for (int index = 0; index < outerLists.Count; index++)
+            {
+                var innerList = index + 1 < outerLists.Count
+                    ? outerLists[index + 1].Children
+                    : CurrentList;
+                var key = GetFolderKey(outerLists[index].Children.FirstOrDefault(node =>
+                    node.Type == NodeType.Box && ReferenceEquals(node.Children, innerList)));
+                if (key == null)
+                    break;
+                path.Add(key);
+            }
+
+            return path;
+        }
+
+        /// <summary>
+        /// Shows the top level and opens the folders of the path again, as far as they
+        /// still exist.
+        /// </summary>
+        internal void RestorePath(IReadOnlyList<string> path, List<SongListNode> topLevel)
+        {
+            ShowTopLevel(topLevel);
+            foreach (var key in path)
+            {
+                var folder = CurrentList!.FirstOrDefault(node =>
+                    StringComparer.Ordinal.Equals(GetFolderKey(node), key));
+                if (folder == null)
+                    break;
+
+                Open(folder);
+            }
+        }
+
+        /// <summary>Finds a folder again after the library was rebuilt. Null for other nodes.</summary>
+        internal static string? GetFolderKey(SongListNode? node)
+        {
+            if (node?.Type != NodeType.Box
+                || !SongPathIdentity.TryNormalize(node.DirectoryPath, out var path))
+            {
+                return null;
+            }
+
+            return path;
+        }
+    }
+}

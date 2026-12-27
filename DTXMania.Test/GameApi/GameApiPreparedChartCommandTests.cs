@@ -495,7 +495,7 @@ public sealed class GameApiPreparedChartCommandTests
         var previewSound = new Mock<ISound>().Object;
         resourceManager.Setup(x => x.TryLoadSound(previewPath, out previewSound)).Returns(true);
         ReflectionHelpers.SetPrivateField(stage, "_resourceManager", resourceManager.Object);
-        ReflectionHelpers.SetPrivateField(stage, "_currentSongList", new List<SongListNode> { node });
+        SongSelectionStageTestFactory.AllSongsBrowse(stage).CurrentList = new List<SongListNode> { node };
         // Install the applied snapshot through the stage's real reconciliation path.
         ReflectionHelpers.InvokePrivateMethod(stage, "ReconcileLibrarySnapshot", new SongLibrarySnapshot(
             version: 1,
