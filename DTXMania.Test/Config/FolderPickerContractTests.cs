@@ -104,9 +104,9 @@ public sealed class FolderPickerContractTests
 
         cancellation.Cancel();
 
-        var firstResult = await firstRequest.WaitAsync(TimeSpan.FromSeconds(1));
+        var firstResult = await firstRequest.WaitAsync(AsyncTimeout);
         var secondResult = await picker.PickFolderAsync(null, CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(1));
+            .WaitAsync(AsyncTimeout);
 
         Assert.Equal(FolderPickerStatus.Cancelled, firstResult.Status);
         Assert.Equal(FolderPickerStatus.Selected, secondResult.Status);
@@ -121,13 +121,13 @@ public sealed class FolderPickerContractTests
         var factory = new InitializationFailingFolderPickerDialogFactory();
         using var picker = new StaFolderPickerDispatcher(factory);
 
-        await factory.InitializationAttempted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await factory.InitializationAttempted.Task.WaitAsync(AsyncTimeout);
         var dispatcherThread = ReflectionHelpers.GetPrivateField<Thread>(picker, "_dispatcherThread");
         Assert.NotNull(dispatcherThread);
-        Assert.True(dispatcherThread!.Join(TimeSpan.FromSeconds(1)));
+        Assert.True(dispatcherThread!.Join(AsyncTimeout));
 
         var result = await picker.PickFolderAsync(null, CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(1));
+            .WaitAsync(AsyncTimeout);
 
         Assert.Equal(FolderPickerStatus.Unavailable, result.Status);
     }
@@ -143,11 +143,11 @@ public sealed class FolderPickerContractTests
         using var picker = new StaFolderPickerDispatcher(factory);
 
         var firstResult = await picker.PickFolderAsync(null, CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(1));
-        await firstDialog.DisposeAttempted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            .WaitAsync(AsyncTimeout);
+        await firstDialog.DisposeAttempted.Task.WaitAsync(AsyncTimeout);
 
         var secondResult = await picker.PickFolderAsync(null, CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(1));
+            .WaitAsync(AsyncTimeout);
 
         Assert.Equal(FolderPickerStatus.Selected, firstResult.Status);
         Assert.Equal("/tmp/first-songs", firstResult.Path);
@@ -165,7 +165,7 @@ public sealed class FolderPickerContractTests
         using var picker = new StaFolderPickerDispatcher(factory);
 
         var result = await picker.PickFolderAsync(null, cancellation.Token)
-            .WaitAsync(TimeSpan.FromSeconds(1));
+            .WaitAsync(AsyncTimeout);
 
         Assert.Equal(FolderPickerStatus.Cancelled, result.Status);
     }
@@ -179,7 +179,7 @@ public sealed class FolderPickerContractTests
         picker.Dispose();
 
         var result = await picker.PickFolderAsync(null, CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(1));
+            .WaitAsync(AsyncTimeout);
 
         Assert.Equal(FolderPickerStatus.Unavailable, result.Status);
     }
@@ -197,7 +197,7 @@ public sealed class FolderPickerContractTests
 
         cancellation.Cancel();
 
-        var result = await request.WaitAsync(TimeSpan.FromSeconds(1));
+        var result = await request.WaitAsync(AsyncTimeout);
         Assert.Equal(FolderPickerStatus.Cancelled, result.Status);
         Assert.Equal(1, factory.CloseRequests);
     }
@@ -220,12 +220,12 @@ public sealed class FolderPickerContractTests
         var secondRequest = picker.PickFolderAsync(null, secondCancellation.Token);
 
         secondCancellation.Cancel();
-        var secondResult = await secondRequest.WaitAsync(TimeSpan.FromSeconds(1));
+        var secondResult = await secondRequest.WaitAsync(AsyncTimeout);
         Assert.Equal(FolderPickerStatus.Cancelled, secondResult.Status);
 
         // The first request is still open; release and assert it completes.
         firstCancellation.Cancel();
-        var firstResult = await firstRequest.WaitAsync(TimeSpan.FromSeconds(1));
+        var firstResult = await firstRequest.WaitAsync(AsyncTimeout);
         Assert.Equal(FolderPickerStatus.Cancelled, firstResult.Status);
     }
 
