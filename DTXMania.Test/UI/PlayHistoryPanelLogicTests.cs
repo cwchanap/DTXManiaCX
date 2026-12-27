@@ -59,6 +59,22 @@ public class PlayHistoryPanelLogicTests
     }
 
     [Fact]
+    public void Update_ShouldFollowAScorePublishedLater()
+    {
+        var panel = new PlayHistoryPanel();
+        panel.Activate();
+        var node = new SongListNode { Type = NodeType.Score };
+        node.SetScore(1, new SongScore());
+        panel.UpdateSongInfo(node, 1, 75);
+
+        node.SetScoreVariant(1, 75, new SongScore { PlaySpeedPercent = 75, PlayHistoryLines = ["late run"] });
+        panel.Update(0.016);
+
+        Assert.True(panel.Visible);
+        Assert.Equal(new[] { "late run" }, GetRows(panel));
+    }
+
+    [Fact]
     public void UpdateSongInfo_WithExplicitSpeed_ShouldShowOnlyThatVariant()
     {
         var panel = new PlayHistoryPanel();

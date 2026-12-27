@@ -486,6 +486,22 @@ public class SongSelectionStageFolderTabTests
     }
 
     [Fact]
+    public void ALateScore_ShouldReachTheHistoryOfTheSelectedEntry()
+    {
+        var song = SolarVeil();
+        var screen = new Screen();
+        screen.Load(song);
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+        Assert.Empty(GetPrivateField<string[]>(screen.History, "_historyLines")!);
+
+        song.SetScoreVariant(1, 100, new SongScore { PlayCount = 1, PlayHistoryLines = ["late run"] });
+        screen.Frame();
+        screen.History.Update(0.016);
+
+        Assert.Equal(new[] { "late run" }, GetPrivateField<string[]>(screen.History, "_historyLines"));
+    }
+
+    [Fact]
     public async Task ABookmark_InALevelFolder_ShouldShowEverywhereAndUndoAFailedWrite()
     {
         var write = new TaskCompletionSource();
@@ -604,6 +620,26 @@ public class SongSelectionStageFolderTabTests
         screen.Go(SongSelectionTab.AllSongs);
 
         Assert.Equal("Third", screen.Selected!.Title);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.AllSongs)]
+    [InlineData(SongSelectionTab.ByLevel)]
+    public void AReloadedLibrary_ShouldKeepTheRowTheListIsScrollingTo(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        var songs = new[] { Song("First", 1, "Artist", 510), Song("Second", 2, "Artist", 520) };
+        screen.Load(songs);
+        if (tab == SongSelectionTab.ByLevel)
+            screen.OpenLevelFolderWith("First", folderRow: 0);
+        else
+            screen.Select(0);
+        screen.Send(InputCommandType.MoveDown);
+        Assert.Equal("First", screen.Selected!.Title);
+
+        screen.Load(songs);
+
+        Assert.Equal("Second", screen.Selected!.Title);
     }
 
     [Fact]
@@ -894,6 +930,8 @@ public class SongSelectionStageFolderTabTests
             var config = new Mock<IConfigManager>();
             config.SetupGet(manager => manager.Config).Returns(Config);
             SetPrivateField(Stage, "_configManager", config.Object);
+            History.Activate();
+            SetPrivateField(Stage, "_playHistoryPanel", History);
             SetPrivateField(Stage, "_font", Mock.Of<IFont>());
             var cursor = new Mock<ISound>();
             cursor.Setup(sound => sound.Play(It.IsAny<float>())).Callback(() => CursorSounds++);
@@ -915,6 +953,7 @@ public class SongSelectionStageFolderTabTests
         public SongListDisplay Display { get; } = new();
         public SongStatusPanel StatusPanel { get; } = new();
         public PreviewImagePanel Preview { get; } = new();
+        public PlayHistoryPanel History { get; } = new();
         public SongSearchFilterModal Search { get; }
         public ConfigData Config { get; } = new();
         public int CursorSounds { get; private set; }

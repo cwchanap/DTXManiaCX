@@ -727,9 +727,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Color ActiveColor = Color.White;
             public static readonly Color InactiveColor = new Color(150, 150, 150);
 
-            /// <summary>Whether a loaded ui_icons.png has four columns and at least six complete rows.</summary>
-            public static bool IsIconSheet(int width, int height) =>
-                width == 4 * IconCell && height >= 6 * IconCell && height % IconCell == 0;
+            /// <summary>The rows of ui_icons.png song select draws: the last one has the By artist icon.</summary>
+            public const int IconRows = 6;
+
+            /// <summary>Whether a loaded ui_icons.png has four columns and at least this many complete rows.</summary>
+            public static bool IsIconSheet(int width, int height, int rows) =>
+                width == 4 * IconCell && height >= rows * IconCell && height % IconCell == 0;
         }
 
         #endregion

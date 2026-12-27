@@ -289,6 +289,8 @@ namespace DTXMania.Game.Lib.Song.Components
             return songNode.Type switch
             {
                 NodeType.BackBox => BackBoxDisplayText,
+                // A built folder is not on disk: its name is a level range or an artist.
+                NodeType.Box when songNode.Group != null => songNode.DisplayTitle,
                 NodeType.Box => GetBoxDisplayTitle(songNode.DisplayTitle),
                 NodeType.Random => RandomDisplayText,
                 NodeType.Score => songNode.DisplayTitle ?? "Unknown Song",

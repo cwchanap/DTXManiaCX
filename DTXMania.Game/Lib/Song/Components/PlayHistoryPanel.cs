@@ -20,6 +20,9 @@ namespace DTXMania.Game.Lib.Song.Components
         private IFont? _managedFont;
         private IResourceManager? _resourceManager;
         private string[] _historyLines = Array.Empty<string>();
+        private SongListNode? _song;
+        private int _difficulty;
+        private object? _shownScores;
 
         /// <summary>
         /// Exact play-speed profile used by the compatibility update overload.
@@ -110,6 +113,9 @@ namespace DTXMania.Game.Lib.Song.Components
             int playSpeedPercent)
         {
             PlaySpeedPercent = playSpeedPercent;
+            _song = song;
+            _difficulty = difficulty;
+            _shownScores = song?.ScoreVariants;
 
             if (song == null || song.Type != NodeType.Score)
             {
@@ -132,6 +138,14 @@ namespace DTXMania.Game.Lib.Song.Components
 
             Visible = ShouldShowPanel(_historyLines.Length,
                 ResolveHideWhenEmpty(_resourceManager?.CurrentTheme ?? SkinTheme.Empty));
+        }
+
+        /// <summary>Shows a run that was saved while its song is already on the panel.</summary>
+        protected override void OnUpdate(double deltaTime)
+        {
+            base.OnUpdate(deltaTime);
+            if (_song != null && !ReferenceEquals(_song.ScoreVariants, _shownScores))
+                UpdateSongInfo(_song, _difficulty);
         }
 
         internal static Entities.SongScore? ResolveScore(

@@ -133,7 +133,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             NeonFontSet? fonts = null;
             try
             {
-                art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
+                art = NeonViewArt.TryLoad(
+                    resources, logger, ArtFiles, ScreenName, SongSelectionUILayout.Tabs.IconRows);
                 if (art != null)
                 {
                     art.Prepare(resources);

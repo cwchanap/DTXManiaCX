@@ -8,7 +8,9 @@ using DTXMania.Game.Lib.Graphics;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Stage.Result;
 using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.Stage.SongTransition;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Extensions.Logging;
@@ -134,6 +136,32 @@ public sealed class NeonSongSelectViewTests
         skin.AssertNothingHeld();
         skin.Fallback.Verify(texture => texture.Dispose(), Times.Once);
         Assert.Contains(missing, Assert.Single(skin.Log));
+    }
+
+    [Fact]
+    public void AFiveRowIconSheet_ShouldKeepTheLoadingAndResultsScreensButNotSongSelect()
+    {
+        // The sixth row holds only the By artist tab's icon.
+        var skin = new NeonSkinMock();
+        skin.Sizes[TexturePath.UiIcons] = new Point(384, 480);
+
+        var loading = skin.CreateTransitionView(null, new NeonSongTransitionContent());
+        var results = NeonResultView.TryCreate(
+            skin.Resources.Object, null, skin.Graphics.Object, new NeonResultContent
+            {
+                RankTexture = TexturePath.NeonResultRankS,
+                OutcomeTexture = TexturePath.NeonResultClear,
+                Judgments = Enumerable.Repeat(new NeonJudgmentRow("PERFECT", "1", "20%", 0.2), 5).ToArray()
+            });
+        var songSelect = skin.CreateView();
+
+        Assert.NotNull(loading);
+        Assert.NotNull(results);
+        Assert.Null(songSelect);
+        Assert.Contains(TexturePath.UiIcons, Assert.Single(skin.Log));
+        loading.Release();
+        results.Release();
+        skin.AssertNothingHeld();
     }
 
     [Theory]

@@ -620,7 +620,8 @@ namespace DTXMania.Game.Lib.Stage
                 if (CurrentTheme.GetBool("Arcade.Icons", false))
                 {
                     var sheet = _resourceManager.LoadOptionalTexture(TexturePath.UiIcons);
-                    if (sheet != null && SongSelectionUILayout.Tabs.IsIconSheet(sheet.Width, sheet.Height))
+                    if (sheet != null && SongSelectionUILayout.Tabs.IsIconSheet(
+                            sheet.Width, sheet.Height, SongSelectionUILayout.Tabs.IconRows))
                         _tabIcons = sheet;
                     else
                         sheet?.RemoveReference();
@@ -1173,7 +1174,11 @@ namespace DTXMania.Game.Lib.Stage
             var priorSnapshot = _intake.AppliedSnapshot;
             var navigationPaths = new NavigationPaths(
                 _allSongsBrowse.CapturePath(), _levelBrowse.CapturePath(), _artistBrowse.CapturePath());
-            var previousSelection = _selectedSong ?? _songListDisplay?.SelectedSong;
+            // Like RememberRow, the row a moving list is going to, not the one it is passing.
+            bool isListMoving = _songListDisplay?.IsScrolling == true && _listedTab == _tabs.ActiveTab;
+            var previousSelection = isListMoving
+                ? _songListDisplay!.DestinationSong
+                : _selectedSong ?? _songListDisplay?.SelectedSong;
             var previousSelectionIdentity = GetStableSelectionIdentity(previousSelection);
             try
             {
