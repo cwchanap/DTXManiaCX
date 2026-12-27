@@ -3200,6 +3200,114 @@
       },
       "width": null
     },
+    "Graphics/7_neon_bars.png": {
+      "height": 200,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_bars.png",
+        "type": "copy"
+      },
+      "width": 215
+    },
+    "Graphics/7_neon_chips.png": {
+      "height": 33,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_chips.png",
+        "type": "copy"
+      },
+      "width": 880
+    },
+    "Graphics/7_neon_combo.png": {
+      "height": 272,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_combo.png",
+        "type": "copy"
+      },
+      "width": 1000
+    },
+    "Graphics/7_neon_hit_line.png": {
+      "height": 41,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_hit_line.png",
+        "type": "copy"
+      },
+      "width": 702
+    },
+    "Graphics/7_neon_icons.png": {
+      "height": 28,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_icons.png",
+        "type": "copy"
+      },
+      "width": 84
+    },
+    "Graphics/7_neon_jacket_frame.png": {
+      "height": 220,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_jacket_frame.png",
+        "type": "copy"
+      },
+      "width": 220
+    },
+    "Graphics/7_neon_judgements.png": {
+      "height": 46,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_judgements.png",
+        "type": "copy"
+      },
+      "width": 410
+    },
+    "Graphics/7_neon_lane_tint.png": {
+      "height": 281,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_lane_tint.png",
+        "type": "copy"
+      },
+      "width": 702
+    },
+    "Graphics/7_neon_lanes.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_lanes.png",
+        "type": "copy"
+      },
+      "width": 764
+    },
+    "Graphics/7_neon_left_panel.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_left_panel.png",
+        "type": "copy"
+      },
+      "width": 285
+    },
+    "Graphics/7_neon_pad_strip.png": {
+      "height": 111,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_pad_strip.png",
+        "type": "copy"
+      },
+      "width": 702
+    },
+    "Graphics/7_neon_right_panel.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_right_panel.png",
+        "type": "copy"
+      },
+      "width": 285
+    },
     "Graphics/7_pads.png": {
       "height": 288,
       "optional": false,

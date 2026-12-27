@@ -375,7 +375,17 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
-        public void NeonConstants_ShouldBelongToASongSelectLoadingOrResultFileGroup()
+        public void GetAllTexturePaths_ShouldContainEveryNeonPerformanceTexture()
+        {
+            var gameplay = NeonConstants("Graphics/7_neon_");
+            var paths = TexturePath.GetAllTexturePaths();
+
+            Assert.Equal(12, gameplay.Count);
+            Assert.All(gameplay, path => Assert.Contains(path, paths));
+        }
+
+        [Fact]
+        public void NeonConstants_ShouldBelongToASongSelectLoadingPerformanceOrResultFileGroup()
         {
             var all = typeof(TexturePath)
                 .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -386,6 +396,7 @@ namespace DTXMania.Test.Resources
                 .ToList();
             var grouped = NeonConstants("Graphics/5_neon_")
                 .Concat(NeonConstants("Graphics/6_neon_"))
+                .Concat(NeonConstants("Graphics/7_neon_"))
                 .Concat(NeonConstants("Graphics/8_neon_")).ToList();
 
             Assert.Equal(all.Count, grouped.Count);

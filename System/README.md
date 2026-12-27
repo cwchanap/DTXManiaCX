@@ -169,3 +169,26 @@ bar track is 250x9 at x = 737, 20.5 px below the row top.
 The score uses Oxanium ExtraBold at 63 pt (`Oxanium-63`). The numbers of the
 achievement rate use Tomorrow Bold (`Tomorrow-16`, digits and number signs
 only).
+
+## Neon gameplay art
+
+`Performance.Layout=neon` (set in this skin's `Theme.ini`) asks for the gameplay
+screen built from the `7_neon_*` files (DTXCX-93). The screen itself comes in
+later changes; nothing draws these files yet. No existing file in `Graphics/`
+changed for them. `tools/skingen/neon_gameplay.py` draws them from the approved
+mockup. The cells inside the sheets are in `PerformanceNeonLayout.cs`.
+
+| File (`7_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `lanes.png` | 764x720 | (258, 0): frame, glow, floor and separators; draw after the two panels, or their shade dims the glow |
+| `lane_tint.png` | 702x281 | (289, 439): lane colour rising from the bottom |
+| `pad_strip.png` | 702x111 | (289, 609): the ten pad boxes, without pad pictures |
+| `hit_line.png` | 702x41 | (289, 561): line on rows 580-582 and its glow |
+| `chips.png` | 880x33 | eleven 80x33 cells (ten lanes, then the left pedal); the 62x15 body is 9 px inside |
+| `judgements.png` | 410x44 | 80x21 cells on a pitch of 82x23: five words, plain row then glow row |
+| `combo.png` | 1000x272 | digits in 100x120 cells, glow row then face row; "COMBO" at (0, 240) |
+| `left_panel.png` | 285x720 | (0, 0): shade, score box with "SCORE", count row backs |
+| `right_panel.png` | 285x720 | (995, 0): shade, section strip back and fact grid |
+| `icons.png` | 84x28 | 28x28 cells: player, FAST/SLOW, achievement |
+| `jacket_frame.png` | 220x220 | (1039, 42): frame tilted 4 degrees, open for the 137x137 jacket |
+| `bars.png` | 215x200 | life and song time pieces: track, fill, stripes and end |

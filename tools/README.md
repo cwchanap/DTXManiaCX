@@ -25,12 +25,13 @@ replaced later by dropping AI art over the matching files in
 `tools/skingen/source/` (e.g. `2_background.jpg`) and re-running `compose`.
 
 The `5_neon_*` song select art (HPA-1107), `6_neon_*` loading screen art
-(DTXCX-97) and `8_neon_*` results screen art (DTXCX-92) come from
-`neon_song_select.py`, `neon_song_transition.py` and `neon_result.py`, which
-share the drawing primitives in `neon_art.py`; `generate_source.py` calls all
-three. Their sources are always redrawn, so change the drawing code rather than
-the PNGs. To rebuild only one art set, run `skingen.py compose --only 5_neon_`,
-`--only 6_neon_` or `--only 8_neon_` after the generator, and discard unrelated
+(DTXCX-97), `7_neon_*` gameplay art (DTXCX-93) and `8_neon_*` results screen
+art (DTXCX-92) come from `neon_song_select.py`, `neon_song_transition.py`,
+`neon_gameplay.py` and `neon_result.py`, which share the drawing primitives in
+`neon_art.py`; `generate_source.py` calls all four. Their sources are always
+redrawn, so change the drawing code rather than the PNGs. To rebuild only one
+art set, run `skingen.py compose --only 5_neon_`, `--only 6_neon_`,
+`--only 7_neon_` or `--only 8_neon_` after the generator, and discard unrelated
 source changes (the generator redraws two font sheets with local system
 fonts). Draw them with Pillow 10 or 11, as CI does: Pillow 12 changed glyph
 antialiasing.

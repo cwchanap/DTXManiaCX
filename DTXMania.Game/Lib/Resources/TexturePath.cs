@@ -689,6 +689,37 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Gameplay
+
+        // Art for Performance.Layout=neon, drawn by tools/skingen/neon_gameplay.py. Places
+        // and sheet cells are in PerformanceNeonLayout.
+        // 764x720: frame with glow, floor and separators.
+        public const string NeonPlayLanes = "Graphics/7_neon_lanes.png";
+        // 702x281: the ten lane colours fading upwards.
+        public const string NeonPlayLaneTint = "Graphics/7_neon_lane_tint.png";
+        // 702x111: the pad boxes and their lane-coloured edge.
+        public const string NeonPlayPadStrip = "Graphics/7_neon_pad_strip.png";
+        // 702x41: the hit line and its glow.
+        public const string NeonPlayHitLine = "Graphics/7_neon_hit_line.png";
+        // 880x33: ten lane chips and the bass-coloured left pedal chip.
+        public const string NeonPlayChips = "Graphics/7_neon_chips.png";
+        // 410x44: the five words, plain and glowing.
+        public const string NeonPlayJudgements = "Graphics/7_neon_judgements.png";
+        // 1000x272: digit glows, digits and "COMBO".
+        public const string NeonPlayCombo = "Graphics/7_neon_combo.png";
+        // 285x720: shade, score box with "SCORE" and count rows.
+        public const string NeonPlayLeftPanel = "Graphics/7_neon_left_panel.png";
+        // 285x720: shade, section strip fill and fact grid rules.
+        public const string NeonPlayRightPanel = "Graphics/7_neon_right_panel.png";
+        // 84x28: player, FAST / SLOW and achievement rate.
+        public const string NeonPlayIcons = "Graphics/7_neon_icons.png";
+        // 220x220: the tilted jacket frame.
+        public const string NeonPlayJacketFrame = "Graphics/7_neon_jacket_frame.png";
+        // 215x200: the pieces of the life and song time bars.
+        public const string NeonPlayBars = "Graphics/7_neon_bars.png";
+
+        #endregion
+
         #region CX Neon Results
 
         // Art for Result.Layout=neon, drawn by tools/skingen/neon_result.py. Positions are
@@ -906,6 +937,18 @@ namespace DTXMania.Game.Lib.Resources
                 NeonTransitionProgressTrack,
                 NeonTransitionProgressFill,
                 NeonTransitionProgressStripes,
+                NeonPlayLanes,
+                NeonPlayLaneTint,
+                NeonPlayPadStrip,
+                NeonPlayHitLine,
+                NeonPlayChips,
+                NeonPlayJudgements,
+                NeonPlayCombo,
+                NeonPlayLeftPanel,
+                NeonPlayRightPanel,
+                NeonPlayIcons,
+                NeonPlayJacketFrame,
+                NeonPlayBars,
                 NeonResultHeader,
                 NeonResultFooter,
                 NeonResultRankSS,
