@@ -49,7 +49,7 @@ The builder walks all songs of the applied library snapshot, through every folde
 
 **By level.** 24 fixed ranges, lower bound included: 0.00–2.99, 3.00–3.99, 4.00–4.99, then steps of 0.50 up to 7.99, steps of 0.20 up to 8.99, steps of 0.10 up to 9.89, and 9.90–9.99, which also takes everything above. The level is the one the game shows (`GetDrumSlotLevel` with the rules of `ChartLevelFormatter`), compared as whole hundredths, so 2.99 and 3.00 never round into the wrong folder. Formatter and builder share one conversion. Empty folders are hidden. Folders go from low to high; songs by their lowest level in the range, then by title.
 
-**By artist.** Names are trimmed and compared without case, so `Signal Coast` and ` signal coast ` share a folder, named as its first song by title writes it. Folders are in ordinal order without case, which puts Japanese names after Latin ones. `Unknown Artist` is last. Songs are in title order and keep all difficulties.
+**By artist.** Names are trimmed and compared without case, so `Signal Coast` and ` signal coast ` share a folder, named as its first song by title writes it. Folders are in ordinal order without case, which puts Japanese names after Latin ones. `Unknown Artist` is last. Songs are in title order and keep all difficulties. These folders list the library's own nodes, so the builder fills `Children` directly: `AddChild` would change the parent and breadcrumb that All Songs uses.
 
 Folders are built when a new tab is first opened during a visit, and again when the library changes. This runs on the update thread. The PR reports the time for a library of 5,000 songs. If it takes longer than 50 ms, the work moves to the stage's existing background worker.
 
@@ -57,12 +57,15 @@ Folders are built when a new tab is first opened during a visit, and again when 
 
 A song in a level folder is a **view node**: a second `SongListNode` for the same database song that lists only the charts in range. Its difficulty names and its scores for every play speed are copied into slots that match those charts, through `PublishScoreVariants`. Its `DatabaseChart` stays the one of the library's node, even when that chart is out of range. The jacket and the preview sound come from it, so both are the same as on All Songs. The chart to play never does, because the view node has its own list.
 
-Every consumer already picks its charts from the node: the CX Neon cards, the NX status panel, the clear lamp, Left/Right, the hi-hat double hit, Random, loading, gameplay and results. They stay in range without knowing about levels. Two rules go with it:
+Every consumer already picks its charts from the node: the CX Neon cards, the NX status panel, the clear lamp, Left/Right, the hi-hat double hit, Random, loading, gameplay and results. They stay in range without knowing about levels. Three rules go with it:
 
+- Every offered chart can be played. Today a song whose charts all lack a drum level shows a card for each, but `GetCurrentDifficultyChart` always starts the first chart of the raw list. It will pick from the same ordered slots as the cards (`GetDifficultySlotCharts`), so card, score, step and started file agree. This applies to All Songs too, where such a song now starts with its first card.
 - The difficulty cursor stays the player's preference. Passing a song with fewer charts does not change it.
 - Left/Right and the hi-hat share one pure step function. It starts from the chart shown on the row (`ResolveEffectiveDifficultyIndex`). With fewer than two difficulties it does nothing: no new cursor, no event, no sound. Today both directions start from the raw cursor. With the cursor on MASTER and a one-chart row, Right would reset the preference to BASIC, and Left would do nothing on a longer row. This applies to All Songs too.
 
-Bookmarks work unchanged, because both nodes point at the same database song. Scores are read when the folders are built, which happens on every visit, so a normal return from a song shows the new score. A save that finishes after its timeout, with song select already open, appears on the next visit, as on the Recent tab.
+Bookmarks work unchanged, because both nodes point at the same database song. The folders are built on every visit, so a normal return from a song shows the new score.
+
+A save can also finish late, with song select already open. It updates the shared chart, which the card reads, and publishes a new score map on the library's node, which a copy would miss. So a view node remembers its library node and the score map it copied. The stage compares the two maps before it shows a view node or counts CLEARED for a folder, and in the check it already runs for the selected row on every update. If they differ, the scores are copied again. Card, record and CLEARED count then always describe the same save.
 
 *Rejected:* passing a "current range" to every panel, stepper and stage. It touches about ten places, and one forgotten place starts a chart outside the range.
 
@@ -78,11 +81,13 @@ Opening, Back and the Back and Random rows work as in All Songs folders, on keys
 
 **Remembering the place.** Each folder tab keeps its browse state. On return, folder and song are found again by a stable key: the path for a disk folder, `level:700` or `artist:<name>` for ours, and the existing song identity. If the folder is gone, the tab shows its top level. If only the song is gone, the first row is selected. This also covers a library reload from Config.
 
-Recent and Bookmarks load in the background, after the visit has started. While their list is still empty, today's code clears the selection. So these two tabs follow their own rule:
+Recent and Bookmarks load in the background, after the visit has started. Entering a tab first shows the rows from the last load, if there are any, and replaces them when the new query ends. Each replacement jumps to the first row today, also after a failed query that keeps the old rows. These two tabs follow one rule for entering and for replacing:
 
-- Each remembers the identity of the last song selected in it. An empty list, a reload or the automatic jump to the first row never changes it.
-- Entering the tab, also at the start of a visit, arms one restore. When rows arrive and the tab is still open, the song is selected and the restore is spent. If the song is gone, the first row stays.
-- Moving in the list or changing the tab before that cancels the restore, so a slow load never pulls the player back.
+- Each remembers the identity of its highlighted song. It is read from the list before the rows are replaced, and changes with every move of the player.
+- Whenever rows are put into the list, the remembered song is selected, wherever it now stands. If it is gone, the first row is selected and becomes the remembered song.
+- An empty list, as at the start of a visit, changes nothing.
+
+A slow query therefore never pulls the player back: after a move from B to C, C is the remembered song when the new rows arrive.
 
 The video recorder prepares a chart on All Songs, wherever the player was. That stays.
 
@@ -94,7 +99,7 @@ The video recorder prepares a chart on All Songs, wherever the player was. That 
 
 **Rows.** Only folders built by us get the new parts: a level badge or a 2x2 mosaic of jackets on the left, the folder icon before the name, and the song count on the right. The selected row adds a second line: `6 songs` for a level, `Drum levels 2.30 – 9.10` for an artist. Badge and count colours follow the mockup's six level bands. With fewer than four songs the mosaic repeats jackets.
 
-**Left panel for a selected folder.** Name, `Drum charts from 7.00 to 7.49` or `Artist folder`, the counts SONGS, CHARTS and CLEARED, a large mosaic with the folder badge, the open hint, and IN THIS FOLDER with the first four songs, their level chips and `+ 2 more songs`. CLEARED counts songs with at least one cleared chart in this folder at the current play speed. All Songs folders, Back and Random keep the panels they have.
+**Left panel for a selected folder.** Name, `Drum charts from 7.00 to 7.49` or `Artist folder`, the counts SONGS, CHARTS and CLEARED, a large mosaic with the folder badge, the open hint, and IN THIS FOLDER with the first four songs, their level chips and `+ 2 more songs`. CLEARED counts songs with at least one cleared chart in this folder at the current play speed, by the rule of the Cleared filter. All Songs folders, Back and Random keep the panels they have.
 
 **Inside a folder.** The heading reads `BY LEVEL › 7.00 – 7.49` or `BY ARTIST › SIGNAL COAST`. When a level folder hides charts of the selected song, the note `Only charts in 7.00 – 7.49` stands above the cards. One chart uses the existing single wide card.
 
@@ -123,7 +128,7 @@ Folders are ordinary BOX bars, so they need no new drawing. The status panel sho
 
 ## Trade-offs
 
-- **View nodes cost memory:** one small object per song and range, about four per song. They share charts, scores and jackets.
+- **View nodes cost memory:** one small object per song and range, about four per song. They share the chart objects and the jacket files with the library's node. Scores are copies, renewed as described in section 3.
 - **Moving All Songs into the shared browse state** touches code with many tests, but avoids a second and third copy of folder navigation. It is done first, on its own commit, with no change in behaviour.
 - **The place is not saved to disk.** A restart opens All Songs.
 - **Random in By level** picks a song-in-folder entry, so a song with charts in four ranges is four times as likely as one with a single chart. All entries are equally likely, which is simple and good enough.
