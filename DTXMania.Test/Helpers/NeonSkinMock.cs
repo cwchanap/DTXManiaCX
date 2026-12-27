@@ -57,7 +57,14 @@ internal sealed class NeonSkinMock
     public Dictionary<string, Point> Sizes { get; } = new()
     {
         [TexturePath.UiIcons] = new Point(384, 576),
-        [TexturePath.PadCaps] = new Point(384, 288)
+        [TexturePath.PadCaps] = new Point(384, 288),
+        [TexturePath.NeonPlayLanes] = new Point(764, 720),
+        [TexturePath.NeonPlayPadStrip] = new Point(702, 111),
+        [TexturePath.NeonPlayChips] = new Point(880, 33),
+        [TexturePath.NeonPlayJudgements] = new Point(410, 46),
+        [TexturePath.NeonPlayCombo] = new Point(1000, 272),
+        [TexturePath.NeonPlayIcons] = new Point(84, 28),
+        [TexturePath.NeonPlayBars] = new Point(205, 200)
     };
     public Mock<ITexture> Fallback { get; } = new();
     /// <summary>The white pixel last handed out by <c>CreateTextureFromColor</c>.</summary>

@@ -91,6 +91,19 @@ public sealed class PerformanceStageNeonTests
             FontSize = (family, size) => family == "Oxanium" && size == 32 ? 30 : size
         });
 
+    /// <summary>Sheets that hold all but their last cell.</summary>
+    [Theory]
+    [InlineData(TexturePath.NeonPlayLanes, 733, 720)]
+    [InlineData(TexturePath.NeonPlayPadStrip, 632, 111)]
+    [InlineData(TexturePath.NeonPlayChips, 800, 33)]
+    [InlineData(TexturePath.NeonPlayJudgements, 410, 23)]
+    [InlineData(TexturePath.NeonPlayCombo, 1000, 240)]
+    [InlineData(TexturePath.NeonPlayIcons, 56, 28)]
+    [InlineData(TexturePath.NeonPlayBars, 205, 162)]
+    public void Activate_WithASheetThatLacksACell_ShouldPlayClassicLanesWithOneLogLineAndNothingHeld(
+        string sheet, int width, int height) =>
+        AssertFallsBack(new NeonSkinMock { Sizes = { [sheet] = new Point(width, height) } });
+
     private static void AssertFallsBack(NeonSkinMock skin)
     {
         using var screen = new Screen(skin: skin);

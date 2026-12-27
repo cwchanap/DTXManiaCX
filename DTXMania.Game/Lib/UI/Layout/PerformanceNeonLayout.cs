@@ -22,6 +22,27 @@ namespace DTXMania.Game.Lib.UI.Layout
             string.Equals(theme.GetString("Performance.Layout", "classic"), "neon",
                 StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Every part the screen takes from a sheet, or none for a picture drawn whole. A
+        /// sheet without one of them would leave that part of the screen empty.
+        /// </summary>
+        public static IEnumerable<Rectangle> SheetCells(string path) => path switch
+        {
+            TexturePath.NeonPlayLanes => new[] { LanesLeftFrame, LanesRightFrame },
+            TexturePath.NeonPlayPadStrip => Enumerable.Range(0, PerformanceUILayout.LaneCount).Select(PadCell),
+            TexturePath.NeonPlayChips => Enumerable.Range(0, PerformanceUILayout.LaneCount).Select(ChipCell).Append(ChipBassCell),
+            TexturePath.NeonPlayJudgements => Enum.GetValues<JudgementType>()
+                .SelectMany(word => new[] { JudgementCell(word, glow: false), JudgementCell(word, glow: true) }),
+            TexturePath.NeonPlayCombo => Enumerable.Range(0, 10)
+                .SelectMany(digit => new[] { ComboGlowCell(digit), ComboDigitCell(digit) }).Append(ComboLabelSource),
+            TexturePath.NeonPlayIcons => new[] { PlayerIcon, FastSlowIcon, AchievementIcon },
+            TexturePath.NeonPlayBars => new[]
+            {
+                LifeTrack, LifeFill, LifeStripes, LifeEdge, SongTrack, SongFill, SongStripes, SongEdge
+            },
+            _ => Array.Empty<Rectangle>()
+        };
+
         #region Playfield
 
         /// <summary>lanes.png: frame, floor and separators.</summary>
