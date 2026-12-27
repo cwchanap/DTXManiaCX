@@ -1171,6 +1171,7 @@ namespace DTXMania.Test.Stage
             var historyPanel = new PlayHistoryPanel();
             var cursorSound = new Mock<ISound>();
 
+            display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
             SetPrivateField(stage, "_playHistoryPanel", historyPanel);
             SetPrivateField(stage, "_selectedSong", song);
@@ -3339,6 +3340,7 @@ namespace DTXMania.Test.Stage
             var statusPanel = new SongStatusPanel();
             var cursorSound = new Mock<ISound>();
 
+            display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 4);
@@ -3848,6 +3850,7 @@ namespace DTXMania.Test.Stage
             var statusPanel = new SongStatusPanel();
             var cursorSound = new Mock<ISound>();
 
+            display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
             AttachCoreUi(stage, display: display, statusPanel: statusPanel);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 4);
@@ -3895,7 +3898,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void CycleDifficulty_BackwardWhenCurrentDifficultyNotInAvailable_ShouldNotChange()
+        public void CycleDifficulty_BackwardWhenCurrentDifficultyNotInAvailable_ShouldTakeTheOneBefore()
         {
             var stage = CreateStage();
             var scores = new SongScore[5];
@@ -3904,6 +3907,7 @@ namespace DTXMania.Test.Stage
             var song = CreateScoreNode("Song", scores);
             var display = new SongListDisplay { CurrentList = [song] };
 
+            display.DifficultyChanged += (sender, e) => InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", song);
             SetPrivateField(stage, "_currentDifficulty", 1);
@@ -3911,7 +3915,7 @@ namespace DTXMania.Test.Stage
 
             InvokePrivateMethod(stage, "CycleDifficulty", -1);
 
-            Assert.Equal(1, GetPrivateField<int>(stage, "_currentDifficulty"));
+            Assert.Equal(0, GetPrivateField<int>(stage, "_currentDifficulty"));
         }
 
         [Fact]

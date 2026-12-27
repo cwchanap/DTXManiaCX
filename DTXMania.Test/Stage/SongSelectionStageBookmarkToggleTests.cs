@@ -180,6 +180,8 @@ namespace DTXMania.Test.Stage
                 // callback's product, not stale pre-navigation state.
                 display.SelectionChanged += (sender, e) =>
                     InvokePrivateMethod(stage, "OnSongSelectionChanged", sender, e);
+                display.DifficultyChanged += (sender, e) =>
+                    InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
 
                 // Explicitly select the NON-DEFAULT difficulty (ADVANCED) through the
                 // status-panel difficulty path (the real input route): slots [0,1] wrap

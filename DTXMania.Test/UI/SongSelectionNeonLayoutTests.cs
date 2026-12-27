@@ -80,15 +80,14 @@ namespace DTXMania.Test.UI
         }
 
         [Theory]
-        [InlineData(0f, false, 888, 116)]
-        [InlineData(0.5f, false, 948, 116)]
-        [InlineData(1f, false, 1008, 116)]
-        [InlineData(1.25f, false, 1038, 116)]
-        [InlineData(2f, false, 1128, 116)]
-        [InlineData(1.5f, true, 987, 170)]
-        public void TabHighlight_ShouldSlideBetweenTheSlots(float position, bool captions, int left, int width)
+        [InlineData(0f, 833)]
+        [InlineData(0.5f, 874)]
+        [InlineData(1f, 916)]
+        [InlineData(3.25f, 1103)]
+        [InlineData(4f, 1165)]
+        public void TabHighlight_ShouldSlideBetweenTheSlots(float position, int left)
         {
-            Assert.Equal(new Rectangle(left, 0, width, 74), Layout.Tabs.Highlight(position, captions));
+            Assert.Equal(new Rectangle(left, 0, 79, 74), Layout.Tabs.Highlight(position));
         }
 
         [Theory]
@@ -227,32 +226,56 @@ namespace DTXMania.Test.UI
             Assert.Equal(12, Layout.Scrollbar.Thumb(0, 1000)!.Value.Height);
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void TabSlots_ShouldHoldEveryTabAndEndAtTheRightEdge(bool captions)
+        [Fact]
+        public void TabSlots_ShouldHoldEveryTabAndEndAtTheRightEdge()
         {
             var slots = Enumerable.Range(0, Layout.Tabs.Cells.Count)
-                .Select(index => Layout.Tabs.Slot(index, captions))
+                .Select(index => Layout.Tabs.Slot(index))
                 .ToList();
 
             Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Cells.Select(cell => cell.Tab));
             Assert.Equal(1244, slots[^1].Right);
             AssertDisjointOnScreen(slots);
-            if (!captions)
-                Assert.Equal(new[] { 888, 1008, 1128 }, slots.Select(slot => slot.X));
+            Assert.Equal(new[] { 833, 916, 999, 1082, 1165 }, slots.Select(slot => slot.X));
+        }
+
+        [Fact]
+        public void TabSlots_OfSevenTabs_ShouldKeepClearOfTheHintSwitch()
+        {
+            // DTXCX-87 and DTXCX-85 add the sixth and the seventh tab.
+            var first = Layout.Tabs.Slot(0, count: 7);
+
+            Assert.Equal(667, first.X);
+            Assert.True(Layout.Header.KeyboardHints.Right < first.X);
+            // The visible switch ends at 653. The slot leans: its edge is at the lower left.
+            Assert.True(653 < first.X - 9);
+            // The slot art keeps a middle part between its two fixed ends.
+            Assert.True(Layout.Tabs.ArtBounds(first, active: true).Width > 2 * Layout.Tabs.ArtEnd);
+        }
+
+        [Fact]
+        public void TabContent_ShouldPutTheCaptionUnderTheIconAlongTheSlant()
+        {
+            var slot = Layout.Tabs.Slot(0);
+
+            Assert.Equal(new Vector2(slot.Center.X, 37), Layout.Tabs.IconCenter(slot, captions: false));
+            var icon = Layout.Tabs.IconCenter(slot, captions: true);
+            var caption = Layout.Tabs.CaptionCenter(slot, active: false);
+            Assert.InRange(icon.X - slot.Center.X, 1f, 1.5f);
+            Assert.InRange(caption.X - slot.Center.X, -4.6f, -4.2f);
+            Assert.True(caption.Y - icon.Y > Layout.Tabs.IconSize(captions: true, active: true) / 2f);
         }
 
         [Theory]
-        [InlineData(SongSelectionTab.AllSongs, NeonIcon.AllSongs, "ALL SONGS", "")]
+        [InlineData(SongSelectionTab.AllSongs, NeonIcon.AllSongs, "ALL", "")]
         [InlineData(SongSelectionTab.RecentPlays, NeonIcon.Recent, "RECENT", "RECENTLY PLAYED")]
         [InlineData(SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS")]
+        [InlineData(SongSelectionTab.ByLevel, NeonIcon.Difficulty, "LEVEL", "BY LEVEL")]
+        [InlineData(SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST")]
         public void TabCell_ShouldHoldTheTabsOwnPictureAndWords(
             SongSelectionTab tab, object icon, string caption, string heading)
         {
-            var cell = Assert.Single(Layout.Tabs.Cells, cell => cell.Tab == tab);
-
-            Assert.Equal((tab, (NeonIcon)icon, caption, heading), cell);
+            Assert.Equal((tab, (NeonIcon)icon, caption, heading), Layout.Tabs.For(tab));
         }
 
         [Theory]
@@ -291,7 +314,7 @@ namespace DTXMania.Test.UI
             var tabs = targets.Where(target => target.Kind == NeonTargetKind.Tab).ToList();
             Assert.Equal(Layout.Tabs.Cells.Select(cell => cell.Tab), tabs.Select(target => target.Tab));
             Assert.Equal(
-                Enumerable.Range(0, tabs.Count).Select(index => Layout.Tabs.Slot(index, captions)),
+                Enumerable.Range(0, tabs.Count).Select(index => Layout.Tabs.Slot(index)),
                 tabs.Select(target => target.Bounds));
             Assert.Equal(
                 new[] { NeonTargetKind.DrumHints, NeonTargetKind.KeyboardHints, NeonTargetKind.Search, NeonTargetKind.Help },

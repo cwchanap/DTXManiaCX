@@ -442,15 +442,16 @@ public sealed class SongSelectionCornerTabsTests
         Assert.NotEqual(888.5f + RingOffsetX, ring.X, precision: 2);
     }
 
-    [Fact]
-    public void Update_SlotlessActiveTab_ShouldDrawIconsButHideRing()
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void Update_SlotlessActiveTab_ShouldDrawIconsButHideRing(SongSelectionTab slotless)
     {
         var (control, art) = CreateLoadedControl();
         var recorder = new DrawRecorder();
         recorder.Attach(art);
         control.Update(1.0 / 60.0, SongSelectionTab.AllSongs); // place on All
 
-        var slotless = (SongSelectionTab)99;
         control.Update(1.0 / 60.0, slotless);
         control.Draw(null!, slotless);
 
@@ -469,7 +470,7 @@ public sealed class SongSelectionCornerTabsTests
         control.Update(1.0 / 60.0, SongSelectionTab.AllSongs); // place on All
         control.Update(0.075, SongSelectionTab.RecentPlays);   // mid-slide
 
-        control.Update(1.0 / 60.0, (SongSelectionTab)99);      // ring hidden
+        control.Update(1.0 / 60.0, SongSelectionTab.ByLevel);  // ring hidden
         control.Update(1.0 / 60.0, SongSelectionTab.Bookmarks);
         control.Draw(null!, SongSelectionTab.Bookmarks);
 

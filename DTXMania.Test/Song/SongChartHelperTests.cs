@@ -140,7 +140,7 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public void GetCurrentDifficultyChart_NoDrumCharts_ShouldFallbackToFirstChart()
+        public void GetCurrentDifficultyChart_NoDrumCharts_ShouldStartWithTheFirstSlot()
         {
             var guitarOnly = new SongChart { FilePath = "/guitar.dtx", GuitarLevel = 80, HasDrumChart = false, DrumLevel = 0 };
             var anotherGuitar = new SongChart { FilePath = "/guitar2.dtx", GuitarLevel = 50, HasDrumChart = false, DrumLevel = 0 };
@@ -152,7 +152,7 @@ namespace DTXMania.Test.Song
             var node = new SongListNode { DatabaseSong = song };
 
             var result = node.GetCurrentDifficultyChart(0);
-            Assert.Equal(guitarOnly, result); // First chart fallback
+            Assert.Equal(guitarOnly, result); // Slot order: by file path
         }
 
         [Fact]
@@ -420,23 +420,20 @@ namespace DTXMania.Test.Song
         }
 
         [Fact]
-        public void ResolveEffectiveDifficultyIndex_NoDrumCharts_ResolvesFirstChartsTrueSlot()
+        public void NoDrumCharts_ShouldOfferTheChartsInSlotOrder()
         {
-            // Without drum-level charts GetCurrentDifficultyChart returns the
-            // raw first chart for every cursor; the score slot is that chart's
-            // position in slot order, which raw order does not guarantee.
-            var rawFirst = new SongChart { FilePath = "/z.dtx", HasGuitarChart = true, GuitarLevel = 50 };
+            var listedFirst = new SongChart { FilePath = "/z.dtx", HasGuitarChart = true, GuitarLevel = 50 };
             var sortsFirst = new SongChart { FilePath = "/a.dtx", HasGuitarChart = true, GuitarLevel = 10 };
             var song = new DTXMania.Game.Lib.Song.Entities.Song
             {
                 Title = "Test Song",
-                Charts = new List<SongChart> { rawFirst, sortsFirst }
+                Charts = new List<SongChart> { listedFirst, sortsFirst }
             };
             var node = new SongListNode { DatabaseSong = song };
 
-            // "/a.dtx" sorts into slot 0, so the played "/z.dtx" chart's score
-            // lives in slot 1 even though it is Charts[0].
-            Assert.Equal(1, node.ResolveEffectiveDifficultyIndex(0));
+            Assert.Same(sortsFirst, node.GetCurrentDifficultyChart(0));
+            Assert.Equal(0, node.ResolveEffectiveDifficultyIndex(0));
+            Assert.Same(listedFirst, node.GetCurrentDifficultyChart(3));
             Assert.Equal(1, node.ResolveEffectiveDifficultyIndex(3));
         }
 

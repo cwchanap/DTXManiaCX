@@ -29,13 +29,13 @@ Two commits, so that a regression can be told apart:
 
 ### Task 3: The two tabs
 
-- [ ] `SongSelectionTab.ByLevel` and `ByArtist` with cycling and names. Split the All Songs checks into "folder tab" and "All Songs", and fix the two filter checks from spec section 4.
-- [ ] Build the folders on first use, and again after a library change. Random, Back, the empty message, the preview picture and the breadcrumb work on the new tabs.
-- [ ] Header for seven tabs, in the same commit as the two tab values, because the Neon view looks up a cell for the active tab and fails without one: cells and headings, 79 px slots, labels under the icons, switch position and click areas (spec section 5).
-- [ ] One pure step function for both directions of the difficulty (spec section 3), used by the stage and `SongListDisplay`. `GetCurrentDifficultyChart` picks from the same slots, also without a drum level.
-- [ ] Renew a view node's scores when the library node has a new score map (spec section 3).
-- [ ] Icons: explicit cell for By artist in `NeonIcon`, six rows in `IsIconSheet`, explicit tab-to-icon mapping for the classic strip.
-- [ ] Tests:
+- [x] `SongSelectionTab.ByLevel` and `ByArtist` with cycling and names. Split the All Songs checks into "folder tab" and "All Songs", and fix the two filter checks from spec section 4.
+- [x] Build the folders on first use, and again after a library change. Random, Back, the empty message, the preview picture and the breadcrumb work on the new tabs.
+- [x] Header for seven tabs, in the same commit as the two tab values, because the Neon view looks up a cell for the active tab and fails without one: cells and headings, 79 px slots, labels under the icons, switch position and click areas (spec section 5).
+- [x] One pure step function for both directions of the difficulty (spec section 3), used by the stage and `SongListDisplay`. `GetCurrentDifficultyChart` picks from the same slots, also without a drum level.
+- [x] Renew a view node's scores when the library node has a new score map (spec section 3).
+- [x] Icons: explicit cell for By artist in `NeonIcon`, six rows in `IsIconSheet`, explicit tab-to-icon mapping for the classic strip.
+- [x] Tests:
   - Tab and one floor tom go through all five tabs and back. Every `SongSelectionTab` value has a cell and a heading.
   - Header: five tabs run from x 833 to 1244; with seven, the visible edges of the first tab, the switch and the title keep apart, and so do the click areas; the middle slice of the tab art stays wider than 0; every label fits its slot; the highlight slides over five tabs. The existing overlap test stays green in this commit.
   - Open and leave a folder by key, pad and Back row. Escape at the top goes to the title.

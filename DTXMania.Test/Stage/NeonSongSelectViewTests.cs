@@ -264,7 +264,7 @@ public sealed class NeonSongSelectViewTests
     {
         var skin = new NeonSkinMock();
         var view = skin.CreateView()!;
-        var recent = SongSelectionNeonLayout.Tabs.Slot(1, captions: false).Center;
+        var recent = SongSelectionNeonLayout.Tabs.Slot(1).Center;
 
         view.Update(0.016, State());
         var target = view.HitTest(recent);

@@ -706,7 +706,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         #region Tab Bar Layout
 
         /// <summary>
-        /// Layout for the song-select tab bar (All Songs / Recent).
+        /// Layout for the song-select tab bar.
         /// Coordinates are in the stage's 1280x720 design space.
         /// </summary>
         public static class Tabs
@@ -727,9 +727,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Color ActiveColor = Color.White;
             public static readonly Color InactiveColor = new Color(150, 150, 150);
 
-            /// <summary>Whether a loaded ui_icons.png has four columns and at least five complete rows.</summary>
+            /// <summary>Whether a loaded ui_icons.png has four columns and at least six complete rows.</summary>
             public static bool IsIconSheet(int width, int height) =>
-                width == 4 * IconCell && height >= 5 * IconCell && height % IconCell == 0;
+                width == 4 * IconCell && height >= 6 * IconCell && height % IconCell == 0;
         }
 
         #endregion

@@ -490,23 +490,17 @@ namespace DTXMania.Game.Lib.Song.Components
         }
 
         /// <summary>
-        /// Cycle through available difficulties
+        /// Moves to the selected song's next difficulty in the given direction (1 or -1).
+        /// Returns false, and changes nothing, when it has fewer than two.
         /// </summary>
-        public void CycleDifficulty()
+        public bool CycleDifficulty(int direction = 1)
         {
-            if (SelectedSong?.Scores == null)
-                return;
+            if (SelectedSong is not { } song || song.StepDifficulty(_currentDifficulty, direction) is not { } next)
+                return false;
 
-            // Find next available difficulty
-            int startDifficulty = _currentDifficulty;
-            do
-            {
-                _currentDifficulty = (_currentDifficulty + 1) % 5;
-            }
-            while (_currentDifficulty != startDifficulty &&
-                   (SelectedSong.Scores.Length <= _currentDifficulty || SelectedSong.Scores[_currentDifficulty] == null));
-
-            DifficultyChanged?.Invoke(this, new DifficultyChangedEventArgs(SelectedSong, _currentDifficulty));
+            _currentDifficulty = next;
+            DifficultyChanged?.Invoke(this, new DifficultyChangedEventArgs(song, next));
+            return true;
         }
 
         /// <summary>
@@ -1922,6 +1916,7 @@ namespace DTXMania.Game.Lib.Song.Components
                 && node.Type == NodeType.Score
                 && (barInfo.DifficultyLevel != _currentDifficulty || barInfo.PlaySpeedPercent != _playSpeedPercent))
             {
+                SongGroupBuilder.RenewScores(node);
                 barInfo.ClearLamp = _barRenderer.GetClearLamp(node, _currentDifficulty, _playSpeedPercent);
                 barInfo.DifficultyLevel = _currentDifficulty;
                 barInfo.PlaySpeedPercent = _playSpeedPercent;

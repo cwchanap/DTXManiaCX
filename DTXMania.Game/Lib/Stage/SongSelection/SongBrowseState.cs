@@ -11,6 +11,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// </summary>
     internal sealed class SongBrowseState
     {
+        // The folders to open again after the rebuild that RebuildLater asked for.
+        private IReadOnlyList<string>? _pathAfterRebuild;
+
         /// <summary>The nodes at the current place, or null before the library was shown.</summary>
         internal List<SongListNode>? CurrentList { get; set; }
 
@@ -25,8 +28,25 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         internal bool IsInFolder => OuterLists.Count > 0;
 
+        /// <summary>True until the top level was built, and again after the library changed.</summary>
+        internal bool NeedsRebuild => CurrentList == null || _pathAfterRebuild != null;
+
+        /// <summary>
+        /// Empties the lists, which belong to an older library. <see cref="Rebuild"/> opens
+        /// the folders of the path again.
+        /// </summary>
+        internal void RebuildLater(IReadOnlyList<string> path)
+        {
+            ShowTopLevel(new List<SongListNode>());
+            _pathAfterRebuild = path;
+        }
+
+        internal void Rebuild(List<SongListNode> topLevel) =>
+            RestorePath(_pathAfterRebuild ?? Array.Empty<string>(), topLevel);
+
         internal void ShowTopLevel(List<SongListNode> nodes)
         {
+            _pathAfterRebuild = null;
             OuterLists.Clear();
             Breadcrumb = "";
             CurrentList = nodes;
@@ -69,8 +89,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         /// <summary>The keys of the open folders, outermost first.</summary>
-        internal List<string> CapturePath()
+        internal IReadOnlyList<string> CapturePath()
         {
+            if (_pathAfterRebuild != null)
+                return _pathAfterRebuild;
+
             var outerLists = OuterLists.Reverse().ToList();
             var path = new List<string>(outerLists.Count);
 
@@ -113,6 +136,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>Finds a folder again after the library was rebuilt. Null for other nodes.</summary>
         internal static string? GetFolderKey(SongListNode? node)
         {
+            if (node?.Group is { } group)
+                return group.Key;
+
             if (node?.Type != NodeType.Box
                 || !SongPathIdentity.TryNormalize(node.DirectoryPath, out var path))
             {

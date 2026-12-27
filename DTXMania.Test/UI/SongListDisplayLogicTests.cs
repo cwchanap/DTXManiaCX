@@ -2479,7 +2479,7 @@ public class SongListDisplayLogicTests
     }
 
     [Fact]
-    public void CycleDifficulty_WhenOnlyCurrentDifficultyExists_ShouldKeepDifficultyAndRaiseEvent()
+    public void CycleDifficulty_WhenOnlyOneDifficultyExists_ShouldKeepTheCursorWithoutEvent()
     {
         var display = new SongListDisplay
         {
@@ -2497,14 +2497,13 @@ public class SongListDisplayLogicTests
 
         display.CurrentList[0].Scores![2] = new SongScore { DifficultyLevel = 2, DifficultyLabel = "Hard" };
         display.DifficultyChanged += (_, e) => args = e;
-        display.CurrentDifficulty = 2;
+        display.CurrentDifficulty = 3;
 
-        display.CycleDifficulty();
+        Assert.False(display.CycleDifficulty(1));
+        Assert.False(display.CycleDifficulty(-1));
 
-        Assert.Equal(2, display.CurrentDifficulty);
-        Assert.NotNull(args);
-        Assert.Same(display.SelectedSong, args!.Song);
-        Assert.Equal(2, args.NewDifficulty);
+        Assert.Equal(3, display.CurrentDifficulty);
+        Assert.Null(args);
     }
 
     [Fact]
