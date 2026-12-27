@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Tomorrow Bold 14pt (CX Neon gameplay, DTXCX-93): the player's name.
+The regions are exactly the cmap of Tomorrow-Bold.ttf, so a string with any other
+character is detected and drawn whole in BIZ UDPGothic (NeonText).
+-->
+<XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
+  <Asset Type="Graphics:FontDescription">
+    <FontName>Tomorrow-Bold.ttf</FontName>
+    <Size>14</Size>
+    <Spacing>2</Spacing>
+    <UseKerning>true</UseKerning>
+    <Style>Regular</Style>
+    <DefaultCharacter>*</DefaultCharacter>
+    <CharacterRegions>
+      <CharacterRegion><Start>&#x20;</Start><End>&#x7E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xA0;</Start><End>&#x131;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x134;</Start><End>&#x148;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x14A;</Start><End>&#x17E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x18F;</Start><End>&#x18F;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x192;</Start><End>&#x192;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1A0;</Start><End>&#x1A1;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1AF;</Start><End>&#x1B0;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1C4;</Start><End>&#x1CC;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1E6;</Start><End>&#x1E7;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1EA;</Start><End>&#x1EB;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1FA;</Start><End>&#x21B;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x22A;</Start><End>&#x22D;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x230;</Start><End>&#x233;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x237;</Start><End>&#x237;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x259;</Start><End>&#x259;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2B9;</Start><End>&#x2BA;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2BC;</Start><End>&#x2BC;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2C6;</Start><End>&#x2C7;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2D8;</Start><End>&#x2DD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x300;</Start><End>&#x304;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x306;</Start><End>&#x30C;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x30F;</Start><End>&#x30F;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x311;</Start><End>&#x312;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x31B;</Start><End>&#x31B;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x323;</Start><End>&#x324;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x326;</Start><End>&#x328;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x32E;</Start><End>&#x32E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x331;</Start><End>&#x331;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x335;</Start><End>&#x335;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1E80;</Start><End>&#x1E85;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1E9E;</Start><End>&#x1E9E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1EA0;</Start><End>&#x1EF9;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2010;</Start><End>&#x2010;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2013;</Start><End>&#x2014;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2018;</Start><End>&#x201A;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x201C;</Start><End>&#x201E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2020;</Start><End>&#x2022;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2026;</Start><End>&#x2026;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2030;</Start><End>&#x2030;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2032;</Start><End>&#x2033;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2039;</Start><End>&#x203A;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2044;</Start><End>&#x2044;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2052;</Start><End>&#x2052;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2074;</Start><End>&#x2074;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20A1;</Start><End>&#x20A1;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20A3;</Start><End>&#x20A4;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20A6;</Start><End>&#x20A7;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20A9;</Start><End>&#x20A9;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20AB;</Start><End>&#x20AD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20B1;</Start><End>&#x20B2;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20B5;</Start><End>&#x20B5;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20B9;</Start><End>&#x20BA;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20BC;</Start><End>&#x20BD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2116;</Start><End>&#x2116;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2122;</Start><End>&#x2122;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2212;</Start><End>&#x2212;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2215;</Start><End>&#x2215;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2219;</Start><End>&#x2219;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2248;</Start><End>&#x2248;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2260;</Start><End>&#x2260;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2264;</Start><End>&#x2265;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x25CA;</Start><End>&#x25CA;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x27E8;</Start><End>&#x27E9;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xE0FF;</Start><End>&#xE0FF;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xEFFD;</Start><End>&#xEFFD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xF000;</Start><End>&#xF000;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xFB01;</Start><End>&#xFB02;</End></CharacterRegion>
+    </CharacterRegions>
+  </Asset>
+</XnaContent>

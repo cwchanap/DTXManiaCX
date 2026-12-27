@@ -400,15 +400,15 @@ namespace DTXMania.Game.Lib.Resources
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Oxanium":
-                    availableRegular = Bakes(12, 15, 18, 23, 26, 31, 33, 38, 47, 63);
+                    availableRegular = Bakes(12, 14, 15, 17, 18, 23, 26, 31, 32, 33, 38, 47, 63);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "SairaCondensed":
-                    availableRegular = Bakes(10);
+                    availableRegular = Bakes(10, 14);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Tomorrow":
-                    availableRegular = Bakes(16);
+                    availableRegular = Bakes(11, 12, 14, 16, 17);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 default:
