@@ -457,7 +457,10 @@ public static class E2EFixtureBuilder
             ApiKey);
     }
 
-    /// <summary>A short chart of <paramref name="noteCount"/> snare 16ths, with its own audio.</summary>
+    /// <summary>
+    /// A chart of <paramref name="noteCount"/> snare 16ths, with its own audio. A BGM event
+    /// in bar 8 keeps the song playing well over 10 s without adding a drum note.
+    /// </summary>
     private static void WriteNoteCountChart(
         string directory,
         string chartFileName,
@@ -477,6 +480,7 @@ public static class E2EFixtureBuilder
                 $"#WAV01: {AudioFileName}",
                 string.Empty,
                 $"#00012: {BuildChipRow(0, noteCount)}",
+                "#00801: 01",
                 string.Empty),
             Encoding.UTF8);
         WriteDeterministicWave(Path.Combine(directory, AudioFileName));

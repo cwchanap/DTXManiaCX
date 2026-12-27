@@ -13,7 +13,8 @@ namespace DTXMania.E2E;
 /// <summary>
 /// HPA-1107 black-box smoke for the CX Neon song select: clicks, keys and drum pads browse the
 /// library and start one chart, and Result's note count proves that chart was played. The same
-/// run keeps the game's picture of the CX Neon results screen (DTXCX-92). A second launch on a
+/// run keeps a picture of the CX Neon gameplay screen (DTXCX-93) and the game's picture of the
+/// CX Neon results screen (DTXCX-92). A second launch on a
 /// skin without a Theme.ini shows that the Neon click targets are not there on classic skins.
 /// </summary>
 [Trait("Category", "E2E")]
@@ -117,7 +118,21 @@ public sealed class NeonSongSelectSmokeTests
                 Assert.Equal(title, loading.SelectedSongTitle);
                 Assert.Equal(difficulty, loading.SelectedDifficulty);
 
+                // The chart plays for well over 10 s, so this wait cannot miss it.
+                await Eventually.UntilAsync(
+                    t => client.GetGameStateAsync(t),
+                    s => s.StageType == "Performance" && !s.IsTransitioning && s.CurrentSongTimeMs >= 1000,
+                    TimeSpan.FromSeconds(60),
+                    TimeSpan.FromMilliseconds(100),
+                    "the song to be playing",
+                    token);
+                await CaptureCompletedFrameAsync(client, fixture, "neon-gameplay.png", token);
+
                 var result = await WaitForCompletedResultAsync(client, token);
+                // The classic playfield plays the same chart, so only the log tells them apart.
+                Assert.DoesNotContain(
+                    process.StandardOutput.Split('\n'),
+                    line => line.Contains("CX Neon gameplay screen unavailable", StringComparison.Ordinal));
                 // Loading lasts about 3 s, too short to rely on catching; the log proves it ran.
                 Assert.Contains("Stage transition to SongTransition completed", process.StandardOutput);
                 // The bundled skin has the loading art and font, so the Neon view must not fall back.
