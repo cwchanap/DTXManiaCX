@@ -58,7 +58,6 @@ namespace DTXMania.Game.Lib.Stage
         private ITexture? _headerPanelTexture;
         private ITexture? _footerPanelTexture;
         private ITexture? _tabIcons;
-        private List<SongListNode>? _currentSongList;
         private SongListNode? _selectedSong;
         private int _currentDifficulty = 0;
 
@@ -99,8 +98,7 @@ namespace DTXMania.Game.Lib.Stage
         private readonly Func<Microsoft.Xna.Framework.Input.MouseState> _mouseStateProvider;
 
         // Navigation state
-        private Stack<SongListNode> _navigationStack;
-        private string _currentBreadcrumb = "";
+        private SongBrowseState _allSongsBrowse = new();
         private bool _isProjectingPreparedSelection;
         private PreparedChartSelection? _preparedChartSelection;
 
@@ -241,7 +239,6 @@ namespace DTXMania.Game.Lib.Stage
                     nameof(createTabs));
             }
 
-            _navigationStack = new Stack<SongListNode>();
             // HPA-1224: preview sound, preview image and bar jackets decode on the
             // stage's background scope; tests may pass a loader they complete by hand.
             _assetLoader = assetLoader ?? new StageAssetLoader(
@@ -886,7 +883,7 @@ namespace DTXMania.Game.Lib.Stage
                     // While no coherent snapshot is available, do not leave a BackBox from
                     // the previous activation visible over the empty placeholder list.
                     ClearNavigationForPendingLibrary();
-                    _currentSongList = new List<SongListNode>();
+                    _allSongsBrowse.CurrentList = new List<SongListNode>();
                     PopulateSongList();
                     ReapplyPersistedFilterIfActive();
 
@@ -914,8 +911,8 @@ namespace DTXMania.Game.Lib.Stage
 
         private void ClearNavigationForPendingLibrary()
         {
-            _navigationStack.Clear();
-            _currentBreadcrumb = "";
+            _allSongsBrowse.OuterLists.Clear();
+            _allSongsBrowse.Breadcrumb = "";
             ClearRemovedSelectionPresentation();
         }
 
@@ -942,20 +939,20 @@ namespace DTXMania.Game.Lib.Stage
             _songListDisplay.ShowEmptyListMessage = true;
             var displayList = new List<SongListNode>();
 
-            if (_currentSongList == null || _currentSongList.Count == 0)
+            if (_allSongsBrowse.CurrentList == null || _allSongsBrowse.CurrentList.Count == 0)
             {
                 _songListDisplay.CurrentList = displayList;
                 return;
             }
 
             // Add back navigation if we're in a subfolder
-            if (_navigationStack.Count > 0)
+            if (_allSongsBrowse.IsInFolder)
             {
                 displayList.Add(new SongListNode { Type = NodeType.BackBox, Title = ".." });
             }
 
             // Add all songs and folders
-            displayList.AddRange(_currentSongList);
+            displayList.AddRange(_allSongsBrowse.CurrentList);
             displayList.Add(SongListNode.CreateRandomNode());
             _songListDisplay.CurrentList = displayList; // Update the song list display
         }
@@ -1031,7 +1028,7 @@ namespace DTXMania.Game.Lib.Stage
             _showEmptyFilterMessage = false;
             if (_previewImagePanel != null)
                 _previewImagePanel.ActiveSongRootPaths = Array.Empty<string>();
-            _currentSongList = new List<SongListNode>();
+            _allSongsBrowse.CurrentList = new List<SongListNode>();
         }
 
         /// <summary>
@@ -1136,7 +1133,7 @@ namespace DTXMania.Game.Lib.Stage
             // the reconciliation from the pre-attempt browse state, not from whatever
             // the failed attempt left behind (HPA-802).
             var priorSnapshot = _intake.AppliedSnapshot;
-            var navigationPaths = CaptureNavigationPaths();
+            var navigationPaths = _allSongsBrowse.CapturePath();
             var previousSelection = _selectedSong ?? _songListDisplay?.SelectedSong;
             var previousSelectionIdentity = GetStableSelectionIdentity(previousSelection);
             try
@@ -1203,10 +1200,9 @@ namespace DTXMania.Game.Lib.Stage
             // Apply roots and root paths from this single snapshot before rebuilding any
             // projection. Navigation rebuild then selects child lists owned by that same tree.
             _intake.Install(snapshot);
-            _currentSongList = snapshot.RootSongs.ToList();
             if (_previewImagePanel != null)
                 _previewImagePanel.ActiveSongRootPaths = snapshot.ActiveRoots;
-            RestoreNavigationPaths(navigationPaths, snapshot);
+            _allSongsBrowse.RestorePath(navigationPaths, snapshot.RootSongs.ToList());
             RebuildFilteredViewForSnapshot(snapshot);
 
             var restoredSelection = FindVisibleSongByIdentity(previousSelectionIdentity);
@@ -1267,56 +1263,6 @@ namespace DTXMania.Game.Lib.Stage
             UpdateStatusPanelFolderHint();
             _tabs.CompleteTabListRefreshConsumption(tabListRefreshVersion);
             _intake.Commit(snapshot.Version);
-        }
-
-        private List<string> CaptureNavigationPaths()
-        {
-            var states = _navigationStack.Reverse().ToList();
-            var paths = new List<string>(states.Count);
-
-            for (int index = 0; index < states.Count; index++)
-            {
-                var parentNodes = states[index].Children;
-                var childNodes = index + 1 < states.Count
-                    ? states[index + 1].Children
-                    : _currentSongList;
-                var enteredBox = parentNodes.FirstOrDefault(node =>
-                    node.Type == NodeType.Box && ReferenceEquals(node.Children, childNodes));
-                var stablePath = GetStableBoxPath(enteredBox);
-                if (stablePath == null)
-                    break;
-                paths.Add(stablePath);
-            }
-
-            return paths;
-        }
-
-        private void RestoreNavigationPaths(
-            IReadOnlyList<string> navigationPaths,
-            SongLibrarySnapshot snapshot)
-        {
-            _navigationStack.Clear();
-            _currentSongList = snapshot.RootSongs.ToList();
-            _currentBreadcrumb = "";
-
-            foreach (var path in navigationPaths)
-            {
-                var box = _currentSongList.FirstOrDefault(node =>
-                    node.Type == NodeType.Box
-                    && StringComparer.Ordinal.Equals(GetStableBoxPath(node), path));
-                if (box == null)
-                    break;
-
-                _navigationStack.Push(new SongListNode
-                {
-                    Children = _currentSongList,
-                    Title = _currentBreadcrumb
-                });
-                _currentSongList = box.Children;
-                _currentBreadcrumb = string.IsNullOrEmpty(_currentBreadcrumb)
-                    ? box.DisplayTitle
-                    : $"{_currentBreadcrumb} > {box.DisplayTitle}";
-            }
         }
 
         private PreparedChartResolution? ResolvePreparedChart(string requestedChartPath)
@@ -1398,7 +1344,7 @@ namespace DTXMania.Game.Lib.Stage
                 if (node.Type != NodeType.Box || node.Children == null)
                     continue;
 
-                var boxPath = GetStableBoxPath(node);
+                var boxPath = SongBrowseState.GetFolderKey(node);
                 if (boxPath == null)
                     continue;
 
@@ -1497,9 +1443,7 @@ namespace DTXMania.Game.Lib.Stage
             var previousFilterCriteria = _filterCriteria;
             var previousFilteredView = _filteredView;
             var previousShowEmptyFilterMessage = _showEmptyFilterMessage;
-            var previousSongList = _currentSongList;
-            var previousBreadcrumb = _currentBreadcrumb;
-            var previousNavigation = new List<SongListNode>(_navigationStack);
+            var previousBrowse = _allSongsBrowse;
 
             _isProjectingPreparedSelection = true;
             try
@@ -1509,7 +1453,8 @@ namespace DTXMania.Game.Lib.Stage
                 _filteredView = null;
                 _showEmptyFilterMessage = false;
 
-                RestoreNavigationPaths(resolution.AncestorBoxPaths, snapshot);
+                _allSongsBrowse = new SongBrowseState();
+                _allSongsBrowse.RestorePath(resolution.AncestorBoxPaths, snapshot.RootSongs.ToList());
                 RefreshSongListForActiveTab();
 
                 var targetIndex = _songListDisplay.CurrentList.FindIndex(node =>
@@ -1521,9 +1466,7 @@ namespace DTXMania.Game.Lib.Stage
                         previousFilterCriteria,
                         previousFilteredView,
                         previousShowEmptyFilterMessage,
-                        previousSongList,
-                        previousBreadcrumb,
-                        previousNavigation);
+                        previousBrowse);
                     return false;
                 }
 
@@ -1543,20 +1486,13 @@ namespace DTXMania.Game.Lib.Stage
             SongFilterCriteria filterCriteria,
             System.Collections.Generic.IReadOnlyList<FilteredSongResult>? filteredView,
             bool showEmptyFilterMessage,
-            List<SongListNode>? songList,
-            string breadcrumb,
-            List<SongListNode> navigation)
+            SongBrowseState allSongsBrowse)
         {
             _tabs.SetActiveTabQuiet(tab);
             _filterCriteria = filterCriteria;
             _filteredView = filteredView;
             _showEmptyFilterMessage = showEmptyFilterMessage;
-            _currentSongList = songList;
-            _currentBreadcrumb = breadcrumb;
-
-            _navigationStack.Clear();
-            for (var i = navigation.Count - 1; i >= 0; i--)
-                _navigationStack.Push(navigation[i]);
+            _allSongsBrowse = allSongsBrowse;
 
             RefreshSongListForActiveTab();
         }
@@ -1799,7 +1735,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 // Same runtime as before: a null list keeps the lookup's LINQ
                 // ArgumentNullException for a random-select attempted before initialization.
-                candidates = _currentSongList!;
+                candidates = _allSongsBrowse.CurrentList!;
             }
 
             return candidates.FirstOrDefault(node =>
@@ -1836,17 +1772,6 @@ namespace DTXMania.Game.Lib.Stage
                 _statusPanel.UpdateSongInfo(null, _currentDifficulty);
             }
             _playHistoryPanel?.UpdateSongInfo(null, _currentDifficulty);
-        }
-
-        private static string? GetStableBoxPath(SongListNode? node)
-        {
-            if (node?.Type != NodeType.Box
-                || !SongPathIdentity.TryNormalize(node.DirectoryPath, out var path))
-            {
-                return null;
-            }
-
-            return path;
         }
 
         private static string? GetStableSelectionIdentity(SongListNode? node)
@@ -2001,34 +1926,16 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (boxNode.Children != null && boxNode.Children.Count > 0)
             {
-                var currentSongList = _currentSongList ?? throw new InvalidOperationException(
-                    "Song selection cannot navigate into a box before the current song list is initialized.");
-
-                // Push current state onto navigation stack
-                _navigationStack.Push(new SongListNode
-                {
-                    Children = currentSongList,
-                    Title = _currentBreadcrumb
-                });
-
-                // Navigate into the box
-                _currentSongList = boxNode.Children;
-                _currentBreadcrumb = string.IsNullOrEmpty(_currentBreadcrumb)
-                    ? boxNode.DisplayTitle
-                    : $"{_currentBreadcrumb} > {boxNode.DisplayTitle}";
-
+                _allSongsBrowse.Open(boxNode);
                 PopulateSongList();
             }
         }
 
         private void NavigateBack()
         {
-            if (_navigationStack.Count > 0)
+            if (_allSongsBrowse.IsInFolder)
             {
-                var previousState = _navigationStack.Pop();
-                _currentSongList = previousState.Children;
-                _currentBreadcrumb = previousState.Title ?? "";
-
+                _allSongsBrowse.Leave();
                 PopulateSongList();
             }
         }
@@ -2106,10 +2013,10 @@ namespace DTXMania.Game.Lib.Stage
             if (_tabs.ActiveTab != SongSelectionTab.AllSongs)
                 return;
 
-            if (_currentSongList != null && _currentSongList.Count > 0)
+            if (_allSongsBrowse.CurrentList != null && _allSongsBrowse.CurrentList.Count > 0)
             {
                 var includeSubBoxes = _configManager?.Config?.RandomSelectFromSubBox ?? false;
-                var songNodes = CollectRandomCandidates(_currentSongList, includeSubBoxes);
+                var songNodes = CollectRandomCandidates(_allSongsBrowse.CurrentList, includeSubBoxes);
 
                 if (songNodes.Count > 0)
                 {
@@ -2270,7 +2177,7 @@ namespace DTXMania.Game.Lib.Stage
 
             string caption = !string.IsNullOrEmpty(filterSummary)
                 ? filterSummary
-                : string.IsNullOrEmpty(_currentBreadcrumb) ? "Root" : _currentBreadcrumb;
+                : string.IsNullOrEmpty(_allSongsBrowse.Breadcrumb) ? "Root" : _allSongsBrowse.Breadcrumb;
             // UILabel auto-sizes and never clips; keep the visible caption inside the clear
             // band left of the preview panel, which draws later at this Y and would cover
             // overflow. A null font keeps the unmeasured failure path (label not drawn).
@@ -2872,7 +2779,7 @@ namespace DTXMania.Game.Lib.Stage
                         OnFilterReset(this, System.EventArgs.Empty);
                         return false;
                     }
-                    else if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _navigationStack.Count > 0)
+                    else if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _allSongsBrowse.IsInFolder)
                     {
                         // Navigate back in folder structure - no debounce needed for navigation.
                         // Gated by AllSongs: the navigation stack is All-Songs browse state
@@ -2924,7 +2831,7 @@ namespace DTXMania.Game.Lib.Stage
             // The library is ready once this activation's initializer terminal applied
             // (HPA-799) and a projection exists.
             _searchFilterModal.IsLibraryReady =
-                _currentSongList != null
+                _allSongsBrowse.CurrentList != null
                 && _libraryInitializationCompleted;
             _searchFilterModal.Open(_filterCriteria);
         }

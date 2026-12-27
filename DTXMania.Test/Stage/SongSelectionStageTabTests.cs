@@ -60,7 +60,7 @@ namespace DTXMania.Test.Stage
             var display = new SongListDisplay();
             AttachCoreUi(stage, display);
 
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { ScoreNode("A1") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { ScoreNode("A1") };
             // Ensure no filter view is active so PopulateSongList() path runs.
             SetPrivateField(stage, "_filteredView", null);
 
@@ -420,7 +420,7 @@ namespace DTXMania.Test.Stage
             };
             display.SelectedIndex = 2;
             AttachCoreUi(stage, display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { ScoreNode("S1"), ScoreNode("S2"), ScoreNode("S3") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { ScoreNode("S1"), ScoreNode("S2"), ScoreNode("S3") };
             SetPrivateField(stage, "_filteredView", null);
             // Refresh flag stays false: the steady state after a recent-plays completion
             // on the All Songs tab (the completion must NOT request a refresh).
@@ -463,16 +463,14 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display);
             InvokePrivateMethod(stage, "SwitchToTab", SongSelectionTab.RecentPlays);
             // Simulate All-Songs BOX navigation state left over from before tab switch.
-            var navStack = new Stack<SongListNode>();
-            navStack.Push(new SongListNode { Title = "BOX", Type = NodeType.BackBox });
-            SetPrivateField(stage, "_navigationStack", navStack);
+            AllSongsBrowse(stage).OuterLists.Push(new SongListNode { Title = "BOX", Type = NodeType.BackBox });
             SetPrivateField(stage, "_filteredView", null);
 
             InvokePrivateMethod<bool>(stage, "ExecuteInputCommand",
                 new InputCommand(InputCommandType.Back, 0));
 
             // Navigation stack must be preserved because the user is on the Recent tab.
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack");
+            var stack = AllSongsBrowse(stage).OuterLists;
             Assert.Single(stack);
         }
 
@@ -542,7 +540,7 @@ namespace DTXMania.Test.Stage
         public void OnUpdate_OnAllSongsTab_KeepsPreviewVisible()
         {
             var (stage, tabs, display, panel) = CreateStageWithPreview();
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { ScoreNode("A1") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { ScoreNode("A1") };
             SetPrivateField(stage, "_filteredView", null);
             tabs.RequestAsyncTabListRefresh();
 

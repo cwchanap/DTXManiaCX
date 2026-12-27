@@ -1816,7 +1816,7 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
         var stage = CreateStage(game ?? CreateGame(totalGameTime: 2d), createPreviewInstance);
         AttachCoreUi(stage, display: new SongListDisplay { CurrentList = new List<SongListNode> { node } });
         SetPrivateField(stage, "_resourceManager", resourceManager);
-        SetPrivateField(stage, "_currentSongList", new List<SongListNode> { node });
+        AllSongsBrowse(stage).CurrentList = new List<SongListNode> { node };
         // Install the applied snapshot through the stage's real reconciliation path.
         InvokePrivateMethod(stage, "ReconcileLibrarySnapshot", new SongLibrarySnapshot(
             version: 1,

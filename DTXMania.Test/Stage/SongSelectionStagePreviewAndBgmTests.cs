@@ -75,7 +75,6 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_statusPanel", statusPanel ?? new SongStatusPanel());
             SetPrivateField(stage, "_uiManager", new UIManager());
             SetPrivateField(stage, "_mainPanel", new UIPanel());
-            SetPrivateField(stage, "_navigationStack", new Stack<SongListNode>());
             SetPrivateField(stage, "_breadcrumbLabel", new UILabel(""));
             SetPrivateField(stage, "_titleLabel", new UILabel(""));
             SetPrivateField(stage, "_selectionPhase", SongSelectionPhase.Normal);
@@ -430,11 +429,11 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
+            SongSelectionStageTestFactory.AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.Same(box.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(box.Children, SongSelectionStageTestFactory.AllSongsBrowse(stage).CurrentList);
         }
 
         [Fact]
@@ -448,11 +447,11 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_filteredView", filteredView);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
+            SongSelectionStageTestFactory.AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.NotSame(box.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.NotSame(box.Children, SongSelectionStageTestFactory.AllSongsBrowse(stage).CurrentList);
         }
 
         [Fact]

@@ -375,7 +375,7 @@ namespace DTXMania.Test.Stage
             var fakeTextSource = new Mock<ITextInputSource>();
             var modal = new SongSearchFilterModal(fakeTextSource.Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("S") };
 
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
 
@@ -470,7 +470,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage);
             SetPrivateField(stage, "_filterCriteria",
                 new SongFilterCriteria(null, null, null, PlayedStatus.Played, SongSortCriteria.Title, false));
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("TestSong") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("TestSong") };
             SetPrivateField(stage, "_filterService", filterService);
             SetPrivateField(stage, "_configManager", configManager.Object);
             SetPrivateField(stage, "_quickSettingsPlaySpeedAtOpen", speedAtOpen);
@@ -492,7 +492,7 @@ namespace DTXMania.Test.Stage
             SetPrivateField(stage, "_filterCriteria",
                 new SongFilterCriteria("TestSong", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
             SetPrivateField(stage, "_filteredView", null);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { song });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { song };
             SetPrivateField(stage, "_filterService", filterService);
             SetPrivateField(stage, "_configManager", configManager.Object);
 

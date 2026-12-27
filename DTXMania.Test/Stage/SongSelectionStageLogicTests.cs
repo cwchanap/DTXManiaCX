@@ -140,7 +140,7 @@ namespace DTXMania.Test.Stage
             childSong.Parent = box;
             var nodes = new List<SongListNode> { box };
             var children = box.Children;
-            var navigation = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var navigation = AllSongsBrowse(stage).OuterLists;
             var navigationMarker = new SongListNode { Type = NodeType.BackBox, Title = "Marker" };
             navigation.Push(navigationMarker);
 
@@ -168,7 +168,7 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>());
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>();
 
             InvokePrivateMethod(stage, "PopulateSongList");
 
@@ -187,7 +187,7 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", songs);
+            AllSongsBrowse(stage).CurrentList = songs;
 
             InvokePrivateMethod(stage, "PopulateSongList");
 
@@ -197,7 +197,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(NodeType.Random, display.CurrentList[2].Type);
             Assert.Equal(0, display.SelectedIndex);
             Assert.Same(songs[0], display.SelectedSong);
-            Assert.Same(songs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(songs, AllSongsBrowse(stage).CurrentList);
             Assert.Equal(2, songs.Count);
             Assert.DoesNotContain(display.CurrentList[2], songs);
         }
@@ -214,8 +214,8 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", songs);
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(new SongListNode { Title = "Root" });
+            AllSongsBrowse(stage).CurrentList = songs;
+            AllSongsBrowse(stage).OuterLists.Push(new SongListNode { Title = "Root" });
 
             InvokePrivateMethod(stage, "PopulateSongList");
 
@@ -244,7 +244,7 @@ namespace DTXMania.Test.Stage
             try
             {
                 AttachCoreUi(stage, display: display);
-                SetPrivateField(stage, "_currentSongList", new List<SongListNode>());
+                AllSongsBrowse(stage).CurrentList = new List<SongListNode>();
                 rootSongs.Clear();
                 rootSongs.AddRange(songs);
                 SetPrivateField(songManager, "_currentSearchPaths", Array.Empty<string>());
@@ -256,7 +256,7 @@ namespace DTXMania.Test.Stage
                 // placeholder empty list stays visible until a drain applies the snapshot.
                 InvokePrivateMethod(stage, "InitializeSongList");
 
-                Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Empty(AllSongsBrowse(stage).CurrentList!);
                 Assert.Empty(display.CurrentList);
                 Assert.False(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
 
@@ -270,8 +270,8 @@ namespace DTXMania.Test.Stage
                     },
                     TimeSpan.FromSeconds(5));
                 Assert.True(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
-                Assert.Single(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
-                Assert.Same(songs[0], GetPrivateField<List<SongListNode>>(stage, "_currentSongList")![0]);
+                Assert.Single(AllSongsBrowse(stage).CurrentList!);
+                Assert.Same(songs[0], AllSongsBrowse(stage).CurrentList![0]);
                 Assert.Equal(2, display.CurrentList.Count);
                 Assert.Same(songs[0], display.CurrentList[0]);
                 Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -309,7 +309,7 @@ namespace DTXMania.Test.Stage
             try
             {
                 AttachCoreUi(stage, display: display);
-                SetPrivateField(stage, "_currentSongList", new List<SongListNode>());
+                AllSongsBrowse(stage).CurrentList = new List<SongListNode>();
                 rootSongs.Clear();
                 rootSongs.Add(staleNode);
                 SetPrivateField(songManager, "_currentSearchPaths", Array.Empty<string>());
@@ -418,7 +418,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
             AttachResourceManager(stage, resourceManager.Object);
-            SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
+            AllSongsBrowse(stage).Breadcrumb = "Folder A";
             // Establish a really held preview sound: the first selection's ordinary
             // preview loads once the cursor rests, before the tested scroll begins.
             InvokePrivateMethod(
@@ -479,7 +479,7 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             ShowBreadcrumbs(stage);
-            SetPrivateField(stage, "_currentBreadcrumb", "");
+            AllSongsBrowse(stage).Breadcrumb = "";
 
             InvokePrivateMethod(
                 stage,
@@ -581,7 +581,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
             AttachResourceManager(stage, resourceManager.Object);
-            SetPrivateField(stage, "_currentBreadcrumb", "Folder A");
+            AllSongsBrowse(stage).Breadcrumb = "Folder A";
             // Establish a really held preview sound: the first selection's ordinary
             // preview loads and starts once the cursor rests.
             InvokePrivateMethod(
@@ -644,17 +644,17 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder", childSongs.ToArray());
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", rootSongs);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = rootSongs;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            var currentSongList = GetPrivateField<List<SongListNode>>(stage, "_currentSongList");
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
+            var currentSongList = AllSongsBrowse(stage).CurrentList;
             Assert.NotNull(currentSongList);
             Assert.Single(currentSongList!);
             Assert.Same(childSongs[0], currentSongList[0]);
-            Assert.Equal("Root > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Root > Folder", AllSongsBrowse(stage).Breadcrumb);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(childSongs[0], display.CurrentList[1]);
         }
@@ -671,16 +671,16 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder", CreateScoreNode("Child Song"));
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", null);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = null;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             var exception = Assert.Throws<TargetInvocationException>(
                 () => InvokePrivateMethod(stage, "NavigateIntoBox", box));
 
             Assert.IsType<InvalidOperationException>(exception.InnerException);
-            Assert.Null(GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
+            Assert.Null(AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Empty(AllSongsBrowse(stage).OuterLists);
             Assert.Single(display.CurrentList);
             Assert.Same(visibleSong, display.CurrentList[0]);
         }
@@ -697,14 +697,14 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder");
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", rootSongs);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = rootSongs;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Empty(AllSongsBrowse(stage).OuterLists);
             Assert.Single(display.CurrentList);
             Assert.Equal("Root Song", display.CurrentList[0].Title);
         }
@@ -719,13 +719,13 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder", childSong);
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", rootSongs);
-            SetPrivateField(stage, "_currentBreadcrumb", "");
+            AllSongsBrowse(stage).CurrentList = rootSongs;
+            AllSongsBrowse(stage).Breadcrumb = "";
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Equal("Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
+            Assert.Equal("Folder", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(childSong, display.CurrentList[1]);
         }
@@ -736,17 +736,17 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay();
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root Song") };
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
             stack.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "NavigateBack");
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Same(rootSongs[0], display.CurrentList[0]);
             Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -764,14 +764,14 @@ namespace DTXMania.Test.Stage
             };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", songs);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = songs;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             InvokePrivateMethod(stage, "NavigateBack");
 
-            Assert.Same(songs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
-            Assert.Empty(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
+            Assert.Same(songs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
+            Assert.Empty(AllSongsBrowse(stage).OuterLists);
             Assert.Same(songs[0], display.CurrentList[0]);
         }
 
@@ -781,17 +781,17 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay();
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root Song") };
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
             stack.Push(new SongListNode { Children = rootSongs, Title = null });
 
             InvokePrivateMethod(stage, "NavigateBack");
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("", AllSongsBrowse(stage).Breadcrumb);
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Same(rootSongs[0], display.CurrentList[0]);
             Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -850,11 +850,11 @@ namespace DTXMania.Test.Stage
             var song = CreateScoreNode("Only Song", songId: 45);
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateBoxNode("Folder"),
                 song
-            });
+            };
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -874,12 +874,12 @@ namespace DTXMania.Test.Stage
             var stageManager = new Mock<IStageManager>();
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateBoxNode("Folder"),
                 new SongListNode { Type = NodeType.Random, Title = "Random" },
                 new SongListNode { Type = NodeType.BackBox, Title = ".." }
-            });
+            };
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -896,14 +896,14 @@ namespace DTXMania.Test.Stage
         {
             var stage = CreateStage();
             var currentSongList = new List<SongListNode> { CreateScoreNode("Song") };
-            var navigationStack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var navigationStack = AllSongsBrowse(stage).OuterLists;
 
-            SetPrivateField(stage, "_currentSongList", currentSongList);
+            AllSongsBrowse(stage).CurrentList = currentSongList;
             navigationStack.Push(new SongListNode { Title = "Root" });
 
             InvokePrivateMethod(stage, "OnSongActivated", stage, new SongActivatedEventArgs(null!, 0));
 
-            Assert.Same(currentSongList, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(currentSongList, AllSongsBrowse(stage).CurrentList);
             Assert.Single(navigationStack);
         }
 
@@ -915,14 +915,14 @@ namespace DTXMania.Test.Stage
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root Song") };
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(new SongListNode { Children = rootSongs, Title = "Root" });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
+            AllSongsBrowse(stage).OuterLists.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "HandleSongActivation", new SongListNode { Type = NodeType.BackBox, Title = ".. (Back)" });
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
             Assert.Same(rootSongs[0], display.CurrentList[0]);
         }
 
@@ -958,7 +958,7 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", currentSongList);
+            AllSongsBrowse(stage).CurrentList = currentSongList;
             InvokePrivateMethod(stage, "PopulateSongList");
 
             Assert.Equal(2, display.CurrentList.Count);
@@ -983,11 +983,11 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, breadcrumb: label);
 
-            SetPrivateField(stage, "_currentBreadcrumb", "Genre > Folder");
+            AllSongsBrowse(stage).Breadcrumb = "Genre > Folder";
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
 
             Assert.Equal(string.Empty, label.Text);
-            Assert.Equal("Genre > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Genre > Folder", AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -999,11 +999,11 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, breadcrumb: label);
             ShowBreadcrumbs(stage);
 
-            SetPrivateField(stage, "_currentBreadcrumb", "");
+            AllSongsBrowse(stage).Breadcrumb = "";
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
             Assert.Equal("Root", label.Text);
 
-            SetPrivateField(stage, "_currentBreadcrumb", "Genre > Folder");
+            AllSongsBrowse(stage).Breadcrumb = "Genre > Folder";
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
             Assert.Equal("Genre > Folder", label.Text);
         }
@@ -1239,17 +1239,17 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay();
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root Song") };
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
             stack.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Same(rootSongs[0], display.CurrentList[0]);
             Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -1376,11 +1376,11 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.Same(box.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(box.Children, AllSongsBrowse(stage).CurrentList);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(childSong, display.CurrentList[1]);
         }
@@ -1548,7 +1548,7 @@ namespace DTXMania.Test.Stage
             AttachCoreUi(stage, display, statusPanel, previewPanel, breadcrumbLabel);
             resourceManager.SetupGet(x => x.CurrentTheme).Returns(BreadcrumbTheme);
             AttachResourceManager(stage, resourceManager.Object);
-            SetPrivateField(stage, "_currentBreadcrumb", "Genre");
+            AllSongsBrowse(stage).Breadcrumb = "Genre";
             // Hold a really loaded preview sound before the tested non-score scroll.
             InvokePrivateMethod(
                 stage,
@@ -2788,11 +2788,11 @@ namespace DTXMania.Test.Stage
             var onlySong = CreateScoreNode("Only Song", songId: 55);
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateBoxNode("Folder"),
                 onlySong
-            });
+            };
 
             InvokePrivateMethod(stage, "HandleSongActivation", new SongListNode { Type = NodeType.Random, Title = "Random" });
 
@@ -2851,14 +2851,14 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", new SongListNode { Type = NodeType.BackBox, Title = ".." });
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
-            GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!.Push(new SongListNode { Children = rootSongs, Title = "Root" });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
+            AllSongsBrowse(stage).OuterLists.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
             Assert.Same(rootSongs[0], display.CurrentList[0]);
         }
 
@@ -2904,8 +2904,8 @@ namespace DTXMania.Test.Stage
 
                 InvokePrivateMethod(stage, "InitializeSongList");
 
-                Assert.Single(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
-                Assert.Same(song, GetPrivateField<List<SongListNode>>(stage, "_currentSongList")![0]);
+                Assert.Single(AllSongsBrowse(stage).CurrentList!);
+                Assert.Same(song, AllSongsBrowse(stage).CurrentList![0]);
                 Assert.Equal(2, display.CurrentList.Count);
                 Assert.Same(song, display.CurrentList[0]);
                 Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
@@ -2944,7 +2944,7 @@ namespace DTXMania.Test.Stage
                 // stays empty until then. The worker only queues its terminal, so keep
                 // draining (as the game loop does) until the update thread applies it.
                 Assert.False(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
-                Assert.Empty(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Empty(AllSongsBrowse(stage).CurrentList!);
                 Assert.Empty(display.CurrentList);
 
                 SpinWait.SpinUntil(
@@ -2956,7 +2956,7 @@ namespace DTXMania.Test.Stage
                     TimeSpan.FromSeconds(5));
 
                 Assert.True(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
-                Assert.Single(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Single(AllSongsBrowse(stage).CurrentList!);
             }
             finally
             {
@@ -3005,7 +3005,7 @@ namespace DTXMania.Test.Stage
                     TimeSpan.FromSeconds(5));
 
                 Assert.True(GetPrivateField<bool>(stage, "_libraryInitializationCompleted"));
-                Assert.Single(GetPrivateField<List<SongListNode>>(stage, "_currentSongList")!);
+                Assert.Single(AllSongsBrowse(stage).CurrentList!);
                 Assert.Equal(2, display.CurrentList.Count);
                 Assert.Equal(NodeType.Random, display.CurrentList[1].Type);
             }
@@ -3569,17 +3569,17 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay();
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root Song") };
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
             stack.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.Back, 0.0));
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
             Assert.Empty(stack);
         }
 
@@ -3703,7 +3703,7 @@ namespace DTXMania.Test.Stage
             var fakeTextSource = new Mock<ITextInputSource>();
             var modal = new SongSearchFilterModal(fakeTextSource.Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("S") };
 
             var result = InvokePrivateMethod<bool>(stage, "ExecuteInputCommand", new InputCommand(InputCommandType.OpenSearch, 0.0));
 
@@ -3763,11 +3763,11 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", box);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.Same(box.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(box.Children, AllSongsBrowse(stage).CurrentList);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(childSong, display.CurrentList[1]);
         }
@@ -3779,18 +3779,18 @@ namespace DTXMania.Test.Stage
             var display = new SongListDisplay();
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root Song") };
             var backBox = new SongListNode { Type = NodeType.BackBox, Title = ".. (Back)" };
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_selectedSong", backBox);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child Song") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child Song") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
             stack.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "HandleActivateInput");
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -3974,11 +3974,11 @@ namespace DTXMania.Test.Stage
             var song = CreateScoreNode("Only Song", songId: 45);
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateBoxNode("Folder"),
                 song
-            });
+            };
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -4000,11 +4000,11 @@ namespace DTXMania.Test.Stage
             var nestedSong = CreateScoreNode("Nested Song");
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 directSong,
                 CreateBoxNode("Folder", nestedSong)
-            });
+            };
 
             var exception = Record.Exception(() => InvokePrivateMethod(stage, "SelectRandomSong"));
 
@@ -4030,11 +4030,11 @@ namespace DTXMania.Test.Stage
 
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_configManager", configManager.Object);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 directSong,
                 CreateBoxNode("Folder", nestedSong)
-            });
+            };
 
             var exception = Record.Exception(() => InvokePrivateMethod(stage, "SelectRandomSong"));
 
@@ -4060,10 +4060,10 @@ namespace DTXMania.Test.Stage
 
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_configManager", configManager.Object);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateBoxNode("Folder", nestedSong)
-            });
+            };
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -4089,10 +4089,10 @@ namespace DTXMania.Test.Stage
             stage.StageManager = stageManager.Object;
             SetPrivateField(stage, "_configManager", configManager.Object);
             SetPrivateField(stage, "_currentDifficulty", 99);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateBoxNode("Folder", nestedSong)
-            });
+            };
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -4115,10 +4115,10 @@ namespace DTXMania.Test.Stage
 
             stage.StageManager = stageManager.Object;
             tabs.SetActiveTabQuiet(SongSelectionTab.RecentPlays);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 CreateScoreNode("Hidden Song")
-            });
+            };
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -4138,7 +4138,7 @@ namespace DTXMania.Test.Stage
             var stageManager = new Mock<IStageManager>();
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>());
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>();
 
             InvokePrivateMethod(stage, "SelectRandomSong");
 
@@ -4151,7 +4151,7 @@ namespace DTXMania.Test.Stage
         public void SelectRandomSong_WhenCurrentSongListIsNull_ShouldNotThrow()
         {
             var stage = CreateStage();
-            SetPrivateField(stage, "_currentSongList", null);
+            AllSongsBrowse(stage).CurrentList = null;
 
             var exception = Record.Exception(() => InvokePrivateMethod(stage, "SelectRandomSong"));
 
@@ -4218,16 +4218,16 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder", childSong);
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", rootSongs);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = rootSongs;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Single(GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!);
-            var currentList = GetPrivateField<List<SongListNode>>(stage, "_currentSongList");
+            Assert.Single(AllSongsBrowse(stage).OuterLists);
+            var currentList = AllSongsBrowse(stage).CurrentList;
             Assert.NotNull(currentList);
             Assert.Single(currentList!);
-            Assert.Equal("Root > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Root > Folder", AllSongsBrowse(stage).Breadcrumb);
             Assert.Equal(NodeType.BackBox, display.CurrentList[0].Type);
             Assert.Same(childSong, display.CurrentList[1]);
         }
@@ -4241,12 +4241,12 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder", childSong);
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Root") });
-            SetPrivateField(stage, "_currentBreadcrumb", "");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Root") };
+            AllSongsBrowse(stage).Breadcrumb = "";
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Equal("Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Folder", AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -4258,13 +4258,13 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             var originalList = new List<SongListNode> { CreateScoreNode("Root") };
-            SetPrivateField(stage, "_currentSongList", originalList);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = originalList;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             InvokePrivateMethod(stage, "NavigateIntoBox", box);
 
-            Assert.Same(originalList, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(originalList, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -4273,13 +4273,13 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var songs = new List<SongListNode> { CreateScoreNode("Root") };
 
-            SetPrivateField(stage, "_currentSongList", songs);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).CurrentList = songs;
+            AllSongsBrowse(stage).Breadcrumb = "Root";
 
             InvokePrivateMethod(stage, "NavigateBack");
 
-            Assert.Same(songs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
-            Assert.Equal("Root", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Same(songs, AllSongsBrowse(stage).CurrentList);
+            Assert.Equal("Root", AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -4288,16 +4288,16 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var display = new SongListDisplay();
             var rootSongs = new List<SongListNode> { CreateScoreNode("Root") };
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("Child") });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Child");
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("Child") };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Child";
             stack.Push(new SongListNode { Children = rootSongs, Title = "Root" });
 
             InvokePrivateMethod(stage, "HandleSongActivation", new SongListNode { Type = NodeType.BackBox, Title = ".." });
 
-            Assert.Same(rootSongs, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(rootSongs, AllSongsBrowse(stage).CurrentList);
         }
 
         [Fact]
@@ -4309,11 +4309,11 @@ namespace DTXMania.Test.Stage
             var box = CreateBoxNode("Folder", child);
 
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { box });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
 
             InvokePrivateMethod(stage, "HandleSongActivation", box);
 
-            Assert.Same(box.Children, GetPrivateField<List<SongListNode>>(stage, "_currentSongList"));
+            Assert.Same(box.Children, AllSongsBrowse(stage).CurrentList);
         }
 
         [Fact]
@@ -4345,7 +4345,7 @@ namespace DTXMania.Test.Stage
             var song = CreateScoreNode("Song", songId: 22);
 
             stage.StageManager = stageManager.Object;
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { song });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { song };
 
             InvokePrivateMethod(stage, "HandleSongActivation", new SongListNode { Type = NodeType.Random, Title = "Random" });
 
@@ -4393,7 +4393,7 @@ namespace DTXMania.Test.Stage
             var fakeTextSource = new Mock<ITextInputSource>();
             var modal = new SongSearchFilterModal(fakeTextSource.Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("S") };
             SetPrivateField(stage, "_libraryInitializationCompleted", true);
 
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
@@ -4409,7 +4409,7 @@ namespace DTXMania.Test.Stage
             var fakeTextSource = new Mock<ITextInputSource>();
             var modal = new SongSearchFilterModal(fakeTextSource.Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", null);
+            AllSongsBrowse(stage).CurrentList = null;
             SetPrivateField(stage, "_libraryInitializationCompleted", true);
 
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
@@ -4424,7 +4424,7 @@ namespace DTXMania.Test.Stage
             var fakeTextSource = new Mock<ITextInputSource>();
             var modal = new SongSearchFilterModal(fakeTextSource.Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("S") };
             SetPrivateField(stage, "_libraryInitializationCompleted", false);
 
             InvokePrivateMethod(stage, "OpenSearchFilterModal");
@@ -4438,7 +4438,7 @@ namespace DTXMania.Test.Stage
             var stage = CreateStage();
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, breadcrumb: breadcrumb);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder");
+            AllSongsBrowse(stage).Breadcrumb = "Root > Folder";
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria("hello", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
 
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4454,7 +4454,7 @@ namespace DTXMania.Test.Stage
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, breadcrumb: breadcrumb);
             ShowBreadcrumbs(stage);
-            SetPrivateField(stage, "_currentBreadcrumb", "");
+            AllSongsBrowse(stage).Breadcrumb = "";
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4469,7 +4469,7 @@ namespace DTXMania.Test.Stage
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, breadcrumb: breadcrumb);
             ShowBreadcrumbs(stage);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder > Sub");
+            AllSongsBrowse(stage).Breadcrumb = "Root > Folder > Sub";
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4487,7 +4487,7 @@ namespace DTXMania.Test.Stage
             ShowBreadcrumbs(stage);
             // 200 chars measure ~400px in the 2px-per-char headless font, far past the
             // preview panel's left edge (x=250) which draws over the breadcrumb row.
-            SetPrivateField(stage, "_currentBreadcrumb", new string('A', 200));
+            AllSongsBrowse(stage).Breadcrumb = new string('A', 200);
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4500,7 +4500,7 @@ namespace DTXMania.Test.Stage
             // UILabel auto-sizes from the same font, so the rendered label stays inside the band.
             Assert.True(breadcrumb.Size.X <= SongSelectionUILayout.UILabels.Breadcrumb.MaxTextWidth);
             // Only the display truncates; the full path stays in state for BackBox restoration.
-            Assert.Equal(new string('A', 200), GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal(new string('A', 200), AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -4510,7 +4510,7 @@ namespace DTXMania.Test.Stage
             var font = CreateHeadlessSpriteFont();
             var breadcrumb = new UILabel("") { Font = font };
             AttachCoreUi(stage, breadcrumb: breadcrumb);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root");
+            AllSongsBrowse(stage).Breadcrumb = "Root";
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria(
                 new string('q', 200), null, null, PlayedStatus.All, SongSortCriteria.Title, false));
 
@@ -4534,7 +4534,7 @@ namespace DTXMania.Test.Stage
             var breadcrumb = new UILabel("") { Font = font };
             AttachCoreUi(stage, breadcrumb: breadcrumb);
             ShowBreadcrumbs(stage);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder > Sub");
+            AllSongsBrowse(stage).Breadcrumb = "Root > Folder > Sub";
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4556,7 +4556,7 @@ namespace DTXMania.Test.Stage
             // per-UTF-16 cut can still add the bare combining mark while the whole X+mark
             // element no longer fits.
             string caption = "a\u0301" + new string('B', 89) + "X\u0301" + new string('B', 91);
-            SetPrivateField(stage, "_currentBreadcrumb", caption);
+            AllSongsBrowse(stage).Breadcrumb = caption;
             SetPrivateField(stage, "_filterCriteria", SongFilterCriteria.Default);
 
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4589,7 +4589,7 @@ namespace DTXMania.Test.Stage
             var (stage, tabs) = CreateStageWithTabs();
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, breadcrumb: breadcrumb);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder");
+            AllSongsBrowse(stage).Breadcrumb = "Root > Folder";
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria(
                 "hello", null, null, PlayedStatus.All, SongSortCriteria.Title, false));
 
@@ -4600,7 +4600,7 @@ namespace DTXMania.Test.Stage
             // Recent/Bookmarks; the backing path and filter criteria survive untouched.
             Assert.Equal(SongSelectionTab.RecentPlays, tabs.ActiveTab);
             Assert.Equal(string.Empty, breadcrumb.Text);
-            Assert.Equal("Root > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Root > Folder", AllSongsBrowse(stage).Breadcrumb);
             Assert.False(GetPrivateField<SongFilterCriteria>(stage, "_filterCriteria").IsEmpty);
         }
 
@@ -4612,11 +4612,11 @@ namespace DTXMania.Test.Stage
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, display: display, breadcrumb: breadcrumb);
             ShowBreadcrumbs(stage);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode>
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode>
             {
                 new SongListNode { Type = NodeType.Score, Title = "A1" }
-            });
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder");
+            };
+            AllSongsBrowse(stage).Breadcrumb = "Root > Folder";
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
             Assert.Equal("Root > Folder", breadcrumb.Text);
 
@@ -4629,7 +4629,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal(SongSelectionTab.RecentPlays, tabs.ActiveTab);
             Assert.Empty(display.CurrentList);
             Assert.Equal(string.Empty, breadcrumb.Text);
-            Assert.Equal("Root > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Root > Folder", AllSongsBrowse(stage).Breadcrumb);
 
             // Returning to All Songs restores the saved caption and the browse rows without
             // clearing navigation state.
@@ -4639,7 +4639,7 @@ namespace DTXMania.Test.Stage
             Assert.Equal("Root > Folder", breadcrumb.Text);
             Assert.Equal(2, display.CurrentList.Count);
             Assert.Equal("A1", display.CurrentList[0].Title);
-            Assert.Equal("Root > Folder", GetPrivateField<string>(stage, "_currentBreadcrumb"));
+            Assert.Equal("Root > Folder", AllSongsBrowse(stage).Breadcrumb);
         }
 
         [Fact]
@@ -4649,7 +4649,7 @@ namespace DTXMania.Test.Stage
             var display = new SongListDisplay();
             var breadcrumb = new UILabel("");
             AttachCoreUi(stage, display: display, breadcrumb: breadcrumb);
-            SetPrivateField(stage, "_currentBreadcrumb", "Root > Folder");
+            AllSongsBrowse(stage).Breadcrumb = "Root > Folder";
             SetPrivateField(stage, "_filterCriteria", new SongFilterCriteria(
                 "", null, null, PlayedStatus.Played, SongSortCriteria.Title, false));
             InvokePrivateMethod(stage, "UpdateBreadcrumb");
@@ -4919,7 +4919,7 @@ namespace DTXMania.Test.Stage
             var song = CreateScoreNode("S");
             var display = new SongListDisplay();
             AttachCoreUi(stage, display: display);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { song });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { song };
             SetPrivateField(stage, "_filteredView", null);
 
             InvokePrivateMethod(stage, "PopulateSongListForCurrentMode");
@@ -5438,7 +5438,7 @@ namespace DTXMania.Test.Stage
             // Filter should be cleared
             Assert.Null(GetPrivateField<System.Collections.Generic.IReadOnlyList<FilteredSongResult>?>(stage, "_filteredView"));
             // Navigation stack should still be empty (second Back was drained)
-            var stack = GetPrivateField<Stack<SongListNode>>(stage, "_navigationStack")!;
+            var stack = AllSongsBrowse(stage).OuterLists;
             Assert.Empty(stack);
         }
 
@@ -5463,7 +5463,7 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("A"), CreateScoreNode("B") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("A"), CreateScoreNode("B") };
             SetPrivateField(stage, "_inputManager", inputManager);
 
             inputManager.Enqueue(new InputCommand(InputCommandType.OpenSearch, 0.0));
@@ -5497,7 +5497,7 @@ namespace DTXMania.Test.Stage
 
             AttachCoreUi(stage, display: display);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("A"), CreateScoreNode("B") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("A"), CreateScoreNode("B") };
             SetPrivateField(stage, "_inputManager", inputManager);
             tabs.SetActiveTabQuiet(SongSelectionTab.RecentPlays);
 
@@ -5530,7 +5530,7 @@ namespace DTXMania.Test.Stage
 
             var modal = new SongSearchFilterModal(new Mock<ITextInputSource>().Object);
             SetPrivateField(stage, "_searchFilterModal", modal);
-            SetPrivateField(stage, "_currentSongList", new List<SongListNode> { CreateScoreNode("S") });
+            AllSongsBrowse(stage).CurrentList = new List<SongListNode> { CreateScoreNode("S") };
 
             // Released frame, then a press over what is (not yet) the modal — with no
             // overlay open and no corner-tab control, the click routes nowhere.

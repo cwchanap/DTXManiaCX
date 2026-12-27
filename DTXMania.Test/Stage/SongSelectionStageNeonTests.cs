@@ -677,7 +677,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
                 Title = "Box",
                 Children = new List<SongListNode> { Song("Alpha", 1), Song("Beta", 2), Song("Gamma", 3) }
             };
-            SetPrivateField(Stage, "_currentSongList", new List<SongListNode> { box });
+            SongSelectionStageTestFactory.AllSongsBrowse(Stage).CurrentList = new List<SongListNode> { box };
             InvokePrivateMethod(Stage, "NavigateIntoBox", box);
             Display.SelectedIndex = 1;
         }
