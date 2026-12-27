@@ -40,6 +40,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             {
                 LifeTrack, LifeFill, LifeStripes, LifeEdge, SongTrack, SongFill, SongStripes, SongEdge
             },
+            // The difficulty badge: two fixed ends and a middle to stretch.
+            TexturePath.NeonTransitionChip or TexturePath.NeonTransitionChipShade =>
+                new[] { new Rectangle(0, 0, 2 * SongTransitionNeonLayout.Badge.ArtSlice + 1, 1) },
             _ => Array.Empty<Rectangle>()
         };
 
