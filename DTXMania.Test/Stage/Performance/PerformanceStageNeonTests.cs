@@ -100,6 +100,8 @@ public sealed class PerformanceStageNeonTests
     [InlineData(TexturePath.NeonPlayCombo, 1000, 240)]
     [InlineData(TexturePath.NeonPlayIcons, 56, 28)]
     [InlineData(TexturePath.NeonPlayBars, 205, 162)]
+    [InlineData(TexturePath.NeonTransitionChip, 96, 106)]
+    [InlineData(TexturePath.NeonTransitionChipShade, 96, 106)]
     public void Activate_WithASheetThatLacksACell_ShouldPlayClassicLanesWithOneLogLineAndNothingHeld(
         string sheet, int width, int height) =>
         AssertFallsBack(new NeonSkinMock { Sizes = { [sheet] = new Point(width, height) } });
