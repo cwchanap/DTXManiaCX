@@ -189,6 +189,9 @@ public sealed class HitTimingFeedbackDisplay : IDisposable
         }
     }
 
+    /// <summary>Drops every number on screen.</summary>
+    public void ClearAll() => Array.Clear(_activeStates);
+
     public void Dispose()
     {
         if (_disposed)
