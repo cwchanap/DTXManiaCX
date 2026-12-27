@@ -82,6 +82,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly float[] _flash = new float[PerformanceUILayout.LaneCount];
         private ProgressSectionBar _sections = new();
         private int _scrollSpeedPercent;
+        private bool _transportActive;
+        // The last frame drawn while the song played. Stopping the audio (Back, or the end
+        // of the run) resets the song clock, and the screen is still drawn through the fade.
+        private PerformanceFrameState? _lastPlayed;
         private bool _disposed;
 
         private NeonLanesPlayfield(
@@ -243,6 +247,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             if (chart != null)
                 _sections.Bind(chart);
+            _transportActive = transportActive;
+            if (!transportActive && _lastPlayed is { } last)
+                songTimeMs = last.ElapsedMs;
 
             Draw(spriteBatch, _art[TexturePath.NeonBackground], new Rectangle(0, 0, 1280, 720), null, SkyDepth);
             _hud.DrawPanels(spriteBatch, PanelDepth);
@@ -265,6 +272,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         public void DrawColumns(SpriteBatch spriteBatch, PerformanceFrameState frame)
         {
+            if (_transportActive)
+                _lastPlayed = frame;
+            else if (_lastPlayed is { } last)
+                frame = frame with { ElapsedMs = last.ElapsedMs, Position = last.Position };
             _hud.Refresh(frame, _scrollSpeedPercent);
             // Headless stage tests have no batch to open.
             if (spriteBatch == null)

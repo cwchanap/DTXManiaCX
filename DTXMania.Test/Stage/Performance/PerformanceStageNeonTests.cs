@@ -21,6 +21,7 @@ using DTXMania.Test.TestData;
 using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using Moq;
 using Xunit;
 
@@ -277,6 +278,80 @@ public sealed class PerformanceStageNeonTests
 
     #endregion
 
+    #region Stopped song
+
+    [Fact]
+    public void BackDuringPlay_ShouldKeepTheSongPlaceThroughTheFade()
+    {
+        using var screen = new Screen();
+        screen.Activate(TempoChart((3, 500), (3, 63_000)));
+        screen.Start();
+        screen.HitAt(500, 3);
+        screen.AdvanceTo(5000);
+        var playing = screen.DrawSongPlace();
+        Assert.Equal(("0:05", "240"), (playing.Elapsed, playing.Tempo));
+
+        screen.Back();
+        screen.Update(0.1);
+
+        Assert.False(screen.Stage.AudioSession!.IsPlaying);
+        AssertSamePlace(playing, screen.DrawSongPlace());
+    }
+
+    [Fact]
+    public void SongEnd_ShouldKeepTheSongPlaceThroughTheFade()
+    {
+        using var screen = new Screen();
+        screen.Activate(TempoChart((3, 500)));
+        screen.Start();
+        screen.HitAt(500, 3);
+        screen.AdvanceTo(64_000);
+        var playing = screen.DrawSongPlace();
+        Assert.Equal(("1:04", "240"), (playing.Elapsed, playing.Tempo));
+
+        screen.Update(3.001);
+
+        Assert.NotNull(screen.Result);
+        AssertSamePlace(playing, screen.DrawSongPlace());
+    }
+
+    [Fact]
+    public void RiskyFail_ShouldKeepTheSongPlaceAndCountTheLastMiss()
+    {
+        using var screen = new Screen(config: new ConfigData { Risky = 1 });
+        screen.Activate(TempoChart((3, 5000), (3, 63_000)));
+        screen.Start();
+        screen.AdvanceTo(5100);
+        var playing = screen.DrawSongPlace();
+        Assert.Equal(("0:05", "240"), (playing.Elapsed, playing.Tempo));
+
+        screen.AdvanceTo(5200);
+
+        Assert.NotNull(screen.Result);
+        AssertSamePlace(playing, screen.DrawSongPlace());
+        Assert.Equal("1", screen.Neon.ShownTexts!.Counts[(int)Mi]);
+    }
+
+    /// <summary>A chart whose tempo goes from 120 to 240 after 2 s.</summary>
+    private static ParsedChart TempoChart(params (int Lane, double Ms)[] notes)
+    {
+        var chart = Chart(notes);
+        chart.TimingMap.SetTempoChange(1, 0, 240);
+        chart.TimingMap.Rebuild(120, 100);
+        return chart;
+    }
+
+    private static void AssertSamePlace(SongPlace expected, SongPlace actual)
+    {
+        Assert.Equal(expected.Sections, actual.Sections);
+        Assert.Equal(expected.NowLine, actual.NowLine);
+        Assert.Equal((expected.Elapsed, expected.Tempo), (actual.Elapsed, actual.Tempo));
+    }
+
+    private sealed record SongPlace(IReadOnlyList<Color> Sections, Rectangle NowLine, string Elapsed, string Tempo);
+
+    #endregion
+
     #region Section strip
 
     [Fact]
@@ -425,13 +500,15 @@ public sealed class PerformanceStageNeonTests
         private readonly IInputManager _input;
         private readonly HeadlessStage _stage;
         private double _totalSeconds;
+        private KeyboardState _keys;
 
         public Screen(string layout = "neon", NeonSkinMock? skin = null, ConfigData? config = null)
         {
             Skin = skin ?? new NeonSkinMock();
             Skin.Resources.SetupGet(r => r.CurrentTheme)
                 .Returns(SkinTheme.Parse(new[] { $"Performance.Layout={layout}" }));
-            _input = InputManagerTestFactory.CreateIsolatedRealInputManager(out _);
+            _input = InputManagerTestFactory.CreateIsolatedRealInputManager(
+                out _, keyboardStateProvider: () => _keys);
 
             var configManager = new Mock<IConfigManager>();
             configManager.SetupGet(c => c.Config).Returns(config ?? new ConfigData());
@@ -448,6 +525,7 @@ public sealed class PerformanceStageNeonTests
             game.SetupGet(g => g.GraphicsManager).Returns(Skin.Graphics.Object);
             game.SetupGet(g => g.InputManager).Returns(_input);
             game.SetupGet(g => g.LoggerFactory).Returns(loggers.Object);
+            game.Setup(g => g.CanPerformStageTransition()).Returns(true);
 
             _stage = new HeadlessStage(game.Object, this);
             var stages = new Mock<IStageManager>();
@@ -531,6 +609,28 @@ public sealed class PerformanceStageNeonTests
         private GameTime Now() => new(TimeSpan.FromSeconds(_totalSeconds), TimeSpan.Zero);
 
         public void Columns() => _stage.DrawPlayfieldColumns(null!);
+
+        /// <summary>Presses Escape in one frame.</summary>
+        public void Back()
+        {
+            _keys = new KeyboardState(Keys.Escape);
+            _input.Update(0.016);
+            Update(0.016);
+        }
+
+        /// <summary>One drawn frame, and where it says the song is.</summary>
+        public SongPlace DrawSongPlace()
+        {
+            var white = Base("white");
+            Columns();
+            var strip = PerformanceNeonLayout.SectionStrip;
+            var sections = white
+                .Where(draw => draw.Destination.X == strip.X && draw.Color.A == 255 && draw.Destination.Height > 2)
+                .Select(draw => draw.Color)
+                .ToList();
+            var now = Assert.Single(white, draw => draw.Color == Color.White && draw.Destination.Height == 2);
+            return new SongPlace(sections, now.Destination, Neon.ShownTexts!.Elapsed, Neon.ShownTexts.Tempo);
+        }
 
         public IReadOnlyList<Drawn> Base(string path)
         {
