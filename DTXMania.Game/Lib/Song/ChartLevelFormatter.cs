@@ -15,11 +15,14 @@ namespace DTXMania.Game.Lib.Song
             if (level <= 0)
                 return "--";
 
-            double actualLevel = level >= 100
-                ? level / 100.0
-                : (level / 10.0) + (Math.Max(0, levelDec) / 100.0);
-
-            return actualLevel.ToString("0.00", CultureInfo.InvariantCulture);
+            return FormatHundredths(ToHundredths(level, levelDec));
         }
+
+        /// <summary>The level in whole hundredths, for example 735 for 7.35.</summary>
+        public static int ToHundredths(int level, int levelDec = 0) =>
+            level >= 100 ? level : level * 10 + Math.Max(0, levelDec);
+
+        public static string FormatHundredths(int hundredths) =>
+            (hundredths / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
     }
 }
