@@ -4,6 +4,7 @@ using DTXMania.Automation.Support;
 using DTXMania.Automation.Telemetry;
 using DTXMania.E2E.Fixtures;
 using DTXMania.E2E.Support;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.UI.Layout;
 using static DTXMania.E2E.Support.E2EStageHelpers;
@@ -127,9 +128,9 @@ public sealed class NeonSongSelectSmokeTests
                     "the song to be playing",
                     token);
                 await CaptureCompletedFrameAsync(client, fixture, "neon-gameplay.png", token);
+                AssertShowsNeonLanes(Path.Combine(fixture.ArtifactRoot, "neon-gameplay.png"));
 
                 var result = await WaitForCompletedResultAsync(client, token);
-                // The classic playfield plays the same chart, so only the log tells them apart.
                 Assert.DoesNotContain(
                     process.StandardOutput.Split('\n'),
                     line => line.Contains("CX Neon gameplay screen unavailable", StringComparison.Ordinal));
@@ -282,6 +283,44 @@ public sealed class NeonSongSelectSmokeTests
         var index = SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab);
         var centre = SongSelectionNeonLayout.Tabs.Slot(index, captions: false).Center;
         return client.ClickAsync(centre.X, centre.Y, cancellationToken);
+    }
+
+    /// <summary>
+    /// The solid part of the CX Neon lane frame, both sides, above the pads. The classic
+    /// playfield plays the same chart to the same result but has no such frame there.
+    /// </summary>
+    private static void AssertShowsNeonLanes(string screenshotPath)
+    {
+        // The chart has snare notes only, so no chip, word or spark reaches the frame.
+        const int tolerance = 8;
+        var sheetPath = Path.Combine(E2EGameLaunch.ResolveRepoRoot(), "System", TexturePath.NeonPlayLanes);
+        var sheet = Assert.IsType<DecodedImage>(ImageFileDecoder.TryDecode(sheetPath, out _));
+        var screen = Assert.IsType<DecodedImage>(ImageFileDecoder.TryDecode(screenshotPath, out _));
+
+        int compared = 0, different = 0;
+        foreach (var side in new[] { PerformanceNeonLayout.LanesLeftFrame, PerformanceNeonLayout.LanesRightFrame })
+        {
+            for (int y = side.Top; y < PerformanceNeonLayout.PadStrip.Top; y++)
+            {
+                for (int x = side.Left; x < side.Right; x++)
+                {
+                    int from = (y * sheet.Width + x) * 4;
+                    if (sheet.Pixels[from + 3] != 255)
+                        continue;
+                    int at = ((y + PerformanceNeonLayout.Lanes.Y) * screen.Width
+                        + x + PerformanceNeonLayout.Lanes.X) * 4;
+                    compared++;
+                    if (Enumerable.Range(0, 3).Any(
+                        channel => Math.Abs(sheet.Pixels[from + channel] - screen.Pixels[at + channel]) > tolerance))
+                        different++;
+                }
+            }
+        }
+
+        Assert.True(compared > 0, $"{sheetPath} has no solid lane frame.");
+        Assert.True(
+            different == 0,
+            $"{different} of {compared} CX Neon lane frame pixels are not in {screenshotPath}: was classic Lanes drawn?");
     }
 
     // Released at once, which keeps the two hits of a double hit close together.

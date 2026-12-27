@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.DrumConfig;
 using DTXMania.Game.Lib.UI.Layout;
@@ -24,7 +25,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         /// <summary>
         /// Null, with nothing held and one line logged naming the screen, when one of
-        /// <paramref name="files"/> is missing or a shared sheet has the wrong size.
+        /// <paramref name="files"/> is missing or is a sheet without all its cells.
         /// </summary>
         public static NeonViewArt? TryLoad(
             IResourceManager resources, ILogger? logger, IReadOnlyList<string> files, string screenName)
@@ -108,7 +109,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         {
             TexturePath.UiIcons => SongSelectionUILayout.Tabs.IsIconSheet(texture.Width, texture.Height),
             TexturePath.PadCaps => DrumConfigRenderer.IsPadSheet(texture.Width, texture.Height),
-            _ => true
+            _ => PerformanceNeonLayout.SheetCells(path).All(new Rectangle(0, 0, texture.Width, texture.Height).Contains)
         };
     }
 }
