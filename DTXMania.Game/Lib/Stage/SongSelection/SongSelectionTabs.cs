@@ -65,8 +65,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         // scope.Run query submission in production.
         private readonly SubmitTabLoadQuery _submitTabLoadQuery;
 
-        // Active tab. The stage instance is cached per game; ResetForActivation returns it
-        // to AllSongs so every activation starts there.
+        // Active tab. The stage instance is cached per game, so a new visit starts on the
+        // tab the last one ended on.
         private SongSelectionTab _activeTab = SongSelectionTab.AllSongs;
 
         // Cached recent-plays nodes (flat Score nodes), refreshed on activation and on
@@ -209,7 +209,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// </summary>
         public void ResetForActivation()
         {
-            _activeTab = SongSelectionTab.AllSongs;
             _recentPlayNodes = null;
             _showEmptyRecentMessage = false;
             _recentPlaysLoadFailed = false;
@@ -217,8 +216,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _showEmptyBookmarksMessage = false;
             _bookmarksLoadFailed = false;
             // Clear any stale refresh flag from the previous activation (e.g., a tab-switch
-            // that set the flag just before Deactivate). Without this, the first OnUpdate
-            // would repopulate the All Songs list and reset selection/scroll to index 0.
+            // that set the flag just before Deactivate); activation fills the list itself.
             _tabListNeedsRefresh = false;
             Interlocked.Exchange(ref _asyncTabListRefreshVersion, 0);
         }

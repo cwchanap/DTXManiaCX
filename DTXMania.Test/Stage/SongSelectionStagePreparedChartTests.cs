@@ -173,8 +173,13 @@ public sealed class SongSelectionStagePreparedChartTests
         Assert.Null(Resolve(stage, "relative/song.dtx"));
     }
 
-    [Fact]
-    public void ProjectPreparedChartSelection_ShouldRebuildHierarchyOnceAndSelectResolvedRow()
+    [Theory]
+    [InlineData(SongSelectionTab.AllSongs)]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void ProjectPreparedChartSelection_ShouldRebuildHierarchyOnceAndSelectResolvedRow(SongSelectionTab from)
     {
         var root = Path.Combine(Path.GetTempPath(), "hpa510-projection");
         var boxPath = Path.Combine(root, "box");
@@ -190,6 +195,8 @@ public sealed class SongSelectionStagePreparedChartTests
         var display = new SongListDisplay();
         AttachCoreUi(stage, display: display);
         AllSongsBrowse(stage).CurrentList = new List<SongListNode> { box };
+        InvokePrivateMethod(stage, "SwitchToTab", from);
+        InvokePrivateMethod(stage, "RefreshSongListForActiveTab");
 
         var resolution = Resolve(stage, chartPath);
         Assert.NotNull(resolution);

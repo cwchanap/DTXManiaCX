@@ -795,7 +795,7 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void ResetForActivation_ShouldResetTabStateButKeepDurableWriteState()
+        public void ResetForActivation_ShouldResetTabStateButKeepTheTabAndDurableWriteState()
         {
             using var library = CreateLibrary();
             var scope = new StageBackgroundWorkScope();
@@ -816,7 +816,7 @@ namespace DTXMania.Test.Stage
 
             tabs.ResetForActivation();
 
-            Assert.Equal(SongSelectionTab.AllSongs, tabs.ActiveTab);
+            Assert.Equal(SongSelectionTab.RecentPlays, tabs.ActiveTab);
             Assert.False(tabs.TabListNeedsRefresh);
             Assert.Null(tabs.RecentPlayNodes);
             Assert.Null(tabs.BookmarkNodes);

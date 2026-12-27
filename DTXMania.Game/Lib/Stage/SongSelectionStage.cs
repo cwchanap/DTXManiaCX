@@ -102,6 +102,11 @@ namespace DTXMania.Game.Lib.Stage
         private SongBrowseState _allSongsBrowse = new();
         private readonly SongBrowseState _levelBrowse = new();
         private readonly SongBrowseState _artistBrowse = new();
+
+        // The row to select when a tab's rows are put into the list, by stable identity, and
+        // the tab whose rows the list holds now.
+        private readonly Dictionary<SongSelectionTab, string?> _rememberedRows = new();
+        private SongSelectionTab _listedTab = SongSelectionTab.AllSongs;
         private bool _isProjectingPreparedSelection;
         private PreparedChartSelection? _preparedChartSelection;
 
@@ -405,16 +410,16 @@ namespace DTXMania.Game.Lib.Stage
             // Initialize UI
             InitializeUI(uiFont);
 
-            // Always start on All Songs for predictability; warm the recent-plays cache so
-            // the Recent tab is populated the moment the user switches to it. Reset this
-            // before projecting the activation snapshot so reconciliation never renders a
-            // previous activation's tab while restoring hierarchy and selection.
+            // A visit starts on the tab the last one ended on. Reset the tab caches before
+            // projecting the activation snapshot so reconciliation never renders rows of the
+            // previous activation.
             _tabs.ResetForActivation();
 
             // Start song loading after the tab state is reset. An initialized manager is
             // reconciled instead of raw-applied, which restores only paths still present in
             // the current snapshot and clears a removed hierarchy before it is displayed.
             InitializeSongList();
+            // Warm the recent-plays cache so the Recent tab is filled as soon as it shows.
             _tabs.BeginRecentPlaysLoad();
             // Warm Bookmarks refresh enters the same deferred wait path as the tab switch
             // and rollback reloads: a write still pending from a previous activation
@@ -459,6 +464,8 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             _intake.Reset();
+
+            RememberRow();
 
             // Clean up UI
             _uiManager?.Dispose();
@@ -886,9 +893,9 @@ namespace DTXMania.Game.Lib.Stage
                     // While no coherent snapshot is available, do not leave a BackBox from
                     // the previous activation visible over the empty placeholder list.
                     ClearNavigationForPendingLibrary();
-                    _allSongsBrowse.CurrentList = new List<SongListNode>();
-                    PopulateSongList();
-                    ReapplyPersistedFilterIfActive();
+                    RebuildFilteredView();
+                    RefreshSongListForActiveTab();
+                    UpdateStatusPanelFolderHint();
 
                     // Apply the newest coherent snapshot on the update thread at the next
                     // drain (HPA-799), fetched when the callback runs so an old initializer
@@ -914,25 +921,10 @@ namespace DTXMania.Game.Lib.Stage
 
         private void ClearNavigationForPendingLibrary()
         {
-            _allSongsBrowse.OuterLists.Clear();
-            _allSongsBrowse.Breadcrumb = "";
+            _allSongsBrowse.RebuildLater(_allSongsBrowse.CapturePath());
             _levelBrowse.RebuildLater(_levelBrowse.CapturePath());
             _artistBrowse.RebuildLater(_artistBrowse.CapturePath());
             ClearRemovedSelectionPresentation();
-        }
-
-        /// <summary>
-        /// If the user had a filter active when they last left the stage, restore it
-        /// so the song list reflects the persisted state immediately on re-entry.
-        /// </summary>
-        private void ReapplyPersistedFilterIfActive()
-        {
-            if (_filterCriteria.IsEmpty) return;
-
-            RebuildFilteredView();
-            PopulateSongListForCurrentMode();
-            UpdateBreadcrumb();
-            UpdateStatusPanelFolderHint();
         }
 
         #endregion
@@ -994,7 +986,7 @@ namespace DTXMania.Game.Lib.Stage
             // Add all songs and folders
             displayList.AddRange(nodes);
             displayList.Add(SongListNode.CreateRandomNode());
-            _songListDisplay.ShowList(displayList, selected == null ? 0 : Math.Max(0, displayList.IndexOf(selected)));
+            ShowRows(displayList, selected);
         }
 
         /// <summary>
@@ -1068,7 +1060,6 @@ namespace DTXMania.Game.Lib.Stage
             _showEmptyFilterMessage = false;
             if (_previewImagePanel != null)
                 _previewImagePanel.ActiveSongRootPaths = Array.Empty<string>();
-            _allSongsBrowse.CurrentList = new List<SongListNode>();
         }
 
         /// <summary>
@@ -2152,12 +2143,12 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void PopulateSongListForCurrentMode()
+        private void PopulateSongListForCurrentMode(SongListNode? selected = null)
         {
             if (VisibleFilteredView != null)
-                PopulateFilteredSongList();
+                PopulateFilteredSongList(selected);
             else
-                PopulateSongList();
+                PopulateSongList(selected);
         }
 
         /// <summary>
@@ -2168,13 +2159,17 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void RefreshSongListForActiveTab()
         {
+            RememberRow();
+            _listedTab = _tabs.ActiveTab;
+            var row = FindVisibleSongByIdentity(_rememberedRows.GetValueOrDefault(_listedTab));
+
             _songListDisplay.ShowEmptyListMessage = _tabs.ActiveTab.HasFolders();
             if (_tabs.ActiveTab == SongSelectionTab.RecentPlays)
-                PopulateRecentPlaysList();
+                ShowRows(_tabs.BuildRecentPlaysRows(), row);
             else if (_tabs.ActiveTab == SongSelectionTab.Bookmarks)
-                PopulateBookmarksList();
+                ShowRows(_tabs.BuildBookmarksRows(), row);
             else
-                PopulateSongListForCurrentMode();
+                PopulateSongListForCurrentMode(row);
 
             // Same repopulate path as tab switches and load completions: the caption must
             // follow the active tab (cleared on Recent/Bookmarks, restored on All Songs)
@@ -2182,24 +2177,26 @@ namespace DTXMania.Game.Lib.Stage
             UpdateBreadcrumb();
         }
 
-        private void PopulateRecentPlaysList()
+        /// <summary>
+        /// Keeps the listed tab's highlighted row before other rows replace it. An empty list,
+        /// as at the start of a visit, changes nothing.
+        /// </summary>
+        private void RememberRow()
         {
-            _songListDisplay.CurrentList = _tabs.BuildRecentPlaysRows();
+            if (_songListDisplay?.DestinationSong is { } row)
+                _rememberedRows[_listedTab] = GetStableSelectionIdentity(row);
         }
 
-        private void PopulateBookmarksList()
-        {
-            _songListDisplay.CurrentList = _tabs.BuildBookmarksRows();
-        }
+        /// <summary>Puts the rows on screen with the given one selected, else the first.</summary>
+        private void ShowRows(List<SongListNode> rows, SongListNode? selected) =>
+            _songListDisplay.ShowList(rows, ClampSelectionIndex(selected, rows));
 
-        private void PopulateFilteredSongList()
+        private void PopulateFilteredSongList(SongListNode? selected)
         {
-            var prev = _songListDisplay.SelectedSong;
             var displayList = new System.Collections.Generic.List<SongListNode>(_filteredView!.Count);
             foreach (var r in _filteredView)
                 displayList.Add(r.Node);
-            _songListDisplay.CurrentList = displayList;
-            _songListDisplay.SelectedIndex = ClampSelectionIndex(prev, displayList);
+            ShowRows(displayList, selected ?? _songListDisplay.SelectedSong);
         }
 
         private void UpdateBreadcrumb()
