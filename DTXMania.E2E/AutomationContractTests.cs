@@ -161,7 +161,9 @@ public sealed class AutomationContractTests
             StagePhase = "Normal",
             IsTransitioning = false,
             SelectedSongTitle = "Test Song",
-            SongSelectTab = "RecentPlays",
+            SongSelectTab = "ByArtist",
+            SongSelectFolder = "Signal Coast",
+            SelectedChartLevel = 7.35,
             PerformanceReady = true,
             PlaySpeedPercent = 75,
             PitchSemitones = 3,
@@ -226,8 +228,10 @@ public sealed class AutomationContractTests
         Assert.Equal("PerformanceStage", state.CurrentStage);
         Assert.Equal("Performance", state.StageType);
         Assert.Equal("Test Song", state.SelectedSongTitle);
-        Assert.Equal("RecentPlays", state.SongSelectTab);
-        Assert.Equal("RecentPlays", telemetryElement.GetProperty("songSelectTab").GetString());
+        Assert.Equal("ByArtist", state.SongSelectTab);
+        Assert.Equal("Signal Coast", state.SongSelectFolder);
+        Assert.Equal(7.35, state.SelectedChartLevel);
+        Assert.Equal("ByArtist", telemetryElement.GetProperty("songSelectTab").GetString());
         Assert.True(state.PerformanceReady);
         Assert.Equal(75, state.PlaySpeedPercent);
         Assert.Equal(3, state.PitchSemitones);
@@ -295,6 +299,8 @@ public sealed class AutomationContractTests
 
         Assert.Null(state.ChartBpm);
         Assert.Null(state.SongSelectTab);
+        Assert.Null(state.SongSelectFolder);
+        Assert.Null(state.SelectedChartLevel);
         Assert.Null(state.EffectiveBpm);
         Assert.Null(state.CurrentMeasure);
         Assert.Null(state.TotalMeasures);

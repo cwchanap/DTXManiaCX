@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game;
+using DTXMania.Game.Lib;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
@@ -489,6 +490,44 @@ public class SongSelectionStageFolderTabTests
 
     #endregion
 
+    #region Game state
+
+    [Fact]
+    public void GameState_ShouldNameTheOpenFolderAndTheLevelThatWouldStart()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+
+        Assert.Equal((null, 2.45), screen.ReadPlace());
+
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+        Assert.Equal(("Level 7.00 – 7.49", 7.35), screen.ReadPlace());
+
+        screen.Select(0);
+        Assert.Equal(("Level 7.00 – 7.49", null), screen.ReadPlace());
+
+        screen.Send(InputCommandType.Back);
+        Assert.Equal((null, null), screen.ReadPlace());
+
+        screen.Go(SongSelectionTab.RecentPlays);
+        Assert.Null(screen.ReadPlace().Folder);
+    }
+
+    [Theory]
+    [InlineData(0, 0, null)]
+    [InlineData(78, 3, 7.83)]
+    public void GameState_ShouldShowTheAuthoredLevel(int level, int levelDec, double? expected)
+    {
+        var song = Song("Old", 1, "Artist", level);
+        song.DatabaseSong!.Charts.First().DrumLevelDec = levelDec;
+        var screen = new Screen();
+        screen.Load(song);
+
+        Assert.Equal(expected, screen.ReadPlace().Level);
+    }
+
+    #endregion
+
     #region Remembering the place
 
     [Theory]
@@ -802,6 +841,13 @@ public class SongSelectionStageFolderTabTests
         {
             InvokePrivateMethod(Stage, "SwitchToTab", tab);
             Frame();
+        }
+
+        public (string? Folder, double? Level) ReadPlace()
+        {
+            var telemetry = new GameTelemetrySnapshot();
+            Stage.PopulateTelemetry(telemetry);
+            return (telemetry.SongSelectFolder, telemetry.SelectedChartLevel);
         }
 
         public void Select(int row) => Display.SelectedIndex = row;

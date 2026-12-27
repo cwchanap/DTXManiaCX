@@ -32,10 +32,16 @@ public sealed class GameStateSnapshot
     public int? SelectedDifficulty => GetTelemetryInt("selectedDifficulty");
 
     /// <summary>
-    /// Active song select tab name (AllSongs, RecentPlays, Bookmarks); null
-    /// outside song select.
+    /// Active song select tab name (AllSongs, RecentPlays, Bookmarks, ByLevel,
+    /// ByArtist); null outside song select.
     /// </summary>
     public string? SongSelectTab => GetTelemetryString("songSelectTab");
+
+    /// <summary>Name of the open song select folder; null at the top of a tab.</summary>
+    public string? SongSelectFolder => GetTelemetryString("songSelectFolder");
+
+    /// <summary>Drum level of the chart that would start, such as 7.35.</summary>
+    public double? SelectedChartLevel => GetTelemetryDouble("selectedChartLevel");
 
     /// <summary>
     /// True while the stage manager is mid transition. Base telemetry, so it
@@ -209,7 +215,8 @@ public sealed class GameStateSnapshot
             $"perfect/great/good/poor/miss={PerfectCount}/{GreatCount}/{GoodCount}/{PoorCount}/{MissCount} " +
             $"reason={CompletionReason ?? "-"} " +
             $"lastHit={(LastLaneHitLane is int lane ? $"lane{lane}:{LastLaneHitButtonId}" : "-")} " +
-            $"tab={SongSelectTab ?? "-"}");
+            $"tab={SongSelectTab ?? "-"} folder={SongSelectFolder ?? "-"} " +
+            $"level={SelectedChartLevel?.ToString(CultureInfo.InvariantCulture) ?? "-"}");
 
     private string? GetTelemetryString(string propertyName) =>
         Telemetry.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String

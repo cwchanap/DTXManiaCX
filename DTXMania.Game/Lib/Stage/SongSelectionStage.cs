@@ -103,6 +103,9 @@ namespace DTXMania.Game.Lib.Stage
         private readonly SongBrowseState _levelBrowse = new();
         private readonly SongBrowseState _artistBrowse = new();
 
+        // The folder whose songs the list shows. The game API thread reads it.
+        private SongListNode? _openFolder;
+
         // The row to select when a tab's rows are put into the list, by stable identity, and
         // the tab whose rows the list holds now.
         private readonly Dictionary<SongSelectionTab, string?> _rememberedRows = new();
@@ -970,8 +973,10 @@ namespace DTXMania.Game.Lib.Stage
         {
             _songListDisplay.ShowEmptyListMessage = true;
             var displayList = new List<SongListNode>();
+            var browse = GetActiveBrowse();
+            _openFolder = browse?.OpenFolder;
 
-            if (GetActiveBrowse() is not { CurrentList: { Count: > 0 } nodes } browse)
+            if (browse?.CurrentList is not { Count: > 0 } nodes)
             {
                 _songListDisplay.CurrentList = displayList;
                 return;
@@ -2161,6 +2166,7 @@ namespace DTXMania.Game.Lib.Stage
         {
             RememberRow();
             _listedTab = _tabs.ActiveTab;
+            _openFolder = null;
             var row = FindVisibleSongByIdentity(_rememberedRows.GetValueOrDefault(_listedTab));
 
             _songListDisplay.ShowEmptyListMessage = _tabs.ActiveTab.HasFolders();
@@ -2193,6 +2199,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void PopulateFilteredSongList(SongListNode? selected)
         {
+            _openFolder = null;
             var displayList = new System.Collections.Generic.List<SongListNode>(_filteredView!.Count);
             foreach (var r in _filteredView)
                 displayList.Add(r.Node);
@@ -3715,6 +3722,11 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title;
             telemetry.SelectedDifficulty = _currentDifficulty;
             telemetry.SongSelectTab = _tabs.ActiveTab.ToString();
+            telemetry.SongSelectFolder = _openFolder?.Title;
+            var chart = _selectedSong.GetCurrentDifficultyChart(_currentDifficulty);
+            telemetry.SelectedChartLevel = chart?.DrumLevel > 0
+                ? ChartLevelFormatter.ToHundredths(chart.DrumLevel, chart.DrumLevelDec) / 100.0
+                : null;
             var config = _configManager?.Config ?? _game?.ConfigManager?.Config;
             telemetry.PlaySpeedPercent = PlaySpeedRange.SnapAndClamp(
                 config?.PlaySpeedPercent ?? PlaySpeedRange.Default);
