@@ -109,12 +109,14 @@ The existing options still apply: lane display, measure lines, hit line, combo, 
 ### 5. Judgment words and hits
 
 - **Place.** Centred on the lane of the judged note, at the heights of NX position A: 316 for LC and CY, 348 for HT and LT, 380 for HH, SN, FT and RD, 412 for LP and BD. The existing table already has these numbers.
-- **Look.** Slanted block lettering of about 100x26 px with open letters and a solid dark outline: PERFECT white with a crisp cyan lower edge, and the other four in the judgment colours of the results screen. A glow shows only at the moment of the hit.
-- **Motion.** The word shrinks from 125% to 100% in 0.12 s and is gone after 0.45 s. These are the game's present values, and the code uses the existing constants.
+- **Size.** At most 80x21 px at rest, with outline and glow, so 100x26 px at the start of its motion. That is the mockup's size at its largest moment, not at rest. At rest at the mockup's size, PERFECT on the last lane would grow to x 1018 and cover part of the section strip, which starts at 1007. The written fallback keeps to the same box.
+- **Look.** Slanted block lettering with open letters and a solid dark outline: PERFECT white with a crisp cyan lower edge, and the other four in the judgment colours of the results screen. A glow shows only at the moment of the hit.
+- **Motion.** The word shrinks from 125% to 100% in 0.12 s and is gone after 0.45 s. This is the game's present motion, and each slot reuses `SpriteJudgementTextPopup` for it. Only place, picture and fallback are new.
 - **One slot per lane.** A new judgment on a lane replaces the word there, so fast repeats do not pile up, and chords show one word per lane. NX skins keep their stacking.
-- **Neighbouring lanes.** PERFECT is wider than a lane and reaches about 15 px over each side. The four heights keep neighbours apart, and on the last lane the word ends just before the section strip.
+- **Neighbouring lanes.** PERFECT is a little wider than a lane. Neighbours are always at least 32 px apart in height, more than a word's 26 px at its largest. On the last lane the word ends at x 1006, just before the section strip.
 - **Lost picture.** If the lettering picture is lost during a song, the word is written in slanted Kanit at the same place and in the same colour. Lost means what it means for the NX words today: the picture or its texture is gone or disposed.
-- **Hits.** The existing ring, white star and fine sparks, in the lane's colour, centred on the new hit line. The timing number follows the same geometry.
+- **Hits.** The existing ring, white star and fine sparks, in the lane's colour, centred on the new hit line. A timed-out note shows only MISS, without a burst.
+- **Timing number.** Centred on the lane like the word. On NX it starts 13 px below the word's centre at 15x19 px per digit, which would touch a growing word next to it. Here it starts at 14 px and is drawn at three quarters of that size. At rest it is clear of every word. While a neighbour's word is still growing, only a number with four characters, such as -117, can touch its corner.
 - **First hit.** `FirstHitWarmup` also prepares the new code, so the first hit of a session does not stutter.
 
 ### 6. Art and fonts
