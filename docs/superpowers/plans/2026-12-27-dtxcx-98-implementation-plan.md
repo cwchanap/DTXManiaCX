@@ -34,7 +34,7 @@ Two commits, so that a regression can be told apart:
 - [x] Header for seven tabs, in the same commit as the two tab values, because the Neon view looks up a cell for the active tab and fails without one: cells and headings, 79 px slots, labels under the icons, switch position and click areas (spec section 5).
 - [x] One pure step function for both directions of the difficulty (spec section 3), used by the stage and `SongListDisplay`. `GetCurrentDifficultyChart` picks from the same slots, also without a drum level.
 - [x] Renew a view node's scores when the library node has a new score map (spec section 3).
-- [x] Icons: explicit cell for By artist in `NeonIcon`, six rows in `IsIconSheet`, explicit tab-to-icon mapping for the classic strip.
+- [x] Icons: explicit cell for By artist in `NeonIcon`, six rows in `IsIconSheet` for song select (five for the other Neon screens), explicit tab-to-icon mapping for the classic strip.
 - [x] Tests:
   - Tab and one floor tom go through all five tabs and back. Every `SongSelectionTab` value has a cell and a heading.
   - Header: five tabs run from x 833 to 1244; with seven, the visible edges of the first tab, the switch and the title keep apart, and so do the click areas; the middle slice of the tab art stays wider than 0; every label fits its slot; the highlight slides over five tabs. The existing overlap test stays green in this commit.
@@ -45,7 +45,7 @@ Two commits, so that a regression can be told apart:
   - A score published after the folders are built: after moving away and back, the card, the record and the CLEARED count agree, at normal and at another play speed. The same without moving away.
   - Random at the top of a new tab, with "random from sub-boxes" off: `CollectRandomCandidates` returns exactly the entries of all folders. Inside a folder: exactly that folder's.
   - Two floor tom hits from each tab end on All Songs with the search window open, as the existing test expects. Backspace does nothing on the new tabs.
-  - By level draws icon cell (192, 288), By artist (0, 480). A sheet with five rows is refused.
+  - By level draws icon cell (192, 288), By artist (0, 480). Song select refuses a sheet with five rows; the loading and results screens accept it.
   - The GALAXY WAVE corner ring is hidden on both new tabs and is placed again on All Songs.
   - In a level folder, Left/Right and the hi-hat double hit only give charts in range, also with a cursor past the last chart. The start request carries the in-range chart.
   - Passing songs with fewer charts does not change the preferred difficulty.

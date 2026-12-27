@@ -12,6 +12,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
     /// <summary>The textures a Neon screen asks for: all of them, or no view.</summary>
     internal sealed class NeonViewArt
     {
+        /// <summary>The rows of ui_icons.png every Neon screen draws from.</summary>
+        private const int SharedIconRows = 5;
+
         private readonly Dictionary<string, ITexture> _textures;
         private ITexture? _white;
         private Rectangle[] _padArt = Array.Empty<Rectangle>();
@@ -25,10 +28,12 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         /// <summary>
         /// Null, with nothing held and one line logged naming the screen, when one of
-        /// <paramref name="files"/> is missing or is a sheet without all its cells.
+        /// <paramref name="files"/> is missing or is a sheet without all its cells. A screen
+        /// that draws icons from later rows asks for them with <paramref name="iconRows"/>.
         /// </summary>
         public static NeonViewArt? TryLoad(
-            IResourceManager resources, ILogger? logger, IReadOnlyList<string> files, string screenName)
+            IResourceManager resources, ILogger? logger, IReadOnlyList<string> files, string screenName,
+            int iconRows = SharedIconRows)
         {
             var textures = new Dictionary<string, ITexture>(files.Count);
             foreach (var path in files)
@@ -44,7 +49,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
                         logger?.LogDebug(ex, "Loading {File} failed", path);
                 }
 
-                if (texture != null && HasItsCells(path, texture))
+                if (texture != null && HasItsCells(path, texture, iconRows))
                 {
                     textures.Add(path, texture);
                     continue;
@@ -105,9 +110,9 @@ namespace DTXMania.Game.Lib.Stage.Neon
             return art;
         }
 
-        private static bool HasItsCells(string path, ITexture texture) => path switch
+        private static bool HasItsCells(string path, ITexture texture, int iconRows) => path switch
         {
-            TexturePath.UiIcons => SongSelectionUILayout.Tabs.IsIconSheet(texture.Width, texture.Height),
+            TexturePath.UiIcons => SongSelectionUILayout.Tabs.IsIconSheet(texture.Width, texture.Height, iconRows),
             TexturePath.PadCaps => DrumConfigRenderer.IsPadSheet(texture.Width, texture.Height),
             _ => PerformanceNeonLayout.SheetCells(path).All(new Rectangle(0, 0, texture.Width, texture.Height).Contains)
         };

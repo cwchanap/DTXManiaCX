@@ -48,6 +48,20 @@ public class SongBarRendererLogicTests
         Assert.Equal(expected, SongBarRenderer.GetDisplayText(songNode));
     }
 
+    [Fact]
+    public void GetDisplayText_ArtistFolder_ShouldKeepTheWholeName()
+    {
+        // Only a folder on disk has a DTXFiles. prefix to hide.
+        var folder = new SongListNode
+        {
+            Type = NodeType.Box,
+            Title = "DTXFiles.Band",
+            Group = new SongGroupInfo(SongGroupKind.Artist, "artist:DTXFILES.BAND")
+        };
+
+        Assert.Equal("DTXFiles.Band", SongBarRenderer.GetDisplayText(folder));
+    }
+
     [Theory]
     [InlineData("DTXFiles.In progress", "In progress")]
     [InlineData("dtxfiles.Rock", "Rock")]
