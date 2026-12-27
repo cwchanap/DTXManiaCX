@@ -135,20 +135,24 @@ internal sealed class NeonSkinMock
     private Mock<IResourceManager> CreateResources()
     {
         var resources = new Mock<IResourceManager>();
-        foreach (var path in SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles()).Distinct())
-        {
-            bool missing = path == Missing;
-            resources.Setup(r => r.TryLoadTexture(path, out It.Ref<ITexture>.IsAny))
-                .Returns(new TryLoadTextureResult((string requested, out ITexture texture) =>
+        var known = SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles()).ToHashSet();
+        // One setup for all files: Moq is slow at dozens of setups with an out parameter.
+        resources.Setup(r => r.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny))
+            .Returns(new TryLoadTextureResult((string path, out ITexture texture) =>
+            {
+                texture = null!;
+                if (!known.Contains(path))
+                    return false;
+                if (path == ThrowingTexture)
+                    throw new InvalidOperationException($"loading {path} failed");
+                if (path == Missing)
                 {
-                    if (requested == ThrowingTexture)
-                        throw new InvalidOperationException($"loading {requested} failed");
-                    texture = missing
-                        ? (OfferWhiteFallback ? Fallback.Object : null!)
-                        : Texture(requested).Object;
-                    return !missing;
-                }));
-        }
+                    texture = OfferWhiteFallback ? Fallback.Object : null!;
+                    return false;
+                }
+                texture = Texture(path).Object;
+                return true;
+            }));
         resources.Setup(r => r.CreateTextureFromColor(It.IsAny<Color>())).Returns(() =>
         {
             White = Texture("white");
