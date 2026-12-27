@@ -223,6 +223,7 @@ public sealed class PerformanceNeonHudLayoutTests
     [InlineData("0", "0")]
     [InlineData("12", "9")]
     [InlineData("1000", "1234")]
+    [InlineData("9999", "9999")]
     public void FastSlow_ShouldRunLeftToRightInsideTheFactsBox(string fast, string slow)
     {
         var parts = Layout.FastSlow(Fonts(), fast, slow);

@@ -1,0 +1,613 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Performance;
+using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Test.Helpers;
+using Microsoft.Xna.Framework;
+using Moq;
+using Xunit;
+
+namespace DTXMania.Test.Stage.Performance;
+
+[Trait("Category", "Unit")]
+public class NeonLanesPlayfieldTests
+{
+    private const string Unavailable = "CX Neon gameplay screen unavailable";
+
+    public static IEnumerable<object[]> ArtFiles() =>
+        NeonSkinMock.PerformanceArtFiles().Select(path => new object[] { path });
+
+    private static PerformanceFrameState Frame(int combo = 0, int score = 0, int perfect = 0) =>
+        new() { Combo = combo, Score = score, StatusPerfectCount = perfect, TotalMs = 60_000 };
+
+    private static JudgementEvent Judged(int lane, JudgementType type, int channel = 0, int note = 1) =>
+        new(note, lane, type == JudgementType.Miss ? 200 : -12, type, channel);
+
+    #region Creation
+
+    [Fact]
+    public void TryCreate_WithoutADevice_ShouldMakeALanesPlayfieldOverTheWiderLaneArea()
+    {
+        var rig = new NeonPlayfieldRig();
+
+        using var playfield = rig.Create();
+
+        Assert.NotNull(playfield);
+        Assert.Equal(DrumsNoteDisplayStyle.Lanes, playfield.Mode);
+        Assert.Equal((285, 995), ((IPerformancePlayfield)playfield).LaneArea);
+        Assert.Empty(rig.Skin.Log);
+    }
+
+    [Theory]
+    [MemberData(nameof(ArtFiles))]
+    public void TryCreate_WithAMissingFile_ShouldReturnNullWithOneLogLineAndNothingHeld(string missing)
+    {
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { Missing = missing } };
+
+        Assert.Null(rig.Create());
+
+        Assert.Contains(Unavailable, Assert.Single(rig.Skin.Log));
+        rig.Skin.AssertNothingHeld();
+    }
+
+    [Fact]
+    public void TryCreate_WithAMissingFont_ShouldReturnNullWithOneLogLineAndNothingHeld()
+    {
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { MissingFont = ("Tomorrow", 17) } };
+
+        Assert.Null(rig.Create());
+
+        Assert.Contains(Unavailable, Assert.Single(rig.Skin.Log));
+        rig.Skin.AssertNothingHeld();
+    }
+
+    [Fact]
+    public void TryCreate_WithAFontAtAnotherSize_ShouldReturnNullWithOneLogLineAndNothingHeld()
+    {
+        var rig = new NeonPlayfieldRig
+        {
+            Skin = new NeonSkinMock { FontSize = (family, size) => family == "Oxanium" && size == 32 ? 30 : size }
+        };
+
+        Assert.Null(rig.Create());
+
+        Assert.Contains(Unavailable, Assert.Single(rig.Skin.Log));
+        rig.Skin.AssertNothingHeld();
+    }
+
+    [Fact]
+    public void TryCreate_WhenBuildingFails_ShouldReturnNullWithOneLogLineAndNothingHeld()
+    {
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { UnreadablePadPixels = true } };
+
+        Assert.Null(rig.Create());
+
+        Assert.Contains(Unavailable, Assert.Single(rig.Skin.Log));
+        rig.Skin.AssertNothingHeld();
+    }
+
+    [Fact]
+    public void Dispose_ShouldReleaseEverythingAndStopListeningForDeviceResets()
+    {
+        var rig = new NeonPlayfieldRig();
+        var playfield = rig.Create()!;
+
+        playfield.Dispose();
+        playfield.Dispose();
+
+        rig.Skin.AssertNothingHeld();
+        rig.Skin.Graphics.VerifyRemove(g => g.DeviceReset -= It.IsAny<EventHandler>(), Times.Once);
+    }
+
+    #endregion
+
+    #region Title
+
+    [Fact]
+    public void Title_WhenMakingItFailsAtTheStart_ShouldKeepThePlayfieldAndLogOnce()
+    {
+        var rig = new NeonPlayfieldRig();
+        int attempts = 0;
+
+        using var playfield = rig.Create(renderTitle: (_, _) =>
+        {
+            attempts++;
+            throw new InvalidOperationException("no target");
+        });
+        playfield!.Update(0.016, true);
+        rig.Skin.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
+        playfield.Update(0.016, true);
+
+        Assert.Equal(2, attempts);
+        Assert.Contains("title", Assert.Single(rig.Skin.Log));
+    }
+
+    [Fact]
+    public void Title_WhenMakingItFailsAfterADeviceReset_ShouldNotThrowAndLogOnce()
+    {
+        var rig = new NeonPlayfieldRig();
+        bool fail = false;
+        using var playfield = rig.Create(renderTitle: (_, _) =>
+            fail ? throw new InvalidOperationException("device") : null)!;
+        fail = true;
+
+        rig.Skin.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
+        playfield.Update(0.016, false);
+        playfield.Update(0.016, false);
+
+        Assert.Single(rig.Skin.Log);
+    }
+
+    [Fact]
+    public void Title_ShouldBeMadeAgainByTheUpdateAfterADeviceReset_AlsoWhileNotPlaying()
+    {
+        var rig = new NeonPlayfieldRig();
+        int attempts = 0;
+        using var playfield = rig.Create(renderTitle: (_, _) =>
+        {
+            attempts++;
+            return null;
+        })!;
+
+        playfield.Update(0.016, false);
+        rig.Skin.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
+        int beforeUpdate = attempts;
+        playfield.Update(0.016, false);
+
+        Assert.Equal((1, 2), (beforeUpdate, attempts));
+    }
+
+    #endregion
+
+    #region Base step
+
+    [Fact]
+    public void DrawBase_ShouldLayTheStillPicturesFromSkyToHitLine()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+
+        var sky = Assert.Single(rig.Base(playfield, TexturePath.NeonBackground));
+        var left = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayLeftPanel));
+        var right = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayRightPanel));
+        var lanes = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayLanes));
+        var tint = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayLaneTint));
+        var line = Assert.Single(rig.Base(playfield, TexturePath.NeonPlayHitLine));
+
+        // Behind and in front of the chart video (0.95); the panels lie under the frame's glow.
+        Assert.InRange(sky.Depth, 0.951f, 0.999f);
+        Assert.True(left.Depth < 0.95f && right.Depth < 0.95f);
+        Assert.True(lanes.Depth < Math.Min(left.Depth, right.Depth));
+        Assert.True(tint.Depth < lanes.Depth);
+        Assert.True(line.Depth < tint.Depth);
+        Assert.Equal(PerformanceNeonLayout.Lanes, lanes.Destination);
+        Assert.Equal(PerformanceNeonLayout.HitLine, line.Destination);
+    }
+
+    [Theory]
+    [InlineData(DrumsLaneDisplayMode.AllOn, true, true)]
+    [InlineData(DrumsLaneDisplayMode.LaneOff, false, true)]
+    [InlineData(DrumsLaneDisplayMode.LineOff, true, false)]
+    [InlineData(DrumsLaneDisplayMode.AllOff, false, false)]
+    public void DrawBase_ShouldFollowTheLaneDisplayOption(DrumsLaneDisplayMode mode, bool floor, bool measureLines)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { LaneDisplayMode = mode })!;
+        var chart = NeonPlayfieldRig.Chart();
+
+        var lanes = rig.Base(playfield, TexturePath.NeonPlayLanes);
+        var tint = rig.Base(playfield, TexturePath.NeonPlayLaneTint);
+        var white = rig.Base(playfield, "white", chart);
+
+        // Without the floor the frame's two sides stay.
+        Assert.Equal(floor ? 1 : 2, lanes.Count);
+        Assert.Equal(floor ? 0 : 2, lanes.Count(draw => draw.Source is { Width: 31 }));
+        Assert.Equal(floor, tint.Count == 1);
+        Assert.Equal(measureLines, white.Any(draw => draw.Destination.Height == 1));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DrawBase_ShouldFollowTheHitLineOption(bool shown)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ShowJudgementLine = shown })!;
+
+        Assert.Equal(shown ? 1 : 0, rig.Base(playfield, TexturePath.NeonPlayHitLine).Count);
+    }
+
+    [Fact]
+    public void DrawBase_ShouldDrawEachComingNoteOnItsLaneAtTheScrollSpeed()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 })!;
+        var chart = NeonPlayfieldRig.Chart((0, 1000, 0x1A), (9, 1500, 0x19));
+        double pxPerMs = LaneScroll.PixelsPerMs(100);
+
+        var chips = rig.Base(playfield, TexturePath.NeonPlayChips, chart, songMs: 1000);
+
+        Assert.Equal(
+            new[]
+            {
+                (PerformanceNeonLayout.ChipBounds(0, 581), PerformanceNeonLayout.ChipCell(0)),
+                (PerformanceNeonLayout.ChipBounds(9, 581 - 500 * pxPerMs), PerformanceNeonLayout.ChipCell(9))
+            },
+            chips.Select(chip => (chip.Destination, chip.Source!.Value)));
+    }
+
+    [Fact]
+    public void DrawBase_AfterAScrollSpeedChange_ShouldMoveTheNotesAtTheNewSpeed()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 })!;
+        var chart = NeonPlayfieldRig.Chart((0, 500, 0x1A));
+
+        playfield.OnScrollSpeedChanged(200);
+
+        Assert.Equal(
+            PerformanceNeonLayout.ChipBounds(0, 581 - 500 * LaneScroll.PixelsPerMs(200)),
+            Assert.Single(rig.Base(playfield, TexturePath.NeonPlayChips, chart)).Destination);
+    }
+
+    [Fact]
+    public void DrawBase_WhileTheSongHasNotStarted_ShouldDrawNoNotes()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+
+        Assert.Empty(rig.Base(
+            playfield, TexturePath.NeonPlayChips, NeonPlayfieldRig.Chart((0, 500, 0x1A)), transport: false));
+    }
+
+    [Theory]
+    [InlineData(0x1C, true, true)]
+    [InlineData(0x1C, false, false)]
+    [InlineData(0x1B, true, false)]
+    public void DrawBase_ShouldColourTheLeftBassByTheOption(int channel, bool colourCoded, bool bassCell)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ColorCodeLeftBass = colourCoded })!;
+
+        var chip = Assert.Single(rig.Base(
+            playfield, TexturePath.NeonPlayChips, NeonPlayfieldRig.Chart((2, 500, channel))));
+
+        Assert.Equal(
+            bassCell ? PerformanceNeonLayout.ChipBassCell : PerformanceNeonLayout.ChipCell(2), chip.Source);
+    }
+
+    #endregion
+
+    #region Pads and lane flash
+
+    private static Rectangle PadBox(NeonPlayfieldRig rig, NeonLanesPlayfield playfield, int lane) =>
+        rig.Base(playfield, TexturePath.NeonPlayPadStrip)
+            .First(draw => draw.Source == PerformanceNeonLayout.PadCell(lane)).Destination;
+
+    [Theory]
+    [InlineData("input")]
+    [InlineData("auto")]
+    [InlineData("judgement")]
+    public void Pad_WhenHit_ShouldLiftAndBrightenFor175Milliseconds_AlsoWhileNotPlaying(string hit)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+        int rest = PadBox(rig, playfield, 3).Y;
+
+        if (hit == "input") playfield.OnLaneInput(3);
+        else if (hit == "auto") playfield.OnAutoHit(3);
+        else playfield.OnJudgement(Judged(3, JudgementType.Perfect), Frame(), false);
+
+        Assert.Equal(rest - 3, PadBox(rig, playfield, 3).Y);
+        Assert.Equal(2, rig.Base(playfield, TexturePath.NeonPlayPadStrip)
+            .Count(draw => draw.Source == PerformanceNeonLayout.PadCell(3)));
+        Assert.Equal(rest, PadBox(rig, playfield, 4).Y);
+        playfield.Update(0.174, false);
+        Assert.Equal(rest - 3, PadBox(rig, playfield, 3).Y);
+        playfield.Update(0.002, false);
+        Assert.Equal(rest, PadBox(rig, playfield, 3).Y);
+    }
+
+    [Fact]
+    public void Pad_ForAMiss_ShouldStayStill()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+        int rest = PadBox(rig, playfield, 3).Y;
+
+        playfield.OnJudgement(Judged(3, JudgementType.Miss), Frame(), false);
+
+        Assert.Equal(rest, PadBox(rig, playfield, 3).Y);
+    }
+
+    private static IReadOnlyList<Drawn> Flashes(NeonPlayfieldRig rig, NeonLanesPlayfield playfield) =>
+        rig.Base(playfield, "white").Where(draw => draw.Destination.Height == 720).ToList();
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LaneFlash_ShouldFollowItsOption(bool enabled)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { EnableLaneFlush = enabled })!;
+
+        playfield.OnJudgement(Judged(3, JudgementType.Perfect), Frame(), false);
+
+        Assert.Equal(
+            enabled ? new[] { PerformanceNeonLayout.Geometry.LaneRectangle(3) } : Array.Empty<Rectangle>(),
+            Flashes(rig, playfield).Select(draw => draw.Destination));
+    }
+
+    [Fact]
+    public void LaneFlash_ShouldFadeOnlyWhilePlaying()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { EnableLaneFlush = true })!;
+        playfield.OnJudgement(Judged(3, JudgementType.Perfect), Frame(), false);
+        var start = Assert.Single(Flashes(rig, playfield)).Color;
+
+        playfield.Update(1.0, false);
+        Assert.Equal(start, Assert.Single(Flashes(rig, playfield)).Color);
+        playfield.Update(1.0, true);
+
+        Assert.Empty(Flashes(rig, playfield));
+    }
+
+    #endregion
+
+    #region Section strip
+
+    private static IReadOnlyList<Color> Sections(
+        NeonPlayfieldRig rig, NeonLanesPlayfield playfield, DTXMania.Game.Lib.Song.Components.ChartManager chart,
+        double songMs) =>
+        rig.Base(playfield, "white", chart, songMs)
+            .Where(draw => draw.Destination.X == PerformanceNeonLayout.SectionStrip.X
+                && draw.Color.A == 255 && draw.Destination.Height > 2)
+            .Select(draw => draw.Color)
+            .ToList();
+
+    private static Color Colour(ProgressSectionState state) => PerformanceNeonLayout.SectionColor(state)!.Value;
+
+    [Fact]
+    public void SectionStrip_ShouldTurnPassedSectionsYellowWhenHitAndBlueWhenMissed()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+        var chart = NeonPlayfieldRig.Chart((3, 500, 0x12), (3, 1500, 0x12), (3, 65_000, 0x12));
+        rig.Base(playfield, "white", chart);
+
+        playfield.OnJudgement(Judged(3, JudgementType.Good, note: chart.AllNotes[0].Id), Frame(), false);
+        playfield.OnJudgement(Judged(3, JudgementType.Miss, note: chart.AllNotes[1].Id), Frame(), false);
+
+        Assert.Equal(
+            new[]
+            {
+                Colour(ProgressSectionState.Cleared), Colour(ProgressSectionState.Missed),
+                Colour(ProgressSectionState.Upcoming)
+            },
+            Sections(rig, playfield, chart, songMs: 3000).Take(2)
+                .Append(Sections(rig, playfield, chart, songMs: 3000)[^1]));
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(9, false)]
+    public void SectionStrip_WithEveryLaneOnAutoPlay_ShouldStayGrey(int automated, bool grey)
+    {
+        var rig = new NeonPlayfieldRig();
+        var config = new ConfigData();
+        for (int lane = 0; lane < automated; lane++)
+            config.AutoPlayLanes.Add(lane);
+        using var playfield = rig.Create(config)!;
+        var chart = NeonPlayfieldRig.Chart((3, 500, 0x12), (3, 65_000, 0x12));
+
+        var passed = Sections(rig, playfield, chart, songMs: 3000)[0];
+
+        Assert.Equal(Colour(grey ? ProgressSectionState.Upcoming : ProgressSectionState.Missed), passed);
+    }
+
+    [Fact]
+    public void SectionStrip_ShouldMarkTheCurrentPlaceAndWashThePartBelowIt()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+        var chart = NeonPlayfieldRig.Chart((3, 500, 0x12), (3, 64_000, 0x12));
+        var strip = PerformanceNeonLayout.SectionStrip;
+
+        var white = rig.Base(playfield, "white", chart, songMs: 32_000);
+
+        var now = Assert.Single(white, draw => draw.Color == Color.White && draw.Destination.Height == 2);
+        var bar = new ProgressSectionBar();
+        bar.Bind(chart);
+        Assert.Equal(PerformanceNeonLayout.NowLine(bar.GetFraction(32_000)), now.Destination);
+        var wash = Assert.Single(white, draw => draw.Color == Color.White * (20 / 255f));
+        Assert.Equal(
+            new Rectangle(strip.X, now.Destination.Bottom, strip.Width, strip.Bottom - now.Destination.Bottom),
+            wash.Destination);
+    }
+
+    #endregion
+
+    #region Words, sparks and timing numbers
+
+    [Fact]
+    public void Judgement_ShouldShowItsWordOverTheLaneOfTheNote_ForHitMissAndSharedCymbal()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+
+        playfield.OnJudgement(Judged(3, JudgementType.Great), Frame(), false);
+        playfield.OnJudgement(Judged(5, JudgementType.Miss), Frame(), false);
+        // CY hit judging an RD note: the event carries the note's lane.
+        playfield.OnJudgement(Judged(9, JudgementType.Perfect, channel: 0x19), Frame(), false);
+
+        Assert.Equal(JudgementType.Great, playfield.Word(3)!.Value.Judgement);
+        Assert.Equal(JudgementType.Miss, playfield.Word(5)!.Value.Judgement);
+        Assert.Equal(JudgementType.Perfect, playfield.Word(9)!.Value.Judgement);
+        Assert.Null(playfield.Word(8));
+    }
+
+    [Theory]
+    [InlineData(JudgementType.Perfect, true)]
+    [InlineData(JudgementType.Poor, true)]
+    [InlineData(JudgementType.Miss, false)]
+    public void Judgement_ShouldBurstOnlyForAHit(JudgementType type, bool burst)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+        playfield.Effects.SuppressSpawnForTesting = true;
+
+        playfield.OnJudgement(Judged(3, type), Frame(), false);
+
+        Assert.Equal(burst ? 1 : 0, playfield.Effects.SpawnCallCountForTesting);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Judgement_ShouldShowTheTimingNumberWhenAsked(bool asked)
+    {
+        var rig = new NeonPlayfieldRig();
+        rig.OfferTimingNumbers();
+        using var playfield = rig.Create()!;
+
+        playfield.OnJudgement(Judged(3, JudgementType.Great), Frame(), asked);
+
+        Assert.Equal(asked ? 1 : 0, playfield.Timing.ActiveLaneCountForTesting);
+    }
+
+    [Fact]
+    public void Update_ShouldAgeWordsAndTimingNumbersOnlyWhilePlaying()
+    {
+        var rig = new NeonPlayfieldRig();
+        rig.OfferTimingNumbers();
+        using var playfield = rig.Create()!;
+        playfield.OnJudgement(Judged(3, JudgementType.Great), Frame(), true);
+
+        playfield.Update(5.0, false);
+        Assert.Equal(1.25f, playfield.Word(3)!.Value.Scale);
+        Assert.Equal(1, playfield.Timing.ActiveLaneCountForTesting);
+        playfield.Update(5.0, true);
+
+        Assert.Null(playfield.Word(3));
+        Assert.Equal(0, playfield.Timing.ActiveLaneCountForTesting);
+    }
+
+    #endregion
+
+    #region Columns
+
+    [Fact]
+    public void DrawColumns_ShouldShowTheCountsOfTheNoteStates()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create()!;
+
+        playfield.DrawColumns(null!, Frame(perfect: 7) with { StatusMissCount = 2, MissCount = 1 });
+
+        Assert.Equal(new[] { "7", "0", "0", "0", "2" }, playfield.ShownTexts!.Counts);
+    }
+
+    [Fact]
+    public void DrawColumns_WithTheSameFrame_ShouldMeasureNoText()
+    {
+        int measured = 0;
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { OnMeasureString = () => measured++ } };
+        using var playfield = rig.Create()!;
+        playfield.DrawColumns(null!, Frame(score: 100));
+        Assert.True(measured > 0);
+        measured = 0;
+
+        playfield.DrawColumns(null!, Frame(score: 100));
+        playfield.Update(0.016, true);
+
+        Assert.Equal(0, measured);
+    }
+
+    [Fact]
+    public void DrawColumns_WithOnlyANewCombo_ShouldMeasureNoText()
+    {
+        int measured = 0;
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { OnMeasureString = () => measured++ } };
+        using var playfield = rig.Create()!;
+        playfield.DrawColumns(null!, Frame(combo: 1));
+        measured = 0;
+
+        playfield.DrawColumns(null!, Frame(combo: 2));
+
+        Assert.Equal(0, measured);
+    }
+
+    [Fact]
+    public void DrawColumns_WithANewScore_ShouldMeasureOnlyTheNewScore()
+    {
+        var measured = new List<string>();
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { OnMeasureText = measured.Add } };
+        using var playfield = rig.Create()!;
+        playfield.DrawColumns(null!, Frame(score: 100));
+        measured.Clear();
+
+        playfield.DrawColumns(null!, Frame(score: 1234));
+
+        Assert.NotEmpty(measured);
+        Assert.All(measured, text => Assert.Equal("1,234", text));
+    }
+
+    [Theory]
+    [InlineData(true, 403, 403)]
+    [InlineData(true, 0, 0)]
+    [InlineData(false, 403, 0)]
+    public void DrawColumns_ShouldShowTheComboByItsOption(bool option, int combo, int shown)
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ShowCombo = option })!;
+
+        playfield.DrawColumns(null!, Frame(combo: combo));
+
+        Assert.Equal(shown, playfield.ShownCombo);
+    }
+
+    [Fact]
+    public void Columns_ShouldShowTheScrollSpeedOfTheLatestChange()
+    {
+        var rig = new NeonPlayfieldRig();
+        using var playfield = rig.Create(new ConfigData { ScrollSpeed = 100 })!;
+
+        playfield.OnScrollSpeedChanged(150);
+        playfield.DrawColumns(null!, Frame());
+
+        Assert.Equal(ScrollSpeedRange.Format(150), playfield.ShownTexts!.ScrollSpeed);
+    }
+
+    #endregion
+
+    [Fact]
+    public void OnChartPublished_ForANewRun_ShouldClearWordsSectionsPadsAndTimingNumbers()
+    {
+        var rig = new NeonPlayfieldRig();
+        rig.OfferTimingNumbers();
+        using var playfield = rig.Create(new ConfigData { EnableLaneFlush = true })!;
+        var chart = NeonPlayfieldRig.Chart((3, 500, 0x12), (3, 65_000, 0x12));
+        int rest = PadBox(rig, playfield, 3).Y;
+        rig.Base(playfield, "white", chart);
+        playfield.OnJudgement(Judged(3, JudgementType.Perfect, note: chart.AllNotes[0].Id), Frame(perfect: 1), true);
+        playfield.DrawColumns(null!, Frame(perfect: 1));
+
+        playfield.OnChartPublished(120, 100);
+
+        Assert.Null(playfield.Word(3));
+        Assert.Null(playfield.ShownTexts);
+        Assert.Equal(0, playfield.Timing.ActiveLaneCountForTesting);
+        Assert.Equal(0, playfield.Effects.ActivePrimarySparkCountForTesting);
+        Assert.Equal(rest, PadBox(rig, playfield, 3).Y);
+        Assert.Empty(Flashes(rig, playfield));
+        // The note hit in the run before does not count for this one.
+        Assert.Equal(Colour(ProgressSectionState.Missed), Sections(rig, playfield, chart, 3000)[0]);
+    }
+}

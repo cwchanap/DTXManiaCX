@@ -29,6 +29,7 @@ internal sealed class NeonSkinMock
     private readonly List<Mock<ITexture>> _textures = new();
     private readonly List<Mock<IFont>> _fonts = new();
     private Mock<IResourceManager>? _resources;
+    private readonly Dictionary<string, Mock<ITexture>> _byPath = new();
 
     public string? Missing { get; init; }
     public bool OfferWhiteFallback { get; init; }
@@ -63,6 +64,10 @@ internal sealed class NeonSkinMock
     public Mock<ITexture>? White { get; private set; }
     public Mock<IGraphicsManager> Graphics { get; } = new();
     public List<string> Log { get; } = new();
+    /// <summary>A logger writing to <see cref="Log"/>.</summary>
+    public ILogger Logger => CaptureLogger();
+    /// <summary>The mock last handed out for a texture file.</summary>
+    public Mock<ITexture> Loaded(string path) => _byPath[path];
 
     /// <summary>Set the mock up as configured above, on first use.</summary>
     public Mock<IResourceManager> Resources => _resources ??= CreateResources();
@@ -197,6 +202,7 @@ internal sealed class NeonSkinMock
         if (UnreadablePadPixels && path == TexturePath.PadCaps)
             texture.SetupGet(t => t.Texture).Throws(new InvalidOperationException("unreadable"));
         _textures.Add(texture);
+        _byPath[path] = texture;
         return texture;
     }
 
