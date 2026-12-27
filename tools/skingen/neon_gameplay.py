@@ -147,7 +147,11 @@ WORD_CELL = (80, 21)
 WORD_PITCH = (WORD_CELL[0] + 2, WORD_CELL[1] + 2)
 LETTER_SCALE = .82  # screen px per glyph unit: PERFECT with outline and glow fills the cell
 OUTLINE = 1.5
+GLOW_SIGMA = 1.4
+GLOW_FADE = 3
 WORD_SLANT = -10
+# Glyph units taken out before a T, whose narrow stem otherwise leaves a gap.
+KERNING = {"CT": -1, "AT": -1.8}
 
 
 def _subpaths(data: str) -> List[List[Tuple[float, float]]]:
@@ -169,11 +173,19 @@ def _subpaths(data: str) -> List[List[Tuple[float, float]]]:
     return paths
 
 
+def _letter_offsets(word: str) -> List[float]:
+    """Each letter's left edge in glyph units: a pitch of 12, less the kerning."""
+    offsets = [0.0]
+    for pair in zip(word, word[1:]):
+        offsets.append(offsets[-1] + 12 + KERNING.get("".join(pair), 0))
+    return offsets
+
+
 def _word_mask(art: Art, word: str, left: float, top: float) -> Image.Image:
     mask = art.mask()
-    for k, letter in enumerate(word):
+    for offset, letter in zip(_letter_offsets(word), word):
         for path in _subpaths(GLYPHS[letter]):
-            polygon = art.polygon([(left + (12 * k + u) * LETTER_SCALE, top + v * LETTER_SCALE)
+            polygon = art.polygon([(left + (offset + u) * LETTER_SCALE, top + v * LETTER_SCALE)
                                    for u, v in path])
             mask = ImageChops.difference(mask, polygon)  # even-odd
     return mask
@@ -183,11 +195,27 @@ def _grow(mask: Image.Image, width: float) -> Image.Image:
     return mask.filter(ImageFilter.MaxFilter(2 * round(width * SUPERSAMPLE) + 1))
 
 
+def _edge_fade(art: Art) -> Image.Image:
+    """White, falling to black over the outer GLOW_FADE px of the cell."""
+    width, height = art.mask().size
+    fade = GLOW_FADE * SUPERSAMPLE
+
+    def ramp(length: int) -> Image.Image:
+        line = Image.new("L", (length, 1))
+        line.putdata([min(255, round(255 * min(i + .5, length - i - .5) / fade))
+                      for i in range(length)])
+        return line
+
+    across = ramp(width).resize((width, height))
+    down = ramp(height).transpose(Image.Transpose.ROTATE_90).resize((width, height))
+    return ImageChops.multiply(across, down)
+
+
 def judgement_word(rank: int, glow: bool) -> Image.Image:
     art = Art(0, 0, *WORD_CELL)
     word, color = WORDS[rank], WORD_COLORS[rank]
     height = 16 * LETTER_SCALE
-    width = (12 * len(word) - 2) * LETTER_SCALE
+    width = (_letter_offsets(word)[-1] + 10) * LETTER_SCALE
     left = (WORD_CELL[0] - width) / 2
     top = (WORD_CELL[1] - height) / 2 - .5  # room for the 1 px drop below
     middle = top + height / 2
@@ -205,9 +233,8 @@ def judgement_word(rank: int, glow: bool) -> Image.Image:
     layer = skew(art, layer, WORD_SLANT, middle)
 
     if glow:
-        halo = _tinted(_blur(_grow(layer.getchannel("A"), .5), .7), color)
-        art.add(halo)
-        art.add(halo)
+        halo = _blur(layer.getchannel("A"), GLOW_SIGMA)
+        art.add(_tinted(ImageChops.multiply(halo, _edge_fade(art)), color))
     art.add(layer)
     return art.finish()
 
@@ -304,9 +331,8 @@ def left_panel() -> Image.Image:
 
     font = _font(BLACK_FONT)
     width = sum(font.getlength(c) for c in "SCORE") * 21 / 1000 + 4 * 3
-    words = art.layer()
-    art.paint("#59f9ff", text_mask(art, "SCORE", font, 21, 141 - width / 2, 118, 3), words)
-    art.add(skew(art, words, -9, 111))
+    # Upright: the mockup's skew sits on an inline element, where CSS ignores it.
+    art.paint("#59f9ff", text_mask(art, "SCORE", font, 21, 141 - width / 2, 118, 3))
 
     for color, top in zip(WORD_COLORS, COUNT_ROW_TOPS):
         row = art.layer()
@@ -423,7 +449,7 @@ def jacket_frame() -> Image.Image:
 # a share of a bar, the fill (a smooth gradient) is stretched to that width and the
 # stripes are cut to it by source width, so the segments keep their size. An edge
 # is cut into two ends and a middle that stretches.
-LIFE_SIZE = (215, 22)
+LIFE_SIZE = (198, 22)  # the mockup's bar, x 33-236 once it leans
 SONG_SIZE = (205, 16)
 SONG_FILL_SIZE = (199, 10)
 EDGE_END = 4    # of the bar inside each end of an edge piece
@@ -499,7 +525,7 @@ def bars() -> Image.Image:
                                max(r[1] + r[3] for r in rects.values())))
 
     track = Art(0, 0, *LIFE_SIZE)
-    track.paint("#363566", track.rect(0, 0, *LIFE_SIZE))
+    track.paint("#172357", track.rect(0, 0, *LIFE_SIZE))
     song = Art(0, 0, *SONG_SIZE)
     song.paint("#172357", song.rect(0, 0, *SONG_SIZE))
     song.paint("#3d5598", song.ring(0, 0, *SONG_SIZE, 0, 1))

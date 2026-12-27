@@ -191,4 +191,4 @@ mockup. The cells inside the sheets are in `PerformanceNeonLayout.cs`.
 | `right_panel.png` | 285x720 | (995, 0): shade, section strip back and fact grid |
 | `icons.png` | 84x28 | 28x28 cells: player, FAST/SLOW, achievement |
 | `jacket_frame.png` | 220x220 | (1039, 42): frame tilted 4 degrees, open for the 137x137 jacket |
-| `bars.png` | 215x200 | life and song time pieces: track, fill, stripes and end |
+| `bars.png` | 205x200 | life and song time pieces: track, fill, stripes and end |
