@@ -60,10 +60,28 @@ public sealed class NeonLanesPlayfieldGraphicsTests
         var pixels = rig.Render(playfield, frame, chart);
         rig.Save("Performance-mockup-720.png");
         // The lane frame, a chip, a count row's edge and the jacket are there.
-        Assert.NotEqual(Color.Black, Rig.At(pixels, 286, 300));
+        Assert.True(Near(Rig.At(pixels, 286, 300), new Color(50, 126, 234)), $"{Rig.At(pixels, 286, 300)}");
         Assert.True(Rig.At(pixels, 675, 65).B > 200);
         Assert.NotEqual(Rig.At(pixels, 140, 420), Rig.At(pixels, 140, 600));
         playfield.Dispose();
+    }
+
+    [GraphicsFact]
+    public void PlainTitle_ShouldStandInTheRowsOfTheGoldTitle()
+    {
+        using var rig = new Rig();
+        var frame = new PerformanceFrameState();
+        using var playfield = rig.Create(renderTitle: (_, _) => throw new InvalidOperationException("no target"));
+
+        var pixels = rig.Render(playfield, frame, null);
+        rig.Save("Performance-plain-title-720.png");
+
+        // The gold title's ink is about rows 249 to 283; the swoosh below starts at 276.
+        var rows = Enumerable.Range(234, 41)
+            .Where(y => Enumerable.Range(1040, 216).Any(x => Near(Rig.At(pixels, x, y), NeonPalette.Gold)))
+            .ToList();
+        Assert.InRange(rows.First(), 247, 257);
+        Assert.InRange(rows.Last(), 268, 274);
     }
 
     [GraphicsFact]
@@ -124,6 +142,17 @@ public sealed class NeonLanesPlayfieldGraphicsTests
             var box = PerformanceNeonLayout.WordBounds(lane, 1f);
             Assert.NotEqual(Crop(none, box), Crop(written, box));
             Assert.NotEqual(Crop(pictured, box), Crop(written, box));
+        }
+
+        // Fresh words are opaque: each is written in its judgment's colour.
+        for (int i = 0; i < lanes.Length; i++)
+            playfield.OnJudgement(Judged(lanes[i], (JudgementType)i), frame, false);
+        var fresh = rig.Render(playfield, frame, null);
+        for (int i = 0; i < lanes.Length; i++)
+        {
+            var colour = PerformanceNeonLayout.WordColour((JudgementType)i);
+            Assert.Contains(
+                Crop(fresh, PerformanceNeonLayout.WordBounds(lanes[i], 1.25f)), pixel => Near(pixel, colour));
         }
         playfield.Dispose();
         sheet.RemoveReference();
@@ -226,6 +255,9 @@ public sealed class NeonLanesPlayfieldGraphicsTests
 
     private static JudgementEvent Judged(int lane, JudgementType type) => new(1, lane, 0, type, Channels[lane]);
 
+    private static bool Near(Color a, Color b) =>
+        Math.Abs(a.R - b.R) <= 12 && Math.Abs(a.G - b.G) <= 12 && Math.Abs(a.B - b.B) <= 12;
+
     private static Color[] Crop(Color[] frame, Rectangle area) => Enumerable
         .Range(area.Top, area.Height)
         .SelectMany(y => frame.Skip(y * 1280 + area.Left).Take(area.Width))
@@ -273,7 +305,8 @@ public sealed class NeonLanesPlayfieldGraphicsTests
 
         public NeonLanesPlayfield Create(
             string title = "Solar Veil", string artist = "Signal Coast", string difficulty = "extreme",
-            int level = 735, ConfigData? config = null)
+            int level = 735, ConfigData? config = null,
+            Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
         {
             var jacket = Environment.GetEnvironmentVariable(JacketVariable);
             var chart = new SongChart
@@ -295,7 +328,7 @@ public sealed class NeonLanesPlayfieldGraphicsTests
                 ExistingCharts = new[] { chart }
             };
             return NeonLanesPlayfield.TryCreate(
-                    Resources, Device, Graphics.Object, node, 0, config ?? new ConfigData(), Logger)
+                    Resources, Device, Graphics.Object, node, 0, config ?? new ConfigData(), Logger, renderTitle)
                 ?? throw new InvalidOperationException("The bundled skin gave no gameplay screen.");
         }
 

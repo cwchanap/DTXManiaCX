@@ -47,6 +47,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly ILogger? _logger;
         private readonly GraphicsDevice? _device;
         private readonly Func<NeonLabel, Vector2, NeonGradientText?> _renderTitle;
+        private readonly Action<SpriteBatch> _drawLifeBar, _drawSongBar;
 
         private readonly Line _player, _artist, _score, _life, _tempo, _scroll, _maxCombo, _rate, _skill;
         private readonly Line _elapsed, _total, _percent;
@@ -75,6 +76,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _showCombo = showCombo;
             _renderTitle = renderTitle ?? RenderGoldTitle;
             _logger = logger;
+            // Made once: the bar passes are drawn every frame.
+            _drawLifeBar = DrawLifeBar;
+            _drawSongBar = DrawSongBar;
 
             var song = content.Song;
             _player = Fixed(Layout.PlayerName, song.PlayerName);
@@ -285,32 +289,36 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Write(canvas, _life);
             Write(canvas, _percent);
 
+            Leaning(canvas, Layout.LifeSkewDegrees, Layout.LifeBar.Center.Y, _drawLifeBar);
+        }
+
+        private void DrawLifeBar(SpriteBatch batch)
+        {
+            var sheet = _art[TexturePath.NeonPlayBars];
             var bar = Layout.LifeBar;
             int filled = (int)MathF.Round(_lifeShare * bar.Width);
-            Leaning(canvas, Layout.LifeSkewDegrees, bar.Center.Y, batch =>
-            {
-                var sheet = _art[TexturePath.NeonPlayBars];
-                Part(batch, sheet, bar, Layout.LifeTrack);
-                FilledPart(
-                    batch, sheet, bar with { Width = filled }, Layout.LifeFill, Layout.LifeStripes, bar.Width,
-                    Layout.LifeEdge, Layout.LifeEdgePad);
-            });
+            Part(batch, sheet, bar, Layout.LifeTrack);
+            FilledPart(
+                batch, sheet, bar with { Width = filled }, Layout.LifeFill, Layout.LifeStripes, bar.Width,
+                Layout.LifeEdge, Layout.LifeEdgePad);
         }
 
         private void DrawSongTime(NeonCanvas canvas)
         {
-            var bar = Layout.SongBarFill;
-            int filled = (int)MathF.Round(_songShare * bar.Width);
-            Leaning(canvas, Layout.SongSkewDegrees, Layout.SongBar.Center.Y, batch =>
-            {
-                var sheet = _art[TexturePath.NeonPlayBars];
-                Part(batch, sheet, Layout.SongBar, Layout.SongTrack);
-                FilledPart(
-                    batch, sheet, bar with { Width = filled }, Layout.SongFill, Layout.SongStripes, bar.Width,
-                    Layout.SongEdge, Layout.SongEdgePad);
-            });
+            Leaning(canvas, Layout.SongSkewDegrees, Layout.SongBar.Center.Y, _drawSongBar);
             Write(canvas, _elapsed);
             Write(canvas, _total);
+        }
+
+        private void DrawSongBar(SpriteBatch batch)
+        {
+            var sheet = _art[TexturePath.NeonPlayBars];
+            var bar = Layout.SongBarFill;
+            int filled = (int)MathF.Round(_songShare * bar.Width);
+            Part(batch, sheet, Layout.SongBar, Layout.SongTrack);
+            FilledPart(
+                batch, sheet, bar with { Width = filled }, Layout.SongFill, Layout.SongStripes, bar.Width,
+                Layout.SongEdge, Layout.SongEdgePad);
         }
 
         /// <summary>A pass leaning as CSS skewX does, about <paramref name="middleY"/>.</summary>
@@ -342,12 +350,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 filled.X - pad, filled.Y - pad,
                 Math.Max(filled.Width, 2 * Layout.BarEdgeInset) + 2 * pad, edge.Height);
             var (left, middle, right) = NeonShapes.Slices(edge.Width, edge.Height, around, end, end);
-            foreach (var slice in new[] { left, middle, right })
-            {
-                var source = slice.Source;
-                source.Offset(edge.Location);
-                Part(batch, sheet, slice.Destination, source);
-            }
+            Slice(batch, sheet, edge, left.Source, left.Destination);
+            Slice(batch, sheet, edge, middle.Source, middle.Destination);
+            Slice(batch, sheet, edge, right.Source, right.Destination);
+        }
+
+        /// <summary>One slice of the cell <paramref name="cell"/>; its source is relative to it.</summary>
+        private static void Slice(
+            SpriteBatch batch, ITexture sheet, Rectangle cell, Rectangle source, Rectangle bounds)
+        {
+            source.Offset(cell.Location);
+            Part(batch, sheet, bounds, source);
         }
 
         private void DrawSong(NeonCanvas canvas)
@@ -376,13 +389,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 }
                 else
                 {
-                    // TurnedText turns about the text's left end; put it where the turn about
-                    // the title's middle would.
+                    // TurnedText turns about the middle of the text's left end; put that where
+                    // the turn about the title's middle would.
                     float radians = MathHelper.ToRadians(Layout.TitleDegrees);
                     var left = Layout.Title.Anchor
                         - new Vector2(MathF.Cos(radians), MathF.Sin(radians)) * (width / 2f);
-                    canvas.TurnedText(title, left - new Vector2(0f, title.Size.Y / 2f - title.Drop),
-                        Layout.TitleDegrees, PlainTitle);
+                    canvas.TurnedText(title, left, Layout.TitleDegrees, PlainTitle);
                 }
                 canvas.Image(TexturePath.NeonTitleSwoosh, Layout.TitleSwoosh(width));
             }
@@ -409,8 +421,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             canvas.Icon(NeonIcon.Combo, Layout.MaxComboIconBounds, Color.White);
             Write(canvas, _maxCombo);
             NeonIconArt(canvas, Layout.FastSlowIconBounds, Layout.FastSlowIcon);
-            foreach (var (label, slot) in _fastSlow)
-                Write(canvas, label, slot);
+            for (int i = 0; i < _fastSlow.Count; i++)
+                Write(canvas, _fastSlow[i].Label, _fastSlow[i].Slot);
             NeonIconArt(canvas, Layout.RateIconBounds, Layout.AchievementIcon);
             Write(canvas, _rate);
             canvas.Icon(NeonIcon.Skill, Layout.SkillIconBounds, Color.White);

@@ -34,6 +34,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             TexturePath.NeonPlayIcons, TexturePath.NeonPlayJacketFrame, TexturePath.NeonPlayBars
         };
 
+        private static readonly Rectangle[] LaneFrameSides = { Layout.LanesLeftFrame, Layout.LanesRightFrame };
+
         private const string ScreenName = "gameplay screen";
 
         // Depths in the stage's first batch, which draws larger values first. The old
@@ -323,7 +325,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (!_showLaneBackground)
             {
                 // Without the floor only the frame stays.
-                foreach (var side in new[] { Layout.LanesLeftFrame, Layout.LanesRightFrame })
+                foreach (var side in LaneFrameSides)
                 {
                     var bounds = side;
                     bounds.Offset(Layout.Lanes.Location);
