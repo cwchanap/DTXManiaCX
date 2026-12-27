@@ -11,23 +11,23 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 0: Before captures
 
-- [ ] Capture the NX reference for A5 from commit `77a83299`, in Lanes and in Tab, on GALAXY WAVE JPN and the default NX skin. Capture the same from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
-- [ ] Capture CX Neon in Tab from the starting commit, for A4.
+- [x] Capture the NX reference for A5 from commit `77a83299`, in Lanes and in Tab, on GALAXY WAVE JPN and the default NX skin. Capture the same from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
+- [x] Capture CX Neon in Tab from the starting commit, for A4.
 
 ### Task 1: Art, fonts and opt-in
 
-- [ ] New `skingen` module for the `7_neon_*` files in spec section 6, with shapes, colours and lettering from `Performance-HUD.html`. Change no existing file in `System/Graphics/`.
-- [ ] Register them as the gameplay group next to the other three Neon groups: `manifest.json`, `TexturePath`, the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
-- [ ] Add the missing sizes of Oxanium, Tomorrow and Saira Condensed.
-- [ ] `System/Theme.ini`: add `Performance.Layout=neon` and keep all other `Performance.*` keys. Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack, font mapping and `skingen` tests. The bundled theme selects the new layout. An empty theme, a missing key and an unknown value give `classic`.
+- [x] New `skingen` module for the `7_neon_*` files in spec section 6, with shapes, colours and lettering from `Performance-HUD.html`. Change no existing file in `System/Graphics/`.
+- [x] Register them as the gameplay group next to the other three Neon groups: `manifest.json`, `TexturePath`, the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
+- [x] Add the missing sizes of Oxanium, Tomorrow and Saira Condensed.
+- [x] `System/Theme.ini`: add `Performance.Layout=neon` and keep all other `Performance.*` keys. Update `System/README.md` and `tools/README.md`.
+- [x] Tests: pack, font mapping and `skingen` tests. The bundled theme selects the new layout. An empty theme, a missing key and an unknown value give `classic`.
 
 ### Task 2: Geometry, layout and content
 
-- [ ] The lane geometry value, and the scroll arithmetic taken out of `NoteRenderer`, as in spec section 2. `NoteRenderer`, `NxAttackEffectManager` and `HitTimingFeedbackDisplay` use it with today's numbers as the default. `NoteRenderer` keeps drawing only the classic and NX sheets.
-- [ ] `ProgressSectionBar` gives out each section's state and width; its NX drawing uses the same data.
-- [ ] `PerformanceNeonLayout` and `NeonLanesContent` as in spec sections 3 and 4. Reuse what the other screens use, so that the numbers cannot differ: `NeonChartFacts`, `ScrollSpeedRange.Format`, `SongScore.CalculateGameSkill`, `SkillValueFormatter.Format` for rate and skill, `SongStatusPanel.FormatDuration` with `TabHudDisplay.ToSafeSeconds` for times, `ResultScreenRenderer.ResolvePlayerName`, and `EffectiveBpm` of the frame's `Position`. Read it from the drawn frame; the frame passed with a judgment has no position.
-- [ ] Tests:
+- [x] The lane geometry value, and the scroll arithmetic taken out of `NoteRenderer`, as in spec section 2. `NoteRenderer`, `NxAttackEffectManager` and `HitTimingFeedbackDisplay` use it with today's numbers as the default. `NoteRenderer` keeps drawing only the classic and NX sheets.
+- [x] `ProgressSectionBar` gives out each section's state and width; its NX drawing uses the same data.
+- [x] `PerformanceNeonLayout` and `NeonLanesContent` as in spec sections 3 and 4. Reuse what the other screens use, so that the numbers cannot differ: `NeonChartFacts`, `ScrollSpeedRange.Format`, `SongScore.CalculateGameSkill`, `SkillValueFormatter.Format` for rate and skill, `SongStatusPanel.FormatDuration` with `TabHudDisplay.ToSafeSeconds` for times, `ResultScreenRenderer.ResolvePlayerName`, and `EffectiveBpm` of the frame's `Position`. Read it from the drawn frame; the frame passed with a judgment has no position.
+- [x] Tests:
   - With the default geometry and the moved arithmetic every existing note, spark, timing number and progress bar test passes unchanged.
   - With the Neon geometry each lane's chip, spark and timing number share the lane's centre. A note is on the hit line at its own time at 50%, 100% and 400% scroll speed, and is above the screen when it first appears.
   - No HUD box, count row or section strip overlaps the lanes or another box. Each judgment word stays clear of the section strip and of the combo.
@@ -40,9 +40,9 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 3: Playfield, HUD and stage
 
-- [ ] `NeonLanesPlayfield`, `NeonLanesHud` and `NeonJudgementText`: load everything or nothing, release all on dispose, and redo the title texture outside draw after a device reset. The playfield draws its chips, measure lines and lane flash itself in the base step and leaves the overlay step empty. Each of the ten word slots reuses `SpriteJudgementTextPopup` for scale, fade and end, with the heights of `SpriteJudgementTextAssets` and the colours of `NeonPalette.ResultJudgement`. The classic manager with its stacking stays as it is.
-- [ ] Move the jacket code to `Lib/Stage/Neon/`: the path rule of `ResultScreenModel` and the loader of `NeonResultView`. The results tests pass unchanged.
-- [ ] `PerformanceStage`: choose the playfield, call the new drawing step, place the shutter over the active lane area, and tell the playfield when the song timer is paused. Eight points are easy to get wrong:
+- [x] `NeonLanesPlayfield`, `NeonLanesHud` and `NeonJudgementText`: load everything or nothing, release all on dispose, and redo the title texture outside draw after a device reset. The playfield draws its chips, measure lines and lane flash itself in the base step and leaves the overlay step empty. Each of the ten word slots reuses `SpriteJudgementTextPopup` for scale, fade and end, with the heights of `SpriteJudgementTextAssets` and the colours of `NeonPalette.ResultJudgement`. The classic manager with its stacking stays as it is.
+- [x] Move the jacket code to `Lib/Stage/Neon/`: the path rule of `ResultScreenModel` and the loader of `NeonResultView`. The results tests pass unchanged.
+- [x] `PerformanceStage`: choose the playfield, call the new drawing step, place the shutter over the active lane area, and tell the playfield when the song timer is paused. Eight points are easy to get wrong:
   - The choice needs the requested note display as well as the theme key. With Tab requested, the Neon playfield is never made.
   - `CreateLanesPlayfield` returns nothing without a graphics device, and the headless test stage replaces it as a whole. The Neon choice therefore belongs in the activation path that calls it, not inside it. The Neon playfield can be made without a device, like the other Neon views.
   - The sky is drawn in the base step at a depth between 1.0 and 0.95, not through `NeonCanvas`.
@@ -51,8 +51,8 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - Pads and the title texture update before the check for running play, so they also work while loading, counting down and paused.
   - A new song resets every count, word, section and pad, because the stage object is used again.
   - HUD texts are made again only when their value changes, so an unchanged frame builds no text.
-- [ ] Add the new hit code to `FirstHitWarmup`.
-- [ ] Tests, with the real activation and no device:
+- [x] Add the new hit code to `FirstHitWarmup`.
+- [x] Tests, with the real activation and no device:
   - Each missing `7_neon_*` or shared file, a missing font, and a font at another size give classic Lanes, one log line and nothing left held. Without a device the classic factory returns nothing, and the telemetry says `Lanes` even with no playfield at all. The test therefore supplies its own classic and Tab playfields through the existing factories, and checks which factory ran, which playfield gets the next call, and that the textures and fonts Neon had already taken are released.
   - Theme and note display in all four combinations give the right playfield, checked in the same way. Tab that cannot start gives classic Lanes.
   - One word per lane: a repeat replaces it and starts its motion again, a chord shows several, and each ends after 0.45 s. The classic popups still stack.
@@ -64,21 +64,21 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - Counts, words, timing numbers, sparks and section strip do not change while the song timer is paused, go on after it resumes, and are at zero in the next run.
   - Section strip after a played run with misses, and on full autoplay.
   - Two activations in a row leave no reference behind.
-- [ ] One scripted ten-lane chart through the real rules, up to the Results summary: all five grades, chords, fast repeats, misses, a pause and resume of the song timer, and a second run. After each judgment the five rows equal the script, and at the end they equal the summary.
-- [ ] The last Risky miss, extending `RiskyFailurePoorHit_ShouldBeCountedInReentrantResultAndTelemetry`: inside its callback for the change to Results, the five HUD rows made from `CurrentFrame` equal the telemetry and the summary. This is the only place to check it, because the game leaves the screen before it draws that last miss. A second case first hits CY against a single RD note with shared cymbals, and then lets five notes time out.
-- [ ] Device tests (`[GraphicsFact]`): the playfield draws the mockup's moment without an open batch or a changed render target; a device reset replaces the title texture; a disposed lettering picture gives the written word; a chart video shows over the sky and under the lanes. Only when an environment variable is set, the test also writes frames as PNG files: the mockup's moment, the five words at their largest and at rest, with and without the lettering picture, one frame per lane, and extreme values.
+- [x] One scripted ten-lane chart through the real rules, up to the Results summary: all five grades, chords, fast repeats, misses, a pause and resume of the song timer, and a second run. After each judgment the five rows equal the script, and at the end they equal the summary.
+- [x] The last Risky miss, extending `RiskyFailurePoorHit_ShouldBeCountedInReentrantResultAndTelemetry`: inside its callback for the change to Results, the five HUD rows made from `CurrentFrame` equal the telemetry and the summary. This is the only place to check it, because the game leaves the screen before it draws that last miss. A second case first hits CY against a single RD note with shared cymbals, and then lets five notes time out.
+- [x] Device tests (`[GraphicsFact]`): the playfield draws the mockup's moment without an open batch or a changed render target; a device reset replaces the title texture; a disposed lettering picture gives the written word; a chart video shows over the sky and under the lanes. Only when an environment variable is set, the test also writes frames as PNG files: the mockup's moment, the five words at their largest and at rest, with and without the lettering picture, one frame per lane, and extreme values.
 
 ### Task 4: E2E
 
-- [ ] Extend `NeonSongSelectSmokeTests`, which already plays a chart on the bundled skin. Its charts last about two seconds, too short to catch reliably. Give each of the three selectable charts a later BGM-only event, as `extraChartBars` does, so that play lasts well over 10 s with the same number of drum notes. Wait until the song is playing, save one picture, and assert that the log has no "unavailable" line for the Neon gameplay screen. The Result checks stay.
+- [x] Extend `NeonSongSelectSmokeTests`, which already plays a chart on the bundled skin. Its charts last about two seconds, too short to catch reliably. Give each of the three selectable charts a later BGM-only event, as `extraChartBars` does, so that play lasts well over 10 s with the same number of drum notes. Wait until the song is playing, save one picture, and assert that the log has no "unavailable" line for the Neon gameplay screen. The Result checks stay.
 
 ### Task 5: Final gates
 
-- [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
-- [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
-- [ ] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
-- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
+- [x] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
+- [x] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
+- [x] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips them
+- [x] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`
+- [x] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 
