@@ -242,10 +242,16 @@ public sealed class ResultNeonLayoutTests
     {
         var fonts = Fonts();
         var saving = Ink(Layout.Notice.Saving, Fit(fonts, Layout.Notice.Saving, "Saving score…"));
+        var refreshError = Ink(Layout.Notice.Saving, Fit(
+            fonts, Layout.Notice.Saving, "Score saved. The song list could not be refreshed."));
         var hint = Ink(Layout.Notice.Hint,
             Fit(fonts, Layout.Notice.Hint, "PRESS ENTER TO RETRY · BACK TO LEAVE WITHOUT SAVING"));
 
         Assert.True(saving.Top >= Layout.Score.Box.Bottom);
+        Assert.True(refreshError.Top >= Layout.Score.Box.Bottom);
+        Assert.True(refreshError.Bottom <= hint.Top);
+        Assert.InRange(refreshError.Left, 0, RightColumnLeft);
+        Assert.InRange(refreshError.Right, 0, RightColumnLeft);
         Assert.True(hint.Top >= Layout.Notice.SaveErrorBox.Bottom);
         Assert.True(hint.Bottom <= Layout.Footer.Box.Top);
         Assert.InRange(hint.Left, 0, RightColumnLeft);

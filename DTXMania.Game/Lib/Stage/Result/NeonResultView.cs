@@ -58,7 +58,7 @@ namespace DTXMania.Game.Lib.Stage.Result
         private readonly NeonCanvas _canvas;
 
         private ResultChip? _chip;
-        private Line _artist, _name, _profile, _rate, _saving, _hint;
+        private Line _artist, _name, _profile, _rate, _saving, _hint, _refreshError, _refreshHint;
         private readonly Row[] _rows = new Row[ResultNeonLayout.Rows.RowCount];
         private readonly Line[] _facts = new Line[3];
         private IReadOnlyList<NeonFactCell> _factCells = Array.Empty<NeonFactCell>();
@@ -142,7 +142,8 @@ namespace DTXMania.Game.Lib.Stage.Result
         /// when they are still to be made (activation, or a device reset). Without a graphics
         /// device there are no textures to make.
         /// </summary>
-        public void Update(double deltaSeconds, ResultRevealState reveal, ResultSaveState save)
+        public void Update(
+            double deltaSeconds, ResultRevealState reveal, ResultSaveState save, bool stored = false)
         {
             if (_released)
                 return;
@@ -150,7 +151,7 @@ namespace DTXMania.Game.Lib.Stage.Result
             _seconds += Math.Max(0.0, deltaSeconds);
             _badgeAlpha = reveal.RankProgress;
             _panelAlpha = reveal.PanelProgress;
-            _notice = _content.Notice(save);
+            _notice = _content.Notice(save, stored);
             if (!_stale)
                 return;
 
@@ -231,6 +232,8 @@ namespace DTXMania.Game.Lib.Stage.Result
             _rate = Fit(ResultNeonLayout.PlayerRow.Rate, _content.Rate);
             _saving = Fit(ResultNeonLayout.Notice.Saving, NeonResultContent.SavingText);
             _hint = Fit(ResultNeonLayout.Notice.Hint, NeonResultContent.RetryHint);
+            _refreshError = Fit(ResultNeonLayout.Notice.Saving, NeonResultContent.RefreshErrorText);
+            _refreshHint = Fit(ResultNeonLayout.Notice.Hint, NeonResultContent.RefreshHint);
 
             for (int i = 0; i < _rows.Length; i++)
             {
@@ -376,13 +379,19 @@ namespace DTXMania.Game.Lib.Stage.Result
             Write(new Line(chip.Level, chip.LevelSlot), 1f);
         }
 
+        /// <summary>A cymbal hit retries the save instead of opening the song list.</summary>
+        internal bool CymbalsRetry => _notice is NeonResultNotice.SaveError or NeonResultNotice.RefreshError;
+
         private void DrawFooter()
         {
             _canvas.Image(TexturePath.NeonResultFooter, ResultNeonLayout.Footer.ArtPosition);
             foreach (var (lane, bounds) in ResultNeonLayout.Footer.Pads)
                 _canvas.Pad(lane, bounds);
             foreach (var (icon, bounds) in ResultNeonLayout.Footer.Icons)
-                _canvas.Icon(icon, bounds, Color.White);
+            {
+                if (icon != NeonIcon.AllSongs || !CymbalsRetry)
+                    _canvas.Icon(icon, bounds, Color.White);
+            }
         }
 
         private void DrawScore()
@@ -404,6 +413,10 @@ namespace DTXMania.Game.Lib.Stage.Result
                         TexturePath.NeonResultSaveError, ResultNeonLayout.Notice.SaveErrorArtPosition,
                         _panelAlpha);
                     Write(_hint, _panelAlpha);
+                    break;
+                case NeonResultNotice.RefreshError:
+                    Write(_refreshError, _panelAlpha);
+                    Write(_refreshHint, _panelAlpha);
                     break;
                 case NeonResultNotice.NewRecord:
                     Picture(

@@ -40,7 +40,7 @@ public sealed class NeonResultViewGraphicsTests
     /// <summary>A run of the mockup: judgments are PERFECT, GREAT, GOOD, POOR and MISS.</summary>
     private sealed record Run(
         string Name, int[] Judgments, int MaxCombo, int Score, bool Record, bool Clear, int Fast, int Slow,
-        ResultSaveState Save);
+        ResultSaveState Save, bool Stored = false);
 
     private static readonly Run[] MockupRuns =
     {
@@ -48,7 +48,8 @@ public sealed class NeonResultViewGraphicsTests
         new("SS", new[] { 1177, 9, 0, 0, 0 }, 1186, 999_241, true, true, 14, 10, ResultSaveState.Saved),
         new("A", new[] { 956, 115, 73, 21, 21 }, 404, 873_450, false, true, 170, 119, ResultSaveState.Saved),
         new("Failed", new[] { 355, 90, 63, 54, 92 }, 58, 382_160, false, false, 121, 133, ResultSaveState.Saved),
-        new("SaveError", new[] { 1086, 66, 24, 6, 4 }, 850, 965_820, true, true, 95, 71, ResultSaveState.Failed)
+        new("SaveError", new[] { 1086, 66, 24, 6, 4 }, 850, 965_820, true, true, 95, 71, ResultSaveState.Failed),
+        new("RefreshError", new[] { 1086, 66, 24, 6, 4 }, 850, 965_820, true, true, 95, 71, ResultSaveState.Failed, Stored: true)
     };
 
     [GraphicsFact]
@@ -62,7 +63,7 @@ public sealed class NeonResultViewGraphicsTests
         foreach (var run in MockupRuns)
         {
             var view = rig.CreateView(Content(run, jacket));
-            view.Update(0.0, Revealed(), run.Save);
+            view.Update(0.0, Revealed(), run.Save, run.Stored);
             rig.Device.SetRenderTarget(rig.Frame);
             rig.Device.ScissorRectangle = scissor;
 
@@ -97,19 +98,20 @@ public sealed class NeonResultViewGraphicsTests
         var hintStart = new Rectangle(40, 630, 60, 16);
 
         // No time passes, so the rays stand still and only the notice can differ.
-        Color[] Frame(ResultSaveState save)
+        Color[] Frame(ResultSaveState save, bool stored = false)
         {
-            view.Update(0.0, reveal, save);
+            view.Update(0.0, reveal, save, stored);
             return rig.Draw(view);
         }
 
         var none = Frame(ResultSaveState.NotStarted);
         var saving = Frame(ResultSaveState.Saving);
         var failed = Frame(ResultSaveState.Failed);
+        var refreshFailed = Frame(ResultSaveState.Failed, stored: true);
         var record = Frame(ResultSaveState.Saved);
         view.Release();
 
-        var slots = new[] { none, saving, failed, record }.Select(frame => Crop(frame, slot)).ToList();
+        var slots = new[] { none, saving, failed, refreshFailed, record }.Select(frame => Crop(frame, slot)).ToList();
         for (int i = 0; i < slots.Count; i++)
         {
             for (int j = i + 1; j < slots.Count; j++)
@@ -118,6 +120,13 @@ public sealed class NeonResultViewGraphicsTests
         Assert.NotEqual(Crop(none, hintStart), Crop(failed, hintStart));
         Assert.Equal(Crop(none, hintStart), Crop(saving, hintStart));
         Assert.Equal(Crop(none, hintStart), Crop(record, hintStart));
+
+        // Only while a cymbal hit retries, the footer hides the song list icon after them.
+        var songList = ResultNeonLayout.Footer.Icons.Single(icon => icon.Icon == NeonIcon.AllSongs).Bounds;
+        Assert.NotEqual(Crop(none, songList), Crop(failed, songList));
+        Assert.Equal(Crop(failed, songList), Crop(refreshFailed, songList));
+        Assert.Equal(Crop(none, songList), Crop(saving, songList));
+        Assert.Equal(Crop(none, songList), Crop(record, songList));
     }
 
     [GraphicsFact]

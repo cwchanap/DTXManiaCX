@@ -228,12 +228,15 @@ public sealed class ResultStageNeonTests
         screen.Activate(Run());
         screen.Press(InputCommandType.Activate);
         Assert.Equal(NeonResultNotice.SaveError, screen.Notice);
+        Assert.True(screen.View!.CymbalsRetry);
 
         screen.Press(InputCommandType.Activate);
 
         Assert.Equal(2, screen.Stage.SaveCalls);
         Assert.Equal(NeonResultNotice.Saving, screen.Notice);
         screen.Stages.VerifyNoOtherCalls();
+
+        Assert.False(screen.View!.CymbalsRetry);
 
         retry.SetResult(ScoreSaveResult.Failed("still busy"));
         screen.Stage.Update(0.1);
@@ -306,6 +309,32 @@ public sealed class ResultStageNeonTests
         screen.Stage.Update(0.1);
 
         Assert.Equal(expected, screen.Notice.ToString());
+    }
+
+    [Fact]
+    public void View_WhenOnlyTheSongListRefreshFailed_ShouldSaySoUntilTheRetryWorks()
+    {
+        using var screen = new Screen();
+        screen.Stage.Saves.Enqueue(Task.FromResult(ScoreSaveResult.RefreshFailed("no matching song")));
+        screen.Stage.Saves.Enqueue(Task.FromResult(ScoreSaveResult.Failed("database busy")));
+        screen.Stage.Saves.Enqueue(Task.FromResult(ScoreSaveResult.AlreadySaved(1)));
+        screen.Activate(Run());
+        screen.Press(InputCommandType.Activate);
+
+        Assert.Equal(NeonResultNotice.RefreshError, screen.Notice);
+        Assert.True(screen.View!.CymbalsRetry);
+        Assert.Equal("Failed", screen.Telemetry().ScoreSaveStatus);
+
+        screen.Press(InputCommandType.Activate);
+        screen.Stage.Update(0.1);
+        Assert.Equal(NeonResultNotice.RefreshError, screen.Notice);
+
+        screen.Press(InputCommandType.Activate);
+        screen.Stage.Update(0.1);
+
+        Assert.Equal(NeonResultNotice.NewRecord, screen.Notice);
+        Assert.False(screen.View!.CymbalsRetry);
+        screen.Stages.VerifyNoOtherCalls();
     }
 
     [Fact]
