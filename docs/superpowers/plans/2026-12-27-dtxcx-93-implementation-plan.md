@@ -24,28 +24,32 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 2: Geometry, layout and content
 
-- [ ] The lane geometry value, used by `NoteRenderer`, `NxAttackEffectManager` and `HitTimingFeedbackDisplay`. Its default is today's numbers.
+- [ ] The lane geometry value, and the scroll arithmetic taken out of `NoteRenderer`, as in spec section 2. `NoteRenderer`, `NxAttackEffectManager` and `HitTimingFeedbackDisplay` use it with today's numbers as the default. `NoteRenderer` keeps drawing only the classic and NX sheets.
 - [ ] `ProgressSectionBar` gives out each section's state and width; its NX drawing uses the same data.
-- [ ] `PerformanceNeonLayout` and `NeonLanesContent` as in spec sections 3 and 4. Reuse `NeonChartFacts`, `ScrollSpeedRange.Format`, `SongScore.CalculateGameSkill` and `ResultScreenRenderer.ResolvePlayerName`.
+- [ ] `PerformanceNeonLayout` and `NeonLanesContent` as in spec sections 3 and 4. Reuse what the other screens use, so that the numbers cannot differ: `NeonChartFacts`, `ScrollSpeedRange.Format`, `SongScore.CalculateGameSkill`, `SkillValueFormatter.Format` for rate and skill, `SongStatusPanel.FormatDuration` with `TabHudDisplay.ToSafeSeconds` for times, `ResultScreenRenderer.ResolvePlayerName`, and `EffectiveBpm` of the frame's `Position`. Read it from the drawn frame; the frame passed with a judgment has no position.
 - [ ] Tests:
-  - With the default geometry every existing note, spark, timing number and progress bar test passes unchanged.
+  - With the default geometry and the moved arithmetic every existing note, spark, timing number and progress bar test passes unchanged.
   - With the Neon geometry each lane's chip, spark and timing number share the lane's centre. A note is on the hit line at its own time at 50%, 100% and 400% scroll speed, and is above the screen when it first appears.
   - No HUD box, count row or section strip overlaps the lanes or another box. Each judgment word stays clear of the section strip and of the combo.
   - Counts at 0, 9, 99 and 9,999 keep the same right edge and label position.
   - The counts come from the note states: with a last Risky miss, where the event count is one short, the row shows the full number.
-  - Score 0 and the highest value; four-digit max combo; FAST and SLOW of 1,000 or more; 0.00% and 100.00%; play time over ten minutes.
+  - A time that is not a number or absurdly long. Score 0 and the highest value; four-digit max combo; FAST and SLOW of 1,000 or more; 0.00% and 100.00%; play time over ten minutes.
   - Tempo in a chart with tempo changes and at a changed play speed.
   - Long name, title and artist stay in their boxes. A level of 3.60 stays `3.60` next to a long difficulty name.
 
 ### Task 3: Playfield, HUD and stage
 
-- [ ] `NeonLanesPlayfield`, `NeonLanesHud` and `NeonJudgementText`: load everything or nothing, release all on dispose, and redo the title texture outside draw after a device reset.
-- [ ] Share the jacket loader of `NeonResultView`.
-- [ ] `PerformanceStage`: choose the playfield, call the new drawing step and place the shutter over the active lane area. Four points are easy to get wrong:
+- [ ] `NeonLanesPlayfield`, `NeonLanesHud` and `NeonJudgementText`: load everything or nothing, release all on dispose, and redo the title texture outside draw after a device reset. The playfield draws its chips, measure lines and lane flash itself in the base step and leaves the overlay step empty. Reuse the constants of `SpriteJudgementTextAssets` and the colours of `NeonPalette.ResultJudgement`.
+- [ ] Move the jacket code to `Lib/Stage/Neon/`: the path rule of `ResultScreenModel` and the loader of `NeonResultView`. The results tests pass unchanged.
+- [ ] `PerformanceStage`: choose the playfield, call the new drawing step, place the shutter over the active lane area, and tell the playfield when the song timer is paused. Eight points are easy to get wrong:
   - The choice needs the requested note display as well as the theme key. With Tab requested, the Neon playfield is never made.
+  - `CreateLanesPlayfield` returns nothing without a graphics device. The Neon choice comes before that check, or the tests below never reach it. The Neon playfield can be made without a device, like the other Neon views.
+  - The sky is drawn in the base step at a depth between 1.0 and 0.95, not through `NeonCanvas`.
   - The new step runs while no batch is open, and leaves none open.
+  - A failed title texture is caught and logged in the playfield. Do not copy the other Neon views, which let it through to the stage.
+  - Pads and the title texture update before the check for running play, so they also work while loading, counting down and paused.
   - A new song resets every count, word, section and pad, because the stage object is used again.
-  - HUD texts are made again only when their value changes, so a steady frame allocates nothing.
+  - HUD texts are made again only when their value changes, so an unchanged frame builds no text.
 - [ ] Add the new hit code to `FirstHitWarmup`.
 - [ ] Tests, with the real activation and no device:
   - Each missing `7_neon_*` or shared file, a missing font, and a font at another size give classic Lanes, one log line and nothing left held.
@@ -54,11 +58,13 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - A miss, a hit and a shared cymbal hit show the word over the lane of the judged note.
   - Every option listed in spec section 3, on and off.
   - The shutter covers all ten lanes in fades, and its old area on every other playfield.
-  - Counts, words and section strip do not change while the song timer is paused, go on after it resumes, and are at zero in the next run.
+  - A second update with the same frame measures no text (`NeonSkinMock.OnMeasureString`). A changed combo measures no song text again.
+  - Making the title fails at the start and after a device reset: one log line, the plain title, the same playfield, no exception.
+  - Counts, words, timing numbers, sparks and section strip do not change while the song timer is paused, go on after it resumes, and are at zero in the next run.
   - Section strip after a played run with misses, and on full autoplay.
   - Two activations in a row leave no reference behind.
 - [ ] One scripted ten-lane chart through the real rules, up to the Results summary: all five grades, chords, fast repeats, misses, a pause and resume of the song timer, and a second run. After each judgment the five rows equal the script, and at the end they equal the summary. A second case ends on the last Risky miss, once with shared cymbals.
-- [ ] Device tests (`[GraphicsFact]`): the playfield draws the mockup's moment without an open batch or a changed render target; a device reset replaces the title texture; losing the lettering picture gives the written word. Only when an environment variable is set, the test also writes frames as PNG files: the mockup's moment, the five words with and without the lettering picture, one frame per lane, and extreme values.
+- [ ] Device tests (`[GraphicsFact]`): the playfield draws the mockup's moment without an open batch or a changed render target; a device reset replaces the title texture; a disposed lettering picture gives the written word; a chart video shows over the sky and under the lanes. Only when an environment variable is set, the test also writes frames as PNG files: the mockup's moment, the five words with and without the lettering picture, one frame per lane, and extreme values.
 
 ### Task 4: E2E
 
@@ -75,6 +81,8 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 
 The change is shared code, so one platform is enough.
+
+**Needed before starting.** Windows, or Linux with Xvfb. macOS cannot create a graphics device inside the test process, and A4, A6, A7 and A8 use frames from the device test. Task 0 and A5 also need a local copy of the GALAXY WAVE JPN skin and a second checkout at `77a83299`.
 
 **Setup.** Build a sandbox with `E2EFixtureBuilder` and `useBundledDefaultSkin: true`, seed the API key and port to match the MCP server, and start the game with `DTXMANIA_APPDATA_ROOT` pointing at it. Check `skinPath` in `game_get_state` first, and `noteDisplayStyle` in its `telemetry` once a song is playing.
 
