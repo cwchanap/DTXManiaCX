@@ -17,6 +17,7 @@ namespace DTXMania.Game.Lib.Stage.Result
         None,
         Saving,
         SaveError,
+        RefreshError,
         NewRecord
     }
 
@@ -34,12 +35,17 @@ namespace DTXMania.Game.Lib.Stage.Result
     internal sealed record NeonResultContent
     {
         public const string SavingText = "Saving score…";
+        public const string RefreshErrorText = "Score saved. The song list could not be refreshed.";
         public const string FastLabel = "FAST";
         public const string SlowLabel = "SLOW";
 
         /// <summary>The model's own line under the save error banner.</summary>
         public static readonly string RetryHint =
             ResultScreenModel.FormatSaveGuidance(new ResultSavePresentation(ResultSaveState.Failed));
+
+        /// <summary>The same line when the score itself is stored.</summary>
+        public static readonly string RefreshHint =
+            ResultScreenModel.FormatSaveGuidance(new ResultSavePresentation(ResultSaveState.Failed, Stored: true));
 
         // Header badge: only with a chart.
         public bool HasChart { get; init; }
@@ -77,9 +83,10 @@ namespace DTXMania.Game.Lib.Stage.Result
         public NeonTimingStrip? Timing { get; init; }
 
         /// <summary>The first that applies; NEW RECORD only once the score is stored.</summary>
-        public NeonResultNotice Notice(ResultSaveState state) => state switch
+        public NeonResultNotice Notice(ResultSaveState state, bool stored = false) => state switch
         {
             ResultSaveState.Saving => NeonResultNotice.Saving,
+            ResultSaveState.Failed when stored => NeonResultNotice.RefreshError,
             ResultSaveState.Failed => NeonResultNotice.SaveError,
             ResultSaveState.Saved when NewRecord => NeonResultNotice.NewRecord,
             _ => NeonResultNotice.None

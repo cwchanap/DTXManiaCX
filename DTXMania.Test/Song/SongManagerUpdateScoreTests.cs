@@ -758,6 +758,7 @@ public class SongManagerUpdateScoreTests : IDisposable
 
             // The DB write committed, but no in-memory node was refreshed.
             Assert.Equal(ScoreSaveStatus.Failed, result.Status);
+            Assert.True(result.IsStored);
             Assert.Contains("could not be refreshed", result.ErrorMessage ?? string.Empty);
         }
         finally

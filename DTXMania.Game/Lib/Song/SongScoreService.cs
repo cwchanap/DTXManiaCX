@@ -105,7 +105,7 @@ namespace DTXMania.Game.Lib.Song
 
             if (outcome == ScoreRefreshOutcome.NoMatch)
             {
-                return ScoreSaveResult.Failed(
+                return ScoreSaveResult.RefreshFailed(
                     "The score was saved to the database, but the song list could not be "
                     + "refreshed. Please retry to update the displayed score.");
             }

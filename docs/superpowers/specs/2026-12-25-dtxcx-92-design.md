@@ -74,7 +74,7 @@ View and content live in `Lib/Stage/Result/`. With the view active, the stage do
 | Judgment rows | Label, bar, count and percentage for PERFECT, GREAT, GOOD, POOR and MISS |
 | Facts | Max combo, skill of this run, number of notes |
 | Timing strip | FAST and SLOW counts with a bar split in that proportion and a white mark where the two meet, and the average (`AVG +12 ms`) on a small plate just above the middle of the bar. On the bar itself it would hide the split. Hidden when the player hit nothing. With hits on one side only the bar has no mark. With hits on both sides each side stays visible, however few they are. When every hit was at exactly 0 ms, both counts are 0 and the bar is split in the middle, with the mark |
-| Footer | Crash pad with the back arrow; the two cymbal pads with the song list icon |
+| Footer | Crash pad with the back arrow; the two cymbal pads with the song list icon, which is hidden while a cymbal hit retries a failed save |
 
 - **Percentages** have one decimal, as in the mockup, and are shares of all notes in the chart. This is the rule of today's screen and of the achievement rate. The Failed mockup uses only the notes that were judged (54.3% for 355 perfects, where the game gives 29.9%). The game's rule wins, so the rows of a failed run add up to less than 100%.
 - **The average timing** is not in the mockup. It stays because it is the number a player needs to set Input Adjust, and today's screen shows it.
@@ -91,6 +91,7 @@ Clear state, rank, record and save state are four separate facts. The slot below
 | -- | -- |
 | Saving | `Saving score…` as small plain text. The screen cannot be left at this moment, so the player should see why |
 | Failed | The red `Score could not be saved` banner of the mockup, and below it today's hint on retrying or leaving. No NEW RECORD |
+| Failed, but only the song list refresh after the write | `Score saved. The song list could not be refreshed.` as small plain text, and below it the same hint without "without saving" |
 | Saved, and the model reports a new record | The gold `NEW RECORD` banner |
 | Anything else: no record, a failed run, autoplay | Empty |
 

@@ -107,6 +107,17 @@ public class ResultScreenModelTests
     }
 
     [Fact]
+    public void SetSavePresentation_FailedAfterTheScoreWasStored_ShouldNotSayItGetsLost()
+    {
+        var model = ResultScreenModel.Create(Summary(), null, 0, null, null);
+
+        model.SetSavePresentation(new ResultSavePresentation(
+            ResultSaveState.Failed, "song list not refreshed", Stored: true));
+
+        Assert.Equal("PRESS ENTER TO RETRY · BACK TO LEAVE", model.SaveGuidanceText);
+    }
+
+    [Fact]
     public void SetSavePresentation_FailedWithLongError_ShouldTruncateWithMarker()
     {
         var model = ResultScreenModel.Create(Summary(), null, 0, null, null);

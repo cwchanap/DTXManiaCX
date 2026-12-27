@@ -104,6 +104,7 @@ namespace DTXMania.Game.Lib.Stage
         private string? _scoreSaveError;
         private Stopwatch? _scoreSaveStopwatch;
         private bool _scoreSaveTimedOut;
+        private bool _scoreStored;
         private static readonly TimeSpan ScoreSaveTimeout = TimeSpan.FromSeconds(15);
 
         // Note: Using global stage transition debouncing from BaseGame
@@ -168,6 +169,7 @@ namespace DTXMania.Game.Lib.Stage
             _scoreSaveTask = null;
             _scoreSaveStopwatch = null;
             _scoreSaveTimedOut = false;
+            _scoreStored = false;
             SetScoreSavePresentation(ResultSaveState.NotStarted);
 
             var selectedChart = ResolveSelectedChart();
@@ -215,6 +217,7 @@ namespace DTXMania.Game.Lib.Stage
             _playedChart = null;
             _scoreSaveState = ResultSaveState.NotStarted;
             _scoreSaveError = null;
+            _scoreStored = false;
         }
 
         protected override void OnUpdate(double deltaTime)
@@ -444,7 +447,7 @@ namespace DTXMania.Game.Lib.Stage
 
             try
             {
-                _neonView.Update(deltaTime, _revealState, _scoreSaveState);
+                _neonView.Update(deltaTime, _revealState, _scoreSaveState, _scoreStored);
             }
             catch (Exception ex)
             {
@@ -859,6 +862,8 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 var result = task.GetAwaiter().GetResult();
+                // Once stored, the score stays stored, whatever a retry reports.
+                _scoreStored |= result.IsStored;
                 if (result.IsSuccess)
                 {
                     SetScoreSavePresentation(ResultSaveState.Saved);
@@ -889,7 +894,7 @@ namespace DTXMania.Game.Lib.Stage
                     : error.Trim()
                 : null;
             _resultModel?.SetSavePresentation(
-                new ResultSavePresentation(_scoreSaveState, _scoreSaveError));
+                new ResultSavePresentation(_scoreSaveState, _scoreSaveError, _scoreStored));
             PublishTelemetry();
         }
 

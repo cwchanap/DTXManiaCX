@@ -47,6 +47,7 @@ namespace DTXMania.Test.Song.Entities
             Assert.Null(result.SongScoreId);
             Assert.Equal("database locked", result.ErrorMessage);
             Assert.False(result.IsSuccess);
+            Assert.False(result.IsStored);
         }
 
         [Theory]

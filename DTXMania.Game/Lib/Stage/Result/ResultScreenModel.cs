@@ -28,11 +28,13 @@ namespace DTXMania.Game.Lib.Stage.Result
     }
 
     /// <summary>
-    /// Presentation-only score-save state published by ResultStage.
+    /// Presentation-only score-save state published by ResultStage. Failed with Stored means
+    /// that the score is safe and only the song list could not be refreshed.
     /// </summary>
     public readonly record struct ResultSavePresentation(
         ResultSaveState State,
-        string? ErrorText = null);
+        string? ErrorText = null,
+        bool Stored = false);
 
     public sealed class ResultScreenModel
     {
@@ -203,7 +205,9 @@ namespace DTXMania.Game.Lib.Stage.Result
             if (presentation.State != ResultSaveState.Failed)
                 return string.Empty;
 
-            return "PRESS ENTER TO RETRY · BACK TO LEAVE WITHOUT SAVING";
+            return presentation.Stored
+                ? "PRESS ENTER TO RETRY · BACK TO LEAVE"
+                : "PRESS ENTER TO RETRY · BACK TO LEAVE WITHOUT SAVING";
         }
 
         /// <summary>

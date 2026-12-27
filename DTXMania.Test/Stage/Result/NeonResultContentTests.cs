@@ -157,7 +157,7 @@ public sealed class NeonResultContentTests
         var seen = new[]
         {
             ResultSaveState.Saving, ResultSaveState.Failed, ResultSaveState.Saving, ResultSaveState.Saved
-        }.Select(content.Notice);
+        }.Select(state => content.Notice(state));
 
         Assert.Equal(
             new[]
