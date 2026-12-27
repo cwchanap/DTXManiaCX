@@ -107,9 +107,8 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void Create_MoreThanFiveChartsAndNoDrumChart_ShouldRaiseNoCardForTheSixth()
+        public void Create_MoreThanFiveChartsAndNoDrumChart_ShouldRaiseTheCardThatStarts()
         {
-            // Without a drum chart song select starts the first chart listed, here the sixth slot.
             var charts = new[] { 6, 1, 2, 3, 4, 5 }
                 .Select(slot => new SongChart
                 {
@@ -124,7 +123,8 @@ namespace DTXMania.Test.Stage
             var content = NeonSongSelectContent.Create(node, 0, 100);
 
             Assert.Equal(5, content.Cards.Count);
-            Assert.Equal(-1, content.SelectedCard);
+            Assert.Equal(0, content.SelectedCard);
+            Assert.Equal("guitar1.dtx", node.GetCurrentDifficultyChart(0)!.FilePath);
         }
 
         [Fact]

@@ -20,6 +20,7 @@ using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Song.Filtering;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Config;
@@ -99,6 +100,8 @@ namespace DTXMania.Game.Lib.Stage
 
         // Navigation state
         private SongBrowseState _allSongsBrowse = new();
+        private readonly SongBrowseState _levelBrowse = new();
+        private readonly SongBrowseState _artistBrowse = new();
         private bool _isProjectingPreparedSelection;
         private PreparedChartSelection? _preparedChartSelection;
 
@@ -913,6 +916,8 @@ namespace DTXMania.Game.Lib.Stage
         {
             _allSongsBrowse.OuterLists.Clear();
             _allSongsBrowse.Breadcrumb = "";
+            _levelBrowse.RebuildLater(_levelBrowse.CapturePath());
+            _artistBrowse.RebuildLater(_artistBrowse.CapturePath());
             ClearRemovedSelectionPresentation();
         }
 
@@ -935,6 +940,37 @@ namespace DTXMania.Game.Lib.Stage
         #region Song List Management
 
         /// <summary>
+        /// The place in the active folder tab, or null on Recent and Bookmarks. Builds the
+        /// folders of By level and By artist on first use and after a library change.
+        /// </summary>
+        private SongBrowseState? GetActiveBrowse()
+        {
+            switch (_tabs.ActiveTab)
+            {
+                case SongSelectionTab.AllSongs:
+                    return _allSongsBrowse;
+                case SongSelectionTab.ByLevel:
+                    return WithFolders(_levelBrowse, SongGroupBuilder.BuildLevelFolders);
+                case SongSelectionTab.ByArtist:
+                    return WithFolders(_artistBrowse, SongGroupBuilder.BuildArtistFolders);
+                default:
+                    return null;
+            }
+        }
+
+        private SongBrowseState WithFolders(
+            SongBrowseState browse, Func<IEnumerable<SongListNode>, List<SongListNode>> build)
+        {
+            if (browse.NeedsRebuild && _intake.AppliedSnapshot is { } snapshot)
+                browse.Rebuild(build(snapshot.RootSongs));
+            return browse;
+        }
+
+        /// <summary>The Search &amp; Filter result while it is on screen; it belongs to All Songs only.</summary>
+        private IReadOnlyList<FilteredSongResult>? VisibleFilteredView =>
+            _tabs.ActiveTab == SongSelectionTab.AllSongs ? _filteredView : null;
+
+        /// <summary>
         /// Shows the current folder's rows with the given node selected, or the first row
         /// when it is not among them.
         /// </summary>
@@ -943,20 +979,20 @@ namespace DTXMania.Game.Lib.Stage
             _songListDisplay.ShowEmptyListMessage = true;
             var displayList = new List<SongListNode>();
 
-            if (_allSongsBrowse.CurrentList == null || _allSongsBrowse.CurrentList.Count == 0)
+            if (GetActiveBrowse() is not { CurrentList: { Count: > 0 } nodes } browse)
             {
                 _songListDisplay.CurrentList = displayList;
                 return;
             }
 
             // Add back navigation if we're in a subfolder
-            if (_allSongsBrowse.IsInFolder)
+            if (browse.IsInFolder)
             {
                 displayList.Add(new SongListNode { Type = NodeType.BackBox, Title = ".." });
             }
 
             // Add all songs and folders
-            displayList.AddRange(_allSongsBrowse.CurrentList);
+            displayList.AddRange(nodes);
             displayList.Add(SongListNode.CreateRandomNode());
             _songListDisplay.ShowList(displayList, selected == null ? 0 : Math.Max(0, displayList.IndexOf(selected)));
         }
@@ -1137,7 +1173,8 @@ namespace DTXMania.Game.Lib.Stage
             // the reconciliation from the pre-attempt browse state, not from whatever
             // the failed attempt left behind (HPA-802).
             var priorSnapshot = _intake.AppliedSnapshot;
-            var navigationPaths = _allSongsBrowse.CapturePath();
+            var navigationPaths = new NavigationPaths(
+                _allSongsBrowse.CapturePath(), _levelBrowse.CapturePath(), _artistBrowse.CapturePath());
             var previousSelection = _selectedSong ?? _songListDisplay?.SelectedSong;
             var previousSelectionIdentity = GetStableSelectionIdentity(previousSelection);
             try
@@ -1182,6 +1219,10 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        /// <summary>The open folders of each folder tab.</summary>
+        private readonly record struct NavigationPaths(
+            IReadOnlyList<string> AllSongs, IReadOnlyList<string> ByLevel, IReadOnlyList<string> ByArtist);
+
         /// <summary>
         /// The linear reconciliation body shared by the initializer, publication
         /// handler and failure restore: install the snapshot, project it into the
@@ -1195,7 +1236,7 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void ReconcileLibrarySnapshotCore(
             SongLibrarySnapshot snapshot,
-            IReadOnlyList<string> navigationPaths,
+            NavigationPaths navigationPaths,
             string? previousSelectionIdentity,
             bool isFailureRestore = false)
         {
@@ -1206,7 +1247,9 @@ namespace DTXMania.Game.Lib.Stage
             _intake.Install(snapshot);
             if (_previewImagePanel != null)
                 _previewImagePanel.ActiveSongRootPaths = snapshot.ActiveRoots;
-            _allSongsBrowse.RestorePath(navigationPaths, snapshot.RootSongs.ToList());
+            _allSongsBrowse.RestorePath(navigationPaths.AllSongs, snapshot.RootSongs.ToList());
+            _levelBrowse.RebuildLater(navigationPaths.ByLevel);
+            _artistBrowse.RebuildLater(navigationPaths.ByArtist);
             RebuildFilteredViewForSnapshot(snapshot);
 
             var restoredSelection = FindVisibleSongByIdentity(previousSelectionIdentity);
@@ -1731,15 +1774,15 @@ namespace DTXMania.Game.Lib.Stage
             {
                 candidates = _intake.Filter(_tabs.BookmarkNodes);
             }
-            else if (_filteredView != null)
+            else if (VisibleFilteredView is { } filteredView)
             {
-                candidates = _filteredView.Select(result => result.Node);
+                candidates = filteredView.Select(result => result.Node);
             }
             else
             {
                 // Same runtime as before: a null list keeps the lookup's LINQ
                 // ArgumentNullException for a random-select attempted before initialization.
-                candidates = _allSongsBrowse.CurrentList!;
+                candidates = GetActiveBrowse()!.CurrentList!;
             }
 
             return candidates.FirstOrDefault(node =>
@@ -1782,8 +1825,8 @@ namespace DTXMania.Game.Lib.Stage
         {
             if (node?.Type == NodeType.Box)
             {
-                return SongPathIdentity.TryNormalize(node.DirectoryPath, out var boxPath)
-                    ? $"box:{boxPath}"
+                return SongBrowseState.GetFolderKey(node) is { } folderKey
+                    ? $"box:{folderKey}"
                     : null;
             }
 
@@ -1811,6 +1854,7 @@ namespace DTXMania.Game.Lib.Stage
         private void OnSongSelectionChanged(object? sender, SongSelectionChangedEventArgs e)
         {
             int playSpeedPercent = SynchronizeActivePlaySpeed();
+            SongGroupBuilder.RenewScores(e.SelectedSong);
             var preparedSelection = _preparedChartSelection;
             var leavingPreparedRow = preparedSelection != null
                 && !ReferenceEquals(preparedSelection.Node, e.SelectedSong);
@@ -1928,18 +1972,18 @@ namespace DTXMania.Game.Lib.Stage
 
         private void NavigateIntoBox(SongListNode boxNode)
         {
-            if (boxNode.Children != null && boxNode.Children.Count > 0)
+            if (boxNode.Children is { Count: > 0 } && GetActiveBrowse() is { } browse)
             {
-                _allSongsBrowse.Open(boxNode);
+                browse.Open(boxNode);
                 PopulateSongList();
             }
         }
 
         private void NavigateBack()
         {
-            if (_allSongsBrowse.IsInFolder)
+            if (GetActiveBrowse() is { IsInFolder: true } browse)
             {
-                PopulateSongList(selected: _allSongsBrowse.Leave());
+                PopulateSongList(selected: browse.Leave());
             }
         }
 
@@ -2011,23 +2055,23 @@ namespace DTXMania.Game.Lib.Stage
             return candidates;
         }
 
+        private List<SongListNode> GetRandomCandidates()
+        {
+            if (GetActiveBrowse()?.CurrentList is not { } nodes)
+                return new List<SongListNode>();
+
+            // The setting is about folders on disk. The top of By level and By artist has
+            // nothing but folders.
+            bool includeSubBoxes = _tabs.ActiveTab != SongSelectionTab.AllSongs
+                || (_configManager?.Config?.RandomSelectFromSubBox ?? false);
+            return CollectRandomCandidates(nodes, includeSubBoxes);
+        }
+
         private void SelectRandomSong()
         {
-            if (_tabs.ActiveTab != SongSelectionTab.AllSongs)
-                return;
-
-            if (_allSongsBrowse.CurrentList != null && _allSongsBrowse.CurrentList.Count > 0)
-            {
-                var includeSubBoxes = _configManager?.Config?.RandomSelectFromSubBox ?? false;
-                var songNodes = CollectRandomCandidates(_allSongsBrowse.CurrentList, includeSubBoxes);
-
-                if (songNodes.Count > 0)
-                {
-                    var random = new Random();
-                    var randomSong = songNodes[random.Next(songNodes.Count)];
-                    SelectSong(randomSong);
-                }
-            }
+            var songNodes = GetRandomCandidates();
+            if (songNodes.Count > 0)
+                SelectSong(songNodes[new Random().Next(songNodes.Count)]);
         }
 
         private void OnFilterApplied(object? sender, SongFilterCriteria criteria)
@@ -2110,7 +2154,7 @@ namespace DTXMania.Game.Lib.Stage
 
         private void PopulateSongListForCurrentMode()
         {
-            if (_filteredView != null)
+            if (VisibleFilteredView != null)
                 PopulateFilteredSongList();
             else
                 PopulateSongList();
@@ -2118,13 +2162,13 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Repopulates the visible song list according to the active tab.
-        /// AllSongs uses the existing hierarchical/filtered view; RecentPlays/Bookmarks
-        /// show the tab owner's projected flat rows (row building and empty/error flags
+        /// AllSongs uses the existing hierarchical/filtered view, By level and By artist
+        /// their folders; RecentPlays/Bookmarks show the tab owner's projected flat rows (row building and empty/error flags
         /// are the tabs owner's; assigning them to the display is the stage's).
         /// </summary>
         private void RefreshSongListForActiveTab()
         {
-            _songListDisplay.ShowEmptyListMessage = _tabs.ActiveTab == SongSelectionTab.AllSongs;
+            _songListDisplay.ShowEmptyListMessage = _tabs.ActiveTab.HasFolders();
             if (_tabs.ActiveTab == SongSelectionTab.RecentPlays)
                 PopulateRecentPlaysList();
             else if (_tabs.ActiveTab == SongSelectionTab.Bookmarks)
@@ -2160,17 +2204,17 @@ namespace DTXMania.Game.Lib.Stage
 
         private void UpdateBreadcrumb()
         {
-            // The breadcrumb describes All-Songs hierarchy/filter state only; Recent and
-            // Bookmarks project flat rows from a different scope, so the caption is cleared
+            // Recent and Bookmarks have no folders and no filter, so the caption is cleared
             // there (even when their empty lists fire no selection callback) and restored
-            // from retained state when All Songs becomes active again.
-            if (_tabs.ActiveTab != SongSelectionTab.AllSongs)
+            // from retained state when a folder tab becomes active again.
+            if (GetActiveBrowse() is not { } browse)
             {
                 _breadcrumbLabel.Text = "";
                 return;
             }
 
-            string filterSummary = SummarizeFilter(_filterCriteria);
+            bool isAllSongs = _tabs.ActiveTab == SongSelectionTab.AllSongs;
+            string filterSummary = isAllSongs ? SummarizeFilter(_filterCriteria) : "";
             // NX shows no folder path; an active filter still names itself.
             if (string.IsNullOrEmpty(filterSummary) && !ResolveShowBreadcrumb(CurrentTheme))
             {
@@ -2180,7 +2224,8 @@ namespace DTXMania.Game.Lib.Stage
 
             string caption = !string.IsNullOrEmpty(filterSummary)
                 ? filterSummary
-                : string.IsNullOrEmpty(_allSongsBrowse.Breadcrumb) ? "Root" : _allSongsBrowse.Breadcrumb;
+                : !string.IsNullOrEmpty(browse.Breadcrumb) ? browse.Breadcrumb
+                : isAllSongs ? "Root" : _tabs.ActiveTab.DisplayLabel();
             // UILabel auto-sizes and never clips; keep the visible caption inside the clear
             // band left of the preview panel, which draws later at this Y and would cover
             // overflow. A null font keeps the unmeasured failure path (label not drawn).
@@ -2188,13 +2233,13 @@ namespace DTXMania.Game.Lib.Stage
                 caption,
                 SongSelectionUILayout.UILabels.Breadcrumb.MaxTextWidth,
                 _breadcrumbLabel.Font,
-                truncateStart: _filterCriteria.IsEmpty);
+                truncateStart: string.IsNullOrEmpty(filterSummary));
         }
 
         private void UpdateStatusPanelFolderHint()
         {
             if (_statusPanel == null) return;
-            if (_filteredView == null)
+            if (VisibleFilteredView is not { } filteredView)
             {
                 _statusPanel.FolderHint = "";
                 return;
@@ -2202,7 +2247,7 @@ namespace DTXMania.Game.Lib.Stage
             var selectedNode = _songListDisplay?.SelectedSong;
             if (selectedNode == null) { _statusPanel.FolderHint = ""; return; }
 
-            foreach (var r in _filteredView)
+            foreach (var r in filteredView)
             {
                 if (ReferenceEquals(r.Node, selectedNode))
                 {
@@ -2253,7 +2298,7 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             // HPA-736: derive the preview panel's visibility once per update from
-            // the projected selection — All Songs always shows it, a flat tab only
+            // the projected selection — a folder tab always shows it, a flat tab only
             // while its list has a selected row. The refresh above already applied
             // the pending projection, so this sees the final list and the same
             // update that empties a flat tab hides the panel before the next draw.
@@ -2261,9 +2306,12 @@ namespace DTXMania.Game.Lib.Stage
             // and the active tab are the whole contract.
             if (_previewImagePanel != null)
             {
-                _previewImagePanel.Visible = _tabs.ActiveTab == SongSelectionTab.AllSongs
+                _previewImagePanel.Visible = _tabs.ActiveTab.HasFolders()
                     || _songListDisplay?.SelectedSong != null;
             }
+
+            // A save that ends late publishes its score on the library's node only.
+            SongGroupBuilder.RenewScores(_selectedSong);
 
             // Update UI (PreviewImagePanel will handle its own timing)
             _uiManager?.Update(deltaTime);
@@ -2304,8 +2352,8 @@ namespace DTXMania.Game.Lib.Stage
             var (statusMessage, statusDrawsBeforeTabBar) = ResolveCurrentStatusMessage();
 
             bool showLibraryRecoveryMessage =
-                _tabs.ActiveTab == SongSelectionTab.AllSongs
-                && _filteredView == null
+                _tabs.ActiveTab.HasFolders()
+                && VisibleFilteredView == null
                 && _intake.EmptyState != SongSelectionLibraryEmptyState.HasSongs
                 && _font != null
                 && !IsOverlayOpen;
@@ -2772,21 +2820,19 @@ namespace DTXMania.Game.Lib.Stage
                     return _currentPhase != StagePhase.Inactive;
 
                 case InputCommandType.Back:
-                    if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _filteredView != null)
+                    if (VisibleFilteredView != null)
                     {
                         // Clear active filter so subsequent Back presses navigate normally.
                         // Drain remaining queued commands to prevent a stale second Back
                         // from navigating away or exiting the stage in the same frame.
-                        // Gated by AllSongs: filter state is All-Songs browse state and
-                        // must not be touched while on the Recent tab.
+                        // The filter belongs to All Songs and must not be touched while
+                        // another tab shows.
                         OnFilterReset(this, System.EventArgs.Empty);
                         return false;
                     }
-                    else if (_tabs.ActiveTab == SongSelectionTab.AllSongs && _allSongsBrowse.IsInFolder)
+                    else if (GetActiveBrowse() is { IsInFolder: true })
                     {
                         // Navigate back in folder structure - no debounce needed for navigation.
-                        // Gated by AllSongs: the navigation stack is All-Songs browse state
-                        // and must not be popped while on the Recent tab.
                         NavigateBack();
                     }
                     else
@@ -2841,60 +2887,9 @@ namespace DTXMania.Game.Lib.Stage
 
         private void CycleDifficulty(int direction)
         {
-            if (direction > 0)
-            {
-                // Use the SongListDisplay's built-in difficulty cycling
-                _songListDisplay.CycleDifficulty();
-                PlayCursorMoveSound(); // Play navigation sound for difficulty change
-            }
-            else
-            {
-                // For backward cycling, implement manually
-                if (_selectedSong?.Type == NodeType.Score && _selectedSong.Scores != null)
-                {
-                    // Find available difficulties
-                    var availableDifficulties = new List<int>();
-                    for (int i = 0; i < _selectedSong.Scores.Length; i++)
-                    {
-                        if (_selectedSong.Scores[i] != null)
-                        {
-                            availableDifficulties.Add(i);
-                        }
-                    }
-
-                    if (availableDifficulties.Count > 1)
-                    {
-                        int currentIndex = availableDifficulties.IndexOf(_currentDifficulty);
-                        if (currentIndex >= 0)
-                        {
-                            currentIndex = (currentIndex - 1 + availableDifficulties.Count) % availableDifficulties.Count;
-                            _currentDifficulty = availableDifficulties[currentIndex];
-
-                            // Update the display's difficulty
-                            _songListDisplay.CurrentDifficulty = _currentDifficulty;
-
-                            // Backward cycling bypasses the display's DifficultyChanged
-                            // event, so route through the same prepared cleanup as
-                            // OnDifficultyChanged (HPA-802 review).
-                            ClearPreparedSelectionIfDifficultyLeftIt(_selectedSong, _currentDifficulty);
-
-                            // Update status panel
-                            int playSpeedPercent = SynchronizeActivePlaySpeed();
-                            _statusPanel.UpdateSongInfo(
-                                _selectedSong,
-                                _currentDifficulty,
-                                playSpeedPercent);
-                            _playHistoryPanel?.UpdateSongInfo(
-                                _selectedSong,
-                                _currentDifficulty,
-                                playSpeedPercent);
-
-                            // Difficulty changed - play navigation sound
-                            PlayCursorMoveSound();
-                        }
-                    }
-                }
-            }
+            // OnDifficultyChanged takes the new difficulty over.
+            if (_songListDisplay.CycleDifficulty(direction))
+                PlayCursorMoveSound();
 
             RepairPreparedSelectionStatePairing();
         }
@@ -3134,12 +3129,12 @@ namespace DTXMania.Game.Lib.Stage
             if (_font == null || IsOverlayOpen)
                 return (null, false);
 
-            if (_tabs.ActiveTab == SongSelectionTab.AllSongs)
+            if (_tabs.ActiveTab.HasFolders())
             {
-                if (_showEmptyFilterMessage && _filteredView != null)
+                if (_showEmptyFilterMessage && VisibleFilteredView != null)
                     return ("No songs match this filter", true);
 
-                if (_filteredView == null
+                if (VisibleFilteredView == null
                     && _intake.EmptyState != SongSelectionLibraryEmptyState.HasSongs)
                 {
                     return (SongSelectionLibraryIntake.ResolveLibraryEmptyMessage(_intake.EmptyState), true);
@@ -3275,9 +3270,8 @@ namespace DTXMania.Game.Lib.Stage
                 {
                     bool active = tab == _tabs.ActiveTab;
                     const int size = SongSelectionUILayout.Tabs.IconSize;
-                    const int cell = SongSelectionUILayout.Tabs.IconCell;
                     var target = new Rectangle((int)x, (int)y, size, size);
-                    var source = new Rectangle((int)tab * cell, 0, cell, cell);
+                    var source = NeonIconCells.IconSource(SongSelectionNeonLayout.Tabs.For(tab).Icon);
                     _tabIcons.Draw(spriteBatch, target, source, active ? Color.White : Color.White * 0.6f,
                         0f, Vector2.Zero, SpriteEffects.None, 0f);
                     if (active && _whitePixel != null)
@@ -3703,7 +3697,7 @@ namespace DTXMania.Game.Lib.Stage
             if (_tabs.TabListNeedsRefresh)
                 return;
 
-            if (_filteredView != null && _songListDisplay?.SelectedSong?.Type != NodeType.Score)
+            if (VisibleFilteredView != null && _songListDisplay?.SelectedSong?.Type != NodeType.Score)
             {
                 // Filter is active; only Score nodes are valid targets in flat mode.
                 return;

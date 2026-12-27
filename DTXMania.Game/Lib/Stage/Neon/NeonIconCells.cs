@@ -8,7 +8,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
     internal enum NeonIcon
     {
         AllSongs, Recent, Bookmarks, Search, Tempo, Duration, Notes, Drums, Trophy,
-        Skill, Combo, Clear, Back, Confirm, Difficulty, Folder, Settings
+        Skill, Combo, Clear, Back, Confirm, Difficulty, Folder, Settings,
+        ByArtist = 20
     }
 
     /// <summary>The icon sheet's cells and how an icon lines up with text beside it.</summary>

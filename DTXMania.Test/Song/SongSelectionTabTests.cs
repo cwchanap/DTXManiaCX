@@ -8,11 +8,13 @@ namespace DTXMania.Test.Song
     public class SongSelectionTabTests
     {
         [Fact]
-        public void Next_CyclesAllSongs_Recent_Bookmarks_AndWraps()
+        public void Next_CyclesThroughEveryTab_AndWraps()
         {
             Assert.Equal(SongSelectionTab.RecentPlays, SongSelectionTab.AllSongs.Next());
             Assert.Equal(SongSelectionTab.Bookmarks, SongSelectionTab.RecentPlays.Next());
-            Assert.Equal(SongSelectionTab.AllSongs, SongSelectionTab.Bookmarks.Next());
+            Assert.Equal(SongSelectionTab.ByLevel, SongSelectionTab.Bookmarks.Next());
+            Assert.Equal(SongSelectionTab.ByArtist, SongSelectionTab.ByLevel.Next());
+            Assert.Equal(SongSelectionTab.AllSongs, SongSelectionTab.ByArtist.Next());
         }
 
         [Fact]
@@ -21,6 +23,19 @@ namespace DTXMania.Test.Song
             Assert.Equal("All Songs", SongSelectionTab.AllSongs.DisplayLabel());
             Assert.Equal("Recent", SongSelectionTab.RecentPlays.DisplayLabel());
             Assert.Equal("Bookmarks", SongSelectionTab.Bookmarks.DisplayLabel());
+            Assert.Equal("By Level", SongSelectionTab.ByLevel.DisplayLabel());
+            Assert.Equal("By Artist", SongSelectionTab.ByArtist.DisplayLabel());
+        }
+
+        [Theory]
+        [InlineData(SongSelectionTab.AllSongs, true)]
+        [InlineData(SongSelectionTab.RecentPlays, false)]
+        [InlineData(SongSelectionTab.Bookmarks, false)]
+        [InlineData(SongSelectionTab.ByLevel, true)]
+        [InlineData(SongSelectionTab.ByArtist, true)]
+        public void HasFolders_ShouldBeTrueForTheTabsWithFolders(SongSelectionTab tab, bool expected)
+        {
+            Assert.Equal(expected, tab.HasFolders());
         }
 
         // The Next() switch has no default arm by design: a future enum member that lacks an

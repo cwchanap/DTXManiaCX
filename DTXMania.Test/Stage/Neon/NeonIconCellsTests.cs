@@ -12,6 +12,8 @@ public sealed class NeonIconCellsTests
     public void IconSource_ShouldFollowTheSheetFourToARow()
     {
         Assert.Equal(new Rectangle(288, 96, 96, 96), NeonIconCells.IconSource(NeonIcon.Drums));
+        Assert.Equal(new Rectangle(192, 288, 96, 96), NeonIconCells.IconSource(NeonIcon.Difficulty));
+        Assert.Equal(new Rectangle(0, 480, 96, 96), NeonIconCells.IconSource(NeonIcon.ByArtist));
     }
 
     [Fact]

@@ -237,7 +237,7 @@ public sealed class NeonSongTransitionViewFontLogTests : IDisposable
             var isIcons = path == TexturePath.UiIcons;
             var mock = new Mock<ITexture>();
             mock.SetupGet(texture => texture.Width).Returns(isIcons ? 384 : 100);
-            mock.SetupGet(texture => texture.Height).Returns(isIcons ? 480 : 100);
+            mock.SetupGet(texture => texture.Height).Returns(isIcons ? 576 : 100);
             var tracked = new TrackedTexture();
             mock.Setup(texture => texture.AddReference()).Callback(tracked.Add);
             mock.Setup(texture => texture.RemoveReference()).Callback(tracked.Remove);

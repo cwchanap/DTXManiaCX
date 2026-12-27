@@ -78,21 +78,9 @@ namespace DTXMania.Game.Lib.Song
                 return fallbackChart; // Fallback to primary chart
             }
 
-            // If we only have one chart, return it
-            if (allCharts.Count == 1)
-                return allCharts[0];
-
-            // For simplicity, assume drums mode and map difficulty to chart index
-            var drumCharts = allCharts.Where(HasDrumLevel)
-                                     .OrderByDifficultySlot()
-                                     .ToList();
-
-            if (drumCharts.Count == 0)
-                return allCharts[0]; // Fallback if no drum charts
-
             // Map difficulty index to chart (0=easiest, higher=harder)
-            int chartIndex = Math.Clamp(currentDifficulty, 0, drumCharts.Count - 1);
-            return drumCharts[chartIndex];
+            var slotCharts = allCharts.GetDifficultySlotCharts();
+            return slotCharts[Math.Clamp(currentDifficulty, 0, slotCharts.Count - 1)];
         }
 
         /// <summary>
@@ -100,9 +88,8 @@ namespace DTXMania.Game.Lib.Song
         /// chart <see cref="GetCurrentDifficultyChart"/> resolves for it
         /// (HPA-732). Score slots are keyed by position in
         /// <see cref="GetDifficultySlotCharts"/>, but the cursor is not always
-        /// that position: single-chart songs and songs without drum-level
-        /// charts resolve the same chart for every cursor, and a cursor past
-        /// the last slot chart clamps onto the final chart. Reading
+        /// that position: a cursor past the last slot chart clamps onto the
+        /// final chart. Reading
         /// <c>Scores[cursor]</c> in those cases shows another chart's score —
         /// or none — for the chart actually played. Returns the cursor
         /// unchanged when it is outside the score-slot range or no chart
@@ -129,6 +116,26 @@ namespace DTXMania.Game.Lib.Song
             var slot = charts.GetDifficultySlotCharts()
                 .FindIndex(candidate => ReferenceEquals(candidate, chart));
             return slot >= 0 ? slot : difficultyCursor;
+        }
+
+        /// <summary>
+        /// The next difficulty slot of a song in the given direction (1 or -1), counted
+        /// from the chart it shows for the cursor and wrapping around. Null when the song
+        /// has fewer than two difficulties, so there is nothing to step to.
+        /// </summary>
+        internal static int? StepDifficulty(this SongListNode? node, int difficultyCursor, int direction)
+        {
+            var scores = node?.Scores;
+            if (scores == null || scores.Count(score => score != null) < 2)
+                return null;
+
+            int slot = Math.Clamp(node.ResolveEffectiveDifficultyIndex(difficultyCursor), 0, scores.Length - 1);
+            do
+            {
+                slot = (slot + direction + scores.Length) % scores.Length;
+            }
+            while (scores[slot] == null);
+            return slot;
         }
 
         /// <summary>

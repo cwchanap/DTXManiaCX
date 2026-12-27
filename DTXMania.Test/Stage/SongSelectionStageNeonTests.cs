@@ -24,6 +24,7 @@ using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Moq;
 using Xunit;
@@ -78,6 +79,27 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.NotEqual(Color.Transparent, main.BackgroundColor);
         screen.Click(TabCentre(SongSelectionTab.RecentPlays));
         Assert.Equal(SongSelectionTab.AllSongs, screen.Read().Tab);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel, 192, 288)]
+    [InlineData(SongSelectionTab.ByArtist, 0, 480)]
+    public void TheClassicIconStrip_ShouldDrawTheIconOfTheTab(SongSelectionTab tab, int x, int y)
+    {
+        var screen = Enter(new NeonSkinMock { Missing = TexturePath.NeonHeader });
+        var icons = new Mock<ITexture>();
+        SetPrivateField(screen.Stage, "_tabIcons", icons.Object);
+        SetPrivateField(screen.Stage, "_whitePixel", null);
+
+        InvokePrivateMethod(screen.Stage, "DrawTabBar", (SpriteBatch)null!);
+
+        icons.Verify(texture => texture.Draw(
+            It.IsAny<SpriteBatch>(),
+            It.Is<Rectangle>(target => target.X == SongSelectionUILayout.Tabs.X
+                + (int)tab * SongSelectionUILayout.Tabs.IconPitch),
+            new Rectangle(x, y, 96, 96),
+            It.IsAny<Color>(), 0f, Vector2.Zero, SpriteEffects.None, 0f), Times.Once);
+        SetPrivateField(screen.Stage, "_tabIcons", null);
     }
 
     [Fact]
@@ -574,7 +596,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     }
 
     private static Point TabCentre(SongSelectionTab tab) => SongSelectionNeonLayout.Tabs
-        .Slot(SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab), captions: false)
+        .Slot(SongSelectionNeonLayout.Tabs.Cells.Select(cell => cell.Tab).ToList().IndexOf(tab))
         .Center;
 
     private record struct ScreenState(

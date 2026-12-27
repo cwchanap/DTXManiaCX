@@ -1,0 +1,635 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using DTXMania.Game;
+using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Filtering;
+using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Game.Lib.UI.Components;
+using Moq;
+using static DTXMania.Test.TestData.ReflectionHelpers;
+using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
+
+namespace DTXMania.Test.Stage;
+
+/// <summary>
+/// The By level and By artist tabs: folders made from the loaded library, browsed like the
+/// folders of All Songs.
+/// </summary>
+[Trait("Category", "Unit")]
+public class SongSelectionStageFolderTabTests
+{
+    private const int FloorTom = 7;
+    private const int HiHat = 1;
+
+    #region Browsing
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel, "Level 0.00 – 2.99|Level 7.00 – 7.49|Level 8.00 – 8.19|Random Select")]
+    [InlineData(SongSelectionTab.ByArtist, "Crane Unit|Signal Coast|Random Select")]
+    public void SwitchToTab_ShouldShowTheFoldersOfTheLibrary(SongSelectionTab tab, string expected)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+
+        screen.Go(tab);
+
+        Assert.Equal(expected.Split('|'), screen.Titles);
+        Assert.Equal("", screen.Breadcrumb);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void Activate_OnAFolder_ShouldOpenItAndBackShouldSelectItAgain(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(tab);
+        screen.Select(1);
+        var folder = screen.Selected!;
+
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal(NodeType.BackBox, screen.Selected!.Type);
+        Assert.Equal(
+            new[] { ".." }.Concat(folder.Children.Select(song => song.DisplayTitle)).Append("Random Select"),
+            screen.Titles);
+
+        screen.Send(InputCommandType.Back);
+
+        Assert.Same(folder, screen.Selected);
+        screen.VerifyNoTransition();
+    }
+
+    [Fact]
+    public void Activate_OnTheBackRow_ShouldLeaveTheFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.Select(2);
+        screen.Send(InputCommandType.Activate);
+
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal("Level 8.00 – 8.19", screen.Selected!.Title);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void Back_AtTheTopOfANewTab_ShouldGoToTheTitle(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        screen.Go(tab);
+
+        screen.Send(InputCommandType.Back);
+
+        screen.Stages.Verify(
+            stages => stages.ChangeStage(StageType.Title, It.IsAny<IStageTransition>()), Times.Once);
+    }
+
+    [Fact]
+    public void EachFolderTab_ShouldKeepItsOwnPlace()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.Select(1);
+        screen.Send(InputCommandType.Activate);
+
+        screen.Go(SongSelectionTab.ByArtist);
+        Assert.Contains("Crane Unit", screen.Titles);
+
+        screen.Go(SongSelectionTab.ByLevel);
+        Assert.Equal(new[] { "..", "Paper", "Solar Veil", "Random Select" }, screen.Titles);
+    }
+
+    [Fact]
+    public void ReconcileLibrarySnapshot_ShouldRebuildTheOpenFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.Select(1);
+        screen.Send(InputCommandType.Activate);
+
+        screen.Load(SolarVeil(), Paper());
+
+        Assert.Equal(new[] { "..", "Paper", "Solar Veil", "Random Select" }, screen.Titles);
+    }
+
+    [Fact]
+    public void ReconcileLibrarySnapshot_WhileAnotherTabShows_ShouldKeepTheOpenFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Select(0);
+        screen.Send(InputCommandType.Activate);
+        screen.Go(SongSelectionTab.AllSongs);
+
+        screen.Load(SolarVeil(), Paper());
+        screen.Load(SolarVeil(), Paper(), Song("Second", 9, "Signal Coast", 300));
+        screen.Go(SongSelectionTab.ByArtist);
+
+        Assert.Equal(new[] { "..", "Second", "Solar Veil", "Random Select" }, screen.Titles);
+    }
+
+    [Fact]
+    public void ReconcileLibrarySnapshot_WhenTheOpenFolderIsGone_ShouldShowTheTopLevel()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByArtist);
+        screen.Select(1);
+        screen.Send(InputCommandType.Activate);
+
+        screen.Load(Paper());
+
+        Assert.Equal(new[] { "Crane Unit", "Random Select" }, screen.Titles);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void AnEmptyLibrary_ShouldShowTheMessageOfAllSongs(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load();
+        var allSongs = screen.StatusMessage;
+        Assert.NotNull(allSongs);
+
+        screen.Go(tab);
+
+        Assert.Equal(allSongs, screen.StatusMessage);
+        Assert.True(screen.Display.ShowEmptyListMessage);
+        Assert.True(screen.Preview.Visible);
+    }
+
+    #endregion
+
+    #region Search & Filter
+
+    [Fact]
+    public void AnAllSongsFilter_ShouldNotTouchTheNewTabs()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "Paper" });
+        Assert.Equal(new[] { "Paper" }, screen.Titles);
+
+        screen.Go(SongSelectionTab.ByArtist);
+        Assert.Equal(new[] { "Crane Unit", "Signal Coast", "Random Select" }, screen.Titles);
+        screen.Select(1);
+        screen.Send(InputCommandType.Activate);
+        Assert.Equal(new[] { "..", "Solar Veil", "Random Select" }, screen.Titles);
+        Assert.Equal("", screen.StatusPanel.FolderHint);
+
+        screen.Send(InputCommandType.Back);
+        Assert.Equal("Signal Coast", screen.Selected!.Title);
+
+        screen.Go(SongSelectionTab.AllSongs);
+        Assert.Equal(new[] { "Paper" }, screen.Titles);
+    }
+
+    [Fact]
+    public void AFilterWithoutResults_ShouldKeepItsMessageOnAllSongs()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        InvokePrivateMethod(screen.Stage, "OnFilterApplied", screen.Stage,
+            SongFilterCriteria.Default with { SearchQuery = "nothing like it" });
+
+        screen.Go(SongSelectionTab.ByLevel);
+
+        Assert.Null(screen.StatusMessage);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.AllSongs)]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void FloorTomTwice_ShouldOpenSearchOnAllSongsFromEveryTab(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        screen.Go(tab);
+
+        screen.Hit(FloorTom, at: 1.0);
+        screen.Hit(FloorTom, at: 1.2);
+
+        Assert.Equal(SongSelectionTab.AllSongs, screen.Tabs.ActiveTab);
+        Assert.True(screen.Search.IsOpen);
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel)]
+    [InlineData(SongSelectionTab.ByArtist)]
+    public void OpenSearch_OnANewTab_ShouldDoNothing(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        screen.Go(tab);
+
+        screen.Send(InputCommandType.OpenSearch);
+
+        Assert.False(screen.Search.IsOpen);
+        Assert.Equal(tab, screen.Tabs.ActiveTab);
+    }
+
+    #endregion
+
+    #region Random
+
+    [Theory]
+    [InlineData(SongSelectionTab.ByLevel, "Paper|Paper|Solar Veil|Solar Veil|Solar Veil")]
+    [InlineData(SongSelectionTab.ByArtist, "Paper|Solar Veil")]
+    public void Random_AtTheTopOfANewTab_ShouldPickFromAllFolders(SongSelectionTab tab, string expected)
+    {
+        var screen = new Screen();
+        screen.Config.RandomSelectFromSubBox = false;
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(tab);
+
+        var candidates = InvokePrivateMethod<List<SongListNode>>(screen.Stage, "GetRandomCandidates")!;
+
+        Assert.Equal(expected.Split('|'), candidates.Select(song => song.Title).OrderBy(title => title));
+    }
+
+    [Fact]
+    public void Random_InsideAFolder_ShouldPickFromThatFolder()
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil(), Paper());
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.Select(2);
+        var folder = screen.Selected!;
+        screen.Send(InputCommandType.Activate);
+
+        Assert.Equal(
+            folder.Children,
+            InvokePrivateMethod<List<SongListNode>>(screen.Stage, "GetRandomCandidates")!);
+
+        screen.Select(screen.Titles.Length - 1);
+        screen.Send(InputCommandType.Activate);
+
+        Assert.InRange(screen.StartedChart!.DrumLevel, 800, 819);
+    }
+
+    [Fact]
+    public void Random_OnAllSongs_ShouldStillFollowTheSubBoxSetting()
+    {
+        var screen = new Screen();
+        screen.Load(SongSelectionStageTestFactory.Box("Box", "/library/box", SolarVeil()), Paper());
+
+        screen.Config.RandomSelectFromSubBox = false;
+        Assert.Single(InvokePrivateMethod<List<SongListNode>>(screen.Stage, "GetRandomCandidates")!);
+
+        screen.Config.RandomSelectFromSubBox = true;
+        Assert.Equal(2, InvokePrivateMethod<List<SongListNode>>(screen.Stage, "GetRandomCandidates")!.Count);
+    }
+
+    #endregion
+
+    #region Difficulty
+
+    [Theory]
+    [InlineData(InputCommandType.MoveLeft)]
+    [InlineData(InputCommandType.MoveRight)]
+    public void DifficultySteps_InALevelFolder_ShouldStayInRange(InputCommandType step)
+    {
+        var screen = new Screen();
+        screen.Load(Song("Three", 5, "Artist", 200, 705, 740));
+        screen.PreferDifficulty(4);
+        screen.OpenLevelFolderWith("Three", folderRow: 1);
+        Assert.Equal(740, screen.ShownChart!.DrumLevel);
+
+        screen.Send(step);
+        Assert.Equal(705, screen.ShownChart!.DrumLevel);
+
+        screen.Send(step);
+        Assert.Equal(740, screen.ShownChart!.DrumLevel);
+
+        screen.Send(InputCommandType.Activate);
+        Assert.Equal(740, screen.StartedChart!.DrumLevel);
+    }
+
+    [Fact]
+    public void HiHatTwice_InALevelFolder_ShouldStayInRange()
+    {
+        var screen = new Screen();
+        screen.Load(Song("Three", 5, "Artist", 200, 705, 740));
+        screen.PreferDifficulty(4);
+        screen.OpenLevelFolderWith("Three", folderRow: 1);
+
+        screen.Hit(HiHat, at: 1.0);
+        screen.Hit(HiHat, at: 1.2);
+
+        Assert.Equal(705, screen.ShownChart!.DrumLevel);
+    }
+
+    [Theory]
+    [InlineData(InputCommandType.MoveLeft)]
+    [InlineData(InputCommandType.MoveRight)]
+    public void DifficultySteps_WithOneChart_ShouldChangeNothing(InputCommandType step)
+    {
+        var screen = new Screen();
+        screen.Load(SolarVeil());
+        screen.PreferDifficulty(4);
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+        int events = 0;
+        screen.Display.DifficultyChanged += (_, _) => events++;
+        int sounds = screen.CursorSounds;
+
+        screen.Send(step);
+
+        Assert.Equal(4, screen.Difficulty);
+        Assert.Equal(4, screen.Display.CurrentDifficulty);
+        Assert.Equal(0, events);
+        Assert.Equal(sounds, screen.CursorSounds);
+    }
+
+    [Theory]
+    [InlineData(InputCommandType.MoveLeft, 1)]
+    [InlineData(InputCommandType.MoveRight, 0)]
+    public void DifficultySteps_WithTheCursorPastTheLastChart_ShouldStartFromTheShownChart(
+        InputCommandType step, int expected)
+    {
+        var screen = new Screen();
+        screen.Load(Song("Three", 5, "Artist", 200, 705, 740));
+        screen.PreferDifficulty(4);
+        screen.Select(0);
+        int sounds = screen.CursorSounds;
+
+        screen.Send(step);
+
+        Assert.Equal(expected, screen.Difficulty);
+        Assert.Equal(expected, screen.Display.CurrentDifficulty);
+        Assert.Equal(sounds + 1, screen.CursorSounds);
+    }
+
+    [Theory]
+    [InlineData(InputCommandType.MoveLeft)]
+    [InlineData(InputCommandType.MoveRight)]
+    public void DifficultySteps_WithoutDrumLevels_ShouldPlayTheHighlightedCard(InputCommandType step)
+    {
+        // Both have drum notes but no #DLEVEL, and the list has them in reverse file order.
+        var node = Song("Unrated", 6, "Artist", 0, 0);
+        node.DatabaseSong!.Charts = node.DatabaseSong.Charts.Reverse().ToList();
+        node.ExistingCharts = node.DatabaseSong.Charts.ToArray();
+        var slots = node.ExistingCharts.GetDifficultySlotCharts();
+        for (int slot = 0; slot < slots.Count; slot++)
+            node.SetScoreVariant(slot, 100, new SongScore { ChartId = slots[slot].Id });
+
+        var screen = new Screen();
+        screen.Load(node);
+        screen.Select(0);
+
+        for (int press = 1; press <= 2; press++)
+        {
+            screen.Send(step);
+
+            var shown = slots[press % 2];
+            Assert.Same(shown, screen.ShownChart);
+            Assert.Equal(press % 2, node.ResolveEffectiveDifficultyIndex(screen.Difficulty));
+            Assert.Equal(shown.Id, node.Scores[press % 2]!.ChartId);
+        }
+
+        screen.Send(step);
+        screen.Send(InputCommandType.Activate);
+        Assert.Same(slots[1], screen.StartedChart);
+    }
+
+    [Fact]
+    public void PassingASongWithFewerCharts_ShouldKeepThePreferredDifficulty()
+    {
+        var screen = new Screen();
+        screen.Load(Song("Three", 5, "Artist", 200, 705, 740), Paper());
+        screen.PreferDifficulty(2);
+
+        for (int row = 0; row < screen.Titles.Length; row++)
+            screen.Select(row);
+        screen.Go(SongSelectionTab.ByLevel);
+        screen.Select(1);
+
+        Assert.Equal(2, screen.Difficulty);
+    }
+
+    #endregion
+
+    #region Scores and bookmarks
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(80)]
+    public void ALateScore_ShouldReachTheEntryWhenItIsSelected(int playSpeed)
+    {
+        var song = SolarVeil();
+        var screen = new Screen();
+        screen.Load(song, Paper());
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+        var entry = screen.Selected!;
+
+        screen.Select(0);
+        song.SetScoreVariant(1, playSpeed, new SongScore { PlayCount = 1, ClearCount = 1, BestScore = 777 });
+        screen.Select(2);
+
+        Assert.Same(entry, screen.Selected);
+        Assert.Equal(777, entry.ScoreVariants[new ScoreVariantKey(0, playSpeed)].BestScore);
+    }
+
+    [Fact]
+    public void ALateScore_ShouldReachTheSelectedEntryWithTheNextUpdate()
+    {
+        var song = SolarVeil();
+        var screen = new Screen();
+        screen.Load(song);
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 1);
+
+        song.SetScoreVariant(1, 100, new SongScore { PlayCount = 1, BestScore = 777 });
+        screen.Frame();
+
+        Assert.Equal(777, screen.Selected!.Scores[0]!.BestScore);
+    }
+
+    [Fact]
+    public async Task ABookmark_InALevelFolder_ShouldShowEverywhereAndUndoAFailedWrite()
+    {
+        var write = new TaskCompletionSource();
+        var song = SolarVeil();
+        var screen = new Screen((_, _, _) => write.Task);
+        screen.Load(song);
+        screen.OpenLevelFolderWith("Solar Veil", folderRow: 0);
+
+        InvokePrivateMethod(screen.Stage, "ToggleBookmarkForSelectedSong");
+
+        Assert.True(screen.Selected!.DatabaseSong!.IsBookmarked);
+        Assert.True(song.DatabaseSong!.IsBookmarked);
+
+        write.SetException(new IOException("disk full"));
+        await screen.WaitFor(() => !song.DatabaseSong.IsBookmarked);
+
+        Assert.False(screen.Selected!.DatabaseSong!.IsBookmarked);
+    }
+
+    #endregion
+
+    /// <summary>Charts at 2.45, 7.35 and 8.15.</summary>
+    private static SongListNode SolarVeil() => Song("Solar Veil", 1, "Signal Coast", 245, 735, 815);
+
+    /// <summary>Charts at 7.10 and 8.10.</summary>
+    private static SongListNode Paper() => Song("Paper", 2, "Crane Unit", 710, 810);
+
+    private static SongListNode Song(string title, int id, string artist, params int[] levels)
+    {
+        var song = new SongEntity { Id = id, Title = title, Artist = artist };
+        song.Charts = levels.Select((level, index) => new SongChart
+        {
+            Id = id * 10 + index,
+            Song = song,
+            SongId = id,
+            FilePath = Path.Combine(Path.GetTempPath(), "folder-tab-tests", $"{title}-{index}.dtx"),
+            HasDrumChart = true,
+            DrumLevel = level
+        }).ToList();
+        var node = new SongListNode
+        {
+            Type = NodeType.Score,
+            Title = title,
+            DatabaseSongId = id,
+            DatabaseSong = song,
+            DatabaseChart = song.Charts.First(),
+            ExistingCharts = song.Charts.ToArray()
+        };
+        for (int slot = 0; slot < levels.Length; slot++)
+            node.SetScoreVariant(slot, 100, new SongScore { ChartId = id * 10 + slot });
+        return node;
+    }
+
+    /// <summary>The stage with a real list and panels, driven by commands and pad hits.</summary>
+    private sealed class Screen
+    {
+        private readonly UILabel _breadcrumb = new();
+        private long _version;
+        private Task<List<SongListNode>> _query = Task.FromResult(new List<SongListNode>());
+
+        public Screen(Func<SongLibrary, int, bool, Task>? setBookmarkAsync = null)
+        {
+            var game = CreateGame(totalGameTime: 2.0, lastStageTransitionTime: 0.0);
+            (Stage, Tabs) = SongSelectionStageTestFactory.CreateStageWithTabs(
+                game,
+                () => _query,
+                () => _query,
+                setBookmarkAsync ?? ((_, _, _) => Task.CompletedTask));
+            Stage.StageManager = Stages.Object;
+            SongSelectionStageTestFactory.AttachCoreUi(Stage, Display, StatusPanel, Preview, _breadcrumb);
+
+            var config = new Mock<IConfigManager>();
+            config.SetupGet(manager => manager.Config).Returns(Config);
+            SetPrivateField(Stage, "_configManager", config.Object);
+            SetPrivateField(Stage, "_font", Mock.Of<IFont>());
+            var cursor = new Mock<ISound>();
+            cursor.Setup(sound => sound.Play(It.IsAny<float>())).Callback(() => CursorSounds++);
+            SetPrivateField(Stage, "_cursorMoveSound", cursor.Object);
+            Search = new SongSearchFilterModal(Mock.Of<ITextInputSource>());
+            SetPrivateField(Stage, "_searchFilterModal", Search);
+
+            Display.SelectionChanged += (sender, e) =>
+                InvokePrivateMethod(Stage, "OnSongSelectionChanged", sender!, e);
+            Display.DifficultyChanged += (sender, e) =>
+                InvokePrivateMethod(Stage, "OnDifficultyChanged", sender!, e);
+            SetPrivateField(Stage, "_currentPhase", StagePhase.Normal);
+            Stage.InstallTestBackgroundScope();
+        }
+
+        public SongSelectionStage Stage { get; }
+        public SongSelectionTabs Tabs { get; }
+        public Mock<IStageManager> Stages { get; } = new();
+        public SongListDisplay Display { get; } = new();
+        public SongStatusPanel StatusPanel { get; } = new();
+        public PreviewImagePanel Preview { get; } = new();
+        public SongSearchFilterModal Search { get; }
+        public ConfigData Config { get; } = new();
+        public int CursorSounds { get; private set; }
+
+        public string Breadcrumb => _breadcrumb.Text;
+        public string[] Titles => Display.CurrentList.Select(row => row.Title).ToArray();
+        public SongListNode? Selected => Display.SelectedSong;
+        public int Difficulty => GetPrivateField<int>(Stage, "_currentDifficulty");
+        public SongChart? ShownChart => Selected.GetCurrentDifficultyChart(Difficulty);
+        public string? StatusMessage => Stage.ResolveCurrentStatusMessage().Message;
+
+        public SongChart? StartedChart => Stages.Invocations
+            .SelectMany(call => call.Arguments)
+            .OfType<SongPlayRequest>()
+            .Select(request => request.Song.GetCurrentDifficultyChart(request.Difficulty))
+            .LastOrDefault();
+
+        public void Load(params SongListNode[] rootNodes)
+        {
+            InvokePrivateMethod(Stage, "ReconcileLibrarySnapshot", new SongLibrarySnapshot(
+                ++_version, rootNodes, new[] { Path.GetTempPath() }, rootNodes.Length, rootNodes.Length));
+            Frame();
+        }
+
+        public void Frame() => InvokePrivateMethod(Stage, "OnUpdate", 0.016);
+
+        public void Go(SongSelectionTab tab)
+        {
+            InvokePrivateMethod(Stage, "SwitchToTab", tab);
+            Frame();
+        }
+
+        public void Select(int row) => Display.SelectedIndex = row;
+
+        public void Send(InputCommandType command) =>
+            InvokePrivateMethod(Stage, "ExecuteInputCommand", new InputCommand(command, 0));
+
+        public void Hit(int lane, double at)
+        {
+            SetPrivateField(Stage, "_elapsedTime", at);
+            InvokePrivateMethod(Stage, "HandlePadLaneHit", lane);
+        }
+
+        public void PreferDifficulty(int difficulty)
+        {
+            Display.CurrentDifficulty = difficulty;
+            SetPrivateField(Stage, "_currentDifficulty", difficulty);
+        }
+
+        public void OpenLevelFolderWith(string title, int folderRow)
+        {
+            Go(SongSelectionTab.ByLevel);
+            Select(folderRow);
+            Send(InputCommandType.Activate);
+            Select(Array.IndexOf(Titles, title));
+        }
+
+        public async Task WaitFor(Func<bool> condition)
+        {
+            for (int i = 0; i < 400 && !condition(); i++)
+            {
+                await Task.Delay(5);
+                Stage.Update(0.016);
+            }
+            Assert.True(condition());
+        }
+
+        public void VerifyNoTransition() => Assert.Empty(Stages.Invocations);
+    }
+}

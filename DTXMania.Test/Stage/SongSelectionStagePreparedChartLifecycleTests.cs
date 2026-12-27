@@ -23,8 +23,7 @@ namespace DTXMania.Test.Stage;
 public sealed class SongSelectionStagePreparedChartLifecycleTests
 {
     // HPA-802 review round 1: backward difficulty cycling (status-panel Left) must
-    // route through the same prepared cleanup as OnDifficultyChanged — the manual
-    // path used to change the difficulty while the prepared preview kept playing.
+    // clear the prepared preview like a step forward.
     [Fact]
     public void CycleDifficulty_WhenBackwardCyclingLeavesPreparedDifficulty_ShouldClearPreparationAndRestoreOrdinaryPreview()
     {
@@ -48,7 +47,10 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             var soundObj = sound.Object;
             resourceManager.Setup(x => x.TryLoadSound(previewPath, out soundObj)).Returns(true);
             var stage = CreatePreparedStage(root, node, resourceManager.Object);
-            AttachCoreUi(stage, display: new SongListDisplay(), statusPanel: new SongStatusPanel());
+            var display = new SongListDisplay();
+            display.DifficultyChanged += (sender, e) =>
+                InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
+            AttachCoreUi(stage, display: display, statusPanel: new SongStatusPanel());
             SetPrivateField(stage, "_selectedSong", node);
             SetPrivateField(stage, "_currentDifficulty", 0);
 
@@ -98,7 +100,10 @@ public sealed class SongSelectionStagePreparedChartLifecycleTests
             resourceManager.Setup(x => x.TryLoadSound(previewPath, out soundObj)).Returns(true);
             var stage = CreateStage();
             SetPrivateField(stage, "_resourceManager", resourceManager.Object);
-            AttachCoreUi(stage, display: new SongListDisplay(), statusPanel: new SongStatusPanel());
+            var display = new SongListDisplay { CurrentList = [node] };
+            display.DifficultyChanged += (sender, e) =>
+                InvokePrivateMethod(stage, "OnDifficultyChanged", sender!, e);
+            AttachCoreUi(stage, display: display, statusPanel: new SongStatusPanel());
             SetPrivateField(stage, "_selectedSong", node);
             SetPrivateField(stage, "_currentDifficulty", 0);
             InvokePrivateMethod(

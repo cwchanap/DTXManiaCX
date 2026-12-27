@@ -99,7 +99,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _footer = new NeonFooter(fonts, keys);
             _guide = new NeonDrumGuide(fonts);
             _tabCaptions = SongSelectionNeonLayout.Tabs.Cells
-                .Select(cell => fonts.Label(NeonFace.Bold11, cell.Caption))
+                .Select(cell => fonts.Label(NeonFace.Caps10, cell.Caption))
                 .ToArray();
 
             graphicsManager.DeviceReset += OnDeviceReset;
@@ -222,35 +222,38 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             var cells = SongSelectionNeonLayout.Tabs.Cells;
 
             for (int i = 0; i < cells.Count; i++)
-                DrawTabArt(SongSelectionNeonLayout.Tabs.Slot(i, captions), active: false);
+                DrawTabArt(SongSelectionNeonLayout.Tabs.Slot(i), active: false);
 
             if (_tabSlide.IsPlaced)
-                DrawTabArt(SongSelectionNeonLayout.Tabs.Highlight(_tabSlide.Position, captions), active: true);
+                DrawTabArt(SongSelectionNeonLayout.Tabs.Highlight(_tabSlide.Position), active: true);
 
             for (int i = 0; i < cells.Count; i++)
             {
                 bool active = cells[i].Tab == _state.Tab;
-                var slot = SongSelectionNeonLayout.Tabs.Slot(i, captions);
-                var caption = captions ? _tabCaptions[i] : null;
-                var (icon, textLeft) = NeonIconCells.CenterIconText(
-                    new Vector2(slot.Center.X, SongSelectionNeonLayout.Tabs.ContentCenterY),
+                var slot = SongSelectionNeonLayout.Tabs.Slot(i);
+                var (icon, _) = NeonIconCells.CenterIconText(
+                    SongSelectionNeonLayout.Tabs.IconCenter(slot, captions),
                     SongSelectionNeonLayout.Tabs.IconSize(captions, active),
-                    caption?.Size.X ?? 0f);
-
+                    textWidth: 0f);
                 _canvas.Icon(cells[i].Icon, icon, Color.White);
+                if (!captions)
+                    continue;
+
+                var center = SongSelectionNeonLayout.Tabs.CaptionCenter(slot, active);
                 if (active)
                 {
-                    _canvas.SlantedText(caption, textLeft + new Vector2(-1f, 0f), NeonPalette.TabGlow);
-                    _canvas.SlantedText(caption, textLeft + new Vector2(1f, 0f), NeonPalette.TabGlow);
+                    _canvas.Text(_tabCaptions[i], center + new Vector2(-1f, 0f), NeonPalette.TabGlow, NeonAlign.Center);
+                    _canvas.Text(_tabCaptions[i], center + new Vector2(1f, 0f), NeonPalette.TabGlow, NeonAlign.Center);
                 }
-                _canvas.SlantedText(caption, textLeft, active ? Color.White : NeonPalette.TabCaption);
+                _canvas.Text(
+                    _tabCaptions[i], center, active ? Color.White : NeonPalette.TabCaption, NeonAlign.Center);
             }
         }
 
         private void DrawTabArt(Rectangle slot, bool active)
         {
-            // Captioned slots are wider than the art: its slanted ends stay, its middle stretches.
-            const int end = 44;
+            // The art's slanted ends stay; its middle takes the slot's width.
+            const int end = SongSelectionNeonLayout.Tabs.ArtEnd;
             _canvas.Sliced(
                 active ? TexturePath.NeonTabActive : TexturePath.NeonTab,
                 SongSelectionNeonLayout.Tabs.ArtBounds(slot, active), end, end);

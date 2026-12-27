@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Linq;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.UI.Layout;
@@ -66,7 +65,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             bool allSongs = tab == SongSelectionTab.AllSongs;
             return new(
                 allSongs,
-                SongSelectionNeonLayout.Tabs.Cells.Single(cell => cell.Tab == tab).Heading,
+                SongSelectionNeonLayout.Tabs.For(tab).Heading,
                 allSongs ? filterSummary : "",
                 position.ToString("00", CultureInfo.InvariantCulture),
                 " / " + songCount.ToString("00", CultureInfo.InvariantCulture));

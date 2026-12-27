@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
@@ -67,7 +68,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return targets;
 
             for (int index = 0; index < Tabs.Cells.Count; index++)
-                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index, captions), Tabs.Cells[index].Tab));
+                targets.Add(new(NeonTargetKind.Tab, Tabs.Slot(index), Tabs.Cells[index].Tab));
             targets.Add(new(NeonTargetKind.DrumHints, Header.DrumHints));
             targets.Add(new(NeonTargetKind.KeyboardHints, Header.KeyboardHints));
             if (allSongs)
@@ -92,12 +93,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>An open overlay takes the tabs and the hint switch from sight and from clicks.</summary>
             public static bool ControlsShown(bool overlayOpen) => !overlayOpen;
 
-            public static readonly Point SwitchArtPosition = new(564, 11);
-            public static readonly Rectangle DrumHints = new(574, 21, 56, 32);
-            public static readonly Rectangle KeyboardHints = new(633, 21, 56, 32);
+            public static readonly Point SwitchArtPosition = new(524, 11);
+            public static readonly Rectangle DrumHints = new(534, 21, 56, 32);
+            public static readonly Rectangle KeyboardHints = new(593, 21, 56, 32);
 
             /// <summary>The drum icon on the switch; the art already has the keyboard glyph.</summary>
-            public static readonly Rectangle DrumPicture = new(586, 21, 31, 31);
+            public static readonly Rectangle DrumPicture = new(546, 21, 31, 31);
         }
 
         public static class Tabs
@@ -110,30 +111,36 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly IReadOnlyList<(SongSelectionTab Tab, NeonIcon Icon, string Caption, string Heading)>
                 Cells = new[]
                 {
-                    (SongSelectionTab.AllSongs, NeonIcon.AllSongs, "ALL SONGS", ""),
+                    (SongSelectionTab.AllSongs, NeonIcon.AllSongs, "ALL", ""),
                     (SongSelectionTab.RecentPlays, NeonIcon.Recent, "RECENT", "RECENTLY PLAYED"),
-                    (SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS")
+                    (SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS"),
+                    (SongSelectionTab.ByLevel, NeonIcon.Difficulty, "LEVEL", "BY LEVEL"),
+                    (SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST")
                 };
 
-            /// <summary>Y of the icon, and of the caption beside it.</summary>
-            public const float ContentCenterY = 37f;
+            /// <summary>The fixed ends of the slot art; the part between them is stretched.</summary>
+            public const int ArtEnd = 44;
 
-            public static Rectangle Slot(int index, bool captions)
-            {
-                int width = captions ? 170 : 116;
-                int slotsAfter = Cells.Count - 1 - index;
-                return new Rectangle(1244 - width - slotsAfter * (width + 4), 0, width, 74);
-            }
+            private const int Width = 79;
+            private const int Pitch = Width + 4;
+            private const int Right = 1244;
+            private const float CenterY = 37f;
+            private const float SlantDegrees = 14f;
 
-            /// <summary>
-            /// The active tab's highlight on its way between slots. The position is in slots, so
-            /// a caption switch keeps the highlight on its tab.
-            /// </summary>
-            public static Rectangle Highlight(float position, bool captions)
+            public static (SongSelectionTab Tab, NeonIcon Icon, string Caption, string Heading) For(
+                SongSelectionTab tab) => Cells.Single(cell => cell.Tab == tab);
+
+            /// <summary>The slots end at the right edge. Seven of them fit beside the hint switch.</summary>
+            public static Rectangle Slot(int index) => Slot(index, Cells.Count);
+
+            internal static Rectangle Slot(int index, int count) =>
+                new(Right - Width - (count - 1 - index) * Pitch, 0, Width, 74);
+
+            /// <summary>The active tab's highlight on its way between slots. The position is in slots.</summary>
+            public static Rectangle Highlight(float position)
             {
-                int from = Math.Clamp((int)position, 0, Cells.Count - 2);
-                var slot = Slot(from, captions);
-                slot.X = (int)MathF.Round(MathHelper.Lerp(slot.X, Slot(from + 1, captions).X, position - from));
+                var slot = Slot(0);
+                slot.X = (int)MathF.Round(slot.X + position * Pitch);
                 return slot;
             }
 
@@ -142,7 +149,18 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new(slot.X - 16, 0, slot.Width + 32, active ? 100 : 74);
 
             public static int IconSize(bool captions, bool active) =>
-                captions ? (active ? 42 : 37) : (active ? 53 : 45);
+                captions ? (active ? 37 : 34) : (active ? 53 : 45);
+
+            public static Vector2 IconCenter(Rectangle slot, bool captions) =>
+                OnSlant(slot, captions ? 32f : CenterY);
+
+            /// <summary>The caption stands under the icon.</summary>
+            public static Vector2 CaptionCenter(Rectangle slot, bool active) =>
+                OnSlant(slot, active ? 56f : 54.5f);
+
+            /// <summary>The middle of a slot at a height: the slots lean to the right.</summary>
+            private static Vector2 OnSlant(Rectangle slot, float y) =>
+                new(Slanted(slot.Center.X, y, CenterY, SlantDegrees), y);
         }
 
         public static class ListHeader
