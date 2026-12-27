@@ -73,9 +73,9 @@ namespace DTXMania.Test.Resources
             ("Kanit-Medium", "Kanit-Medium.ttf", new[] { 13, 19 }),
             ("Kanit-Bold", "Kanit-Bold.ttf", new[] { 11, 13, 15, 18 }),
             ("Kanit-Black", "Kanit-Black.ttf", new[] { 12, 17, 19 }),
-            ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 15, 18, 23, 26, 31, 33, 38, 47, 63 }),
-            ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10 }),
-            ("Tomorrow", "Tomorrow-Bold.ttf", new[] { 16 })
+            ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 14, 15, 17, 18, 23, 26, 31, 32, 33, 38, 47, 63 }),
+            ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10, 14 }),
+            ("Tomorrow", "Tomorrow-Bold.ttf", new[] { 11, 12, 14, 16, 17 })
         };
 
         public static System.Collections.Generic.IEnumerable<object[]> NeonBakeCases =>
@@ -83,10 +83,15 @@ namespace DTXMania.Test.Resources
             from size in face.Sizes
             select new object[] { face.Family, face.FontFile, size };
 
-        [Fact]
-        public void TomorrowBake_ShouldHoldOnlyDigitsAndNumberSigns()
+        /// <summary>Tomorrow 14 writes the player's name; the other sizes write numbers only.</summary>
+        [Theory]
+        [InlineData(11)]
+        [InlineData(12)]
+        [InlineData(16)]
+        [InlineData(17)]
+        public void TomorrowNumberBake_ShouldHoldOnlyDigitsAndNumberSigns(int size)
         {
-            var regions = ReadRegions("Tomorrow-16.spritefont");
+            var regions = ReadRegions($"Tomorrow-{size}.spritefont");
             var declared = regions
                 .SelectMany(region => Enumerable.Range(region.Start, region.End - region.Start + 1))
                 .ToList();
@@ -154,7 +159,8 @@ namespace DTXMania.Test.Resources
             {
                 var first = ReadRegions($"{face.Family}-{face.Sizes[0]}.spritefont");
 
-                foreach (var size in face.Sizes)
+                // Tomorrow 14 writes a name, so it holds more than its number bakes.
+                foreach (var size in face.Sizes.Where(size => (face.Family, size) != ("Tomorrow", 14)))
                     Assert.Equal(first, ReadRegions($"{face.Family}-{size}.spritefont"));
             }
         }

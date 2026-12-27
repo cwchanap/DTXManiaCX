@@ -280,6 +280,27 @@
 /processorParam:TextureFormat=Compressed
 /build:Oxanium-15.spritefont
 
+#begin Oxanium-32.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Oxanium-32.spritefont
+
+#begin Oxanium-17.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Oxanium-17.spritefont
+
+#begin Oxanium-14.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:Oxanium-14.spritefont
+
 #begin Oxanium-12.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
@@ -287,12 +308,47 @@
 /processorParam:TextureFormat=Color
 /build:Oxanium-12.spritefont
 
+#begin SairaCondensed-14.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:SairaCondensed-14.spritefont
+
 #begin SairaCondensed-10.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
 /processorParam:PremultiplyAlpha=True
 /processorParam:TextureFormat=Color
 /build:SairaCondensed-10.spritefont
+
+#begin Tomorrow-17.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Tomorrow-17.spritefont
+
+#begin Tomorrow-14.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:Tomorrow-14.spritefont
+
+#begin Tomorrow-12.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:Tomorrow-12.spritefont
+
+#begin Tomorrow-11.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:Tomorrow-11.spritefont
 
 #begin Tomorrow-16.spritefont
 /importer:FontDescriptionImporter
