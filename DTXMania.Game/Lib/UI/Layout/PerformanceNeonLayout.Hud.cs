@@ -27,7 +27,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         #region Left column
 
         public static readonly Rectangle PlayerBox = new(20, 23, 245, 29);
-        private static readonly Vector2 PlayerCentre = new(142f, 37.5f);
+        private static readonly Vector2 PlayerCentre = new(142f, 38.5f);
 
         public static readonly ResultTextSlot PlayerName = new(
             NeonFace.Tomorrow14, new Color(0xd2, 0xea, 0xff), MaxWidth: 205);
@@ -39,7 +39,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle ScoreBox = new(19, 82, 248, 105);
 
         public static readonly ResultTextSlot Score = new(
-            NeonFace.Oxanium32, Color.White, new Vector2(141f, 152f), NeonAlign.Center,
+            NeonFace.Oxanium32, new Color(0xf2, 0xf7, 0xff), new Vector2(141f, 150f), NeonAlign.Center,
             MaxWidth: 232, Slanted: true);
 
         /// <summary>Digits and label; wide enough for four digits.</summary>
@@ -68,7 +68,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         public static ResultTextSlot CountLabel(int row) => new(
             NeonFace.Caps14, NeonPalette.ResultJudgement((JudgementType)row),
-            new Vector2(54f, CountRow(row).Center.Y), MaxWidth: 110, Slanted: true);
+            new Vector2(54f, CountRow(row).Center.Y), MaxWidth: 110);
 
         public static ResultTextSlot CountNumber(int row) => new(
             NeonFace.Tomorrow17, Color.White, new Vector2(239f, CountRow(row).Center.Y), NeonAlign.Right,
@@ -77,14 +77,15 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle LifeBox = new(31, 612, 208, 68);
 
         /// <summary>ui_icons.png's Skill bolt.</summary>
-        public static readonly Rectangle LifeIconBounds = new(42, 621, 30, 30);
+        public static readonly Rectangle LifeIconBounds = new(35, 615, 43, 43);
 
         public static readonly ResultTextSlot LifeValue = new(
-            NeonFace.Oxanium26, Color.White, new Vector2(82f, 636f), MaxWidth: 110);
+            NeonFace.Oxanium26, Color.White, new Vector2(82f, 636f), MaxWidth: 110, Slanted: true);
 
         /// <summary>The smaller percent sign, after a life value of this width.</summary>
         public static ResultTextSlot LifePercent(float valueWidth) => new(
-            NeonFace.Oxanium17, Color.White, new Vector2(LifeValue.Anchor.X + valueWidth + 2f, 640f));
+            NeonFace.Oxanium17, new Color(0xa9, 0xbc, 0xf0), new Vector2(LifeValue.Anchor.X + valueWidth + 2f, 637f),
+            Slanted: true);
 
         #endregion
 
@@ -118,7 +119,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle ArtistBox = new(1032, 291, 232, 26);
 
         public static readonly ResultTextSlot Artist = new(
-            NeonFace.Medium13, NeonPalette.Artist, new Vector2(SongCentre, 303f), NeonAlign.Center,
+            NeonFace.Medium13, NeonPalette.Artist, new Vector2(SongCentre, 304f), NeonAlign.Center,
             MaxWidth: 228);
 
         public static readonly Rectangle ChipBox = new(1059, 330, 179, 34);
@@ -126,22 +127,23 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>The loading screen's chip art, shrunk from its 42 px box to this 34 px one.</summary>
         public static readonly Rectangle ChipArtBounds = new(1033, 304, 231, 86);
 
-        private const int ChipPadding = 14;
+        private const int ChipNamePadding = 19;
+        private const int ChipLevelPadding = 18;
         private const int ChipGap = 10;
 
         public static readonly ResultTextSlot ChipName = new(
-            NeonFace.Black12, Color.White, new Vector2(ChipBox.Left + ChipPadding, ChipBox.Center.Y),
+            NeonFace.Black12, Color.White, new Vector2(ChipBox.Left + ChipNamePadding, ChipBox.Center.Y + 1),
             Slanted: true);
 
         public static readonly ResultTextSlot ChipLevel = new(
-            NeonFace.Oxanium17, Color.White, new Vector2(ChipBox.Right - ChipPadding, ChipBox.Center.Y),
+            NeonFace.Oxanium17, Color.White, new Vector2(ChipBox.Right - ChipLevelPadding, ChipBox.Center.Y - 1),
             NeonAlign.Right, Slanted: true);
 
         /// <summary>The level always shows whole; a long name is narrowed, then cut.</summary>
         public static (NeonLabel? Name, NeonLabel? Level) Chip(NeonFontSet fonts, string name, string level)
         {
             var levelLabel = ChipLevel.Fit(fonts, level);
-            var room = ChipBox.Width - 2 * ChipPadding - ChipGap - (levelLabel?.Width() ?? 0f);
+            var room = ChipBox.Width - ChipNamePadding - ChipLevelPadding - ChipGap - (levelLabel?.Width() ?? 0f);
             return ((ChipName with { MaxWidth = (int)MathF.Floor(room) }).Fit(fonts, name), levelLabel);
         }
 
@@ -151,28 +153,28 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle TempoIconBounds = new(1046, 378, 24, 24);
 
         public static readonly ResultTextSlot TempoValue = new(
-            NeonFace.Oxanium15, Color.White, new Vector2(1079f, 390f), MaxWidth: 90);
+            NeonFace.Oxanium15, new Color(0xd3, 0xeb, 0xff), new Vector2(1079f, 390f), MaxWidth: 90, Slanted: true);
 
         public static readonly ResultTextSlot ScrollValue = new(
-            NeonFace.Oxanium14, Color.White, new Vector2(1251f, 390f), NeonAlign.Right, MaxWidth: 70);
+            NeonFace.Oxanium14, new Color(0xd3, 0xeb, 0xff), new Vector2(1251f, 390f), NeonAlign.Right, MaxWidth: 70);
 
         /// <summary>The 2x2 grid between the rules right_panel.png holds.</summary>
         public static readonly Rectangle FactsBox = new(1041, 419, 215, 92);
 
         /// <summary>ui_icons.png's Combo.</summary>
-        public static readonly Rectangle MaxComboIconBounds = new(1058, 436, 22, 22);
+        public static readonly Rectangle MaxComboIconBounds = new(1056, 433, 26, 26);
         /// <summary><see cref="FastSlowIcon"/> of icons.png.</summary>
-        public static readonly Rectangle FastSlowIconBounds = new(1153, 433, 28, 28);
+        public static readonly Rectangle FastSlowIconBounds = new(1160, 432, 27, 27);
         /// <summary><see cref="AchievementIcon"/> of icons.png.</summary>
         public static readonly Rectangle RateIconBounds = new(1044, 470, 28, 28);
         /// <summary>ui_icons.png's Skill.</summary>
-        public static readonly Rectangle SkillIconBounds = new(1163, 473, 22, 22);
+        public static readonly Rectangle SkillIconBounds = new(1160, 470, 28, 28);
 
         private const float FactsTopRow = 447f;
         private const float FactsBottomRow = 484f;
 
         public static readonly ResultTextSlot MaxComboValue = new(
-            NeonFace.Tomorrow12, Color.White, new Vector2(1086f, FactsTopRow), MaxWidth: 64);
+            NeonFace.Tomorrow12, Color.White, new Vector2(1089f, FactsTopRow), MaxWidth: 64);
 
         public static readonly ResultTextSlot RateValue = new(
             NeonFace.Tomorrow11, Color.White, new Vector2(1076f, FactsBottomRow), MaxWidth: 84);
@@ -180,14 +182,16 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly ResultTextSlot SkillValue = new(
             NeonFace.Tomorrow11, Color.White, new Vector2(1190f, FactsBottomRow), MaxWidth: 64);
 
-        private const float FastSlowLeft = 1182f;
-        private const float FastSlowGap = 3f;
+        private const float FastSlowLeft = 1187f;
+        private const float FastSlowGap = 2f;
 
         private static readonly ResultTextSlot FastValue = new(
-            NeonFace.Tomorrow11, new Color(0x6d, 0xea, 0xff), new Vector2(FastSlowLeft, FactsTopRow),
-            MaxWidth: 30);
+            NeonFace.Tomorrow11, new Color(0x6d, 0xea, 0xff), new Vector2(FastSlowLeft, FactsTopRow));
 
-        /// <summary>FAST, the slash and SLOW with their slots, one after another.</summary>
+        /// <summary>
+        /// FAST, the slash and SLOW with their slots, one after another; all three shrink
+        /// together when the facts box cannot hold them.
+        /// </summary>
         public static IReadOnlyList<(NeonLabel? Label, ResultTextSlot Slot)> FastSlow(
             NeonFontSet fonts, string fast, string slow)
         {
@@ -197,11 +201,14 @@ namespace DTXMania.Game.Lib.UI.Layout
                 ("/", FastValue with { Color = Color.White }),
                 (slow, FastValue with { Color = new Color(0xff, 0x95, 0xc3) })
             };
+            float texts = parts.Sum(part => part.Slot.Fit(fonts, part.Text)?.Width() ?? 0f);
+            float room = FactsBox.Right - FastSlowLeft - 2 * FastSlowGap - 0.5f;
+            float scale = texts > room ? room / texts : 1f;
             float left = FastSlowLeft;
             return parts.Select(part =>
             {
-                var label = part.Slot.Fit(fonts, part.Text);
-                var slot = part.Slot with { Anchor = new Vector2(left, FactsTopRow) };
+                var slot = part.Slot with { Anchor = new Vector2(left, FactsTopRow), Scale = scale };
+                var label = slot.Fit(fonts, part.Text);
                 left += (label?.Width() ?? 0f) + FastSlowGap;
                 return (label, slot);
             }).ToArray();
@@ -210,10 +217,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle SongTimeBox = new(1044, 527, 212, 48);
 
         public static readonly ResultTextSlot ElapsedTime = new(
-            NeonFace.Oxanium14, Color.White, new Vector2(1046f, 562f), MaxWidth: 100);
+            NeonFace.Oxanium14, Color.White, new Vector2(1046f, 561f), MaxWidth: 100);
 
         public static readonly ResultTextSlot TotalTime = new(
-            NeonFace.Oxanium14, Color.White, new Vector2(1251f, 562f), NeonAlign.Right, MaxWidth: 100);
+            NeonFace.Oxanium14, Color.White, new Vector2(1251f, 561f), NeonAlign.Right, MaxWidth: 100);
 
         #endregion
 
