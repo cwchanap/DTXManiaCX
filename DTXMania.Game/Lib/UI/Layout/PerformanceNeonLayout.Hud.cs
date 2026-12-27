@@ -45,6 +45,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>Digits and label; wide enough for four digits.</summary>
         public static readonly Rectangle ComboBox = new(20, ComboDigitTop, 260, 134);
 
+        // The digits' ink inside their cells: where it starts below the cell top, and its height.
+        private const int ComboInkTop = 16;
         private const int ComboNumberHeight = 89;
 
         /// <summary>Where the first digit's pen starts, so that the number is centred.</summary>
@@ -56,7 +58,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The room the digits of a combo take, without their glow.</summary>
         public static Rectangle ComboNumberBox(int combo) => new(
-            (int)MathF.Floor(ComboPenStart(combo)), ComboDigitTop + 16, ComboWidth(combo), ComboNumberHeight);
+            (int)MathF.Floor(ComboPenStart(combo)), ComboDigitTop + ComboInkTop, ComboWidth(combo), ComboNumberHeight);
 
         public static readonly IReadOnlyList<string> CountLabels =
             new[] { "PERFECT", "GREAT", "GOOD", "POOR", "MISS" };

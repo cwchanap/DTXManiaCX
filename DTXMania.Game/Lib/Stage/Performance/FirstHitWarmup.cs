@@ -68,7 +68,7 @@ internal static class FirstHitWarmup
 
         // Pure layout calls also initialize static data and the glyph enumerator.
         _ = PerformanceUILayout.HitTimingFeedback.ProjectDelta(0);
-        _ = PerformanceUILayout.NxAttackEffectAssets.GetEffectOrigin(0);
+        _ = LaneGeometry.Classic.TimingNumberPosition(0, 1);
         var source = PerformanceUILayout.SpriteJudgementTextAssets.GetJudgementSource(JudgementType.Perfect);
         _ = PerformanceUILayout.SpriteJudgementTextAssets.GetLaneTextPosition(0, source);
         foreach (var _ in ComboDisplay.CalculateDrumComboGlyphs(1)) { }
