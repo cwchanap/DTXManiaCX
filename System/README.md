@@ -185,7 +185,7 @@ mockup. The cells inside the sheets are in `PerformanceNeonLayout.cs`.
 | `pad_strip.png` | 702x111 | (289, 609): the ten pad boxes, without pad pictures |
 | `hit_line.png` | 702x41 | (289, 561): line on rows 580-582 and its glow |
 | `chips.png` | 880x33 | eleven 80x33 cells (ten lanes, then the left pedal); the 62x15 body is 9 px inside |
-| `judgements.png` | 410x44 | 80x21 cells on a pitch of 82x23: five words, plain row then glow row |
+| `judgements.png` | 410x46 | 80x21 cells on a pitch of 82x23: five words, plain row then glow row |
 | `combo.png` | 1000x272 | digits in 100x120 cells, glow row then face row; "COMBO" at (0, 240) |
 | `left_panel.png` | 285x720 | (0, 0): shade, score box with "SCORE", count row backs |
 | `right_panel.png` | 285x720 | (995, 0): shade, section strip back and fact grid |
