@@ -55,10 +55,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private ManagedSpriteTexture? _drumChipsTexture;
         private bool _disposed = false;
 
-        // Null only in tests that skip the constructor, which then get today's lanes.
-        private readonly LaneGeometry? _geometry;
-        private LaneGeometry Geometry => _geometry ?? LaneGeometry.Classic;
-
         // Cached lane positions for performance
         private readonly Vector2[] _lanePositions;
         private readonly Color[] _laneColors;
@@ -93,7 +89,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>
         /// Judgement line Y position
         /// </summary>
-        public int JudgementY => Geometry.HitLineY;
+        public int JudgementY => LaneGeometry.Classic.HitLineY;
 
         /// <summary>
         /// Whether the renderer is ready to draw
@@ -133,11 +129,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         /// <param name="graphicsDevice">Graphics device for rendering</param>
         /// <param name="resourceManager">Resource manager for loading textures</param>
-        /// <param name="geometry">Lane positions and hit line; today's when omitted</param>
-        public NoteRenderer(
-            GraphicsDevice graphicsDevice, IResourceManager resourceManager, LaneGeometry? geometry = null)
+        public NoteRenderer(GraphicsDevice graphicsDevice, IResourceManager resourceManager)
         {
-            _geometry = geometry;
             _graphicsDevice = graphicsDevice ?? throw new ArgumentNullException(nameof(graphicsDevice));
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
             var theme = resourceManager.CurrentTheme ?? SkinTheme.Empty;
@@ -157,7 +150,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             for (int i = 0; i < PerformanceUILayout.LaneCount; i++)
             {
-                var laneX = Geometry.CentreX(i);
+                var laneX = LaneGeometry.Classic.CentreX(i);
                 _lanePositions[i] = new Vector2(laneX - DefaultNoteSize.X / 2, 0); // Center note in lane
                 _laneColors[i] = PerformanceUILayout.GetLaneColor(i, arcadeArtwork);
                 _laneFlashAlpha[i] = 0.0f; // Initialize flash alpha to 0
@@ -282,7 +275,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
 
-            if (IsNoteOutsideVisibleRange(noteY, JudgementY))
+            if (IsNoteOutsideVisibleRange(noteY))
                 return;
 
             // Get lane position and color
@@ -411,7 +404,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var noteY = GetNoteScreenY(note.TimeMs, currentSongTimeMs);
 
             // Skip notes that have passed the drop grace period or are entirely above screen
-            if (IsNoteOutsideVisibleRange(noteY, JudgementY))
+            if (IsNoteOutsideVisibleRange(noteY))
                 return;
 
             // Only draw overlay if we have drum chips texture with valid, non-disposed texture
@@ -546,9 +539,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         #endregion
 
-        internal static bool IsNoteOutsideVisibleRange(
-            double noteY, int hitLineY = PerformanceUILayout.JudgelineY) =>
-            LaneScroll.IsPastHitLine(noteY, hitLineY) || noteY < -DrumChipsSpriteHeight / 2.0;
+        internal static bool IsNoteOutsideVisibleRange(double noteY) =>
+            LaneScroll.IsPastHitLine(noteY, LaneGeometry.Classic.HitLineY) || noteY < -DrumChipsSpriteHeight / 2.0;
 
         #region Private Methods
 
@@ -585,7 +577,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (_laneFlashAlpha[i] > 0.0f)
                 {
                     // Get lane rectangle (full height)
-                    var laneRect = Geometry.LaneRectangle(i);
+                    var laneRect = LaneGeometry.Classic.LaneRectangle(i);
 
                     // Create semi-transparent white color based on flash alpha
                     var flashColor = Color.White * _laneFlashAlpha[i];

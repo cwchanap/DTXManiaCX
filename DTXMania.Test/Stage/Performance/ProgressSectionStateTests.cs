@@ -75,7 +75,7 @@ public class ProgressSectionStateTests
             Assert.Equal((1007, 8), (rect.X, rect.Width));
             Assert.InRange(rect.Height, 6, 7);
             if (section > 0)
-                Assert.InRange(PerformanceNeonLayout.SectionRect(section - 1, 8).Top - rect.Bottom, 1, 2);
+                Assert.Equal(2, PerformanceNeonLayout.SectionRect(section - 1, 8).Top - rect.Bottom);
         }
         Assert.Equal(20, PerformanceNeonLayout.SectionRect(0, 99).Width);
     }

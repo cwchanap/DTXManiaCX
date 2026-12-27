@@ -109,6 +109,20 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>A lane's chip in chips.png, lanes 0 to 9 in pad order.</summary>
         public static Rectangle ChipCell(int lane) => new(lane * 80, 0, 80, 33);
 
+        /// <summary>
+        /// Where a chip's cell is drawn for a note centred at <paramref name="noteY"/>: the
+        /// body is centred on the lane, and its middle row is <paramref name="noteY"/> rounded
+        /// half up, so at the note's own time it is the hit line's middle row.
+        /// </summary>
+        public static Rectangle ChipBounds(int lane, double noteY)
+        {
+            var cell = ChipCell(lane);
+            return new Rectangle(
+                Geometry.CentreX(lane) - ChipBodyOffset.X - ChipBody.X / 2,
+                (int)Math.Floor(noteY + 0.5) - ChipBodyOffset.Y - ChipBody.Y / 2,
+                cell.Width, cell.Height);
+        }
+
         /// <summary>The left pedal in the bass drum's colour.</summary>
         public static Rectangle ChipBassCell => ChipCell(10);
 

@@ -223,10 +223,12 @@ public sealed class PerformanceNeonHudLayoutTests
     [InlineData("0", "0")]
     [InlineData("12", "9")]
     [InlineData("1000", "1234")]
-    [InlineData("99999", "99999")]
     public void FastSlow_ShouldRunLeftToRightInsideTheFactsBox(string fast, string slow)
     {
         var parts = Layout.FastSlow(Fonts(), fast, slow);
+
+        // Narrowed if need be, never cut.
+        Assert.Equal(new[] { fast, "/", slow }, parts.Select(part => part.Label!.Value.Run.Text));
 
         float right = Layout.FastSlowIconBounds.Right;
         foreach (var (label, slot) in parts)

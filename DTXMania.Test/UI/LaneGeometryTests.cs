@@ -7,7 +7,6 @@ using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI.Layout;
-using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
@@ -83,19 +82,30 @@ public class LaneGeometryTests
     [InlineData(50)]
     [InlineData(100)]
     [InlineData(400)]
-    public void NoteRenderer_WithNeonGeometry_ShouldUseItsHitLine(int scrollSpeed)
+    public void Chips_Neon_BodyShouldBeCentredOnTheLaneAndTheHitLineAtTheNotesTime(int scrollSpeed)
     {
-        var renderer = ReflectionHelpers.CreateUninitialized<NoteRenderer>();
-        ReflectionHelpers.SetPrivateField(renderer, "_geometry", Neon);
+        var speed = LaneScroll.PixelsPerMs(scrollSpeed);
+        var noteY = LaneScroll.NoteY(Neon.HitLineY, speed, 5000, 5000);
 
-        renderer.SetScrollSpeed(scrollSpeed);
+        for (var lane = 0; lane < 10; lane++)
+        {
+            var cell = PerformanceNeonLayout.ChipBounds(lane, noteY);
+            var body = new Rectangle(cell.Location + PerformanceNeonLayout.ChipBodyOffset, PerformanceNeonLayout.ChipBody);
 
-        Assert.Equal(581, renderer.JudgementY);
-        Assert.Equal(581, renderer.GetNoteScreenY(5000, 5000), 6);
-        Assert.Equal((581 + 32) / renderer.ScrollPixelsPerMs, renderer.EffectiveLookAheadMs, 6);
-        Assert.False(renderer.ShouldDropNote(new Note { TimeMs = 5000 }, 5000 + 20 / renderer.ScrollPixelsPerMs - 1));
-        Assert.True(renderer.ShouldDropNote(new Note { TimeMs = 5000 }, 5000 + 20 / renderer.ScrollPixelsPerMs + 1));
+            Assert.Equal(new Point(80, 33), cell.Size);
+            Assert.Equal(NeonCentres[lane], body.Left + 31);
+            Assert.Equal(NeonCentres[lane], body.Right - 31);
+            // 15 rows: seven above the hit line's row and seven below.
+            Assert.Equal((581 - 7, 581 + 8), (body.Top, body.Bottom));
+        }
     }
+
+    [Theory]
+    [InlineData(100.49, 84)]
+    [InlineData(100.5, 85)]
+    [InlineData(-0.5, -16)]
+    public void Chips_Neon_ShouldRoundTheNoteHeightHalfUp(double noteY, int top) =>
+        Assert.Equal(top, PerformanceNeonLayout.ChipBounds(0, noteY).Top);
 
     [Fact]
     public void Sparks_WithNeonGeometry_ShouldStartOnEachLanesCentreAtTheHitLine()
