@@ -106,6 +106,7 @@ public sealed class PerformanceStageNeonTests
     public void ActivateTwiceInARow_ShouldLeaveNoReferenceBehind()
     {
         using var screen = new Screen();
+        var optional = screen.OfferOptionalArt();
 
         screen.Activate();
         var first = screen.Playfield;
@@ -115,6 +116,18 @@ public sealed class PerformanceStageNeonTests
         Assert.NotSame(first, screen.Playfield);
         screen.Stage.Deactivate();
         screen.Skin.AssertNothingHeld();
+
+        // A load hands out a new mock, but the jacket is one mock taken by both runs.
+        int jacketTaken = screen.Skin.Resources.Invocations.Count(call =>
+            call.Method.Name == nameof(IResourceManager.TryLoadTexture)
+            && (string)call.Arguments[0]! == TexturePath.ResultDefaultPreview);
+        Assert.Equal(2, jacketTaken);
+        Assert.Contains(optional, art => art.Path == TexturePath.GetDrumChipFireLanePath(0));
+        Assert.Contains(optional, art => art.Path == TexturePath.LagNumbers);
+        Assert.All(optional, art => art.Texture.Verify(
+            t => t.RemoveReference(),
+            Times.Exactly(art.Path == TexturePath.ResultDefaultPreview ? jacketTaken : 1),
+            art.Path));
     }
 
     #endregion
@@ -465,7 +478,8 @@ public sealed class PerformanceStageNeonTests
             .Select(call => (string)call.Arguments[0]!)
             .Where(path => path.Contains("7_neon_", StringComparison.Ordinal));
 
-        public void OfferOptionalArt() => new NeonPlayfieldRig { Skin = Skin }.OfferOptionalArt();
+        public IReadOnlyList<(string Path, Mock<ITexture> Texture)> OfferOptionalArt() =>
+            new NeonPlayfieldRig { Skin = Skin }.OfferOptionalArt();
 
         public Mock<ITexture> OfferShutter(int width, int height)
         {
