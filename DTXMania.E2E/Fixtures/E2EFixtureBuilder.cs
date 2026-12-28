@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using DTXMania.E2E.Support;
 using DTXMania.Game.Lib.Config;
 
@@ -71,6 +72,7 @@ public static class E2EFixtureBuilder
     public const string NeonBoxTitle = "E2E Neon Box";
     public const string NeonMultiSongTitle = "E2E Neon Multi";
     public const string NeonSoloSongTitle = "E2E Neon Solo";
+    public const string NeonAuthor = "E2E Author";
     private const string NeonBoxedSongTitle = "E2E Neon Boxed";
 
     /// <summary>Drum notes of the multi-chart song, by difficulty slot.</summary>
@@ -441,7 +443,15 @@ public static class E2EFixtureBuilder
                 string.Empty),
             Encoding.UTF8);
 
-        WriteNoteCountChart(Path.Combine(paths.DtxRoot, "NeonSolo"), "solo.dtx", NeonSoloSongTitle, 50, 9);
+        var soloDirectory = Path.Combine(paths.DtxRoot, "NeonSolo");
+        WriteNoteCountChart(soloDirectory, "solo.dtx", NeonSoloSongTitle, 50, 9);
+        File.WriteAllText(
+            Path.Combine(paths.AppDataRoot, "authors.json"),
+            JsonSerializer.Serialize(new
+            {
+                songs = new Dictionary<string, string> { [Path.Combine(soloDirectory, "solo.dtx")] = NeonAuthor },
+                folders = new Dictionary<string, string>()
+            }));
 
         return new E2EFixture(
             paths.RunRoot,
