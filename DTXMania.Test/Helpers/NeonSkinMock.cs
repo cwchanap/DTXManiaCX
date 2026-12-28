@@ -70,7 +70,11 @@ internal sealed class NeonSkinMock
         [TexturePath.NeonPlayTabLegend] = new Point(1000, 438),
         [TexturePath.NeonPlayTabJudgements] = new Point(995, 106),
         [TexturePath.NeonPlayTabCombo] = new Point(720, 224),
-        [TexturePath.NeonPlayTabParts] = new Point(1053, 151)
+        [TexturePath.NeonPlayTabParts] = new Point(1053, 151),
+        [TexturePath.NeonDrumMapPlate] = new Point(530, 196),
+        [TexturePath.NeonDrumMapBadge] = new Point(450, 150),
+        [TexturePath.NeonDrumMapChips] = new Point(576, 56),
+        [TexturePath.NeonDrumMapDialog] = new Point(776, 442)
     };
     public Mock<ITexture> Fallback { get; } = new();
     /// <summary>The white pixel last handed out by <c>CreateTextureFromColor</c>.</summary>
@@ -141,6 +145,18 @@ internal sealed class NeonSkinMock
         TexturePath.NeonPlayIcons
     }.Concat(NeonConstants("Graphics/7_neon_tab_"));
 
+    /// <summary>
+    /// Every drum mapping file it must load: its own drumkit_neon_* files, the drum set
+    /// picture, the song select sky, and the icon and pad sheets.
+    /// </summary>
+    public static IEnumerable<string> DrumMappingArtFiles() => new[]
+    {
+        TexturePath.NeonBackground,
+        TexturePath.DrumKitSet,
+        TexturePath.UiIcons,
+        TexturePath.PadCaps
+    }.Concat(NeonConstants("Graphics/drumkit_neon_"));
+
     private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.IsLiteral && field.Name.StartsWith("Neon", StringComparison.Ordinal))
@@ -182,7 +198,7 @@ internal sealed class NeonSkinMock
     {
         var resources = new Mock<IResourceManager>();
         var known = SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles())
-            .Concat(PerformanceArtFiles()).Concat(TabArtFiles()).ToHashSet();
+            .Concat(PerformanceArtFiles()).Concat(TabArtFiles()).Concat(DrumMappingArtFiles()).ToHashSet();
         // One setup for all files: Moq is slow at dozens of setups with an out parameter.
         resources.Setup(r => r.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny))
             .Returns(new TryLoadTextureResult((string path, out ITexture texture) =>

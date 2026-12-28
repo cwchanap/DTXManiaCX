@@ -387,7 +387,7 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
-        public void NeonConstants_ShouldBelongToASongSelectLoadingPerformanceOrResultFileGroup()
+        public void NeonConstants_ShouldBelongToOneScreensFileGroup()
         {
             var all = typeof(TexturePath)
                 .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -399,7 +399,8 @@ namespace DTXMania.Test.Resources
             var grouped = NeonConstants("Graphics/5_neon_")
                 .Concat(NeonConstants("Graphics/6_neon_"))
                 .Concat(NeonConstants("Graphics/7_neon_"))
-                .Concat(NeonConstants("Graphics/8_neon_")).ToList();
+                .Concat(NeonConstants("Graphics/8_neon_"))
+                .Concat(NeonConstants("Graphics/drumkit_neon_")).ToList();
 
             Assert.Equal(all.Count, grouped.Count);
             Assert.Equal(all.OrderBy(path => path), grouped.OrderBy(path => path));

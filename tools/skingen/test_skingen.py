@@ -10,6 +10,7 @@ from PIL import Image, ImageChops
 
 import generate_source
 import neon_art
+import neon_drum_mapping
 import neon_gameplay
 import neon_result
 import neon_song_select
@@ -479,6 +480,78 @@ class NeonTabArtTests(CodeDrawnArtChecks, unittest.TestCase):
             # A bar across the cut would fill the columns on both sides of it.
             sides = [wave.crop((x, 0, x + 1, h)).getextrema()[1] for x in (cut - 1, cut)]
             self.assertLessEqual(min(sides), 64)
+
+
+class NeonDrumMappingArtTests(CodeDrawnArtChecks, unittest.TestCase):
+    """DTXCX-90 drum mapping art: new drumkit_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder()
+                     for rel, builder in neon_drum_mapping.pieces(generate_source.LANE_COLORS)}
+
+    @staticmethod
+    def owns(path):
+        return path.startswith("Graphics/drumkit_neon_")
+
+    def art(self, name):
+        return self.built["Graphics/drumkit_neon_%s.png" % name]
+
+    def chip(self, name):
+        width, height = neon_drum_mapping.CHIP_CELL
+        left = neon_drum_mapping.CHIP_CELLS.index(name) * width
+        return self.art("chips").crop((left, 0, left + width, height))
+
+    def assert_clear_edges(self, image):
+        alpha = image.getchannel("A")
+        width, height = alpha.size
+        for box in ((0, 0, 1, height), (0, 0, width, 1), (width - 1, 0, width, height),
+                    (0, height - 1, width, height)):
+            self.assertEqual(alpha.crop(box).getextrema()[1], 0, box)
+
+    def test_glows_fade_inside_their_files_and_cells(self):
+        images = {"pad_flash": self.art("pad_flash"), "panel": self.art("dialog").crop(
+            (0, 0) + neon_drum_mapping.DIALOG_PANEL)}
+        cell = neon_drum_mapping.BADGE_CELL
+        for i in range(3):
+            images["badge %d" % i] = self.art("badge").crop((i * cell, 0, (i + 1) * cell, cell))
+        width, height = neon_drum_mapping.BUTTON_CELL
+        top = neon_drum_mapping.DIALOG_PANEL[1]
+        for i in range(4):
+            images["button %d" % i] = self.art("dialog").crop(
+                (i * width, top, (i + 1) * width, top + height))
+        for name in neon_drum_mapping.CHIP_CELLS:
+            images[name] = self.chip(name)
+        for name, image in images.items():
+            with self.subTest(name=name):
+                self.assertIsNotNone(image.getbbox())
+                self.assert_clear_edges(image)
+
+    def test_tinted_art_is_white(self):
+        cell = neon_drum_mapping.BADGE_CELL
+        width, height = neon_drum_mapping.PLATE_SIZE
+        for name, image in (
+                ("row_flash", self.art("row_flash")), ("pad_flash", self.art("pad_flash")),
+                ("badge", self.art("badge").crop((cell, 0, 2 * cell, cell))),
+                ("plate", self.art("plate").crop(
+                    (0, neon_drum_mapping.PLATE_TINT_TOP, width, height)))):
+            with self.subTest(name=name):
+                visible = [p for p in image.getdata() if p[3] > 8]
+                self.assertTrue(visible)
+                self.assertGreaterEqual(min(min(p[:3]) for p in visible), 250)
+
+    def test_pad_flash_leaves_the_pad_picture_free(self):
+        middle = neon_drum_mapping.FLASH_SIZE // 2
+        self.assertEqual(self.art("pad_flash").getpixel((middle, middle))[3], 0)
+
+    def test_stretched_chips_have_an_even_middle(self):
+        end = neon_drum_mapping.CHIP_END
+        width, height = neon_drum_mapping.CHIP_CELL
+        for name in ("key_cap", "chip", "focused", "unbound"):
+            with self.subTest(name=name):
+                # Only the lean may differ between the middle's columns: at half height, none.
+                row = [self.chip(name).getpixel((x, height // 2)) for x in range(end, width - end)]
+                self.assertEqual(len(set(row)), 1)
 
 
 class NeonResultArtTests(unittest.TestCase):
@@ -1504,7 +1577,8 @@ class PromptsTests(unittest.TestCase):
 
     def test_prompts_skips_the_art_that_code_draws(self):
         for rel in ("Graphics/5_neon_header.png", "Graphics/6_neon_disk.png",
-                    "Graphics/8_neon_rays.png", "Graphics/7_neon_chips.png"):
+                    "Graphics/8_neon_rays.png", "Graphics/7_neon_chips.png",
+                    "Graphics/drumkit_neon_badge.png"):
             with self.subTest(rel=rel):
                 manifest = self._write("manifest.json", {"assets": {
                     rel: {"width": 1280, "height": 112, "optional": False,
@@ -1554,7 +1628,7 @@ class GenerateSourceSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(generate_source, "SOURCE_ROOT", tmp), \
                 patch.object(generate_source, "FORCE_OVERWRITE", False):
             for name in ("5_neon_keycap.png", "6_neon_disk.png", "6_neon_progress_track.png",
-                         "8_neon_row.png"):
+                         "8_neon_row.png", "drumkit_neon_row.png"):
                 with self.subTest(name=name):
                     path = os.path.join(tmp, name)
                     Image.new("RGBA", (8, 8), "blue").save(path)
@@ -1594,7 +1668,8 @@ class GenerateSourceSmokeTests(unittest.TestCase):
                         "Graphics/6_neon_progress_fill.png",
                         "Graphics/8_neon_header.png",
                         "Graphics/8_neon_rank_ss.png",
-                        "Graphics/8_neon_row.png"):
+                        "Graphics/8_neon_row.png",
+                        "Graphics/drumkit_neon_row.png"):
                 self.assertIn(key, sources,
                               "build_all() missing key asset: %s" % key)
 

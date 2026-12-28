@@ -218,6 +218,48 @@ namespace DTXMania.Test.Resources
                 $"CX Neon gameplay texture is absent from manifest.json: {rel}");
         }
 
+        [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonDrumConfigLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(DrumConfigNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void DrumConfigNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(DrumConfigNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(DrumConfigNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Result.Layout=neon" })));
+            Assert.False(DrumConfigNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "DrumConfig.Layout=unknown" })));
+            Assert.False(DrumConfigNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "DrumConfig.Layout=classic" })));
+            Assert.True(DrumConfigNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "DrumConfig.Layout= NEON " })));
+        }
+
+        public static IEnumerable<object[]> NeonDrumMappingTextures =>
+            TexturePath.GetAllTexturePaths()
+                .Where(path => path.StartsWith("Graphics/drumkit_neon_", StringComparison.Ordinal))
+                .Select(path => new object[] { path });
+
+        [Theory]
+        [MemberData(nameof(NeonDrumMappingTextures))]
+        public void CxNeonPack_ShouldShipEveryNewNeonDrumMappingTexture(string rel)
+        {
+            var repoRoot = FindRepoRoot();
+            Assert.True(File.Exists(Path.Combine(
+                    repoRoot, "System", rel.Replace('/', Path.DirectorySeparatorChar))),
+                $"Missing CX Neon drum mapping texture: {rel}");
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(repoRoot, "tools", "skingen", "manifest.json")));
+            Assert.True(doc.RootElement.GetProperty("assets").TryGetProperty(rel, out _),
+                $"CX Neon drum mapping texture is absent from manifest.json: {rel}");
+        }
+
         /// <summary>
         /// HPA-736 contract: the shipped CX Neon theme must not carry a
         /// Config.ItemBarX override — the divider strip resolves to the derived
