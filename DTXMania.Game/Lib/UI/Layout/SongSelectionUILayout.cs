@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Stage.SongSelection;
 using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout
@@ -779,6 +781,30 @@ namespace DTXMania.Game.Lib.UI.Layout
         #endregion
 
         #region Search Filter Modal Layout
+
+        /// <summary>
+        /// The Chart author window on NX skins (DTXCX-87), in the place and measures of
+        /// Search &amp; Filter. Like that one it has no button to close it.
+        /// </summary>
+        internal static class AuthorWindow
+        {
+            private const int FieldLeft = SearchFilterModal.X + SearchFilterModal.FieldX;
+            private const int RowPitch = 36;
+
+            public static ChartAuthorWindowAreas GetAreas(ChartAuthorWindow window)
+            {
+                bool hasArrows = window.HasPreviousTarget || window.HasNextTarget;
+                return new ChartAuthorWindowAreas(
+                    SearchFilterModal.Bounds,
+                    Close: null,
+                    hasArrows ? new Rectangle(446, 234, 24, 30) : null,
+                    hasArrows ? new Rectangle(876, 234, 24, 30) : null,
+                    Enumerable.Range(0, window.VisibleRowCount)
+                        .Select(row => new Rectangle(
+                            FieldLeft, 324 + row * RowPitch, SearchFilterModal.SearchBoxWidth, 30))
+                        .ToArray());
+            }
+        }
 
         /// <summary>
         /// Layout constants for the search/filter/sort modal overlay.

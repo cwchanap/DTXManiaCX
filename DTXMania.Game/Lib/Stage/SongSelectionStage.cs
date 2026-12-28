@@ -136,6 +136,9 @@ namespace DTXMania.Game.Lib.Stage
         private bool _keyboardHints;
         private bool _captions;
 
+        // The Chart author window (E key), null while it is closed.
+        private ChartAuthorWindow? _authorWindow;
+
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
         private int _quickSettingsPlaySpeedAtOpen;
@@ -488,6 +491,8 @@ namespace DTXMania.Game.Lib.Stage
             _uiManager?.Dispose();
             _neonView?.Release();
             _neonView = null;
+
+            RemoveAuthorWindow();
 
             // Unsubscribe from GameWindow.TextInput so the modal's adapter doesn't
             // keep firing into a deactivated stage.
@@ -950,15 +955,14 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// The place in the active folder tab, or null on Recent and Bookmarks. Builds the
-        /// folders of a built tab on first use and after a library change.
+        /// folders of a built tab on first use and after a library or author change.
         /// </summary>
-        private SongBrowseState? GetActiveBrowse()
-        {
-            if (_tabs.ActiveTab == SongSelectionTab.AllSongs)
-                return _allSongsBrowse;
-            if (!_builtTabs.TryGetValue(_tabs.ActiveTab, out var tab))
-                return null;
+        private SongBrowseState? GetActiveBrowse() => _tabs.ActiveTab == SongSelectionTab.AllSongs
+            ? _allSongsBrowse
+            : _builtTabs.TryGetValue(_tabs.ActiveTab, out var tab) ? GetBrowse(tab) : null;
 
+        private SongBrowseState GetBrowse(BuiltTab tab)
+        {
             if (tab.Browse.NeedsRebuild && _intake.AppliedSnapshot is { } snapshot)
                 tab.Browse.Rebuild(tab.BuildFolders(snapshot.RootSongs));
             return tab.Browse;
@@ -2193,6 +2197,12 @@ namespace DTXMania.Game.Lib.Stage
         private void RefreshSongListForActiveTab()
         {
             RememberRow();
+            ListActiveTab();
+        }
+
+        /// <summary>Lists the rows of the active tab with its remembered one selected.</summary>
+        private void ListActiveTab()
+        {
             _listedTab = _tabs.ActiveTab;
             _openFolder = null;
             var remembered = _rememberedRows.GetValueOrDefault(_listedTab);
@@ -2358,9 +2368,13 @@ namespace DTXMania.Game.Lib.Stage
             RepairPreparedSelectionStatePairing();
         }
 
-        /// <summary>True while Search &amp; Filter, Quick Settings or the drum guide covers the stage.</summary>
+        /// <summary>
+        /// True while Search &amp; Filter, Quick Settings, the drum guide or the Chart author
+        /// window covers the stage.
+        /// </summary>
         private bool IsOverlayOpen =>
-            _searchFilterModal?.IsOpen == true || _quickSettingsPopup?.IsOpen == true || _guideOpen;
+            _searchFilterModal?.IsOpen == true || _quickSettingsPopup?.IsOpen == true || _guideOpen
+            || _authorWindow != null;
 
         protected override void OnDraw(double deltaTime)
         {
@@ -2528,6 +2542,12 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
+            if (_authorWindow is { } authorWindow)
+            {
+                HandleAuthorWindowInput(authorWindow);
+                return;
+            }
+
             // Detect Backspace edge-press to open the search/filter modal.
             // Backspace is not a default InputCommand binding because the KeyAssign
             // UI uses it as a meta cancel-capture key, so we poll raw keyboard state here.
@@ -2548,6 +2568,8 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             ProcessInputCommands();
+            // Last, so that a move or a tab switch in the same update counts.
+            DetectAuthorKey();
         }
 
         /// <summary>The visible layout's click targets.</summary>
@@ -2611,7 +2633,13 @@ namespace DTXMania.Game.Lib.Stage
         private void CloseDrumGuide()
         {
             _guideOpen = false;
-            // A hit before the guide is not the first half of a double hit after it.
+            ForgetEarlierInput();
+        }
+
+        // What was pressed while an overlay was open must not act on the list behind it.
+        private void ForgetEarlierInput()
+        {
+            // A hit before the overlay is not the first half of a double hit after it.
             _lastDoubleHitPadLane = -1;
             _inputManager?.ClearPendingCommands();
             _inputManager?.ResetKeyRepeatStates();
@@ -3595,6 +3623,159 @@ namespace DTXMania.Game.Lib.Stage
 
         #endregion
 
+        #region Chart Author Window
+
+        // 'E' opens the window. Polled raw like B, so injected keys count. A key the player gave
+        // a system command in Config only does that.
+        private void DetectAuthorKey()
+        {
+            if (_inputManager == null || IsOverlayOpen
+                || !_inputManager.IsKeyPressed((int)Keys.E)
+                || _inputManager.GetKeyMappingSnapshot().ContainsKey(Keys.E))
+            {
+                return;
+            }
+
+            // Never on a row the player is leaving.
+            if (_songListDisplay.IsScrolling || _tabs.TabListNeedsRefresh)
+                return;
+
+            var row = _songListDisplay.SelectedSong;
+            var target = row?.Type == NodeType.Score ? _intake.FindLibrarySong(row) : row;
+            if (target != null && _intake.AppliedSnapshot is { } library
+                && ChartAuthorTarget.ListFor(target, library) is { Count: > 0 } targets)
+            {
+                OpenAuthorWindow(new ChartAuthorWindow(targets, library.RootSongs, Authors));
+            }
+        }
+
+        private void OpenAuthorWindow(ChartAuthorWindow window)
+        {
+            if (_game.SongAuthorStore?.CanSave != true)
+                window.Message = ChartAuthorWindow.CannotSaveMessage;
+            _authorWindow = window;
+            if (_textInputSource != null)
+                _textInputSource.TextInput += OnAuthorTextInput;
+            PlayCursorMoveSound();
+        }
+
+        private void CloseAuthorWindow()
+        {
+            RemoveAuthorWindow();
+            ForgetEarlierInput();
+        }
+
+        private void RemoveAuthorWindow()
+        {
+            _authorWindow = null;
+            if (_textInputSource != null)
+                _textInputSource.TextInput -= OnAuthorTextInput;
+        }
+
+        private void OnAuthorTextInput(object? sender, TextInputEventArgs e) => _authorWindow?.Type(e.Character);
+
+        // The text field always has the focus, so a key with a remapped command only types.
+        // Arrows, Tab, Enter, Escape and pads type nothing and work the window.
+        private void HandleAuthorWindowInput(ChartAuthorWindow window)
+        {
+            bool Pressed(Keys key) => _inputManager!.IsKeyPressed((int)key);
+            bool Hit(InputCommandType command) => _inputManager!.IsPadCommandPressed(command);
+
+            window.UpdateOpeningKey(_inputManager!.IsKeyDown((int)Keys.E));
+            if (Pressed(Keys.Back))
+                window.Backspace();
+            if (Pressed(Keys.Left))
+                window.ChangeTarget(-1);
+            if (Pressed(Keys.Right))
+                window.ChangeTarget(+1);
+            if (Pressed(Keys.Up) || Hit(InputCommandType.MoveUp))
+                window.MoveHighlight(-1);
+            if (Pressed(Keys.Down) || Pressed(Keys.Tab) || Hit(InputCommandType.MoveDown))
+                window.MoveHighlight(+1);
+
+            bool close = Pressed(Keys.Escape) || Hit(InputCommandType.Back);
+            bool pick = Pressed(Keys.Enter) || Hit(InputCommandType.Activate);
+            if (_sampledMouseClick is { } click)
+            {
+                var areas = _neonView != null
+                    ? SongSelectionNeonLayout.AuthorWindow.GetAreas(window)
+                    : SongSelectionUILayout.AuthorWindow.GetAreas(window);
+                if (areas.Close?.Contains(click) == true)
+                    close = true;
+                else if (areas.PreviousTarget?.Contains(click) == true)
+                    window.ChangeTarget(-1);
+                else if (areas.NextTarget?.Contains(click) == true)
+                    window.ChangeTarget(+1);
+                else if (areas.Rows.ToList().FindIndex(row => row.Contains(click)) is >= 0 and var row)
+                {
+                    window.Highlight(window.FirstVisibleRow + row);
+                    pick = true;
+                }
+            }
+
+            if (close)
+                CloseAuthorWindow();
+            else if (pick)
+                SaveAuthor(window);
+        }
+
+        private void SaveAuthor(ChartAuthorWindow window)
+        {
+            // By author keeps its place, also while another tab shows. The rows of its open
+            // folder are needed as they were, so a library change is taken over first.
+            var byAuthor = _builtTabs[SongSelectionTab.ByAuthor];
+            var oldRows = byAuthor.Browse.CapturePath().Count > 0 && GetBrowse(byAuthor).IsInFolder
+                ? byAuthor.Browse.CurrentList
+                : null;
+
+            var store = _game.SongAuthorStore;
+            if (store == null || !store.TrySave(window.Apply(store.Current)))
+            {
+                window.Message = store?.CanSave == true
+                    ? ChartAuthorWindow.SaveFailedMessage
+                    : ChartAuthorWindow.CannotSaveMessage;
+                return;
+            }
+
+            CloseAuthorWindow();
+            if (_listedTab == SongSelectionTab.ByAuthor)
+                RememberRow();
+            byAuthor.Browse.RebuildLater(byAuthor.Browse.CapturePath());
+            if (oldRows != null)
+            {
+                _rememberedRows[SongSelectionTab.ByAuthor] = GetBrowse(byAuthor).IsInFolder
+                    ? FindRemainingRow(
+                        _rememberedRows.GetValueOrDefault(SongSelectionTab.ByAuthor),
+                        oldRows,
+                        byAuthor.Browse.CurrentList!)
+                    // The folder is gone. Its last songs went to this author.
+                    : GetStableSelectionIdentity(byAuthor.Browse.CurrentList!.FirstOrDefault(folder =>
+                        folder.Group?.Key == SongGroupBuilder.AuthorKey(window.Highlighted.Name)));
+            }
+
+            if (_tabs.ActiveTab == SongSelectionTab.ByAuthor)
+                ListActiveTab();
+        }
+
+        /// <summary>
+        /// The row itself if it is still there, else the next one that is, else the one before.
+        /// The Back and Random rows are always there.
+        /// </summary>
+        private static string? FindRemainingRow(
+            string? row, List<SongListNode> oldRows, List<SongListNode> newRows)
+        {
+            int index = oldRows.FindIndex(node => GetStableSelectionIdentity(node) == row);
+            if (row == null || index < 0)
+                return row;
+
+            var remaining = newRows.Select(GetStableSelectionIdentity).ToHashSet();
+            return oldRows.Skip(index).Concat(oldRows.Take(index).Reverse())
+                .Select(GetStableSelectionIdentity)
+                .FirstOrDefault(remaining.Contains);
+        }
+
+        #endregion
+
         #region Pad Lane Hits and Quick Settings
 
         private void OnPadLaneHit(object? sender, DTXMania.Game.Lib.Input.LaneHitEventArgs e)
@@ -3603,8 +3784,9 @@ namespace DTXMania.Game.Lib.Stage
             // matching the Tab-key path (suppressed by HandleInput's modal early-return).
             if (!e.Button.IsPressed || DTXMania.Game.Lib.Input.KeyBindings.IsKeyboardButtonId(e.Button.Id))
                 return;
-            // HandleInput closes the guide later in this update.
-            if (_guideOpen)
+            // HandleInput closes the guide later in this update. The Chart author window gets
+            // its pads there too.
+            if (_guideOpen || _authorWindow != null)
                 return;
             if (_searchFilterModal != null && _searchFilterModal.IsOpen)
                 return;

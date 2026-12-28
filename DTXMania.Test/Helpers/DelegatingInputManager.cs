@@ -34,6 +34,7 @@ internal class DelegatingInputManager : IInputManager
 
     public virtual void Update(double deltaTime) => Inner.Update(deltaTime);
     public virtual bool IsKeyPressed(int keyCode) => Inner.IsKeyPressed(keyCode);
+    public virtual bool IsKeyDown(int keyCode) => Inner.IsKeyDown(keyCode);
     public virtual bool IsCommandPressed(InputCommandType commandType) => Inner.IsCommandPressed(commandType);
     public virtual bool IsPadCommandPressed(InputCommandType commandType) => Inner.IsPadCommandPressed(commandType);
     public virtual bool IsBackActionTriggered() => Inner.IsBackActionTriggered();
