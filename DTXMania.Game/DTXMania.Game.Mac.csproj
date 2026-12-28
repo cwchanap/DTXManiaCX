@@ -39,7 +39,7 @@
   </ItemGroup>
   
   <ItemGroup>
-    <PackageReference Include="AlphaTab" Version="1.9.0" />
+    <PackageReference Include="AlphaTab" Version="1.10.0" />
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
     <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
@@ -51,7 +51,7 @@
     <!-- Pinned exactly: ImageFileDecoder frees stb_image's native buffer with
          Marshal.FreeHGlobal, which matches this version's internal allocator. -->
     <PackageReference Include="StbImageSharp" Version="[2.30.16]" />
-    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
+    <PackageReference Include="System.Drawing.Common" Version="11.0.1" />
   </ItemGroup>
 
   <!-- License files of the bundled fonts (SIL OFL; Apache 2.0 for Permanent
