@@ -179,6 +179,7 @@ public sealed class SongSelectionStagePreparedChartTests
     [InlineData(SongSelectionTab.Bookmarks)]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void ProjectPreparedChartSelection_ShouldRebuildHierarchyOnceAndSelectResolvedRow(SongSelectionTab from)
     {
         var root = Path.Combine(Path.GetTempPath(), "hpa510-projection");

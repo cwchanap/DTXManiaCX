@@ -160,7 +160,7 @@ namespace DTXMania.Test.Stage
                 It.IsAny<SpriteBatch>(), "Recent", It.IsAny<Vector2>(), activeColor), Times.Once);
             tabFont.Verify(value => value.DrawString(
                 It.IsAny<SpriteBatch>(), "Bookmarks", It.IsAny<Vector2>(), inactiveColor), Times.Once);
-            tabFont.Verify(value => value.MeasureString(It.IsAny<string>()), Times.Exactly(5));
+            tabFont.Verify(value => value.MeasureString(It.IsAny<string>()), Times.Exactly(6));
         }
 
         [Fact]

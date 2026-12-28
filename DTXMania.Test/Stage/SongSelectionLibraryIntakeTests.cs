@@ -486,12 +486,13 @@ namespace DTXMania.Test.Stage
         }
 
         [Fact]
-        public void GetPublishedScoreIdentities_WhenTreeContainsScores_ShouldCollectSongAndChartIdentities()
+        public void AddPublishedScoreIdentities_WhenTreeContainsScores_ShouldCollectSongAndChartIdentities()
         {
             var song = Score("Test", 7, "/library/active/test.dtx");
             var box = Box("Group", "/library/active/Group", song);
 
-            var identities = SongSelectionLibraryIntake.GetPublishedScoreIdentities(new[] { box });
+            var identities = new Dictionary<string, SongListNode>();
+            SongSelectionLibraryIntake.AddPublishedScoreIdentities(new[] { box }, identities, new Dictionary<int, bool>());
 
             Assert.Contains("song:7", identities);
             Assert.Contains($"chart:{NormalizePath("/library/active/test.dtx")}", identities);
@@ -550,22 +551,53 @@ namespace DTXMania.Test.Stage
             Assert.All(candidates, c => Assert.StartsWith("chart:", c));
         }
 
-        [Fact]
-        public void HasPublishedScoreIdentity_WhenIdentityIsPublished_ShouldReturnTrue()
+        [Theory]
+        [InlineData(42, "/library/elsewhere.dtx", true)]
+        [InlineData(7, "/library/song.dtx", true)]
+        [InlineData(0, "/library/song.dtx", true)]
+        [InlineData(7, "/library/elsewhere.dtx", false)]
+        public void FindLibrarySong_ShouldGoBySongIdAndThenByChartPath(int songId, string chart, bool found)
         {
-            var node = Score("Song", 42, "/library/song.dtx");
-            var identities = new HashSet<string>(StringComparer.Ordinal) { "song:42" };
+            var song = Score("Song", 42, "/library/song.dtx");
+            song.DirectoryPath = "/library";
+            var intake = new SongSelectionLibraryIntake(CreateLibrary);
+            intake.Install(Snapshot(1, new[] { Box("Box", "/library", song) }, new[] { "/library" }));
+            var row = Score("Row", songId, chart);
+            row.DirectoryPath = "/library";
 
-            Assert.True(SongSelectionLibraryIntake.HasPublishedScoreIdentity(node, identities));
+            Assert.Same(found ? song : null, intake.FindLibrarySong(row));
         }
 
         [Fact]
-        public void HasPublishedScoreIdentity_WhenIdentityIsNotPublished_ShouldReturnFalse()
+        public void FindLibrarySong_ShouldTrustTheSongIdBeforeThePath()
         {
-            var node = Score("Song", 42, "/library/song.dtx");
-            var identities = new HashSet<string>(StringComparer.Ordinal) { "song:99" };
+            var first = Score("First", 1, "/library/first.dtx");
+            var second = Score("Second", 2, "/library/second.dtx");
+            var intake = new SongSelectionLibraryIntake(CreateLibrary);
+            intake.Install(Snapshot(1, new[] { first, second }, new[] { "/library" }));
 
-            Assert.False(SongSelectionLibraryIntake.HasPublishedScoreIdentity(node, identities));
+            Assert.Same(second, intake.FindLibrarySong(Score("Row", 2, "/library/first.dtx")));
+        }
+
+        [Fact]
+        public void FindLibrarySong_ShouldAnswerFromTheAppliedLibraryOnly()
+        {
+            var song = Score("Song", 42, "/library/song.dtx");
+            var intake = new SongSelectionLibraryIntake(CreateLibrary);
+            Assert.Null(intake.FindLibrarySong(song));
+
+            intake.Install(Snapshot(1, new[] { song }, new[] { "/library" }));
+            var folder = SongGroupBuilder.BuildLevelFolders(new[] { song });
+            Assert.Same(song, intake.FindLibrarySong(Assert.Single(Assert.Single(folder).Children)));
+            Assert.Null(intake.FindLibrarySong(Box("Box", "/library")));
+            Assert.Null(intake.FindLibrarySong(null));
+
+            intake.Rollback(null);
+            Assert.Null(intake.FindLibrarySong(song));
+
+            intake.Install(Snapshot(1, new[] { song }, new[] { "/library" }));
+            intake.Reset();
+            Assert.Null(intake.FindLibrarySong(song));
         }
 
         [Fact]

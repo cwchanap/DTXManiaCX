@@ -136,10 +136,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private static NeonFolderContent FolderFor(
             SongGroupInfo group, IReadOnlyList<SongListNode> songs, int playSpeedPercent)
         {
-            var subtitle = group.Kind == SongGroupKind.Level
-                ? $"Drum charts from {ChartLevelFormatter.FormatHundredths(group.MinLevel)}"
-                    + $" to {ChartLevelFormatter.FormatHundredths(group.MaxLevel)}"
-                : "Artist folder";
+            var subtitle = group.Kind switch
+            {
+                SongGroupKind.Level => $"Drum charts from {ChartLevelFormatter.FormatHundredths(group.MinLevel)}"
+                    + $" to {ChartLevelFormatter.FormatHundredths(group.MaxLevel)}",
+                SongGroupKind.Artist => "Artist folder",
+                SongGroupKind.Author => "Charts by this author",
+                _ => throw new ArgumentOutOfRangeException(nameof(group), group.Kind, "No text for this kind of folder.")
+            };
             return new NeonFolderContent(
                 subtitle,
                 songs.Count,

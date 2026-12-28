@@ -45,6 +45,18 @@ namespace DTXMania.Test.Stage
             };
         }
 
+        /// <summary>A store of chart authors over a file of its own, without any author.</summary>
+        public static SongAuthorStore CreateAuthorStore()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageTestFactory",
+                $"{System.Guid.NewGuid():N}-authors.json");
+            TestTempArtifactTracker.RegisterFile(path);
+            return SongAuthorStore.Load(path);
+        }
+
+        public static void SaveAuthors(SongAuthorStore store, Func<SongAuthors, SongAuthors> change) =>
+            Assert.True(store.TrySave(change(store.Current)));
+
         /// <summary>The place in the All Songs tab: its list, breadcrumb and open folders.</summary>
         public static SongBrowseState AllSongsBrowse(SongSelectionStage stage) =>
             GetPrivateField<SongBrowseState>(stage, "_allSongsBrowse")!;

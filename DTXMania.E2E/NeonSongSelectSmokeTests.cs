@@ -48,6 +48,7 @@ public sealed class NeonSongSelectSmokeTests
         SongSelectionTab.Bookmarks,
         SongSelectionTab.ByLevel,
         SongSelectionTab.ByArtist,
+        SongSelectionTab.ByAuthor,
         SongSelectionTab.AllSongs,
     };
 

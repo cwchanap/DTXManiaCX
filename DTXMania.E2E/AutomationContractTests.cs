@@ -164,6 +164,7 @@ public sealed class AutomationContractTests
             SongSelectTab = "ByArtist",
             SongSelectFolder = "Signal Coast",
             SelectedChartLevel = 7.35,
+            SelectedChartAuthor = "approvedtx",
             PerformanceReady = true,
             PlaySpeedPercent = 75,
             PitchSemitones = 3,
@@ -231,6 +232,7 @@ public sealed class AutomationContractTests
         Assert.Equal("ByArtist", state.SongSelectTab);
         Assert.Equal("Signal Coast", state.SongSelectFolder);
         Assert.Equal(7.35, state.SelectedChartLevel);
+        Assert.Equal("approvedtx", state.SelectedChartAuthor);
         Assert.Equal("ByArtist", telemetryElement.GetProperty("songSelectTab").GetString());
         Assert.True(state.PerformanceReady);
         Assert.Equal(75, state.PlaySpeedPercent);
@@ -301,6 +303,7 @@ public sealed class AutomationContractTests
         Assert.Null(state.SongSelectTab);
         Assert.Null(state.SongSelectFolder);
         Assert.Null(state.SelectedChartLevel);
+        Assert.Null(state.SelectedChartAuthor);
         Assert.Null(state.EffectiveBpm);
         Assert.Null(state.CurrentMeasure);
         Assert.Null(state.TotalMeasures);

@@ -727,7 +727,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Color ActiveColor = Color.White;
             public static readonly Color InactiveColor = new Color(150, 150, 150);
 
-            /// <summary>The rows of ui_icons.png song select draws: the last one has the By artist icon.</summary>
+            /// <summary>The rows of ui_icons.png song select draws: the last one has the By artist and By author icons.</summary>
             public const int IconRows = 6;
 
             /// <summary>Whether a loaded ui_icons.png has four columns and at least this many complete rows.</summary>

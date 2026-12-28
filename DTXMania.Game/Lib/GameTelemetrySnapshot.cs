@@ -20,6 +20,12 @@ public sealed class GameTelemetrySnapshot
     /// <summary>Drum level of the chart that would start, such as 7.35; null when there is none.</summary>
     public double? SelectedChartLevel { get; set; }
 
+    /// <summary>
+    /// Chart author of the selected song, as set by the player; empty for a song without one
+    /// and null when no song is selected.
+    /// </summary>
+    public string? SelectedChartAuthor { get; set; }
+
     public string? SelectedSongTitle { get; set; }
     public int? SelectedDifficulty { get; set; }
     public bool? ChartLoaded { get; set; }

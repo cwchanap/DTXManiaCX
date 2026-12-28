@@ -11,7 +11,8 @@ namespace DTXMania.Game.Lib.Song
         RecentPlays = 1,
         Bookmarks = 2,
         ByLevel = 3,
-        ByArtist = 4
+        ByArtist = 4,
+        ByAuthor = 5
     }
 
     public static class SongSelectionTabExtensions
@@ -27,13 +28,15 @@ namespace DTXMania.Game.Lib.Song
                 SongSelectionTab.RecentPlays => SongSelectionTab.Bookmarks,
                 SongSelectionTab.Bookmarks => SongSelectionTab.ByLevel,
                 SongSelectionTab.ByLevel => SongSelectionTab.ByArtist,
-                SongSelectionTab.ByArtist => SongSelectionTab.AllSongs,
+                SongSelectionTab.ByArtist => SongSelectionTab.ByAuthor,
+                SongSelectionTab.ByAuthor => SongSelectionTab.AllSongs,
             };
         }
 
         /// <summary>True for the tabs whose list has folders to open; the others are flat.</summary>
         public static bool HasFolders(this SongSelectionTab tab) =>
-            tab is SongSelectionTab.AllSongs or SongSelectionTab.ByLevel or SongSelectionTab.ByArtist;
+            tab is SongSelectionTab.AllSongs or SongSelectionTab.ByLevel or SongSelectionTab.ByArtist
+                or SongSelectionTab.ByAuthor;
 
         /// <summary>Human-readable label shown on the tab bar.</summary>
         public static string DisplayLabel(this SongSelectionTab tab)
@@ -45,6 +48,7 @@ namespace DTXMania.Game.Lib.Song
                 SongSelectionTab.Bookmarks => "Bookmarks",
                 SongSelectionTab.ByLevel => "By Level",
                 SongSelectionTab.ByArtist => "By Artist",
+                SongSelectionTab.ByAuthor => "By Author",
                 _ => tab.ToString()
             };
         }

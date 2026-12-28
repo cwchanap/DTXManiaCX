@@ -179,7 +179,7 @@ namespace DTXMania.Game.Lib.Song
         internal SongChart[]? ExistingCharts { get; set; }
 
         /// <summary>
-        /// Set on the folders of the By level and By artist tabs; null for a folder on disk.
+        /// Set on the folders of the By level, By artist and By author tabs; null for a folder on disk.
         /// </summary>
         public SongGroupInfo? Group { get; internal set; }
 

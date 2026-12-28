@@ -23,6 +23,7 @@ public sealed class GameStateSnapshotTests
                   "songSelectTab":"ByLevel",
                   "songSelectFolder":"Level 7.00 – 7.49",
                   "selectedChartLevel":7.35,
+                  "selectedChartAuthor":"",
                   "completionReason":"Cleared",
                   "scoreSaveStatus":"Saved",
                   "scoreSaveError":null,
@@ -73,6 +74,7 @@ public sealed class GameStateSnapshotTests
         Assert.Equal("ByLevel", state.SongSelectTab);
         Assert.Equal("Level 7.00 – 7.49", state.SongSelectFolder);
         Assert.Equal(7.35, state.SelectedChartLevel);
+        Assert.Equal("", state.SelectedChartAuthor);
         Assert.Equal("Cleared", state.CompletionReason);
         Assert.Equal("Saved", state.ScoreSaveStatus);
         Assert.Null(state.ScoreSaveError);
@@ -123,6 +125,7 @@ public sealed class GameStateSnapshotTests
         Assert.Null(state.SongSelectTab);
         Assert.Null(state.SongSelectFolder);
         Assert.Null(state.SelectedChartLevel);
+        Assert.Null(state.SelectedChartAuthor);
         Assert.Null(state.CompletionReason);
         Assert.Null(state.ScoreSaveStatus);
         Assert.Null(state.ScoreSaveError);
@@ -253,6 +256,7 @@ public sealed class GameStateSnapshotTests
                   "songSelectTab":"ByArtist",
                   "songSelectFolder":"Signal Coast",
                   "selectedChartLevel":8.1,
+                  "selectedChartAuthor":"approvedtx",
                   "isTransitioning":false,
                   "currentSongTimeMs":2512.46,
                   "performanceReady":true,
@@ -280,7 +284,7 @@ public sealed class GameStateSnapshotTests
         Assert.Contains("stage=Performance phase=Normal transitioning=False songMs=2512.5", summary, StringComparison.Ordinal);
         Assert.Contains("ready=True completed=False autoPlay=True style=Tab notes=160 judged=8 score=1200", summary, StringComparison.Ordinal);
         Assert.Contains("perfect/great/good/poor/miss=0/1/0/2/5", summary, StringComparison.Ordinal);
-        Assert.Contains("tab=ByArtist folder=Signal Coast level=8.1", summary, StringComparison.Ordinal);
+        Assert.Contains("tab=ByArtist folder=Signal Coast level=8.1 author=approvedtx", summary, StringComparison.Ordinal);
         Assert.Contains("reason=SongComplete lastHit=lane5:MIDI.36", summary, StringComparison.Ordinal);
     }
 
@@ -290,6 +294,6 @@ public sealed class GameStateSnapshotTests
         var summary = JsonSerializer.Deserialize<GameStateSnapshot>("{\"customData\":{}}", JsonOptions)!.ToString();
 
         Assert.Contains("phase=- ", summary, StringComparison.Ordinal);
-        Assert.EndsWith("lastHit=- tab=- folder=- level=-", summary, StringComparison.Ordinal);
+        Assert.EndsWith("lastHit=- tab=- folder=- level=- author=-", summary, StringComparison.Ordinal);
     }
 }

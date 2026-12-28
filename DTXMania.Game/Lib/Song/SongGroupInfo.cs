@@ -6,7 +6,9 @@ namespace DTXMania.Game.Lib.Song
     public enum SongGroupKind
     {
         Level,
-        Artist
+        Artist,
+        /// <summary>The maker of the chart, as set by the player.</summary>
+        Author
     }
 
     /// <summary>

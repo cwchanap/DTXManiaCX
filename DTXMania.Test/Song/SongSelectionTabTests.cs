@@ -14,7 +14,8 @@ namespace DTXMania.Test.Song
             Assert.Equal(SongSelectionTab.Bookmarks, SongSelectionTab.RecentPlays.Next());
             Assert.Equal(SongSelectionTab.ByLevel, SongSelectionTab.Bookmarks.Next());
             Assert.Equal(SongSelectionTab.ByArtist, SongSelectionTab.ByLevel.Next());
-            Assert.Equal(SongSelectionTab.AllSongs, SongSelectionTab.ByArtist.Next());
+            Assert.Equal(SongSelectionTab.ByAuthor, SongSelectionTab.ByArtist.Next());
+            Assert.Equal(SongSelectionTab.AllSongs, SongSelectionTab.ByAuthor.Next());
         }
 
         [Fact]
@@ -25,6 +26,7 @@ namespace DTXMania.Test.Song
             Assert.Equal("Bookmarks", SongSelectionTab.Bookmarks.DisplayLabel());
             Assert.Equal("By Level", SongSelectionTab.ByLevel.DisplayLabel());
             Assert.Equal("By Artist", SongSelectionTab.ByArtist.DisplayLabel());
+            Assert.Equal("By Author", SongSelectionTab.ByAuthor.DisplayLabel());
         }
 
         [Theory]
@@ -33,6 +35,7 @@ namespace DTXMania.Test.Song
         [InlineData(SongSelectionTab.Bookmarks, false)]
         [InlineData(SongSelectionTab.ByLevel, true)]
         [InlineData(SongSelectionTab.ByArtist, true)]
+        [InlineData(SongSelectionTab.ByAuthor, true)]
         public void HasFolders_ShouldBeTrueForTheTabsWithFolders(SongSelectionTab tab, bool expected)
         {
             Assert.Equal(expected, tab.HasFolders());

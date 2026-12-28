@@ -14,7 +14,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// <summary>
     /// The left side of the Neon song select (HPA-1107): jacket, title, facts, note graph,
     /// difficulty cards and record of one <see cref="NeonSongSelectContent"/>. A folder of
-    /// the By level and By artist tabs has its counts and first songs there instead.
+    /// the By level, By artist and By author tabs has its counts and first songs there instead.
     /// </summary>
     internal sealed class NeonLeftPanel : IDisposable
     {

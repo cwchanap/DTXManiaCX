@@ -354,11 +354,15 @@ public sealed class NeonDrawingTests
         var songs = new[] { Song((720, 3, "Extreme")) };
         var level = SongGroupBuilder.BuildLevelFolders(songs).Single();
         var artist = SongGroupBuilder.BuildArtistFolders(songs).Single();
+        var author = SongGroupBuilder.BuildAuthorFolders(
+            songs, SongAuthors.Empty.WithSong(songs[0], "ApproveDTX")).Single();
 
         Assert.Equal("BY LEVEL › 7.00 – 7.49",
             NeonListHeading.For(SongSelectionTab.ByLevel, 0, 3, "", level).TabName);
         Assert.Equal("BY ARTIST › ARTIST",
             NeonListHeading.For(SongSelectionTab.ByArtist, 0, 3, "", artist).TabName);
+        Assert.Equal("BY AUTHOR › APPROVEDTX",
+            NeonListHeading.For(SongSelectionTab.ByAuthor, 0, 3, "", author).TabName);
         Assert.Equal("",
             NeonListHeading.For(
                 SongSelectionTab.AllSongs, 0, 3, "", new SongListNode { Type = NodeType.Box, Title = "Rock" }).TabName);
