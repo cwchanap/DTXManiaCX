@@ -51,7 +51,8 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         SpriteBatch SpriteBatch,
         IResourceManager ResourceManager,
         IStageManager StageManager,
-        SongLibrary SongLibrary);
+        SongLibrary SongLibrary,
+        SongAuthorStore SongAuthorStore);
 
     private GraphicsDeviceManager _graphicsDeviceManager;
     private IGraphicsManager _graphicsManager = null!;
@@ -86,6 +87,9 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
     /// </summary>
     public SongLibrary? SongLibrary => _songLibrary;
     private SongLibrary? _songLibrary;
+
+    /// <summary>The chart authors the player has set. Null until <c>LoadContent</c> runs.</summary>
+    public SongAuthorStore? SongAuthorStore { get; private set; }
 
     /// <summary>Logger factory shared with subsystems (graphics, API, ...). Exposed so stages can
     /// create typed loggers that survive Release builds, unlike <c>System.Diagnostics.Debug</c>,
@@ -550,6 +554,7 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
         ResourceManager = services.ResourceManager;
         StageManager = services.StageManager;
         _songLibrary = services.SongLibrary;
+        SongAuthorStore = services.SongAuthorStore;
 
         var config = ConfigManager.Config;
         ResourceManager.SetUseBoxDefSkin(config.UseBoxDefSkin);
@@ -599,7 +604,10 @@ public class BaseGame : Microsoft.Xna.Framework.Game, IGameContext, IStageGame
                 _gameCrashDiagnostics.Breadcrumbs,
                 _gameCrashDiagnostics.Contexts,
                 _fixedFrameClock is null ? null : () => _fixedFrameClock.GetTimestamp()),
-            songLibrary);
+            songLibrary,
+            SongAuthorStore.Load(
+                AppPaths.GetSongAuthorsPath(),
+                _loggerFactory.CreateLogger<SongAuthorStore>()));
     }
 
     internal virtual Task QueueGameApiStartup()

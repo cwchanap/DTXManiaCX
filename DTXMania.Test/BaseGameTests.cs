@@ -1824,7 +1824,7 @@ namespace DTXMania.Test
 
             SetCrashDiagnostics(game, new TestGameCrashDiagnostics());
             ReflectionHelpers.SetPrivateField(game, "<ConfigManager>k__BackingField", CreateConfigManager(config));
-            game.LoadContentServicesToReturn = new BaseGame.LoadContentServices(spriteBatch, resourceManager, stageManager, NullSongLibrary());
+            game.LoadContentServicesToReturn = new BaseGame.LoadContentServices(spriteBatch, resourceManager, stageManager, NullSongLibrary(), NullSongAuthorStore());
 
             return game;
         }
@@ -1836,6 +1836,9 @@ namespace DTXMania.Test
         /// </summary>
         private static SongLibrary NullSongLibrary() => new(new SongDatabase(Path.Combine(
             Path.GetTempPath(), "DTXManiaCX_Tests", "BaseGameTests", $"basegame_tests_{Guid.NewGuid():N}.db")));
+
+        private static SongAuthorStore NullSongAuthorStore() => SongAuthorStore.Load(Path.Combine(
+            Path.GetTempPath(), "DTXManiaCX_Tests", "BaseGameTests", $"authors_{Guid.NewGuid():N}.json"));
 
         internal static LoadContentTestableBaseGame CreateGameForInitialization(
             IResourceManager resourceManager,
@@ -1852,7 +1855,8 @@ namespace DTXMania.Test
                 ReflectionHelpers.CreateUninitialized<SpriteBatch>(),
                 resourceManager,
                 stageManager,
-                NullSongLibrary());
+                NullSongLibrary(),
+                NullSongAuthorStore());
 
             return game;
         }
