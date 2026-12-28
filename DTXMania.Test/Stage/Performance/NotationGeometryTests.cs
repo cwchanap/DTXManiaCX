@@ -333,9 +333,22 @@ public class NotationGeometryTests
             PerformanceUILayout.NotationStrip.DepthGlyphs, glyph.Depth));
     }
 
+    [Theory]
+    [InlineData(1290, true)]
+    [InlineData(1310, false)]
+    public void Ink_FirstNoteOfAMeasure_ShouldShowAsSoonAsItsHeadReachesTheStrip(int centreX, bool shown)
+    {
+        double timeMs = Now + (centreX - TabNeonLayout.MarkerX) / 0.38;
+        var chart = new NotationChart(new[] { Measure(new[] { Entry(0, 192, Now) }), Measure(new[] { Entry(0, 192, timeMs, Snare) }) });
+
+        var drawn = DrawnGlyphs(chart, null, secondMeasureMs: timeMs);
+
+        Assert.Equal(shown, drawn.Any(glyph => glyph.Text == ((char)NotationGlyph.NoteheadWhole).ToString()));
+    }
+
     /// <summary>What the ink writes of two whole measures; a whole note needs no white pixel or device.</summary>
     private static List<(string Text, Color Color, float Depth)> DrawnGlyphs(
-        NotationChart chart, Func<IReadOnlyList<Note>, Color>? headColor)
+        NotationChart chart, Func<IReadOnlyList<Note>, Color>? headColor, double secondMeasureMs = Now + 2000)
     {
         var font = new Mock<IFont>();
         font.SetupGet(f => f.LineSpacing).Returns(322f);
@@ -344,7 +357,7 @@ public class NotationGeometryTests
                 It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
             .Callback((SpriteBatch _, string text, Vector2 _, Color color, float _, Vector2 _, Vector2 _, SpriteEffects _, float depth) =>
                 drawn.Add((text, color, depth)));
-        var lines = new[] { 5000, 7000, 9000 }.Select((ms, i) => new MeasureLine { Bar = i, TimeMs = ms }).ToArray();
+        var lines = new[] { Now, secondMeasureMs, secondMeasureMs + 2000 }.Select((ms, i) => new MeasureLine { Bar = i, TimeMs = ms }).ToArray();
         var ink = new NotationInk(font.Object, chart, lines, NotationGeometry.Neon);
 #pragma warning disable SYSLIB0050
         var batch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
