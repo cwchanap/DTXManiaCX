@@ -35,7 +35,7 @@ Non-goals:
 `Title.Layout=neon` in `System/Theme.ini`; the default is `classic`. The rules are those of the other Neon screens:
 
 - The key is read once per activation, so a skin change in Config shows on return to Title.
-- If a texture or font is missing, or a font loads in another size, the stage logs one line and shows the classic menu. There is no half-drawn state.
+- If a texture or font is missing, a font loads in another size, or preparing the view throws, the stage logs one line and shows the classic menu. There is no half-drawn state.
 - New art gets new names (`2_neon_*`). No existing file in `System/Graphics/` changes, because NX skins fall back to those files.
 
 `Title.MenuX`, `Title.MenuY` and `Arcade.Artwork` stay in the theme. The classic fallback uses the first two, and the backdrop is still chosen by the third.
@@ -53,7 +53,7 @@ The view is smaller than the other Neon views: its text never changes, so it has
 Two points in the stage:
 
 - The view opens its own sprite batches. So on Neon the stage draws the backdrop in one batch, then the view, then notifications and prompt in another.
-- Drawing and mouse input ask one function for a button's area: the layout's on Neon, today's rows otherwise. This keeps the click areas and the picture together on both.
+- Mouse input asks one function for an entry's area: the layout's box on Neon, today's row otherwise. The classic drawing code does not change at all.
 
 ### 3. What the screen shows
 
@@ -69,7 +69,7 @@ Where picture and CSS disagree, the picture wins: the buttons are wider in `Titl
 
 - **Version line.** The mockup has none, but it is useful in bug reports. Today's long line at the top left, "DTXManiaCX v… - MonoGame Edition", stays on the classic layout.
 - **Focus** moves at once, together with the existing sound. The classic slide and cursor flash are not carried over; the bright button shows the focus well enough.
-- **Hit areas** are upright boxes that cover a button both focused and not. They therefore do not move when the focus does, and hovering at an edge cannot flicker.
+- **Hit areas** are upright boxes that cover a button both focused and not. They therefore do not move when the focus does, and hovering at an edge cannot flicker. The price is a 25 px strip beside each button that also reacts.
 - **Notifications** sit at the top right (x 940 to 1264, y 16 to 136), clear of wordmark, menu and footer.
 - **Japanese text.** Nothing on this screen comes from songs or the player, so there are no long names here. The font set still loads the usual BIZ UDPGothic fallback.
 
@@ -86,7 +86,7 @@ Drawn by a new `tools/skingen/neon_title.py` with the primitives in `neon_art.py
 
 Drum, gear and check come from the shared icon sheet, pad pictures from the shared pad sheet.
 
-Fonts: Kanit Black at 22 and 26 pt, for the mockup's 29 and 35 px. The largest one today is 19 pt and would look soft when scaled up. The license is already bundled.
+Fonts: Kanit Black at 22 and 26 pt, for the mockup's 29 and 35 px. The largest one today is 19 pt and would look soft when scaled up. The license is already bundled. Like the other sizes above 14 pt they are baked compressed.
 
 ## Affected files
 
