@@ -29,6 +29,7 @@ import neon_song_select
 import neon_song_transition
 import neon_startup
 import neon_tab
+import neon_title
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEXTUREPATH_CS = os.path.join(REPO_ROOT, "DTXMania.Game", "Lib", "Resources", "TexturePath.cs")
@@ -504,6 +505,7 @@ def render_prompts(manifest_path, descriptors_path, base_style, out_path):
                   | {rel for rel, _ in neon_gameplay.pieces(())}
                   | {rel for rel, _ in neon_tab.pieces()}
                   | {rel for rel, _ in neon_result.pieces(())}
+                  | {rel for rel, _ in neon_title.pieces(())}
                   | {rel for rel, _ in neon_drum_mapping.pieces(())})
 
     missing = []

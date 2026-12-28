@@ -122,6 +122,48 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonTitleLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(TitleNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void TitleNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(TitleNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(TitleNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Arcade.Artwork=true" })));
+            Assert.False(TitleNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Title.Layout=unknown" })));
+            Assert.False(TitleNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Title.Layout=classic" })));
+            Assert.True(TitleNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Title.Layout= NEON " })));
+        }
+
+        [Theory]
+        [InlineData(TexturePath.NeonTitleRow)]
+        [InlineData(TexturePath.NeonTitleRowFocused)]
+        [InlineData(TexturePath.NeonTitlePower)]
+        [InlineData(TexturePath.NeonTitleFooter)]
+        public void CxNeonPack_ShouldShipEveryNewNeonTitleTexture(string rel)
+        {
+            var repoRoot = FindRepoRoot();
+            var packRoot = Path.Combine(repoRoot, "System");
+
+            Assert.Contains(rel, TexturePath.GetAllTexturePaths());
+            Assert.True(File.Exists(Path.Combine(packRoot, rel.Replace('/', Path.DirectorySeparatorChar))),
+                $"Missing CX Neon title texture: {rel}");
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(repoRoot, "tools", "skingen", "manifest.json")));
+            Assert.True(doc.RootElement.GetProperty("assets").TryGetProperty(rel, out _),
+                $"CX Neon title texture is absent from manifest.json: {rel}");
+        }
+
+        [Fact]
         public void CxNeonTheme_ShouldOptIntoTheNeonConfigLayout()
         {
             var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));

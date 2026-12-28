@@ -5,7 +5,9 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage;
+using DTXMania.Game.Lib.Stage.Title;
 using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Update;
 using DTXMania.Game;
 using System;
@@ -24,6 +26,10 @@ namespace DTXMania.Game.Lib.Stage
 
         private SpriteBatch? _spriteBatch;
         private ITexture? _menuTexture;
+
+        // The CX Neon menu, footer and version, when the theme asks for them and they could be
+        // made; null on the classic layout.
+        private NeonTitleView? _neonView;
         private Texture2D? _whitePixel;
 
         // HPA-796: the stage's cached white pixel (ITexture); _whitePixel is its borrowed raw texture.
@@ -137,8 +143,14 @@ namespace DTXMania.Game.Lib.Stage
             _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
             _whitePixel = _whitePixelResource?.Texture;
 
+            _neonView = TitleNeonLayout.UsesNeonLayout(_resourceManager.CurrentTheme ?? SkinTheme.Empty)
+                ? NeonTitleView.TryCreate(
+                    _resourceManager, $"v{ApplicationVersion.DisplayWithPrerelease}", Logger)
+                : null;
+
             // Load menu texture (DTXManiaNX uses 2_menu.png)
-            LoadMenuTexture();
+            if (_neonView == null)
+                LoadMenuTexture();
 
             // Load the font used for the version info line
             LoadVersionFont();
@@ -267,11 +279,21 @@ namespace DTXMania.Game.Lib.Stage
                     new Color(8, 8, 16));
             }
 
-            // Draw version information (DTXMania pattern)
-            DrawVersionInfo(spriteBatch);
+            if (_neonView != null)
+            {
+                // The view opens its own batches.
+                spriteBatch.End();
+                _neonView.Draw(spriteBatch, _currentMenuIndex);
+                spriteBatch.Begin(samplerState: SamplerState.LinearClamp);
+            }
+            else
+            {
+                // Draw version information (DTXMania pattern)
+                DrawVersionInfo(spriteBatch);
 
-            // Draw menu
-            DrawMenu(spriteBatch);
+                // Draw menu
+                DrawMenu(spriteBatch);
+            }
 
             // Draw the update notification first so the crash-report notification (which stays
             // first priority) draws on top of it when both surface at once. Both reuse the title's
@@ -301,6 +323,8 @@ namespace DTXMania.Game.Lib.Stage
             _hoveredMenuIndex = -1;
             _quitPrompt.Close();
             ReleasePromptFonts();
+            _neonView?.Release();
+            _neonView = null;
 
             // Drop only the stage-owned notification references; the inbox/update service they
             // forward are process-owned and must survive title deactivation.
@@ -348,6 +372,8 @@ namespace DTXMania.Game.Lib.Stage
             {
 
                 // Cleanup MonoGame resources - using reference counting for managed textures
+                _neonView?.Release();
+                _neonView = null;
                 _menuTexture?.RemoveReference();
                 _versionFont?.RemoveReference();
                 ReleasePromptFonts();
@@ -666,6 +692,11 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        /// <summary>The area of a menu entry that reacts to the mouse, on the layout in use.</summary>
+        private Rectangle MenuItemBounds(int index) => _neonView != null
+            ? TitleNeonLayout.Menu.HitBounds(index)
+            : new Rectangle(MenuX, MenuY + (index * MenuItemHeight), MenuItemWidth, MenuItemHeight);
+
         private void HandleMouseInput()
         {
             // Menu rects are authored in the fixed 1280x720 virtual canvas and letterboxed to
@@ -680,14 +711,7 @@ namespace DTXMania.Game.Lib.Stage
                 // Check if mouse is over any menu item
                 for (int i = 0; i < _menuItems.Length; i++)
                 {
-                    var menuItemRect = new Rectangle(
-                        MenuX,
-                        MenuY + (i * MenuItemHeight),
-                        MenuItemWidth,
-                        MenuItemHeight
-                    );
-
-                    if (menuItemRect.Contains(vm))
+                    if (MenuItemBounds(i).Contains(vm))
                     {
                         _hoveredMenuIndex = i;
 

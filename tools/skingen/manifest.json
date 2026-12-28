@@ -107,6 +107,42 @@
       },
       "width": 256
     },
+    "Graphics/2_neon_footer.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "2_neon_footer.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/2_neon_power.png": {
+      "height": 36,
+      "optional": false,
+      "recipe": {
+        "source": "2_neon_power.png",
+        "type": "copy"
+      },
+      "width": 36
+    },
+    "Graphics/2_neon_row.png": {
+      "height": 71,
+      "optional": false,
+      "recipe": {
+        "source": "2_neon_row.png",
+        "type": "copy"
+      },
+      "width": 439
+    },
+    "Graphics/2_neon_row_focused.png": {
+      "height": 71,
+      "optional": false,
+      "recipe": {
+        "source": "2_neon_row_focused.png",
+        "type": "copy"
+      },
+      "width": 439
+    },
     "Graphics/4_Description Panel.png": {
       "height": 360,
       "optional": false,

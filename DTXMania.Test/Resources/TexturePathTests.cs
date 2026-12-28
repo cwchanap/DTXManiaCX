@@ -397,6 +397,16 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void GetAllTexturePaths_ShouldContainEveryNeonTitleTexture()
+        {
+            var title = NeonConstants("Graphics/2_neon_");
+            var paths = TexturePath.GetAllTexturePaths();
+
+            Assert.Equal(4, title.Count);
+            Assert.All(title, path => Assert.Contains(path, paths));
+        }
+
+        [Fact]
         public void NeonConstants_ShouldBelongToOneScreensFileGroup()
         {
             var all = typeof(TexturePath)
@@ -407,6 +417,7 @@ namespace DTXMania.Test.Resources
                 .Select(path => path!)
                 .ToList();
             var grouped = NeonConstants("Graphics/1_neon_")
+                .Concat(NeonConstants("Graphics/2_neon_"))
                 .Concat(NeonConstants("Graphics/4_neon_"))
                 .Concat(NeonConstants("Graphics/5_neon_"))
                 .Concat(NeonConstants("Graphics/6_neon_"))
