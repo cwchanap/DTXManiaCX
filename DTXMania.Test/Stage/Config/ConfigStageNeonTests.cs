@@ -125,6 +125,7 @@ public sealed class ConfigStageNeonTests
         screen.Draw();
 
         Assert.Null(screen.Stage.Content);
+        Assert.NotNull(screen.View);
         Assert.Empty(screen.Log);
     }
 
