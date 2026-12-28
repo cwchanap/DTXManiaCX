@@ -368,6 +368,25 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
         Assert.Empty(screen.Stages.Invocations);
     }
 
+    [Theory]
+    [InlineData(Keys.LeftAlt)]
+    [InlineData(Keys.RightAlt)]
+    public void AltEnter_ShouldOnlySwitchTheScreenModeAndSaveNothing(Keys alt)
+    {
+        var screen = Enter();
+        screen.Load(Song("One", 1, "Pack", 500), Song("Two", 2, "Pack", 500));
+        screen.SetAuthor("Two", "Alice");
+        screen.Tap(Keys.E);
+        screen.Tap(Keys.Down);
+
+        screen.Hold(alt);
+        screen.Hold(alt, Keys.Enter);
+        screen.Hold();
+
+        Assert.NotNull(screen.Window);
+        Assert.Equal("", screen.AuthorOf("One"));
+    }
+
     [Fact]
     public void WithoutATextSource_TheWindowShouldStillWork()
     {

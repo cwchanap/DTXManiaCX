@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using DTXMania.Game.Lib.Song;
 using Xunit;
@@ -44,6 +45,29 @@ public sealed class SongAuthorStoreTests : IDisposable
 
         Assert.Equal("Second", store.Current.OfFolder(_directory));
         Assert.Equal("Second", SongAuthorStore.Load(FilePath).Current.OfFolder(_directory));
+    }
+
+    [Fact]
+    public void FoldersThatSortAlikeInTheCurrentCulture_ShouldKeepTheirOwnAuthors()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("ja-JP");
+        try
+        {
+            var store = SongAuthorStore.Load(FilePath);
+            store.TrySave(store.Current
+                .WithFolder(Path.Combine(_directory, "ハッピー"), "One")
+                .WithFolder(Path.Combine(_directory, "はっぴー"), "Two"));
+
+            var again = SongAuthorStore.Load(FilePath).Current;
+
+            Assert.Equal("One", again.OfFolder(Path.Combine(_directory, "ハッピー")));
+            Assert.Equal("Two", again.OfFolder(Path.Combine(_directory, "はっぴー")));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]

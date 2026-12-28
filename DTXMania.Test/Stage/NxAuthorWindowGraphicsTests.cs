@@ -99,7 +99,8 @@ public sealed class NxAuthorWindowGraphicsTests
         var window = new ChartAuthorWindow(ChartAuthorTarget.ListFor(Songs[song], library), Songs, authors);
         change(window);
         using var view = new NxAuthorWindow(
-            white, font, fallback, rig.Resources.LoadOptionalTexture(TexturePath.UiIcons)) { Window = window };
+            white, font, fallback, rig.Resources.LoadOptionalTexture(TexturePath.UiIcons))
+        { Window = window };
 
         view.Activate();
         rig.Draw(batch =>
@@ -119,7 +120,9 @@ public sealed class NxAuthorWindowGraphicsTests
     {
         var chart = new SongChart
         {
-            FilePath = Path.Combine(Root, "Pack", title, "1.dtx"), HasDrumChart = true, DrumLevel = 50
+            FilePath = Path.Combine(Root, "Pack", title, "1.dtx"),
+            HasDrumChart = true,
+            DrumLevel = 50
         };
         return new SongListNode
         {

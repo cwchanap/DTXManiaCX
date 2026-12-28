@@ -3719,7 +3719,9 @@ namespace DTXMania.Game.Lib.Stage
                 window.MoveHighlight(+1);
 
             bool close = Pressed(Keys.Escape) || Hit(InputCommandType.Back);
-            bool pick = Pressed(Keys.Enter) || Hit(InputCommandType.Activate);
+            // Alt+Enter switches between window and fullscreen.
+            bool altDown = _inputManager.IsKeyDown((int)Keys.LeftAlt) || _inputManager.IsKeyDown((int)Keys.RightAlt);
+            bool pick = (Pressed(Keys.Enter) && !altDown) || Hit(InputCommandType.Activate);
             if (_sampledMouseClick is { } click)
             {
                 var areas = _neonView != null

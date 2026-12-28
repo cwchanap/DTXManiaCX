@@ -101,11 +101,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (index == _targetIndex)
                 return;
 
+            var highlighted = Highlighted;
             _targetIndex = index;
             Rows = ListRows();
-            HighlightedIndex = Text.Trim().Length == 0
-                ? IndexOfCurrent()
-                : Math.Min(HighlightedIndex, Rows.Count - 1);
+            HighlightedIndex = IndexForText();
+            // While typing, the highlight stays on its name; the row can have moved.
+            if (Text.Trim().Length > 0
+                && IndexOf(row => row.Kind == highlighted.Kind && row.Name == highlighted.Name) is >= 0 and var same)
+            {
+                HighlightedIndex = same;
+            }
         }
 
         internal void UpdateOpeningKey(bool isDown) => _isOpeningKeyDown &= isDown;
@@ -140,8 +145,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             Text = text;
             Rows = ListRows();
-            var typed = text.Trim();
-            HighlightedIndex = typed.Length == 0
+            HighlightedIndex = IndexForText();
+        }
+
+        /// <summary>The current author's row, or while typing the exact match, else the first row.</summary>
+        private int IndexForText()
+        {
+            var typed = Text.Trim();
+            return typed.Length == 0
                 ? IndexOfCurrent()
                 : Math.Max(0, IndexOf(row =>
                     row.Kind == ChartAuthorRowKind.Author && SongAuthors.IsSameName(row.Name, typed)));

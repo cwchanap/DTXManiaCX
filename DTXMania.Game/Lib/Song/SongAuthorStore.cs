@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -92,11 +93,14 @@ namespace DTXMania.Game.Lib.Song
             return true;
         }
 
-        private static SortedDictionary<string, string> Sorted(IReadOnlyDictionary<string, string> settings) =>
-            new(new Dictionary<string, string>(settings), StringComparer.Ordinal);
+        // Entries stay in the order they were added in.
+        private static Dictionary<string, string> Sorted(IReadOnlyDictionary<string, string> settings) =>
+            new(settings.OrderBy(setting => setting.Key, StringComparer.Ordinal));
 
+        // Not sorted dictionaries: read back, those compare paths by the current culture, and
+        // in Japanese ハッピー and はっぴー would be one folder.
         private sealed record AuthorsFile(
-            SortedDictionary<string, string>? Songs,
-            SortedDictionary<string, string>? Folders);
+            Dictionary<string, string>? Songs,
+            Dictionary<string, string>? Folders);
     }
 }
