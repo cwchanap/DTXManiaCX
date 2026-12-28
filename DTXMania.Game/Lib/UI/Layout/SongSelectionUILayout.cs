@@ -788,8 +788,31 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         internal static class AuthorWindow
         {
+            public const int LabelLeft = SearchFilterModal.X + SearchFilterModal.LabelX;
+            public const int TextLeft = FieldLeft + 6;
+            public const int TargetMaxWidth = 394;
+            public const int NameMaxWidth = SearchFilterModal.SearchBoxWidth - 12;
+            public const int CountedNameMaxWidth = NameMaxWidth - 60;
+            public const int MessageMaxWidth = SearchFilterModal.Width - 2 * SearchFilterModal.LabelX;
+
             private const int FieldLeft = SearchFilterModal.X + SearchFilterModal.FieldX;
             private const int RowPitch = 36;
+
+            /// <summary>Top centre of the title.</summary>
+            public static readonly Vector2 Heading = new(
+                SearchFilterModal.X + SearchFilterModal.Width / 2, SearchFilterModal.Y + SearchFilterModal.TitleY);
+
+            /// <summary>The line of the song or folder the author is for.</summary>
+            public static readonly Rectangle TargetLine = new(FieldLeft, 234, SearchFilterModal.SearchBoxWidth, 30);
+
+            public static readonly Rectangle Field = new(
+                FieldLeft, 278, SearchFilterModal.SearchBoxWidth, SearchFilterModal.SearchBoxHeight);
+
+            /// <summary>Under the last of five rows.</summary>
+            public static readonly Rectangle MessageLine = new(LabelLeft, 502, MessageMaxWidth, 30);
+
+            /// <summary>The check mark's place, left of its row.</summary>
+            public static Rectangle CheckMark(Rectangle row) => new(row.X - 33, row.Center.Y - 13, 26, 26);
 
             public static ChartAuthorWindowAreas GetAreas(ChartAuthorWindow window)
             {

@@ -130,7 +130,8 @@ namespace DTXMania.Game.Lib.Stage
         // CX Neon (HPA-1107): the view that draws the screen in place of the NX components,
         // null on the classic layout, and what its left side was last built from.
         private NeonSongSelectView? _neonView;
-        private (SongListNode? Node, int Difficulty, int PlaySpeed, bool Bookmarked, object? Scores) _neonContentKey;
+        private (SongListNode? Node, int Difficulty, int PlaySpeed, bool Bookmarked, object? Scores,
+            SongAuthors Authors, SongLibrarySnapshot? Library) _neonContentKey;
         private bool _guideOpen;
         // The stage is cached and nothing resets these two, so they last until the game closes.
         private bool _keyboardHints;
@@ -138,6 +139,7 @@ namespace DTXMania.Game.Lib.Stage
 
         // The Chart author window (E key), null while it is closed.
         private ChartAuthorWindow? _authorWindow;
+        private NxAuthorWindow? _nxAuthorWindow;
 
         // Quick Settings popup (bass drum x2, NX quick config)
         private QuickSettingsPopup? _quickSettingsPopup = null;
@@ -774,7 +776,7 @@ namespace DTXMania.Game.Lib.Stage
             _neonView?.Release();
             _neonView = SongSelectionNeonLayout.UsesNeonLayout(CurrentTheme)
                 ? NeonSongSelectView.TryCreate(_resourceManager, _game.GraphicsDevice, _game.GraphicsManager,
-                    _songListDisplay, _previewImagePanel, _inputManager!.GetKeyMappingSnapshot(), Logger)
+                    _songListDisplay, _previewImagePanel, _inputManager!.GetKeyMappingSnapshot(), Logger, _assetLoader)
                 : null;
             _neonContentKey = default;
 
@@ -897,6 +899,14 @@ namespace DTXMania.Game.Lib.Stage
             _quickSettingsPopup.Closed += OnQuickSettingsClosed;
             _mainPanel.AddChild(_quickSettingsPopup);
 
+            _nxAuthorWindow = null;
+            if (_neonView == null)
+            {
+                _nxAuthorWindow = new NxAuthorWindow(
+                    _whitePixel, uiFont, _songTitleFont, _resourceManager.LoadOptionalTexture(TexturePath.UiIcons));
+                _mainPanel.AddChild(_nxAuthorWindow);
+            }
+
             // Add panel to UI manager
             _uiManager.AddRootContainer(_mainPanel);
 
@@ -981,6 +991,14 @@ namespace DTXMania.Game.Lib.Stage
 
             return _intake.FindLibrarySong(row) is { } song ? Authors.Of(song) : "";
         }
+
+        /// <summary>
+        /// What the Neon view shows as a row's author: a folder on disk only has the one set on
+        /// itself, so that the player sees where a setting was made.
+        /// </summary>
+        private string? GetShownAuthor(SongListNode? row) => row is { Type: NodeType.Box, DirectoryPath: { } folder }
+            ? Authors.OwnOfFolder(folder)
+            : GetSongAuthor(row);
 
         /// <summary>The Search &amp; Filter result while it is on screen; it belongs to All Songs only.</summary>
         private IReadOnlyList<FilteredSongResult>? VisibleFilteredView =>
@@ -2648,9 +2666,10 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// Feeds the Neon view once an update. Its left side follows the row the list rests
         /// on, as the status panel does, and is rebuilt when that row, its difficulty, the
-        /// play speed, its bookmark flag or its scores change. The last two are compared
-        /// because a rolled-back write and a save that finishes late raise no event; every
-        /// published score replaces the row's score map.
+        /// play speed, its bookmark flag, its scores or the authors change. The flag and the
+        /// scores are compared because a rolled-back write and a save that finishes late raise
+        /// no event; every published score replaces the row's score map. A song's author goes
+        /// by its files in the library, so a new library counts too.
         /// </summary>
         private void UpdateNeonView(double deltaTime)
         {
@@ -2662,13 +2681,15 @@ namespace DTXMania.Game.Lib.Stage
                 var key = (Node: _selectedSong, Difficulty: _currentDifficulty,
                     PlaySpeed: _statusPanel.PlaySpeedPercent,
                     Bookmarked: SongBookmarkIndicator.ShouldShow(_selectedSong),
-                    Scores: (object?)_selectedSong?.ScoreVariants);
+                    Scores: (object?)_selectedSong?.ScoreVariants,
+                    Authors, Library: _intake.AppliedSnapshot);
                 if (key != _neonContentKey)
                 {
                     _neonContentKey = key;
                     _neonView.SetContent(
                         NeonSongSelectContent.Create(
-                            key.Node, key.Difficulty, key.PlaySpeed, _openFolder?.Group));
+                            key.Node, key.Difficulty, key.PlaySpeed, _openFolder?.Group,
+                            GetShownAuthor(key.Node)));
                 }
             }
 
@@ -2676,7 +2697,7 @@ namespace DTXMania.Game.Lib.Stage
             _neonView.Update(deltaTime, new NeonViewState(
                 _tabs.ActiveTab, _keyboardHints, _captions, _guideOpen, IsOverlayOpen,
                 SummarizeFilter(_filterCriteria), ResolveCurrentStatusMessage().Message,
-                string.IsNullOrEmpty(playSpeed) ? null : playSpeed, _openFolder));
+                string.IsNullOrEmpty(playSpeed) ? null : playSpeed, _openFolder, _authorWindow));
         }
 
         /// <summary>
@@ -3654,6 +3675,8 @@ namespace DTXMania.Game.Lib.Stage
             if (_game.SongAuthorStore?.CanSave != true)
                 window.Message = ChartAuthorWindow.CannotSaveMessage;
             _authorWindow = window;
+            if (_nxAuthorWindow != null)
+                _nxAuthorWindow.Window = window;
             if (_textInputSource != null)
                 _textInputSource.TextInput += OnAuthorTextInput;
             PlayCursorMoveSound();
@@ -3668,6 +3691,8 @@ namespace DTXMania.Game.Lib.Stage
         private void RemoveAuthorWindow()
         {
             _authorWindow = null;
+            if (_nxAuthorWindow != null)
+                _nxAuthorWindow.Window = null;
             if (_textInputSource != null)
                 _textInputSource.TextInput -= OnAuthorTextInput;
         }

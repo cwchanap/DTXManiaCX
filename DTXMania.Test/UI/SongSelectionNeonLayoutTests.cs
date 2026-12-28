@@ -437,10 +437,10 @@ namespace DTXMania.Test.UI
 
         [Theory]
         // The "?" takes the next place in the mockup's footer flow, after the last hint.
-        [InlineData(false, true, 619)]
-        [InlineData(true, true, 729)]
-        [InlineData(false, false, 527)]
-        [InlineData(true, false, 611)]
+        [InlineData(false, true, 706)]
+        [InlineData(true, true, 844)]
+        [InlineData(false, false, 614)]
+        [InlineData(true, false, 726)]
         public void HelpTarget_KeyboardFooter_ShouldFollowTheLastHint(bool captions, bool allSongs, int left)
         {
             var help = Assert.Single(
@@ -615,8 +615,8 @@ namespace DTXMania.Test.UI
         {
             var hints = Layout.KeyFooter.Hints(captions, allSongs: true);
 
-            Assert.Equal(new[] { "TAB", "B", "BKSP" }, hints.Select(hint => hint.Key));
-            Assert.Equal(new[] { "TAB", "B" }, Layout.KeyFooter.Hints(captions, allSongs: false).Select(hint => hint.Key));
+            Assert.Equal(new[] { "TAB", "B", "BKSP", "E" }, hints.Select(hint => hint.Key));
+            Assert.Equal(new[] { "TAB", "B", "E" }, Layout.KeyFooter.Hints(captions, allSongs: false).Select(hint => hint.Key));
             var parts = hints.Select(hint => hint.Keycap)
                 .Append(Layout.Help.Ring(keyboardHints: true, captions, allSongs: true));
             if (captions)
@@ -624,6 +624,45 @@ namespace DTXMania.Test.UI
             else
                 parts = parts.Concat(hints.Select(hint => hint.IconBounds));
             AssertDisjointOnScreen(parts);
+        }
+
+        [Theory]
+        [InlineData(1, false, 280)]
+        [InlineData(4, false, 436)]
+        [InlineData(5, true, 518)]
+        public void AuthorWindow_ShouldBeAsTallAsItsRowsAndCentred(int rows, bool hasMessage, int height)
+        {
+            var panel = Layout.AuthorWindow.Panel(rows, hasMessage);
+
+            Assert.Equal(height, panel.Height);
+            Assert.Equal(new Point(640, 360), panel.Center);
+        }
+
+        [Theory]
+        [InlineData(0f, 301)]
+        [InlineData(90f, 168)]
+        // The longest name, with the pencil and both gaps: the artist keeps 128 px.
+        [InlineData(130f, 128)]
+        public void ArtistLine_ShouldLeaveRoomForTheChartAuthor(float authorWidth, int artistWidth)
+        {
+            Assert.Equal(artistWidth, Layout.Featured.LineMaxWidth(isFolder: false, authorWidth));
+
+            var (icon, text) = Layout.Featured.Author(isFolder: false, lineWidth: 0f, authorWidth);
+            Assert.Equal(681f, text.X + authorWidth);
+            if (authorWidth > 0f)
+                Assert.Equal(14f, icon.X - (Layout.Featured.ArtistLeft.X + artistWidth));
+        }
+
+        [Fact]
+        public void CountsLineOfAFolder_ShouldEndWithTheLineToo()
+        {
+            int counts = Layout.Featured.LineMaxWidth(isFolder: true, 130f);
+            var (_, text) = Layout.Featured.Author(isFolder: true, counts, 130f);
+
+            Assert.Equal(681f, text.X + 130f);
+            Assert.Equal(
+                Layout.Featured.FolderSummaryLeft.X + 100 + 14,
+                Layout.Featured.Author(isFolder: true, 100f, 130f).Icon.X);
         }
 
         [Fact]

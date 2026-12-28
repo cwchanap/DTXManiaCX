@@ -36,6 +36,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
 
         // Title, artist and facts.
         public static readonly Color Artist = new(248, 250, 255);
+        public static readonly Color ChartAuthor = new(168, 243, 255);
         public static readonly Color Gold = new(255, 218, 111);
         public static readonly Color Bookmark = new(255, 215, 98);
         public static readonly Color TitleEdge = new(255, 81, 24);
@@ -183,5 +184,32 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public static readonly Color GuideChevron = new(128, 233, 255);
         public static readonly Color GuideLine = new(43, 56, 103);
         public static readonly Color GuideParagraph = new(188, 204, 234);
+
+        // The Chart author window.
+        public static readonly Color WindowEdge = new(87, 245, 255);
+        public static readonly Color WindowGlow = Clear(0, 217, 255, 5);
+        public static readonly (float, Color)[] WindowStops =
+        {
+            (0f, new(27, 40, 101)), (1f, new(15, 11, 46))
+        };
+        public static readonly Color WindowLine = new(169, 196, 238);
+        public static readonly Color WindowStep = new(17, 26, 60);
+        public static readonly Color WindowStepEdge = new(75, 98, 165);
+        public static readonly Color WindowStepArrow = new(143, 243, 255);
+        public static readonly Color FieldFill = new(8, 16, 43);
+        public static readonly Color FieldEdge = new(111, 244, 255);
+        public static readonly Color FieldGlow = Clear(32, 213, 255, 14);
+        public static readonly Color FieldHint = new(115, 135, 181);
+        public static readonly Color ChoiceEdge = new(51, 68, 120);
+        public static readonly Color ChoiceName = new(230, 239, 255);
+        public static readonly Color ChoiceNone = new(147, 166, 207);
+        public static readonly Color ChoiceCount = new(127, 233, 255);
+        public static readonly (float, Color)[] ChoiceLitStops =
+        {
+            (0f, new(103, 250, 255)), (1f, new(22, 207, 223))
+        };
+        public static readonly Color ChoiceLitEdge = new(142, 255, 255);
+        public static readonly Color ChoiceLitName = new(6, 22, 57);
+        public static readonly Color ChoiceLitCount = new(10, 58, 99);
     }
 }

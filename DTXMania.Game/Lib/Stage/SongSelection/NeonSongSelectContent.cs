@@ -67,14 +67,19 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         /// <summary>"Only charts in 7.00 – 7.49" when the open folder hides charts of the song, otherwise empty.</summary>
         public string RangeNote { get; init; } = string.Empty;
 
+        /// <summary>The song's chart author, or the one set on this library folder itself; empty for none.</summary>
+        public string Author { get; init; } = string.Empty;
+
         /// <param name="openFolder">The built folder the list shows, if any.</param>
+        /// <param name="author">See <see cref="Author"/>.</param>
         public static NeonSongSelectContent Create(
-            SongListNode? node, int difficulty, int playSpeedPercent, SongGroupInfo? openFolder = null)
+            SongListNode? node, int difficulty, int playSpeedPercent, SongGroupInfo? openFolder = null,
+            string? author = null)
         {
             if (node == null)
                 return new NeonSongSelectContent();
 
-            var content = new NeonSongSelectContent { Title = node.DisplayTitle };
+            var content = new NeonSongSelectContent { Title = node.DisplayTitle, Author = author ?? string.Empty };
             return node.Type switch
             {
                 NodeType.Score => WithChart(content, node, difficulty, playSpeedPercent) with

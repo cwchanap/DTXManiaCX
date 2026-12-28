@@ -643,6 +643,70 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     }
 
     [Fact]
+    public void Content_ShouldShowTheAuthorOfTheRowAndFollowEveryChange()
+    {
+        var screen = new Screen(new NeonSkinMock(), neon: true);
+        _screens.Add(screen);
+        var inside = Screen.Song("Beta", 2);
+        screen.AddToLibrary(
+            Screen.Song("Alpha", 1), SongSelectionStageTestFactory.Box("Pack", Screen.SongFolder, inside));
+        SongSelectionStageTestFactory.SaveAuthors(
+            screen.Authors, authors => authors.WithFolder(Path.GetDirectoryName(Screen.SongFolder)!, "Above"));
+        screen.Activate(withSongs: false);
+
+        string ShownFor(string title)
+        {
+            screen.Select(title);
+            screen.Settle();
+            return screen.Content.Author;
+        }
+
+        // A song has the nearest author. A folder shows only one set on itself.
+        Assert.Equal("Above", ShownFor("Alpha"));
+        Assert.Equal("", ShownFor("Pack"));
+
+        SongSelectionStageTestFactory.SaveAuthors(
+            screen.Authors, authors => authors.WithFolder(Screen.SongFolder, "ApproveDTX"));
+        screen.Frame();
+
+        Assert.Equal("ApproveDTX", screen.Content.Author);
+        Assert.Equal("ApproveDTX", ShownFor("Alpha"));
+
+        SongSelectionStageTestFactory.SaveAuthors(
+            screen.Authors, authors => authors.WithSong(screen.Selected!, "くだむ"));
+        screen.Frame();
+
+        Assert.Equal("くだむ", screen.Content.Author);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AuthorWindow_ShouldBeOnTheScreenOfItsLookOnlyWhileItIsOpen(bool neon)
+    {
+        var skin = new NeonSkinMock();
+        var screen = new Screen(skin, neon);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.Activate(withSongs: false);
+        screen.Settle();
+        ChartAuthorWindow? Shown() => neon
+            ? screen.ViewState.AuthorWindow
+            : screen.Field<NxAuthorWindow>("_nxAuthorWindow")!.Window;
+
+        Assert.Null(Shown());
+        screen.Press("Key.E");
+        Assert.Equal("Alpha", Shown()!.Target.Title);
+        Assert.Equal(neon, screen.Field<NxAuthorWindow>("_nxAuthorWindow") == null);
+
+        screen.Press("Key.Escape");
+        screen.Frame();
+        Assert.Null(Shown());
+        screen.Stage.Deactivate();
+        skin.AssertNothingHeld();
+    }
+
+    [Fact]
     public void ViewState_OnAnEmptyLibrary_ShouldCarryTheWholeRecoveryMessage()
     {
         var screen = new Screen(new NeonSkinMock(), neon: true);

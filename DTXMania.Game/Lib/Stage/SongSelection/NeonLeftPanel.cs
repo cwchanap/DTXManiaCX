@@ -20,6 +20,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     {
         /// <summary>The mockup letter-spaces the featured artist and the line under a built folder's name.</summary>
         private const float ArtistSpacing = 1.5f;
+        private const float AuthorSpacing = -0.6f;
         private const int StripePitch = 5;
 
         // Shares of the baked sizes, and the mockup's letter-spacing, for a folder's words.
@@ -83,6 +84,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private NeonLabel? _title;
         private NeonGradientText? _titleText;
         private NeonLabel? _subtitle;
+        private NeonLabel? _author;
         private NeonLabel?[] _facts = Array.Empty<NeonLabel?>();
         private NeonLabel?[] _factCaptions = Array.Empty<NeonLabel?>();
         private NeonLabel?[] _record = Array.Empty<NeonLabel?>();
@@ -176,8 +178,15 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void BuildTitle()
         {
+            _author = _content.Author.Length == 0
+                ? null
+                : _fonts.Label(
+                    NeonFace.Bold12, _content.Author, SongSelectionNeonLayout.Featured.AuthorMaxWidth,
+                    AuthorSpacing);
             _subtitle = _fonts.Label(
-                NeonFace.Medium13, _parts.Subtitle, SongSelectionNeonLayout.Featured.ArtistMaxWidth,
+                NeonFace.Medium13, _parts.Subtitle,
+                SongSelectionNeonLayout.Featured.LineMaxWidth(
+                    !_parts.SongDetails, _author?.Width(AuthorSpacing) ?? 0f),
                 SubtitleSpacing);
             _title = _fonts.Label(NeonFace.Marker37, _parts.Title, _parts.TitleMaxWidth);
             _titleText = _title is { } title && title.Size.X > 0
@@ -358,6 +367,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 canvas.Text(
                     _subtitle, SongSelectionNeonLayout.Featured.FolderSummaryLeft, NeonPalette.Artist,
                     spacing: SubtitleSpacing);
+                DrawAuthor(canvas);
                 if (_content.Folder != null)
                     DrawFolder(canvas, _content.Folder);
                 return;
@@ -368,12 +378,24 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Text(
                 _subtitle, SongSelectionNeonLayout.Featured.ArtistLeft, NeonPalette.Artist,
                 spacing: SubtitleSpacing);
+            DrawAuthor(canvas);
 
             DrawFacts(canvas, SongFactIcons);
             DrawGraph(canvas);
             DrawHeading(canvas, NeonIcon.Drums, _speed, _rangeNote);
             DrawCards(canvas);
             DrawRecord(canvas);
+        }
+
+        private void DrawAuthor(NeonCanvas canvas)
+        {
+            if (_author is not { } author)
+                return;
+
+            var (icon, left) = SongSelectionNeonLayout.Featured.Author(
+                !_parts.SongDetails, _subtitle?.Width(SubtitleSpacing) ?? 0f, author.Width(AuthorSpacing));
+            canvas.Icon(NeonIcon.Edit, icon, Color.White);
+            canvas.Text(author, left, NeonPalette.ChartAuthor, spacing: AuthorSpacing);
         }
 
         private void DrawJacket(NeonCanvas canvas)
