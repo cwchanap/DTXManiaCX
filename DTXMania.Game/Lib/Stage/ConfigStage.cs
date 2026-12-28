@@ -1115,6 +1115,7 @@ namespace DTXMania.Game.Lib.Stage
             {
                 SelectedIndex = items.IndexOf(drums.SelectedItem!)
             };
+            _itemScroll = _categories[_currentCategoryIndex].SelectedIndex;
         }
 
         private string GetPlaybackModifierWarning(FfmpegRuntimeAvailability availability)
@@ -1866,9 +1867,12 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         // Tab is not a system action by default. A player who bound it to one gets that action.
+        // With Alt it belongs to the system's window switch.
         private bool IsOtherCategoryKeyPressed() =>
             _currentKeyboardState.IsKeyDown(Keys.Tab) &&
             !_previousKeyboardState.IsKeyDown(Keys.Tab) &&
+            !_currentKeyboardState.IsKeyDown(Keys.LeftAlt) &&
+            !_currentKeyboardState.IsKeyDown(Keys.RightAlt) &&
             _game.InputManager?.GetKeyMappingSnapshot().ContainsKey(Keys.Tab) != true;
 
         // System and Drums, whether the focus is on the categories or on their settings.
