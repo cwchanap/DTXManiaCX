@@ -58,7 +58,7 @@ A setting belongs to a chart file or to a folder on disk and holds a name, or an
 If there is none, the song has no author. The author of a folder is found the same way from step 2 on.
 
 - **Songs.** Setting a song writes the name for all its chart files, because one folder can hold several songs. For the folders, a song counts as being where its first chart file by path is.
-- **One way to a song's files.** `SongAuthors` has the only function that lists the chart files of a node, and lookup, saving and targets all use it. An entry of a level folder holds only the charts in range, so the function goes to its library node first (`ViewSource`). `GetNodeChartPaths` does not do that and is not used here.
+- **Always the library's song.** The selected row may know only part of a song's files, or old ones. An entry of a level folder holds just the charts in range, and Recent and Bookmarks can still show a cached row after the files changed. So the stage first finds the song in the applied library, by song ID and then by chart path. `SongSelectionLibraryIntake` already walks these identities and gets this one lookup. The author shown, the targets, saving and the game state all start from its answer. A row without one has no author, and E does nothing on it.
 - **Paths.** Cleaned with `SongPathIdentity.Normalize` and compared with `LegacyAliasComparer`, which ignores case on Windows and macOS. The paths in the file are cleaned and put into maps with that comparer when they are read, because the JSON reader's own maps are always case-sensitive. Folders come from the file path, never from the box a song is shown in.
 - **Going back to the folder's author.** A pick that equals what the song or folder would have without a setting of its own removes that setting. So picking the folder's author on a song makes it follow the folder again, and picking "No author" where nothing above sets one leaves nothing behind. Otherwise a song once set to "No author" would silently stay out when its folder gets an author later.
 - **Names.** Trimmed, at most 40 characters. A typed name that differs only in case takes the spelling already in use.
@@ -91,11 +91,11 @@ The folders are built on the update thread like those of By artist. The work is 
 
 ### 5. The window
 
-**Opening.** E opens it on a song in any tab, and on a folder on disk in All Songs, also while a filter is active. It does nothing on Back, on Random, on the folders the game built, before the library has loaded, and while another overlay is open. E is read like the bookmark key B, so injected keys work. If the player gave E to a system command in Config, it only does that, as with the CX Neon keys. Pads cannot open the window.
+**Opening.** E opens it on a song in any tab, and on a folder on disk in All Songs, also while a filter is active. It does nothing on Back, on Random, on the folders the game built, before the library has loaded, and while another overlay is open. It also needs a settled row: E is ignored while the list still scrolls, and while the rows of a new tab are waiting to be shown (`TabListNeedsRefresh`, as for Enter). So it never opens on the row the player is leaving. E is read like the bookmark key B, so injected keys work. If the player gave E to a system command in Config, it only does that, as with the CX Neon keys. Pads cannot open the window.
 
 **Targets.** The first target is the selected song or folder. Then come the folders above it up to the song root that contains it (`SongLibraryScanner.FindContainingRoot`). A folder that holds no more songs than the target before it is skipped. Counts are songs in the applied library, the same ones By author lists. Targets hold paths, so a library reload behind the open window cannot make a save go wrong.
 
-**Rows.** Authors with at least one song in the library, with their counts, in the order of the tab; "No author" is last. The author that counts for the current target, its own or one from a folder above, has the check mark and the highlight. A check mark on "No author" says there is none. Typing shows only names that contain the text. The highlight goes to an exact match if there is one, else to the first row. Unless there is an exact match, the last row is `Add "…"`. Five rows show at a time and the highlight wraps around.
+**Rows.** Authors with at least one song in the library, with their counts, in the order of the tab; "No author" is last. The author that counts for the current target, its own or one from a folder above, has the check mark and the highlight. A check mark on "No author" says there is none. A folder's author can have no songs left, when each song in it has another author. Without typed text that author is listed all the same, with the count 0, so Enter without moving never changes a setting to something else. The tab still shows only authors with songs. Typing shows only names that contain the text. The highlight goes to an exact match if there is one, else to the first row. Unless there is an exact match, the last row is `Add "…"`. Five rows show at a time and the highlight wraps around.
 
 **Keys.** Up, Down and Tab move. Left and Right change the target and keep the typed text. Enter saves and closes, Escape and × close without a change, Backspace deletes. The text field always has the focus, so the rule of Search & Filter applies: remapped command keys are ignored, but arrows, Enter, Escape and pads work. Pads move, pick and cancel; they have no left and right. Clicks work on the arrows, the rows and ×. All other input is swallowed.
 
@@ -105,11 +105,11 @@ The folders are built on the update thread like those of By artist. The work is 
 
 **Closing** clears queued commands, key repeats and the first half of a pad double hit, as closing the drum guide does.
 
-**After saving.** No scan and no query. The By author folders are rebuilt on next use, and the CX Neon panel follows because the author is part of what it compares for changes. Only an open author folder changes its rows:
+**After saving.** No scan and no query. The By author folders are rebuilt on next use, and the CX Neon panel follows because the author is part of what it compares for changes. Only the By author tab changes its rows. Its cursor is worked out from the old list before that is dropped, and only after the save worked. This also happens when the change was made on another tab: By author then remembers the new row for its next visit, and the visible tab does not move.
 
-- If the selected song is still in it, it stays selected.
-- Otherwise the next song that is still there is selected, or the previous one if none follows. The cursor never lands on Random or Back.
-- If no song is left, the folder is gone. The list of authors opens on the folder the song moved to.
+- If the row under its cursor is still there, it stays selected.
+- Otherwise the next song that is still there is selected, or the previous one if none follows. A cursor that was on a song never lands on Random or Back.
+- If the folder is empty or gone, the list of authors opens on the folder of the author just picked, where the songs went.
 
 ### 6. Look
 
@@ -132,7 +132,7 @@ Japanese names have to draw on both looks. The CX Neon fonts already fall back. 
 ## Affected files
 
 - **New:** `SongAuthors`, `SongAuthorStore`, `ChartAuthorWindow`, `NeonAuthorWindow`, `NxAuthorWindow`, and their tests.
-- **Tab:** `SongSelectionTab`, `SongGroupInfo`, `SongGroupBuilder`, `SongSelectionStage`.
+- **Tab:** `SongSelectionTab`, `SongGroupInfo`, `SongGroupBuilder`, `SongSelectionStage`, `SongSelectionLibraryIntake` (finding the library's song).
 - **Look:** `SongSelectionNeonLayout`, `SongSelectionUILayout`, `NeonIconCells`, `NeonSongSelectContent`, `NeonLeftPanel`, `NeonFooter`, `NeonSongSelectView`, `NeonDrumGuide` (panel drawing shared).
 - **Input:** `IInputManager`, `InputManager` and the two test doubles, for `IsKeyDown`.
 - **Wiring and state:** `AppPaths`, `Game1`, `IStageGame`, `GameTelemetrySnapshot`, `GameStateSnapshot`.
@@ -157,4 +157,5 @@ The gameplay and Config screens are not touched, so this can run next to DTXCX-1
 - Picking what already applies from above removes the own setting (section 2).
 - Typing part of an existing name and pressing Enter picks the highlighted author. To add "approve" while "approvedtx" exists, move down to `Add "approve"`. This is how the mockup works.
 - When a folder empties, the cursor goes to the folder the song moved to.
+- E is ignored while the list scrolls, instead of opening on the row it is heading for.
 - The bundled Practice songs can be set like any other song. Their paths belong to the installed game, so an author set there is lost if the game is moved.
