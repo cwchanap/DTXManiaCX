@@ -18,32 +18,50 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 - [ ] A Tab module in `skingen` for the `7_neon_tab_*` files of spec section 7, with shapes and colours from the Tab part of `Performance-Counts.html`. The judgment words use the letter shapes of the Lanes module. Change no existing file in `System/Graphics/`.
 - [ ] Register the files with the other Neon gameplay files: `manifest.json`, `TexturePath`, the generator and its prompt list, and the test mock.
-- [ ] Add Kaushan Script with its license, and the missing Tomorrow sizes, to the content project and the Neon font table.
+- [ ] Four places take every `7_neon_` file for Lanes art: `NeonSkinMock`, `TexturePathTests`, `PerformanceNeonLayoutTests` and `test_skingen.py`. Separate `7_neon_tab_` there, so that Lanes and Tab each have their own list. The name keeps its prefix, because the generator's rule for new Neon files depends on it.
+- [ ] Add Kaushan Script with its license, and the missing Tomorrow sizes, to the content project, the Neon font table and the font list in `ManagedFont`.
 - [ ] The two options of spec section 6: config value, stored setting and Config row.
 - [ ] Update `System/README.md` and `tools/README.md`.
 - [ ] Tests: pack, font table and `skingen` tests. Both options survive a restart and have the right defaults.
 
 ### Task 2: Notation geometry and ink
 
-- [ ] `NotationGeometry` with today's numbers as the default. `NotationStripLayout` and `TabHitEffects` use it.
-- [ ] Take `NotationInk` out of `NotationStripRenderer`, with the notehead's colour as an input.
+- [ ] `NotationGeometry` as in the table of spec section 2, with today's numbers as the default and glyph size and staff step kept apart. `NotationStripLayout` and `TabHitEffects` use it.
+- [ ] Take `NotationInk` out of `NotationStripRenderer`. Engraved noteheads keep their notes, and their colour is an input.
+- [ ] `TabHitEffects` gets the channel of the judged note and keeps a colour per burst. One lookup by channel serves noteheads and bursts.
 - [ ] Tests:
   - With the default geometry, all existing notation, strip and hit effect tests pass unchanged.
   - With the Neon geometry, all ten pads and the open hi-hat sit at the mockup's staff heights, and note, legend row and burst share the same height.
-  - A notehead is centred on x 220 at its own time at 50%, 100% and 400% scroll speed.
-  - Stems, double beams, ledger lines and triplet numbers of the highest and lowest pads stay inside the strip.
-  - Notehead, legend and burst of a pad have the same colour, for both values of the LBD Graphics option and for a notehead with two notes. With white notes, only noteheads change.
+  - A notehead is centred on x 220 at its own time at 50%, 100% and 400% scroll speed. In a chord of short notes with a normal, a cross and a circled head, the lowest is centred and the others are within 2 px.
+  - With both geometries, stem, flag and ledger lines touch their notehead for every head shape.
+  - Stems, double beams, ledger lines and triplet numbers of every pad stay inside the strip, with a triplet on the left cymbal as the tightest case. Its number does not touch the beam.
+  - Notehead and burst of a note have the same colour, and for the ten pads also the legend. Left bass follows both values of the LBD Graphics option in notehead and burst. Together with a bass drum note, the notehead has the bass drum's colour and each burst its own. With white notes, only noteheads change.
 
-### Task 3: Screen and HUD
+### Task 3a: Shared parts
 
-- [ ] Move the text line, gold title and difficulty chip out of `NeonLanesHud`, and rename `NeonLanesContent` to `NeonPlayContent` with measure and total added. All Neon Lanes tests pass, changed only in names.
+This step adds no new screen. It ends with all existing Neon Lanes and Tab tests green, so that a fault in the moved code cannot hide behind the new screen.
+
+- [ ] Move the text line, gold title and difficulty chip out of `NeonLanesHud`, and rename `NeonLanesContent` to `NeonPlayContent`. Add measure and total from `ChartPosition` as plain numbers. `FormatPositionPanel` of `TabHudDisplay` is not used, because it writes the word MEASURE into the text.
+- [ ] Take two rules out of the first Tab layout and let it use them: the hundred-combo ring with its state from `TabHudDisplay`, and the rule for which pads show a word when only some are automatic from `TabPlayfield`.
+- [ ] Existing tests change only in names. Add tests for the ring (passing a hundred, a combo that breaks, the end of the ring) and for the measure texts.
+
+### Task 3b: Screen, HUD and stage
+
 - [ ] `TabNeonLayout`, `NeonTabHud` and `NeonTabPlayfield` as in spec sections 3 to 5: load everything or nothing, release all on dispose, and make the title texture again after a device reset. Follow `NeonLanesPlayfield` for the paused timer, the last frame kept through the fade-out, texts made only when a value changes, and `FirstHitWarmup`.
-- [ ] Reuse the rules of the first Tab layout where they exist: the measure text and safe times of `TabHudDisplay`, and its rule for partly automatic play. The new screen must not have its own copy of them.
 - [ ] `PerformanceStage`: the choice in spec section 1. The shutter covers the full width of the new screen. The existing tests that expect classic Lanes on CX Neon with Tab chosen change with it.
+- [ ] Six points are easy to get wrong:
+  - `CreateTabPlayfield` returns nothing without a sprite batch, and the headless test stage replaces it as a whole. Neon Tab is therefore tried before that call, not inside it, as DTXCX-93 did for Lanes. It keeps the existing checks for a song that was left while loading.
+  - Background, cover, fade, video shade, strip, notes, measure numbers and legend belong to the base step, with depths around the video's 0.95. The legend must lie above the notes and measure numbers. `NeonCanvas` runs later and would paint over it.
+  - The HUD step starts and ends without an open batch.
+  - `NeonViewArt` checks sheet sizes only against the Lanes layout. It must also check the cells of `TabNeonLayout`, or a damaged Tab sheet gets through.
+  - `ManagedFont` has its own list of baked fonts and sizes. A font missing there becomes NotoSerifJP without an error, and the screen is then refused (Task 1).
+  - The five `Tab.*` effect pictures come from `TabModeArt` and stay optional. Only the Neon files are all or nothing.
 - [ ] Tests, with the real activation and no device:
   - Theme and note display in all four combinations, a missing Neon Tab file, and both Tab layouts failing: the right screen plays, with one log line and nothing left held.
   - No box of the HUD overlaps another or the strip, with a combo and max combo of 9,999, a score of 1,000,000, 100% life, 100.00% rate, FAST and SLOW over 1,000 and a play time over ten minutes.
   - Counts at 0, 9, 99 and 9,999 keep their centres, and stay visible with every value of the two options, Show Combo and the timing option.
+  - Timing text for early, late and zero: `FAST −22 ms`, `SLOW +22 ms` and `0 ms`.
+  - Without the effect pictures the screen still starts. With a Tab sheet that is too small it does not.
   - A chord shows a burst at each height and one word. A miss shows the word and the puff, but no burst, lit pad or timing text.
   - Partly automatic play follows today's rule for the word.
   - Waveform: nothing played at 0, all at the end, the same share as the time shown, and correct for a missing or zero duration.
@@ -51,7 +69,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - A second update with the same frame measures no text.
 - [ ] One scripted chart through the real rules up to the Results summary, sharing the Neon Lanes script: all five grades, chords, fast repeats, misses, a pause and resume of the song timer, and a second run. After each judgment the five counts equal the script, and at the end they equal the summary.
 - [ ] The last Risky miss: extend `RiskyFailurePoorHit_ShouldBeCountedInReentrantResultAndTelemetry` so that it also covers the Tab counts, including shared cymbals. The game leaves the screen before it draws that miss, so this is the place to check it.
-- [ ] Device tests (`[GraphicsFact]`): the mockup's moment draws without an open batch; a device reset replaces the title; a chart video shows in header and footer and not in the strip. When an environment variable is set, the test also writes PNG files: the mockup's moment in both legend states and with white notes, one frame per pad, the five words, and extreme values.
+- [ ] Device tests (`[GraphicsFact]`): the mockup's moment draws without an open batch; a device reset replaces the title; a chart video shows in header and footer and not in the strip; a measure number passes below the legend, not over it. When an environment variable is set, the test also writes PNG files: the mockup's moment in both legend states and with white notes, one frame per pad, the five words, and extreme values.
 
 ### Task 4: E2E
 
@@ -77,8 +95,8 @@ Evidence goes into the PR description or comments, not into the repository.
 
 | # | Ticket criterion | Check | Pass condition |
 | -- | -- | -- | -- |
-| A1 | Last Risky miss | AutoPlay off, no-fail off, Risky at 5, and a chart with more notes after the fifth. Play nothing until the run ends. Then the same with shared cymbals, first hitting CY for a single RD note | Results is a failed run with 5 misses, and the telemetry agrees. In the second run the RD note counts as hit. The automated Risky test of Task 3 passes. The last gameplay picture may still show 4 and is not compared |
-| A2 | Tab fixture through Results | The scripted test of Task 3. In the running game, play the ten-pad chart to Results twice in a row, and the tempo chart at 100% and at 75% play speed | The test passes, including pause and resume. In each run, score, combo, life, tempo, measure and time in the captures equal the telemetry of the same moment, and the waveform ends at the same share of the song. The second run starts at zero |
+| A1 | Last Risky miss | AutoPlay off, no-fail off, Risky at 5, and a chart with more notes after the fifth. Play nothing until the run ends. Then the same with shared cymbals, first hitting CY for a single RD note | Results is a failed run with 5 misses, and the telemetry agrees. In the second run the RD note counts as hit. The automated Risky test of Task 3b passes. The last gameplay picture may still show 4 and is not compared |
+| A2 | Tab fixture through Results | The scripted test of Task 3b. In the running game, play the ten-pad chart to Results twice in a row, and the tempo chart at 100% and at 75% play speed | The test passes, including pause and resume. In each run, score, combo, life, tempo, measure and time in the captures equal the telemetry of the same moment, and the waveform ends at the same share of the song. The second run starts at zero |
 | A3 | Live counts | Capture before the first note, during play and near the end, and on the 1,000+ note chart, in both legend states and with white notes | All five counts are visible in every capture and equal the telemetry, and at the end Results. Nothing moves from 0 to four digits |
 | A4 | Parity with the mockup | The device test's frames of the mockup's moment over `Tab-Counts.png` and `Tab-Counts-Details.png`, scaled to 1280x720. The running game at 1280x720 and its window at 1920x1080. A capture with a hit on each of the ten pads and with a chord | Parts are within 3 px of the mockup, in the same order and colours. Each pad's note, legend row and burst share one height, and a due note is centred on the marker. The ride is mint and the right cymbal blue. Timing text is readable, and no note ahead of the marker is covered. Not compared: demo buttons and sample values. No clipped text or overlap at either size, also with a four-digit combo and 100.00% |
 | A5 | NX skins unchanged | On `77a83299` and on this build with the same library: GALAXY WAVE JPN, CX Neon, GALAXY WAVE JPN, switched in Config, in Lanes and in Tab. A repeatable run on each visit, and the fixed-clock render. Repeat with the default NX skin | Both NX visits match the old build, apart from differences `main` already had, which the PR lists. Score and the five totals are the same on NX and CX Neon. No Neon element on NX, with either new option changed |
