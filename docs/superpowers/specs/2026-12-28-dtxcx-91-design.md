@@ -17,7 +17,7 @@ In scope, as one PR:
 1. A theme key that turns the new layout on. Only the bundled CX Neon theme sets it.
 2. The screen from the mockups for all three categories (System, Drums, Exit) and all of today's settings, not only the ones in the sample.
 3. Drum Key Mapping as the first Drums row on the new layout, as in the mockup.
-4. Tab as a shortcut between System and Drums, because the mockup's footer shows it.
+4. On the new layout, Tab as a shortcut between System and Drums, because the mockup's footer shows it.
 5. The art files for it, drawn by `skingen`.
 
 Non-goals:
@@ -79,8 +79,8 @@ Positions, sizes and colours come from the mockups at 1280x720. Where picture an
 
 Everything not listed here stays: Left and Right change a value directly, Enter toggles an On/Off setting with one hit, Enter edits numbers and lists, numbers stop at their limits, and Enter or Escape ends the edit on the same row.
 
-- **Drum Key Mapping comes first** in Drums on the Neon layout, and stays last on the classic one, so that NX positions do not move. After a skin change the same settings are put in the order of the new layout, and Drums keeps its focused setting.
-- **Tab switches between System and Drums** on every skin, from Exit to System. It keeps the focus where it is (categories or rows) and each category remembers its row. It does nothing during an edit or while a panel is open, and nothing if the player has bound Tab to a system action. The classic picture and its hint text do not change.
+- **Drum Key Mapping comes first** in Drums on the Neon layout, and stays last on the classic one, so that NX positions do not move. After a skin change the same settings are put in the order of the new layout, and Drums keeps the setting that the player had focused. If the player has not been in Drums yet, its list starts at the top.
+- **Tab switches between System and Drums** on the Neon layout only, from Exit to System. It keeps the focus where it is (categories or rows) and each category remembers its row. It does nothing during an edit or while a panel is open, and nothing if the player has bound Tab to a system action. On the classic layout Tab does what it did before: nothing, or the system action the player bound it to.
 
 ### 5. Art
 
@@ -118,5 +118,5 @@ Not touched: `NeonPalette` (this screen's own colours live in `ConfigNeonLayout`
 
 - **Own row and footer files**, although DTXCX-90 has similar plates. Sizes and pads differ, and sharing would make one of the two parallel PRs wait for the other. They can be merged later if they turn out the same.
 - **Whole-row scrolling** instead of easing. Easing needs clipping, which the shared canvas does not offer for this. Whole rows keep the canvas unchanged.
-- **Tab on every skin** instead of on Neon only. The input code then has one set of rules, and no NX picture changes.
+- **Tab on Neon only.** One rule for every skin would be simpler, but the ticket keeps the NX controls unchanged.
 - **Slanted text leans 8 degrees**, the one angle all Neon screens use, where the mockup has 6 and 9. The plates keep the mockup's angles.

@@ -42,7 +42,8 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - A missing `4_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic layout, one log line and nothing left held.
   - Skin changes classic to Neon to classic, by direct Left/Right and during an edit: the layout follows, the focus stays on the Skin row, no value changes, and the old view's references are gone. A failed change keeps skin and layout.
   - On both layouts: raise, lower, stop at both limits, leave the edit with Enter and with Escape, toggle with one hit, direct Left/Right.
-  - Tab: from System, Drums and Exit, with the focus on categories and rows; ignored during an edit, with a panel open, and when bound to a system action.
+  - Tab on Neon: from System, Drums and Exit, with the focus on categories and rows; ignored during an edit, with a panel open, and when bound to a system action. On the classic layout Tab does nothing unless it is bound.
+  - A skin change before the first visit to Drums leaves its list at the top; after a visit the focused setting is kept.
   - Activating and deactivating twice leaves no reference behind.
 - [x] Device test (`[GraphicsFact]`): the view draws browsing, editing and Exit without leaving an open batch or a changed render target. A panel on top was checked in the running game instead (A6).
 

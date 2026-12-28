@@ -287,6 +287,41 @@ public sealed class ConfigStageNeonTests
     }
 
     [Fact]
+    public void SkinChange_BeforeTheFirstVisitToDrums_ShouldKeepDrumsAtItsFirstRow()
+    {
+        using var screen = new Screen();
+        screen.Stage.Activate();
+        // Passing Drums in the category list is not a visit.
+        screen.Press(Keys.Down, Keys.Up, Keys.Enter, Keys.Down, Keys.Down, Keys.Down, Keys.Down);
+        Assert.Equal("Skin", screen.Selected);
+
+        screen.Press(Keys.Right);
+        Assert.Null(screen.View);
+        Assert.Equal(0, screen.Categories[1].SelectedIndex);
+
+        screen.Press(Keys.Left);
+        Assert.NotNull(screen.View);
+        Assert.Equal(0, screen.Categories[1].SelectedIndex);
+
+        screen.Press(Keys.Right, Keys.Escape, Keys.Down, Keys.Enter);
+        Assert.Equal("Scroll Speed", screen.Selected);
+    }
+
+    [Fact]
+    public void SkinChange_AfterChoosingTheFirstDrumsRow_ShouldKeepThatSetting()
+    {
+        using var screen = new Screen();
+        screen.Stage.Activate();
+        screen.Press(Keys.Down, Keys.Enter);
+        Assert.Equal(Mapping, screen.Selected);
+
+        screen.Press(Keys.Escape, Keys.Up, Keys.Enter, Keys.Down, Keys.Down, Keys.Down, Keys.Down, Keys.Right);
+
+        Assert.Null(screen.View);
+        Assert.Equal(Mapping, screen.Categories[1].SelectedItem!.Name);
+    }
+
+    [Fact]
     public void SkinChange_ThatFails_ShouldKeepSkinAndLayout()
     {
         using var screen = new Screen();
@@ -355,12 +390,10 @@ public sealed class ConfigStageNeonTests
 
     // --- Tab ----------------------------------------------------------------
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Tab_OnTheCategories_ShouldSwitchBetweenSystemAndDrums(bool neon)
+    [Fact]
+    public void Tab_OnTheCategories_ShouldSwitchBetweenSystemAndDrums()
     {
-        using var screen = new Screen(neon: neon);
+        using var screen = new Screen();
         screen.Stage.Activate();
 
         screen.Press(Keys.Tab);
@@ -373,12 +406,10 @@ public sealed class ConfigStageNeonTests
         Assert.Equal((0, true), (screen.Category, screen.FocusOnCategories));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Tab_OnTheRows_ShouldKeepTheFocusThereAndEachCategorysRow(bool neon)
+    [Fact]
+    public void Tab_OnTheRows_ShouldKeepTheFocusThereAndEachCategorysRow()
     {
-        using var screen = new Screen(neon: neon);
+        using var screen = new Screen();
         screen.Stage.Activate();
         screen.Press(Keys.Enter, Keys.Down, Keys.Down);
 
@@ -389,6 +420,18 @@ public sealed class ConfigStageNeonTests
         Assert.Equal((0, "VSync Wait"), (screen.Category, screen.Selected));
         screen.Press(Keys.Tab);
         Assert.Equal((1, screen.Items(1)[1].Name), (screen.Category, screen.Selected));
+    }
+
+    [Fact]
+    public void Tab_OnTheClassicLayout_ShouldDoNothing()
+    {
+        using var screen = new Screen(neon: false);
+        screen.Stage.Activate();
+
+        screen.Press(Keys.Tab);
+        Assert.Equal((0, true), (screen.Category, screen.FocusOnCategories));
+        screen.Press(Keys.Enter, Keys.Down, Keys.Down, Keys.Tab);
+        Assert.Equal((0, false, "VSync Wait"), (screen.Category, screen.FocusOnCategories, screen.Selected));
     }
 
     [Fact]
@@ -442,10 +485,12 @@ public sealed class ConfigStageNeonTests
         Assert.Equal(0, screen.Category);
     }
 
-    [Fact]
-    public void Tab_BoundToASystemAction_ShouldOnlyDoThatAction()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Tab_BoundToASystemAction_ShouldOnlyDoThatAction(bool neon)
     {
-        using var screen = new Screen();
+        using var screen = new Screen(neon: neon);
         screen.Input.SetKeyMapping(Keys.Tab, InputCommandType.MoveUp);
         screen.Stage.Activate();
 

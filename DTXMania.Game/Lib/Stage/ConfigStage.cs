@@ -80,6 +80,9 @@ namespace DTXMania.Game.Lib.Stage
         private int _currentCategoryIndex = 0;
         private bool _focusOnMenu = true;
 
+        // Whether the player has had a Drums setting focused since the screen opened.
+        private bool _drumsVisited;
+
         // HPA-1120 value edit mode: while true, Up/Right step the selected value forward and
         // Down/Left step it back (drum pads have no Left/Right arrows); Enter/Escape commit.
         private bool _editingValue;
@@ -1101,12 +1104,14 @@ namespace DTXMania.Game.Lib.Stage
 
             _currentCategoryIndex = 0;
             _focusOnMenu = true;
+            _drumsVisited = false;
             _editingValue = false;
         }
 
         /// <summary>
         /// After a change of layout: Drum Key Mapping comes first on the Neon one and stays last
-        /// on the classic one, where NX has it. The focused setting stays focused.
+        /// on the classic one, where NX has it. A Drums setting that the player had focused stays
+        /// focused. Before the first visit the list starts at its top, as on a fresh screen.
         /// </summary>
         private void ArrangeDrumItems()
         {
@@ -1116,7 +1121,7 @@ namespace DTXMania.Game.Lib.Stage
                 _neonView != null ? 0 : items.Count, drums.Items.Single(item => item.Name == DrumKeyMappingName));
             _categories[DrumsCategory] = new ConfigCategory(drums.Name, drums.Description, items)
             {
-                SelectedIndex = items.IndexOf(drums.SelectedItem!)
+                SelectedIndex = _drumsVisited ? items.IndexOf(drums.SelectedItem!) : 0
             };
             _itemScroll = _categories[_currentCategoryIndex].SelectedIndex;
         }
@@ -1867,11 +1872,15 @@ namespace DTXMania.Game.Lib.Stage
                 HandleMenuInput();
             else
                 HandleItemInput();
+
+            _drumsVisited |= !_focusOnMenu && _currentCategoryIndex == DrumsCategory;
         }
 
-        // Tab is not a system action by default. A player who bound it to one gets that action.
-        // With Alt it belongs to the system's window switch.
+        // Only the Neon layout has this shortcut, NX skins keep their keys. Tab is not a system
+        // action by default. A player who bound it to one gets that action. With Alt it belongs to
+        // the system's window switch.
         private bool IsOtherCategoryKeyPressed() =>
+            _neonView != null &&
             _currentKeyboardState.IsKeyDown(Keys.Tab) &&
             !_previousKeyboardState.IsKeyDown(Keys.Tab) &&
             !_currentKeyboardState.IsKeyDown(Keys.LeftAlt) &&
