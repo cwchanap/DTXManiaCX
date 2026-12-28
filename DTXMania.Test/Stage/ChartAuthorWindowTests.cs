@@ -270,6 +270,26 @@ public class ChartAuthorWindowTests
         Assert.Equal(new[] { "Alice 0 current" }, Describe(window));
     }
 
+    [Theory]
+    [InlineData("dana", "Dana")]
+    [InlineData("da", "da")]
+    public void ChangeTarget_WithTypedText_ShouldKeepTheHighlightedName(string typed, string expected)
+    {
+        var songs = Songs(2);
+        songs.Add(Song("Outside"));
+        var window = Open(songs[0], songs, authors => authors
+            .WithFolder(Folder("Pack"), "Ada Dana").WithSong(songs[0], "Dana").WithSong(songs[1], "Dana"));
+        Type(window, typed);
+        while (window.Highlighted.Name != expected)
+            window.MoveHighlight(+1);
+
+        // Only the folder lists its own author, who has no songs left, above the others.
+        window.ChangeTarget(+1);
+
+        Assert.Equal("Ada Dana", window.Rows[0].Name);
+        Assert.Equal(expected, window.Highlighted.Name);
+    }
+
     [Fact]
     public void Backspace_ShouldDeleteAWholeCharacter()
     {

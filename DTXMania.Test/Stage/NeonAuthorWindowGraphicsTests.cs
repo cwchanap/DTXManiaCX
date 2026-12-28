@@ -228,7 +228,10 @@ public sealed class NeonAuthorWindowGraphicsTests
             Title = title,
             DatabaseSong = new SongEntity
             {
-                Id = jacket + 1, Title = title, Artist = "Signal Coast", Charts = new List<SongChart> { chart }
+                Id = jacket + 1,
+                Title = title,
+                Artist = "Signal Coast",
+                Charts = new List<SongChart> { chart }
             },
             DatabaseChart = chart,
             ExistingCharts = new[] { chart },
