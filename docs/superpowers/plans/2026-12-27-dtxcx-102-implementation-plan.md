@@ -11,18 +11,18 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 0: Before captures
 
-- [ ] Capture the NX reference for A5 from commit `77a83299`, in Lanes and in Tab, on GALAXY WAVE JPN and the default NX skin. Capture the same from the commit this work starts from, so that a difference already on `main` is not blamed on this PR.
-- [ ] Capture CX Neon in Lanes from the starting commit, for A6.
+- [x] Capture the NX reference for A5 from commit `77a83299`, in Lanes and in Tab, on GALAXY WAVE JPN and the default NX skin. Capture the same from the commit this work starts from, so that a difference already on `main` is not blamed on this PR.
+- [x] Capture CX Neon in Lanes from the starting commit, for A6.
 
 ### Task 1: Art, fonts and options
 
-- [ ] A Tab module in `skingen` for the `7_neon_tab_*` files of spec section 7, with shapes and colours from the Tab part of `Performance-Counts.html`. The judgment words use the letter shapes of the Lanes module. Change no existing file in `System/Graphics/`.
-- [ ] Register the files with the other Neon gameplay files: `manifest.json`, `TexturePath`, the generator and its prompt list, and the test mock.
-- [ ] Four places take every `7_neon_` file for Lanes art: `NeonSkinMock`, `TexturePathTests`, `PerformanceNeonLayoutTests` and `test_skingen.py`. Separate `7_neon_tab_` there, so that Lanes and Tab each have their own list. The name keeps its prefix, because the generator's rule for new Neon files depends on it.
-- [ ] Add Kaushan Script with its license, and the missing Tomorrow sizes, to the content project, the Neon font table and the font list in `ManagedFont`.
-- [ ] The two options of spec section 6: config value, stored setting and Config row.
-- [ ] Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack, font table and `skingen` tests. Both options survive a restart and have the right defaults. `ConfigSettingsGoldenContractTests` lists the two new rows with their place, text and description.
+- [x] A Tab module in `skingen` for the `7_neon_tab_*` files of spec section 7, with shapes and colours from the Tab part of `Performance-Counts.html`. The judgment words use the letter shapes of the Lanes module. Change no existing file in `System/Graphics/`.
+- [x] Register the files with the other Neon gameplay files: `manifest.json`, `TexturePath`, the generator and its prompt list, and the test mock.
+- [x] Four places take every `7_neon_` file for Lanes art: `NeonSkinMock`, `TexturePathTests`, `PerformanceNeonLayoutTests` and `test_skingen.py`. Separate `7_neon_tab_` there, so that Lanes and Tab each have their own list. The name keeps its prefix, because the generator's rule for new Neon files depends on it.
+- [x] Add Kaushan Script with its license, and the missing Tomorrow sizes, to the content project, the Neon font table and the font list in `ManagedFont`.
+- [x] The two options of spec section 6: config value, stored setting and Config row.
+- [x] Update `System/README.md` and `tools/README.md`.
+- [x] Tests: pack, font table and `skingen` tests. Both options survive a restart and have the right defaults. `ConfigSettingsGoldenContractTests` lists the two new rows with their place, text and description.
 
 ### Task 2: Notation geometry and ink
 

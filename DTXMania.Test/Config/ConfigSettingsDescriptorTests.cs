@@ -14,7 +14,7 @@ namespace DTXMania.Test.Config
 {
     /// <summary>
     /// HPA-803 phase-2 permanent descriptor contracts: one typed scalar catalog
-    /// (<see cref="ConfigSettings.All"/>) covers exactly the 28 live scalar
+    /// (<see cref="ConfigSettings.All"/>) covers exactly the 30 live scalar
     /// ConfigData properties; the 20 ordinary edit handles are public
     /// <see cref="ConfigSetting{T}"/> instances while the eight persistence-only
     /// descriptors (SkinPath/SystemSkinRoot/UseBoxDefSkin/ScreenWidth/
@@ -65,9 +65,9 @@ namespace DTXMania.Test.Config
         // ── Catalog shape ────────────────────────────────────────────────
 
         [Fact]
-        public void All_ShouldHaveExactly28DescriptorsWithUniqueKeys()
+        public void All_ShouldHaveExactly30DescriptorsWithUniqueKeys()
         {
-            Assert.Equal(28, ConfigSettings.All.Count);
+            Assert.Equal(30, ConfigSettings.All.Count);
             Assert.Equal(
                 ConfigSettings.All.Count,
                 ConfigSettings.All.Select(setting => setting.Key).Distinct(StringComparer.Ordinal).Count());
@@ -96,8 +96,8 @@ namespace DTXMania.Test.Config
                 .Select(property => property.Name)
                 .ToArray();
 
-            // Exactly the 28 live scalars — nothing missing, nothing extra.
-            Assert.Equal(28, scalarProperties.Length);
+            // Exactly the 30 live scalars — nothing missing, nothing extra.
+            Assert.Equal(30, scalarProperties.Length);
             foreach (var name in scalarProperties)
             {
                 Assert.Single(ConfigSettings.All, setting => setting.Key == name);
@@ -131,7 +131,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void OrdinaryHandles_ShouldBeExactlyThe20ExpectedPublicStatics()
+        public void OrdinaryHandles_ShouldBeExactlyThe22ExpectedPublicStatics()
         {
             var handleProperties = typeof(ConfigSettings)
                 .GetProperties(BindingFlags.Public | BindingFlags.Static)
@@ -143,7 +143,7 @@ namespace DTXMania.Test.Config
             {
                 "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
-                "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
+                "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
                 "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                 "FullScreen", "VSyncWait",
@@ -164,7 +164,7 @@ namespace DTXMania.Test.Config
                     typeof(ConfigData).GetProperty(property.Name)!.PropertyType,
                     property.PropertyType.GetGenericArguments()[0]);
             }
-            Assert.Equal(20, expectedNames.Length);
+            Assert.Equal(22, expectedNames.Length);
         }
 
         [Theory]
@@ -432,6 +432,8 @@ namespace DTXMania.Test.Config
                 ["AutoAddGauge"] = false,
                 ["LaneDisplayMode"] = DrumsLaneDisplayMode.LaneOff,
                 ["NoteDisplayStyle"] = DrumsNoteDisplayStyle.Tab,
+                ["ShowTabPadNames"] = true,
+                ["ColorTabNotes"] = false,
                 ["ShowJudgementLine"] = false,
                 ["EnableLaneFlush"] = true,
                 ["ShowCombo"] = false,
@@ -569,6 +571,8 @@ namespace DTXMania.Test.Config
         [InlineData("ScrollSpeed", "Scroll Speed", "Sets how fast notes scroll down the lanes.")]
         [InlineData("LaneDisplayMode", "Lane Display", "Controls drum lane background and measure line visibility. No effect when Note Display is TAB.")]
         [InlineData("NoteDisplayStyle", "Note Display", "Selects how notes are presented during gameplay.")]
+        [InlineData("ShowTabPadNames", "Tab Pad Names", "Writes each pad's name beside its picture when Note Display is TAB. CX Neon skin only.")]
+        [InlineData("ColorTabNotes", "Tab Note Colors", "Draws TAB notes in the colors of their drum pads. OFF draws them white. CX Neon skin only.")]
         [InlineData("ShowJudgementLine", "Judge Line", "Toggles the judgement line during gameplay. No effect when Note Display is TAB.")]
         [InlineData("EnableLaneFlush", "Lane Flush", "Toggles the lane flash effect when a drum is hit. No effect when Note Display is TAB.")]
         [InlineData("ShowCombo", "Combo", "Toggles the combo counter during gameplay.")]
@@ -689,7 +693,7 @@ namespace DTXMania.Test.Config
             {
                 "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
-                "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
+                "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
                 "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                 "FullScreen", "VSyncWait",

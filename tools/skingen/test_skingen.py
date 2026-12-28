@@ -14,6 +14,7 @@ import neon_gameplay
 import neon_result
 import neon_song_select
 import neon_song_transition
+import neon_tab
 import skingen
 
 
@@ -139,21 +140,11 @@ class NeonSongSelectArtTests(unittest.TestCase):
         self.assertLessEqual(abs(top - (96 - bottom)), 1)
 
 
-class NeonGameplayArtTests(unittest.TestCase):
-    """DTXCX-93 Lanes gameplay art: new 7_neon_* files only, sized as registered."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.built = {rel: builder()
-                     for rel, builder in neon_gameplay.pieces(generate_source.LANE_COLORS)}
-
-    def art(self, name):
-        return self.built["Graphics/7_neon_%s.png" % name]
+class CodeDrawnArtChecks:
+    """What holds for every module of 7_neon_* files; a class sets built and owns."""
 
     def test_every_piece_has_a_texture_constant(self):
-        self.assertEqual(
-            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/7_neon_")},
-            set(self.built))
+        self.assertEqual({p for p in skingen.scan_texture_paths() if self.owns(p)}, set(self.built))
 
     def test_every_piece_is_registered_with_its_size(self):
         assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
@@ -194,6 +185,21 @@ class NeonGameplayArtTests(unittest.TestCase):
                 text = f.read()
             for rel in self.built:
                 self.assertNotIn(rel, text)
+
+class NeonGameplayArtTests(CodeDrawnArtChecks, unittest.TestCase):
+    """DTXCX-93 Lanes gameplay art: new 7_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder()
+                     for rel, builder in neon_gameplay.pieces(generate_source.LANE_COLORS)}
+
+    @staticmethod
+    def owns(path):
+        return path.startswith("Graphics/7_neon_") and not path.startswith("Graphics/7_neon_tab_")
+
+    def art(self, name):
+        return self.built["Graphics/7_neon_%s.png" % name]
 
     def test_chips_take_their_colours_from_the_palette_with_the_bass_last(self):
         palette = [(10 * i + 20, 200 - 15 * i, 90, 255) for i in range(10)]
@@ -298,6 +304,129 @@ class NeonGameplayArtTests(unittest.TestCase):
                        for i in range(end, w - end)}
             with self.subTest(name=name):
                 self.assertEqual(len(columns), 1)
+
+
+
+class NeonTabArtTests(CodeDrawnArtChecks, unittest.TestCase):
+    """DTXCX-102 Tab gameplay art: the 7_neon_tab_* files."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder() for rel, builder in neon_tab.pieces()}
+
+    @staticmethod
+    def owns(path):
+        return path.startswith("Graphics/7_neon_tab_")
+
+    def art(self, name):
+        return self.built["Graphics/7_neon_tab_%s.png" % name]
+
+    def assert_same_colour(self, first, second, delta):
+        for a, b in zip(first[:3], second[:3]):
+            self.assertAlmostEqual(a, b, delta=delta)
+
+    def test_the_shade_does_not_change_the_plain_background(self):
+        plain = self.art("background")
+        shaded = Image.alpha_composite(plain, self.art("shade"))
+
+        difference = ImageChops.difference(plain.convert("RGB"), shaded.convert("RGB"))
+        self.assertLessEqual(max(high for _, high in difference.getextrema()), 2)
+
+    def test_the_shade_darkens_a_white_video_behind_every_text_but_not_behind_the_strip(self):
+        video = Image.new("RGBA", (1280, 720), "white")
+        shaded = Image.alpha_composite(video, self.art("shade")).convert("L")
+
+        for name, point in {"title": (270, 60), "combo": (220, 170), "life": (900, 180),
+                            "score": (920, 50), "measure": (1200, 180), "time": (68, 602),
+                            "counts": (90, 690), "facts": (1120, 690)}.items():
+            with self.subTest(text=name):
+                self.assertLess(shaded.getpixel(point), 90)
+        self.assertEqual(self.art("shade").getpixel((640, 400))[3], 0)
+
+    def test_the_cover_shows_in_the_middle_and_fades_out_to_both_sides(self):
+        def seen(x, y):
+            """How much of a cover's light is left at a place of the header."""
+            through = []
+            for cover in ("black", "white"):
+                header = Image.new("RGBA", (1280, 233), cover)
+                header.alpha_composite(self.art("cover_fade"))
+                header.alpha_composite(self.art("shade").crop((0, 0, 1280, 233)))
+                through.append(header.convert("L").getpixel((x, y)))
+            return (through[1] - through[0]) / 255
+
+        self.assertGreater(seen(569, 60), .9)
+        self.assertLess(seen(346, 60), .1)
+        self.assertLess(seen(792, 60), .1)
+        self.assertLess(seen(569, 230), .1, "gone at the strip's edge")
+        self.assertEqual(seen(100, 60), 0)
+        self.assertEqual(seen(1000, 60), 0)
+
+    def test_the_cover_effect_joins_the_background_without_a_seam(self):
+        plain = self.art("background").convert("RGB")
+        header = self.art("background").crop((0, 0, 1280, 233))
+        header.alpha_composite(self.art("cover_fade"))
+        header.alpha_composite(self.art("shade").crop((0, 0, 1280, 233)))
+        for point in ((3, 5), (100, 120), (1250, 40), (640, 232)):
+            with self.subTest(point=point):
+                self.assert_same_colour(header.getpixel(point), plain.getpixel(point), 6)
+
+    def test_the_record_is_open_for_the_jacket_and_covers_its_corners(self):
+        record = self.art("record").getchannel("A")
+        x, y = neon_tab.RECORD_CENTRE
+        x, y = x - neon_tab.RECORD_BOX[0], y - neon_tab.RECORD_BOX[1]
+
+        self.assertEqual(record.getpixel((round(x + 25), round(y))), 0)
+        # The turned 76 px picture reaches 54 px from the middle at its corners.
+        for degrees in range(0, 360, 15):
+            at = (round(x + 47 * math.cos(math.radians(degrees))),
+                  round(y + 47 * math.sin(math.radians(degrees))))
+            self.assertGreater(record.getpixel(at), 250)
+
+    def test_the_strip_and_the_legend_cover_what_lies_behind_them(self):
+        left, top, _, _ = neon_tab.STRIP_BOX
+        body = self.art("strip").getchannel("A").crop((0 - left, 232 - top, 1280 - left, 569 - top))
+        self.assertEqual(body.getextrema(), (255, 255))
+        for x, y, w, h in neon_tab.legend_columns():
+            column = self.art("legend").getchannel("A").crop((x, y, x + w, y + h))
+            self.assertEqual(column.getextrema(), (255, 255))
+
+    def test_the_strip_carries_the_five_staff_lines(self):
+        strip = self.art("strip").convert("L")
+        top = neon_tab.STRIP_BOX[1]
+        column = [strip.getpixel((700, y)) for y in range(300 - top, 550 - top)]
+        lines = [y + 300 for y in range(1, len(column) - 1)
+                 if column[y] > 60 and column[y] >= column[y - 1] and column[y] > column[y + 1]]
+
+        self.assertEqual(len(lines), 5)
+        for seen, wanted in zip(lines, (389, 417, 445, 473, 501)):
+            self.assertAlmostEqual(seen, wanted, delta=1)
+
+    def test_judgment_words_fill_their_box_and_stay_off_its_edges(self):
+        sheet = self.art("judgements").getchannel("A")
+        width, height = neon_tab.WORD.cell
+        self.assertEqual((width, height), (197, 51))
+        pitch_x, pitch_y = neon_tab.WORD.pitch
+        for rank, word in enumerate(neon_gameplay.WORDS):
+            for row in (0, 1):
+                cell = sheet.crop((rank * pitch_x, row * pitch_y,
+                                   rank * pitch_x + width, row * pitch_y + height))
+                limit = 0 if row == 0 else 12
+                for edge in ((0, 0, width, 1), (0, height - 1, width, height),
+                             (0, 0, 1, height), (width - 1, 0, width, height)):
+                    with self.subTest(word=word, row=row, edge=edge):
+                        self.assertLessEqual(cell.crop(edge).getextrema()[1], limit)
+        box = sheet.crop((0, 0, width, height)).getbbox()
+        self.assertGreater(box[2] - box[0], 175)
+
+    def test_the_played_waveform_can_be_cut_at_every_bar(self):
+        x, y, w, h = neon_tab.part_rects()["wave"]
+        wave = self.art("parts").getchannel("A").crop((x, y, x + w, y + h))
+        self.assertEqual((w, h), (1053, 40))
+        for bar in range(1, neon_tab.WAVE_BARS):
+            cut = round(bar * w / neon_tab.WAVE_BARS)
+            # A bar across the cut would fill the columns on both sides of it.
+            sides = [wave.crop((x, 0, x + 1, h)).getextrema()[1] for x in (cut - 1, cut)]
+            self.assertLessEqual(min(sides), 64)
 
 
 class NeonResultArtTests(unittest.TestCase):

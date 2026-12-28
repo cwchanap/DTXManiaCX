@@ -193,3 +193,24 @@ inside the sheets are in `PerformanceNeonLayout.cs`.
 | `icons.png` | 84x28 | 28x28 cells: player, FAST/SLOW, achievement |
 | `jacket_frame.png` | 220x220 | (1039, 42): frame tilted 4 degrees, open for the 137x137 jacket |
 | `bars.png` | 205x200 | life and song time pieces: track, fill, stripes and end |
+
+The same theme key gives the Tab screen (DTXCX-102): `NeonTabPlayfield` when the
+player's note display is Tab. A missing file or font gives the classic Tab screen.
+`tools/skingen/neon_tab.py` draws the `7_neon_tab_*` files; the cells inside the
+sheets are in `TabNeonLayout.cs`.
+
+| File (`7_neon_tab_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `background.png` | 1280x720 | the night sky, behind the header cover and a chart video |
+| `shade.png` | 1280x720 | darkens a video; clear over the strip and the header cover |
+| `cover_fade.png` | 1280x233 | blends the 454x454 header cover into the sky |
+| `record.png` | 160x164 | (4, -10): the record, with a hole for the 78x78 jacket turned -9 degrees |
+| `strip.png` | 1280x410 | (0, 196): the strip (rows 232-569) with its edges, glow and staff lines |
+| `legend.png` | 1000x438 | the 195x332 legend without names at x 0 and with names at x 197, drawn at (0, 235); below them the ten lit plates in 100x52 cells |
+| `marker.png` | 120x402 | (160, 200): the "now" line at x 220 |
+| `judgements.png` | 995x106 | 197x51 cells on a pitch of 199x53: five words, plain row then glow row |
+| `combo.png` | 720x224 | digits in 72x84 cells, glowing row then face row; "COMBO" at (0, 168) |
+| `parts.png` | 1053x151 | waveform, lit and unlit life segments, count accents, title line, heart, playhead and divider |
+
+The title uses Kaushan Script at 42 pt, the score Tomorrow Bold at 38 pt, and the
+texts under the strip Saira Condensed Bold.

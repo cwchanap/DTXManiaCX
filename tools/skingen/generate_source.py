@@ -22,6 +22,7 @@ import neon_gameplay
 import neon_result
 import neon_song_select
 import neon_song_transition
+import neon_tab
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -862,6 +863,9 @@ def build_all() -> Dict[str, str]:
 
     # --- CX Neon Lanes gameplay (DTXCX-93) ---
     neon_gameplay.build(put, LANE_COLORS)
+
+    # --- CX Neon Tab gameplay (DTXCX-102) ---
+    neon_tab.build(put)
 
     # --- CX Neon results screen (DTXCX-92) ---
     neon_result.build(put, LANE_COLORS)

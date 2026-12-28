@@ -109,7 +109,7 @@ internal sealed class NeonSkinMock
     }.Concat(NeonConstants("Graphics/8_neon_"));
 
     /// <summary>
-    /// Every gameplay file it must load: its own 7_neon_* files, the song select sky and
+    /// Every Lanes gameplay file it must load: its own 7_neon_* files, the song select sky and
     /// title swoosh, the icon and pad sheets, and the loading screen's difficulty chip.
     /// </summary>
     public static IEnumerable<string> PerformanceArtFiles() => new[]
@@ -120,7 +120,19 @@ internal sealed class NeonSkinMock
         TexturePath.PadCaps,
         TexturePath.NeonTransitionChip,
         TexturePath.NeonTransitionChipShade
-    }.Concat(NeonConstants("Graphics/7_neon_"));
+    }.Concat(NeonConstants("Graphics/7_neon_").Except(NeonConstants("Graphics/7_neon_tab_")));
+
+    /// <summary>
+    /// Every Tab gameplay file it must load: its own 7_neon_tab_* files, the icon and pad
+    /// sheets, and the loading screen's difficulty chip.
+    /// </summary>
+    public static IEnumerable<string> TabArtFiles() => new[]
+    {
+        TexturePath.UiIcons,
+        TexturePath.PadCaps,
+        TexturePath.NeonTransitionChip,
+        TexturePath.NeonTransitionChipShade
+    }.Concat(NeonConstants("Graphics/7_neon_tab_"));
 
     private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
         .GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -162,7 +174,7 @@ internal sealed class NeonSkinMock
     {
         var resources = new Mock<IResourceManager>();
         var known = SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles())
-            .Concat(PerformanceArtFiles()).ToHashSet();
+            .Concat(PerformanceArtFiles()).Concat(TabArtFiles()).ToHashSet();
         // One setup for all files: Moq is slow at dozens of setups with an out parameter.
         resources.Setup(r => r.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny))
             .Returns(new TryLoadTextureResult((string path, out ITexture texture) =>

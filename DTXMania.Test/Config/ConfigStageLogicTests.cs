@@ -1431,6 +1431,8 @@ public class ConfigStageLogicTests
                 i => Assert.Equal("Scroll Speed", i.Name),
                 i => Assert.Equal("Lane Display", i.Name),
                 i => Assert.Equal("Note Display", i.Name),
+                i => Assert.Equal("Tab Pad Names", i.Name),
+                i => Assert.Equal("Tab Note Colors", i.Name),
                 i => Assert.Equal("Judge Line", i.Name),
                 i => Assert.Equal("Lane Flush", i.Name),
                 i => Assert.Equal("Combo", i.Name),

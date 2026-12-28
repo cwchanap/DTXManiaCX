@@ -424,6 +424,23 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
+        public void TabOptions_ShouldSurviveARestart()
+        {
+            var manager = CreateManager();
+            manager.LoadConfig();
+
+            manager.Set(ConfigSettings.ShowTabPadNames, true);
+            manager.Set(ConfigSettings.ColorTabNotes, false);
+            manager.FlushPendingSave();
+
+            var reloaded = CreateManager();
+            reloaded.LoadConfig();
+
+            Assert.True(reloaded.Config.ShowTabPadNames);
+            Assert.False(reloaded.Config.ColorTabNotes);
+        }
+
+        [Fact]
         public void NoteDisplayStyle_RoundTrip_ShouldPersistCanonicalName()
         {
             var manager = CreateManager();

@@ -3308,6 +3308,96 @@
       },
       "width": 285
     },
+    "Graphics/7_neon_tab_background.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_background.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/7_neon_tab_combo.png": {
+      "height": 224,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_combo.png",
+        "type": "copy"
+      },
+      "width": 720
+    },
+    "Graphics/7_neon_tab_cover_fade.png": {
+      "height": 233,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_cover_fade.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/7_neon_tab_judgements.png": {
+      "height": 106,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_judgements.png",
+        "type": "copy"
+      },
+      "width": 995
+    },
+    "Graphics/7_neon_tab_legend.png": {
+      "height": 438,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_legend.png",
+        "type": "copy"
+      },
+      "width": 1000
+    },
+    "Graphics/7_neon_tab_marker.png": {
+      "height": 402,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_marker.png",
+        "type": "copy"
+      },
+      "width": 120
+    },
+    "Graphics/7_neon_tab_parts.png": {
+      "height": 151,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_parts.png",
+        "type": "copy"
+      },
+      "width": 1053
+    },
+    "Graphics/7_neon_tab_record.png": {
+      "height": 164,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_record.png",
+        "type": "copy"
+      },
+      "width": 160
+    },
+    "Graphics/7_neon_tab_shade.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_shade.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/7_neon_tab_strip.png": {
+      "height": 410,
+      "optional": false,
+      "recipe": {
+        "source": "7_neon_tab_strip.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
     "Graphics/7_pads.png": {
       "height": 288,
       "optional": false,

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Kaushan Script 42pt (CX Neon Tab gameplay, DTXCX-102): the song title.
+The regions are exactly the cmap of KaushanScript-Regular.ttf, so a string with any other
+character is detected and drawn whole in BIZ UDPGothic (NeonText).
+-->
+<XnaContent xmlns:Graphics="Microsoft.Xna.Framework.Content.Pipeline.Graphics">
+  <Asset Type="Graphics:FontDescription">
+    <FontName>KaushanScript-Regular.ttf</FontName>
+    <Size>42</Size>
+    <Spacing>-1</Spacing>
+    <UseKerning>true</UseKerning>
+    <Style>Regular</Style>
+    <DefaultCharacter>*</DefaultCharacter>
+    <CharacterRegions>
+      <CharacterRegion><Start>&#x20;</Start><End>&#x7E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xA0;</Start><End>&#x17E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x18F;</Start><End>&#x18F;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x192;</Start><End>&#x192;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1EA;</Start><End>&#x1EB;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1FA;</Start><End>&#x1FF;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x218;</Start><End>&#x21B;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x237;</Start><End>&#x237;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x259;</Start><End>&#x259;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2BC;</Start><End>&#x2BC;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2C6;</Start><End>&#x2C7;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2D8;</Start><End>&#x2DD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x3BC;</Start><End>&#x3BC;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1E44;</Start><End>&#x1E45;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1E80;</Start><End>&#x1E85;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1EBC;</Start><End>&#x1EBD;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1EF2;</Start><End>&#x1EF3;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x1EF8;</Start><End>&#x1EF9;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2013;</Start><End>&#x2014;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2018;</Start><End>&#x201A;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x201C;</Start><End>&#x201E;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2020;</Start><End>&#x2022;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2026;</Start><End>&#x2026;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2030;</Start><End>&#x2030;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2039;</Start><End>&#x203A;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2044;</Start><End>&#x2044;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2074;</Start><End>&#x2074;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2081;</Start><End>&#x2084;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x20AC;</Start><End>&#x20AC;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2122;</Start><End>&#x2122;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2153;</Start><End>&#x2154;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2212;</Start><End>&#x2212;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2215;</Start><End>&#x2215;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2219;</Start><End>&#x2219;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2260;</Start><End>&#x2260;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2264;</Start><End>&#x2265;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xF6C3;</Start><End>&#xF6C3;</End></CharacterRegion>
+      <CharacterRegion><Start>&#xFB00;</Start><End>&#xFB04;</End></CharacterRegion>
+    </CharacterRegions>
+  </Asset>
+</XnaContent>

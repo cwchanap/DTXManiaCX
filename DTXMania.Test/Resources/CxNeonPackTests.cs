@@ -188,7 +188,17 @@ namespace DTXMania.Test.Resources
             new object[] { TexturePath.NeonPlayRightPanel },
             new object[] { TexturePath.NeonPlayIcons },
             new object[] { TexturePath.NeonPlayJacketFrame },
-            new object[] { TexturePath.NeonPlayBars }
+            new object[] { TexturePath.NeonPlayBars },
+            new object[] { TexturePath.NeonPlayTabBackground },
+            new object[] { TexturePath.NeonPlayTabShade },
+            new object[] { TexturePath.NeonPlayTabCoverFade },
+            new object[] { TexturePath.NeonPlayTabRecord },
+            new object[] { TexturePath.NeonPlayTabStrip },
+            new object[] { TexturePath.NeonPlayTabLegend },
+            new object[] { TexturePath.NeonPlayTabMarker },
+            new object[] { TexturePath.NeonPlayTabJudgements },
+            new object[] { TexturePath.NeonPlayTabCombo },
+            new object[] { TexturePath.NeonPlayTabParts }
         };
 
         [Theory]

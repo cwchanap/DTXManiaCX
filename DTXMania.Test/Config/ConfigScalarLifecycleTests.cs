@@ -223,7 +223,7 @@ namespace DTXMania.Test.Config
         }
 
         [Fact]
-        public void ConfigData_ShouldRetainThe27LiveScalarProperties()
+        public void ConfigData_ShouldRetainThe30LiveScalarProperties()
         {
             var expected = new[]
             {
@@ -231,7 +231,7 @@ namespace DTXMania.Test.Config
                 "ScreenWidth", "ScreenHeight", "FullScreen", "VSyncWait",
                 "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
                 "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
-                "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
+                "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                 "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
                 "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                 "EnableGameApi", "GameApiPort", "GameApiKey",
@@ -241,7 +241,7 @@ namespace DTXMania.Test.Config
             {
                 Assert.NotNull(typeof(ConfigData).GetProperty(name));
             }
-            Assert.Equal(28, expected.Length);
+            Assert.Equal(30, expected.Length);
         }
     }
 }

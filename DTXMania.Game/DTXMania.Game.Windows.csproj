@@ -54,6 +54,7 @@
     <None Include="Content\Oxanium-OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses\Oxanium-OFL.txt" />
     <None Include="Content\SairaCondensed-OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses\SairaCondensed-OFL.txt" />
     <None Include="Content\Tomorrow-OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses\Tomorrow-OFL.txt" />
+    <None Include="Content\KaushanScript-OFL.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses\KaushanScript-OFL.txt" />
     <None Include="Content\PermanentMarker-Apache.txt" CopyToOutputDirectory="PreserveNewest" Link="Licenses\PermanentMarker-Apache.txt" />
   </ItemGroup>
 
