@@ -60,10 +60,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The current category stands this much further right.</summary>
             private const int LitShift = 12;
 
-            // Icon, its middle and size, and where the word starts, in stage order.
-            private static readonly (NeonIcon Icon, float IconX, int Size, float TextX)[] Parts =
+            // Word and where it starts, icon, its middle and size, in the stage's order.
+            private static readonly (string Word, float WordX, NeonIcon Icon, float IconX, int Size)[] Parts =
             {
-                (NeonIcon.Settings, 107, 38, 147), (NeonIcon.Drums, 109, 40, 151), (NeonIcon.Back, 107, 38, 147)
+                ("SYSTEM", 147, NeonIcon.Settings, 107, 38), ("DRUMS", 151, NeonIcon.Drums, 109, 40),
+                ("EXIT", 147, NeonIcon.Back, 107, 38)
             };
 
             public static readonly IReadOnlyList<string> Pictures = new[]
@@ -73,6 +74,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             };
 
             public static int Count => Parts.Length;
+
+            public static string Word(int category) => Parts[category].Word;
 
             public static NeonIcon Icon(int category) => Parts[category].Icon;
 
@@ -85,7 +88,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                     new Point(ArtX + shift, top),
                     Around(new Vector2(part.IconX + shift, top + MiddleY), part.Size),
                     new NeonTextSlot(
-                        NeonFace.Black19, current ? Dark : Light, new Vector2(part.TextX + shift, top + MiddleY),
+                        NeonFace.Black19, current ? Dark : Light, new Vector2(part.WordX + shift, top + MiddleY),
                         MaxWidth: 220, Slanted: true));
             }
         }
@@ -226,7 +229,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public const int Width = 690;
 
-            public static readonly IReadOnlyList<NeonTextSlot> Lines = new[] { Line(626), Line(642) };
+            public static readonly IReadOnlyList<NeonTextSlot> Lines = new[] { Line(625), Line(642) };
 
             private static NeonTextSlot Line(int middleY) => new(
                 NeonFace.Medium13, new Color(191, 214, 255), new Vector2(521, middleY), MaxWidth: Width);
