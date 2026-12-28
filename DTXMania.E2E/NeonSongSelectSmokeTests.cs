@@ -15,7 +15,8 @@ namespace DTXMania.E2E;
 /// HPA-1107 black-box smoke for the CX Neon song select: clicks, keys and drum pads browse the
 /// library and start one chart, and Result's note count proves that chart was played. A level
 /// folder then starts the same song on its hardest chart and is still open afterwards
-/// (DTXCX-98). The same run keeps a picture of the CX Neon gameplay screen (DTXCX-93) and the
+/// (DTXCX-98), and so is the author folder of a song that got its chart author from the pads
+/// (DTXCX-87). The same run keeps a picture of the CX Neon gameplay screen (DTXCX-93) and the
 /// game's picture of the CX Neon results screen (DTXCX-92). A second launch on a skin without
 /// a Theme.ini shows that the Neon click targets are not there on classic skins.
 /// </summary>
@@ -164,6 +165,7 @@ public sealed class NeonSongSelectSmokeTests
                     line => line.Contains("CX Neon results screen unavailable", StringComparison.Ordinal));
 
                 await PlayFromLevelFolderAsync(client, token);
+                await SetAuthorAndPlayFromItsFolderAsync(client, fixture, token);
             });
     }
 
@@ -212,6 +214,55 @@ public sealed class NeonSongSelectSmokeTests
                 && s.SelectedSongTitle == song,
             TimeSpan.FromSeconds(45),
             $"'{song}' in '{folder}' again",
+            token);
+    }
+
+    /// <summary>
+    /// From the song's row: gives it the one author there is with E and the pads, opens that
+    /// author's folder, plays the song from there and comes back to the same row.
+    /// </summary>
+    private static async Task SetAuthorAndPlayFromItsFolderAsync(
+        JsonRpcGameClient client, E2EFixture fixture, CancellationToken token)
+    {
+        const string author = E2EFixtureBuilder.NeonAuthor;
+        const string song = E2EFixtureBuilder.NeonMultiSongTitle;
+
+        // E does nothing while the list still moves.
+        var state = await DrawTwiceAsync(client, fixture, "neon-before-author", token);
+        Assert.Equal(song, state.SelectedSongTitle);
+        Assert.Equal("", state.SelectedChartAuthor);
+        await client.SendKeyAsync("E", TimeSpan.FromMilliseconds(50), token);
+        await DrawTwiceAsync(client, fixture, "neon-author-window", token);
+
+        // The author is above "No author", which the song has now.
+        await HitAsync(client, HighTomNote, token);
+        await DrawTwiceAsync(client, fixture, "neon-author-window-moved", token);
+        await HitAsync(client, RideNote, token);
+        state = await WaitSongSelectAsync(
+            client, s => s.SelectedChartAuthor == author, TimeSpan.FromSeconds(20), $"the author '{author}'", token);
+        Assert.Equal(song, state.SelectedSongTitle);
+
+        await ClickNeonTabAsync(client, SongSelectionTab.ByAuthor, token);
+        await WaitTabAsync(client, SongSelectionTab.ByAuthor, token);
+        await WaitSongAsync(client, author, token);
+        await HitAsync(client, RideNote, token);
+        await WaitSongSelectAsync(
+            client, s => s.SongSelectFolder == author, TimeSpan.FromSeconds(20), $"'{author}' open", token);
+        await HitAsync(client, LowTomNote, token);
+        await WaitSongAsync(client, song, token);
+
+        await HitAsync(client, RideNote, token);
+        var result = await WaitForCompletedResultAsync(client, token);
+        Assert.Equal(song, result.SelectedSongTitle);
+
+        await LeaveResultAsync(client, token);
+        await WaitSongSelectAsync(
+            client,
+            s => s.SongSelectTab == nameof(SongSelectionTab.ByAuthor)
+                && s.SongSelectFolder == author
+                && s.SelectedSongTitle == song,
+            TimeSpan.FromSeconds(45),
+            $"'{song}' in '{author}' again",
             token);
     }
 
