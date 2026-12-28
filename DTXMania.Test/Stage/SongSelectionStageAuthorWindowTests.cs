@@ -408,7 +408,8 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
         screen.Load(Song("One", 1, "Pack", 500), Song("Two", 2, "Pack", 500), Song("Three", 3, "Other", 500));
         screen.SetAuthor("Three", "Alice");
         screen.Tap(Keys.E);
-        ChartAuthorWindowAreas Areas() => SongSelectionUILayout.AuthorWindow.GetAreas(screen.Window!);
+        ChartAuthorWindowAreas Areas() => SongSelectionUILayout.AuthorWindow.GetAreas(
+            screen.Window!.VisibleRowCount, screen.Window.HasSeveralTargets);
 
         screen.Click(Areas().NextTarget!.Value.Center);
         Assert.Equal("Pack", screen.Window!.Target.Title);

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 
-namespace DTXMania.Game.Lib.Stage.SongSelection
+namespace DTXMania.Game.Lib.UI.Layout
 {
     /// <summary>
     /// Where one look has the parts of the Chart author window that take clicks. The drawing

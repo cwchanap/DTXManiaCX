@@ -12,7 +12,9 @@ using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.SongSelection;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
+using DTXMania.Test.TestData;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
 using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
@@ -37,20 +39,10 @@ public class NeonAuthorWindowTests
     [InlineData(5, true)]
     public void Areas_OfBothLooks_ShouldKeepClickTargetsApartAndInsideThePanel(int rowCount, bool withMessage)
     {
-        var window = Window();
-        if (rowCount == 1)
-            Type(window, "zzz");
-        if (rowCount == 5)
-        {
-            window = Window(_songs.Aggregate(
-                SongAuthors.Empty, (authors, song) => authors.WithSong(song, $"Charts of {song.Title}")));
-        }
-        if (withMessage)
-            window.Message = ChartAuthorWindow.SaveFailedMessage;
-
         foreach (var areas in new[]
         {
-            SongSelectionNeonLayout.AuthorWindow.GetAreas(window), SongSelectionUILayout.AuthorWindow.GetAreas(window)
+            SongSelectionNeonLayout.AuthorWindow.GetAreas(rowCount, withMessage, hasSteps: true),
+            SongSelectionUILayout.AuthorWindow.GetAreas(rowCount, hasArrows: true)
         })
         {
             Assert.Equal(rowCount, areas.Rows.Count);
@@ -66,13 +58,8 @@ public class NeonAuthorWindowTests
     [Fact]
     public void Areas_WithNothingToSwitchTo_ShouldHaveNoSteps()
     {
-        var alone = Song("Alone");
-        var library = new SongLibrarySnapshot(1, new[] { alone }, new[] { Root }, 1, 1);
-        var window = new ChartAuthorWindow(
-            ChartAuthorTarget.ListFor(alone, library).Take(1).ToList(), library.RootSongs, SongAuthors.Empty);
-
-        Assert.Null(SongSelectionNeonLayout.AuthorWindow.GetAreas(window).NextTarget);
-        Assert.Null(SongSelectionUILayout.AuthorWindow.GetAreas(window).PreviousTarget);
+        Assert.Null(SongSelectionNeonLayout.AuthorWindow.GetAreas(3, false, hasSteps: false).NextTarget);
+        Assert.Null(SongSelectionUILayout.AuthorWindow.GetAreas(3, hasArrows: false).PreviousTarget);
     }
 
     [Fact]
@@ -140,6 +127,27 @@ public class NeonAuthorWindowTests
     }
 
     [Fact]
+    public void ATypedNameTooLongForTheField_ShouldNeverStartWithHalfAnEmoji()
+    {
+        var measured = new List<string>();
+        // Fonts measure only with a device, and one size for all makes the text too wide.
+        var skin = new NeonSkinMock
+        {
+            Device = ReflectionHelpers.CreateUninitialized<GraphicsDevice>(),
+            FontSize = (_, _) => 13,
+            OnMeasureText = measured.Add
+        };
+        var window = Window();
+        Type(window, string.Concat(Enumerable.Repeat("🥁", 20)));
+
+        View(skin).Update(window);
+
+        var cut = measured.Where(text => text.StartsWith('…')).ToList();
+        Assert.NotEmpty(cut);
+        Assert.All(cut, text => Assert.False(char.IsLowSurrogate(text[1])));
+    }
+
+    [Fact]
     public void ReleaseOfTheView_ShouldGiveTheWindowsPicturesBack()
     {
         var view = _skin.CreateView(assetLoader: _loader)!;
@@ -154,9 +162,9 @@ public class NeonAuthorWindowTests
         _skin.AssertNothingHeld();
     }
 
-    private NeonAuthorWindow View() =>
+    private NeonAuthorWindow View(NeonSkinMock? skin = null) =>
         new(
-        NeonFontSet.TryLoad(_skin.Resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!, _loader,
+        NeonFontSet.TryLoad((skin ?? _skin).Resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!, _loader,
         new PreviewImagePanel());
 
     private ChartAuthorWindow Window(SongAuthors? authors = null)

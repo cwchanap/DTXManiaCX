@@ -3,6 +3,7 @@ using System.Globalization;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Utilities;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -46,7 +47,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (Window is not { } window || _whitePixel == null || _font == null)
                 return;
 
-            var areas = Layout.AuthorWindow.GetAreas(window);
+            var areas = Layout.AuthorWindow.GetAreas(window.VisibleRowCount, window.HasSeveralTargets);
             Fill(spriteBatch, new Rectangle(Point.Zero, Layout.SongListDisplay.Size.ToPoint()), Shade);
             Fill(spriteBatch, areas.Panel, PanelFill);
             const string heading = "CHART AUTHOR";

@@ -70,6 +70,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         }
 
         internal ChartAuthorTarget Target => _targets[_targetIndex];
+        internal bool HasSeveralTargets => _targets.Count > 1;
         internal bool HasPreviousTarget => _targetIndex > 0;
         internal bool HasNextTarget => _targetIndex < _targets.Count - 1;
 

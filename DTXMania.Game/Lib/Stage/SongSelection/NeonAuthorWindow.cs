@@ -7,6 +7,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.Neon;
+using DTXMania.Game.Lib.UI.Layout;
 using Microsoft.Xna.Framework;
 using Layout = DTXMania.Game.Lib.UI.Layout.SongSelectionNeonLayout.AuthorWindow;
 
@@ -133,9 +134,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         private void BuildText(ChartAuthorWindow window)
         {
-            _areas = Layout.GetAreas(window);
+            bool hasSteps = window.HasSeveralTargets;
+            _areas = Layout.GetAreas(window.VisibleRowCount, window.Message != null, hasSteps);
             var target = window.Target;
-            bool hasSteps = _areas.NextTarget != null;
             int room = Layout.TargetTextMaxWidth(Layout.Picture(_areas.Panel, hasSteps), hasSteps);
             _title = _fonts.Label(NeonFace.Bold15, target.Title, room, NameSpacing);
             _line = target.Folder != null
@@ -175,7 +176,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             var label = _fonts.Label(NeonFace.Medium13, text, scale: FieldScale);
             for (int start = 1; label?.Size.X > Layout.FieldTextMaxWidth && start < text.Length; start++)
-                label = _fonts.Label(NeonFace.Medium13, "…" + text[start..], scale: FieldScale);
+            {
+                // Never half an emoji.
+                if (!char.IsLowSurrogate(text[start]))
+                    label = _fonts.Label(NeonFace.Medium13, "…" + text[start..], scale: FieldScale);
+            }
             return label;
         }
 
@@ -214,7 +219,11 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (isFolder)
             {
                 for (int i = 0; i < Layout.FolderPictureCount; i++)
-                    DrawJacket(canvas, jackets[i % jackets.Length], Layout.TilePicture(picture, i));
+                {
+                    // A folder can hold no songs.
+                    var jacket = jackets.Length == 0 ? null : jackets[i % jackets.Length];
+                    DrawJacket(canvas, jacket, Layout.TilePicture(picture, i));
+                }
             }
             else
             {

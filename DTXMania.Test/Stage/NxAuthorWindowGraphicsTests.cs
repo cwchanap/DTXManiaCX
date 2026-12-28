@@ -112,7 +112,7 @@ public sealed class NxAuthorWindowGraphicsTests
         var target = Environment.GetEnvironmentVariable("DTXMANIACX_NEON_SONG_SELECT_FRAMES");
         if (!string.IsNullOrEmpty(target))
             rig.Save(Path.Combine(target, $"{frame}.png"));
-        areas = SongSelectionUILayout.AuthorWindow.GetAreas(window);
+        areas = SongSelectionUILayout.AuthorWindow.GetAreas(window.VisibleRowCount, window.HasSeveralTargets);
         return rig.FramePixels();
     }
 
