@@ -99,6 +99,36 @@ public sealed class ConfigStageNeonTests
     }
 
     [Theory]
+    [InlineData(TexturePath.NeonConfigValue, 80, 75)]
+    [InlineData(TexturePath.NeonConfigArrows, 24, 24)]
+    public void Activate_WithArtThatIsCutUpInAnotherSize_ShouldLogOnceAndStayClassic(
+        string path, int width, int height)
+    {
+        var skin = new NeonSkinMock();
+        skin.Sizes[path] = new Point(width, height);
+        using var screen = new Screen(skin);
+
+        screen.Stage.Activate();
+        screen.Draw();
+
+        AssertClassic(screen);
+        Assert.StartsWith($"{Unavailable}: {path} is not", Assert.Single(screen.Log));
+    }
+
+    [Fact]
+    public void Draw_WithoutSettings_ShouldDrawNothingAndKeepTheView()
+    {
+        using var screen = new Screen();
+        screen.Stage.Activate();
+        screen.Categories.Clear();
+
+        screen.Draw();
+
+        Assert.Null(screen.Stage.Content);
+        Assert.Empty(screen.Log);
+    }
+
+    [Theory]
     [MemberData(nameof(EveryLayoutFont))]
     public void Activate_WithAFontMissingOrInAnotherSize_ShouldLogOnceAndStayClassic(string family, int size)
     {

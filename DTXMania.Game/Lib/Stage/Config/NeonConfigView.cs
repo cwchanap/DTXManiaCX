@@ -47,8 +47,8 @@ namespace DTXMania.Game.Lib.Stage.Config
 
         /// <summary>
         /// Null, with the reason logged and nothing held, when a texture or face the layout
-        /// needs is missing, a face loaded in another size than its baked one, or loading
-        /// fails; the stage then keeps the classic layout.
+        /// needs is missing or has another size than the layout needs, or loading fails; the
+        /// stage then keeps the classic layout.
         /// </summary>
         public static NeonConfigView? TryCreate(IResourceManager resources, ILogger? logger = null)
         {
@@ -59,7 +59,7 @@ namespace DTXMania.Game.Lib.Stage.Config
                 using (new ResourceProbe(quiet: true))
                 {
                     art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
-                    if (art != null)
+                    if (art != null && art.HasSizes(ConfigNeonLayout.CutArtSizes, logger, ScreenName))
                     {
                         art.Prepare(resources);
                         fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);

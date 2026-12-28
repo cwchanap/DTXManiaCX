@@ -37,6 +37,16 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>Text on a bright plate.</summary>
         private static readonly Color Dark = new(4, 21, 52);
 
+        /// <summary>
+        /// The art this layout cuts pieces out of. A file of another size cannot hold them,
+        /// so the screen is not drawn with it.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, Point> CutArtSizes = new Dictionary<string, Point>
+        {
+            [TexturePath.NeonConfigValue] = new(92, 75),
+            [TexturePath.NeonConfigArrows] = new(48, 24)
+        };
+
         /// <summary>Art: 4_neon_header.png.</summary>
         public static class Header
         {
