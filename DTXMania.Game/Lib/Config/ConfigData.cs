@@ -49,6 +49,12 @@ namespace DTXMania.Game.Lib.Config
         public bool AutoAddGauge { get; set; } = true;
         public DrumsLaneDisplayMode LaneDisplayMode { get; set; } = DrumsLaneDisplayMode.AllOn;
         public DrumsNoteDisplayStyle NoteDisplayStyle { get; set; } = DrumsNoteDisplayStyle.Lanes;
+
+        /// <summary>Shows the pads' names in the legend of the CX Neon Tab screen.</summary>
+        public bool ShowTabPadNames { get; set; } = false;
+
+        /// <summary>Colors the noteheads of the CX Neon Tab screen by pad; off draws them white.</summary>
+        public bool ColorTabNotes { get; set; } = true;
         public bool ShowJudgementLine { get; set; } = true;
         public bool EnableLaneFlush { get; set; } = false;
         public bool ShowCombo { get; set; } = true;

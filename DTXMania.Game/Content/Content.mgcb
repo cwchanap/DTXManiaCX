@@ -140,6 +140,13 @@
 /processorParam:TextureFormat=Compressed
 /build:PermanentMarker-37.spritefont
 
+#begin KaushanScript-42.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:KaushanScript-42.spritefont
+
 #begin PermanentMarker-62.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
@@ -315,6 +322,34 @@
 /processorParam:TextureFormat=Color
 /build:SairaCondensed-14.spritefont
 
+#begin SairaCondensed-11.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:SairaCondensed-11.spritefont
+
+#begin SairaCondensed-13.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:SairaCondensed-13.spritefont
+
+#begin SairaCondensed-15.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:SairaCondensed-15.spritefont
+
+#begin SairaCondensed-20.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:SairaCondensed-20.spritefont
+
 #begin SairaCondensed-10.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
@@ -328,6 +363,20 @@
 /processorParam:PremultiplyAlpha=True
 /processorParam:TextureFormat=Compressed
 /build:Tomorrow-17.spritefont
+
+#begin Tomorrow-13.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Color
+/build:Tomorrow-13.spritefont
+
+#begin Tomorrow-38.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Tomorrow-38.spritefont
 
 #begin Tomorrow-14.spritefont
 /importer:FontDescriptionImporter

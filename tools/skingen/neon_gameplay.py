@@ -14,13 +14,13 @@ from __future__ import annotations
 import math
 import os
 import re
-from typing import Callable, List, Sequence, Tuple
+from typing import Callable, List, NamedTuple, Sequence, Tuple
 
 from PIL import Image, ImageChops, ImageFilter
 
 from neon_art import (
-    Art, Color, REPO_ROOT, SUPERSAMPLE, _blur, _font, _tinted, box_shadow, drop_shadow,
-    cast_shadow, mix, rotate, skew, stroke, text_mask,
+    Art, Color, REPO_ROOT, SUPERSAMPLE, _blur, _font, _shift, _tinted, box_shadow,
+    cast_shadow, drop_shadow, mix, rotate, skew, stroke, text_mask,
 )
 
 BLACK_FONT = os.path.join(REPO_ROOT, "DTXMania.Game", "Content", "Kanit-Black.ttf")
@@ -142,13 +142,25 @@ WORDS = ("PERFECT", "GREAT", "GOOD", "POOR", "MISS")
 # The results screen's judgment colours (NeonPalette.ResultJudgement).
 WORD_COLORS = ("#54f6ff", "#ff87e1", "#80ffac", "#ffcc55", "#ff546f")
 
-# One cell holds any word with outline and glow; 100x26 at the 125% of the hit.
-WORD_CELL = (80, 21)
-WORD_PITCH = (WORD_CELL[0] + 2, WORD_CELL[1] + 2)
-LETTER_SCALE = .82  # screen px per glyph unit: PERFECT with outline and glow fills the cell
-OUTLINE = 1.5
-GLOW_SIGMA = 1.4
-GLOW_FADE = 3
+
+class WordStyle(NamedTuple):
+    """The size of a judgment word: one cell holds any word with outline and glow."""
+    cell: Tuple[int, int]
+    letter_scale: float  # screen px per glyph unit
+    outline: float
+    drop: float
+    glow_sigma: float
+    glow_fade: float
+    round_corners: bool = False  # of the outline
+
+    @property
+    def pitch(self) -> Tuple[int, int]:
+        return self.cell[0] + 2, self.cell[1] + 2
+
+
+# 100x26 at the 125% of the hit: PERFECT with outline and glow fills the cell.
+LANES_WORD = WordStyle((80, 21), .82, 1.5, 1, 1.4, 3)
+WORD_CELL, WORD_PITCH = LANES_WORD.cell, LANES_WORD.pitch
 WORD_SLANT = -10
 # Glyph units taken out before a T, whose narrow stem otherwise leaves a gap.
 KERNING = {"CT": -1, "AT": -1.8}
@@ -181,24 +193,31 @@ def _letter_offsets(word: str) -> List[float]:
     return offsets
 
 
-def _word_mask(art: Art, word: str, left: float, top: float) -> Image.Image:
+def _word_mask(art: Art, word: str, left: float, top: float, scale: float) -> Image.Image:
     mask = art.mask()
     for offset, letter in zip(_letter_offsets(word), word):
         for path in _subpaths(GLYPHS[letter]):
-            polygon = art.polygon([(left + (offset + u) * LETTER_SCALE, top + v * LETTER_SCALE)
+            polygon = art.polygon([(left + (offset + u) * scale, top + v * scale)
                                    for u, v in path])
             mask = ImageChops.difference(mask, polygon)  # even-odd
     return mask
 
 
-def _grow(mask: Image.Image, width: float) -> Image.Image:
-    return mask.filter(ImageFilter.MaxFilter(2 * round(width * SUPERSAMPLE) + 1))
+def _grow(mask: Image.Image, width: float, round_corners: bool) -> Image.Image:
+    if not round_corners:
+        return mask.filter(ImageFilter.MaxFilter(2 * round(width * SUPERSAMPLE) + 1))
+    grown = mask
+    for i in range(32):
+        angle = math.radians(360 * i / 32)
+        grown = ImageChops.lighter(
+            grown, _shift(mask, width * math.cos(angle), width * math.sin(angle)))
+    return grown
 
 
-def _edge_fade(art: Art) -> Image.Image:
-    """White, falling to black over the outer GLOW_FADE px of the cell."""
+def _edge_fade(art: Art, reach: float) -> Image.Image:
+    """White, falling to black over the outer reach px of the cell."""
     width, height = art.mask().size
-    fade = GLOW_FADE * SUPERSAMPLE
+    fade = reach * SUPERSAMPLE
 
     def ramp(length: int) -> Image.Image:
         line = Image.new("L", (length, 1))
@@ -211,17 +230,18 @@ def _edge_fade(art: Art) -> Image.Image:
     return ImageChops.multiply(across, down)
 
 
-def judgement_word(rank: int, glow: bool) -> Image.Image:
-    art = Art(0, 0, *WORD_CELL)
+def judgement_word(rank: int, glow: bool, style: WordStyle = LANES_WORD) -> Image.Image:
+    art = Art(0, 0, *style.cell)
     word, color = WORDS[rank], WORD_COLORS[rank]
-    height = 16 * LETTER_SCALE
-    width = (_letter_offsets(word)[-1] + 10) * LETTER_SCALE
-    left = (WORD_CELL[0] - width) / 2
-    top = (WORD_CELL[1] - height) / 2 - .5  # room for the 1 px drop below
+    height = 16 * style.letter_scale
+    width = (_letter_offsets(word)[-1] + 10) * style.letter_scale
+    left = (style.cell[0] - width) / 2
+    top = (style.cell[1] - height - style.drop) / 2  # room for the drop below
     middle = top + height / 2
-    letters = _word_mask(art, word, left, top)
-    dropped = _word_mask(art, word, left, top + 1)
-    dark = ImageChops.lighter(_grow(letters, OUTLINE), _grow(dropped, OUTLINE))
+    letters = _word_mask(art, word, left, top, style.letter_scale)
+    dropped = _word_mask(art, word, left, top + style.drop, style.letter_scale)
+    dark = ImageChops.lighter(*(_grow(mask, style.outline, style.round_corners)
+                                for mask in (letters, dropped)))
     under, stops = "#481d46", [(0, color), (1, color)]
     if rank == 0:
         under, stops = "#2066ba", [(0, "white"), (.59, "white"), (.6, "#bfffff"), (1, "#48f6ff")]
@@ -233,19 +253,19 @@ def judgement_word(rank: int, glow: bool) -> Image.Image:
     layer = skew(art, layer, WORD_SLANT, middle)
 
     if glow:
-        halo = _blur(layer.getchannel("A"), GLOW_SIGMA)
-        art.add(_tinted(ImageChops.multiply(halo, _edge_fade(art)), color))
+        halo = _blur(layer.getchannel("A"), style.glow_sigma)
+        art.add(_tinted(ImageChops.multiply(halo, _edge_fade(art, style.glow_fade)), color))
     art.add(layer)
     return art.finish()
 
 
-def judgements() -> Image.Image:
-    """Cells of 80x21 on a pitch of 82x23: the five words plain, then with glow."""
-    sheet = Image.new("RGBA", (WORD_PITCH[0] * len(WORDS), WORD_PITCH[1] * 2))
+def judgements(style: WordStyle = LANES_WORD) -> Image.Image:
+    """The five words plain, then with glow, with 2 px between the cells."""
+    across, down = style.pitch
+    sheet = Image.new("RGBA", (across * len(WORDS), down * 2))
     for rank in range(len(WORDS)):
         for row, glow in enumerate((False, True)):
-            sheet.paste(judgement_word(rank, glow),
-                        (rank * WORD_PITCH[0], row * WORD_PITCH[1]))
+            sheet.paste(judgement_word(rank, glow, style), (rank * across, row * down))
     return sheet
 
 

@@ -896,6 +896,14 @@ namespace DTXMania.Game.Lib.Stage
                 ConfigSettings.NoteDisplayStyle,
                 _configManager);
 
+            var tabPadNamesItem = ConfigItemFactory.Create(
+                ConfigSettings.ShowTabPadNames,
+                _configManager);
+
+            var tabNoteColorsItem = ConfigItemFactory.Create(
+                ConfigSettings.ColorTabNotes,
+                _configManager);
+
             var judgeLineItem = ConfigItemFactory.Create(
                 ConfigSettings.ShowJudgementLine,
                 _configManager);
@@ -1006,8 +1014,8 @@ namespace DTXMania.Game.Lib.Stage
 
             var drumItems = new List<IConfigItem>
             {
-                scrollSpeedItem, laneDisplayItem, noteDisplayStyleItem, judgeLineItem, laneFlushItem, comboItem,
-                hitTimingFeedbackItem,
+                scrollSpeedItem, laneDisplayItem, noteDisplayStyleItem, tabPadNamesItem, tabNoteColorsItem,
+                judgeLineItem, laneFlushItem, comboItem, hitTimingFeedbackItem,
                 playSpeedItem, pitchItem, metronomeItem, autoPlayItem
             };
             drumItems.AddRange(autoPlayLaneItems);

@@ -14,7 +14,8 @@ namespace DTXMania.Game.Lib.Stage.Neon
         Marker23, Marker37, Marker62, Medium13, Medium19, Bold11, Bold12, Bold13, Bold15, Bold18, Black12,
         Black17, Black19, Oxanium12, Oxanium15, Oxanium18, Oxanium23, Oxanium26, Oxanium31, Oxanium33,
         Oxanium38, Oxanium47, Oxanium63, Caps10, Tomorrow16, Oxanium14, Oxanium17, Oxanium32, Tomorrow11,
-        Tomorrow12, Tomorrow14, Tomorrow17, Caps14
+        Tomorrow12, Tomorrow14, Tomorrow17, Caps14, Script42, Tomorrow13, Tomorrow38, Caps11, Caps13, Caps15,
+        Caps20
     }
 
     internal enum NeonAlign { Left, Center, Right }
@@ -92,6 +93,13 @@ namespace DTXMania.Game.Lib.Stage.Neon
             NeonFace.Tomorrow14 => ("Tomorrow", 14, -0.5f),
             NeonFace.Tomorrow17 => ("Tomorrow", 17, -0.5f),
             NeonFace.Caps14 => ("SairaCondensed", 14, -0.5f),
+            NeonFace.Script42 => ("KaushanScript", 42, -3f),
+            NeonFace.Tomorrow13 => ("Tomorrow", 13, -0.5f),
+            NeonFace.Tomorrow38 => ("Tomorrow", 38, -1.5f),
+            NeonFace.Caps11 => ("SairaCondensed", 11, -0.5f),
+            NeonFace.Caps13 => ("SairaCondensed", 13, -0.5f),
+            NeonFace.Caps15 => ("SairaCondensed", 15, -0.5f),
+            NeonFace.Caps20 => ("SairaCondensed", 20, -0.5f),
             _ => throw new ArgumentOutOfRangeException(nameof(face), face, null)
         };
 

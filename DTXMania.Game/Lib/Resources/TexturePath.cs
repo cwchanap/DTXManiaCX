@@ -718,6 +718,29 @@ namespace DTXMania.Game.Lib.Resources
         // 205x200: the pieces of the life and song time bars.
         public const string NeonPlayBars = "Graphics/7_neon_bars.png";
 
+        // The Tab screen, drawn by tools/skingen/neon_tab.py. Positions and cells are in
+        // TabNeonLayout.
+        // 1280x720: the night sky behind everything.
+        public const string NeonPlayTabBackground = "Graphics/7_neon_tab_background.png";
+        // 1280x720: darkens a chart video around the strip, clear over the strip and cover.
+        public const string NeonPlayTabShade = "Graphics/7_neon_tab_shade.png";
+        // 1280x233: fades the large header cover into the sky.
+        public const string NeonPlayTabCoverFade = "Graphics/7_neon_tab_cover_fade.png";
+        // 160x164: the record around the jacket, with a hole in its middle.
+        public const string NeonPlayTabRecord = "Graphics/7_neon_tab_record.png";
+        // 1280x410: the strip with its edges, glow and five staff lines.
+        public const string NeonPlayTabStrip = "Graphics/7_neon_tab_strip.png";
+        // 1000x438: the pad legend without and with names, then the ten lit plates.
+        public const string NeonPlayTabLegend = "Graphics/7_neon_tab_legend.png";
+        // 120x402: the "now" line and its glow.
+        public const string NeonPlayTabMarker = "Graphics/7_neon_tab_marker.png";
+        // 995x106: the five words, plain and glowing.
+        public const string NeonPlayTabJudgements = "Graphics/7_neon_tab_judgements.png";
+        // 720x224: glowing digits, their faces and "COMBO".
+        public const string NeonPlayTabCombo = "Graphics/7_neon_tab_combo.png";
+        // 1053x151: waveform, life segments, count accents, title line, heart and playhead.
+        public const string NeonPlayTabParts = "Graphics/7_neon_tab_parts.png";
+
         #endregion
 
         #region CX Neon Results
@@ -949,6 +972,16 @@ namespace DTXMania.Game.Lib.Resources
                 NeonPlayIcons,
                 NeonPlayJacketFrame,
                 NeonPlayBars,
+                NeonPlayTabBackground,
+                NeonPlayTabShade,
+                NeonPlayTabCoverFade,
+                NeonPlayTabRecord,
+                NeonPlayTabStrip,
+                NeonPlayTabLegend,
+                NeonPlayTabMarker,
+                NeonPlayTabJudgements,
+                NeonPlayTabCombo,
+                NeonPlayTabParts,
                 NeonResultHeader,
                 NeonResultFooter,
                 NeonResultRankSS,

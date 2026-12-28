@@ -378,9 +378,11 @@ namespace DTXMania.Test.Resources
         public void GetAllTexturePaths_ShouldContainEveryNeonPerformanceTexture()
         {
             var gameplay = NeonConstants("Graphics/7_neon_");
+            var tab = NeonConstants("Graphics/7_neon_tab_");
             var paths = TexturePath.GetAllTexturePaths();
 
-            Assert.Equal(12, gameplay.Count);
+            Assert.Equal(12, gameplay.Except(tab).Count());
+            Assert.Equal(10, tab.Count);
             Assert.All(gameplay, path => Assert.Contains(path, paths));
         }
 

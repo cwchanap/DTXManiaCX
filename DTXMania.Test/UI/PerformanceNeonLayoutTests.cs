@@ -24,7 +24,8 @@ public class PerformanceNeonLayoutTests
             Path.Combine(RepoPaths.FindRepoRoot(), "tools", "skingen", "manifest.json")));
         return doc.RootElement.GetProperty("assets").EnumerateObject()
             // Some other assets have no fixed size.
-            .Where(asset => asset.Name.StartsWith("Graphics/7_neon_", StringComparison.Ordinal))
+            .Where(asset => asset.Name.StartsWith("Graphics/7_neon_", StringComparison.Ordinal)
+                            && !asset.Name.StartsWith("Graphics/7_neon_tab_", StringComparison.Ordinal))
             .ToDictionary(
                 asset => asset.Name,
                 asset => new Point(

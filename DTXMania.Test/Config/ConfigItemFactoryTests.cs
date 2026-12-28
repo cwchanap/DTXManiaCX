@@ -77,6 +77,8 @@ namespace DTXMania.Test.Config
                 ["ScrollSpeed"] = (typeof(IntegerConfigItem), 150, "150"),
                 ["LaneDisplayMode"] = (typeof(DropdownConfigItem), DrumsLaneDisplayMode.LaneOff, "LaneOff"),
                 ["NoteDisplayStyle"] = (typeof(DropdownConfigItem), DrumsNoteDisplayStyle.Tab, "Tab"),
+                ["ShowTabPadNames"] = (typeof(ToggleConfigItem), true, "True"),
+                ["ColorTabNotes"] = (typeof(ToggleConfigItem), false, "False"),
                 ["ShowJudgementLine"] = (typeof(ToggleConfigItem), false, "False"),
                 ["EnableLaneFlush"] = (typeof(ToggleConfigItem), true, "True"),
                 ["ShowCombo"] = (typeof(ToggleConfigItem), false, "False"),
@@ -93,14 +95,14 @@ namespace DTXMania.Test.Config
             };
 
         [Fact]
-        public void VisibleDescriptorKeys_ShouldBeExactlyThe20IndependentOrdinarySettings()
+        public void VisibleDescriptorKeys_ShouldBeExactlyThe22IndependentOrdinarySettings()
         {
             Assert.Equal(
                 new[]
                 {
                     "ScrollSpeed", "PlaySpeedPercent", "PitchSemitones", "Metronome",
                     "RandomSelectFromSubBox", "NoFail", "Risky", "DamageLevel",
-                    "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle",
+                    "AutoAddGauge", "LaneDisplayMode", "NoteDisplayStyle", "ShowTabPadNames", "ColorTabNotes",
                     "ShowJudgementLine", "EnableLaneFlush", "ShowCombo",
                     "ShowHitTimingFeedback", "ShareCymbalLanes", "ColorCodeLeftBass", "InputAdjustMs",
                     "FullScreen", "VSyncWait",

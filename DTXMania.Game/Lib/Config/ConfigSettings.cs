@@ -133,6 +133,22 @@ namespace DTXMania.Game.Lib.Config
             baseDescription: "Selects how notes are presented during gameplay.",
             enumOptions: DrumsNoteDisplayStyleExtensions.OptionTable);
 
+        public static ConfigSetting<bool> ShowTabPadNames { get; } = new(
+            nameof(ConfigData.ShowTabPadNames),
+            config => config.ShowTabPadNames,
+            (config, value) => config.ShowTabPadNames = value,
+            SettingCodecs.Bool,
+            label: "Tab Pad Names",
+            baseDescription: "Writes each pad's name beside its picture when Note Display is TAB. CX Neon skin only.");
+
+        public static ConfigSetting<bool> ColorTabNotes { get; } = new(
+            nameof(ConfigData.ColorTabNotes),
+            config => config.ColorTabNotes,
+            (config, value) => config.ColorTabNotes = value,
+            SettingCodecs.Bool,
+            label: "Tab Note Colors",
+            baseDescription: "Draws TAB notes in the colors of their drum pads. OFF draws them white. CX Neon skin only.");
+
         public static ConfigSetting<bool> ShowJudgementLine { get; } = new(
             nameof(ConfigData.ShowJudgementLine),
             config => config.ShowJudgementLine,
@@ -284,6 +300,8 @@ namespace DTXMania.Game.Lib.Config
             AutoAddGauge,
             LaneDisplayMode,
             NoteDisplayStyle,
+            ShowTabPadNames,
+            ColorTabNotes,
             ShowJudgementLine,
             EnableLaneFlush,
             ShowCombo,

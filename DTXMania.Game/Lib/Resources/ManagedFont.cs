@@ -196,7 +196,7 @@ namespace DTXMania.Game.Lib.Resources
         {
             "ShareTechMono", "Orbitron", "BIZUDPGothic", "Bravura-Notation", "NotoSerifJP",
             "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black", "Oxanium", "SairaCondensed",
-            "Tomorrow"
+            "Tomorrow", "KaushanScript"
         };
 
         /// <summary>
@@ -281,8 +281,8 @@ namespace DTXMania.Game.Lib.Resources
         /// "PermanentMarker", "Kanit-Medium", "Kanit-Bold", "Kanit-Black",
         /// "Oxanium" and "SairaCondensed" the CX Neon song select display faces
         /// (the weight is part of the family name, no Bold variant); "Tomorrow"
-        /// the Neon results screen's numbers (single 16pt bake, digits and
-        /// number signs only); every other
+        /// the numbers of the Neon results and gameplay screens; "KaushanScript"
+        /// the song title of the Neon Tab screen; every other
         /// path uses the CJK-capable NotoSerifJP family (14/24/48px, Bold only
         /// at 14), so pre-existing callers keep their behavior. When no Bold
         /// asset is closer than the closest Regular one, the Regular asset wins
@@ -404,11 +404,15 @@ namespace DTXMania.Game.Lib.Resources
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "SairaCondensed":
-                    availableRegular = Bakes(10, 14);
+                    availableRegular = Bakes(10, 11, 13, 14, 15, 20);
+                    boldVariants = Array.Empty<(int, string)>();
+                    break;
+                case "KaushanScript":
+                    availableRegular = Bakes(42);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Tomorrow":
-                    availableRegular = Bakes(11, 12, 14, 16, 17);
+                    availableRegular = Bakes(11, 12, 13, 14, 16, 17, 38);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 default:

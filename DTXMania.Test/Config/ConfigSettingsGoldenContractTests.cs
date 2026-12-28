@@ -139,6 +139,8 @@ namespace DTXMania.Test.Config
                     ("Scroll Speed: x1.0", "Sets how fast notes scroll down the lanes."),
                     ("Lane Display: ALL ON", "Controls drum lane background and measure line visibility. No effect when Note Display is TAB."),
                     ("Note Display: LANES", "Selects how notes are presented during gameplay."),
+                    ("Tab Pad Names: OFF", "Writes each pad's name beside its picture when Note Display is TAB. CX Neon skin only."),
+                    ("Tab Note Colors: ON", "Draws TAB notes in the colors of their drum pads. OFF draws them white. CX Neon skin only."),
                     ("Judge Line: ON", "Toggles the judgement line during gameplay. No effect when Note Display is TAB."),
                     ("Lane Flush: OFF", "Toggles the lane flash effect when a drum is hit. No effect when Note Display is TAB."),
                     ("Combo: ON", "Toggles the combo counter during gameplay."),
@@ -185,6 +187,8 @@ namespace DTXMania.Test.Config
                     config.ScrollSpeed = 150;
                     config.LaneDisplayMode = DrumsLaneDisplayMode.LaneOff;
                     config.NoteDisplayStyle = DrumsNoteDisplayStyle.Tab;
+                    config.ShowTabPadNames = true;
+                    config.ColorTabNotes = false;
                     config.ShowJudgementLine = false;
                     config.EnableLaneFlush = true;
                     config.ShowCombo = false;
@@ -223,6 +227,8 @@ namespace DTXMania.Test.Config
                     ("Scroll Speed: x1.5", "Sets how fast notes scroll down the lanes."),
                     ("Lane Display: LANE OFF", "Controls drum lane background and measure line visibility. No effect when Note Display is TAB."),
                     ("Note Display: TAB", "Selects how notes are presented during gameplay."),
+                    ("Tab Pad Names: ON", "Writes each pad's name beside its picture when Note Display is TAB. CX Neon skin only."),
+                    ("Tab Note Colors: OFF", "Draws TAB notes in the colors of their drum pads. OFF draws them white. CX Neon skin only."),
                     ("Judge Line: OFF", "Toggles the judgement line during gameplay. No effect when Note Display is TAB."),
                     ("Lane Flush: ON", "Toggles the lane flash effect when a drum is hit. No effect when Note Display is TAB."),
                     ("Combo: OFF", "Toggles the combo counter during gameplay."),

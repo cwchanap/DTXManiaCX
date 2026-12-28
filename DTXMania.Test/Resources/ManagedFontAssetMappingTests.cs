@@ -74,8 +74,9 @@ namespace DTXMania.Test.Resources
             ("Kanit-Bold", "Kanit-Bold.ttf", new[] { 11, 13, 15, 18 }),
             ("Kanit-Black", "Kanit-Black.ttf", new[] { 12, 17, 19 }),
             ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 14, 15, 17, 18, 23, 26, 31, 32, 33, 38, 47, 63 }),
-            ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10, 14 }),
-            ("Tomorrow", "Tomorrow-Bold.ttf", new[] { 11, 12, 14, 16, 17 })
+            ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10, 11, 13, 14, 15, 20 }),
+            ("Tomorrow", "Tomorrow-Bold.ttf", new[] { 11, 12, 13, 14, 16, 17, 38 }),
+            ("KaushanScript", "KaushanScript-Regular.ttf", new[] { 42 })
         };
 
         public static System.Collections.Generic.IEnumerable<object[]> NeonBakeCases =>
@@ -83,20 +84,25 @@ namespace DTXMania.Test.Resources
             from size in face.Sizes
             select new object[] { face.Family, face.FontFile, size };
 
-        /// <summary>Tomorrow 14 writes the player's name; the other sizes write numbers only.</summary>
+        /// <summary>
+        /// Tomorrow 14 writes the player's name; the other sizes write numbers only, 13 the
+        /// scroll speed with its multiplication sign.
+        /// </summary>
         [Theory]
         [InlineData(11)]
         [InlineData(12)]
+        [InlineData(13, "\u00D7")]
         [InlineData(16)]
         [InlineData(17)]
-        public void TomorrowNumberBake_ShouldHoldOnlyDigitsAndNumberSigns(int size)
+        [InlineData(38)]
+        public void TomorrowNumberBake_ShouldHoldOnlyDigitsAndNumberSigns(int size, string extra = "")
         {
             var regions = ReadRegions($"Tomorrow-{size}.spritefont");
             var declared = regions
                 .SelectMany(region => Enumerable.Range(region.Start, region.End - region.Start + 1))
                 .ToList();
 
-            Assert.Equal(" %*+,-./0123456789", new string(declared.Select(c => (char)c).ToArray()));
+            Assert.Equal(" %*+,-./0123456789" + extra, new string(declared.Select(c => (char)c).ToArray()));
         }
 
         [Theory]
@@ -159,8 +165,8 @@ namespace DTXMania.Test.Resources
             {
                 var first = ReadRegions($"{face.Family}-{face.Sizes[0]}.spritefont");
 
-                // Tomorrow 14 writes a name, so it holds more than its number bakes.
-                foreach (var size in face.Sizes.Where(size => (face.Family, size) != ("Tomorrow", 14)))
+                // Tomorrow 13 and 14 hold more than the other number bakes.
+                foreach (var size in face.Sizes.Where(size => face.Family != "Tomorrow" || size is not (13 or 14)))
                     Assert.Equal(first, ReadRegions($"{face.Family}-{size}.spritefont"));
             }
         }
