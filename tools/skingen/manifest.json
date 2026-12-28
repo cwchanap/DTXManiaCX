@@ -161,6 +161,114 @@
       },
       "width": 180
     },
+    "Graphics/4_neon_arrows.png": {
+      "height": 24,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_arrows.png",
+        "type": "copy"
+      },
+      "width": 48
+    },
+    "Graphics/4_neon_category.png": {
+      "height": 65,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_category.png",
+        "type": "copy"
+      },
+      "width": 367
+    },
+    "Graphics/4_neon_category_on.png": {
+      "height": 65,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_category_on.png",
+        "type": "copy"
+      },
+      "width": 367
+    },
+    "Graphics/4_neon_footer.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_footer.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/4_neon_footer_edit.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_footer_edit.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/4_neon_header.png": {
+      "height": 112,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_header.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/4_neon_picture_drums.png": {
+      "height": 256,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_picture_drums.png",
+        "type": "copy"
+      },
+      "width": 256
+    },
+    "Graphics/4_neon_picture_exit.png": {
+      "height": 256,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_picture_exit.png",
+        "type": "copy"
+      },
+      "width": 256
+    },
+    "Graphics/4_neon_picture_system.png": {
+      "height": 256,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_picture_system.png",
+        "type": "copy"
+      },
+      "width": 256
+    },
+    "Graphics/4_neon_row.png": {
+      "height": 57,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_row.png",
+        "type": "copy"
+      },
+      "width": 737
+    },
+    "Graphics/4_neon_row_on.png": {
+      "height": 57,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_row_on.png",
+        "type": "copy"
+      },
+      "width": 737
+    },
+    "Graphics/4_neon_value.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "4_neon_value.png",
+        "type": "copy"
+      },
+      "width": 92
+    },
     "Graphics/5_BPM.png": {
       "height": 67,
       "optional": false,

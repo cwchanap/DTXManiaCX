@@ -396,7 +396,8 @@ namespace DTXMania.Test.Resources
                 .Where(path => path != null)
                 .Select(path => path!)
                 .ToList();
-            var grouped = NeonConstants("Graphics/5_neon_")
+            var grouped = NeonConstants("Graphics/4_neon_")
+                .Concat(NeonConstants("Graphics/5_neon_"))
                 .Concat(NeonConstants("Graphics/6_neon_"))
                 .Concat(NeonConstants("Graphics/7_neon_"))
                 .Concat(NeonConstants("Graphics/8_neon_"))
