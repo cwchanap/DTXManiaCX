@@ -117,8 +117,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         internal void Type(char character)
         {
+            // An emoji arrives as two characters: both must fit, and the second needs the first.
+            int length = Text.Length + (char.IsHighSurrogate(character) ? 2 : 1);
+            bool hasFirstHalf = Text.Length > 0 && char.IsHighSurrogate(Text[^1]);
             if (char.IsControl(character)
-                || Text.Length >= SongAuthors.MaxNameLength
+                || length > SongAuthors.MaxNameLength
+                || char.IsLowSurrogate(character) != hasFirstHalf
                 || (_isOpeningKeyDown && character is 'e' or 'E'))
             {
                 return;

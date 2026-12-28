@@ -256,6 +256,21 @@ public class ChartAuthorWindowTests
         Assert.Equal(new string('x', 40), window.Highlighted.Name);
     }
 
+    [Theory]
+    [InlineData(38, "🥁", 40)]
+    [InlineData(39, "🥁", 39)]
+    [InlineData(39, "🥁y", 40)]
+    public void Typing_AnEmojiAtTheLimit_ShouldTakeAllOfItOrNothing(int before, string typed, int length)
+    {
+        var window = OpenWithAuthors("Alice");
+
+        Type(window, new string('x', before) + typed);
+
+        Assert.Equal(length, window.Text.Length);
+        Assert.Equal(length == 40 && before == 38, window.Text.EndsWith("🥁", StringComparison.Ordinal));
+        Assert.DoesNotContain(window.Text.EnumerateRunes(), rune => rune == System.Text.Rune.ReplacementChar);
+    }
+
     [Fact]
     public void Typing_TheNameOfTheFoldersAuthorWithoutSongs_ShouldNotOfferToAddIt()
     {
