@@ -73,6 +73,24 @@ public sealed class NeonAuthorWindowGraphicsTests
     }
 
     [GraphicsFact]
+    public void Draw_OnAFolderWithoutSongs_ShouldShowThePlaceholders()
+    {
+        var folder = SongSelectionStageTestFactory.Box("Winter pack", Folder("Winter pack"));
+        var snapshot = new SongLibrarySnapshot(1, new[] { folder }, new[] { Root }, 0, 0);
+        var window = new ChartAuthorWindow(
+            ChartAuthorTarget.ListFor(folder, snapshot), snapshot.RootSongs, SongAuthors.Empty);
+        Assert.Empty(window.Target.Songs);
+
+        using var drawn = Draw(
+            "window-folder-empty", NeonSongSelectContent.Create(folder, 0, 100), window, snapshot.RootSongs.ToList());
+
+        var picture = SongSelectionNeonLayout.AuthorWindow.Picture(drawn.Areas.Panel, hasSteps: false);
+        Assert.All(Enumerable.Range(0, SongSelectionNeonLayout.AuthorWindow.FolderPictureCount), i =>
+            Assert.Equal(
+                NeonPalette.Placeholder, drawn.At(SongSelectionNeonLayout.AuthorWindow.TilePicture(picture, i).Center)));
+    }
+
+    [GraphicsFact]
     public void Draw_MoreThanFiveLongNamesAndAMessage_ShouldKeepEverythingInsideTheWindow()
     {
         var authors = Library();
@@ -203,7 +221,10 @@ public sealed class NeonAuthorWindowGraphicsTests
             rig.Save(Path.Combine(target, $"{frame}.png"));
         view.Release();
         return new Drawn(
-            rig, pixels, window == null ? default : SongSelectionNeonLayout.AuthorWindow.GetAreas(window));
+            rig, pixels, window == null
+                ? default
+                : SongSelectionNeonLayout.AuthorWindow.GetAreas(
+                    window.VisibleRowCount, window.Message != null, window.HasSeveralTargets));
     }
 
     private static string Folder(params string[] parts) => Path.Combine(new[] { Root }.Concat(parts).ToArray());

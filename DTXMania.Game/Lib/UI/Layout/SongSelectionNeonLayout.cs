@@ -6,7 +6,6 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.Neon;
-using DTXMania.Game.Lib.Stage.SongSelection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
@@ -822,10 +821,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             private const int RowNameLeft = ContentLeft + 50;
             private const int MessageHeight = 30;
 
-            public static ChartAuthorWindowAreas GetAreas(ChartAuthorWindow window)
+            public static ChartAuthorWindowAreas GetAreas(int rows, bool hasMessage, bool hasSteps)
             {
-                var panel = Panel(window.VisibleRowCount, window.Message != null);
-                bool hasSteps = window.HasPreviousTarget || window.HasNextTarget;
+                var panel = Panel(rows, hasMessage);
                 int targetTop = panel.Y + 88;
                 return new ChartAuthorWindowAreas(
                     panel,
@@ -834,7 +832,7 @@ namespace DTXMania.Game.Lib.UI.Layout
                     hasSteps
                         ? new Rectangle(ContentRight - StepWidth, targetTop, StepWidth, TargetHeight)
                         : null,
-                    Enumerable.Range(0, window.VisibleRowCount)
+                    Enumerable.Range(0, rows)
                         .Select(row => new Rectangle(
                             ContentLeft, panel.Y + RowsTop + row * RowPitch, ContentWidth, RowHeight))
                         .ToArray());

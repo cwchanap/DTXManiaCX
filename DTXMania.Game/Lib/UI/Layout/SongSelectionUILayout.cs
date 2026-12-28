@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using DTXMania.Game.Lib.Config;
-using DTXMania.Game.Lib.Stage.SongSelection;
 using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout
@@ -813,19 +812,16 @@ namespace DTXMania.Game.Lib.UI.Layout
             /// <summary>The check mark's place, left of its row.</summary>
             public static Rectangle CheckMark(Rectangle row) => new(row.X - 33, row.Center.Y - 13, 26, 26);
 
-            public static ChartAuthorWindowAreas GetAreas(ChartAuthorWindow window)
-            {
-                bool hasArrows = window.HasPreviousTarget || window.HasNextTarget;
-                return new ChartAuthorWindowAreas(
+            public static ChartAuthorWindowAreas GetAreas(int rows, bool hasArrows) =>
+                new ChartAuthorWindowAreas(
                     SearchFilterModal.Bounds,
                     Close: null,
                     hasArrows ? new Rectangle(446, 234, 24, 30) : null,
                     hasArrows ? new Rectangle(876, 234, 24, 30) : null,
-                    Enumerable.Range(0, window.VisibleRowCount)
+                    Enumerable.Range(0, rows)
                         .Select(row => new Rectangle(
                             FieldLeft, 324 + row * RowPitch, SearchFilterModal.SearchBoxWidth, 30))
                         .ToArray());
-            }
         }
 
         /// <summary>

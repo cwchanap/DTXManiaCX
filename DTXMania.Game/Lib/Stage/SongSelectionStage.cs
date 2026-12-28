@@ -3732,8 +3732,9 @@ namespace DTXMania.Game.Lib.Stage
             if (_sampledMouseClick is { } click)
             {
                 var areas = _neonView != null
-                    ? SongSelectionNeonLayout.AuthorWindow.GetAreas(window)
-                    : SongSelectionUILayout.AuthorWindow.GetAreas(window);
+                    ? SongSelectionNeonLayout.AuthorWindow.GetAreas(
+                        window.VisibleRowCount, window.Message != null, window.HasSeveralTargets)
+                    : SongSelectionUILayout.AuthorWindow.GetAreas(window.VisibleRowCount, window.HasSeveralTargets);
                 if (areas.Close?.Contains(click) == true)
                     close = true;
                 else if (areas.PreviousTarget?.Contains(click) == true)
