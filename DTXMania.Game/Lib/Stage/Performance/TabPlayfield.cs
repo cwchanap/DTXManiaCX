@@ -78,7 +78,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void OnJudgement(JudgementEvent judgement, PerformanceFrameState frame, bool showHitTiming)
         {
             _hud?.TriggerKeyFlash(judgement.Lane, isMiss: !judgement.IsHit());
-            if (!_automatedLanes.Contains(judgement.Lane) || _automatedLanes.Count >= PerformanceUILayout.LaneCount)
+            if (ShowsWord(_automatedLanes, judgement.Lane))
                 _hud?.NotifyJudgement(judgement.Type, showHitTiming, judgement.DeltaMs);
             // Every judged note spawns its effect and feeds the combo milestone,
             // independently of the partial-autoplay popup predicate above; OnAutoHit
@@ -86,6 +86,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _effects?.OnJudgement(judgement.Type, judgement.Lane, judgement.NoteRef);
             _hud?.NotifyCombo(frame.Combo);
         }
+
+        /// <summary>
+        /// The one word both Tab layouts show belongs to the player: pads that play themselves
+        /// leave it alone, unless all of them do.
+        /// </summary>
+        internal static bool ShowsWord(IReadOnlySet<int> automatedLanes, int lane) =>
+            !automatedLanes.Contains(lane) || automatedLanes.Count >= PerformanceUILayout.LaneCount;
 
         public void DrawBase(SpriteBatch batch, ChartManager? chart, bool transportActive, double songTimeMs)
         {

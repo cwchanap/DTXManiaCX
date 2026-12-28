@@ -13,23 +13,25 @@ using DTXMania.Game.Lib.Stage.Result;
 
 namespace DTXMania.Game.Lib.Stage.Performance
 {
-    /// <summary>The column texts that stay the same for the whole song.</summary>
-    internal sealed record NeonLanesSongTexts(
+    /// <summary>The texts that stay the same for the whole song.</summary>
+    internal sealed record NeonPlaySongTexts(
         string PlayerName, string Title, string Artist, bool HasChart, int Tier, string DifficultyName, string Level);
 
     /// <summary>
-    /// The column texts that follow the run. <paramref name="Counts"/> is PERFECT, GREAT,
+    /// The texts that follow the run. <paramref name="Counts"/> is PERFECT, GREAT,
     /// GOOD, POOR and MISS, in <see cref="JudgementType"/> order; Life has no percent sign.
+    /// The measure is empty without a chart position.
     /// </summary>
-    internal sealed record NeonLanesFrameTexts(
+    internal sealed record NeonPlayFrameTexts(
         string Score, IReadOnlyList<string> Counts, string Life, string Tempo, string ScrollSpeed,
-        string MaxCombo, string Fast, string Slow, string Rate, string Skill, string Elapsed, string Total);
+        string MaxCombo, string Fast, string Slow, string Rate, string Skill, string Elapsed, string Total,
+        string Measure, string TotalMeasures);
 
     /// <summary>
-    /// What the CX Neon gameplay columns write (DTXCX-93). The jacket, the combo (digit
+    /// What the two CX Neon gameplay screens write (DTXCX-93, DTXCX-102). The jacket, the combo (digit
     /// pictures) and the bar lengths are not texts.
     /// </summary>
-    internal sealed class NeonLanesContent
+    internal sealed class NeonPlayContent
     {
         private const string NoTempo = "—";
 
@@ -37,28 +39,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // the same, so do the texts.
         private readonly record struct Shown(
             int Score, int Perfect, int Great, int Good, int Poor, int Miss, int Life, double? Tempo,
-            int ScrollSpeed, int MaxCombo, int Fast, int Slow, double Achievement, int Elapsed, int Total);
+            int ScrollSpeed, int MaxCombo, int Fast, int Slow, double Achievement, int Elapsed, int Total,
+            int? Measure, int? TotalMeasures);
 
         private readonly int _level;
         private readonly int _levelDec;
         private Shown _shown;
-        private NeonLanesFrameTexts? _texts;
+        private NeonPlayFrameTexts? _texts;
 
-        public NeonLanesContent(SongListNode? node, int difficulty, ISkinTheme theme)
+        public NeonPlayContent(SongListNode? node, int difficulty, ISkinTheme theme)
         {
             var chart = node?.GetCurrentDifficultyChart(difficulty);
             var facts = NeonChartFacts.For(chart);
             _level = chart?.DrumLevel ?? 0;
             _levelDec = chart?.DrumLevelDec ?? 0;
             var title = node == null ? string.Empty : NeonRecentTitle.TakePlaySpeed(node, node.DisplayTitle).Title;
-            Song = new NeonLanesSongTexts(
+            Song = new NeonPlaySongTexts(
                 NeonText.SingleLine(ResultScreenRenderer.ResolvePlayerName(theme)),
                 NeonText.SingleLine(title),
                 NeonText.SingleLine(node?.DatabaseSong?.Artist ?? string.Empty),
                 facts.HasChart, facts.Tier, facts.Name, facts.Level);
         }
 
-        public NeonLanesSongTexts Song { get; }
+        public NeonPlaySongTexts Song { get; }
 
         /// <summary>A bar's filled share: 0 to 1, and 0 for a value that is not a number.</summary>
         public static float Share(float value) => TabHudDisplay.Clamp01(value);
@@ -67,7 +70,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// The texts for the drawn frame. The same object comes back, with no string built,
         /// until a shown value changes.
         /// </summary>
-        public NeonLanesFrameTexts Texts(in PerformanceFrameState frame, int scrollSpeedPercent)
+        public NeonPlayFrameTexts Texts(in PerformanceFrameState frame, int scrollSpeedPercent)
         {
             int total = (int)TabHudDisplay.ToSafeSeconds(frame.TotalMs);
             var shown = new Shown(
@@ -78,7 +81,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 (int)MathF.Round(Share(frame.Life) * 100f),
                 frame.Position?.EffectiveBpm,
                 scrollSpeedPercent, frame.MaxCombo, frame.FastCount, frame.SlowCount, frame.Achievement,
-                (int)Math.Min(TabHudDisplay.ToSafeSeconds(frame.ElapsedMs), total), total);
+                (int)Math.Min(TabHudDisplay.ToSafeSeconds(frame.ElapsedMs), total), total,
+                frame.Position?.Measure, frame.Position?.TotalMeasures);
             if (_texts == null || shown != _shown)
             {
                 _shown = shown;
@@ -87,7 +91,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return _texts;
         }
 
-        private NeonLanesFrameTexts Write(in Shown shown) => new(
+        private NeonPlayFrameTexts Write(in Shown shown) => new(
             shown.Score.ToString("N0", CultureInfo.InvariantCulture),
             new[] { Number(shown.Perfect), Number(shown.Great), Number(shown.Good), Number(shown.Poor), Number(shown.Miss) },
             Number(shown.Life),
@@ -99,7 +103,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
             SkillValueFormatter.Format(shown.Achievement) + "%",
             SkillValueFormatter.Format(SongScore.CalculateGameSkill(shown.Achievement, _level, _levelDec)),
             SongStatusPanel.FormatDuration(shown.Elapsed),
-            SongStatusPanel.FormatDuration(shown.Total));
+            SongStatusPanel.FormatDuration(shown.Total),
+            shown.Measure is int measure ? Number(measure) : string.Empty,
+            shown.TotalMeasures is int measures ? Number(measures) : string.Empty);
 
         private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
     }

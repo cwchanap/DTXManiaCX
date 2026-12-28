@@ -42,9 +42,9 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 This step adds no new screen. It ends with all existing Neon Lanes and Tab tests green, so that a fault in the moved code cannot hide behind the new screen.
 
-- [ ] Move the text line, gold title and difficulty chip out of `NeonLanesHud`, and rename `NeonLanesContent` to `NeonPlayContent`. Add measure and total from `ChartPosition` as plain numbers. `FormatPositionPanel` of `TabHudDisplay` is not used, because it writes the word MEASURE into the text.
-- [ ] Take two rules out of the first Tab layout and let it use them: the hundred-combo ring with its state from `TabHudDisplay`, and the rule for which pads show a word when only some are automatic from `TabPlayfield`.
-- [ ] Existing tests change only in names. Add tests for the ring (passing a hundred, a combo that breaks, the end of the ring) and for the measure texts.
+- [x] Move the text line, gold title and difficulty chip out of `NeonLanesHud`, and rename `NeonLanesContent` to `NeonPlayContent`. Add measure and total from `ChartPosition` as plain numbers. `FormatPositionPanel` of `TabHudDisplay` is not used, because it writes the word MEASURE into the text.
+- [x] Take two rules out of the first Tab layout and let it use them: the hundred-combo ring with its state from `TabHudDisplay`, and the rule for which pads show a word when only some are automatic from `TabPlayfield`.
+- [x] Existing tests change only in names. Add tests for the ring (passing a hundred, a combo that breaks, the end of the ring) and for the measure texts.
 
 ### Task 3b: Screen, HUD and stage
 

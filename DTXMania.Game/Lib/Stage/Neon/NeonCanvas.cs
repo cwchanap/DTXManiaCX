@@ -168,6 +168,15 @@ namespace DTXMania.Game.Lib.Stage.Neon
             Write(Pass(true), text, Round(position), color, 0f, Vector2.Zero, spacing);
         }
 
+        /// <summary>A label in its slot, upright or slanted as the slot says.</summary>
+        public void Text(NeonLabel? label, NeonTextSlot slot)
+        {
+            if (slot.Slanted)
+                SlantedText(label, slot.Anchor, slot.Color, slot.Align, slot.Spacing);
+            else
+                Text(label, slot.Anchor, slot.Color, slot.Align, slot.Spacing);
+        }
+
         /// <summary>Text turned about the left end of its middle line.</summary>
         public void TurnedText(NeonLabel? label, Vector2 anchor, float degrees, Color color, float spacing = 0f)
         {

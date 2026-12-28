@@ -100,8 +100,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly Rectangle TitleBox = new(1029, 232, 239, 58);
 
         /// <summary>
-        /// The mockup's 34.5 px brush from the 37 pt bake. The anchor is the title's middle;
-        /// <see cref="TitleLeft"/> gives its left end once the width is known.
+        /// The mockup's 34.5 px brush from the 37 pt bake. The anchor is the title's middle.
         /// </summary>
         public static readonly NeonTextSlot Title = new(
             NeonFace.Marker37, Color.White, new Vector2(SongCentre, 263f), NeonAlign.Center,
@@ -109,8 +108,6 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>The title turns by this about its anchor.</summary>
         public const float TitleDegrees = -3f;
-
-        public static Vector2 TitleLeft(float width) => new(Title.Anchor.X - width / 2f, Title.Anchor.Y);
 
         /// <summary>5_neon_title_swoosh.png under the title; it has its own slant.</summary>
         public static Rectangle TitleSwoosh(float width) => new(
@@ -142,9 +139,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// <summary>The level always shows whole; a long name is narrowed, then cut.</summary>
         public static (NeonLabel? Name, NeonLabel? Level) Chip(NeonFontSet fonts, string name, string level)
         {
-            var levelLabel = ChipLevel.Fit(fonts, level);
-            var room = ChipBox.Width - ChipNamePadding - ChipLevelPadding - ChipGap - (levelLabel?.Width() ?? 0f);
-            return ((ChipName with { MaxWidth = (int)MathF.Floor(room) }).Fit(fonts, name), levelLabel);
+            float room = ChipBox.Width - ChipNamePadding - ChipLevelPadding - ChipGap;
+            return NeonDifficultyChip.Fit(fonts, room, ChipName, ChipLevel, name, level);
         }
 
         public static readonly Rectangle TempoBox = new(1044, 377, 210, 27);

@@ -17,9 +17,9 @@ using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 namespace DTXMania.Test.Stage.Performance;
 
 [Trait("Category", "Unit")]
-public class NeonLanesContentTests
+public class NeonPlayContentTests
 {
-    private static NeonLanesContent Content(SongChart? chart = null, string playerName = "", string title = "Solar Veil",
+    private static NeonPlayContent Content(SongChart? chart = null, string playerName = "", string title = "Solar Veil",
         string artist = "Signal Coast")
     {
         chart ??= Chart();
@@ -34,7 +34,7 @@ public class NeonLanesContentTests
         };
         var theme = new Mock<ISkinTheme>();
         theme.Setup(t => t.GetString("Result.PlayerName", string.Empty)).Returns(playerName);
-        return new NeonLanesContent(node, 0, theme.Object);
+        return new NeonPlayContent(node, 0, theme.Object);
     }
 
     private static SongChart Chart(int level = 735, string label = "extreme") => new()
@@ -46,7 +46,7 @@ public class NeonLanesContentTests
         DifficultyLabel = label
     };
 
-    private static NeonLanesFrameTexts Texts(PerformanceFrameState frame, int scrollSpeed = 100, SongChart? chart = null) =>
+    private static NeonPlayFrameTexts Texts(PerformanceFrameState frame, int scrollSpeed = 100, SongChart? chart = null) =>
         Content(chart).Texts(frame, scrollSpeed);
 
     [Fact]
@@ -63,7 +63,7 @@ public class NeonLanesContentTests
     [Fact]
     public void Song_WithoutSong_ShouldBeEmpty()
     {
-        var content = new NeonLanesContent(null, 0, new Mock<ISkinTheme>().Object);
+        var content = new NeonPlayContent(null, 0, new Mock<ISkinTheme>().Object);
 
         Assert.Equal((string.Empty, string.Empty, false), (content.Song.Title, content.Song.Artist, content.Song.HasChart));
         Assert.Equal("0.00", content.Texts(new PerformanceFrameState { Achievement = 80 }, 100).Skill);
@@ -148,6 +148,29 @@ public class NeonLanesContentTests
     }
 
     [Fact]
+    public void Texts_Measure_ShouldBePlainNumbersThatFollowTheSong()
+    {
+        var chart = new ParsedChart { Bpm = 120.0 };
+        chart.AddNote(new Note(0, 0, 0, 0, "01"));
+        chart.AddNote(new Note(0, 5, 0, 0, "01"));
+        chart.FinalizeChart();
+        var content = Content();
+
+        (string, string) Measure(double ms)
+        {
+            var texts = content.Texts(
+                new PerformanceFrameState { Position = ChartPosition.Resolve(chart, ms, 100) }, 100);
+            return (texts.Measure, texts.TotalMeasures);
+        }
+
+        Assert.Equal(("1", "6"), Measure(0));
+        Assert.Equal(("3", "6"), Measure(4100));
+        Assert.Equal(("6", "6"), Measure(999_000));
+        var without = content.Texts(new PerformanceFrameState(), 100);
+        Assert.Equal((string.Empty, string.Empty), (without.Measure, without.TotalMeasures));
+    }
+
+    [Fact]
     public void Texts_UnchangedFrame_ShouldNotBeBuiltAgain()
     {
         var content = Content();
@@ -170,7 +193,7 @@ public class NeonLanesContentTests
             Achievement = 12.5,
             ElapsedMs = 1999,
             TotalMs = 9000,
-            Position = new ChartPosition(120, 120, 2, 4, 100),
+            Position = new ChartPosition(120, 120, 1, 4, 100),
             Combo = 3,
             Progress = 0.5f,
             MissCount = 4
@@ -188,6 +211,6 @@ public class NeonLanesContentTests
     [InlineData(2f, 1f)]
     public void Shares_ShouldStayInsideTheBars(float value, float expected)
     {
-        Assert.Equal(expected, NeonLanesContent.Share(value));
+        Assert.Equal(expected, NeonPlayContent.Share(value));
     }
 }
