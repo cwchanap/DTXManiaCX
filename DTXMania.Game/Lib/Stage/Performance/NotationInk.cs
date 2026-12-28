@@ -23,6 +23,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // Left of the strip by more than the widest glyph.
         private const float GlyphLeftLimit = -60f;
 
+        // A centred glyph starts up to half its width before its time.
+        private const float GlyphLead = 20f;
+
         // Coloured heads can overlap, and the batch sorts equal depths by chance: each lies a
         // little in front of the one before.
         private const float HeadDepthStep = 0.00001f;
@@ -56,14 +59,14 @@ namespace DTXMania.Game.Lib.Stage.Performance
         internal static bool HasEveryGlyph([NotNullWhen(true)] IFont? font) =>
             font != null && NotationGlyphs.IsComplete(font.SupportsCharacter);
 
-        /// <summary>The measures that show between the edges of the strip.</summary>
+        /// <summary>The measures that show between the edges of the strip, and one about to.</summary>
         internal NotationMeasureWindow VisibleMeasures(double nowMs, int speedPercent)
         {
             double pxPerMs = Strip.ScrollPixelsPerMs * (speedPercent / 100.0);
             return NotationStripLayout.SelectVisibleMeasures(
                 _measureLines,
                 nowMs + (Strip.StripLeft - Strip.HitMarkerX) / pxPerMs,
-                nowMs + (Strip.StripRight - Strip.HitMarkerX) / pxPerMs);
+                nowMs + (Strip.StripRight + GlyphLead - Strip.HitMarkerX) / pxPerMs);
         }
 
         /// <summary>A line of the given height at the start of every visible measure.</summary>
