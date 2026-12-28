@@ -1832,11 +1832,14 @@ public class PerformancePlayfieldStageTests
             TabFactoryWithCreate = create => create()
         };
         bool retired = false, retiring = false;
+        int layoutReads = 0;
         resources.SetupGet(x => x.CurrentTheme).Returns(() =>
         {
             // The new activation reads the theme too, to choose its Lanes screen: that
             // nested read is not the stale Tab path's.
             if (retiring && !retired) return null!;
+            // Nor are the first two: they choose the Lanes screen and the kind of Tab screen.
+            if (++layoutReads <= 2) return null!;
             events.Add($"theme:{oldRefs}");
             // A later read only shows up in the events; retiring again would recurse.
             if (retired) return null!;

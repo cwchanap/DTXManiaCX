@@ -529,19 +529,33 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// The CX Neon Lanes screen (DTXCX-93) when the theme asks for it and the player
-        /// plays in Lanes. Null otherwise, and when it cannot load: the classic factory
-        /// then makes the playfield. It needs no graphics device to be made.
+        /// The CX Neon Lanes screen (DTXCX-93) when the theme asks for it, also for a player
+        /// who chose Tab, until the chart is in. Null otherwise, and when it cannot load: the
+        /// classic factory then makes the playfield. It needs no graphics device to be made.
         /// </summary>
         private IPerformancePlayfield? CreateNeonPlayfield()
         {
-            if (_visualGates.RequestedNoteDisplayStyle != DrumsNoteDisplayStyle.Lanes
-                || !PerformanceNeonLayout.UsesNeonLayout(_resourceManager?.CurrentTheme ?? SkinTheme.Empty))
+            if (!UsesNeonLayout)
                 return null;
             return NeonLanesPlayfield.TryCreate(
                 _resourceManager!, _spriteBatch?.GraphicsDevice, _game.GraphicsManager, _selectedSong,
                 _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes, Logger);
         }
+
+        private bool UsesNeonLayout =>
+            PerformanceNeonLayout.UsesNeonLayout(_resourceManager?.CurrentTheme ?? SkinTheme.Empty);
+
+        /// <summary>
+        /// The CX Neon Tab screen (DTXCX-102) when the theme asks for it. Null otherwise, and
+        /// when it cannot load: the first Tab layout is then tried.
+        /// </summary>
+        private IPerformancePlayfield? CreateNeonTabPlayfield(ParsedChart chart, NotationChart notation) =>
+            !UsesNeonLayout
+                ? null
+                : NeonTabPlayfield.TryCreate(
+                    _resourceManager!, _spriteBatch?.GraphicsDevice, _game.GraphicsManager, _selectedSong,
+                    _selectedDifficulty, _game.ConfigManager.Config, !_visualGates.HideCombo, FrozenAutoPlayLanes,
+                    chart, notation, Logger);
 
         private bool InitializeComponents(StageBackgroundWorkScope? scope)
         {
@@ -1076,7 +1090,11 @@ namespace DTXMania.Game.Lib.Stage
                 // because it owns the Bravura and label font loads. A failure means
                 // Lanes for the rest of the song.
                 if (createTab != null)
-                    TrySelectTabPlayfield(scope, lanes, createTab, chart.Bpm, scrollSpeed);
+                {
+                    TrySelectTabPlayfield(
+                        scope, lanes, () => CreateNeonTabPlayfield(chart, notationChart!), createTab, chart.Bpm,
+                        scrollSpeed);
+                }
             }
             catch (Exception ex)
             {
@@ -1163,12 +1181,15 @@ namespace DTXMania.Game.Lib.Stage
         /// </summary>
         private void TrySelectTabPlayfield(
             StageBackgroundWorkScope scope, IPerformancePlayfield? lanes,
-            Func<IPerformancePlayfield?> create, double bpm, int scrollSpeed)
+            Func<IPerformancePlayfield?> createNeon, Func<IPerformancePlayfield?> create, double bpm, int scrollSpeed)
         {
             IPerformancePlayfield? candidate = null;
             try
             {
-                candidate = CreateTabPlayfield(create);
+                // Here and not in the factory below, which makes nothing without a sprite batch.
+                candidate = createNeon();
+                if (candidate == null && ReferenceEquals(scope, BackgroundWork))
+                    candidate = CreateTabPlayfield(create);
                 if (!ReferenceEquals(scope, BackgroundWork))
                 {
                     var stale = candidate;

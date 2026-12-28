@@ -153,10 +153,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (art != null && fonts != null && fonts.HasBakedSizes(logger, ScreenName))
                 {
                     var chart = song?.GetCurrentDifficultyChart(difficulty);
-                    jacket = NeonJacket.Load(
-                        resources,
-                        new[] { NeonJacket.ResolvePath(chart), TexturePath.ResultDefaultPreview },
-                        logger);
+                    jacket = NeonJacket.LoadFor(resources, chart, logger).Picture;
                     var content = new NeonPlayContent(song, difficulty, resources.CurrentTheme ?? SkinTheme.Empty);
                     return new NeonLanesPlayfield(
                         art, fonts, resources, graphicsDevice, graphicsManager, jacket, content, config,

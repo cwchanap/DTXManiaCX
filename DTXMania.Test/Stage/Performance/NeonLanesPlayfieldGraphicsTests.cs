@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Graphics;
@@ -14,31 +13,22 @@ using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Test.Helpers;
-using DTXMania.Test.TestData;
-using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Moq;
 using Xunit;
-using static DTXMania.Test.TestData.ReflectionHelpers;
-using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
+using static DTXMania.Test.Stage.Performance.NeonGraphicsRig;
 
 namespace DTXMania.Test.Stage.Performance;
 
 /// <summary>
 /// The CX Neon Lanes screen (DTXCX-93) drawn on a real device with the bundled skin, in the
-/// stage's draw order. With <c>DTXMANIACX_NEON_PERFORMANCE_FRAMES</c> set to a folder, the
-/// frames are also saved there as PNG files (<c>DTXMANIACX_NEON_PERFORMANCE_JACKET</c>: their
-/// jacket).
+/// stage's draw order. <see cref="NeonGraphicsRig"/> can save the frames.
 /// </summary>
 [Trait("Category", "Unit")]
 [Collection("GraphicsTests")]
 public sealed class NeonLanesPlayfieldGraphicsTests
 {
-    private const string FramesVariable = "DTXMANIACX_NEON_PERFORMANCE_FRAMES";
-    private const string JacketVariable = "DTXMANIACX_NEON_PERFORMANCE_JACKET";
-
     private const double SongMs = 132_000;
     private const double TotalMs = 222_000;
 
@@ -104,11 +94,11 @@ public sealed class NeonLanesPlayfieldGraphicsTests
     {
         using var rig = new Rig();
         var playfield = rig.Create();
-        var first = TitleTarget(playfield);
+        var first = TitleTarget<NeonLanesHud>(playfield);
 
         rig.Graphics.Raise(g => g.DeviceReset += null, EventArgs.Empty);
         playfield.Update(0.016, false);
-        var second = TitleTarget(playfield);
+        var second = TitleTarget<NeonLanesHud>(playfield);
 
         Assert.True(first.IsDisposed);
         Assert.False(second.IsDisposed);
@@ -256,81 +246,18 @@ public sealed class NeonLanesPlayfieldGraphicsTests
 
     private static JudgementEvent Judged(int lane, JudgementType type) => new(1, lane, 0, type, Channels[lane]);
 
-    private static bool Near(Color a, Color b) =>
-        Math.Abs(a.R - b.R) <= 12 && Math.Abs(a.G - b.G) <= 12 && Math.Abs(a.B - b.B) <= 12;
-
-    private static Color[] Crop(Color[] frame, Rectangle area) => Enumerable
-        .Range(area.Top, area.Height)
-        .SelectMany(y => frame.Skip(y * 1280 + area.Left).Take(area.Width))
-        .ToArray();
-
-    private static RenderTarget2D TitleTarget(NeonLanesPlayfield playfield) =>
-        GetPrivateField<RenderTarget2D>(
-            GetPrivateField<NeonGradientText>(
-                GetPrivateField<NeonLanesHud>(playfield, "_hud")!, "_titleText")!, "_target")!;
-
-    // The game's device and its bundled skin and fonts.
-    private sealed class Rig : IDisposable
+    private sealed class Rig : NeonGraphicsRig
     {
-        private readonly Microsoft.Xna.Framework.Game _game = new();
-        private readonly ContentManager _contentManager;
-
-        public Rig()
-        {
-            _ = new GraphicsDeviceManager(_game);
-            _game.RunOneFrame();
-            _contentManager = new ContentManager(
-                _game.Services, Path.Combine(AppContext.BaseDirectory, "Content"));
-            ManagedFont.ResetFontFactoryForTesting();
-            ManagedFont.InitializeFontFactory(_contentManager);
-            Resources = new ResourceManager(Device);
-            Batch = new SpriteBatch(Device);
-            Frame = new RenderTarget2D(
-                Device, 1280, 720, false, SurfaceFormat.Color, DepthFormat.None, 0,
-                RenderTargetUsage.PreserveContents);
-            var logger = new Mock<ILogger>();
-            logger.Setup(l => l.Log(
-                    It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
-                    It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()))
-                .Callback(new InvocationAction(call => Log.Add(call.Arguments[2].ToString()!)));
-            Logger = logger.Object;
-        }
-
-        public GraphicsDevice Device => _game.GraphicsDevice;
-        public ResourceManager Resources { get; }
-        public SpriteBatch Batch { get; }
-        public RenderTarget2D Frame { get; }
-        public Mock<IGraphicsManager> Graphics { get; } = new();
-        public List<string> Log { get; } = new();
-        private ILogger Logger { get; }
+        public Rig() => SongMs = NeonLanesPlayfieldGraphicsTests.SongMs;
 
         public NeonLanesPlayfield Create(
             string title = "Solar Veil", string artist = "Signal Coast", string difficulty = "extreme",
             int level = 735, ConfigData? config = null,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
         {
-            var jacket = Environment.GetEnvironmentVariable(JacketVariable);
-            var chart = new SongChart
-            {
-                FilePath = Path.Combine(Path.GetTempPath(), "solar.dtx"),
-                PreviewImage = jacket!,
-                HasDrumChart = true,
-                DrumLevel = level,
-                DifficultyLevel = 3,
-                DifficultyLabel = difficulty
-            };
-            var song = new SongEntity { Title = title, Artist = artist, Charts = new List<SongChart> { chart } };
-            var node = new SongListNode
-            {
-                Type = NodeType.Score,
-                Title = title,
-                DatabaseSong = song,
-                DatabaseChart = chart,
-                ExistingCharts = new[] { chart }
-            };
             config ??= new ConfigData();
             return NeonLanesPlayfield.TryCreate(
-                    Resources, Device, Graphics.Object, node, 0, config,
+                    Resources, Device, Graphics.Object, Song(title, artist, difficulty, level), 0, config,
                     config.ShowCombo, config.AutoPlayLanes, Logger, renderTitle)
                 ?? throw new InvalidOperationException("The bundled skin gave no gameplay screen.");
         }
@@ -426,69 +353,6 @@ public sealed class NeonLanesPlayfieldGraphicsTests
             playfield.Update(0.07, true);
             playfield.Update(0.05, false);
             return (playfield, chart, frame);
-        }
-
-        /// <summary>One frame in the stage's draw order.</summary>
-        public Color[] Render(
-            NeonLanesPlayfield playfield, PerformanceFrameState frame, ChartManager? chart,
-            Color? videoColour = null)
-        {
-            Device.SetRenderTarget(Frame);
-            Device.Clear(Color.Black);
-
-            Batch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
-            if (videoColour is { } colour)
-            {
-                var white = Resources.CreateTextureFromColor(Color.White);
-                white.Draw(
-                    Batch, PerformanceUILayout.Background.Bounds, null, colour, 0f, Vector2.Zero,
-                    SpriteEffects.None, 0.95f);
-                white.RemoveReference();
-            }
-            playfield.DrawBase(Batch, chart, chart != null, SongMs);
-            Batch.End();
-
-            Batch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
-            playfield.DrawOverlay(Batch, chart, chart != null, SongMs);
-            Batch.End();
-
-            playfield.DrawColumns(Batch, frame);
-
-            Batch.Begin(SpriteSortMode.BackToFront, BlendState.AlphaBlend);
-            playfield.DrawHud(Batch, frame);
-            Batch.End();
-
-            Batch.Begin(SpriteSortMode.Deferred, BlendState.Additive);
-            playfield.DrawAdditive(Batch);
-            Batch.End();
-
-            Device.SetRenderTarget(null);
-            var pixels = new Color[1280 * 720];
-            Frame.GetData(pixels);
-            return pixels;
-        }
-
-        public static Color At(Color[] pixels, int x, int y) => pixels[y * 1280 + x];
-
-        /// <summary>Saves the frame last rendered when a folder is set.</summary>
-        public void Save(string name)
-        {
-            var folder = Environment.GetEnvironmentVariable(FramesVariable);
-            if (string.IsNullOrEmpty(folder))
-                return;
-            Directory.CreateDirectory(folder);
-            using var stream = File.Create(Path.Combine(folder, name));
-            Frame.SaveAsPng(stream, Frame.Width, Frame.Height);
-        }
-
-        public void Dispose()
-        {
-            Frame.Dispose();
-            Batch.Dispose();
-            Resources.Dispose();
-            _contentManager.Dispose();
-            ManagedFont.ResetFontFactoryForTesting();
-            _game.Dispose();
         }
     }
 }

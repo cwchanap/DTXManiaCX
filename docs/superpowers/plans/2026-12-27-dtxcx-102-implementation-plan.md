@@ -48,18 +48,18 @@ This step adds no new screen. It ends with all existing Neon Lanes and Tab tests
 
 ### Task 3b: Screen, HUD and stage
 
-- [ ] `TabNeonLayout`, `NeonTabHud` and `NeonTabPlayfield` as in spec sections 3 to 5: load everything or nothing, release all on dispose, and make the title texture again after a device reset. Follow `NeonLanesPlayfield` for the paused timer, the last frame kept through the fade-out, texts made only when a value changes, and `FirstHitWarmup`.
-- [ ] `PerformanceStage`: the choice in spec section 1. The shutter covers the full width of the new screen. The existing tests that expect classic Lanes on CX Neon with Tab chosen change with it.
-- [ ] Beat lines come from the chart's `BeatMarkers`, handed over with the notation when the chart is published. Markers that start a measure are skipped, because the barline is there.
-- [ ] `NeonJacket` tells whether the picture is the chart's own or the default. Lanes and Results ignore that. Tab draws cover and fade only for the chart's own.
-- [ ] Six points are easy to get wrong:
+- [x] `TabNeonLayout`, `NeonTabHud` and `NeonTabPlayfield` as in spec sections 3 to 5: load everything or nothing, release all on dispose, and make the title texture again after a device reset. Follow `NeonLanesPlayfield` for the paused timer, the last frame kept through the fade-out, texts made only when a value changes, and `FirstHitWarmup`.
+- [x] `PerformanceStage`: the choice in spec section 1. The shutter covers the full width of the new screen. The existing tests that expect classic Lanes on CX Neon with Tab chosen change with it.
+- [x] Beat lines come from the chart's `BeatMarkers`, handed over with the notation when the chart is published. Markers that start a measure are skipped, because the barline is there.
+- [x] `NeonJacket` tells whether the picture is the chart's own or the default. Lanes and Results ignore that. Tab draws cover and fade only for the chart's own.
+- [x] Six points are easy to get wrong:
   - `CreateTabPlayfield` returns nothing without a sprite batch, and the headless test stage replaces it as a whole. Neon Tab is therefore tried before that call, not inside it, as DTXCX-93 did for Lanes. It keeps the existing checks for a song that was left while loading.
   - Background, cover, fade, video shade, strip, notes, measure numbers and legend belong to the base step, with depths around the video's 0.95. The legend must lie above the notes and measure numbers. `NeonCanvas` runs later and would paint over it.
   - The HUD step starts and ends without an open batch.
   - `NeonViewArt` checks sheet sizes only against the Lanes layout. It must also check the cells of `TabNeonLayout`, or a damaged Tab sheet gets through.
   - `ManagedFont` has its own list of baked fonts and sizes. A font missing there becomes NotoSerifJP without an error, and the screen is then refused (Task 1).
   - The five `Tab.*` effect pictures come from `TabModeArt` and stay optional. Only the Neon files are all or nothing.
-- [ ] Tests, with the real activation and no device:
+- [x] Tests, with the real activation and no device:
   - Theme and note display in all four combinations, a missing Neon Tab file, and both Tab layouts failing: the right screen plays, with one log line and nothing left held.
   - No box of the HUD overlaps another or the strip, with a combo and max combo of 9,999, a score of 1,000,000, 100% life, 100.00% rate, FAST and SLOW over 1,000 and a play time over ten minutes.
   - Counts at 0, 9, 99 and 9,999 keep their centres, and stay visible with every value of the two options, Show Combo and the timing option.
@@ -72,9 +72,9 @@ This step adds no new screen. It ends with all existing Neon Lanes and Tab tests
   - Waveform: nothing played at 0, all at the end, the same share as the time shown, and correct for a missing or zero duration.
   - Counts, word, bursts and progress stand still while the song timer is paused, go on after it resumes, and are at zero in the next run.
   - A second update with the same frame measures no text.
-- [ ] One scripted chart through the real rules up to the Results summary, sharing the hits and expected judgments of the Neon Lanes script. Its chart has only pads and times, which gives an empty staff. Tab therefore plays a finalized chart with real channels and bar positions, close enough in time to keep every grade. The test first checks that a real `NeonTabPlayfield` is playing and that the opening chord is engraved. Then it covers all five grades, chords, fast repeats, misses, a pause and resume of the song timer, and a second run. After each judgment the five counts equal the script, and at the end they equal the summary.
-- [ ] The last Risky miss: `RiskyFailurePoorHit_ShouldBeCountedInReentrantResultAndTelemetry` and `RiskyFailureAfterASharedCymbalHit_ShouldShowTheResultCountsInTheNeonRows` stay and run on `NeonPlayContent`. Both screens take their counts from it, so there is no second copy for Tab. The game leaves the screen before it draws that miss, so this is the place to check it.
-- [ ] Device tests (`[GraphicsFact]`): the mockup's moment draws without an open batch; a device reset replaces the title; a chart video shows in header and footer and not in the strip; a measure number passes below the legend, not over it. When an environment variable is set, the test also writes PNG files: the mockup's moment in both legend states and with white notes, one frame per pad, the five words, and extreme values.
+- [x] One scripted chart through the real rules up to the Results summary, sharing the hits and expected judgments of the Neon Lanes script. Its chart has only pads and times, which gives an empty staff. Tab therefore plays a finalized chart with real channels and bar positions, close enough in time to keep every grade. The test first checks that a real `NeonTabPlayfield` is playing and that the opening chord is engraved. Then it covers all five grades, chords, fast repeats, misses, a pause and resume of the song timer, and a second run. After each judgment the five counts equal the script, and at the end they equal the summary.
+- [x] The last Risky miss: `RiskyFailurePoorHit_ShouldBeCountedInReentrantResultAndTelemetry` and `RiskyFailureAfterASharedCymbalHit_ShouldShowTheResultCountsInTheNeonRows` stay and run on `NeonPlayContent`. Both screens take their counts from it, so there is no second copy for Tab. The game leaves the screen before it draws that miss, so this is the place to check it.
+- [x] Device tests (`[GraphicsFact]`): the mockup's moment draws without an open batch; a device reset replaces the title; a chart video shows in header and footer and not in the strip; a measure number passes below the legend, not over it. When an environment variable is set, the test also writes PNG files: the mockup's moment in both legend states and with white notes, one frame per pad, the five words, and extreme values.
 
 ### Task 4: E2E
 

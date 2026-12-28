@@ -9,6 +9,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Notation;
 using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Test.Helpers;
@@ -34,9 +35,33 @@ internal sealed class NeonPlayfieldRig
             config.ShowCombo, config.AutoPlayLanes, Skin.Logger, renderTitle);
     }
 
+    /// <param name="chart">Finalized; null plays <see cref="TabChart"/> without notes.</param>
+    public NeonTabPlayfield? CreateTab(
+        ConfigData? config = null, ParsedChart? chart = null, SongListNode? song = null,
+        Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle = null)
+    {
+        config ??= new ConfigData();
+        chart ??= TabChart();
+        return NeonTabPlayfield.TryCreate(
+            Skin.Resources.Object, null, Skin.Graphics.Object, song ?? Node(), 0, config,
+            config.ShowCombo, config.AutoPlayLanes, chart, NotationChartBuilder.Build(chart), Skin.Logger, renderTitle);
+    }
+
+    /// <summary>A finalized chart at 120 BPM with a note per (lane, bar, tick, channel); ids count from 1.</summary>
+    public static ParsedChart TabChart(params (int Lane, int Bar, int Tick, int Channel)[] notes)
+    {
+        var chart = new ParsedChart("neon-tab.dtx") { Bpm = 120 };
+        foreach (var (lane, bar, tick, channel) in notes)
+            chart.AddNote(new Note(lane, bar, tick, channel, "01"));
+        chart.FinalizeChart();
+        for (int i = 0; i < chart.Notes.Count; i++)
+            chart.Notes[i].Id = i + 1;
+        return chart;
+    }
+
     /// <summary>The draws of one frame's base step on a texture file.</summary>
     public IReadOnlyList<Drawn> Base(
-        NeonLanesPlayfield playfield, string path, ChartManager? chart = null, double songMs = 0,
+        IPerformancePlayfield playfield, string path, ChartManager? chart = null, double songMs = 0,
         bool transport = true)
     {
         // The white pixel is made after every file, so it is the rig's "white".
@@ -53,7 +78,8 @@ internal sealed class NeonPlayfieldRig
             (float)call.Arguments[7]))
         .ToList();
 
-    public static SongListNode Node()
+    /// <param name="preview">The jacket the chart names, if any.</param>
+    public static SongListNode Node(string? preview = null)
     {
         var chart = new SongChart
         {
@@ -61,7 +87,8 @@ internal sealed class NeonPlayfieldRig
             HasDrumChart = true,
             DrumLevel = 735,
             DifficultyLevel = 4,
-            DifficultyLabel = "extreme"
+            DifficultyLabel = "extreme",
+            PreviewImage = preview ?? string.Empty
         };
         var song = new SongEntity
         {

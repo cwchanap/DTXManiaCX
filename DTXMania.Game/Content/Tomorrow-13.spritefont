@@ -15,7 +15,7 @@ any other character is detected and drawn whole in BIZ UDPGothic (NeonText).
     <CharacterRegions>
       <CharacterRegion><Start>&#x20;</Start><End>&#x20;</End></CharacterRegion>
       <CharacterRegion><Start>&#x25;</Start><End>&#x25;</End></CharacterRegion>
-      <CharacterRegion><Start>&#x2A;</Start><End>&#x39;</End></CharacterRegion>
+      <CharacterRegion><Start>&#x2A;</Start><End>&#x3A;</End></CharacterRegion>
       <CharacterRegion><Start>&#xD7;</Start><End>&#xD7;</End></CharacterRegion>
     </CharacterRegions>
   </Asset>

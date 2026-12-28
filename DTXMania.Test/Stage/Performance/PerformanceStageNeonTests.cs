@@ -13,6 +13,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Song.Notation;
 using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Game.Lib.UI.Layout;
@@ -28,13 +29,15 @@ using Xunit;
 namespace DTXMania.Test.Stage.Performance;
 
 /// <summary>
-/// The performance stage with the CX Neon Lanes screen (DTXCX-93): which playfield a real
-/// activation makes without a graphics device, and what the run shows on it.
+/// The performance stage with the CX Neon Lanes and Tab screens (DTXCX-93, DTXCX-102): which
+/// playfield a real activation makes without a graphics device, and what the run shows on it.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class PerformanceStageNeonTests
 {
     private const string Unavailable = "CX Neon gameplay screen unavailable";
+    private const string TabScreenUnavailable = "CX Neon Tab screen unavailable";
+    private const string TabUnavailable = "Tab display unavailable";
 
     public static IEnumerable<object[]> ArtFiles() =>
         NeonSkinMock.PerformanceArtFiles().Select(path => new object[] { path });
@@ -42,38 +45,124 @@ public sealed class PerformanceStageNeonTests
     #region Choice of playfield
 
     [Theory]
-    [InlineData("neon", DrumsNoteDisplayStyle.Lanes, true, 0, 0)]
-    [InlineData("neon", DrumsNoteDisplayStyle.Tab, false, 1, 1)]
-    [InlineData("classic", DrumsNoteDisplayStyle.Lanes, false, 1, 0)]
-    [InlineData("classic", DrumsNoteDisplayStyle.Tab, false, 1, 1)]
+    [InlineData("neon", DrumsNoteDisplayStyle.Lanes, typeof(NeonLanesPlayfield), 0, 0)]
+    [InlineData("neon", DrumsNoteDisplayStyle.Tab, typeof(NeonTabPlayfield), 0, 0)]
+    [InlineData("classic", DrumsNoteDisplayStyle.Lanes, null, 1, 0)]
+    [InlineData("classic", DrumsNoteDisplayStyle.Tab, null, 1, 1)]
     public void Activate_ShouldMakeThePlayfieldOfThemeAndNoteDisplay(
-        string layout, DrumsNoteDisplayStyle display, bool neon, int classicMade, int tabMade)
+        string layout, DrumsNoteDisplayStyle display, Type? neon, int classicMade, int tabMade)
     {
         using var screen = new Screen(layout, config: new ConfigData { NoteDisplayStyle = display });
 
         screen.Activate();
 
         Assert.Equal((classicMade, tabMade), (screen.ClassicMade, screen.TabMade));
-        Assert.Equal(neon, screen.Playfield is NeonLanesPlayfield);
-        Assert.Equal(neon, screen.NeonFilesAsked.Any());
-        if (!neon)
+        Assert.Equal(neon != null, screen.NeonFilesAsked.Any());
+        Assert.Equal(
+            neon == typeof(NeonTabPlayfield), screen.NeonFilesAsked.Contains(TexturePath.NeonPlayTabStrip));
+        if (neon != null)
+            Assert.IsType(neon, screen.Playfield);
+        else
             screen.AssertNextUpdateGoesTo(display == DrumsNoteDisplayStyle.Tab ? screen.Tab : screen.Classic);
         screen.Stage.Deactivate();
         screen.Skin.AssertNothingHeld();
     }
 
     [Fact]
-    public void Activate_WhenTabCannotStart_ShouldPlayClassicLanes()
+    public void Activate_WithTab_ShouldShowNeonLanesUntilTheChartIsIn()
     {
-        using var screen = new Screen(config: new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab });
+        using var screen = new Screen(config: TabConfig());
+
+        screen.BeginActivate();
+        Assert.IsType<NeonLanesPlayfield>(screen.Playfield);
+        screen.FinishActivate();
+
+        Assert.IsType<NeonTabPlayfield>(screen.Playfield);
+        Assert.DoesNotContain(screen.Log, line => line.Contains("unavailable", StringComparison.Ordinal));
+        screen.Skin.Loaded(TexturePath.NeonPlayLanes).Verify(t => t.RemoveReference(), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(TexturePath.NeonPlayTabStrip)]
+    [InlineData(TexturePath.NeonPlayTabParts)]
+    public void Activate_WithoutANeonTabFile_ShouldPlayTheFirstTabLayout(string missing)
+    {
+        using var screen = new Screen(skin: new NeonSkinMock { Missing = missing }, config: TabConfig());
+
+        screen.Activate();
+
+        Assert.Equal((0, 1), (screen.ClassicMade, screen.TabMade));
+        Assert.Single(screen.Log, line => line.Contains(TabScreenUnavailable, StringComparison.Ordinal));
+        Assert.DoesNotContain(screen.Log, line => line.Contains(TabUnavailable, StringComparison.Ordinal));
+        // Neon Lanes is gone too, so nothing of either Neon screen is held.
+        screen.Skin.AssertNothingHeld();
+        screen.AssertNextUpdateGoesTo(screen.Tab);
+    }
+
+    [Fact]
+    public void Activate_WhenNoTabLayoutStarts_ShouldStayOnNeonLanes()
+    {
+        using var screen = new Screen(
+            skin: new NeonSkinMock { Missing = TexturePath.NeonPlayTabStrip }, config: TabConfig());
         screen.TabStarts = false;
 
         screen.Activate();
 
-        Assert.Equal((1, 1), (screen.ClassicMade, screen.TabMade));
-        Assert.Empty(screen.NeonFilesAsked);
-        screen.AssertNextUpdateGoesTo(screen.Classic);
+        Assert.Equal((0, 1), (screen.ClassicMade, screen.TabMade));
+        Assert.IsType<NeonLanesPlayfield>(screen.Playfield);
+        Assert.Single(screen.Log, line => line.Contains(TabScreenUnavailable, StringComparison.Ordinal));
+        Assert.Single(screen.Log, line => line.Contains(TabUnavailable, StringComparison.Ordinal));
+        screen.Stage.Deactivate();
+        screen.Skin.AssertNothingHeld();
     }
+
+    [Fact]
+    public void Activate_WhenNoNeonScreenStarts_ShouldStillPlayTheFirstTabLayout()
+    {
+        using var screen = new Screen(
+            skin: new NeonSkinMock { Missing = TexturePath.NeonPlayIcons }, config: TabConfig());
+
+        screen.Activate();
+
+        Assert.Equal((1, 1), (screen.ClassicMade, screen.TabMade));
+        screen.Skin.AssertNothingHeld();
+        screen.AssertNextUpdateGoesTo(screen.Tab);
+    }
+
+    [Fact]
+    public void Deactivate_WhileTheNeonTabScreenLoads_ShouldLeaveNothingBehind()
+    {
+        Screen? screen = null;
+        bool left = false;
+        var skin = new NeonSkinMock
+        {
+            FontSize = (family, size) =>
+            {
+                if (family == "Bravura-Notation" && !left)
+                {
+                    left = true;
+                    screen!.Stage.Deactivate();
+                }
+                return size;
+            }
+        };
+        using (screen = new Screen(skin: skin, config: TabConfig()))
+        {
+            screen.BeginActivate();
+            Assert.True(SpinWait.SpinUntil(() =>
+            {
+                screen.Update(0);
+                return left;
+            }, TimeSpan.FromSeconds(5)));
+
+            Assert.Null(screen.Playfield);
+            Assert.Equal(0, screen.TabMade);
+            Assert.DoesNotContain(screen.Log, line => line.Contains("unavailable", StringComparison.Ordinal));
+            skin.AssertNothingHeld();
+        }
+    }
+
+    private static ConfigData TabConfig() => new() { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab };
 
     [Theory]
     [MemberData(nameof(ArtFiles))]
@@ -218,9 +307,17 @@ public sealed class PerformanceStageNeonTests
     }
 
     [Fact]
+    public void Shutter_OverTheNeonTabScreen_ShouldCoverTheWholeWidth()
+    {
+        using var screen = new Screen(config: TabConfig());
+
+        AssertShutter(screen, 0, 1280);
+    }
+
+    [Fact]
     public void Shutter_OverTheTabPlayfield_ShouldKeepItsPlace()
     {
-        using var screen = new Screen(config: new ConfigData { NoteDisplayStyle = DrumsNoteDisplayStyle.Tab });
+        using var screen = new Screen("classic", config: TabConfig());
         screen.Tab.SetupGet(p => p.LaneArea).Returns((295, 853));
 
         AssertShutter(screen, 295, 96);
@@ -495,6 +592,100 @@ public sealed class PerformanceStageNeonTests
         Assert.All(screen.Sections(), colour => Assert.Equal(Colour(ProgressSectionState.Upcoming), colour));
     }
 
+    /// <summary>
+    /// The same hits for the Tab screen. It engraves bars and channels, so the notes get those;
+    /// at 120 BPM a tick is 10.4 ms, near enough to the script's times to keep every grade.
+    /// </summary>
+    private static ParsedChart TabScriptChart()
+    {
+        int[] channels = { 0x1A, 0x11, 0x1B, 0x12, 0x14, 0x13, 0x15, 0x17, 0x16, 0x19 };
+        const double tickMs = 2000.0 / 192;
+        var notes = ScriptChart().Notes.Select(note =>
+        {
+            int ticks = (int)Math.Round(note.TimeMs / tickMs);
+            return (note.LaneIndex, ticks / 192, ticks % 192, channels[note.LaneIndex]);
+        }).ToArray();
+        return NeonPlayfieldRig.TabChart(notes);
+    }
+
+    [Fact]
+    public void ScriptedRunOnTab_ShouldCountEveryJudgmentUpToTheSummaryAndStartAgainAtZero()
+    {
+        var config = TabConfig();
+        config.ShowHitTimingFeedback = true;
+        using var screen = new Screen(config: config);
+        var chart = TabScriptChart();
+        screen.Activate(chart);
+        var playfield = screen.NeonTab;
+        var chord = chart.Notes.Where(note => Math.Abs(note.TimeMs - 1000) < 1).ToList();
+        Assert.Equal(new[] { LC, BD }, chord.Select(note => note.LaneIndex).Order());
+        var engraved = NotationChartBuilder.Build(chart).Measures.SelectMany(measure => measure.Entries)
+            .Select(entry => entry.Heads.SelectMany(head => head.Notes).Select(note => note.Id).ToHashSet());
+        Assert.Contains(engraved, entry => chord.All(note => entry.Contains(note.Id)));
+        screen.Start();
+        var expected = new int[5];
+        bool paused = false;
+
+        foreach (var (ms, hits, judged) in Script)
+        {
+            if (!paused && ms > 4700)
+            {
+                var word = playfield.Word;
+                var puff = playfield.Effects.PuffForTesting(CY);
+                int wave = playfield.PlayedWaveWidth;
+                Assert.NotNull(word);
+                Assert.True(puff.Active);
+                Assert.True(wave > 0);
+
+                screen.Pause();
+                screen.Update(3.0);
+                screen.Columns();
+
+                Assert.Equal(
+                    (word, puff, wave),
+                    (playfield.Word, playfield.Effects.PuffForTesting(CY), playfield.PlayedWaveWidth));
+                Assert.Equal(Rows(expected), playfield.ShownTexts!.Counts);
+                screen.Resume();
+                paused = true;
+            }
+            screen.HitAt(ms, hits);
+            foreach (var type in judged)
+                expected[(int)type]++;
+
+            screen.Columns();
+            Assert.Equal(Rows(expected), playfield.ShownTexts!.Counts);
+            Assert.Equal(judged[^1], playfield.Word?.Judgement);
+        }
+
+        screen.AdvanceTo(chart.DurationMs);
+        screen.Update(3.001);
+
+        var summary = Assert.IsType<PerformanceResult>(screen.Result).Summary;
+        Assert.Equal(CompletionReason.SongComplete, summary.CompletionReason);
+        Assert.Equal(
+            new[] { summary.PerfectCount, summary.GreatCount, summary.GoodCount, summary.PoorCount, summary.MissCount },
+            expected);
+        screen.Columns();
+        Assert.Equal(Rows(expected), playfield.ShownTexts!.Counts);
+
+        // The second run of the same stage object.
+        screen.Stage.Deactivate();
+        screen.Activate(chart);
+        screen.Start();
+        screen.Columns();
+
+        Assert.NotSame(playfield, screen.NeonTab);
+        Assert.Equal(Rows(new int[5]), screen.NeonTab.ShownTexts!.Counts);
+        Assert.Equal("0", screen.NeonTab.ShownTexts.Score);
+        Assert.Equal((0, 0), (screen.NeonTab.ShownCombo, screen.NeonTab.PlayedWaveWidth));
+        Assert.Null(screen.NeonTab.Word);
+        Assert.All(
+            Enumerable.Range(0, PerformanceUILayout.LaneCount),
+            lane => Assert.False(screen.NeonTab.Effects.BurstForTesting(lane).Active));
+        screen.Stage.Deactivate();
+        screen.Skin.AssertNothingHeld();
+    }
+
     private static string[] Rows(int[] counts) =>
         counts.Select(count => count.ToString(CultureInfo.InvariantCulture)).ToArray();
 
@@ -565,6 +756,7 @@ public sealed class PerformanceStageNeonTests
             ReflectionHelpers.GetPrivateField<IPerformancePlayfield>(_stage, "_playfield");
 
         public NeonLanesPlayfield Neon => Assert.IsType<NeonLanesPlayfield>(Playfield);
+        public NeonTabPlayfield NeonTab => Assert.IsType<NeonTabPlayfield>(Playfield);
 
         public IEnumerable<string> NeonFilesAsked => Skin.Resources.Invocations
             .Where(call => call.Method.Name == nameof(IResourceManager.TryLoadTexture))
@@ -587,16 +779,24 @@ public sealed class PerformanceStageNeonTests
         /// <summary>Activates and waits until the chart and its audio are in.</summary>
         public void Activate(ParsedChart? chart = null)
         {
+            BeginActivate(chart);
+            FinishActivate();
+        }
+
+        public void BeginActivate(ParsedChart? chart = null)
+        {
             _totalSeconds = 0;
             Result = null;
             _stage.Activate(new SongPlayRequest(
                 new SongListNode { Title = "Neon" }, 0, chart ?? Chart((SN, 500))));
+        }
+
+        public void FinishActivate() =>
             Assert.True(SpinWait.SpinUntil(() =>
             {
                 _stage.Update(0);
                 return _stage.AudioSession != null;
             }, TimeSpan.FromSeconds(5)), "the stage did not load");
-        }
 
         public void Update(double seconds)
         {

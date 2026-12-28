@@ -8,7 +8,7 @@ character is detected and drawn whole in BIZ UDPGothic (NeonText).
   <Asset Type="Graphics:FontDescription">
     <FontName>KaushanScript-Regular.ttf</FontName>
     <Size>42</Size>
-    <Spacing>-1</Spacing>
+    <Spacing>-1.8</Spacing>
     <UseKerning>true</UseKerning>
     <Style>Regular</Style>
     <DefaultCharacter>*</DefaultCharacter>
