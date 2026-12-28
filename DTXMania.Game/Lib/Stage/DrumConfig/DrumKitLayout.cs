@@ -106,14 +106,22 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         /// </summary>
         public static int HitTest(float x, float y, bool useIcons = false)
         {
-            int best = -1;
-            float bestDistance = float.MaxValue;
             foreach (var piece in Pieces)
             {
                 var tag = useIcons ? IconBounds(piece.TagRect) : piece.TagRect;
                 if (tag.Contains((int)x, (int)y))
                     return piece.Lane;
+            }
+            return HitTestShape(x, y);
+        }
 
+        /// <summary>Lane of the drum or cymbal itself under the point, or -1; its tag does not count.</summary>
+        public static int HitTestShape(float x, float y)
+        {
+            int best = -1;
+            float bestDistance = float.MaxValue;
+            foreach (var piece in Pieces)
+            {
                 if (!piece.Contains(x, y))
                     continue;
                 float d = piece.NormalizedDistance(x, y);
