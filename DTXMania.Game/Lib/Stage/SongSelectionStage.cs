@@ -631,23 +631,31 @@ namespace DTXMania.Game.Lib.Stage
 
         #region Background Graphics Loading (Phase 3)
 
-        private void LoadUIGraphics()
+        /// <summary>ui_icons.png, or null if the skin's file is missing, broken or not such a sheet.</summary>
+        private ITexture? LoadIconSheet()
         {
             try
             {
-                if (CurrentTheme.GetBool("Arcade.Icons", false))
+                var sheet = _resourceManager.LoadOptionalTexture(TexturePath.UiIcons);
+                if (sheet == null || SongSelectionUILayout.Tabs.IsIconSheet(
+                        sheet.Width, sheet.Height, SongSelectionUILayout.Tabs.IconRows))
                 {
-                    var sheet = _resourceManager.LoadOptionalTexture(TexturePath.UiIcons);
-                    if (sheet != null && SongSelectionUILayout.Tabs.IsIconSheet(
-                            sheet.Width, sheet.Height, SongSelectionUILayout.Tabs.IconRows))
-                        _tabIcons = sheet;
-                    else
-                        sheet?.RemoveReference();
+                    return sheet;
                 }
+
+                sheet.RemoveReference();
             }
             catch (Exception)
             {
             }
+
+            return null;
+        }
+
+        private void LoadUIGraphics()
+        {
+            if (CurrentTheme.GetBool("Arcade.Icons", false))
+                _tabIcons = LoadIconSheet();
 
             try
             {
@@ -902,8 +910,7 @@ namespace DTXMania.Game.Lib.Stage
             _nxAuthorWindow = null;
             if (_neonView == null)
             {
-                _nxAuthorWindow = new NxAuthorWindow(
-                    _whitePixel, uiFont, _songTitleFont, _resourceManager.LoadOptionalTexture(TexturePath.UiIcons));
+                _nxAuthorWindow = new NxAuthorWindow(_whitePixel, uiFont, _songTitleFont, LoadIconSheet());
                 _mainPanel.AddChild(_nxAuthorWindow);
             }
 

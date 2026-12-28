@@ -749,8 +749,9 @@ public sealed class SongSelectionStageAuthorWindowTests : IDisposable
         screen.Load(Song("One", 1, "Pack", 500));
         screen.Tap(Keys.E);
 
-        InvokePrivateMethod(screen.Stage, "RemoveAuthorWindow");
-        screen.Text.Fire('x');
+        Assert.NotNull(screen.Window);
+
+        screen.Stage.Deactivate();
 
         Assert.Null(screen.Window);
     }

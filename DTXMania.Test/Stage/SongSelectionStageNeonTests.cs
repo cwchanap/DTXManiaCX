@@ -706,6 +706,38 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         skin.AssertNothingHeld();
     }
 
+    [Theory]
+    [InlineData(384, 576, true)]
+    [InlineData(100, 100, false)]
+    public void AuthorWindow_OnNxSkins_ShouldTakeItsCheckMarkOnlyFromAnIconSheet(int width, int height, bool taken)
+    {
+        var skin = new NeonSkinMock();
+        skin.Sizes[TexturePath.UiIcons] = new Point(width, height);
+        var screen = new Screen(skin, neon: false);
+        _screens.Add(screen);
+        screen.Activate();
+
+        var icons = GetPrivateField<ITexture>(screen.Field<NxAuthorWindow>("_nxAuthorWindow")!, "_icons");
+
+        Assert.Equal(taken, icons != null);
+        screen.Stage.Deactivate();
+        skin.AssertNothingHeld();
+    }
+
+    [Fact]
+    public void AuthorWindow_OnNxSkins_ShouldOpenWithoutAReadableIconSheet()
+    {
+        var screen = new Screen(new NeonSkinMock { ThrowingTexture = TexturePath.UiIcons }, neon: false);
+        _screens.Add(screen);
+        screen.AddToLibrary(Screen.Song("Alpha", 1));
+        screen.Activate(withSongs: false);
+        screen.Settle();
+
+        screen.Press("Key.E");
+
+        Assert.Equal("Alpha", screen.Field<NxAuthorWindow>("_nxAuthorWindow")!.Window!.Target.Title);
+    }
+
     [Fact]
     public void ViewState_OnAnEmptyLibrary_ShouldCarryTheWholeRecoveryMessage()
     {

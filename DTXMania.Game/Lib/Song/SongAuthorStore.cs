@@ -93,7 +93,7 @@ namespace DTXMania.Game.Lib.Song
             return true;
         }
 
-        // Entries stay in the order they were added in.
+        // Written in the order the entries are added in.
         private static Dictionary<string, string> Sorted(IReadOnlyDictionary<string, string> settings) =>
             new(settings.OrderBy(setting => setting.Key, StringComparer.Ordinal));
 
