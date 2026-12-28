@@ -41,7 +41,8 @@ Non-goals:
 | `SongAuthorStore` (new, `Lib/Song`) | Loads and saves the file and holds the current `SongAuthors`. Owned by the game next to `SongLibrary` and reached through `IStageGame` |
 | `SongGroupBuilder` | One more rule: author folders |
 | `ChartAuthorWindow` (new, `Lib/Stage/SongSelection`) | What the window knows and does: targets, typed text, rows, highlight, result. No drawing and no file access |
-| `NeonAuthorWindow`, `NxAuthorWindow` (new) | Draw that state in the two looks and say which part a click hit |
+| `NeonAuthorWindow` (new) | Draws it in the CX Neon look. Owned and drawn by `NeonSongSelectView`, like the drum guide |
+| `NxAuthorWindow` (new) | Draws it plainly on NX skins, in the stage's UI tree like Search & Filter |
 | `SongSelectionStage` | Owns the E key, routes input to the window, saves the result and refreshes the list |
 
 There is no shared base class for windows and no general "tag" system. DTXCX-85 can add its weaker list inside `SongAuthors` without touching the other units.
@@ -56,8 +57,9 @@ A setting belongs to a chart file or to a folder on disk and holds a name, or an
 
 If there is none, the song has no author. The author of a folder is found the same way from step 2 on.
 
-- **Songs.** Setting a song writes the name for all its chart files, because one folder can hold several songs. For the folders, a song counts as being where its first chart file by path is. Every tab has its own node for the same song, so this must not depend on the node.
-- **Paths.** Cleaned with `SongPathIdentity.Normalize` and compared with `LegacyAliasComparer`, which ignores case on Windows and macOS. Folders come from the file path, never from the box a song is shown in.
+- **Songs.** Setting a song writes the name for all its chart files, because one folder can hold several songs. For the folders, a song counts as being where its first chart file by path is.
+- **One way to a song's files.** `SongAuthors` has the only function that lists the chart files of a node, and lookup, saving and targets all use it. An entry of a level folder holds only the charts in range, so the function goes to its library node first (`ViewSource`). `GetNodeChartPaths` does not do that and is not used here.
+- **Paths.** Cleaned with `SongPathIdentity.Normalize` and compared with `LegacyAliasComparer`, which ignores case on Windows and macOS. The paths in the file are cleaned and put into maps with that comparer when they are read, because the JSON reader's own maps are always case-sensitive. Folders come from the file path, never from the box a song is shown in.
 - **Going back to the folder's author.** A pick that equals what the song or folder would have without a setting of its own removes that setting. So picking the folder's author on a song makes it follow the folder again, and picking "No author" where nothing above sets one leaves nothing behind. Otherwise a song once set to "No author" would silently stay out when its folder gets an author later.
 - **Names.** Trimmed, at most 40 characters. A typed name that differs only in case takes the spelling already in use.
 
@@ -81,27 +83,33 @@ If there is none, the song has no author. The author of a folder is found the sa
 
 It works like By artist in every respect not listed here. `SongGroupBuilder` groups the same songs by author, A to Z without regard to case, and puts "No author" last. That folder has its own key, so it cannot be mistaken for an author who happens to be called "No author". The tab gets its own `SongBrowseState` and takes part in everything the other two do: reload, failed reload, return from Results, remembered row, Random and the empty message.
 
+The three built tabs share one table in the stage: tab, browse state, builder. Pending library, reload, failed reload and the active tab go through the table, where today each of them names every tab. All Songs keeps its own field, because preparing a chart for the video recorder swaps it.
+
 Cycle: All Songs, Recent, Bookmarks, By level, By artist, By author, All Songs. The game state reports the tab as `ByAuthor`.
 
-The folders are built on the update thread as today. The PR reports the time for 5,000 songs, with the 50 ms limit of DTXCX-98.
+The folders are built on the update thread like those of By artist. The work is the same plus a few map lookups for each song.
 
 ### 5. The window
 
 **Opening.** E opens it on a song in any tab, and on a folder on disk in All Songs, also while a filter is active. It does nothing on Back, on Random, on the folders the game built, before the library has loaded, and while another overlay is open. E is read like the bookmark key B, so injected keys work. If the player gave E to a system command in Config, it only does that, as with the CX Neon keys. Pads cannot open the window.
 
-**Targets.** The first target is the selected song or folder. Then come the folders above it up to the song root that contains it. A folder that holds no more songs than the target before it is skipped. Counts are songs in the applied library, the same ones By author lists. Targets hold paths, so a library reload behind the open window cannot make a save go wrong.
+**Targets.** The first target is the selected song or folder. Then come the folders above it up to the song root that contains it (`SongLibraryScanner.FindContainingRoot`). A folder that holds no more songs than the target before it is skipped. Counts are songs in the applied library, the same ones By author lists. Targets hold paths, so a library reload behind the open window cannot make a save go wrong.
 
-**Rows.** Authors with at least one song in the library, with their counts, in the order of the tab; "No author" is last. The author of the current target has the check mark and the highlight, and a check mark on "No author" says there is none. Typing shows only names that contain the text. The highlight goes to an exact match if there is one, else to the first row. Unless there is an exact match, the last row is `Add "…"`. Five rows show at a time and the highlight wraps around.
+**Rows.** Authors with at least one song in the library, with their counts, in the order of the tab; "No author" is last. The author that counts for the current target, its own or one from a folder above, has the check mark and the highlight. A check mark on "No author" says there is none. Typing shows only names that contain the text. The highlight goes to an exact match if there is one, else to the first row. Unless there is an exact match, the last row is `Add "…"`. Five rows show at a time and the highlight wraps around.
 
 **Keys.** Up, Down and Tab move. Left and Right change the target and keep the typed text. Enter saves and closes, Escape and × close without a change, Backspace deletes. The text field always has the focus, so the rule of Search & Filter applies: remapped command keys are ignored, but arrows, Enter, Escape and pads work. Pads move, pick and cancel; they have no left and right. Clicks work on the arrows, the rows and ×. All other input is swallowed.
 
-**The opening E.** The key press and its character arrive separately, and a held key repeats. The text field therefore drops `e` and `E` until the key was up once.
+**The opening E.** The key press and its character arrive separately, and a held key repeats. The text field therefore drops `e` and `E` until the key was up once. `IInputManager` can only report a new key press today, so it gets `IsKeyDown`, which covers real and injected keys. The stage passes that to the window on every update.
+
+**Text source.** The window shares the stage's text source with Search & Filter and does not make a second one. The source may be missing, as in most tests. Then the window still opens and works with arrows, pads and clicks, only without typing.
+
+**Closing** clears queued commands, key repeats and the first half of a pad double hit, as closing the drum guide does.
 
 **After saving.** No scan and no query. The By author folders are rebuilt on next use, and the CX Neon panel follows because the author is part of what it compares for changes. Only an open author folder changes its rows:
 
 - If the selected song is still in it, it stays selected.
-- Otherwise the next row that is still there is selected.
-- If the folder is empty, it is gone. The list of authors opens on the folder the song moved to.
+- Otherwise the next song that is still there is selected, or the previous one if none follows. The cursor never lands on Random or Back.
+- If no song is left, the folder is gone. The list of authors opens on the folder the song moved to.
 
 ### 6. Look
 
@@ -109,13 +117,13 @@ The folders are built on the update thread as today. The PR reports the time for
 
 - Header: one more entry in `SongSelectionNeonLayout.Tabs.Cells` with the caption AUTHOR and the heading BY AUTHOR. Slots, spacing and switch are already sized for seven tabs, so nothing else moves.
 - Folder rows and folder panel are those of By artist. The line under the folder's name is "Charts by this author".
-- The author stands with the pencil at the right end of the artist line of the selected song. It gets at most about half of the line, the artist gets the rest, and both are cut with "…". A folder on disk shows an author set on that folder itself, after its counts. "No author" shows nothing.
+- The author stands with the pencil at the right end of the artist line of the selected song. It gets at most about half of the line, the artist gets the rest, and both are cut with "…". A folder on disk shows only an author set on that folder itself, after its counts, so the player sees where a setting was made. The window is the place that shows what a folder gets from above. "No author" shows nothing. The view compares this shown author, for songs and for disk folders, to know when to redraw its left side.
 - Keyboard footer: E with the pencil, or with "Author" when labels are on, as the last hint before "?".
-- The window uses the panel, shade and heading style of the drum guide, which come from the same mockup style. It is as tall as its rows and stays centred. The picture is the song's jacket or a tile of the folder's first four jackets. `SongListDisplay` already loads such tiles for built folders; the window uses the same loader and releases the pictures when it closes or changes target.
+- `NeonSongSelectView` draws the window last, with its own canvas, fonts and default jacket. The window shares the drum guide's panel drawing, which comes from the same mockup style. It is as tall as its rows and stays centred. The picture is the song's jacket or a tile of the folder's first four jackets. The window loads the tile's pictures itself through the stage's `IBackgroundAssetLoader`, releases them when it closes or changes target, and drops one that arrives after that. `SongListDisplay` is not changed: its loader belongs to the bars of the list.
 
 **NX skins.** Box bars as in By artist, no tab strip, no new art, no author in the song panels. The GALAXY WAVE ring hides as on the other two folder tabs. The window looks like Search & Filter there: a gray panel with a `Song:` or `Folder:` row between `<` and `>`, the text field, and the rows with a check mark and counts. It has no picture.
 
-Names use the font fallback that song titles use, so Japanese names draw on both looks.
+Japanese names have to draw on both looks. The CX Neon fonts already fall back. Search & Filter does not, so `NxAuthorWindow` follows the song list instead: two fonts, `DisplayText.SelectFont`, and `TextHelper.TruncateToWidth` for long names.
 
 ### 7. Game state
 
@@ -125,9 +133,10 @@ Names use the font fallback that song titles use, so Japanese names draw on both
 
 - **New:** `SongAuthors`, `SongAuthorStore`, `ChartAuthorWindow`, `NeonAuthorWindow`, `NxAuthorWindow`, and their tests.
 - **Tab:** `SongSelectionTab`, `SongGroupInfo`, `SongGroupBuilder`, `SongSelectionStage`.
-- **Look:** `SongSelectionNeonLayout`, `SongSelectionUILayout`, `NeonIconCells`, `NeonSongSelectContent`, `NeonLeftPanel`, `NeonFooter`, `NeonSongSelectView`, `SongListDisplay` (picture loader only).
+- **Look:** `SongSelectionNeonLayout`, `SongSelectionUILayout`, `NeonIconCells`, `NeonSongSelectContent`, `NeonLeftPanel`, `NeonFooter`, `NeonSongSelectView`, `NeonDrumGuide` (panel drawing shared).
+- **Input:** `IInputManager`, `InputManager` and the two test doubles, for `IsKeyDown`.
 - **Wiring and state:** `AppPaths`, `Game1`, `IStageGame`, `GameTelemetrySnapshot`, `GameStateSnapshot`.
-- **Tests that change on purpose:** the tab cycles in `SongSelectionStageFolderTabTests`, `NeonSongSelectSmokeTests` and `SongSelectCornerTabsSmokeTests`, and the footer positions in the CX Neon layout tests.
+- **Tests that change on purpose:** the tab cycles in `SongSelectionTabTests`, `SongSelectionStageFolderTabTests`, `NeonSongSelectSmokeTests` and `SongSelectCornerTabsSmokeTests`, and in `SongSelectionNeonLayoutTests` the slot, highlight and footer positions.
 
 The gameplay and Config screens are not touched, so this can run next to DTXCX-102.
 
