@@ -8,12 +8,13 @@ build(). White parts are tinted by the game in the pad's colour.
 """
 from __future__ import annotations
 
+import os
 from typing import Callable, List, Sequence, Tuple
 
 from PIL import Image
 
 from neon_art import (
-    Art, Color, FOOTER_BAR, FOOTER_STRIKE, box_shadow, cast_shadow,
+    Art, Color, FOOTER_BAR, FOOTER_STRIKE, HERE, SUPERSAMPLE, box_shadow, cast_shadow,
     header as header_bar, neon_line, pad_cap, skew, slanted_bar, stroke,
 )
 
@@ -153,6 +154,33 @@ def pad_flash() -> Image.Image:
     return art.finish()
 
 
+# Ten 90x90 cells in lane order: the soft light behind each pad picture of the kit,
+# from the pad sheet's own pictures. The sheet has 4x3 cells (column, row).
+HALO_CELL = 90
+PAD_SHEET = os.path.join(HERE, "source", "7_pads.png")
+PAD_SHEET_CELLS = ((0, 0), (1, 0), (0, 2), (0, 1), (1, 1), (1, 2), (2, 1), (3, 1), (2, 0), (3, 0))
+
+
+def pad_halo() -> Image.Image:
+    art = Art(0, 0, len(PAD_SHEET_CELLS) * HALO_CELL, HALO_CELL)
+    shapes = art.layer()
+    with Image.open(PAD_SHEET) as sheet:
+        pads = sheet.convert("RGBA")
+    width, height = pads.width // 4, pads.height // 3
+    for lane, (column, row) in enumerate(PAD_SHEET_CELLS):
+        left, top = column * width, row * height
+        pad = pads.crop((left, top, left + width, top + height))
+        pad = pad.crop(pad.getbbox())
+        scale = 50 * SUPERSAMPLE / max(pad.size)
+        pad = pad.resize((round(pad.width * scale), round(pad.height * scale)),
+                         Image.Resampling.LANCZOS)
+        middle = (lane * HALO_CELL + HALO_CELL / 2) * SUPERSAMPLE
+        shapes.paste(pad, (round(middle - pad.width / 2),
+                           round((HALO_CELL * SUPERSAMPLE - pad.height) / 2)))
+    art.add(cast_shadow(shapes, (255, 255, 255, 153), sigma=5))
+    return art.finish()
+
+
 # --- plate -----------------------------------------------------------------
 
 # The plate's box is 510x96, skewed -7 degrees, with 10 px to each side. The
@@ -275,6 +303,7 @@ def pieces(lane_colors: Sequence[Color]) -> List[Tuple[str, Callable[[], Image.I
         ("row_unbound", row_unbound),
         ("row_flash", row_flash),
         ("pad_flash", pad_flash),
+        ("pad_halo", pad_halo),
         ("plate", plate),
         ("badge", badge),
         ("chips", chips),

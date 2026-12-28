@@ -20,21 +20,21 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 0: Before captures
 
-- [ ] Capture the drum mapping page for A3 on the NX skins from commit `77a83299` and from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
+- [x] Capture the drum mapping page for A3 on the NX skins from commit `77a83299` and from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
 
 ### Task 1: Art and opt-in
 
-- [ ] New `skingen` module for the `drumkit_neon_*` files in spec section 5. Shapes and colours come from `Mapping-States.html` and the added mockups. Change no existing file in `System/Graphics/`.
-- [ ] Register them everywhere the Neon files are listed by screen: `manifest.json`, `TexturePath`, the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
-- [ ] Name the `Reset` and `Edit` cells in `NeonIcon`. If PR #312 is merged first, `Edit` is already there.
-- [ ] `System/Theme.ini`: add `DrumConfig.Layout=neon`. Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
+- [x] New `skingen` module for the `drumkit_neon_*` files in spec section 5. Shapes and colours come from `Mapping-States.html` and the added mockups. Change no existing file in `System/Graphics/`.
+- [x] Register them everywhere the Neon files are listed by screen: `manifest.json`, `TexturePath`, the always-redrawn prefixes in `generate_source.py`, the code-drawn list of `skingen.py prompts`, `TexturePathTests` and `NeonSkinMock`.
+- [x] Name the `Reset` and `Edit` cells in `NeonIcon`. If PR #312 is merged first, `Edit` is already there.
+- [x] `System/Theme.ini`: add `DrumConfig.Layout=neon`. Update `System/README.md` and `tools/README.md`.
+- [x] Tests: pack and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
 
 ### Task 2: Areas and layout
 
-- [ ] `DrumConfigAreas` with the classic instance first. Move the stage's click and hover tests to it, and let `DrumBindingList` lay chips out in a given area with given chip sizes. No visible change yet: the existing `DrumConfigStage`, `DrumBindingList` and `DrumKitLayout` tests pass with their numbers unchanged.
-- [ ] `DrumConfigNeonLayout` and the Neon instance, measured from the mockups at 1280x720: rows, summary cells, plate, chips, kit pieces, reset and gear.
-- [ ] Tests:
+- [x] `DrumConfigAreas` with the classic instance first. Move the stage's click and hover tests to it, and let `DrumBindingList` lay chips out in a given area with given chip sizes. No visible change yet: the existing `DrumConfigStage`, `DrumBindingList` and `DrumKitLayout` tests pass with their numbers unchanged.
+- [x] `DrumConfigNeonLayout` and the Neon instance, measured from the mockups at 1280x720: rows, summary cells, plate, chips, kit pieces, reset and gear.
+- [x] Tests:
   - All ten rows, the ten badges, plate, status line, header texts and footer stay on the screen and do not overlap.
   - The middle of each pad picture and of each drum on the scaled kit gives its own lane. The left pedal is one of them.
   - Row summary for no binding, only keys, only notes, one of each, several of each, and a binding that is neither key nor note. Only the first of these is unbound.
@@ -44,9 +44,9 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 3: View and stage
 
-- [ ] `NeonDrumConfigView`: load everything or nothing, draw one frame from `DrumConfigView`, release all on deactivation.
-- [ ] `DrumConfigStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Choose the layout before a batch is begun. Take pad names and the idle text from the active layout. Input, capture and edits stay as they are. Make the batch and the classic renderer in overridable methods, so that the tests below can activate the stage without a device.
-- [ ] Tests, with the real activation and no device:
+- [x] `NeonDrumConfigView`: load everything or nothing, draw one frame from `DrumConfigView`, release all on deactivation.
+- [x] `DrumConfigStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Choose the layout before a batch is begun. Take pad names and the idle text from the active layout. Input, capture and edits stay as they are. Make the batch and the classic renderer in overridable methods, so that the tests below can activate the stage without a device.
+- [x] Tests, with the real activation and no device:
   - Existing `DrumConfigStage*` tests pass unchanged on the classic path.
   - The input table in spec section 4, once per layout: every row and column.
   - On Neon: a click on a row and on a kit piece listens; a key cap or note selects without listening; plate chips and controls edit the right binding, also the second and third one; pencil, back arrow, gear and round arrow do their part. Clicks at the classic positions of moved controls do nothing. While listening, each of these clicks does what spec section 4 says.
@@ -54,20 +54,20 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - A move that empties another pad flags that pad and names it in the message. Binding it again removes the flag. Losing one of two bindings does not flag it.
   - Each missing `drumkit_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic page with nothing left held.
   - Changing the skin between two activations changes the layout both ways. Activating and deactivating twice leaves no reference behind.
-- [ ] Device test (`[GraphicsFact]`): the view draws the two original mockup states, the four added ones, a Japanese device name and no device, without leaving an open batch or a changed render target. Only when an environment variable is set, it also writes these frames as PNG files for A2 and A4.
+- [x] Device test (`[GraphicsFact]`): the view draws the two original mockup states, the four added ones, a Japanese device name and no device, without leaving an open batch or a changed render target. Only when an environment variable is set, it also writes these frames as PNG files for A2 and A4.
 
 ### Task 4: E2E
 
-- [ ] New `NeonDrumMappingSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not edit the same one. Bind a second key to a pad, go back to Config, read the binding from `config.db`, then open the page again and capture it. Then bind by simulated pads only and leave with the left cymbal. Save pictures of browsing and listening to the artifacts, and assert that the log has no "unavailable" line for the Neon drum mapping screen. The existing `DrumMappingStageSmokeTests` stay on the test skin and cover the classic page.
+- [x] New `NeonDrumMappingSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not edit the same one. Bind a second key to a pad, go back to Config, read the binding from `config.db`, then open the page again and capture it. Then bind by simulated pads only and leave with the left cymbal. Save pictures of browsing and listening to the artifacts, and assert that the log has no "unavailable" line for the Neon drum mapping screen. The existing `DrumMappingStageSmokeTests` stay on the test skin and cover the classic page.
 
 ### Task 5: Final gates
 
-- [ ] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
-- [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
-- [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
-- [ ] The new device test with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips it
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and both drum mapping smoke test classes against the running game
-- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
+- [x] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
+- [x] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
+- [x] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
+- [x] The new device test with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips it
+- [x] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and both drum mapping smoke test classes against the running game
+- [x] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 

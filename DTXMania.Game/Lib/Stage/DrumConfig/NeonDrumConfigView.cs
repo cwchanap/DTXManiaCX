@@ -21,8 +21,8 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             TexturePath.NeonBackground, TexturePath.DrumKitSet, TexturePath.UiIcons, TexturePath.PadCaps,
             TexturePath.NeonDrumMapHeader, TexturePath.NeonDrumMapFooter, TexturePath.NeonDrumMapRow,
             TexturePath.NeonDrumMapRowSelected, TexturePath.NeonDrumMapRowUnbound, TexturePath.NeonDrumMapRowFlash,
-            TexturePath.NeonDrumMapPadFlash, TexturePath.NeonDrumMapPlate, TexturePath.NeonDrumMapBadge,
-            TexturePath.NeonDrumMapChips, TexturePath.NeonDrumMapDialog
+            TexturePath.NeonDrumMapPadFlash, TexturePath.NeonDrumMapPadHalo, TexturePath.NeonDrumMapPlate,
+            TexturePath.NeonDrumMapBadge, TexturePath.NeonDrumMapChips, TexturePath.NeonDrumMapDialog
         };
 
         private static readonly NeonFace[] Faces =
@@ -165,9 +165,13 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
                     DrawBadge(center, N.Badge.Glow, N.PadColors[lane]);
                     DrawBadge(center, N.Badge.Disk, Color.White);
                 }
-                else if (lane == view.HoveredLane)
+                else
                 {
-                    DrawBadge(center, N.Badge.Glow, Color.White * HoverAlpha);
+                    if (lane == view.HoveredLane)
+                        DrawBadge(center, N.Badge.Glow, Color.White * HoverAlpha);
+                    var halo = N.Badge.Halo(lane);
+                    _canvas.Image(
+                        _art[TexturePath.NeonDrumMapPadHalo], halo.Destination, halo.Source, N.PadColors[lane]);
                 }
                 DrawPad(lane, N.Kit.Pad(lane, selected));
             }

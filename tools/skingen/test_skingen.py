@@ -515,6 +515,9 @@ class NeonDrumMappingArtTests(CodeDrawnArtChecks, unittest.TestCase):
         cell = neon_drum_mapping.BADGE_CELL
         for i in range(3):
             images["badge %d" % i] = self.art("badge").crop((i * cell, 0, (i + 1) * cell, cell))
+        cell = neon_drum_mapping.HALO_CELL
+        for i in range(10):
+            images["halo %d" % i] = self.art("pad_halo").crop((i * cell, 0, (i + 1) * cell, cell))
         width, height = neon_drum_mapping.BUTTON_CELL
         top = neon_drum_mapping.DIALOG_PANEL[1]
         for i in range(4):
@@ -532,6 +535,7 @@ class NeonDrumMappingArtTests(CodeDrawnArtChecks, unittest.TestCase):
         width, height = neon_drum_mapping.PLATE_SIZE
         for name, image in (
                 ("row_flash", self.art("row_flash")), ("pad_flash", self.art("pad_flash")),
+                ("pad_halo", self.art("pad_halo")),
                 ("badge", self.art("badge").crop((cell, 0, 2 * cell, cell))),
                 ("plate", self.art("plate").crop(
                     (0, neon_drum_mapping.PLATE_TINT_TOP, width, height)))):
