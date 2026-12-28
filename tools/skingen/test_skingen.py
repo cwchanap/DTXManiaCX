@@ -551,7 +551,7 @@ class NeonDrumMappingArtTests(CodeDrawnArtChecks, unittest.TestCase):
     def test_stretched_chips_have_an_even_middle(self):
         end = neon_drum_mapping.CHIP_END
         width, height = neon_drum_mapping.CHIP_CELL
-        for name in ("key_cap", "chip", "focused", "unbound"):
+        for name in ("key_cap", "chip", "focused", "unbound", "wash"):
             with self.subTest(name=name):
                 # Only the lean may differ between the middle's columns: at half height, none.
                 row = [self.chip(name).getpixel((x, height // 2)) for x in range(end, width - end)]

@@ -208,9 +208,11 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly NeonTextSlot More = new(
                 NeonFace.Bold11, new(143, 233, 255), Scale: 0.955f, Spacing: BoldSpacing, Slanted: true);
 
-            public static DrumChipSizes Sizes(Func<string, float> measureValue, Func<string, float> measureSmall) => new(
+            /// <param name="measure">How wide a text is in one of this layout's slots.</param>
+            public static DrumChipSizes Sizes(Func<NeonTextSlot, string, float> measure) => new(
                 Height: 28, Gap: 7, PadX, PadRightWithControls: 7, PrefixGap, VelocityGap, ControlSize: 20,
-                ControlGap: 6, ControlLeadGap: 6, RemoveLeadGap: 6, measureValue, measureSmall);
+                ControlGap: 6, ControlLeadGap: 6, RemoveLeadGap: 6,
+                text => measure(Value, text), text => measure(Prefix, text), text => measure(More, text));
 
             /// <summary>The sheet's pieces for a stretched shape that fills <paramref name="box"/>.</summary>
             public static IEnumerable<NeonSlice> Stretched(int cell, Rectangle box)

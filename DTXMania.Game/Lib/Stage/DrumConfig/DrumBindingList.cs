@@ -54,13 +54,14 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         int ControlLeadGap,
         int RemoveLeadGap,
         Func<string, float> MeasureValue,
-        Func<string, float> MeasureSmall)
+        Func<string, float> MeasureSmall,
+        Func<string, float> MeasureMore)
     {
         /// <summary>The classic page's chips, in its one face.</summary>
         public static DrumChipSizes Classic(Func<string, float> measure) => new(
             L.ChipHeight, L.ChipGap, L.ChipPadX, L.ChipPadRightWithControls, L.ChipPrefixGap, L.ChipVelocityGap,
             L.ControlSize, L.ControlGap, L.ControlLeadGap, L.RemoveLeadGap,
-            measure, text => measure(text) * L.SmallTextScale);
+            measure, text => measure(text) * L.SmallTextScale, text => measure(text) * L.SmallTextScale);
     }
 
     /// <summary>
@@ -191,7 +192,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             }
 
             int anchor = listening ? specs.Count - 1 : Math.Clamp(shownChip, 0, Math.Max(0, specs.Count - 1));
-            int markerReserve = (int)MathF.Ceiling(sizes.MeasureSmall($"+{specs.Count}")) + sizes.Gap;
+            int markerReserve = (int)MathF.Ceiling(sizes.MeasureMore($"+{specs.Count}")) + sizes.Gap;
             int start = 0;
             int end = Fit(start);
             while (anchor >= end && start < anchor)
