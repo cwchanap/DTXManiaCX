@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Song.Notation;
@@ -69,6 +70,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 nowMs + (Strip.StripRight + GlyphLead - Strip.HitMarkerX) / pxPerMs);
         }
 
+        /// <summary>How far the marks at the start of a measure reach to the left of it.</summary>
+        internal float ReachBefore(int measure)
+        {
+            if (measure >= _chart.Measures.Count || _chart.Measures[measure].Entries.Count == 0)
+                return 0f;
+            double startMs = _chart.Measures[measure].Entries[0].TimeMs;
+            return -Engraving(measure).Glyphs.Where(glyph => glyph.TimeMs == startMs).Min(glyph => glyph.DxPx);
+        }
+
         /// <summary>A line of the given height at the start of every visible measure.</summary>
         internal void DrawBarlines(
             SpriteBatch batch, Texture2D pixel, double nowMs, int speedPercent, int top, int bottom, int thickness,
@@ -98,9 +108,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             float headDepth = Strip.DepthGlyphs;
             for (int i = window.FirstIndex; i <= last; i++)
             {
-                if (!_engravings.TryGetValue(i, out var engraving))
-                    _engravings[i] = engraving = NotationStripLayout.EngraveMeasure(_chart.Measures[i], _geometry);
-
+                var engraving = Engraving(i);
                 foreach (var rect in engraving.Rects)
                     DrawRect(batch, pixel, rect, nowMs, speedPercent, ink);
 
@@ -117,6 +125,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     }
                 }
             }
+        }
+
+        private NotationStripMeasureEngraving Engraving(int measure)
+        {
+            if (!_engravings.TryGetValue(measure, out var engraving))
+                _engravings[measure] = engraving = NotationStripLayout.EngraveMeasure(_chart.Measures[measure], _geometry);
+            return engraving;
         }
 
         private static void DrawRect(
