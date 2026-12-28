@@ -792,7 +792,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             public const int TextLeft = FieldLeft + 6;
             public const int TargetMaxWidth = 394;
             public const int NameMaxWidth = SearchFilterModal.SearchBoxWidth - 12;
-            public const int CountedNameMaxWidth = NameMaxWidth - 60;
             public const int MessageMaxWidth = SearchFilterModal.Width - 2 * SearchFilterModal.LabelX;
 
             private const int FieldLeft = SearchFilterModal.X + SearchFilterModal.FieldX;
