@@ -37,6 +37,12 @@ namespace DTXMania.Game.Lib.Stage
     /// </summary>
     public class ConfigStage : BaseStage, IStageTelemetryProvider
     {
+        /// <summary>The setting that opens the Drum Mapping screen.</summary>
+        internal const string DrumKeyMappingName = "Drum Key Mapping";
+
+        /// <summary>Stands in the value column of a setting that opens or starts something.</summary>
+        internal const string OpensMarker = ">";
+
         #region Private Fields
 
         // NullLogger until OnActivate swaps in the game's factory. Lets reflection-based tests
@@ -995,7 +1001,7 @@ namespace DTXMania.Game.Lib.Stage
                 ConfigSettings.ColorCodeLeftBass,
                 _configManager);
 
-            var drumKeyItem = new NavigationConfigItem("Drum Key Mapping",
+            var drumKeyItem = new NavigationConfigItem(DrumKeyMappingName,
                 () => NavigateToDrumConfig())
             { Description = "Assign keys for each drum lane." };
 
@@ -2309,13 +2315,13 @@ namespace DTXMania.Game.Lib.Stage
         // builds. Adding a GetValueText() to IConfigItem would decouple this, but that
         // value-semantics change is an explicit non-goal of the NX layout revamp — so
         // the coupling is documented here instead.
-        private static string GetItemValueText(IConfigItem item)
+        internal static string GetItemValueText(IConfigItem item)
         {
             // Most navigation rows deliberately show a fixed arrow. Song Folders is a
             // navigation row with meaningful value-column content, so handle it before
             // the generic marker and preserve activation behavior through its base type.
             if (item is NavigationConfigItem && item is not SongFoldersNavigationConfigItem)
-                return ">";
+                return OpensMarker;
 
             var text = item.GetDisplayText();
             var prefix = item.Name + ": ";
