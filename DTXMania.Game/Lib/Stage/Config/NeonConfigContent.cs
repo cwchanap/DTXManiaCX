@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.UI.Layout;
 
 namespace DTXMania.Game.Lib.Stage.Config
@@ -46,7 +47,7 @@ namespace DTXMania.Game.Lib.Stage.Config
                 focusOnRows ? category.SelectedIndex - first : null,
                 editing,
                 focusOnRows ? category.SelectedItem!.Description : string.Empty,
-                status);
+                NeonText.SingleLine(status)!);
         }
 
         private static NeonConfigRow Row(IConfigItem item)

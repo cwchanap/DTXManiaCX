@@ -130,6 +130,16 @@ public sealed class NeonConfigContentTests
         Assert.Equal(browsing with { Rows = editing.Rows, Editing = true }, editing);
     }
 
+    [Fact]
+    public void Create_StatusWithLineBreaks_ShouldBeOneLine()
+    {
+        var content = NeonConfigContent.Create(
+            new[] { Category("Numbers", 2) }, 0, true, false, "Reload failed: disk error\r\n  at the root");
+
+        // The screen has one line for it, between the header and the first row.
+        Assert.Equal("Reload failed: disk error at the root", content.Status);
+    }
+
     private static ConfigCategory Category(string name, int count) => new(
         name, "", Enumerable.Range(0, count)
             .Select(i => (IConfigItem)new ToggleConfigItem($"Item {i}", () => false, _ => { }) { Description = $"Help {i}" })
