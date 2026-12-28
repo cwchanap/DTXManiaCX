@@ -45,7 +45,7 @@ Non-goals:
 | -- | -- |
 | `StartupStage` | Unchanged owner of phases, library work and the transition. Chooses the layout and keeps the last scan report as data instead of only as a finished sentence |
 | `NeonStartupView` | Owns this screen's textures and fonts. Draws; decides nothing |
-| `NeonStartupContent` | Plain data (status, step, bar fraction, detail, chart count, version) built by one pure function from phase, last scan report and library source |
+| `NeonStartupContent` | Plain data (status, step, bar fraction, detail, chart count) built by one pure function from phase, last scan report and library source |
 | `StartupNeonLayout` | All geometry and pure functions, such as the dial's angle. In `Lib/UI/Layout/` |
 
 View and content live in `Lib/Stage/Startup/` and use the helpers in `Lib/Stage/Neon/`. The view is updated once at the end of activation, so the first frame is already complete.
@@ -61,7 +61,7 @@ Only two of the ten steps take time: opening the library and the song step. The 
 | Step | Status text |
 | -- | -- |
 | 01 to 06 | Loading sounds, Checking settings, Opening library, Loading songs, Loading scores, Checking files |
-| 07 | `Checking songs` until the stage knows whether a scan is needed. Then `Scanning songs`, or `Loading saved songs` when the saved library is used. While the scan stores its results, the name of that operation, such as `Saving songs`; the file name then goes away and the chart count stays |
+| 07 | `Checking songs` until the stage knows whether a scan is needed. Then `Scanning songs`, or `Loading saved songs` when the saved library is used, also after a failed scan. While the scan stores its results, the name of that operation, such as `Saving songs`; the file name then goes away and the chart count stays |
 | 08 to 10 | Building playlists, Saving library, Ready |
 
 The last two texts need one new fact: the worker that picks between scan and saved library reports its choice, either way, to the update thread through the same scope that already carries its results. The decision itself does not change.
