@@ -25,7 +25,6 @@ namespace DTXMania.Test.UI;
 public sealed class DrumConfigNeonLayoutTests
 {
     private const int LaneCount = 10;
-    private const int LongestKey = 96 - 2 * 9;
     private static readonly Rectangle ScreenBox = new(0, 0, 1280, 720);
     private static readonly ConcurrentDictionary<string, SpriteFont> Baked = new();
     private static readonly NeonFontSet Fonts = LoadFonts();
@@ -49,8 +48,7 @@ public sealed class DrumConfigNeonLayoutTests
 
     private static float Width(NeonTextSlot slot, string text) => slot.Fit(Fonts, text)!.Value.Width(slot.Spacing);
 
-    private static DrumChipSizes Sizes() =>
-        N.Chips.Sizes(text => Width(N.Chips.Value, text), text => Width(N.Chips.Prefix, text));
+    private static DrumChipSizes Sizes() => N.Chips.Sizes(Width);
 
     private static DrumBindingRow Summary(params string[] buttons) =>
         N.Rows.Summarize(3, buttons, text => Width(N.Chips.Value, text));
@@ -224,8 +222,9 @@ public sealed class DrumConfigNeonLayoutTests
     {
         var row = Summary("Key.OemCloseBrackets", "Key.BrowserFavorites", "MIDI.127", "MIDI.126");
         var cap = row.Chips[0].Bounds;
-        Assert.Equal(LongestKey, N.Rows.CapTextWidth);
-        Assert.True(Width(N.Rows.KeyText, "BrowserFavorites") <= cap.Width);
+        Assert.True(Width(N.Rows.KeyText with { MaxWidth = 0 }, "BrowserFavorites") > N.Rows.CapTextWidth);
+        Assert.Equal(96, cap.Width);
+        Assert.InRange(Width(N.Rows.KeyText, "BrowserFavorites"), 1f, cap.Width - 2 * 9 + 0.01f);
 
         float more = Width(N.Chips.More, "+12");
         float keyMoreRight = N.Rows.KeyMoreLeft(3, cap).X + more;
@@ -270,6 +269,17 @@ public sealed class DrumConfigNeonLayoutTests
             float right = plate.OverflowPosition.X + Width(N.Chips.More, $"+{plate.HiddenCount}");
             Assert.True(right <= N.Plate.ChipArea.Right, $"+{plate.HiddenCount} ends at {right}");
         }
+    }
+
+    [Fact]
+    public void Plate_HiddenBindings_ShouldKeepRoomForTheCountInItsOwnFace()
+    {
+        const float wide = 120f;
+        var plate = DrumBindingList.LayoutChips(
+            5, N.Plate.Box, N.Plate.ChipArea, Notes(30, 14), _ => 0, 0, 0, false,
+            Sizes() with { MeasureMore = _ => wide });
+        Assert.True(plate.HiddenCount > 0);
+        Assert.InRange(plate.OverflowPosition.X + wide, 0f, N.Plate.ChipArea.Right);
     }
 
     [Fact]

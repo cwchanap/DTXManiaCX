@@ -45,8 +45,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             _art = art;
             _fonts = fonts;
             _canvas = new NeonCanvas(art);
-            ChipSizes = N.Chips.Sizes(
-                text => Width(N.Chips.Value, text), text => Width(N.Chips.Prefix, text));
+            ChipSizes = N.Chips.Sizes(Width);
         }
 
         /// <summary>The plate's chip sizes with this view's fonts; the rows measure keys with them too.</summary>
