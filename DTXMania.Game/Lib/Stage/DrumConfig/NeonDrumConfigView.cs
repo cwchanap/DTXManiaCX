@@ -333,11 +333,13 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         private void DrawHit(int lane, string hit, float flash)
         {
             var label = N.Rows.Hit.Fit(_fonts, NeonText.SingleLine(hit));
+            // Solid until the last third, so that the note it covers does not show through.
+            float alpha = Math.Min(1f, 3f * flash);
             var box = N.Rows.HitBox(lane, label?.Width(N.Rows.Hit.Spacing) ?? 0f);
-            _canvas.SlantedFill(box, N.Rows.HitBack * flash);
+            _canvas.SlantedFill(box, N.Rows.HitBack * alpha);
             _canvas.Text(label, N.Rows.Hit with
             {
-                Color = NeonPalette.Mix(N.PadColors[lane], Color.White, 0.65f) * flash,
+                Color = NeonPalette.Mix(N.PadColors[lane], Color.White, 0.65f) * alpha,
                 Anchor = N.Rows.HitRight(box)
             });
         }
