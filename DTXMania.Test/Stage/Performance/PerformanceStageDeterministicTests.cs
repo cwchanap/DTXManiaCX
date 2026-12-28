@@ -6255,7 +6255,7 @@ public class PerformanceStageDeterministicTests
     }
 
     private static IReadOnlyList<string> NeonRows(PerformanceFrameState frame) =>
-        new NeonLanesContent(null, 0, SkinTheme.Empty).Texts(frame, 100).Counts;
+        new NeonPlayContent(null, 0, SkinTheme.Empty).Texts(frame, 100).Counts;
 
     private static IReadOnlyList<string> SummaryRows(PerformanceSummary summary) => Rows(
         summary.PerfectCount, summary.GreatCount, summary.GoodCount, summary.PoorCount, summary.MissCount);

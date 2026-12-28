@@ -18,94 +18,72 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// </summary>
     internal sealed class NeonLanesHud : IDisposable
     {
-        /// <summary>One text in its slot, fitted again only when the text changes.</summary>
-        private sealed class Line
-        {
-            private string? _text;
-
-            public Line(NeonTextSlot slot) => Slot = slot;
-
-            public NeonTextSlot Slot { get; set; }
-            public NeonLabel? Label { get; private set; }
-
-            public void Set(NeonFontSet fonts, string text)
-            {
-                if (text == _text)
-                    return;
-                _text = text;
-                Label = Slot.Fit(fonts, text);
-            }
-        }
-
-        private static readonly Color PlainTitle = NeonPalette.Gold;
-
         private readonly NeonViewArt _art;
         private readonly NeonFontSet _fonts;
         private readonly ITexture? _jacket;
-        private readonly NeonLanesContent _content;
+        private readonly NeonPlayContent _content;
         private readonly bool _showCombo;
-        private readonly ILogger? _logger;
-        private readonly GraphicsDevice? _device;
-        private readonly Func<NeonLabel, Vector2, NeonGradientText?> _renderTitle;
         private readonly Action<SpriteBatch> _drawLifeBar, _drawSongBar;
 
-        private readonly Line _player, _artist, _score, _life, _tempo, _scroll, _maxCombo, _rate, _skill;
-        private readonly Line _elapsed, _total, _percent;
-        private readonly Line[] _countLabels = new Line[5];
-        private readonly Line[] _counts = new Line[5];
-        private readonly NeonLabel? _title, _chipName, _chipLevel;
+        private readonly NeonTextLine _player, _artist, _score, _life, _tempo, _scroll, _maxCombo, _rate, _skill;
+        private readonly NeonTextLine _elapsed, _total, _percent;
+        private readonly NeonTextLine[] _countLabels = new NeonTextLine[5];
+        private readonly NeonTextLine[] _counts = new NeonTextLine[5];
+        private readonly NeonPlayTitle _title;
+        private readonly NeonDifficultyChip? _chip;
         private IReadOnlyList<(NeonLabel? Label, NeonTextSlot Slot)> _fastSlow =
             Array.Empty<(NeonLabel?, NeonTextSlot)>();
 
         private float _lifeShare, _songShare, _comboPen;
         private int _combo;
-        private NeonGradientText? _titleText;
-        private SpriteBatch? _textBatch;
-        private bool _titleStale = true;
-        private bool _titleFailed;
 
         public NeonLanesHud(
-            NeonViewArt art, NeonFontSet fonts, GraphicsDevice? device, ITexture? jacket, NeonLanesContent content,
+            NeonViewArt art, NeonFontSet fonts, GraphicsDevice? device, ITexture? jacket, NeonPlayContent content,
             bool showCombo, Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle, ILogger? logger)
         {
             _art = art;
             _fonts = fonts;
-            _device = device;
             _jacket = jacket;
             _content = content;
             _showCombo = showCombo;
-            _renderTitle = renderTitle ?? RenderGoldTitle;
-            _logger = logger;
             // Made once: the bar passes are drawn every frame.
             _drawLifeBar = DrawLifeBar;
             _drawSongBar = DrawSongBar;
 
             var song = content.Song;
-            _player = Fixed(Layout.PlayerName, song.PlayerName);
-            _artist = Fixed(Layout.Artist, song.Artist);
-            _title = Layout.Title.Fit(fonts, song.Title);
+            _player = new NeonTextLine(fonts, Layout.PlayerName, song.PlayerName);
+            _artist = new NeonTextLine(fonts, Layout.Artist, song.Artist);
+            // Half the drawn size, above and below the middle, takes the gradient.
+            float inkHalf = NeonFontSet.Spec(Layout.Title.Face).Size * Layout.Title.Scale / 2f * (4f / 3f);
+            _title = new NeonPlayTitle(
+                fonts, Layout.Title, song.Title, Layout.TitleDegrees, NeonGoldTitle.Gold(inkHalf),
+                device, renderTitle, logger);
             if (song.HasChart)
-                (_chipName, _chipLevel) = Layout.Chip(fonts, song.DifficultyName, song.Level);
+            {
+                var (name, level) = Layout.Chip(fonts, song.DifficultyName, song.Level);
+                _chip = new NeonDifficultyChip(
+                    Layout.ChipArtBounds, song.Tier, name, Layout.ChipName, level, Layout.ChipLevel);
+            }
 
-            _score = new Line(Layout.Score);
-            _life = new Line(Layout.LifeValue);
-            _percent = new Line(Layout.LifePercent(0f));
-            _tempo = new Line(Layout.TempoValue);
-            _scroll = new Line(Layout.ScrollValue);
-            _maxCombo = new Line(Layout.MaxComboValue);
-            _rate = new Line(Layout.RateValue);
-            _skill = new Line(Layout.SkillValue);
-            _elapsed = new Line(Layout.ElapsedTime);
-            _total = new Line(Layout.TotalTime);
+            _score = new NeonTextLine(fonts, Layout.Score);
+            _life = new NeonTextLine(fonts, Layout.LifeValue);
+            _percent = new NeonTextLine(fonts, Layout.LifePercent(0f));
+            _tempo = new NeonTextLine(fonts, Layout.TempoValue);
+            _scroll = new NeonTextLine(fonts, Layout.ScrollValue);
+            _maxCombo = new NeonTextLine(fonts, Layout.MaxComboValue);
+            _rate = new NeonTextLine(fonts, Layout.RateValue);
+            _skill = new NeonTextLine(fonts, Layout.SkillValue);
+            _elapsed = new NeonTextLine(fonts, Layout.ElapsedTime);
+            _total = new NeonTextLine(fonts, Layout.TotalTime);
             for (int i = 0; i < _counts.Length; i++)
             {
-                _countLabels[i] = Fixed(Layout.CountLabel(i), Layout.CountLabels[i]);
-                _counts[i] = new Line(Layout.CountNumber(i));
+                _countLabels[i] = new NeonTextLine(fonts, Layout.CountLabel(i), Layout.CountLabels[i]);
+                _counts[i] = new NeonTextLine(fonts, Layout.CountNumber(i));
             }
         }
 
         /// <summary>The frame texts on screen; null before the first frame of a run.</summary>
-        public NeonLanesFrameTexts? ShownTexts { get; private set; }
+        public NeonPlayFrameTexts? ShownTexts { get; private set; }
 
         /// <summary>The combo on screen; 0 draws nothing.</summary>
         public int ShownCombo => _combo;
@@ -113,8 +91,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// <summary>Takes the values of the drawn frame.</summary>
         public void Refresh(in PerformanceFrameState frame, int scrollSpeedPercent)
         {
-            _lifeShare = NeonLanesContent.Share(frame.Life);
-            _songShare = NeonLanesContent.Share(frame.Progress);
+            _lifeShare = NeonPlayContent.Share(frame.Life);
+            _songShare = NeonPlayContent.Share(frame.Progress);
 
             int combo = _showCombo ? Math.Max(0, frame.Combo) : 0;
             if (combo != _combo)
@@ -129,51 +107,28 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             var previous = ShownTexts;
             ShownTexts = texts;
-            _score.Set(_fonts, texts.Score);
+            _score.Set(texts.Score);
             for (int i = 0; i < _counts.Length; i++)
-                _counts[i].Set(_fonts, texts.Counts[i]);
-            _life.Set(_fonts, texts.Life);
-            _percent.Set(_fonts, "%");
+                _counts[i].Set(texts.Counts[i]);
+            _life.Set(texts.Life);
+            _percent.Set("%");
             _percent.Slot = Layout.LifePercent(_life.Label?.Width() ?? 0f);
-            _tempo.Set(_fonts, texts.Tempo);
-            _scroll.Set(_fonts, texts.ScrollSpeed);
-            _maxCombo.Set(_fonts, texts.MaxCombo);
-            _rate.Set(_fonts, texts.Rate);
-            _skill.Set(_fonts, texts.Skill);
-            _elapsed.Set(_fonts, texts.Elapsed);
-            _total.Set(_fonts, texts.Total);
+            _tempo.Set(texts.Tempo);
+            _scroll.Set(texts.ScrollSpeed);
+            _maxCombo.Set(texts.MaxCombo);
+            _rate.Set(texts.Rate);
+            _skill.Set(texts.Skill);
+            _elapsed.Set(texts.Elapsed);
+            _total.Set(texts.Total);
             if (previous == null || previous.Fast != texts.Fast || previous.Slow != texts.Slow)
                 _fastSlow = Layout.FastSlow(_fonts, texts.Fast, texts.Slow);
         }
 
         /// <summary>The title texture is made again by the next <see cref="UpdateTitle"/>.</summary>
-        public void InvalidateTitle() => _titleStale = true;
+        public void InvalidateTitle() => _title.Invalidate();
 
-        /// <summary>
-        /// Makes the title texture when it is still to be made; call outside draw. A failure
-        /// is logged once, and the title is then written in plain colour.
-        /// </summary>
-        public void UpdateTitle()
-        {
-            if (!_titleStale)
-                return;
-            _titleStale = false;
-            _titleText?.Dispose();
-            _titleText = null;
-            if (_title is not { } title)
-                return;
-
-            try
-            {
-                _titleText = _renderTitle(title, Layout.TitleLeft(title.Width()));
-            }
-            catch (Exception ex)
-            {
-                if (!_titleFailed)
-                    _logger?.LogWarning(ex, "CX Neon gameplay title drawn plain: its texture could not be made");
-                _titleFailed = true;
-            }
-        }
+        /// <summary>Makes the title texture when it is still to be made; call outside draw.</summary>
+        public void UpdateTitle() => _title.Update();
 
         /// <summary>The panels' shade and fixed art, into the caller's depth-sorted batch.</summary>
         public void DrawPanels(SpriteBatch batch, float depth)
@@ -185,12 +140,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         public void Draw(NeonCanvas canvas)
         {
             DrawPlayer(canvas);
-            Write(canvas, _score);
+            _score.Draw(canvas);
             DrawCombo(canvas);
             for (int i = 0; i < _counts.Length; i++)
             {
-                Write(canvas, _countLabels[i]);
-                Write(canvas, _counts[i]);
+                _countLabels[i].Draw(canvas);
+                _counts[i].Draw(canvas);
             }
             DrawLife(canvas);
             DrawSong(canvas);
@@ -198,45 +153,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
             DrawSongTime(canvas);
         }
 
-        public void Dispose()
-        {
-            _titleText?.Dispose();
-            _titleText = null;
-            _textBatch?.Dispose();
-            _textBatch = null;
-        }
-
-        private NeonGradientText? RenderGoldTitle(NeonLabel title, Vector2 left)
-        {
-            if (_device == null || title.Size.X <= 0f)
-                return null;
-
-            // Half the drawn size, above and below the middle, takes the gradient.
-            float inkHalf = NeonFontSet.Spec(Layout.Title.Face).Size * Layout.Title.Scale / 2f * (4f / 3f);
-            _textBatch ??= new SpriteBatch(_device);
-            return NeonGoldTitle.Render(
-                _textBatch, Layout.Title.Face, title, left, includeGlyphInk: true, inkHalf: inkHalf);
-        }
-
-        private Line Fixed(NeonTextSlot slot, string text)
-        {
-            var line = new Line(slot);
-            line.Set(_fonts, text);
-            return line;
-        }
+        public void Dispose() => _title.Dispose();
 
         private void DrawPanel(SpriteBatch batch, string path, Rectangle bounds, float depth) =>
             _art[path].Draw(batch, bounds, null, Color.White, 0f, Vector2.Zero, SpriteEffects.None, depth);
-
-        private static void Write(NeonCanvas canvas, Line line) => Write(canvas, line.Label, line.Slot);
-
-        private static void Write(NeonCanvas canvas, NeonLabel? label, NeonTextSlot slot)
-        {
-            if (slot.Slanted)
-                canvas.SlantedText(label, slot.Anchor, slot.Color, slot.Align, slot.Spacing);
-            else
-                canvas.Text(label, slot.Anchor, slot.Color, slot.Align, slot.Spacing);
-        }
 
         private void NeonIconArt(NeonCanvas canvas, Rectangle bounds, Rectangle source) =>
             canvas.Image(_art[TexturePath.NeonPlayIcons], bounds, source, Color.White);
@@ -245,7 +165,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             var (icon, name) = Layout.PlayerRow(_player.Label?.Width() ?? 0f);
             NeonIconArt(canvas, icon, Layout.PlayerIcon);
-            Write(canvas, _player.Label, _player.Slot with { Anchor = name });
+            canvas.Text(_player.Label, _player.Slot with { Anchor = name });
         }
 
         private void DrawCombo(NeonCanvas canvas)
@@ -278,8 +198,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private void DrawLife(NeonCanvas canvas)
         {
             canvas.Icon(NeonIcon.Skill, Layout.LifeIconBounds, Color.White);
-            Write(canvas, _life);
-            Write(canvas, _percent);
+            _life.Draw(canvas);
+            _percent.Draw(canvas);
 
             Leaning(canvas, Layout.LifeSkewDegrees, Layout.LifeBar.Center.Y, _drawLifeBar);
         }
@@ -298,8 +218,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private void DrawSongTime(NeonCanvas canvas)
         {
             Leaning(canvas, Layout.SongSkewDegrees, Layout.SongBar.Center.Y, _drawSongBar);
-            Write(canvas, _elapsed);
-            Write(canvas, _total);
+            _elapsed.Draw(canvas);
+            _total.Draw(canvas);
         }
 
         private void DrawSongBar(SpriteBatch batch)
@@ -372,53 +292,29 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
             canvas.Image(TexturePath.NeonPlayJacketFrame, Layout.JacketFrame);
 
-            if (_title is { } title)
-            {
-                float width = title.Width();
-                if (_titleText != null)
-                {
-                    canvas.Gradient(_titleText, Layout.Title.Anchor, Layout.TitleDegrees);
-                }
-                else
-                {
-                    // TurnedText turns about the middle of the text's left end; put that where
-                    // the turn about the title's middle would.
-                    float radians = MathHelper.ToRadians(Layout.TitleDegrees);
-                    var left = Layout.Title.Anchor
-                        - new Vector2(MathF.Cos(radians), MathF.Sin(radians)) * (width / 2f);
-                    canvas.TurnedText(title, left, Layout.TitleDegrees, PlainTitle);
-                }
-                canvas.Image(TexturePath.NeonTitleSwoosh, Layout.TitleSwoosh(width));
-            }
-            Write(canvas, _artist);
+            _title.Draw(canvas);
+            if (_title.Width > 0f)
+                canvas.Image(TexturePath.NeonTitleSwoosh, Layout.TitleSwoosh(_title.Width));
+            _artist.Draw(canvas);
 
-            if (_content.Song.HasChart)
-            {
-                const int slice = SongTransitionNeonLayout.Badge.ArtSlice;
-                canvas.Sliced(
-                    TexturePath.NeonTransitionChip, Layout.ChipArtBounds, slice, slice,
-                    tint: NeonPalette.Tier(_content.Song.Tier));
-                canvas.Sliced(TexturePath.NeonTransitionChipShade, Layout.ChipArtBounds, slice, slice);
-                Write(canvas, _chipName, Layout.ChipName);
-                Write(canvas, _chipLevel, Layout.ChipLevel);
-            }
+            _chip?.Draw(canvas);
         }
 
         private void DrawFacts(NeonCanvas canvas)
         {
             canvas.Icon(NeonIcon.Tempo, Layout.TempoIconBounds, Color.White);
-            Write(canvas, _tempo);
-            Write(canvas, _scroll);
+            _tempo.Draw(canvas);
+            _scroll.Draw(canvas);
 
             canvas.Icon(NeonIcon.Combo, Layout.MaxComboIconBounds, Color.White);
-            Write(canvas, _maxCombo);
+            _maxCombo.Draw(canvas);
             NeonIconArt(canvas, Layout.FastSlowIconBounds, Layout.FastSlowIcon);
             for (int i = 0; i < _fastSlow.Count; i++)
-                Write(canvas, _fastSlow[i].Label, _fastSlow[i].Slot);
+                canvas.Text(_fastSlow[i].Label, _fastSlow[i].Slot);
             NeonIconArt(canvas, Layout.RateIconBounds, Layout.AchievementIcon);
-            Write(canvas, _rate);
+            _rate.Draw(canvas);
             canvas.Icon(NeonIcon.Skill, Layout.SkillIconBounds, Color.White);
-            Write(canvas, _skill);
+            _skill.Draw(canvas);
         }
     }
 }

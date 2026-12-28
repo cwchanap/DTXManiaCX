@@ -65,12 +65,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         // Combo milestone (HPA-724): this display alone owns the remembered
         // previous combo and the ring timer. NotifyCombo consumes the post-rules
-        // value (decrease → cancel, a positive 100-crossing → trigger, always
-        // store); Update advances the timer; DrawCombo renders from the flag —
+        // value, Update advances the timer and DrawCombo renders from the flag —
         // no draw-time milestone detection, no MaxCombo, no second counter.
-        private int _milestonePreviousCombo;
-        private bool _milestoneActive;
-        private double _milestoneElapsed;
+        private readonly ComboMilestone _milestone = new();
 
         // Per-lane key flash slots (HPA-509): one timer+color per lane, overwritten by
         // manual input / judged hits (lane color) / Miss (danger) — never a queue.
@@ -272,15 +269,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _popupTimingText = null;
             }
 
-            if (_milestoneActive)
-            {
-                // Task 2 time convention: accumulate double seconds straight
-                // from the double deltaTime; the ring retires when the float
-                // elapsed meets the float duration constant.
-                _milestoneElapsed += deltaTime;
-                if ((float)_milestoneElapsed >= PerformanceUILayout.TabHitEffects.ComboRingDurationSeconds)
-                    _milestoneActive = false;
-            }
+            _milestone.Update(deltaTime);
 
             float decay = (float)deltaTime * PerformanceUILayout.Animation.FlashDecayRate;
             for (int lane = 0; lane < _flashTimers.Length; lane++)
@@ -297,18 +286,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// as the remembered previous combo. No judgement-type branch — the
         /// milestone is independent of how the combo was gained.
         /// </summary>
-        public void NotifyCombo(int combo)
-        {
-            combo = Math.Max(0, combo);
-            if (combo < _milestonePreviousCombo)
-                _milestoneActive = false;
-            else if (combo / 100 > _milestonePreviousCombo / 100)
-            {
-                _milestoneActive = true;
-                _milestoneElapsed = 0;
-            }
-            _milestonePreviousCombo = combo;
-        }
+        public void NotifyCombo(int combo) => _milestone.Notify(Math.Max(0, combo));
 
         /// <summary>
         /// Replace the judgement popup slot (newest wins) and optionally show the
@@ -518,7 +496,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
             // Gold number and optional ring only while the milestone timer runs;
             // a missing ring texture skips just the ring.
-            bool milestone = _milestoneActive;
+            bool milestone = _milestone.Active;
             if (milestone)
                 DrawComboRing(spriteBatch, position);
 
@@ -824,26 +802,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             if (_art.ComboRing is not ITexture ring || ring.IsDisposed)
                 return;
 
-            float duration = PerformanceUILayout.TabHitEffects.ComboRingDurationSeconds;
-            double elapsed = Math.Clamp(_milestoneElapsed, 0d, (double)duration);
-            float progress = (float)(elapsed / duration);
-            float scale = MathHelper.Lerp(
-                PerformanceUILayout.TabHitEffects.ComboRingStartScale,
-                PerformanceUILayout.TabHitEffects.ComboRingEndScale,
-                progress);
-            float alpha = MathHelper.Lerp(
-                PerformanceUILayout.TabHitEffects.StartAlpha,
-                PerformanceUILayout.TabHitEffects.EndAlpha,
-                progress);
             var center = new Vector2(position.X + _cachedComboSize.X / 2f, position.Y + _cachedComboSize.Y / 2f);
-            // The strip's shared aspect-fit helper keeps non-square custom ring
-            // textures unstretched (whole PNG fitted, centered, rounded).
-            var destination = TabHitEffects.CenteredDestination(
-                center,
-                PerformanceUILayout.TabHitEffects.ComboRingSize,
-                PerformanceUILayout.TabHitEffects.ComboRingSize,
-                scale,
-                (ring.Width, ring.Height));
+            var (destination, alpha) = _milestone.Ring(center, (ring.Width, ring.Height));
             // MonoGame's draw call is non-nullable; the '!' records the headless seam
             // (tests drive Draw with a null batch through mock textures).
             ring.Draw(spriteBatch!, destination, null, Palette.Perfect * alpha, 0f, Vector2.Zero, SpriteEffects.None,
@@ -951,9 +911,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         // HPA-724 test accessors: the milestone state is plain state (no GPU),
         // so tests observe it directly.
-        internal bool MilestoneActiveForTesting => _milestoneActive;
-        internal double MilestoneElapsedForTesting => _milestoneElapsed;
-        internal int MilestonePreviousComboForTesting => _milestonePreviousCombo;
+        internal bool MilestoneActiveForTesting => _milestone.Active;
+        internal double MilestoneElapsedForTesting => _milestone.Elapsed;
+        internal int MilestonePreviousComboForTesting => _milestone.PreviousCombo;
 
         public void Dispose()
         {

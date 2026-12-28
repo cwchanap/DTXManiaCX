@@ -264,7 +264,7 @@ public sealed class PerformanceNeonHudLayoutTests
         var title = Layout.Title.Fit(fonts, text)!.Value;
         Assert.EndsWith("...", title.Run.Text);
         var width = title.Width();
-        var anchor = Layout.TitleLeft(width);
+        var anchor = NeonPlayTitle.LeftEnd(Layout.Title, width);
         var ink = NeonText.InkBounds(title);
         var topLeft = title.TopLeft(anchor);
         var turn = Matrix.CreateTranslation(-Layout.Title.Anchor.X, -anchor.Y, 0)

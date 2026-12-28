@@ -90,7 +90,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         private NeonLanesPlayfield(
             NeonViewArt art, NeonFontSet fonts, IResourceManager resources, GraphicsDevice? device,
-            IGraphicsManager graphics, ITexture? jacket, NeonLanesContent content, ConfigData config,
+            IGraphicsManager graphics, ITexture? jacket, NeonPlayContent content, ConfigData config,
             bool showCombo, IReadOnlySet<int> autoPlayLanes,
             Func<NeonLabel, Vector2, NeonGradientText?>? renderTitle, ILogger? logger)
         {
@@ -157,7 +157,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                         resources,
                         new[] { NeonJacket.ResolvePath(chart), TexturePath.ResultDefaultPreview },
                         logger);
-                    var content = new NeonLanesContent(song, difficulty, resources.CurrentTheme ?? SkinTheme.Empty);
+                    var content = new NeonPlayContent(song, difficulty, resources.CurrentTheme ?? SkinTheme.Empty);
                     return new NeonLanesPlayfield(
                         art, fonts, resources, graphicsDevice, graphicsManager, jacket, content, config,
                         showCombo, autoPlayLanes, renderTitle, logger);
@@ -187,7 +187,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         internal NxAttackEffectManager Effects { get; }
         internal HitTimingFeedbackDisplay Timing { get; }
-        internal NeonLanesFrameTexts? ShownTexts => _hud.ShownTexts;
+        internal NeonPlayFrameTexts? ShownTexts => _hud.ShownTexts;
         internal int ShownCombo => _hud.ShownCombo;
         internal NeonWord? Word(int lane) => _words.Word(lane);
 
