@@ -88,7 +88,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         /// <summary>
         /// Barlines, beat lines and measure numbers stand this far before their time, because a
-        /// note is centred on its own: no line runs through a notehead.
+        /// note is centred on its own: no line runs through the notehead it leads to.
         /// </summary>
         public const int LineLead = 18;
 

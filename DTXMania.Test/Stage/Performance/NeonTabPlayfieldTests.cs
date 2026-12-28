@@ -229,6 +229,21 @@ public class NeonTabPlayfieldTests
             (Layout.BarlineTop, Layout.BarlineBottom), (line.Destination.Top, line.Destination.Bottom)));
     }
 
+    [Fact]
+    public void MeasureNumbers_ShouldCountTheMeasuresOfTheStatusLineButNotTheClosingBarline()
+    {
+        var texts = new List<string>();
+        var rig = new NeonPlayfieldRig { Skin = new NeonSkinMock { OnMeasureText = texts.Add } };
+        var chart = NeonPlayfieldRig.TabChart((3, 0, 0, 0x12), (3, 2, 0, 0x12));
+
+        using var playfield = rig.CreateTab(chart: chart)!;
+
+        Assert.Equal(4, chart.MeasureLines.Count);
+        Assert.Equal(
+            new[] { "001", "002", "003" },
+            texts.Where(text => text.Length == 3 && text.All(char.IsAsciiDigit)).Distinct());
+    }
+
     // 0.38 px per ms at 100%, a little before the marker at its time.
     private static int LineX(double ms) => (int)MathF.Round((float)(220 + 0.38 * ms - Layout.LineLead));
 

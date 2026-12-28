@@ -103,10 +103,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 _headColor = notes => Layout.HeadColor(notes, colorCodeLeftBass);
 
             _ink = new NotationInk(notationFont, notation, chart.MeasureLines, NotationGeometry.Neon);
+            // The last line only closes the last measure, so it has no number.
             _measures = chart.MeasureLines
                 .Select((line, index) => (
                     line.TimeMs,
-                    Layout.MeasureNumber.Fit(fonts, (index + 1).ToString("D3", CultureInfo.InvariantCulture))))
+                    index < chart.MeasureLines.Count - 1
+                        ? Layout.MeasureNumber.Fit(fonts, (index + 1).ToString("D3", CultureInfo.InvariantCulture))
+                        : null))
                 .ToArray();
             _beats = chart.BeatMarkers.Where(beat => !beat.IsMeasureStart).Select(beat => beat.TimeMs).ToArray();
 
