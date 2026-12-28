@@ -100,8 +100,9 @@ namespace DTXMania.Game.Lib.Stage
 
         // Navigation state
         private SongBrowseState _allSongsBrowse = new();
-        private readonly SongBrowseState _levelBrowse = new();
-        private readonly SongBrowseState _artistBrowse = new();
+
+        // The tabs whose folders the game builds from the library, in memory.
+        private readonly IReadOnlyDictionary<SongSelectionTab, BuiltTab> _builtTabs;
 
         // The folder whose songs the list shows. The game API thread reads it.
         private SongListNode? _openFolder;
@@ -190,6 +191,9 @@ namespace DTXMania.Game.Lib.Stage
         // Navigation sound functionality (same as TitleStage)
         private ISound? _cursorMoveSound;
         private ISound? _gameStartSound;
+
+        private sealed record BuiltTab(
+            SongBrowseState Browse, Func<IEnumerable<SongListNode>, List<SongListNode>> BuildFolders);
 
         private sealed record PreparedChartSelection(
             SongListNode Node,
@@ -280,6 +284,11 @@ namespace DTXMania.Game.Lib.Stage
                     loadRecentPlaysAsync,
                     loadBookmarkedNodesAsync,
                     setBookmarkAsync);
+            _builtTabs = new Dictionary<SongSelectionTab, BuiltTab>
+            {
+                [SongSelectionTab.ByLevel] = new(new SongBrowseState(), SongGroupBuilder.BuildLevelFolders),
+                [SongSelectionTab.ByArtist] = new(new SongBrowseState(), SongGroupBuilder.BuildArtistFolders)
+            };
             _inputManager = game.InputManager;
             _mouseStateProvider = mouseStateProvider
                 ?? (() => Microsoft.Xna.Framework.Input.Mouse.GetState());
@@ -928,8 +937,8 @@ namespace DTXMania.Game.Lib.Stage
         private void ClearNavigationForPendingLibrary()
         {
             _allSongsBrowse.RebuildLater(_allSongsBrowse.CapturePath());
-            _levelBrowse.RebuildLater(_levelBrowse.CapturePath());
-            _artistBrowse.RebuildLater(_artistBrowse.CapturePath());
+            foreach (var tab in _builtTabs.Values)
+                tab.Browse.RebuildLater(tab.Browse.CapturePath());
             ClearRemovedSelectionPresentation();
         }
 
@@ -939,29 +948,18 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// The place in the active folder tab, or null on Recent and Bookmarks. Builds the
-        /// folders of By level and By artist on first use and after a library change.
+        /// folders of a built tab on first use and after a library change.
         /// </summary>
         private SongBrowseState? GetActiveBrowse()
         {
-            switch (_tabs.ActiveTab)
-            {
-                case SongSelectionTab.AllSongs:
-                    return _allSongsBrowse;
-                case SongSelectionTab.ByLevel:
-                    return WithFolders(_levelBrowse, SongGroupBuilder.BuildLevelFolders);
-                case SongSelectionTab.ByArtist:
-                    return WithFolders(_artistBrowse, SongGroupBuilder.BuildArtistFolders);
-                default:
-                    return null;
-            }
-        }
+            if (_tabs.ActiveTab == SongSelectionTab.AllSongs)
+                return _allSongsBrowse;
+            if (!_builtTabs.TryGetValue(_tabs.ActiveTab, out var tab))
+                return null;
 
-        private SongBrowseState WithFolders(
-            SongBrowseState browse, Func<IEnumerable<SongListNode>, List<SongListNode>> build)
-        {
-            if (browse.NeedsRebuild && _intake.AppliedSnapshot is { } snapshot)
-                browse.Rebuild(build(snapshot.RootSongs));
-            return browse;
+            if (tab.Browse.NeedsRebuild && _intake.AppliedSnapshot is { } snapshot)
+                tab.Browse.Rebuild(tab.BuildFolders(snapshot.RootSongs));
+            return tab.Browse;
         }
 
         /// <summary>The Search &amp; Filter result while it is on screen; it belongs to All Songs only.</summary>
@@ -1173,7 +1171,8 @@ namespace DTXMania.Game.Lib.Stage
             // the failed attempt left behind (HPA-802).
             var priorSnapshot = _intake.AppliedSnapshot;
             var navigationPaths = new NavigationPaths(
-                _allSongsBrowse.CapturePath(), _levelBrowse.CapturePath(), _artistBrowse.CapturePath());
+                _allSongsBrowse.CapturePath(),
+                _builtTabs.ToDictionary(tab => tab.Key, tab => tab.Value.Browse.CapturePath()));
             // Like RememberRow, the row a moving list is going to, not the one it is passing.
             bool isListMoving = _songListDisplay?.IsScrolling == true && _listedTab == _tabs.ActiveTab;
             var previousSelection = isListMoving
@@ -1224,7 +1223,8 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>The open folders of each folder tab.</summary>
         private readonly record struct NavigationPaths(
-            IReadOnlyList<string> AllSongs, IReadOnlyList<string> ByLevel, IReadOnlyList<string> ByArtist);
+            IReadOnlyList<string> AllSongs,
+            IReadOnlyDictionary<SongSelectionTab, IReadOnlyList<string>> BuiltTabs);
 
         /// <summary>
         /// The linear reconciliation body shared by the initializer, publication
@@ -1251,8 +1251,8 @@ namespace DTXMania.Game.Lib.Stage
             if (_previewImagePanel != null)
                 _previewImagePanel.ActiveSongRootPaths = snapshot.ActiveRoots;
             _allSongsBrowse.RestorePath(navigationPaths.AllSongs, snapshot.RootSongs.ToList());
-            _levelBrowse.RebuildLater(navigationPaths.ByLevel);
-            _artistBrowse.RebuildLater(navigationPaths.ByArtist);
+            foreach (var (tab, path) in navigationPaths.BuiltTabs)
+                _builtTabs[tab].Browse.RebuildLater(path);
             RebuildFilteredViewForSnapshot(snapshot);
 
             var restoredSelection = FindVisibleSongByIdentity(previousSelectionIdentity);
