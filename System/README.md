@@ -93,6 +93,24 @@ file is usually larger than its shape.
 
 `<tier>` is `basic`, `advanced`, `extreme`, `master` or `encore`.
 
+## Neon startup screen
+
+`Startup.Layout=neon` (set in this skin's `Theme.ini`) asks for the startup
+screen built from the `1_neon_*` files, the song select sky
+(`5_neon_background.png`) and the loading screen's progress bar
+(`6_neon_progress_*.png`). NX skins fall back to this folder for art they lack,
+so these are new names; no existing file in `Graphics/` changed for them.
+`tools/skingen/neon_startup.py` draws them from the approved mockup; the drum is
+the mockup's own painting, kept in `tools/skingen/source/neon_drum.png`.
+
+Screen positions live in `StartupNeonLayout` (`DTXMania.Game/Lib/UI/Layout/`).
+
+| File (`1_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `ring.png` | 1280x720 | drawn at (0, 0) over the sky: dimming, ring glow, 120 ticks and the drum |
+| `dial.png` | 434x434 | centred on (640, 319): the ring's cyan and violet arcs, turned about that point once every 14 seconds |
+| `wordmark.png` | 872x272 | drawn at (192, 248): the DTXManiaCX logo with its slash and shadows |
+
 ## Neon loading screen
 
 `Transition.Layout=neon` (set in this skin's `Theme.ini`) asks for the loading

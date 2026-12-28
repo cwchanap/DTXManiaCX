@@ -685,6 +685,21 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Startup
+
+        // Art for Startup.Layout=neon, drawn by tools/skingen/neon_startup.py.
+        // 1280x720 full-screen overlay, drawn at (0, 0) above the sky: dimming, the ring with
+        // its ticks and glow, and the drum.
+        public const string NeonStartupRing = "Graphics/1_neon_ring.png";
+
+        // 434x434, centred on (640, 319) and turned about that point: the ring's two arcs.
+        public const string NeonStartupDial = "Graphics/1_neon_dial.png";
+
+        // 872x272, drawn at (192, 248): the DTXManiaCX logo.
+        public const string NeonStartupWordmark = "Graphics/1_neon_wordmark.png";
+
+        #endregion
+
         #region CX Neon Song Transition
 
         // Art for Transition.Layout=neon, drawn by tools/skingen/neon_song_transition.py.
@@ -1028,6 +1043,9 @@ namespace DTXMania.Game.Lib.Resources
                 NeonRankC,
                 NeonRankD,
                 NeonRankE,
+                NeonStartupRing,
+                NeonStartupDial,
+                NeonStartupWordmark,
                 NeonTransitionSplit,
                 NeonTransitionDisk,
                 NeonTransitionJacketFrame,

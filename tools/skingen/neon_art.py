@@ -273,12 +273,57 @@ def text_mask(art: Art, text: str, font, size: float, x: float, baseline: float,
     return mask
 
 
+def outline(mask: Image.Image, width: float) -> Image.Image:
+    """CSS -webkit-text-stroke: a band of that width astride the glyph's edge."""
+    size = 2 * round(width / 2 * SUPERSAMPLE) + 1
+    return ImageChops.subtract(mask.filter(ImageFilter.MaxFilter(size)),
+                               mask.filter(ImageFilter.MinFilter(size)))
+
+
 def _font(path: str, variation: str = None):
     # Basic layout keeps the output the same with or without libraqm.
     font = ImageFont.truetype(path, EM, layout_engine=ImageFont.Layout.BASIC)
     if variation:
         font.set_variation_by_name(variation)
     return font
+
+
+# --- pieces shared by the startup and loading art ---------------------------
+
+def tick_ring(art: Art, box: float) -> Image.Image:
+    """The mockup's ring of 120 ticks about the middle of a square art. box is the side
+    of the CSS pseudo-element, which is masked to 60-69% of its farthest corner."""
+    size = art.image.size
+    n = 512
+    profile = Image.new("L", (n, n))
+    pixels = profile.load()
+    box_half = box / 2
+    aw, ah = art.width, art.height
+
+    for y in range(n):
+        ny = ((y + 0.5) / n * ah - ah / 2) / box_half
+        for x in range(n):
+            nx = ((x + 0.5) / n * aw - aw / 2) / box_half
+            d = math.hypot(nx, ny) / math.sqrt(2)
+            if d <= 0.60 or d >= 0.69:
+                value = 0
+            elif d < 0.61:
+                value = (d - 0.60) / 0.01
+            elif d <= 0.68:
+                value = 1
+            else:
+                value = (0.69 - d) / 0.01
+            pixels[x, y] = round(255 * value)
+    ring = profile.resize(size, Image.Resampling.LANCZOS)
+
+    ticks = Image.new("L", size)
+    draw = ImageDraw.Draw(ticks)
+    cx, cy = aw / 2 * SUPERSAMPLE, ah / 2 * SUPERSAMPLE
+    r = 265 / 533 * box * SUPERSAMPLE
+    for i in range(120):
+        start = i * 3 - 90
+        draw.pieslice([cx - r, cy - r, cx + r, cy + r], start, start + 0.45, fill=255)
+    return ImageChops.multiply(ticks, ring)
 
 
 # --- pieces shared by the header and footer art ----------------------------

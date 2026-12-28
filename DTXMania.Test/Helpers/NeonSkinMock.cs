@@ -97,6 +97,18 @@ internal sealed class NeonSkinMock
         NeonConstants("Graphics/5_neon_").Concat(SharedArt);
 
     /// <summary>
+    /// Every startup screen file it must load: its own 1_neon_* files, the song select sky and
+    /// the progress bar it shares with the loading screen.
+    /// </summary>
+    public static IEnumerable<string> StartupArtFiles() => new[]
+    {
+        TexturePath.NeonBackground,
+        TexturePath.NeonTransitionProgressTrack,
+        TexturePath.NeonTransitionProgressFill,
+        TexturePath.NeonTransitionProgressStripes
+    }.Concat(NeonConstants("Graphics/1_neon_"));
+
+    /// <summary>
     /// Every loading screen file it must load: its own 6_neon_* files, the song select sky
     /// and title swoosh, and the shared UI icon sheet. No pads or other song select art.
     /// </summary>
@@ -212,8 +224,8 @@ internal sealed class NeonSkinMock
     {
         var resources = new Mock<IResourceManager>();
         var known = SongSelectArtFiles().Concat(LoadingArtFiles()).Concat(ResultArtFiles())
-            .Concat(PerformanceArtFiles()).Concat(TabArtFiles()).Concat(ConfigArtFiles())
-            .Concat(DrumMappingArtFiles()).ToHashSet();
+            .Concat(PerformanceArtFiles()).Concat(TabArtFiles()).Concat(StartupArtFiles())
+            .Concat(ConfigArtFiles()).Concat(DrumMappingArtFiles()).ToHashSet();
         // One setup for all files: Moq is slow at dozens of setups with an out parameter.
         resources.Setup(r => r.TryLoadTexture(It.IsAny<string>(), out It.Ref<ITexture>.IsAny))
             .Returns(new TryLoadTextureResult((string path, out ITexture texture) =>

@@ -18,7 +18,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from neon_art import (
     Art, Color, EM, FOOTER_BAR, FOOTER_STRIKE, RANK_DIR, RANKS, REPO_ROOT, SUPERSAMPLE,
-    _font, box_shadow, cast_shadow, color_at, fit_badge, header as header_bar, neon_line,
+    _font, box_shadow, cast_shadow, color_at, fit_badge, header as header_bar, neon_line, outline,
     pad_cap, rotate, skew, slanted_bar, text_mask,
 )
 
@@ -155,13 +155,6 @@ OUTCOME_ORIGIN = (28, 335)
 OUTCOME_SIZE = (500, 170)
 
 
-def _outline(mask: Image.Image, width: float) -> Image.Image:
-    """CSS -webkit-text-stroke: a band of that width astride the glyph's edge."""
-    size = 2 * round(width / 2 * SUPERSAMPLE) + 1
-    return ImageChops.subtract(mask.filter(ImageFilter.MaxFilter(size)),
-                               mask.filter(ImageFilter.MinFilter(size)))
-
-
 def _text_shadows(layer: Image.Image, shadows) -> Image.Image:
     """CSS text-shadow: (colour, sigma, dx, dy) listed from the bottom one up."""
     result = Image.new("RGBA", layer.size)
@@ -187,7 +180,7 @@ def marker_lettering(text: str, kern=None) -> Image.Image:
                      444.0, 0, kern)
     words = art.layer()
     art.paint("#f2f7ff", mask, words)
-    art.paint("#ffdb74", _outline(mask, 1), words)
+    art.paint("#ffdb74", outline(mask, 1), words)
     words = _text_shadows(words, [("#ff5c20", 7.5, 0, 0), ("#962050", 0, -3, 4)])
     art.add(rotate(art, words, -6, centre))
     return art.finish()
@@ -201,7 +194,7 @@ def failed() -> Image.Image:
     mask = text_mask(art, "FAILED", font, 70, left, 443.3, 4, kern)
     words = art.layer()
     art.paint("#ff839c", mask, words)
-    art.paint("#ffe6ed", _outline(mask, 2), words)
+    art.paint("#ffe6ed", outline(mask, 2), words)
     words = _text_shadows(words, [("#f00642", 12, 0, 0), ("#97092e", 0, 0, 5)])
     art.add(skew(art, words, -12, 420.5))
     return art.finish()

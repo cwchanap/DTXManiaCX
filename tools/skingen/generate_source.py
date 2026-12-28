@@ -24,6 +24,7 @@ import neon_gameplay
 import neon_result
 import neon_song_select
 import neon_song_transition
+import neon_startup
 import neon_tab
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -106,7 +107,7 @@ def _save(img: Image.Image, rel: str) -> str:
     os.makedirs(os.path.dirname(path) if os.path.dirname(path) else SOURCE_ROOT, exist_ok=True)
     # The neon art is drawn wholly by code, so a kept copy would only go stale.
     keep = not FORCE_OVERWRITE and not out_rel.startswith(
-        ("4_neon_", "5_neon_", "6_neon_", "7_neon_", "8_neon_", "drumkit_neon_"))
+        ("1_neon_", "4_neon_", "5_neon_", "6_neon_", "7_neon_", "8_neon_", "drumkit_neon_"))
     if os.path.isfile(path) and keep and out_rel not in _ALWAYS_REGENERATE:
         return out_rel
     # Ensure parent for nested? all are flat under Graphics/
@@ -866,6 +867,9 @@ def build_all() -> Dict[str, str]:
 
     # --- CX Neon loading screen (DTXCX-97) ---
     neon_song_transition.build(put)
+
+    # --- CX Neon startup screen (DTXCX-88) ---
+    neon_startup.build(put)
 
     # --- CX Neon Lanes gameplay (DTXCX-93) ---
     neon_gameplay.build(put, LANE_COLORS)

@@ -143,6 +143,10 @@ public sealed class NeonSongSelectSmokeTests
                 Assert.DoesNotContain(
                     process.StandardOutput.Split('\n'),
                     line => line.Contains("CX Neon gameplay screen unavailable", StringComparison.Ordinal));
+                // Startup scans this small library too fast to catch, so the log speaks for it too.
+                Assert.DoesNotContain(
+                    process.StandardOutput.Split('\n'),
+                    line => line.Contains("CX Neon startup screen unavailable", StringComparison.Ordinal));
                 // Loading lasts about 3 s, too short to rely on catching; the log proves it ran.
                 Assert.Contains("Stage transition to SongTransition completed", process.StandardOutput);
                 // The bundled skin has the loading art and font, so the Neon view must not fall back.
