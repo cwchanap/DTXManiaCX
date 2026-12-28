@@ -36,7 +36,7 @@ Non-goals:
 `Startup.Layout=neon` in `System/Theme.ini`; the default is `classic`. The rules are those of the loading screen (DTXCX-97):
 
 - The key is read once per activation. The skin is set before this stage starts, so an NX skin never shows a Neon frame.
-- If a texture or font is missing, or drawing fails, the stage logs one line, `CX Neon startup screen unavailable`, and uses `classic`. There is no half-drawn state, and startup goes on.
+- If a texture or font is missing, a font loads in another size than its baked one, or drawing fails, the stage logs one line, `CX Neon startup screen unavailable`, and uses `classic`. There is no half-drawn state, and startup goes on. The classic fonts are loaded only when that layout is used.
 - NX skins fall back to CX Neon's files for art they lack. So new art gets new names (`1_neon_*`), and no existing file in `System/Graphics/` changes.
 
 ### 2. Structure
@@ -64,7 +64,7 @@ Only two of the ten steps take time: opening the library and the song step. The 
 | 07 | `Checking songs` until the stage knows whether a scan is needed. Then `Scanning songs`, or `Loading saved songs` when the saved library is used. While the scan stores its results, the name of that operation, such as `Saving songs`; the file name then goes away and the chart count stays |
 | 08 to 10 | Building playlists, Saving library, Ready |
 
-`Loading saved songs` needs one new fact: the worker that picks between scan and saved library reports its choice to the update thread, through the same scope that already carries its results. The decision itself does not change.
+The last two texts need one new fact: the worker that picks between scan and saved library reports its choice, either way, to the update thread through the same scope that already carries its results. The decision itself does not change.
 
 ### 4. What the screen shows
 
@@ -74,7 +74,7 @@ Only two of the ten steps take time: opening the library and the song step. The 
 | Ring, drum, logo | Fixed pictures at the mockup's places. The inner two arcs turn once in 14 seconds, by elapsed time |
 | Status and step | Left and right above the bar, `07 / 10` with the first number white |
 | Bar | Slanted and segmented, the same bar as on the loading screen at another size |
-| Detail line (added) | Only at step 07 of a scan. Left: folder and file being read. Right: `3,818 charts`, the number found so far |
+| Detail line (added) | Only at step 07 of a scan. Left: folder and file being read. Right: `3,818 charts`, the number found so far. Reports from the storing part carry other totals in the same field, so the count comes only from reports that name a file |
 | Version (added) | Small, bottom right |
 
 - **Why the added texts.** The ticket asks to keep diagnostics accessible and to check Japanese and long names, but the mockup shows neither. The detail line and version cover both in the mockup's own style. The old list of finished phases goes away on this layout, because the step counter says the same. Warnings still go to the log file, as today.
@@ -101,11 +101,11 @@ The logo is drawn from Kanit Black and Permanent Marker, both already in the rep
 
 ### 7. Shared files
 
-The other three Neon tickets add to some of the same files. This PR only adds lines there, so a merge conflict is solved by keeping both sides:
+The other three Neon tickets add to some of the same files. This PR only adds lines there. After a merge conflict, keep the entries of both sides and run `skingen` again instead of merging its output by hand:
 
 - `TexturePath.cs`, `System/Theme.ini`, `System/README.md`, `tools/README.md`
 - `tools/skingen/`: `manifest.json`, `generate_source.py` and `skingen.py` (the `1_neon_` prefix), `test_skingen.py`
-- Tests: `NeonSkinMock.cs`, `TexturePathTests.cs`, `CxNeonPackTests.cs`, `NeonSongSelectSmokeTests.cs`
+- Tests: `NeonSkinMock.cs`, `TexturePathTests.cs`, `CxNeonPackTests.cs`. `NeonSongSelectSmokeTests.cs` is touched by this PR only
 
 Existing shared code changes in one place only: the bar leaves `NeonSongTransitionView` and `SongTransitionNeonLayout` (section 5). None of the other three plans needs to wait for this one. DTXCX-89 confirmed that it needs neither the logo nor the bar.
 
