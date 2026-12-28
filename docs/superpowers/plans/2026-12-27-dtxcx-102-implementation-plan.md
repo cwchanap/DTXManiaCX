@@ -26,10 +26,10 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 2: Notation geometry and ink
 
-- [ ] `NotationGeometry` as in the table of spec section 2, with today's numbers as the default and glyph size and staff step kept apart. `NotationStripLayout` and `TabHitEffects` use it.
-- [ ] Take `NotationInk` out of `NotationStripRenderer`, together with the check that the loaded notation font has every glyph. Engraved noteheads keep their notes, and their colour is an input.
-- [ ] `TabHitEffects` gets the channel of the judged note and keeps a colour per burst. One lookup by channel serves noteheads and bursts.
-- [ ] Tests:
+- [x] `NotationGeometry` as in the table of spec section 2, with today's numbers as the default and glyph size and staff step kept apart. `NotationStripLayout` and `TabHitEffects` use it.
+- [x] Take `NotationInk` out of `NotationStripRenderer`, together with the check that the loaded notation font has every glyph. Engraved noteheads keep their notes, and their colour is an input.
+- [x] `TabHitEffects` gets the channel of the judged note and keeps a colour per burst. One lookup by channel serves noteheads and bursts.
+- [x] Tests:
   - With the default geometry, all existing notation, strip and hit effect tests pass unchanged.
   - With the Neon geometry, all ten pads and the open hi-hat sit at the mockup's staff heights, and note, legend row and burst share the same height.
   - A notehead is centred on x 220 at its own time at 50%, 100% and 400% scroll speed. In a chord of short notes with a normal, a cross and a circled head, the lowest is centred and the others are within 2 px.

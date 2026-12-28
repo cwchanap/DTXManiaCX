@@ -33,11 +33,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Maps a diatonic staff step to strip y: step 0 is the E4 bottom line, each +1 step is 10px up.
+        /// Maps a diatonic staff step to y on the first Tab strip: step 0 is the E4 bottom line,
+        /// each +1 step is 10px up.
         /// </summary>
         public static float StaffStepToY(int staffStep)
         {
-            return PerformanceUILayout.NotationStrip.E4LineY - staffStep * PerformanceUILayout.NotationStrip.DiatonicStep;
+            return NotationGeometry.First.StepToY(staffStep);
         }
 
         /// <summary>
@@ -122,23 +123,25 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // The notation beat (quarter note) is 48 ticks per NotationQuantizer's grid.
         private const int BeatTicks = 48;
 
-        // Ledger lines span 1.7 staff spaces, wide enough for every baked notehead shape.
-        private const float LedgerLineWidthPx = 34f;
+        // Glyph metrics are in staff spaces; the baked font fixes their size on every strip.
+        private const float GlyphSpace = PerformanceUILayout.NotationStrip.StaffSpace;
 
         // Fixed-length partial beam stub; flat beams only, so a constant stub suffices.
         private const float PartialBeamStubPx = 8f;
 
         /// <summary>
         /// Engraves one measure into strip-space anchors: noteheads at their staff steps, one shared
-        /// up-stem per chord (x from the lowest head's Bravura StemUpSE, top at highest step + 7,
+        /// up-stem per chord (x from the lowest head's Bravura StemUpSE, top one stem length above the highest,
         /// extended to the beam for beamed groups), flat horizontal beams, rest glyphs, the tuplet
         /// numeral, ledger lines outside steps 0..8, and flags for isolated short notes. Whole notes
         /// and rests carry no stem. Ordinary beaming groups consecutive non-tuplet short notes inside
         /// one 48-tick beat without crossing rests; each <see cref="NotationTuplet"/> is its own group
         /// and may cross beat boundaries. Display values for tuplet slots derive from SlotTicks * 3 / 2.
         /// </summary>
-        internal static NotationStripMeasureEngraving EngraveMeasure(NotationMeasure measure)
+        internal static NotationStripMeasureEngraving EngraveMeasure(
+            NotationMeasure measure, NotationGeometry? geometry = null)
         {
+            geometry ??= NotationGeometry.First;
             var glyphs = new List<NotationStripGlyphAnchor>();
             var rects = new List<NotationStripRectAnchor>();
             var group = new List<EngravedNote>();
@@ -148,7 +151,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             {
                 if (group.Count == 0)
                     return;
-                EngraveBeamGroup(group, glyphs, rects);
+                EngraveBeamGroup(geometry, group, group.Min(n => n.NaturalTopY), glyphs, rects);
                 group.Clear();
             }
 
@@ -159,15 +162,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 if (tuplet != null)
                 {
                     FlushOrdinaryGroup();
-                    EngraveTuplet(measure.Entries, tuplet, glyphs, rects);
+                    EngraveTuplet(geometry, measure.Entries, tuplet, glyphs, rects);
                     i += tuplet.Count;
                     continue;
                 }
 
                 NotationEntry entry = measure.Entries[i];
                 NoteValue value = NotationGlyphs.FromTicks(entry.DurationTicks);
-                EngraveEntryGlyphs(entry, value, glyphs, rects);
-                EngravedNote? note = CreateEngravedNote(entry, value);
+                EngraveEntryGlyphs(geometry, entry, value, glyphs, rects);
+                EngravedNote? note = CreateEngravedNote(geometry, entry, value);
 
                 if (note is { } beamable && NotationGlyphs.Flag(value) is not null)
                 {
@@ -185,7 +188,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     if (note is { } stemmed)
                     {
                         // Quarter/half: a stem at the natural top, no beam and no flag.
-                        rects.Add(StemRect(stemmed.TimeMs, stemmed.StemDx, stemmed.NaturalTopY, stemmed.StemBottomY));
+                        rects.Add(StemRect(geometry, stemmed, stemmed.NaturalTopY));
                     }
                 }
 
@@ -222,9 +225,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return LabelDisplayOrder
                 .Select(pair => new NotationStripLabelAnchor(
                     pair.Label,
-                    GetChannelLabelY(pair.Channel),
-                    DTXChartParser.TryGetLane(pair.Channel, out var lane) ? lane : -1,
-                    Outer: DrumStaffMapping.GetPosition(pair.Channel).StaffStep % 2 == 0))
+                    DrumStaffMapping.GetPosition(pair.Channel).StaffStep,
+                    DTXChartParser.TryGetLane(pair.Channel, out var lane) ? lane : -1))
                 .ToArray();
         }
 
@@ -254,6 +256,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         };
 
         private static void EngraveTuplet(
+            NotationGeometry geometry,
             IReadOnlyList<NotationEntry> entries,
             NotationTuplet tuplet,
             List<NotationStripGlyphAnchor> glyphs,
@@ -267,49 +270,51 @@ namespace DTXMania.Game.Lib.Stage.Performance
             for (int s = 0; s < tuplet.Count; s++)
             {
                 NotationEntry entry = entries[tuplet.StartIndex + s];
-                EngraveEntryGlyphs(entry, value, glyphs, rects);
-                if (CreateEngravedNote(entry, value) is { } note)
+                EngraveEntryGlyphs(geometry, entry, value, glyphs, rects);
+                if (CreateEngravedNote(geometry, entry, value) is { } note)
                     notes.Add(note);
             }
+
+            // The numeral stays below the geometry's limit, and the beam or stems below the numeral.
+            var metrics = NotationGlyphs.GetMetrics(NotationGlyph.Tuplet3);
+            float highestTopY = geometry.TripletNumberTop + metrics.Height * GlyphSpace + geometry.TripletGap;
+            float topY = Math.Max(notes.Min(n => n.NaturalTopY), highestTopY);
 
             // The whole tuplet is one beaming group, even across rest slots and beat boundaries;
             // quarter/half display values keep natural stems with no beams.
             if (NotationGlyphs.Flag(value) is not null)
             {
                 if (notes.Count > 0)
-                    EngraveBeamGroup(notes, glyphs, rects);
+                    EngraveBeamGroup(geometry, notes, topY, glyphs, rects);
             }
             else
             {
                 foreach (var note in notes)
-                    rects.Add(StemRect(note.TimeMs, note.StemDx, note.NaturalTopY, note.StemBottomY));
+                    rects.Add(StemRect(geometry, note, Math.Max(note.NaturalTopY, topY)));
             }
 
-            // One numeral above the group: bottom edge one staff space above the highest beam/stem top,
+            // One numeral above the group: bottom edge one gap above the highest beam/stem top,
             // centered over the first-to-last note span.
-            var metrics = NotationGlyphs.GetMetrics(NotationGlyph.Tuplet3);
-            float staffSpace = PerformanceUILayout.NotationStrip.StaffSpace;
-            float beamTopY = notes.Min(n => n.NaturalTopY);
-            float originY = beamTopY - staffSpace + metrics.BBoxSW.Y * staffSpace;
-            float midDx = (notes[0].StemDx + notes[^1].StemDx + PerformanceUILayout.NotationStrip.StemThickness) / 2f;
+            float originY = topY - geometry.TripletGap + metrics.BBoxSW.Y * GlyphSpace;
+            float midDx = (notes[0].StemDx + notes[^1].StemDx + geometry.StemThickness) / 2f;
             double midTimeMs = (notes[0].TimeMs + notes[^1].TimeMs) / 2.0;
             glyphs.Add(new NotationStripGlyphAnchor(
-                midTimeMs, NotationGlyphs.ToChar(NotationGlyph.Tuplet3), midDx - metrics.Width * staffSpace / 2f, originY));
+                midTimeMs, NotationGlyphs.ToChar(NotationGlyph.Tuplet3), midDx - metrics.Width * GlyphSpace / 2f, originY));
         }
 
         /// <summary>
-        /// Draws one beaming group: stems up to a shared flat beam top (the group's highest natural
-        /// stem top), the primary beam across the group, secondary levels over runs of notes short
+        /// Draws one beaming group: stems up to a shared flat beam top, the primary beam across the group, secondary levels over runs of notes short
         /// enough, partial stubs for isolated notes at a level, or a flag when the group is a single note.
         /// </summary>
         private static void EngraveBeamGroup(
+            NotationGeometry geometry,
             IReadOnlyList<EngravedNote> notes,
+            float beamTopY,
             List<NotationStripGlyphAnchor> glyphs,
             List<NotationStripRectAnchor> rects)
         {
-            float beamTopY = notes.Min(n => n.NaturalTopY);
             foreach (var note in notes)
-                rects.Add(StemRect(note.TimeMs, note.StemDx, beamTopY, note.StemBottomY));
+                rects.Add(StemRect(geometry, note, beamTopY));
 
             if (notes.Count == 1)
             {
@@ -317,12 +322,12 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 return;
             }
 
-            rects.Add(BeamRect(notes[0], notes[^1], beamTopY));
+            rects.Add(BeamRect(geometry, notes[0], notes[^1], beamTopY));
 
             int maxBeams = notes.Max(n => BeamCount(n.Value));
             for (int level = 2; level <= maxBeams; level++)
             {
-                float levelY = beamTopY + (level - 1) * PerformanceUILayout.NotationStrip.BeamLevelSpacing;
+                float levelY = beamTopY + (level - 1) * geometry.BeamLevelSpacing;
                 int runStart = -1;
                 for (int i = 0; i <= notes.Count; i++)
                 {
@@ -334,15 +339,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                     if (i - runStart >= 2)
                     {
-                        rects.Add(BeamRect(notes[runStart], notes[i - 1], levelY));
+                        rects.Add(BeamRect(geometry, notes[runStart], notes[i - 1], levelY));
                     }
                     else
                     {
                         // Partial beam: stub toward a neighbor; right when one follows, else left.
                         EngravedNote stub = notes[runStart];
                         rects.Add(runStart < notes.Count - 1
-                            ? new NotationStripRectAnchor(stub.TimeMs, null, stub.StemDx, stub.StemDx + PartialBeamStubPx, levelY, PerformanceUILayout.NotationStrip.BeamThickness)
-                            : new NotationStripRectAnchor(stub.TimeMs, null, stub.StemDx - PartialBeamStubPx, stub.StemDx, levelY, PerformanceUILayout.NotationStrip.BeamThickness));
+                            ? new NotationStripRectAnchor(stub.TimeMs, null, stub.StemDx, stub.StemDx + PartialBeamStubPx, levelY, geometry.BeamThickness)
+                            : new NotationStripRectAnchor(stub.TimeMs, null, stub.StemDx - PartialBeamStubPx, stub.StemDx, levelY, geometry.BeamThickness));
                     }
 
                     runStart = -1;
@@ -362,10 +367,11 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 ?? throw new InvalidOperationException($"Glyph {flag.Value} has no StemUpNW anchor.");
             glyphs.Add(new NotationStripGlyphAnchor(
                 note.TimeMs, NotationGlyphs.ToChar(flag.Value), note.StemDx,
-                stemTopY + nw.Y * PerformanceUILayout.NotationStrip.StaffSpace));
+                stemTopY + nw.Y * GlyphSpace));
         }
 
         private static void EngraveEntryGlyphs(
+            NotationGeometry geometry,
             NotationEntry entry,
             NoteValue value,
             List<NotationStripGlyphAnchor> glyphs,
@@ -373,36 +379,56 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             if (entry.IsRest)
             {
-                glyphs.Add(new NotationStripGlyphAnchor(entry.TimeMs, NotationGlyphs.ToChar(NotationGlyphs.Rest(value)), 0f, RestOriginY(value)));
+                var rest = NotationGlyphs.Rest(value);
+                glyphs.Add(new NotationStripGlyphAnchor(
+                    entry.TimeMs, NotationGlyphs.ToChar(rest), StartDx(geometry, rest), RestOriginY(geometry, value)));
                 return;
             }
 
+            float headDx = ChordDx(geometry, entry, value);
             foreach (var head in entry.Heads)
             {
                 var glyph = NotationGlyphs.Notehead(head.Position.Shape, value);
-                glyphs.Add(new NotationStripGlyphAnchor(entry.TimeMs, NotationGlyphs.ToChar(glyph), 0f, StaffStepToY(head.Position.StaffStep)));
-                EngraveLedgerLines(head, glyph, entry.TimeMs, rects);
+                glyphs.Add(new NotationStripGlyphAnchor(
+                    entry.TimeMs, NotationGlyphs.ToChar(glyph), headDx, geometry.StepToY(head.Position.StaffStep), head.Notes));
+                EngraveLedgerLines(geometry, head, glyph, headDx, entry.TimeMs, rects);
             }
         }
+
+        // A chord moves as a whole, by half of its lowest head: the stem joins that one.
+        private static float ChordDx(NotationGeometry geometry, NotationEntry entry, NoteValue value) =>
+            StartDx(geometry, NotationGlyphs.Notehead(LowestHead(entry).Position.Shape, value));
+
+        private static float StartDx(NotationGeometry geometry, NotationGlyph glyph)
+        {
+            if (!geometry.CentersNotes)
+                return 0f;
+            var metrics = NotationGlyphs.GetMetrics(glyph);
+            return -(metrics.BBoxSW.X + metrics.Width / 2f) * GlyphSpace;
+        }
+
+        private static NotationHead LowestHead(NotationEntry entry) => entry.Heads.MinBy(h => h.Position.StaffStep)!;
 
         /// <summary>
         /// Rest y from Bravura metrics: the whole rest hangs below the D5 line (glyph top on the line),
         /// the half rest sits on the B4 line (glyph bottom on the line), every other rest's origin sits
         /// on the B4 line.
         /// </summary>
-        private static float RestOriginY(NoteValue value)
+        private static float RestOriginY(NotationGeometry geometry, NoteValue value)
         {
-            float staffSpace = PerformanceUILayout.NotationStrip.StaffSpace;
+            float middleLineY = geometry.StepToY(4);
             if (value == NoteValue.Whole)
-                return PerformanceUILayout.NotationStrip.D5LineY + NotationGlyphs.GetMetrics(NotationGlyph.RestWhole).BBoxNE.Y * staffSpace;
+                return geometry.StepToY(6) + NotationGlyphs.GetMetrics(NotationGlyph.RestWhole).BBoxNE.Y * GlyphSpace;
             if (value == NoteValue.Half)
-                return PerformanceUILayout.NotationStrip.B4LineY + NotationGlyphs.GetMetrics(NotationGlyph.RestHalf).BBoxSW.Y * staffSpace;
-            return PerformanceUILayout.NotationStrip.B4LineY;
+                return middleLineY + NotationGlyphs.GetMetrics(NotationGlyph.RestHalf).BBoxSW.Y * GlyphSpace;
+            return middleLineY;
         }
 
         private static void EngraveLedgerLines(
+            NotationGeometry geometry,
             NotationHead head,
             NotationGlyph glyph,
+            float headDx,
             double timeMs,
             List<NotationStripRectAnchor> rects)
         {
@@ -416,13 +442,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 : StepRange(-2, step, -2);
 
             var metrics = NotationGlyphs.GetMetrics(glyph);
-            float centerDx = metrics.Width * PerformanceUILayout.NotationStrip.StaffSpace / 2f;
-            float halfWidth = LedgerLineWidthPx / 2f;
+            float centerDx = headDx + metrics.Width * GlyphSpace / 2f;
+            float halfWidth = geometry.LedgerWidth / 2f;
             foreach (int ledgerStep in ledgerSteps)
             {
                 rects.Add(new NotationStripRectAnchor(
                     timeMs, null, centerDx - halfWidth, centerDx + halfWidth,
-                    StaffStepToY(ledgerStep), PerformanceUILayout.NotationStrip.StaffLineThickness));
+                    geometry.StepToY(ledgerStep), geometry.LineThickness));
             }
         }
 
@@ -432,38 +458,37 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 yield return s;
         }
 
-        private static EngravedNote? CreateEngravedNote(NotationEntry entry, NoteValue value)
+        private static EngravedNote? CreateEngravedNote(NotationGeometry geometry, NotationEntry entry, NoteValue value)
         {
             // Rests and whole notes carry no stem.
             if (entry.IsRest || value == NoteValue.Whole)
                 return null;
 
-            var lowest = entry.Heads.MinBy(h => h.Position.StaffStep);
+            var lowest = LowestHead(entry);
             int highest = entry.Heads.Max(h => h.Position.StaffStep);
-            var se = NotationGlyphs.GetMetrics(NotationGlyphs.Notehead(lowest!.Position.Shape, value)).StemUpSE
+            var se = NotationGlyphs.GetMetrics(NotationGlyphs.Notehead(lowest.Position.Shape, value)).StemUpSE
                 ?? throw new InvalidOperationException("Non-whole noteheads always expose a StemUpSE anchor.");
 
-            float staffSpace = PerformanceUILayout.NotationStrip.StaffSpace;
             return new EngravedNote(
                 entry.TimeMs,
                 value,
-                se.X * staffSpace,
-                StaffStepToY(lowest.Position.StaffStep) - se.Y * staffSpace,
-                StaffStepToY(highest + 7));
+                ChordDx(geometry, entry, value) + se.X * GlyphSpace,
+                geometry.StepToY(lowest.Position.StaffStep) - se.Y * GlyphSpace,
+                geometry.StepToY(highest) - geometry.StemLength);
         }
 
-        private static NotationStripRectAnchor StemRect(double timeMs, float dx, float topY, float bottomY)
+        private static NotationStripRectAnchor StemRect(NotationGeometry geometry, EngravedNote note, float topY)
         {
             return new NotationStripRectAnchor(
-                timeMs, null, dx, dx + PerformanceUILayout.NotationStrip.StemThickness,
-                topY, bottomY - topY);
+                note.TimeMs, null, note.StemDx, note.StemDx + geometry.StemThickness,
+                topY, note.StemBottomY - topY);
         }
 
-        private static NotationStripRectAnchor BeamRect(EngravedNote first, EngravedNote last, float topY)
+        private static NotationStripRectAnchor BeamRect(NotationGeometry geometry, EngravedNote first, EngravedNote last, float topY)
         {
             return new NotationStripRectAnchor(
-                first.TimeMs, last.TimeMs, first.StemDx, last.StemDx + PerformanceUILayout.NotationStrip.StemThickness,
-                topY, PerformanceUILayout.NotationStrip.BeamThickness);
+                first.TimeMs, last.TimeMs, first.StemDx, last.StemDx + geometry.StemThickness,
+                topY, geometry.BeamThickness);
         }
 
         private static int BeamCount(NoteValue value) => value switch
@@ -499,9 +524,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// <summary>
     /// One SMuFL glyph placement (notehead, rest, flag, tuplet numeral). At draw time the glyph
     /// origin renders at (ToScreenX(TimeMs) + DxPx, YPx); Bravura metrics place the ink relative
-    /// to that origin. Glyphs render at the DepthGlyphs layer.
+    /// to that origin. Glyphs render at the DepthGlyphs layer. A notehead carries its notes.
     /// </summary>
-    internal readonly record struct NotationStripGlyphAnchor(double TimeMs, char Glyph, float DxPx, float YPx);
+    internal readonly record struct NotationStripGlyphAnchor(
+        double TimeMs, char Glyph, float DxPx, float YPx, IReadOnlyList<Note>? Notes = null);
 
     /// <summary>
     /// One filled strip-space rectangle (stem, beam, ledger line). Left edge at
@@ -523,7 +549,13 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// label answers to (HPA-509): key flashes and judgements select their label by this
     /// identity, never by label text. Outer marks a staff-line row drawn in the outer column.
     /// </summary>
-    internal readonly record struct NotationStripLabelAnchor(string Text, float YPx, int Lane, bool Outer);
+    internal readonly record struct NotationStripLabelAnchor(string Text, int StaffStep, int Lane)
+    {
+        /// <summary>The row on the first Tab strip.</summary>
+        public float YPx => NotationStripLayout.StaffStepToY(StaffStep);
+
+        public bool Outer => StaffStep % 2 == 0;
+    }
 
     /// <summary>Engraving for one measure: glyph placements plus filled rectangles.</summary>
     internal sealed record NotationStripMeasureEngraving(

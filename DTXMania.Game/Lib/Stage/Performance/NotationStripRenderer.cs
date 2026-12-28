@@ -29,8 +29,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// </summary>
     internal sealed class NotationStripRenderer : IDisposable
     {
-        // Font family keys resolved by ManagedFont (path-independent).
-        private const string BravuraFontFamily = "Bravura-Notation";
+        // Font family key resolved by ManagedFont (path-independent).
         private const string LabelFontFamily = "ShareTechMono";
 
         // Task 0 specimen: ShareTechMono-14 at 0.7 (~10px labels) stays sharp and fits the
@@ -38,32 +37,22 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const float LabelFontScale = 0.7f;
 
         private readonly IResourceManager _resourceManager;
-        private readonly NotationChart _chart;
-        private readonly IReadOnlyList<MeasureLine> _measureLines;
         private readonly SkinPalette _palette;
         private readonly TabModeArt _art;
 
-        // Engraving is pure over the immutable chart, so each measure is engraved at
-        // most once; re-engraving every visible measure each frame was steady GC churn.
-        private readonly Dictionary<int, NotationStripMeasureEngraving> _engravingCache = new();
-
-        // Staff line ys, key-column labels and barline anchors are pure functions of the
+        // Staff line ys and key-column labels are pure functions of the
         // immutable chart constants; precompute them once instead of reallocating the
         // LINQ-built arrays/lists every frame.
         private readonly IReadOnlyList<float> _staffLineYs;
         private readonly IReadOnlyList<NotationStripLabelAnchor> _keyColumnLabels;
         private readonly Rectangle[] _keyCapRects;
-        private readonly NotationStripAnchor[] _barlineAnchors;
 
         // Label draw positions depend only on the fixed label font, so they are measured
         // once on the first draw instead of every frame.
         private Vector2[]? _labelPositions;
 
-        // SMuFL glyph chars are a small fixed set; cache one string per char so drawing
-        // a glyph doesn't allocate a fresh single-char string every frame.
-        private readonly Dictionary<char, string> _glyphStrings = new();
-
         private IFont? _bravuraFont;
+        private NotationInk? _ink;
         private IFont? _labelFont;
         private Texture2D? _whiteTexture;
 
@@ -94,8 +83,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
             Texture2D? whitePixel = null)
         {
             _resourceManager = resourceManager ?? throw new ArgumentNullException(nameof(resourceManager));
-            _chart = chart ?? throw new ArgumentNullException(nameof(chart));
-            _measureLines = measureLines ?? throw new ArgumentNullException(nameof(measureLines));
+            ArgumentNullException.ThrowIfNull(chart);
+            ArgumentNullException.ThrowIfNull(measureLines);
             _palette = palette ?? SkinPalette.Default;
             _art = art ?? TabModeArt.None;
             _whiteTexture = whitePixel;
@@ -105,30 +94,17 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _keyCapRects = new Rectangle[_keyColumnLabels.Count];
             for (int i = 0; i < _keyCapRects.Length; i++)
                 _keyCapRects[i] = NotationStripLayout.GetKeyCapRect(_keyColumnLabels[i]);
-            // One barline anchor per measure; MeasureLines[^1] is only an end bound.
-            _barlineAnchors = new NotationStripAnchor[Math.Max(0, measureLines.Count - 1)];
-            for (int i = 0; i < _barlineAnchors.Length; i++)
-            {
-                _barlineAnchors[i] = new NotationStripAnchor(
-                    measureLines[i].TimeMs,
-                    dxPx: 0f,
-                    yPx: NotationStrip.StaffTopY);
-            }
-
             try
             {
-                _bravuraFont = _resourceManager.LoadFont(
-                    BravuraFontFamily, (int)NotationStrip.BravuraFontSizePt);
+                _bravuraFont = NotationInk.LoadFont(_resourceManager);
                 _labelFont = _resourceManager.LoadFont(
                     LabelFontFamily, (int)NotationStrip.LabelFontSize);
 
                 // LoadFont silently falls back to NotoSerifJP when the Bravura asset is missing
                 // or partial, so coverage must be verified on the returned font before use.
-                // A null Bravura font — reachable when fallback font creation fails — null-refs
-                // here and takes the catch path below, releasing whatever was acquired inside the
-                // constructor — the original ownership path, including where a release failure
-                // surfaces.
-                if (!NotationGlyphs.IsComplete(_bravuraFont!.SupportsCharacter))
+                if (NotationInk.HasEveryGlyph(_bravuraFont))
+                    _ink = new NotationInk(_bravuraFont, chart, measureLines, NotationGeometry.First);
+                else
                     ReleaseResources();
             }
             catch
@@ -143,26 +119,23 @@ namespace DTXMania.Game.Lib.Stage.Performance
         /// </summary>
         public void Draw(SpriteBatch spriteBatch, double nowMs, int speedPercent)
         {
-            // Mirrors IsReady on checked locals so the fonts thread through the
-            // draw helpers without re-reading the nullable fields per helper.
-            var bravura = _bravuraFont;
+            // Mirrors IsReady on checked locals.
+            var ink = _ink;
             var label = _labelFont;
-            if (_disposed || bravura == null || label == null
+            if (_disposed || ink == null || label == null
                 || spriteBatch == null || speedPercent <= 0)
                 return;
 
             if (_whiteTexture == null && (_whiteTextureResource != null || !EnsureWhiteTexture() || _whiteTexture == null))
                 return;
 
-            double pxPerMs = NotationStrip.ScrollPixelsPerMs * (speedPercent / 100.0);
-            double leftMs = nowMs + (NotationStrip.StripLeft - NotationStrip.HitMarkerX) / pxPerMs;
-            double rightMs = nowMs + (NotationStrip.StripRight - NotationStrip.HitMarkerX) / pxPerMs;
-
             DrawBackground(spriteBatch);
             DrawStaffLines(spriteBatch);
-            DrawBarlines(spriteBatch, leftMs, rightMs, nowMs, speedPercent);
+            ink.DrawBarlines(
+                spriteBatch, _whiteTexture, nowMs, speedPercent, NotationStrip.StaffTopY, NotationStrip.StaffBottomY,
+                (int)NotationStrip.BarlineThickness, _palette.TextTertiary);
             DrawHitMarker(spriteBatch);
-            DrawMeasures(spriteBatch, bravura, leftMs, rightMs, nowMs, speedPercent);
+            ink.DrawNotes(spriteBatch, _whiteTexture, nowMs, speedPercent, _palette.TextPrimary);
             DrawKeyColumnMask(spriteBatch);
             DrawFrame(spriteBatch);
             DrawKeyCaps(spriteBatch);
@@ -185,6 +158,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             var label = _labelFont;
             var white = _whiteTextureResource;
             _bravuraFont = null;
+            _ink = null;
             _labelFont = null;
             _whiteTextureResource = null;
             _whiteTexture = null;
@@ -259,33 +233,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             }
         }
 
-        private void DrawBarlines(
-            SpriteBatch spriteBatch,
-            double leftMs,
-            double rightMs,
-            double nowMs,
-            int speedPercent)
-        {
-            var window = NotationStripLayout.SelectVisibleMeasures(_measureLines, leftMs, rightMs);
-            for (int i = window.FirstIndex; i <= window.LastIndexInclusive; i++)
-            {
-                var anchor = _barlineAnchors[i];
-                int x = (int)NotationStripLayout.ToScreenX(anchor.TimeMs, nowMs, speedPercent);
-                if (x + NotationStrip.BarlineThickness < NotationStrip.StripLeft || x > NotationStrip.StripRight)
-                    continue;
-
-                DrawRect(
-                    spriteBatch,
-                    new Rectangle(
-                        x,
-                        NotationStrip.StaffTopY,
-                        (int)NotationStrip.BarlineThickness,
-                        NotationStrip.StaffBottomY - NotationStrip.StaffTopY),
-                    _palette.TextTertiary,
-                    NotationStrip.DepthStaffAndBarlines);
-            }
-        }
-
         private void DrawHitMarker(SpriteBatch spriteBatch)
         {
             int height = NotationStrip.StripBottom - NotationStrip.StripTop;
@@ -322,90 +269,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
                     height),
                 _palette.Accent,
                 NotationStrip.DepthHitMarker);
-        }
-
-        private void DrawMeasures(
-            SpriteBatch spriteBatch,
-            IFont bravura,
-            double leftMs,
-            double rightMs,
-            double nowMs,
-            int speedPercent)
-        {
-            var window = NotationStripLayout.SelectVisibleMeasures(_measureLines, leftMs, rightMs);
-            int last = Math.Min(window.LastIndexInclusive, _chart.Measures.Count - 1);
-            for (int i = window.FirstIndex; i <= last; i++)
-            {
-                if (!_engravingCache.TryGetValue(i, out var engraving))
-                {
-                    engraving = NotationStripLayout.EngraveMeasure(_chart.Measures[i]);
-                    _engravingCache[i] = engraving;
-                }
-
-                foreach (var rect in engraving.Rects)
-                    DrawEngravedRect(spriteBatch, rect, nowMs, speedPercent);
-
-                foreach (var glyph in engraving.Glyphs)
-                    DrawEngravedGlyph(spriteBatch, bravura, glyph, nowMs, speedPercent);
-            }
-        }
-
-        private void DrawEngravedRect(
-            SpriteBatch spriteBatch,
-            NotationStripRectAnchor rect,
-            double nowMs,
-            int speedPercent)
-        {
-            float leftX = (float)NotationStripLayout.ToScreenX(rect.TimeMs, nowMs, speedPercent) + rect.StartDxPx;
-            float rightX = rect.EndTimeMs.HasValue
-                ? (float)NotationStripLayout.ToScreenX(rect.EndTimeMs.Value, nowMs, speedPercent) + rect.EndDxPx
-                : leftX - rect.StartDxPx + rect.EndDxPx;
-
-            if (rightX < NotationStrip.StripLeft || leftX > NotationStrip.StripRight)
-                return;
-
-            var destination = new Rectangle(
-                (int)leftX,
-                (int)rect.TopPx,
-                Math.Max(1, (int)(rightX - leftX)),
-                Math.Max(1, (int)rect.HeightPx));
-            DrawRect(spriteBatch, destination, _palette.TextPrimary, NotationStrip.DepthBeamsAndStems);
-        }
-
-        private void DrawEngravedGlyph(
-            SpriteBatch spriteBatch,
-            IFont bravura,
-            NotationStripGlyphAnchor glyph,
-            double nowMs,
-            int speedPercent)
-        {
-            float x = (float)NotationStripLayout.ToScreenX(glyph.TimeMs, nowMs, speedPercent) + glyph.DxPx;
-            if (x > NotationStrip.StripRight || x < -60f) // -60 clears the widest baked glyph (~1.7 staff spaces)
-                return;
-
-            // Task 0 calibration: the SMuFL baseline sits at drawY + LineSpacing / 2, so the
-            // glyph origin lands on the staff position when drawn at y - LineSpacing / 2.
-            float y = glyph.YPx - bravura.LineSpacing / 2f;
-            bravura.DrawString(
-                spriteBatch,
-                GlyphText(glyph.Glyph),
-                new Vector2(x, y),
-                _palette.TextPrimary,
-                0f,
-                Vector2.Zero,
-                Vector2.One,
-                SpriteEffects.None,
-                NotationStrip.DepthGlyphs);
-        }
-
-        private string GlyphText(char glyph)
-        {
-            if (!_glyphStrings.TryGetValue(glyph, out var text))
-            {
-                text = glyph.ToString();
-                _glyphStrings[glyph] = text;
-            }
-            return text;
         }
 
         private void DrawKeyColumnMask(SpriteBatch spriteBatch)
