@@ -35,9 +35,10 @@ public sealed class ObsWebSocketRecorderTests
         using var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await recorder.ConnectAsync(connectTimeout.Token);
 
-        // The timeout starts once the server has StartRecord: on a slow runner it
+        // The short timeout starts once the server has StartRecord: on a slow runner it
         // could otherwise pass before the send, and nothing would need compensation.
-        using var startTimeout = new CancellationTokenSource();
+        // Until then a long one ends the request, so a lost send fails instead of hanging.
+        using var startTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var start = recorder.StartRecordAsync(startTimeout.Token);
         await server.StartRecordReceived.Task.WaitAsync(TimeSpan.FromSeconds(30));
         startTimeout.CancelAfter(TimeSpan.FromMilliseconds(500));
