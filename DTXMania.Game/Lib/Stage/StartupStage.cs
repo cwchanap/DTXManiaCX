@@ -4,6 +4,8 @@ using DTXMania.Game.Lib.Stage;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Config;
+using DTXMania.Game.Lib.Stage.Startup;
+using DTXMania.Game.Lib.UI.Layout;
 using DTXMania.Game.Lib.Update;
 using DTXMania.Game.Lib.Utilities;
 using DTXMania.Game;
@@ -82,6 +84,12 @@ namespace DTXMania.Game.Lib.Stage
         // Loading simulation (since we don't have actual song loading yet)
         private readonly Dictionary<StartupPhase, (string message, double duration)> _phaseInfo;
         private double _phaseStartTime;
+
+        // DTXCX-88: the CX Neon view when the theme asks for it, null on the classic layout,
+        // and the two facts it shows beyond the phase.
+        private NeonStartupView? _neonView;
+        private StartupSongSource _songSource;
+        private StartupScanProgress _scanProgress;
 
         private bool _hasRenderedStartupFrame;
         private bool _titleTransitionRequested;
@@ -358,6 +366,15 @@ namespace DTXMania.Game.Lib.Stage
             _hasRenderedStartupFrame = false;
             _titleTransitionRequested = false;
 
+            // Initialize state; the Neon view shows it from its first frame
+            _elapsedTime = 0;
+            _startupPhase = StartupPhase.SystemSounds;
+            _phaseStartTime = 0;
+            _progressMessages.Clear();
+            _operationPerformedForPhase = null; // Reset per-phase op guard (see PerformPhaseOperationSync)
+            _songSource = StartupSongSource.Undecided;
+            _scanProgress = default;
+
             // Initialize graphics resources
             var graphicsDevice = GetGraphicsDeviceCore();
             _spriteBatch = CreateSpriteBatchCore(graphicsDevice);
@@ -367,45 +384,8 @@ namespace DTXMania.Game.Lib.Stage
 
             try
             {
-                // HPA-796: acquire the cached white pixel once per activation; no private 1×1 texture
-                _whitePixelResource = _resourceManager?.CreateTextureFromColor(Color.White);
-                _whitePixel = _whitePixelResource?.Texture;
-
-                var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
-                var themedFamily = ResolveTextFontFamily(theme);
-                var statusFamily = ResolveStatusFontFamily(theme);
-                var usedThemedFaces = themedFamily.Length > 0 || statusFamily.Length > 0;
-
-                try
-                {
-                    // The manager came from the non-nullable game interface; a null
-                    // manager still throws inside CreateFontCore and the outer catch
-                    // cleans up, exactly as before.
-                    _font = CreateFontCore(_resourceManager!, themedFamily,
-                        ResolveTextFontSize(theme), FontStyle.Regular);
-                    _boldFont = CreateFontCore(_resourceManager!, statusFamily,
-                        ResolveStatusFontSize(theme), FontStyle.Bold);
-                }
-                catch when (usedThemedFaces)
-                {
-                    // Themed faces failed — drop partials and fall back to NotoSerifJP.
-                    ReleaseStartupFonts();
-
-                    _font = CreateFontCore(_resourceManager!, "NotoSerifJP",
-                        ResolveTextFontSize(theme), FontStyle.Regular);
-                    _boldFont = CreateFontCore(_resourceManager!, "NotoSerifJP",
-                        ResolveStatusFontSize(theme), FontStyle.Bold);
-                }
-
-                // Best-effort CJK fallback for Latin-only status faces; never fatal.
-                try
-                {
-                    _statusFallbackFont = CreateStatusFallbackFontCore(_resourceManager, ResolveStatusFontSize(theme));
-                }
-                catch (Exception)
-                {
-                    _statusFallbackFont = null;
-                }
+                if (!StartupNeonLayout.UsesNeonLayout(Theme) || !TryActivateNeonLayout())
+                    ActivateClassicLayout();
             }
             catch
             {
@@ -418,25 +398,95 @@ namespace DTXMania.Game.Lib.Stage
                 throw;
             }
 
-            // Load background texture (DTXManiaNX uses 1_background.jpg)
-
-            // Initialize state
-            _elapsedTime = 0;
-            _startupPhase = StartupPhase.SystemSounds;
-            _phaseStartTime = 0;
-            _progressMessages.Clear();
-            _operationPerformedForPhase = null; // Reset per-phase op guard (see PerformPhaseOperationSync)
-
             // Add initial messages (DTXMania pattern)
             _progressMessages.Add("DTXMania powered by YAMAHA Silent Session Drums");
 
             _game.ReportStartupActivated();
         }
 
+        private void ActivateClassicLayout()
+        {
+            // HPA-796: acquire the cached white pixel once per activation; no private 1×1 texture
+            _whitePixelResource = _resourceManager?.CreateTextureFromColor(Color.White);
+            _whitePixel = _whitePixelResource?.Texture;
+
+            var theme = _resourceManager?.CurrentTheme ?? SkinTheme.Empty;
+            var themedFamily = ResolveTextFontFamily(theme);
+            var statusFamily = ResolveStatusFontFamily(theme);
+            var usedThemedFaces = themedFamily.Length > 0 || statusFamily.Length > 0;
+
+            try
+            {
+                // The manager came from the non-nullable game interface; a null
+                // manager still throws inside CreateFontCore and the outer catch
+                // cleans up, exactly as before.
+                _font = CreateFontCore(_resourceManager!, themedFamily,
+                    ResolveTextFontSize(theme), FontStyle.Regular);
+                _boldFont = CreateFontCore(_resourceManager!, statusFamily,
+                    ResolveStatusFontSize(theme), FontStyle.Bold);
+            }
+            catch when (usedThemedFaces)
+            {
+                // Themed faces failed — drop partials and fall back to NotoSerifJP.
+                ReleaseStartupFonts();
+
+                _font = CreateFontCore(_resourceManager!, "NotoSerifJP",
+                    ResolveTextFontSize(theme), FontStyle.Regular);
+                _boldFont = CreateFontCore(_resourceManager!, "NotoSerifJP",
+                    ResolveStatusFontSize(theme), FontStyle.Bold);
+            }
+
+            // Best-effort CJK fallback for Latin-only status faces; never fatal.
+            try
+            {
+                _statusFallbackFont = CreateStatusFallbackFontCore(_resourceManager, ResolveStatusFontSize(theme));
+            }
+            catch (Exception)
+            {
+                _statusFallbackFont = null;
+            }
+        }
+
+        private bool TryActivateNeonLayout()
+        {
+            var view = NeonStartupView.TryCreate(_resourceManager!, Logger);
+            if (view == null)
+                return false;
+
+            _neonView = view;
+            // The stage is drawn before its first update, so the first frame is made here.
+            return UpdateNeonView();
+        }
+
+        /// <summary>False when the view failed and was given up; the caller loads the classic layout.</summary>
+        private bool UpdateNeonView()
+        {
+            try
+            {
+                _neonView!.Update(
+                    _elapsedTime, NeonStartupContent.Create(_startupPhase, _songSource, _scanProgress));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                GiveUpNeonView(ex);
+                return false;
+            }
+        }
+
+        private void GiveUpNeonView(Exception exception)
+        {
+            _neonView?.Release();
+            _neonView = null;
+            Logger.LogWarning(exception, "CX Neon {Screen} unavailable", NeonStartupView.ScreenName);
+        }
+
         protected override void OnUpdate(double deltaTime)
         {
             _elapsedTime += deltaTime;
             UpdateCurrentPhase();
+            if (_neonView != null && !UpdateNeonView())
+                ActivateClassicLayout();
 
             if (_startupPhase == StartupPhase.Complete
                 && _hasRenderedStartupFrame
@@ -456,15 +506,38 @@ namespace DTXMania.Game.Lib.Stage
             if (spriteBatch == null)
                 return;
 
-            BeginSpriteBatchCore(spriteBatch);
-            DrawStartupContent(spriteBatch);
-            EndSpriteBatchCore(spriteBatch);
+            if (!TryDrawNeonView(spriteBatch))
+            {
+                BeginSpriteBatchCore(spriteBatch);
+                DrawStartupContent(spriteBatch);
+                EndSpriteBatchCore(spriteBatch);
+            }
+
             // Report the first rendered frame exactly once; subsequent draws
             // must not re-emit the startup-frame-rendered notification.
             if (!_hasRenderedStartupFrame)
             {
                 _hasRenderedStartupFrame = true;
                 _game.ReportStartupFrameRendered();
+            }
+        }
+
+        private bool TryDrawNeonView(SpriteBatch spriteBatch)
+        {
+            if (_neonView == null)
+                return false;
+
+            try
+            {
+                _neonView.Draw(spriteBatch);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // The classic background covers what the failed draw left behind.
+                GiveUpNeonView(ex);
+                ActivateClassicLayout();
+                return false;
             }
         }
 
@@ -498,6 +571,8 @@ namespace DTXMania.Game.Lib.Stage
 
             // The activation scope was retired (and pending work dropped) by
             // BaseStage.Deactivate before this hook; only UI resources go here.
+            _neonView?.Release();
+            _neonView = null;
 
             // Release font references (re-acquired on re-activation)
             _font?.RemoveReference();
@@ -527,6 +602,9 @@ namespace DTXMania.Game.Lib.Stage
                 // any resource below is released. Idempotent — a deactivated stage has
                 // already retired its scope.
                 RetireBackgroundWork();
+
+                _neonView?.Release();
+                _neonView = null;
 
                 // Cleanup MonoGame resources - using reference counting for managed textures
                 // Font and cached white pixel refs are released in OnDeactivate (called by
@@ -888,6 +966,9 @@ namespace DTXMania.Game.Lib.Stage
                         .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 cacheLoadPathSelected = !needsEnumeration;
+                scope.Post(() => _songSource = needsEnumeration
+                    ? StartupSongSource.Scan
+                    : StartupSongSource.SavedLibrary);
 
                 if (!needsEnumeration)
                 {
@@ -962,6 +1043,8 @@ namespace DTXMania.Game.Lib.Stage
 
         private void ApplyEnumerationProgress(EnumerationProgress progress)
         {
+            _scanProgress = _scanProgress.After(progress);
+
             var phaseInfo = _phaseInfo[StartupPhase.EnumerateSongs];
             if (!string.IsNullOrEmpty(progress.CurrentOperation))
             {

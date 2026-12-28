@@ -40,6 +40,37 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonStartupLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(StartupNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void StartupNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(StartupNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(StartupNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Transition.Layout=neon" })));
+            Assert.False(StartupNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Startup.Layout=classic" })));
+            Assert.True(StartupNeonLayout.UsesNeonLayout(
+                SkinTheme.Parse(new[] { "Startup.Layout= NEON " })));
+        }
+
+        [Theory]
+        [InlineData(TexturePath.NeonStartupRing)]
+        [InlineData(TexturePath.NeonStartupDial)]
+        [InlineData(TexturePath.NeonStartupWordmark)]
+        public void CxNeonPack_ShouldShipEveryNeonStartupTexture(string rel)
+        {
+            var file = Path.Combine(FindRepoRoot(), "System", rel.Replace('/', Path.DirectorySeparatorChar));
+
+            Assert.True(File.Exists(file), $"Missing CX Neon startup texture: {rel}");
+        }
+
+        [Fact]
         public void CxNeonTheme_ShouldOptIntoTheNeonSongTransitionLayout()
         {
             var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));

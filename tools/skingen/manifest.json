@@ -9,6 +9,33 @@
       },
       "width": 1280
     },
+    "Graphics/1_neon_dial.png": {
+      "height": 434,
+      "optional": false,
+      "recipe": {
+        "source": "1_neon_dial.png",
+        "type": "copy"
+      },
+      "width": 434
+    },
+    "Graphics/1_neon_ring.png": {
+      "height": 720,
+      "optional": false,
+      "recipe": {
+        "source": "1_neon_ring.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/1_neon_wordmark.png": {
+      "height": 272,
+      "optional": false,
+      "recipe": {
+        "source": "1_neon_wordmark.png",
+        "type": "copy"
+      },
+      "width": 872
+    },
     "Graphics/2_arcade.jpg": {
       "height": 720,
       "optional": false,

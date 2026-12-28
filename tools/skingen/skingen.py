@@ -27,6 +27,7 @@ import neon_gameplay
 import neon_result
 import neon_song_select
 import neon_song_transition
+import neon_startup
 import neon_tab
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -499,6 +500,7 @@ def render_prompts(manifest_path, descriptors_path, base_style, out_path):
     code_drawn = ({rel for rel, _ in neon_song_select.pieces(())}
                   | {rel for rel, _ in neon_config.pieces(())}
                   | {rel for rel, _ in neon_song_transition.pieces()}
+                  | {rel for rel, _ in neon_startup.pieces()}
                   | {rel for rel, _ in neon_gameplay.pieces(())}
                   | {rel for rel, _ in neon_tab.pieces()}
                   | {rel for rel, _ in neon_result.pieces(())}

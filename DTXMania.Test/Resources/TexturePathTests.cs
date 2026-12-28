@@ -354,6 +354,16 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void GetAllTexturePaths_ShouldContainEveryNeonStartupTexture()
+        {
+            var startup = NeonConstants("Graphics/1_neon_");
+            var paths = TexturePath.GetAllTexturePaths();
+
+            Assert.Equal(3, startup.Count);
+            Assert.All(startup, path => Assert.Contains(path, paths));
+        }
+
+        [Fact]
         public void GetAllTexturePaths_ShouldContainEveryNeonLoadingTexture()
         {
             var loading = NeonConstants("Graphics/6_neon_");
@@ -396,7 +406,8 @@ namespace DTXMania.Test.Resources
                 .Where(path => path != null)
                 .Select(path => path!)
                 .ToList();
-            var grouped = NeonConstants("Graphics/4_neon_")
+            var grouped = NeonConstants("Graphics/1_neon_")
+                .Concat(NeonConstants("Graphics/4_neon_"))
                 .Concat(NeonConstants("Graphics/5_neon_"))
                 .Concat(NeonConstants("Graphics/6_neon_"))
                 .Concat(NeonConstants("Graphics/7_neon_"))

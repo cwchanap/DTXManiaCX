@@ -10,9 +10,9 @@ from __future__ import annotations
 import math
 from typing import Callable, List, Tuple
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops
 
-from neon_art import Art, Color, SUPERSAMPLE, box_shadow, inset_shadow, rgba, rotate, skew
+from neon_art import Art, Color, box_shadow, inset_shadow, rgba, rotate, skew, tick_ring
 
 
 # --- split overlay ---------------------------------------------------------
@@ -91,43 +91,6 @@ def _radial_rings(art: Art, centre: Tuple[float, float], radius: float, period: 
     return layer.resize(art.image.size, Image.Resampling.NEAREST)
 
 
-def _tick_ring_mask(art: Art) -> Image.Image:
-    """The 120-tick ring of .disk:before, masked to 60-69% of farthest corner."""
-    size = art.image.size
-    n = 512
-    profile = Image.new("L", (n, n))
-    pixels = profile.load()
-    # The CSS pseudo-element box is 533x533 (455 + 2 * 40 inset minus its border).
-    box_half = 533 / 2
-    aw, ah = art.width, art.height
-
-    for y in range(n):
-        ny = ((y + 0.5) / n * ah - ah / 2) / box_half
-        for x in range(n):
-            nx = ((x + 0.5) / n * aw - aw / 2) / box_half
-            d = math.hypot(nx, ny) / math.sqrt(2)
-            if d <= 0.60 or d >= 0.69:
-                value = 0
-            elif d < 0.61:
-                value = (d - 0.60) / 0.01
-            elif d <= 0.68:
-                value = 1
-            else:
-                value = (0.69 - d) / 0.01
-            pixels[x, y] = round(255 * value)
-    ring = profile.resize(size, Image.Resampling.LANCZOS)
-
-    ticks = Image.new("L", size)
-    draw = ImageDraw.Draw(ticks)
-    cx = (DISK_CENTRE[0] - art.left) * SUPERSAMPLE
-    cy = (DISK_CENTRE[1] - art.top) * SUPERSAMPLE
-    r = 265 * SUPERSAMPLE
-    for i in range(120):
-        start = i * 3 - 90
-        draw.pieslice([cx - r, cy - r, cx + r, cy + r], start, start + 0.45, fill=255)
-    return ImageChops.multiply(ticks, ring)
-
-
 def disk() -> Image.Image:
     """The record disk with its ring of ticks behind the tilted jacket."""
     art = Art(DISK_CENTRE[0] - DISK_SIZE // 2, DISK_CENTRE[1] - DISK_SIZE // 2,
@@ -143,7 +106,8 @@ def disk() -> Image.Image:
     inner = art.rounded(cx - 226.5, cy - 226.5, 453, 453, 226.5)
     art.add(inset_shadow(inner, "#2184fb7a", sigma=16.5))
     art.paint("#26ecff8a", ImageChops.subtract(body, inner))
-    art.paint("#61f7ff91", _tick_ring_mask(art))
+    # The CSS pseudo-element box is 533x533 (455 + 2 * 40 inset minus its border).
+    art.paint("#61f7ff91", tick_ring(art, 533))
     return art.finish()
 
 
