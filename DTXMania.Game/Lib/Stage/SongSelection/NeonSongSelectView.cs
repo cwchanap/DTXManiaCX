@@ -28,7 +28,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         string FilterSummary,
         string? Message,
         string? PlaySpeed,
-        SongListNode? OpenFolder = null);
+        SongListNode? OpenFolder = null,
+        ChartAuthorWindow? AuthorWindow = null);
 
     /// <summary>
     /// The CX Neon song select screen (HPA-1107). It draws what the list, the preview panel,
@@ -84,6 +85,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private readonly NeonListPanel _list;
         private readonly NeonFooter _footer;
         private readonly NeonDrumGuide _guide;
+        private readonly NeonAuthorWindow _authorWindow;
         private readonly TabSlide _tabSlide = new();
         private readonly NeonLabel?[] _tabCaptions;
         private NeonViewState _state;
@@ -92,7 +94,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         private NeonSongSelectView(
             NeonViewArt art, NeonFontSet fonts, IResourceManager resources, GraphicsDevice graphicsDevice,
             IGraphicsManager graphicsManager, SongListDisplay list, PreviewImagePanel preview,
-            IReadOnlyDictionary<Keys, InputCommandType> keys)
+            IReadOnlyDictionary<Keys, InputCommandType> keys, IBackgroundAssetLoader? assetLoader)
         {
             _art = art;
             _fonts = fonts;
@@ -103,6 +105,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _list = new NeonListPanel(fonts, resources, list, preview);
             _footer = new NeonFooter(fonts, keys);
             _guide = new NeonDrumGuide(fonts);
+            _authorWindow = new NeonAuthorWindow(fonts, assetLoader, preview);
             _tabCaptions = SongSelectionNeonLayout.Tabs.Cells
                 .Select(cell => fonts.Label(NeonFace.Caps10, cell.Caption))
                 .ToArray();
@@ -127,7 +130,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             SongListDisplay list,
             PreviewImagePanel preview,
             IReadOnlyDictionary<Keys, InputCommandType> keys,
-            ILogger? logger = null)
+            ILogger? logger = null,
+            IBackgroundAssetLoader? assetLoader = null)
         {
             NeonViewArt? art = null;
             NeonFontSet? fonts = null;
@@ -142,7 +146,8 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     if (fonts != null)
                     {
                         return new NeonSongSelectView(
-                            art, fonts, resources, graphicsDevice, graphicsManager, list, preview, keys);
+                            art, fonts, resources, graphicsDevice, graphicsManager, list, preview, keys,
+                            assetLoader);
                     }
                 }
             }
@@ -169,6 +174,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _tabSlide.Update(deltaTime, slot);
             _list.Update(state);
             _left.Update(state.Captions, state.PlaySpeed);
+            _authorWindow.Update(state.AuthorWindow);
         }
 
         /// <summary>Begins and ends its own batches; draw overlays after it.</summary>
@@ -187,6 +193,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 _canvas, _state.KeyboardHints, _state.Captions, _state.Tab == SongSelectionTab.AllSongs);
             if (_state.GuideOpen)
                 _guide.Draw(_canvas);
+            _authorWindow.Draw(_canvas);
             _canvas.Finish();
         }
 
@@ -202,6 +209,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             _released = true;
             _graphics.DeviceReset -= OnDeviceReset;
             _left.Dispose();
+            _authorWindow.Release();
             _art.Release();
             _fonts.Release();
         }

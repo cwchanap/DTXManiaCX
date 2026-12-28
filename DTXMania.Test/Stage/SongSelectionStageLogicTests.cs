@@ -1814,7 +1814,8 @@ namespace DTXMania.Test.Stage
             Assert.True(previewImagePanel!.Visible);
             Assert.Empty(previewImagePanel.ActiveSongRootPaths);
             // The NX components sit in one container, which the CX Neon view hides.
-            Assert.Equal(2, mainPanel.Children.Count);
+            Assert.Equal(3, mainPanel.Children.Count);
+            Assert.IsType<NxAuthorWindow>(mainPanel.Children[2]);
             var nxPanel = Assert.IsType<UIPanel>(mainPanel.Children[0]);
             Assert.True(nxPanel.Visible);
             Assert.Equal(7, nxPanel.Children.Count);
@@ -1868,7 +1869,7 @@ namespace DTXMania.Test.Stage
             Assert.NotNull(searchFilterModal);
             Assert.Same(textInputSource.Object, storedTextInputSource);
             // The modal sits above the NX components' container, below Quick Settings.
-            Assert.Equal(3, mainPanel!.Children.Count);
+            Assert.Equal(4, mainPanel!.Children.Count);
             Assert.IsType<UIPanel>(mainPanel.Children[0]);
             Assert.Same(searchFilterModal, mainPanel.Children[1]);
             Assert.Same(GetPrivateField<QuickSettingsPopup>(stage, "_quickSettingsPopup"), mainPanel.Children[2]);

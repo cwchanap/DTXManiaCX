@@ -147,11 +147,12 @@ internal sealed class NeonSkinMock
         .Select(field => (string)field.GetRawConstantValue()!)
         .Where(path => path.StartsWith(pathPrefix, StringComparison.Ordinal));
 
-    public NeonSongSelectView? CreateView(SongListDisplay? list = null)
+    public NeonSongSelectView? CreateView(
+        SongListDisplay? list = null, IBackgroundAssetLoader? assetLoader = null)
     {
         return NeonSongSelectView.TryCreate(
             Resources.Object, Device!, Graphics.Object, list ?? new SongListDisplay(),
-            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), CaptureLogger());
+            new PreviewImagePanel(), new Dictionary<Keys, InputCommandType>(), CaptureLogger(), assetLoader);
     }
 
     public NeonSongTransitionView? CreateTransitionView(ITexture? jacket, NeonSongTransitionContent content)

@@ -394,6 +394,14 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 ArtistLeft = new(380, 168);
             public const int ArtistMaxWidth = 301;
 
+            /// <summary>The chart author with its pencil gets at most about half of the artist line.</summary>
+            public const int AuthorMaxWidth = 130;
+
+            private const int LineRight = 681;
+            private const int AuthorIconSize = 23;
+            private const int AuthorIconGap = 6;
+            private const int AuthorGap = 14;
+
             /// <summary>A folder's counts stand where a song's artist does, without the bars.</summary>
             public static readonly Vector2 FolderSummaryLeft = new(348, 168);
 
@@ -402,6 +410,25 @@ namespace DTXMania.Game.Lib.UI.Layout
                 new(347, 163, 3, 9), new(352, 159, 3, 16), new(357, 161, 3, 12),
                 new(362, 159, 3, 16), new(367, 163, 3, 7)
             };
+
+            /// <summary>What the chart author leaves of the artist line, or of the line of a folder's counts.</summary>
+            public static int LineMaxWidth(bool isFolder, float authorWidth)
+            {
+                int whole = isFolder ? LineRight - (int)FolderSummaryLeft.X : ArtistMaxWidth;
+                return authorWidth <= 0f
+                    ? Math.Min(whole, ArtistMaxWidth)
+                    : whole - AuthorGap - AuthorIconSize - AuthorIconGap - (int)MathF.Ceiling(authorWidth);
+            }
+
+            /// <summary>At the right end of a song's artist line, or right after a folder's counts.</summary>
+            public static (Rectangle Icon, Vector2 TextLeft) Author(bool isFolder, float lineWidth, float authorWidth)
+            {
+                int left = isFolder
+                    ? (int)MathF.Round(FolderSummaryLeft.X + lineWidth) + AuthorGap
+                    : LineRight - (int)MathF.Ceiling(authorWidth) - AuthorIconGap - AuthorIconSize;
+                var icon = new Rectangle(left, 156, AuthorIconSize, AuthorIconSize);
+                return (icon, new Vector2(icon.Right + AuthorIconGap, ArtistLeft.Y));
+            }
 
             public static Rectangle Swoosh(float titleWidth) =>
                 new(343, 135, (int)MathF.Round(titleWidth) + 13, 24);
@@ -691,8 +718,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                 if (!keyboardHints)
                     return new Rectangle(963, 673, 30, 30);
 
-                // It takes the next place after the last hint, which Search is on All Songs only.
-                int left = allSongs ? (captions ? 729 : 619) : (captions ? 611 : 527);
+                // It takes the next place after the last hint.
+                int left = allSongs ? (captions ? 844 : 706) : (captions ? 726 : 614);
                 return new Rectangle(left, 675, 30, 30);
             }
 
@@ -765,6 +792,9 @@ namespace DTXMania.Game.Lib.UI.Layout
                     hints.Add(new("BKSP", new(captions ? 611 : 527, 678, 32, 28), NeonIcon.Search,
                         new(567, 678, 24, 24), "Search", new(650, 691)));
                 }
+                int left = allSongs ? (captions ? 729 : 619) : (captions ? 611 : 527);
+                hints.Add(new("E", new(left, 678, 27, 28), NeonIcon.Edit, new(left + 35, 678, 24, 24),
+                    "Author", new(left + 35, 691)));
                 return hints;
             }
         }
@@ -775,25 +805,38 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public static class AuthorWindow
         {
+            public const int IconSize = 24;
+            public const int FolderPictureCount = 4;
+
             private const int Left = 380;
             private const int Width = 520;
             private const int ContentLeft = Left + 29;
             private const int ContentWidth = Width - 58;
+            private const int ContentRight = ContentLeft + ContentWidth;
+            private const int StepWidth = 38;
+            private const int TargetHeight = 52;
+            private const int TargetGap = 14;
+            private const int RowsTop = 207;
+            private const int RowHeight = 46;
             private const int RowPitch = 52;
+            private const int RowNameLeft = ContentLeft + 50;
             private const int MessageHeight = 30;
 
             public static ChartAuthorWindowAreas GetAreas(ChartAuthorWindow window)
             {
                 var panel = Panel(window.VisibleRowCount, window.Message != null);
-                bool hasArrows = window.HasPreviousTarget || window.HasNextTarget;
+                bool hasSteps = window.HasPreviousTarget || window.HasNextTarget;
+                int targetTop = panel.Y + 88;
                 return new ChartAuthorWindowAreas(
                     panel,
-                    new Rectangle(ContentLeft + ContentWidth - 36, panel.Y + 25, 36, 38),
-                    hasArrows ? new Rectangle(ContentLeft, panel.Y + 88, 38, 52) : null,
-                    hasArrows ? new Rectangle(ContentLeft + ContentWidth - 38, panel.Y + 88, 38, 52) : null,
+                    new Rectangle(ContentRight - 36, panel.Y + 25, 36, 38),
+                    hasSteps ? new Rectangle(ContentLeft, targetTop, StepWidth, TargetHeight) : null,
+                    hasSteps
+                        ? new Rectangle(ContentRight - StepWidth, targetTop, StepWidth, TargetHeight)
+                        : null,
                     Enumerable.Range(0, window.VisibleRowCount)
                         .Select(row => new Rectangle(
-                            ContentLeft, panel.Y + 207 + row * RowPitch, ContentWidth, 46))
+                            ContentLeft, panel.Y + RowsTop + row * RowPitch, ContentWidth, RowHeight))
                         .ToArray());
             }
 
@@ -802,6 +845,62 @@ namespace DTXMania.Game.Lib.UI.Layout
                 int height = 228 + rows * RowPitch + (hasMessage ? MessageHeight : 0);
                 return new Rectangle(Left, (720 - height) / 2, Width, height);
             }
+
+            public static Rectangle HeadingIcon(Rectangle panel) => new(ContentLeft, panel.Y + 25, 36, 36);
+
+            public static Vector2 TitleLeft(Rectangle panel) => new(ContentLeft + 46, panel.Y + 43);
+
+            public static Vector2 CloseCenter(Rectangle panel) => new(ContentRight - 14, panel.Y + 43);
+
+            public static Rectangle HeadingRule(Rectangle panel) =>
+                new(ContentLeft, panel.Y + 74, ContentWidth, 1);
+
+            /// <summary>The song's jacket or the folder's tile, edge included.</summary>
+            public static Rectangle Picture(Rectangle panel, bool hasSteps) => new(
+                hasSteps ? ContentLeft + StepWidth + TargetGap : ContentLeft, panel.Y + 88, TargetHeight,
+                TargetHeight);
+
+            /// <summary>One of the four pictures of a folder's tile, inside its edge.</summary>
+            public static Rectangle TilePicture(Rectangle picture, int index) => new(
+                picture.X + 1 + index % 2 * 25, picture.Y + 1 + index / 2 * 25, 25, 25);
+
+            public static Vector2 TargetTitleLeft(Rectangle picture) =>
+                new(picture.Right + TargetGap, picture.Y + 17);
+
+            public static Vector2 TargetLineLeft(Rectangle picture) =>
+                new(picture.Right + TargetGap, picture.Y + 38);
+
+            public static Rectangle TargetFolderIcon(Rectangle picture) =>
+                new(picture.Right + TargetGap, picture.Y + 28, 19, 19);
+
+            /// <summary>Room for the target's text, up to the right step.</summary>
+            public static int TargetTextMaxWidth(Rectangle picture, bool hasSteps) =>
+                ContentRight - (hasSteps ? StepWidth + TargetGap : 0) - picture.Right - TargetGap;
+
+            public static Rectangle Field(Rectangle panel) =>
+                new(ContentLeft, panel.Y + 153, ContentWidth, RowHeight);
+
+            public static Rectangle FieldIcon(Rectangle panel) =>
+                new(ContentLeft + 15, panel.Y + 165, IconSize, IconSize);
+
+            public static Vector2 FieldTextLeft(Rectangle panel) => new(ContentLeft + 47, panel.Y + 176);
+
+            public const int FieldTextMaxWidth = ContentWidth - 47 - 16;
+
+            public static Rectangle RowIcon(Rectangle row) =>
+                new(ContentLeft + 16, row.Center.Y - IconSize / 2, IconSize, IconSize);
+
+            public static Vector2 RowNameAt(Rectangle row) => new(RowNameLeft, row.Center.Y);
+
+            public static Vector2 RowCountRight(Rectangle row) => new(row.Right - 17, row.Center.Y);
+
+            /// <summary>Room for a name, up to its count.</summary>
+            public static int RowNameMaxWidth(float countWidth) =>
+                ContentRight - 17 - RowNameLeft - (countWidth > 0f ? (int)MathF.Ceiling(countWidth) + 12 : 0);
+
+            public static Vector2 MessageLeft(Rectangle panel) => new(ContentLeft, panel.Bottom - 32);
+
+            public const int MessageMaxWidth = ContentWidth;
         }
 
         public static class DrumGuide

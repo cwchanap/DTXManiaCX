@@ -14,7 +14,16 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
     /// <summary>One author to pick. <see cref="Name"/> is empty for "No author".</summary>
     internal readonly record struct ChartAuthorRow(
-        ChartAuthorRowKind Kind, string Name, int SongCount, bool IsCurrent);
+        ChartAuthorRowKind Kind, string Name, int SongCount, bool IsCurrent)
+    {
+        /// <summary>The text of the row.</summary>
+        internal string Label => Kind switch
+        {
+            ChartAuthorRowKind.NoAuthor => "No author",
+            ChartAuthorRowKind.Add => $"Add “{Name}”",
+            _ => Name
+        };
+    }
 
     /// <summary>
     /// What the Chart author window knows and does, from opening to closing: whose author it

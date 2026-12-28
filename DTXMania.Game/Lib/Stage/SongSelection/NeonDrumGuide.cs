@@ -39,8 +39,9 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         public void Draw(NeonCanvas canvas)
         {
-            canvas.Fill(new Rectangle(0, 0, 1280, 720), NeonPalette.GuideShade);
-            DrawPanel(canvas, SongSelectionNeonLayout.DrumGuide.Panel);
+            DrawPanel(
+                canvas, SongSelectionNeonLayout.DrumGuide.Panel, NeonPalette.GuideBorder, NeonPalette.GuideGlow,
+                NeonPalette.GuideStops, vertical: false);
 
             canvas.Icon(NeonIcon.Drums, SongSelectionNeonLayout.DrumGuide.HeadingIcon, Color.White);
             canvas.SlantedText(_title, SongSelectionNeonLayout.DrumGuide.TitleLeft, Color.White);
@@ -104,27 +105,35 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             canvas.Line(apex, new Vector2(box.Right - 5, ends), 3, NeonPalette.GuideChevron);
         }
 
-        // A glowing box shaded left to right, as the mockup's modal is.
-        private static void DrawPanel(NeonCanvas canvas, Rectangle panel)
+        /// <summary>
+        /// The dimmed screen and on it a glowing, shaded box, as the mockup's modals are. The
+        /// Chart author window has one too.
+        /// </summary>
+        internal static void DrawPanel(
+            NeonCanvas canvas, Rectangle panel, Color edge, Color glowStep, (float, Color)[] stops, bool vertical)
         {
+            canvas.Fill(new Rectangle(0, 0, 1280, 720), NeonPalette.GuideShade);
             for (int spread = 24; spread > 0; spread -= 3)
             {
                 var glow = panel;
                 glow.Inflate(spread, spread);
-                canvas.Fill(glow, NeonPalette.GuideGlow);
+                canvas.Fill(glow, glowStep);
             }
 
             var border = panel;
             border.Inflate(1, 1);
-            canvas.Fill(border, NeonPalette.GuideBorder);
+            canvas.Fill(border, edge);
 
             for (int i = 0; i < PanelBands; i++)
             {
-                int left = panel.X + panel.Width * i / PanelBands;
-                int right = panel.X + panel.Width * (i + 1) / PanelBands;
+                int length = vertical ? panel.Height : panel.Width;
+                int from = length * i / PanelBands;
+                int size = length * (i + 1) / PanelBands - from;
                 canvas.Fill(
-                    new Rectangle(left, panel.Y, right - left, panel.Height),
-                    NeonShapes.ColorAt(NeonPalette.GuideStops, (i + 0.5f) / PanelBands));
+                    vertical
+                        ? new Rectangle(panel.X, panel.Y + from, panel.Width, size)
+                        : new Rectangle(panel.X + from, panel.Y, size, panel.Height),
+                    NeonShapes.ColorAt(stops, (i + 0.5f) / PanelBands));
             }
         }
     }
