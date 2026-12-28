@@ -1,14 +1,17 @@
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Stage.Neon;
 using DTXMania.Game.Lib.Stage.SongSelection;
+using DTXMania.Test.Helpers;
 using Microsoft.Xna.Framework.Input;
 using Xunit;
 
 namespace DTXMania.Test.Stage;
 
-/// <summary>The key names of the Neon footer (HPA-1107).</summary>
+/// <summary>The key names and hints of the Neon footer (HPA-1107).</summary>
 [Trait("Category", "Unit")]
 public sealed class NeonFooterTests
 {
@@ -42,6 +45,22 @@ public sealed class NeonFooterTests
 
         Assert.Equal(keypadName, NeonFooter.ReboundKey(keys, InputCommandType.Activate, Keys.Enter));
         Assert.Equal(mainName, NeonFooter.ReboundKey(keys, InputCommandType.MoveDown, Keys.Down));
+    }
+
+    [Theory]
+    [InlineData(Keys.W, true)]
+    [InlineData(Keys.E, false)]
+    public void AuthorHint_ShouldOnlyShowWhileEHasNoSystemCommand(Keys moveDown, bool isShown)
+    {
+        var written = new List<string>();
+        var skin = new NeonSkinMock { OnMeasureText = written.Add };
+        var fonts = NeonFontSet.TryLoad(skin.Resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!;
+
+        _ = new NeonFooter(
+            fonts, new Dictionary<Keys, InputCommandType> { [moveDown] = InputCommandType.MoveDown });
+
+        Assert.Equal(isShown, written.Contains("Author"));
+        Assert.Contains("Bookmark", written);
     }
 
     [Fact]

@@ -775,9 +775,9 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>
             /// The hints after the arrow keys, whose caps are not in the art. Captions replace
-            /// the icons and spread the caps; Search is for All Songs only.
+            /// the icons and spread the caps; Search is for All Songs only, and Author needs the E key.
             /// </summary>
-            public static IReadOnlyList<NeonKeyHint> Hints(bool captions, bool allSongs)
+            public static IReadOnlyList<NeonKeyHint> Hints(bool captions, bool allSongs, bool hasAuthorKey = true)
             {
                 var hints = new List<NeonKeyHint>
                 {
@@ -791,9 +791,12 @@ namespace DTXMania.Game.Lib.UI.Layout
                     hints.Add(new("BKSP", new(captions ? 611 : 527, 678, 32, 28), NeonIcon.Search,
                         new(567, 678, 24, 24), "Search", new(650, 691)));
                 }
-                int left = allSongs ? (captions ? 729 : 619) : (captions ? 611 : 527);
-                hints.Add(new("E", new(left, 678, 27, 28), NeonIcon.Edit, new(left + 35, 678, 24, 24),
-                    "Author", new(left + 35, 691)));
+                if (hasAuthorKey)
+                {
+                    int left = allSongs ? (captions ? 729 : 619) : (captions ? 611 : 527);
+                    hints.Add(new("E", new(left, 678, 27, 28), NeonIcon.Edit, new(left + 35, 678, 24, 24),
+                        "Author", new(left + 35, 691)));
+                }
                 return hints;
             }
         }

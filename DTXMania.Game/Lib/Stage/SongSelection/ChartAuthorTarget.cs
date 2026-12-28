@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using DTXMania.Game.Lib.Song;
@@ -16,6 +17,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     internal sealed record ChartAuthorTarget(
         string Title, SongListNode? Song, string? Folder, IReadOnlyList<SongListNode> Songs)
     {
+        /// <summary>"1 song", "1,234 songs".</summary>
+        internal string SongCountText =>
+            $"{Songs.Count.ToString("N0", CultureInfo.InvariantCulture)} song{(Songs.Count == 1 ? "" : "s")}";
+
         /// <summary>The author that counts for it, its own or one from a folder above.</summary>
         internal string AuthorIn(SongAuthors authors) =>
             Song != null ? authors.Of(Song) : authors.OfFolder(Folder!);
