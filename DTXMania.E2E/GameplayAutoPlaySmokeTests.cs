@@ -440,6 +440,12 @@ public sealed class GameplayAutoPlaySmokeTests
             Assert.Equal(resultState.TotalNotes, resultState.PerfectCount);
             Assert.True(resultState.ClearFlag);
             Assert.Equal("SongComplete", resultState.CompletionReason);
+            // The first Tab screen would play the same run, so only the log tells that the
+            // CX Neon one could not be built.
+            Assert.DoesNotContain(
+                process.StandardOutput.Split('\n'),
+                line => line.Contains("CX Neon", StringComparison.Ordinal)
+                    && line.Contains("unavailable", StringComparison.Ordinal));
             await E2EArtifactWriter.WriteJsonAsync(fixture, "final-state-tabautoplay.json", resultState);
         }
         catch

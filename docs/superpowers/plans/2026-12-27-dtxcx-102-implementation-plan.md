@@ -78,7 +78,7 @@ This step adds no new screen. It ends with all existing Neon Lanes and Tab tests
 
 ### Task 4: E2E
 
-- [ ] `GameplayTabAutoPlay_ShouldJudgeEveryNoteInEffectiveTabModeAndComplete` already plays Tab on the bundled skin with a chart video. Add a check that the log has no "unavailable" line for the Neon gameplay screens. Its other checks stay.
+- [x] `GameplayTabAutoPlay_ShouldJudgeEveryNoteInEffectiveTabModeAndComplete` already plays Tab on the bundled skin with a chart video. Add a check that the log has no "unavailable" line for the Neon gameplay screens. Its other checks stay.
 
 ### Task 5: Final gates
 
