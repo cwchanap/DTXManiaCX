@@ -707,18 +707,13 @@ namespace DTXMania.Game.Lib.Resources
         public const string NeonTransitionChip = "Graphics/6_neon_chip.png";
         public const string NeonTransitionChipShade = "Graphics/6_neon_chip_shade.png";
 
-        // 1144x16 unskewed empty progress bar; draw at pre-skew (68, 652) under
-        // SongTransitionNeonLayout.ProgressSkewMatrix (skewX(-16deg) about (640, 660)).
+        // The slanted progress bar of the startup and loading screens; NeonProgressBar places
+        // the three unskewed pieces.
+        // 1144x16: the empty bar with its 1 px border.
         public const string NeonTransitionProgressTrack = "Graphics/6_neon_progress_track.png";
-
-        // 1200x60 unskewed full-width fill gradient and glow (1138x10 content box at local
-        // (31, 25), no stripes), drawn under ProgressSkewMatrix and scaled horizontally so
-        // the content left edge stays at x=71: position (71 - 31s, 630), scale (s, 1) where
-        // s = fillWidth / 1138.
+        // 1200x60: fill gradient and glow, 1138x10 content at (31, 25), no stripes.
         public const string NeonTransitionProgressFill = "Graphics/6_neon_progress_fill.png";
-
-        // 1138x10 unskewed stripe overlay (12 px period: 10 px transparent, 2 px #050c48bf);
-        // draw under ProgressSkewMatrix at pre-skew (71, 655) with source width = fillWidth.
+        // 1138x10: stripes with a 12 px period.
         public const string NeonTransitionProgressStripes = "Graphics/6_neon_progress_stripes.png";
 
         #endregion

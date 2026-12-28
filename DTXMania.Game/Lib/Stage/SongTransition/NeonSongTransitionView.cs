@@ -438,31 +438,9 @@ namespace DTXMania.Game.Lib.Stage.SongTransition
             }
         }
 
-        private void DrawProgress()
-        {
-            int width = SongTransitionNeonLayout.Progress.Width(SongTransitionNeonLayout.Progress.Fraction(
+        private void DrawProgress() => SongTransitionNeonLayout.Progress.Bar.Draw(
+            _canvas, _art, SongTransitionNeonLayout.Progress.Fraction(
                 _elapsed, SongTransitionUILayout.Timing.AutoTransitionDelay));
-            _canvas.Transformed(SongTransitionNeonLayout.ProgressSkewMatrix, batch =>
-            {
-                _art[TexturePath.NeonTransitionProgressTrack].Draw(
-                    batch, SongTransitionNeonLayout.Progress.Track, null, Color.White, 0f, Vector2.Zero,
-                    SpriteEffects.None, 0f);
-                if (width <= 0)
-                    return;
-
-                _art[TexturePath.NeonTransitionProgressFill].Draw(
-                    batch, SongTransitionNeonLayout.Progress.FillPosition(width),
-                    new Vector2(SongTransitionNeonLayout.Progress.FillScale(width), 1f), 0f, Vector2.Zero);
-                _art[TexturePath.NeonTransitionProgressStripes].Draw(
-                    batch,
-                    new Rectangle(
-                        SongTransitionNeonLayout.Progress.StripesPosition.X,
-                        SongTransitionNeonLayout.Progress.StripesPosition.Y, width,
-                        SongTransitionNeonLayout.Progress.FillHeight),
-                    SongTransitionNeonLayout.Progress.StripesSource(width), Color.White, 0f, Vector2.Zero,
-                    SpriteEffects.None, 0f);
-            });
-        }
 
         private void DrawStatus()
         {

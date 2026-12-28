@@ -26,19 +26,6 @@ namespace DTXMania.Game.Lib.UI.Layout
             string.Equals(theme.GetString("Transition.Layout", "classic"), "neon",
                 StringComparison.OrdinalIgnoreCase);
 
-        private static readonly float ProgressSkewTangent = MathF.Tan(MathHelper.ToRadians(16f));
-
-        /// <summary>
-        /// SpriteBatch transform for the unskewed progress pieces: CSS skewX(-16deg) about
-        /// the bar's middle row, screen point (640, 660). A point maps to
-        /// (x - tan(16) * (y - 660), y), so track, fill and stripes shear together.
-        /// </summary>
-        internal static Matrix ProgressSkewMatrix => Matrix.Identity with
-        {
-            M21 = -ProgressSkewTangent,
-            M41 = 660f * ProgressSkewTangent
-        };
-
         /// <summary>The 1280x720 game screen.</summary>
         public static readonly Rectangle Screen = new(0, 0, 1280, 720);
 
@@ -508,21 +495,10 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Vector2 PlaybackCenter = new(Left + Width / 2f, TextCenterY);
         }
 
-        /// <summary>
-        /// Art: 6_neon_progress_track.png (1144x16), 6_neon_progress_fill.png (1200x60)
-        /// and 6_neon_progress_stripes.png (1138x10), all drawn in pre-skew coordinates
-        /// under <see cref="ProgressSkewMatrix"/> as described in System/README.md.
-        /// </summary>
+        /// <summary>The bar along the bottom and its percentage.</summary>
         public static class Progress
         {
-            public static readonly Rectangle Track = new(68, 652, 1144, 16);
-            public static readonly Rectangle FillContent = new(71, 655, 1138, 10);
-            public static readonly Point FillTextureSize = new(1200, 60);
-            public static readonly Rectangle FillTextureContent = new(31, 25, 1138, 10);
-            public const int FillWidth = 1138;
-            public const int FillHeight = 10;
-            public const float FillDrawY = 630f;
-            public static readonly Point StripesPosition = new(71, 655);
+            public static readonly NeonProgressBar Bar = new(new Rectangle(68, 652, 1144, 16));
 
             /// <summary>Elapsed over the delay, held between 0 and 1; a zero delay is complete.</summary>
             public static float Fraction(double elapsedSeconds, double durationSeconds)
@@ -532,14 +508,6 @@ namespace DTXMania.Game.Lib.UI.Layout
                 if (elapsedSeconds <= 0)
                     return 0f;
                 return (float)Math.Min(1.0, elapsedSeconds / durationSeconds);
-            }
-
-            /// <summary>W = clamp(round(1138 * progress), 0, 1138).</summary>
-            public static int Width(float progress)
-            {
-                double clamped = Math.Clamp((double)progress, 0.0, 1.0);
-                return Math.Clamp(
-                    (int)Math.Round(FillWidth * clamped, MidpointRounding.AwayFromZero), 0, FillWidth);
             }
 
             /// <summary>Whole percentage shown on the strip, clamped to 0..100.</summary>
@@ -552,17 +520,6 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             public static string PercentText(float progress) =>
                 Percent(progress).ToString(CultureInfo.InvariantCulture) + "%";
-
-            /// <summary>Horizontal scale of the fill texture for the filled width W.</summary>
-            public static float FillScale(int width) => width / (float)FillWidth;
-
-            /// <summary>Fill texture draw position for W: x = 71 - 31s, y = 630.</summary>
-            public static Vector2 FillPosition(int width) => new(
-                FillContent.X - FillTextureContent.X * FillScale(width), FillDrawY);
-
-            /// <summary>Left-anchored source rectangle for the fixed stripes at width W.</summary>
-            public static Rectangle StripesSource(int width) => new(
-                0, 0, Math.Clamp(width, 0, FillWidth), FillHeight);
         }
     }
 }
