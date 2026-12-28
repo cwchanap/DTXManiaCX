@@ -174,6 +174,21 @@ public sealed class StartupStageNeonTests
     }
 
     [Fact]
+    public void Update_StoringReportInTheSameFrameAsTheLastFile_ShouldKeepThatFilesCount()
+    {
+        using var screen = new Screen();
+        screen.Stage.NeedsScan.SetResult(true);
+        screen.Stage.Activate();
+        screen.UpdateUntil(content => content.Status == "Scanning songs");
+
+        screen.Stage.Report(new EnumerationProgress { CurrentFile = "extreme.dtx", DiscoveredSongs = 6004 });
+        screen.Stage.Report(new EnumerationProgress { CurrentOperation = "Matching charts" });
+        screen.UpdateUntil(content => content.Status == "Matching charts");
+
+        Assert.Equal("6,004 charts", screen.Content!.Charts);
+    }
+
+    [Fact]
     public void Update_SavedLibrary_ShouldSayItIsLoadingSavedSongs()
     {
         using var screen = new Screen();
@@ -213,10 +228,18 @@ public sealed class StartupStageNeonTests
     {
         using var screen = new Screen();
         screen.Stage.NeedsScan.SetResult(true);
-        screen.Stage.Scan.SetException(new IOException("disk gone"));
+        screen.Stage.Saved = new TaskCompletionSource();
         screen.Stage.Activate();
         screen.MarkFrameRendered();
+        screen.UpdateUntil(content => content.Status == "Scanning songs");
+        screen.Stage.Report(new EnumerationProgress { CurrentFile = "extreme.dtx", DiscoveredSongs = 7 });
+        screen.UpdateUntil(content => content.Charts == "7 charts");
 
+        screen.Stage.Scan.SetException(new IOException("disk gone"));
+        screen.UpdateUntil(content => content.Status == "Loading saved songs");
+        Assert.Equal(string.Empty, screen.Content!.Detail);
+        Assert.Equal(string.Empty, screen.Content.Charts);
+        screen.Stage.Saved.SetResult();
         screen.UpdateUntilTitle();
 
         Assert.NotNull(screen.Content);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.Stage.Neon;
 
 namespace DTXMania.Game.Lib.Stage.Startup
 {
@@ -64,8 +65,8 @@ namespace DTXMania.Game.Lib.Stage.Startup
             return content with
             {
                 Detail = string.IsNullOrEmpty(scan.File) ? string.Empty
-                    : string.IsNullOrEmpty(scan.Folder) ? scan.File
-                    : $"{scan.Folder} / {scan.File}",
+                    : string.IsNullOrEmpty(scan.Folder) ? NeonText.SingleLine(scan.File)
+                    : NeonText.SingleLine($"{scan.Folder} / {scan.File}"),
                 Charts = scan.Charts is { } charts
                     ? string.Create(CultureInfo.InvariantCulture, $"{charts:N0} {(charts == 1 ? "chart" : "charts")}")
                     : string.Empty
