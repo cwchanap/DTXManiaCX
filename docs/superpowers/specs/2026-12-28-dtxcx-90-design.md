@@ -56,7 +56,7 @@ The screen has no text made into textures. So it needs no rebuild after a device
 Two points matter:
 
 - **One source for drawing and clicking.** The stage lays out rows and chips once per frame, for the active layout, and uses the same result to draw and to hit-test. Today the stage reads the classic positions directly, so a second look without this step would have clicks in the wrong places.
-- **Same frame data.** Both layouts draw from today's `DrumConfigView`. Neon adds one field: the laid-out chips of the selected pad for the plate.
+- **Same frame data.** Both layouts draw from today's `DrumConfigView`. Neon adds two fields: the laid-out chips of the selected pad for the plate, and whether the left cymbal stops the current listen, for the footer.
 - **The stage can be activated without a graphics device.** Today `OnActivate` always makes a real `SpriteBatch` and the classic renderer, so no unit test can cover the choice of layout. Making them moves into two small overridable methods, as `ResultStage` and `SongTransitionStage` already do for the batch.
 
 The new view opens its own sprite batches, so the stage chooses the layout before it begins its own.
@@ -124,8 +124,9 @@ Drawn by a new `tools/skingen/neon_drum_mapping.py` with the primitives in `neon
 | `row.png`, `row_selected.png`, `row_unbound.png` | the three row looks |
 | `row_flash.png`, `pad_flash.png` | white glows, tinted in the pad's colour |
 | `plate.png`, `badge.png` | a dark part and a white part that is tinted in the pad's colour |
+| `pad_halo.png` | the soft light behind each pad of the kit, white, tinted in the pad's colour |
 | `chips.png` | key cap, chip, focused chip and control buttons, stretched in slices |
-| `dialog.png` | the reset prompt's panel and its two button looks |
+| `dialog.png` | the reset prompt's panel and its four button looks: plain and focused, for Cancel and for Reset |
 
 Sky, kit, pads and icons are existing files. The round arrow and the pencil are already in `ui_icons.png`; only their names are missing from the icon list. Pad colours are the lane colours that gameplay uses with the pad pictures, with the ride in mint.
 

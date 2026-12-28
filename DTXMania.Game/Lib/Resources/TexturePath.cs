@@ -815,6 +815,9 @@ namespace DTXMania.Game.Lib.Resources
         // 180x180, white: the glow around a hit pad on the kit, open in the middle.
         public const string NeonDrumMapPadFlash = "Graphics/drumkit_neon_pad_flash.png";
 
+        // 900x90, white: ten 90x90 cells in lane order, the soft light behind each pad of the kit; tint it.
+        public const string NeonDrumMapPadHalo = "Graphics/drumkit_neon_pad_halo.png";
+
         // 530x196: the selected pad's plate as a dark half and a white one to tint.
         public const string NeonDrumMapPlate = "Graphics/drumkit_neon_plate.png";
 
@@ -1041,6 +1044,7 @@ namespace DTXMania.Game.Lib.Resources
                 NeonDrumMapRowUnbound,
                 NeonDrumMapRowFlash,
                 NeonDrumMapPadFlash,
+                NeonDrumMapPadHalo,
                 NeonDrumMapPlate,
                 NeonDrumMapBadge,
                 NeonDrumMapChips,

@@ -186,6 +186,7 @@ approved mockup. All geometry is in `DrumConfigNeonLayout.cs`.
 | `row.png`, `row_selected.png`, `row_unbound.png` | 561x45 | (679, row top): the three looks of a pad's row; box 553x45 at x = 683 |
 | `row_flash.png` | 561x45 | same place, white: tint it in the pad's colour after a hit |
 | `pad_flash.png` | 180x180 | centred on a hit pad of the kit, white, open in the middle; tint it |
+| `pad_halo.png` | 900x90 | ten 90x90 cells in lane order, white: the soft light behind each pad of the kit; tint it in the pad's colour |
 | `plate.png` | 530x196 | (75, 524): source (0, 0, 530, 96) untinted, then (0, 100, 530, 96) tinted in the pad's colour |
 | `badge.png` | 450x150 | three 150x150 cells centred on the selected pad: dark disk with its ring (untinted), glow (tinted), and the finished ring of the footer's focused round arrow |
 | `chips.png` | 576x56 | eight 72x56 cells: key cap, chip, focused chip, unbound chip, minus, plus, remove, footer wash. All but the three 20x20 buttons are 40 px wide and stretch between their 32 px ends |

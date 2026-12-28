@@ -48,6 +48,7 @@ namespace DTXMania.Game.Lib.UI.Layout
         public static readonly IReadOnlyDictionary<string, Point> SheetSizes = new Dictionary<string, Point>
         {
             [TexturePath.NeonDrumMapPlate] = new(530, 196),
+            [TexturePath.NeonDrumMapPadHalo] = new(10 * Badge.HaloSize, Badge.HaloSize),
             [TexturePath.NeonDrumMapBadge] = new(3 * Badge.CellSize, Badge.CellSize),
             [TexturePath.NeonDrumMapChips] = new(8 * Chips.CellWidth, Chips.CellHeight),
             [TexturePath.NeonDrumMapDialog] = new(776, 442)
@@ -134,12 +135,13 @@ namespace DTXMania.Game.Lib.UI.Layout
             }
         }
 
-        /// <summary>Art: drumkit_neon_badge.png and drumkit_neon_pad_flash.png, centred on what they mark.</summary>
+        /// <summary>Art: drumkit_neon_badge.png, _pad_flash.png and _pad_halo.png, centred on what they mark.</summary>
         public static class Badge
         {
             public const int CellSize = 150;
             public const int DiskSize = 65;
             public const int FlashSize = 180;
+            public const int HaloSize = 90;
 
             public static readonly Rectangle Disk = Cell(0);
             public static readonly Rectangle Glow = Cell(1);
@@ -147,6 +149,9 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             public static Rectangle Place(Point center) => Around(center, CellSize);
             public static Rectangle FlashPlace(Point center) => Around(center, FlashSize);
+
+            public static NeonSlice Halo(int lane) => new(
+                new Rectangle(lane * HaloSize, 0, HaloSize, HaloSize), Around(Kit.PadCenter(lane), HaloSize));
 
             private static Rectangle Cell(int index) => new(index * CellSize, 0, CellSize, CellSize);
         }

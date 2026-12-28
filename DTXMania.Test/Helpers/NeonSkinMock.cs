@@ -72,6 +72,7 @@ internal sealed class NeonSkinMock
         [TexturePath.NeonPlayTabCombo] = new Point(720, 224),
         [TexturePath.NeonPlayTabParts] = new Point(1053, 151),
         [TexturePath.NeonDrumMapPlate] = new Point(530, 196),
+        [TexturePath.NeonDrumMapPadHalo] = new Point(900, 90),
         [TexturePath.NeonDrumMapBadge] = new Point(450, 150),
         [TexturePath.NeonDrumMapChips] = new Point(576, 56),
         [TexturePath.NeonDrumMapDialog] = new Point(776, 442)

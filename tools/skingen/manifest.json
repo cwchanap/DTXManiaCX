@@ -4382,6 +4382,15 @@
       },
       "width": 180
     },
+    "Graphics/drumkit_neon_pad_halo.png": {
+      "height": 90,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_pad_halo.png",
+        "type": "copy"
+      },
+      "width": 900
+    },
     "Graphics/drumkit_neon_plate.png": {
       "height": 196,
       "optional": false,
