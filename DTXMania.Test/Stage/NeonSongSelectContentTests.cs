@@ -423,6 +423,28 @@ namespace DTXMania.Test.Stage
                 content.Folder.First[0].Charts);
         }
 
+        [Fact]
+        public void Create_AuthorFolder_ShouldSayWhatItHolds()
+        {
+            var song = Titled("Orbit Lines", "蒼井ミラ", Drum(260, slot: 1), Drum(720, slot: 3));
+            var folder = SongGroupBuilder.BuildAuthorFolders(
+                new[] { song }, SongAuthors.Empty.WithSong(song, "くだむ")).Single();
+
+            var content = NeonSongSelectContent.Create(folder, 0, 100);
+
+            Assert.Equal("くだむ", content.Title);
+            Assert.Equal(("Charts by this author", 1, 2),
+                (content.Folder!.Subtitle, content.Folder.Songs, content.Folder.Charts));
+        }
+
+        [Fact]
+        public void Create_FolderOfAnUnknownKind_ShouldFail()
+        {
+            var folder = new SongListNode { Type = NodeType.Box, Group = new SongGroupInfo((SongGroupKind)99, "new") };
+
+            Assert.ThrowsAny<Exception>(() => NeonSongSelectContent.Create(folder, 0, 100));
+        }
+
         [Theory]
         [InlineData(100, 1)]
         [InlineData(125, 2)]

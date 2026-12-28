@@ -445,6 +445,7 @@ public sealed class SongSelectionCornerTabsTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void Update_SlotlessActiveTab_ShouldDrawIconsButHideRing(SongSelectionTab slotless)
     {
         var (control, art) = CreateLoadedControl();

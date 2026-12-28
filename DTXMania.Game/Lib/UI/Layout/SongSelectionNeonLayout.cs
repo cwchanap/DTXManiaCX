@@ -128,7 +128,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                     (SongSelectionTab.RecentPlays, NeonIcon.Recent, "RECENT", "RECENTLY PLAYED"),
                     (SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS"),
                     (SongSelectionTab.ByLevel, NeonIcon.Difficulty, "LEVEL", "BY LEVEL"),
-                    (SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST")
+                    (SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST"),
+                    (SongSelectionTab.ByAuthor, NeonIcon.ByAuthor, "AUTHOR", "BY AUTHOR")
                 };
 
             /// <summary>The fixed ends of the slot art; the part between them is stretched.</summary>
@@ -514,7 +515,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             }
         }
 
-        /// <summary>The left side for a selected folder of the By level and By artist tabs.</summary>
+        /// <summary>The left side for a selected folder of the By level, By artist and By author tabs.</summary>
         public static class Folder
         {
             /// <summary>In the places of <see cref="Facts.Cells"/>.</summary>

@@ -84,6 +84,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     [Theory]
     [InlineData(SongSelectionTab.ByLevel, 192, 288)]
     [InlineData(SongSelectionTab.ByArtist, 0, 480)]
+    [InlineData(SongSelectionTab.ByAuthor, 288, 480)]
     public void TheClassicIconStrip_ShouldDrawTheIconOfTheTab(SongSelectionTab tab, int x, int y)
     {
         var screen = Enter(new NeonSkinMock { Missing = TexturePath.NeonHeader });
@@ -133,6 +134,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     [InlineData(SongSelectionTab.AllSongs, "Gamma")]
     [InlineData(SongSelectionTab.ByLevel, "Level 5.50 – 5.99")]
     [InlineData(SongSelectionTab.ByArtist, "Artist")]
+    [InlineData(SongSelectionTab.ByAuthor, "ApproveDTX")]
     public void EnteringAgain_ShouldReturnToTheTabAndItsRow(SongSelectionTab tab, string row)
     {
         var screen = EnterWithLibrary();
@@ -148,6 +150,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
     [Theory]
     [InlineData(SongSelectionTab.ByLevel, "Level 5.50 – 5.99")]
     [InlineData(SongSelectionTab.ByArtist, "Artist")]
+    [InlineData(SongSelectionTab.ByAuthor, "ApproveDTX")]
     public void EnteringAgain_ShouldReturnToTheOpenFolderAndItsSong(SongSelectionTab tab, string folder)
     {
         var screen = EnterWithLibrary();
@@ -665,6 +668,8 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         var songs = new[] { Screen.Song("Alpha", 1), Screen.Song("Beta", 2), Screen.Song("Gamma", 3) };
         screen.AddToLibrary(songs);
         screen.FlatRows.AddRange(songs);
+        SongSelectionStageTestFactory.SaveAuthors(
+            screen.Authors, authors => authors.WithFolder(Screen.SongFolder, "ApproveDTX"));
         screen.Activate(withSongs: false);
         return screen;
     }
@@ -726,6 +731,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             game.Setup(g => g.ResourceManager).Returns(skin.Resources.Object);
             game.Setup(g => g.GraphicsManager).Returns(skin.Graphics.Object);
             game.Setup(g => g.SongLibrary).Returns(_library);
+            game.Setup(g => g.SongAuthorStore).Returns(Authors);
             game.Setup(g => g.LoggerFactory).Returns(NullLoggerFactory.Instance);
             game.Setup(g => g.GetTextInputSource()).Returns(Mock.Of<ITextInputSource>());
             game.Setup(g => g.CanPerformStageTransition()).Returns(true);
@@ -734,7 +740,12 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             SetPrivateField(Stage, "_resourceManager", skin.Resources.Object);
         }
 
+        /// <summary>The folder of every song.</summary>
+        public static readonly string SongFolder =
+            Path.Combine(AppContext.BaseDirectory, "TestResults", "neon");
+
         public SongSelectionStage Stage { get; }
+        public SongAuthorStore Authors { get; } = SongSelectionStageTestFactory.CreateAuthorStore();
         /// <summary>The physical keyboard; injected keys never repeat.</summary>
         public ScriptedKeyboardStateProvider Keyboard { get; } = new();
         public ConfigData Config { get; } = new();
@@ -895,7 +906,7 @@ public sealed class SongSelectionStageNeonTests : IDisposable
             var charts = new[] { 30, 55 }.Select(level => new SongChart
             {
                 Song = song,
-                FilePath = Path.Combine(AppContext.BaseDirectory, "TestResults", "neon", $"{title}-{level}.dtx"),
+                FilePath = Path.Combine(SongFolder, $"{title}-{level}.dtx"),
                 HasDrumChart = true,
                 DrumLevel = level
             }).ToList();

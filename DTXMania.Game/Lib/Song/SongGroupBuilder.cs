@@ -8,12 +8,13 @@ using DTXMania.Game.Lib.Song.Entities;
 namespace DTXMania.Game.Lib.Song
 {
     /// <summary>
-    /// Builds the By level and By artist folders of song select from the loaded library.
+    /// Builds the By level, By artist and By author folders of song select from the loaded library.
     /// Works in memory only and leaves the library's own nodes unchanged.
     /// </summary>
     internal static class SongGroupBuilder
     {
         internal const string UnknownArtist = "Unknown Artist";
+        internal const string NoAuthor = "No author";
 
         /// <summary>The folder ranges in hundredths, low to high, both ends included.</summary>
         internal static readonly IReadOnlyList<(int Min, int Max)> LevelRanges = CreateLevelRanges();
@@ -71,6 +72,31 @@ namespace DTXMania.Game.Lib.Song
                     artist))
                 .ToList();
         }
+
+        /// <summary>
+        /// One folder for each chart author, with the library's own nodes. Names that differ
+        /// only in case are one author; songs without an author come last.
+        /// </summary>
+        internal static List<SongListNode> BuildAuthorFolders(
+            IEnumerable<SongListNode> rootNodes, SongAuthors authors)
+        {
+            return CollectSongs(rootNodes)
+                .GroupBy(authors.Of, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(author => author.Key.Length == 0)
+                .ThenBy(author => author.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(author => CreateFolder(
+                    author.Key.Length == 0 ? NoAuthor : author.Key,
+                    new SongGroupInfo(SongGroupKind.Author, AuthorKey(author.Key)),
+                    author))
+                .ToList();
+        }
+
+        /// <summary>
+        /// The <see cref="SongGroupInfo.Key"/> of an author's folder. An empty name is the
+        /// "No author" folder, which an author of that name does not share.
+        /// </summary>
+        internal static string AuthorKey(string name) =>
+            name.Length == 0 ? "no-author" : "author:" + name.ToUpperInvariant();
 
         /// <summary>
         /// The drum level of a chart in hundredths, as the game shows it: a chart without a

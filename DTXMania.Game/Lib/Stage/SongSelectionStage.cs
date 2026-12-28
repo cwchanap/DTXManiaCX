@@ -287,7 +287,9 @@ namespace DTXMania.Game.Lib.Stage
             _builtTabs = new Dictionary<SongSelectionTab, BuiltTab>
             {
                 [SongSelectionTab.ByLevel] = new(new SongBrowseState(), SongGroupBuilder.BuildLevelFolders),
-                [SongSelectionTab.ByArtist] = new(new SongBrowseState(), SongGroupBuilder.BuildArtistFolders)
+                [SongSelectionTab.ByArtist] = new(new SongBrowseState(), SongGroupBuilder.BuildArtistFolders),
+                [SongSelectionTab.ByAuthor] = new(
+                    new SongBrowseState(), songs => SongGroupBuilder.BuildAuthorFolders(songs, Authors))
             };
             _inputManager = game.InputManager;
             _mouseStateProvider = mouseStateProvider
@@ -960,6 +962,20 @@ namespace DTXMania.Game.Lib.Stage
             if (tab.Browse.NeedsRebuild && _intake.AppliedSnapshot is { } snapshot)
                 tab.Browse.Rebuild(tab.BuildFolders(snapshot.RootSongs));
             return tab.Browse;
+        }
+
+        private SongAuthors Authors => _game.SongAuthorStore?.Current ?? SongAuthors.Empty;
+
+        /// <summary>
+        /// The chart author of a row's song, empty if it has none, or null for a row that is
+        /// no song. Goes by the library's node, as the row may not know all of its files.
+        /// </summary>
+        private string? GetSongAuthor(SongListNode? row)
+        {
+            if (row?.Type != NodeType.Score)
+                return null;
+
+            return _intake.FindLibrarySong(row) is { } song ? Authors.Of(song) : "";
         }
 
         /// <summary>The Search &amp; Filter result while it is on screen; it belongs to All Songs only.</summary>
@@ -2067,8 +2083,8 @@ namespace DTXMania.Game.Lib.Stage
             if (GetActiveBrowse()?.CurrentList is not { } nodes)
                 return new List<SongListNode>();
 
-            // The setting is about folders on disk. The top of By level and By artist has
-            // nothing but folders.
+            // The setting is about folders on disk. The top of By level, By artist and
+            // By author has nothing but folders.
             bool includeSubBoxes = _tabs.ActiveTab != SongSelectionTab.AllSongs
                 || (_configManager?.Config?.RandomSelectFromSubBox ?? false);
             return CollectRandomCandidates(nodes, includeSubBoxes);
@@ -2169,8 +2185,8 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Repopulates the visible song list according to the active tab.
-        /// AllSongs uses the existing hierarchical/filtered view, By level and By artist
-        /// their folders; RecentPlays/Bookmarks show the tab owner's projected flat rows
+        /// AllSongs uses the existing hierarchical/filtered view, By level, By artist and
+        /// By author their folders; RecentPlays/Bookmarks show the tab owner's projected flat rows
         /// (row building and empty/error flags are the tabs owner's; assigning them to the
         /// display is the stage's).
         /// </summary>
@@ -3746,6 +3762,7 @@ namespace DTXMania.Game.Lib.Stage
             telemetry.SelectedChartLevel = chart?.DrumLevel > 0
                 ? ChartLevelFormatter.ToHundredths(chart.DrumLevel, chart.DrumLevelDec) / 100.0
                 : null;
+            telemetry.SelectedChartAuthor = GetSongAuthor(_selectedSong);
             var config = _configManager?.Config ?? _game?.ConfigManager?.Config;
             telemetry.PlaySpeedPercent = PlaySpeedRange.SnapAndClamp(
                 config?.PlaySpeedPercent ?? PlaySpeedRange.Default);

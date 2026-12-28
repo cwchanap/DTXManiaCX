@@ -18,11 +18,11 @@ namespace DTXMania.E2E;
 /// click, or everything below would pass or fail on the bundled CX Neon
 /// fallback instead:
 /// 1. Full pack: clicking Recent, Bookmarks and All Songs in turn lands on
-///    each tab. The header art has no icons for By level and By artist.
-/// 2. Five Tab presses and, separately, five floor tom hits (spaced beyond
+///    each tab. The header art has no icons for By level, By artist and By author.
+/// 2. Six Tab presses and, separately, six floor tom hits (spaced beyond
 ///    the 0.5 s double-hit window, measured from each observed switch) cycle
-///    Recent -> Bookmarks -> By level -> By artist -> All Songs. Each Tab tap is held down until the
-///    new tab is observed and only then released: a press and release of one
+///    Recent -> Bookmarks -> By level -> By artist -> By author -> All Songs.
+///    Each Tab tap is held down until the new tab is observed and only then released: a press and release of one
 ///    tap drained in the same update would lose the rising edge. Two
 ///    completed screenshots follow, one after the other, before the next
 ///    input: the first capture can catch a draw already under way while the
@@ -266,8 +266,8 @@ public sealed class SongSelectCornerTabsSmokeTests
             await ClickAndExpectTabAsync(BookmarksClickX, "Bookmarks", token);
             await ClickAndExpectTabAsync(AllSongsClickX, "AllSongs", token);
 
-            // 2. The Tab key goes through all five tabs and back to All Songs.
-            string[] cycle = { "RecentPlays", "Bookmarks", "ByLevel", "ByArtist", "AllSongs" };
+            // 2. The Tab key goes through all six tabs and back to All Songs.
+            string[] cycle = { "RecentPlays", "Bookmarks", "ByLevel", "ByArtist", "ByAuthor", "AllSongs" };
             foreach (var tab in cycle)
                 await TapTabKeyAndExpectTabAsync(tab, $"corner-tabs-full-key-{tab}", token);
 

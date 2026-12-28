@@ -220,6 +220,49 @@ public class SongGroupBuilderTests
 
     #endregion
 
+    #region Author folders
+
+    [Fact]
+    public void BuildAuthorFolders_ShouldMergeSpellingsAndPutNoAuthorLast()
+    {
+        var songs = new[] { "Solar Veil", "Echo", "Zed", "Last Light", "Nameless", "新世界のα", "Trick" }
+            .Select(title => CreateSong(title, "Artist", Drums(245), Drums(735)))
+            .ToArray();
+        var authors = SongAuthors.Empty
+            .WithSong(songs[0], "ApproveDTX")
+            .WithSong(songs[1], "zither")
+            .WithSong(songs[3], "approvedtx")
+            .WithSong(songs[5], "くだむ")
+            .WithSong(songs[6], "No author");
+
+        var folders = SongGroupBuilder.BuildAuthorFolders(songs, authors);
+
+        Assert.Equal(
+            new[] { "approvedtx", "No author", "zither", "くだむ", "No author" },
+            folders.Select(folder => folder.Title));
+        Assert.All(folders, folder => Assert.Equal(SongGroupKind.Author, folder.Group!.Kind));
+        Assert.Equal(folders.Count, folders.Select(folder => folder.Group!.Key).Distinct().Count());
+        Assert.Equal("author:APPROVEDTX", folders[0].Group!.Key);
+        Assert.Equal(new[] { "Last Light", "Solar Veil" }, folders[0].Children.Select(song => song.Title));
+        Assert.Equal("Trick", Assert.Single(folders[1].Children).Title);
+        Assert.Equal(new[] { "Nameless", "Zed" }, folders[4].Children.Select(song => song.Title));
+    }
+
+    [Fact]
+    public void BuildAuthorFolders_ShouldShowTheLibrarysOwnSongs()
+    {
+        var song = CreateSong("Song", "Artist", Drums(245), Drums(735));
+        var box = SongListNode.CreateBoxNode("Box", "/songs");
+        box.AddChild(song);
+
+        var folder = Assert.Single(SongGroupBuilder.BuildAuthorFolders(new[] { box }, SongAuthors.Empty));
+
+        Assert.Same(song, Assert.Single(folder.Children));
+        Assert.Same(box, song.Parent);
+    }
+
+    #endregion
+
     private static SongChart Drums(int level, int levelDec = 0) =>
         new() { HasDrumChart = true, DrumLevel = level, DrumLevelDec = levelDec };
 

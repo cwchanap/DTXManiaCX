@@ -141,7 +141,7 @@ public sealed class NeonSongSelectViewTests
     [Fact]
     public void AFiveRowIconSheet_ShouldKeepTheLoadingAndResultsScreensButNotSongSelect()
     {
-        // The sixth row holds only the By artist tab's icon.
+        // The sixth row holds the By artist and By author tabs' icons.
         var skin = new NeonSkinMock();
         skin.Sizes[TexturePath.UiIcons] = new Point(384, 480);
 

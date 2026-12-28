@@ -36,7 +36,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     {
         private readonly Func<SongLibrary> _getLibrary;
         private SongLibrarySnapshot? _appliedSnapshot;
-        private HashSet<string>? _appliedScoreIdentities;
+        private Dictionary<string, SongListNode>? _appliedSongs;
         private Dictionary<int, bool>? _appliedBookmarkStates;
         private long _committedVersion;
         private SongSelectionLibraryEmptyState _emptyState = SongSelectionLibraryEmptyState.HasSongs;
@@ -116,7 +116,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         {
             Unsubscribe();
             _appliedSnapshot = null;
-            _appliedScoreIdentities = null;
+            _appliedSongs = null;
             _appliedBookmarkStates = null;
             _emptyState = SongSelectionLibraryEmptyState.HasSongs;
             Interlocked.Exchange(ref _committedVersion, 0);
@@ -156,10 +156,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             ArgumentNullException.ThrowIfNull(snapshot);
 
             _appliedSnapshot = snapshot;
-            var identities = new HashSet<string>(StringComparer.Ordinal);
+            var songs = new Dictionary<string, SongListNode>(StringComparer.Ordinal);
             var bookmarkStates = new Dictionary<int, bool>();
-            AddPublishedScoreIdentities(snapshot.RootSongs, identities, bookmarkStates);
-            _appliedScoreIdentities = identities;
+            AddPublishedScoreIdentities(snapshot.RootSongs, songs, bookmarkStates);
+            _appliedSongs = songs;
             _appliedBookmarkStates = bookmarkStates;
             _emptyState = ResolveLibraryEmptyState(snapshot);
         }
@@ -178,6 +178,28 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
             isBookmarked = false;
             return false;
+        }
+
+        /// <summary>
+        /// The applied library's own node for a row's song, by song id and then by chart file,
+        /// or null. The row itself may hold only some of the song's charts (a level folder) or
+        /// old ones (a cached Recent or Bookmarks row).
+        /// </summary>
+        internal SongListNode? FindLibrarySong(SongListNode? row)
+        {
+            if (_appliedSongs is not { } songs || row?.Type != NodeType.Score)
+                return null;
+
+            if (songs.TryGetValue(SongIdentity(GetSongId(row)), out var song))
+                return song;
+
+            foreach (var file in SongAuthors.ChartFilesOf(row))
+            {
+                if (songs.TryGetValue(ChartIdentity(file), out song))
+                    return song;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -205,7 +227,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (snapshot == null)
             {
                 _appliedSnapshot = null;
-                _appliedScoreIdentities = null;
+                _appliedSongs = null;
                 _appliedBookmarkStates = null;
                 _emptyState = SongSelectionLibraryEmptyState.HasSongs;
                 return;
@@ -225,12 +247,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (_appliedSnapshot == null || rootFilteredNodes.Count == 0)
                 return rootFilteredNodes;
 
-            var publishedScoreIdentities = _appliedScoreIdentities;
-            if (publishedScoreIdentities == null || publishedScoreIdentities.Count == 0)
+            var publishedSongs = _appliedSongs;
+            if (publishedSongs == null || publishedSongs.Count == 0)
                 return new List<SongListNode>();
 
             return rootFilteredNodes
-                .Where(node => HasPublishedScoreIdentity(node, publishedScoreIdentities))
+                .Where(node => GetScoreIdentityCandidates(node).Any(publishedSongs.ContainsKey))
                 .ToList();
         }
 
@@ -294,58 +316,47 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             return filtered;
         }
 
-        internal static HashSet<string> GetPublishedScoreIdentities(
-            IEnumerable<SongListNode> nodes)
-        {
-            var identities = new HashSet<string>(StringComparer.Ordinal);
-            AddPublishedScoreIdentities(nodes, identities);
-            return identities;
-        }
-
-        private static void AddPublishedScoreIdentities(
+        /// <summary>Indexes the songs by each of their identities. The first song keeps a shared one.</summary>
+        internal static void AddPublishedScoreIdentities(
             IEnumerable<SongListNode> nodes,
-            ISet<string> identities,
-            Dictionary<int, bool>? bookmarkStates = null)
+            Dictionary<string, SongListNode> songs,
+            Dictionary<int, bool> bookmarkStates)
         {
             foreach (var node in nodes)
             {
                 foreach (var identity in GetScoreIdentityCandidates(node))
-                    identities.Add(identity);
+                    songs.TryAdd(identity, node);
 
-                int songId = node.DatabaseSongId ?? node.DatabaseSong?.Id ?? 0;
-                if (bookmarkStates != null
-                    && node.DatabaseSong != null
-                    && songId > 0)
+                int songId = GetSongId(node);
+                if (node.DatabaseSong != null && songId > 0)
                 {
                     bookmarkStates[songId] = node.DatabaseSong.IsBookmarked;
                 }
 
                 if (node.Children.Count > 0)
-                    AddPublishedScoreIdentities(node.Children, identities, bookmarkStates);
+                    AddPublishedScoreIdentities(node.Children, songs, bookmarkStates);
             }
         }
 
-        internal static bool HasPublishedScoreIdentity(
-            SongListNode node,
-            ISet<string> publishedScoreIdentities)
-        {
-            return GetScoreIdentityCandidates(node)
-                .Any(publishedScoreIdentities.Contains);
-        }
+        private static int GetSongId(SongListNode node) => node.DatabaseSongId ?? node.DatabaseSong?.Id ?? 0;
+
+        private static string SongIdentity(int songId) => $"song:{songId}";
+
+        private static string ChartIdentity(string normalizedPath) => $"chart:{normalizedPath}";
 
         internal static IEnumerable<string> GetScoreIdentityCandidates(SongListNode node)
         {
             if (node.Type != NodeType.Score)
                 yield break;
 
-            int songId = node.DatabaseSongId ?? node.DatabaseSong?.Id ?? 0;
+            int songId = GetSongId(node);
             if (songId > 0)
-                yield return $"song:{songId}";
+                yield return SongIdentity(songId);
 
             foreach (var path in GetNodeChartPaths(node))
             {
                 if (SongPathIdentity.TryNormalize(path, out var normalized))
-                    yield return $"chart:{normalized}";
+                    yield return ChartIdentity(normalized);
             }
         }
 

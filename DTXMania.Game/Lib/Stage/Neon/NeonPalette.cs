@@ -91,7 +91,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         public static readonly Color ScrollGlow = Clear(3, 204, 255, 16);
         public static readonly Color Message = new(183, 201, 239);
 
-        // Folders made by the By level and By artist tabs.
+        // Folders made by the By level, By artist and By author tabs.
         public static readonly Color FolderTile = new(11, 20, 64);
         public const float LevelBandShare = 0.62f;
         public static readonly Color LevelTileShadow = new(5, 7, 41);

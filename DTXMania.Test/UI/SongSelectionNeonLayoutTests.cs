@@ -80,11 +80,11 @@ namespace DTXMania.Test.UI
         }
 
         [Theory]
-        [InlineData(0f, 833)]
-        [InlineData(0.5f, 874)]
-        [InlineData(1f, 916)]
-        [InlineData(3.25f, 1103)]
-        [InlineData(4f, 1165)]
+        [InlineData(0f, 750)]
+        [InlineData(0.5f, 792)]
+        [InlineData(1f, 833)]
+        [InlineData(3.25f, 1020)]
+        [InlineData(5f, 1165)]
         public void TabHighlight_ShouldSlideBetweenTheSlots(float position, int left)
         {
             Assert.Equal(new Rectangle(left, 0, 79, 74), Layout.Tabs.Highlight(position));
@@ -336,13 +336,14 @@ namespace DTXMania.Test.UI
             Assert.Equal(Enum.GetValues<SongSelectionTab>(), Layout.Tabs.Cells.Select(cell => cell.Tab));
             Assert.Equal(1244, slots[^1].Right);
             AssertDisjointOnScreen(slots);
-            Assert.Equal(new[] { 833, 916, 999, 1082, 1165 }, slots.Select(slot => slot.X));
+            Assert.True(Layout.Header.KeyboardHints.Right < slots[0].X);
+            Assert.Equal(new[] { 750, 833, 916, 999, 1082, 1165 }, slots.Select(slot => slot.X));
         }
 
         [Fact]
         public void TabSlots_OfSevenTabs_ShouldKeepClearOfTheHintSwitch()
         {
-            // DTXCX-87 and DTXCX-85 add the sixth and the seventh tab.
+            // DTXCX-85 adds the seventh tab.
             var first = Layout.Tabs.Slot(0, count: 7);
 
             Assert.Equal(667, first.X);
@@ -372,6 +373,7 @@ namespace DTXMania.Test.UI
         [InlineData(SongSelectionTab.Bookmarks, NeonIcon.Bookmarks, "BOOKMARKS", "SAVED SONGS")]
         [InlineData(SongSelectionTab.ByLevel, NeonIcon.Difficulty, "LEVEL", "BY LEVEL")]
         [InlineData(SongSelectionTab.ByArtist, NeonIcon.ByArtist, "ARTIST", "BY ARTIST")]
+        [InlineData(SongSelectionTab.ByAuthor, NeonIcon.ByAuthor, "AUTHOR", "BY AUTHOR")]
         public void TabCell_ShouldHoldTheTabsOwnPictureAndWords(
             SongSelectionTab tab, object icon, string caption, string heading)
         {

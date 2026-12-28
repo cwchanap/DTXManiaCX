@@ -23,7 +23,7 @@ using SongEntity = DTXMania.Game.Lib.Song.Entities.Song;
 namespace DTXMania.Test.Stage;
 
 /// <summary>
-/// The By level and By artist tabs: folders made from the loaded library, browsed like the
+/// The By level, By artist and By author tabs: folders made from the loaded library, browsed like the
 /// folders of All Songs.
 /// </summary>
 [Trait("Category", "Unit")]
@@ -37,6 +37,7 @@ public class SongSelectionStageFolderTabTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel, "Level 0.00 – 2.99|Level 7.00 – 7.49|Level 8.00 – 8.19|Random Select")]
     [InlineData(SongSelectionTab.ByArtist, "Crane Unit|Signal Coast|Random Select")]
+    [InlineData(SongSelectionTab.ByAuthor, "approvedtx|No author|Random Select")]
     public void SwitchToTab_ShouldShowTheFoldersOfTheLibrary(SongSelectionTab tab, string expected)
     {
         var screen = new Screen();
@@ -51,6 +52,7 @@ public class SongSelectionStageFolderTabTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void Activate_OnAFolder_ShouldOpenItAndBackShouldSelectItAgain(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -89,6 +91,7 @@ public class SongSelectionStageFolderTabTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void Back_AtTheTopOfANewTab_ShouldGoToTheTitle(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -165,6 +168,7 @@ public class SongSelectionStageFolderTabTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void AnEmptyLibrary_ShouldShowTheMessageOfAllSongs(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -225,6 +229,7 @@ public class SongSelectionStageFolderTabTests
     [InlineData(SongSelectionTab.Bookmarks)]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void FloorTomTwice_ShouldOpenSearchOnAllSongsFromEveryTab(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -241,6 +246,7 @@ public class SongSelectionStageFolderTabTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void OpenSearch_OnANewTab_ShouldDoNothing(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -260,6 +266,7 @@ public class SongSelectionStageFolderTabTests
     [Theory]
     [InlineData(SongSelectionTab.ByLevel, "Paper|Paper|Solar Veil|Solar Veil|Solar Veil")]
     [InlineData(SongSelectionTab.ByArtist, "Paper|Solar Veil")]
+    [InlineData(SongSelectionTab.ByAuthor, "Paper|Solar Veil")]
     public void Random_AtTheTopOfANewTab_ShouldPickFromAllFolders(SongSelectionTab tab, string expected)
     {
         var screen = new Screen();
@@ -559,6 +566,68 @@ public class SongSelectionStageFolderTabTests
         Assert.Equal(expected, screen.ReadPlace().Level);
     }
 
+    [Fact]
+    public void GameState_ShouldNameTheAuthorOfTheSelectedSongOnly()
+    {
+        var screen = new Screen();
+        Assert.Null(screen.ReadAuthor());
+        screen.Load(SolarVeil(), Paper());
+
+        screen.Select(0);
+        Assert.Equal("", screen.ReadAuthor());
+        screen.Select(1);
+        Assert.Equal("approvedtx", screen.ReadAuthor());
+        screen.Select(2);
+        Assert.Equal(NodeType.Random, screen.Selected!.Type);
+        Assert.Null(screen.ReadAuthor());
+
+        foreach (var tab in new[] { SongSelectionTab.ByLevel, SongSelectionTab.ByArtist, SongSelectionTab.ByAuthor })
+        {
+            screen.Go(tab);
+            Assert.Null(screen.ReadAuthor());
+            screen.Select(Array.FindIndex(
+                screen.Display.CurrentList.ToArray(), folder => folder.Children.Any(song => song.Title == "Paper")));
+            screen.Send(InputCommandType.Activate);
+            Assert.Null(screen.ReadAuthor());
+            screen.Select(Array.IndexOf(screen.Titles, "Paper"));
+            Assert.Equal("approvedtx", screen.ReadAuthor());
+        }
+    }
+
+    [Fact]
+    public void GameState_InALevelFolder_ShouldFindAnAuthorSetOnAFileThatIsNotInRange()
+    {
+        var paper = Paper();
+        var file = paper.ExistingCharts![0].FilePath;
+        var screen = new Screen();
+        SongSelectionStageTestFactory.SaveAuthors(
+            screen.Authors, _ => new SongAuthors([new(file, "first chart only")], []));
+        screen.Load(paper);
+        screen.OpenLevelFolderWith("Paper", folderRow: 1);
+        Assert.DoesNotContain(screen.Selected!.ExistingCharts!, chart => chart.FilePath == file);
+
+        Assert.Equal("first chart only", screen.ReadAuthor());
+    }
+
+    [Theory]
+    [InlineData(SongSelectionTab.RecentPlays)]
+    [InlineData(SongSelectionTab.Bookmarks)]
+    public async Task GameState_OnAStaleRow_ShouldNameTheAuthorOfTheLibrarysSong(SongSelectionTab tab)
+    {
+        var screen = new Screen();
+        await screen.ShowFlatTab(tab, "A", "B");
+        var row = Song("A", 100 + 'A', "Artist", 500);
+        var moved = Song("Elsewhere", 100 + 'A', "Artist", 500);
+        screen.SetAuthor(row, "old file");
+        screen.SetAuthor(moved, "new file");
+        screen.HoldQuery();
+        screen.Load(moved, Song("B", 100 + 'B', "Artist", 500));
+        screen.Select(0);
+        Assert.Equal("A", screen.Selected!.Title);
+
+        Assert.Equal("new file", screen.ReadAuthor());
+    }
+
     #endregion
 
     #region Remembering the place
@@ -567,6 +636,7 @@ public class SongSelectionStageFolderTabTests
     [InlineData(SongSelectionTab.AllSongs)]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void EachFolderTab_ShouldRememberItsRow(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -586,6 +656,7 @@ public class SongSelectionStageFolderTabTests
     [InlineData(SongSelectionTab.AllSongs)]
     [InlineData(SongSelectionTab.ByLevel)]
     [InlineData(SongSelectionTab.ByArtist)]
+    [InlineData(SongSelectionTab.ByAuthor)]
     public void EachFolderTab_ShouldRememberItsRandomRow(SongSelectionTab tab)
     {
         var screen = new Screen();
@@ -945,10 +1016,14 @@ public class SongSelectionStageFolderTabTests
                 InvokePrivateMethod(Stage, "OnDifficultyChanged", sender!, e);
             SetPrivateField(Stage, "_currentPhase", StagePhase.Normal);
             Stage.InstallTestBackgroundScope();
+
+            SetPrivateField(game, "<SongAuthorStore>k__BackingField", Authors);
+            SetAuthor(Paper(), "approvedtx");
         }
 
         public SongSelectionStage Stage { get; }
         public SongSelectionTabs Tabs { get; }
+        public SongAuthorStore Authors { get; } = SongSelectionStageTestFactory.CreateAuthorStore();
         public Mock<IStageManager> Stages { get; } = new();
         public SongListDisplay Display { get; } = new();
         public SongStatusPanel StatusPanel { get; } = new();
@@ -973,6 +1048,9 @@ public class SongSelectionStageFolderTabTests
         public SongChart? StartedChart =>
             StartedRequest?.Song.GetCurrentDifficultyChart(StartedRequest.Difficulty);
 
+        public void SetAuthor(SongListNode song, string author) =>
+            SongSelectionStageTestFactory.SaveAuthors(Authors, authors => authors.WithSong(song, author));
+
         public void Load(params SongListNode[] rootNodes)
         {
             InvokePrivateMethod(Stage, "ReconcileLibrarySnapshot", new SongLibrarySnapshot(
@@ -993,6 +1071,13 @@ public class SongSelectionStageFolderTabTests
             var telemetry = new GameTelemetrySnapshot();
             Stage.PopulateTelemetry(telemetry);
             return (telemetry.SongSelectFolder, telemetry.SelectedChartLevel);
+        }
+
+        public string? ReadAuthor()
+        {
+            var telemetry = new GameTelemetrySnapshot();
+            Stage.PopulateTelemetry(telemetry);
+            return telemetry.SelectedChartAuthor;
         }
 
         public void Select(int row) => Display.SelectedIndex = row;
