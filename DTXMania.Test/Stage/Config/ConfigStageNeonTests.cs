@@ -132,6 +132,8 @@ public sealed class ConfigStageNeonTests
         Assert.Contains("background", screen.Stage.DrawEvents);
         Assert.StartsWith(Unavailable, Assert.Single(screen.Log));
         Assert.Equal(Mapping, screen.Items(1)[^1].Name);
+        // The list stands at the row's new place at once instead of sliding there.
+        Assert.Equal(screen.Categories[1].SelectedIndex, GetPrivateField<double>(screen.Stage, "_itemScroll"));
         screen.Update();
         Assert.Equal(Mapping, screen.Selected);
     }
@@ -382,6 +384,18 @@ public sealed class ConfigStageNeonTests
         screen.Press(Keys.Tab);
 
         Assert.Equal((0, "Input Adjust", true), (screen.Category, screen.Selected, screen.Editing));
+    }
+
+    [Fact]
+    public void Tab_WithAlt_ShouldBeLeftToTheSystemsWindowSwitch()
+    {
+        using var screen = new Screen();
+        screen.Stage.Activate();
+
+        screen.Hold(Keys.LeftAlt);
+        screen.Press(Keys.Tab);
+
+        Assert.Equal(0, screen.Category);
     }
 
     [Fact]
