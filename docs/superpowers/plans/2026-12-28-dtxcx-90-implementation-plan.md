@@ -2,7 +2,7 @@
 
 - **Plane:** [DTXCX-90](https://app.plane.so/cwchanap/browse/DTXCX-90/)
 - **Spec:** [../specs/2026-12-28-dtxcx-90-design.md](../specs/2026-12-28-dtxcx-90-design.md)
-- **Scope:** one PR. Implementer Sonnet, reviewer Opus.
+- **Scope:** one PR, the same one that holds this plan.
 - **Prerequisites:** none. DTXCX-88, 89 and 91 can be built at the same time, in any order.
 
 ## Shared files this PR touches
@@ -32,7 +32,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 2: Areas and layout
 
-- [ ] `DrumConfigAreas` with the classic instance first. Move the stage's click and hover tests to it, and let `DrumBindingList` lay chips out in a given area. No visible change yet: the existing `DrumConfigStage`, `DrumBindingList` and `DrumKitLayout` tests pass with their numbers unchanged.
+- [ ] `DrumConfigAreas` with the classic instance first. Move the stage's click and hover tests to it, and let `DrumBindingList` lay chips out in a given area with given chip sizes. No visible change yet: the existing `DrumConfigStage`, `DrumBindingList` and `DrumKitLayout` tests pass with their numbers unchanged.
 - [ ] `DrumConfigNeonLayout` and the Neon instance, measured from the mockups at 1280x720: rows, summary cells, plate, chips, kit pieces, reset and gear.
 - [ ] Tests:
   - All ten rows, the ten badges, plate, status line, header texts and footer stay on the screen and do not overlap.
@@ -45,11 +45,11 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 ### Task 3: View and stage
 
 - [ ] `NeonDrumConfigView`: load everything or nothing, draw one frame from `DrumConfigView`, release all on deactivation.
-- [ ] `DrumConfigStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Choose the layout before a batch is begun. Take pad names and the idle text from the active layout. Input, capture and edits stay as they are.
+- [ ] `DrumConfigStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Choose the layout before a batch is begun. Take pad names and the idle text from the active layout. Input, capture and edits stay as they are. Make the batch and the classic renderer in overridable methods, so that the tests below can activate the stage without a device.
 - [ ] Tests, with the real activation and no device:
   - Existing `DrumConfigStage*` tests pass unchanged on the classic path.
   - The input table in spec section 4, once per layout: every row and column.
-  - On Neon: a click on a row and on a kit piece listens; a key cap or note selects without listening; plate chips and controls edit the right binding, also the second and third one; pencil, back arrow, gear and round arrow do their part. Clicks at the classic positions of moved controls do nothing.
+  - On Neon: a click on a row and on a kit piece listens; a key cap or note selects without listening; plate chips and controls edit the right binding, also the second and third one; pencil, back arrow, gear and round arrow do their part. Clicks at the classic positions of moved controls do nothing. While listening, each of these clicks does what spec section 4 says.
   - Kit, plate and row show the same lane after each way to select one. With reset focused, none is selected.
   - A move that empties another pad flags that pad and names it in the message. Binding it again removes the flag. Losing one of two bindings does not flag it.
   - Each missing `drumkit_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic page with nothing left held.
@@ -58,7 +58,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 4: E2E
 
-- [ ] New `NeonDrumMappingSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not edit the same one. Bind a second key to a pad, go back to Config, open the page again and check the saved rows. Then bind by simulated pads only and leave with the left cymbal. Save pictures of browsing and listening to the artifacts, and assert that the log has no "unavailable" line for the Neon drum mapping screen. The existing `DrumMappingStageSmokeTests` stay on the test skin and cover the classic page.
+- [ ] New `NeonDrumMappingSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not edit the same one. Bind a second key to a pad, go back to Config, read the binding from `config.db`, then open the page again and capture it. Then bind by simulated pads only and leave with the left cymbal. Save pictures of browsing and listening to the artifacts, and assert that the log has no "unavailable" line for the Neon drum mapping screen. The existing `DrumMappingStageSmokeTests` stay on the test skin and cover the classic page.
 
 ### Task 5: Final gates
 

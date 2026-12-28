@@ -48,7 +48,7 @@ The screen has no text made into textures. So it needs no rebuild after a device
 | -- | -- |
 | `DrumConfigStage` | Unchanged owner of focus, capture, edits, flashes, notices and the prompt. Picks the layout on activation |
 | `DrumConfigAreas` (new, `Lib/UI/Layout/`) | What can be clicked and where: rows, kit pieces, reset, and on Neon also the plate, its button and the gear. One instance per layout, no graphics device |
-| `DrumBindingList` | Lays out binding chips, as today, but into an area it is given instead of always the classic row |
+| `DrumBindingList` | Lays out binding chips, as today, but into an area and with chip sizes it is given, instead of always the classic row's |
 | `NeonDrumConfigView` (new, `Lib/Stage/DrumConfig/`) | Loads and releases this screen's textures and fonts. Draws; decides nothing |
 | `DrumConfigNeonLayout` (new, `Lib/UI/Layout/`) | All Neon geometry, pad names and colours |
 | `DrumConfigRenderer` | Unchanged classic page |
@@ -56,7 +56,8 @@ The screen has no text made into textures. So it needs no rebuild after a device
 Two points matter:
 
 - **One source for drawing and clicking.** The stage lays out rows and chips once per frame, for the active layout, and uses the same result to draw and to hit-test. Today the stage reads the classic positions directly, so a second look without this step would have clicks in the wrong places.
-- **Same frame data.** Both layouts draw from today's `DrumConfigView` record. Neon adds one field: the laid-out chips of the selected pad for the plate.
+- **Same frame data.** Both layouts draw from today's `DrumConfigView`. Neon adds one field: the laid-out chips of the selected pad for the plate.
+- **The stage can be activated without a graphics device.** Today `OnActivate` always makes a real `SpriteBatch` and the classic renderer, so no unit test can cover the choice of layout. Making them moves into two small overridable methods, as `ResultStage` and `SongTransitionStage` already do for the batch.
 
 The new view opens its own sprite batches, so the stage chooses the layout before it begins its own.
 
@@ -73,6 +74,7 @@ The original mockup has one key and one MIDI note per pad. The ticket asks to ke
 | Plate | Pad picture, name in capitals and a pencil. Below it all bindings as chips. The focused chip has a cyan ring. A focused MIDI chip also shows its velocity and the `-`, `+` and `×` controls, a focused key chip only `×`. Chips that do not fit are counted with `+N`, and the focused chip always stays in view |
 | Status line | One line below the plate: the listening prompt, notices and warnings, with today's texts. When idle: `Hit a pad to test it. Enter adds, Del removes, -/+ velocity, Esc saves and exits.` |
 | Hit test | A hit lights the pad on the kit and its row in the pad's colour and fades as today. The row shows today's readout, such as `HIT MIDI 38 VEL 96`, over its right end. Several pads can light at once. A selected pad keeps its ring while it flashes |
+| Mouse over | The pad's row and badge get a faint light edge, as today on the classic page. The selected look wins |
 | Listening | The row's key cap shows `…`. The plate shows `Listening…` and a back arrow in place of the pencil. The status line has the full prompt, which says how to stop. Existing chips stay visible |
 | Reset | The round arrow in the footer. Focused, it gets a red ring, no pad is selected, and the plate reads `RESET TO DEFAULTS` with a note that pads cannot reset |
 | Reset prompt | `ConfirmPrompt` unchanged in text, size, buttons and input. The Neon view paints it in this screen's fonts and colours |
@@ -110,6 +112,7 @@ Mouse areas on Neon:
 - The plate's chips and their controls work as today's chips. Its pencil starts listening, and its back arrow stops it.
 - The gear does what Esc does. The round arrow opens the reset prompt.
 - The footer's pad pictures are hints, not buttons, as on the other Neon screens.
+- **While listening**, a click on another pad (its row, a cell in it, or its drum) moves the listen there, as today. The gear and the back arrow only stop the listen, the round arrow stops it and opens the prompt, and a click on the listening pad or on a plate chip does nothing.
 
 ### 5. Art
 
