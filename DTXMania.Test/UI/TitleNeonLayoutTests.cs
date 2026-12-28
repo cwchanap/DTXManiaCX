@@ -19,12 +19,6 @@ public class TitleNeonLayoutTests
 
     private static IEnumerable<int> Buttons => Enumerable.Range(0, TitleNeonLayout.Menu.Labels.Count);
 
-    [Fact]
-    public void Menu_ShouldNameTheStagesThreeEntriesInOrder()
-    {
-        Assert.Equal(new[] { "GAME START", "CONFIG", "EXIT" }, TitleNeonLayout.Menu.Labels);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

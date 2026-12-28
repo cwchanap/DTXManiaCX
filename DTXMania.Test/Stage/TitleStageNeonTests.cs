@@ -81,6 +81,14 @@ public sealed class TitleStageNeonTests
         Assert.Equal(1, Focus(stage));
     }
 
+    [Fact]
+    public void NeonMenu_ShouldNameTheStagesEntriesInOrder()
+    {
+        var (stage, _) = Activated();
+
+        Assert.Equal(GetPrivateField<string[]>(stage, "_menuItems"), TitleNeonLayout.Menu.Labels);
+    }
+
     [Theory]
     [InlineData(0, StageType.SongSelect)]
     [InlineData(1, StageType.Config)]
