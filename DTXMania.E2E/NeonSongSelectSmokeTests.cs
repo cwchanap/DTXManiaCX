@@ -231,8 +231,8 @@ public sealed class NeonSongSelectSmokeTests
         var state = await DrawTwiceAsync(client, fixture, "neon-before-author", token);
         Assert.Equal(song, state.SelectedSongTitle);
         Assert.Equal("", state.SelectedChartAuthor);
-        await client.SendKeyAsync("E", TimeSpan.FromMilliseconds(50), token);
-        await DrawTwiceAsync(client, fixture, "neon-author-window", token);
+        await PressKeyUntilAsync(
+            client, "E", t => DrawTwiceAsync(client, fixture, "neon-author-window", t), token);
 
         // The author is above "No author", which the song has now.
         await HitAsync(client, HighTomNote, token);

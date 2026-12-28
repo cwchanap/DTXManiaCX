@@ -47,9 +47,6 @@ namespace DTXMania.Game.Lib.Song
             logger ??= NullLogger.Instance;
             try
             {
-                if (!File.Exists(path))
-                    return new SongAuthorStore(path, SongAuthors.Empty, canSave: true, logger);
-
                 var file = JsonSerializer.Deserialize<AuthorsFile>(File.ReadAllText(path), JsonOptions)
                     ?? throw new JsonException("The file holds no authors.");
                 return new SongAuthorStore(
@@ -57,6 +54,11 @@ namespace DTXMania.Game.Lib.Song
                     new SongAuthors(file.Songs ?? new(), file.Folders ?? new()),
                     canSave: true,
                     logger);
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Not File.Exists: that is false too for a file that is there but out of reach.
+                return new SongAuthorStore(path, SongAuthors.Empty, canSave: true, logger);
             }
             catch (Exception exception) when (
                 exception is IOException or UnauthorizedAccessException or JsonException)
