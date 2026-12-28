@@ -280,9 +280,10 @@ For a deeper tour of the architecture and coding conventions, read
 - Branch from `main` and open a pull request against it.
 - CI ([`build-and-test.yml`](.github/workflows/build-and-test.yml)) runs on
   every push to `main` and on pull requests that aren't drafts. It builds and
-  tests on Windows and macOS, runs the gameplay E2E smoke on Windows, and on
-  Linux builds the DesktopGL project, runs the `Category=LinuxCase` tests and
-  smoke-tests offline rendering under Xvfb.
+  tests on Windows, and on Linux builds the DesktopGL project, runs the
+  `Category=LinuxCase` tests and smoke-tests offline rendering under Xvfb. The
+  macOS job and the gameplay E2E smoke on Windows run only on pushes to `main`
+  and manual runs.
 - Commit messages follow Conventional Commits (`feat:`, `fix:`, `refactor:`).
 - Run `dotnet format` before pushing (`.editorconfig`: 4 spaces, LF line
   endings). CI fails the Windows job if `dotnet format --verify-no-changes`

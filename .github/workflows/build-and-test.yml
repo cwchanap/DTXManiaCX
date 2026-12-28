@@ -403,7 +403,8 @@ jobs:
         python tools/sfxgen/sfxgen.py validate
 
   gameplay-e2e-windows:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    # Heavy: runs on every push to main and on manual runs, not on pull requests.
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: windows-latest
 
     steps:
