@@ -125,35 +125,4 @@ public class NotationStripLayoutTests
         var singleBound = new List<MeasureLine> { new MeasureLine { Bar = 0, TimeMs = 0 } };
         Assert.True(NotationStripLayout.SelectVisibleMeasures(singleBound, 0, 5000).LastIndexInclusive < 0);
     }
-
-    [Fact]
-    public void GetVisibleBarlineAnchors_BpmChangesAndVariableBars_ShouldAlignToCompiledMeasureStarts()
-    {
-        var measureLines = CreateVariableLengthMeasureLines();
-
-        var anchors = NotationStripLayout.GetVisibleBarlineAnchors(measureLines, 0, 6000);
-
-        // One barline per measure, each exactly at the compiled boundary time (not at uniform indices).
-        var expectedTimes = new[] { 0.0, 1000.0, 3000.0, 3500.0 };
-        Assert.Equal(expectedTimes, anchors.Select(a => a.TimeMs));
-
-        // Projected x follows compiled TimeMs through the BPM change and bar-length changes.
-        var projectedX = anchors.Select(a => NotationStripLayout.ToScreenX(a.TimeMs, 0, Speed100)).ToArray();
-        var expectedX = new[] { 220.0, 600.0, 1360.0, 1550.0 };
-        for (int i = 0; i < expectedX.Length; i++)
-            Assert.Equal(expectedX[i], projectedX[i], 6);
-    }
-
-    [Fact]
-    public void GetVisibleBarlineAnchors_TerminalMeasureLine_ShouldNotEmitBarline()
-    {
-        var measureLines = CreateVariableLengthMeasureLines();
-
-        // Window extends past the terminal end bound.
-        var anchors = NotationStripLayout.GetVisibleBarlineAnchors(measureLines, 0, 10000);
-
-        Assert.DoesNotContain(anchors, a => a.TimeMs == measureLines[^1].TimeMs);
-        Assert.Equal(4, anchors.Count);
-        Assert.All(anchors, a => Assert.Equal(PerformanceUILayout.NotationStrip.StaffTopY, a.YPx));
-    }
 }

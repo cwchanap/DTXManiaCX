@@ -98,28 +98,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
             return new NotationMeasureWindow(lo, last);
         }
 
-        /// <summary>
-        /// One barline anchor per visible measure, placed at the measure's compiled start time
-        /// (MeasureLines[measure.Index].TimeMs). Barlines are vertical staff-height strokes; the
-        /// renderer draws them from StaffTopY down to StaffBottomY.
-        /// </summary>
-        public static IReadOnlyList<NotationStripAnchor> GetVisibleBarlineAnchors(
-            IReadOnlyList<MeasureLine> measureLines, double leftMs, double rightMs)
-        {
-            var window = SelectVisibleMeasures(measureLines, leftMs, rightMs);
-
-            var anchors = new List<NotationStripAnchor>();
-            for (int i = window.FirstIndex; i <= window.LastIndexInclusive; i++)
-            {
-                anchors.Add(new NotationStripAnchor(
-                    measureLines[i].TimeMs,
-                    dxPx: 0f,
-                    yPx: PerformanceUILayout.NotationStrip.StaffTopY));
-            }
-
-            return anchors;
-        }
-
         // The notation beat (quarter note) is 48 ticks per NotationQuantizer's grid.
         private const int BeatTicks = 48;
 
@@ -506,20 +484,6 @@ namespace DTXMania.Game.Lib.Stage.Performance
     /// LastIndexInclusive &lt; FirstIndex.
     /// </summary>
     public readonly record struct NotationMeasureWindow(int FirstIndex, int LastIndexInclusive);
-
-    /// <summary>
-    /// One engraving placement in strip space, independent of nowMs and scroll speed.
-    /// X is derived from TimeMs at draw time via <see cref="NotationStripLayout.ToScreenX"/>;
-    /// DxPx/YPx are pixel offsets in strip space. A primitive spanning time (e.g. a beam across
-    /// two notes) carries both endpoint times.
-    /// </summary>
-    public readonly record struct NotationStripAnchor(double TimeMs, double? EndTimeMs, float DxPx, float YPx)
-    {
-        public NotationStripAnchor(double timeMs, float dxPx, float yPx)
-            : this(timeMs, null, dxPx, yPx)
-        {
-        }
-    }
 
     /// <summary>
     /// One SMuFL glyph placement (notehead, rest, flag, tuplet numeral). At draw time the glyph
