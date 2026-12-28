@@ -146,7 +146,8 @@ public class FakeInputManager : IInputManager
     }
 
     public bool IsKeyDown(int keyCode) =>
-        _currentKeyStates.TryGetValue((Keys)keyCode, out var isDown) && isDown;
+        _injectedKeysDown.Contains(keyCode)
+        || (_currentKeyStates.TryGetValue((Keys)keyCode, out var isDown) && isDown);
 
     public void SetCommandPressed(InputCommandType command, bool isPressed)
     {

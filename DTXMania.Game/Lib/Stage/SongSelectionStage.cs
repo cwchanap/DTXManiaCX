@@ -3970,15 +3970,17 @@ namespace DTXMania.Game.Lib.Stage
         {
             ArgumentNullException.ThrowIfNull(telemetry);
 
-            telemetry.SelectedSongTitle = _selectedSong?.DisplayTitle ?? _selectedSong?.Title;
+            // Read once: the game API asks from its own thread while the selection can move.
+            var selected = _selectedSong;
+            telemetry.SelectedSongTitle = selected?.DisplayTitle ?? selected?.Title;
             telemetry.SelectedDifficulty = _currentDifficulty;
             telemetry.SongSelectTab = _tabs.ActiveTab.ToString();
             telemetry.SongSelectFolder = _openFolder?.Title;
-            var chart = _selectedSong.GetCurrentDifficultyChart(_currentDifficulty);
+            var chart = selected.GetCurrentDifficultyChart(_currentDifficulty);
             telemetry.SelectedChartLevel = chart?.DrumLevel > 0
                 ? ChartLevelFormatter.ToHundredths(chart.DrumLevel, chart.DrumLevelDec) / 100.0
                 : null;
-            telemetry.SelectedChartAuthor = GetSongAuthor(_selectedSong);
+            telemetry.SelectedChartAuthor = GetSongAuthor(selected);
             var config = _configManager?.Config ?? _game?.ConfigManager?.Config;
             telemetry.PlaySpeedPercent = PlaySpeedRange.SnapAndClamp(
                 config?.PlaySpeedPercent ?? PlaySpeedRange.Default);

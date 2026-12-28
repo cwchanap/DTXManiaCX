@@ -102,6 +102,18 @@ public sealed class SongAuthorStoreTests : IDisposable
     }
 
     [Fact]
+    public void APathThatCannotBeRead_ShouldNotCountAsAMissingFile()
+    {
+        // File.Exists says no to a directory, as it does to a file the player may not reach.
+        Directory.CreateDirectory(FilePath);
+
+        var store = SongAuthorStore.Load(FilePath);
+
+        Assert.False(store.CanSave);
+        Assert.Empty(store.Current.Folders);
+    }
+
+    [Fact]
     public void AHandEditedFile_ShouldBeCleaned()
     {
         Directory.CreateDirectory(_directory);
