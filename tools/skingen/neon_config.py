@@ -98,7 +98,7 @@ def arrows() -> Image.Image:
     art = Art(0, 0, ARROW_CELL * len(ARROWS), ARROW_CELL)
     for index, path in enumerate(ARROWS):
         middle = ARROW_CELL * (index + .5)
-        stroke(art, art.image, [(middle + x, ARROW_CELL / 2 + y) for x, y in path], 3.6, "white")
+        stroke(art, art.image, [(middle + x, ARROW_CELL / 2 + y) for x, y in path], 3.2, "white")
     return art.finish()
 
 

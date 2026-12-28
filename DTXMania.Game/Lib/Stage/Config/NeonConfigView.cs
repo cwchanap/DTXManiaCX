@@ -126,8 +126,9 @@ namespace DTXMania.Game.Lib.Stage.Config
         internal static ConfigValuePlace PlaceValue(
             NeonFontSet fonts, int row, NeonLabel? name, string value, bool bright, bool editing)
         {
-            float width = fonts.Label(NeonFace.Bold15, value)?.Width() ?? 0f;
-            return ConfigNeonLayout.Rows.Value(row, name?.Width() ?? 0f, width, bright, editing);
+            const float spacing = ConfigNeonLayout.LetterSpacing;
+            float width = fonts.Label(NeonFace.Bold15, value, spacing: spacing)?.Width(spacing) ?? 0f;
+            return ConfigNeonLayout.Rows.Value(row, name?.Width(spacing) ?? 0f, width, bright, editing);
         }
 
         private void DrawScreen(NeonConfigContent content)

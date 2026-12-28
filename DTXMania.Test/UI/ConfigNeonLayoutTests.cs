@@ -68,7 +68,8 @@ public sealed class ConfigNeonLayoutTests
 
         Assert.Equal(new Rectangle(950, 123, 248, 43), place.Box);
         Assert.Equal(1076f, place.Text.Anchor.X);
-        Assert.Equal(972f, place.LeftArrow.X);
+        Assert.Equal(970f, place.LeftArrow.X);
+        Assert.Equal(972f, Row(Fonts(), "Input Adjust", "1 ms", editing: false).Place.LeftArrow.X);
     }
 
     [Fact]
