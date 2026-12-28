@@ -5801,6 +5801,26 @@ public class PerformanceStageDeterministicTests
         Assert.Equal("Scroll Speed " + ScrollSpeedRange.Format(75), indicator.Text);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnScrollSpeedChanged_ShouldShowIndicatorUnlessTheScreenShowsTheSpeed(bool screenShowsIt)
+    {
+        var resources = new Mock<IResourceManager>();
+        resources.Setup(r => r.LoadFont(It.IsAny<string>(), It.IsAny<int>())).Returns(new Mock<IFont>().Object);
+        var game = CreateHeadlessGame(new StageTestLogger(), new ConfigData(), resources: resources);
+        var playfield = new Mock<IPerformancePlayfield>();
+        playfield.SetupGet(p => p.ShowsScrollSpeed).Returns(screenShowsIt);
+        using var stage = new HeadlessPerformanceStage(game) { Playfield = playfield.Object };
+        stage.Activate(new SongPlayRequest(new SongListNode { Title = "Scroll" }, 0, CreateSingleNoteChart()));
+        var indicator = stage.InitializeFonts();
+
+        Mock.Get(game.ConfigManager).Raise(m => m.ScrollSpeedChanged += null, new ScrollSpeedChangedEventArgs(50, 75));
+
+        playfield.Verify(p => p.OnScrollSpeedChanged(75), Times.Once);
+        Assert.Equal(!screenShowsIt, indicator.IsVisible);
+    }
+
     [Fact]
     public void OnScrollSpeedChangedWhenPlayfieldNull_ShouldNotThrow()
     {

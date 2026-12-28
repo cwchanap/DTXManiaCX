@@ -92,6 +92,15 @@ namespace DTXMania.Game.Lib.UI.Layout
         /// </summary>
         public const int LineLead = 18;
 
+        private const int BarlineGap = 3;
+
+        /// <summary>
+        /// A barline stands further ahead when the measure starts with a wide mark, such as a
+        /// whole note: <paramref name="reach"/> is how far that mark starts before its time.
+        /// </summary>
+        public static int BarlineLead(float reach) =>
+            Math.Max(LineLead, (int)MathF.Ceiling(reach) + BarlineGap + BarlineWidth);
+
         public const int BarlineTop = 389;
         public const int BarlineBottom = 501;
         public const int BarlineWidth = 3;

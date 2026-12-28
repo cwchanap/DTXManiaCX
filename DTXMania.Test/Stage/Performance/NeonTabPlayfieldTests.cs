@@ -8,6 +8,7 @@ using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
+using DTXMania.Game.Lib.Song.Notation;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Test.Helpers;
@@ -52,6 +53,7 @@ public class NeonTabPlayfieldTests
         Assert.NotNull(playfield);
         Assert.Equal(DrumsNoteDisplayStyle.Tab, playfield.Mode);
         Assert.Equal((0, 1280), ((IPerformancePlayfield)playfield).LaneArea);
+        Assert.True(((IPerformancePlayfield)playfield).ShowsScrollSpeed);
         Assert.Empty(rig.Skin.Log);
     }
 
@@ -213,6 +215,7 @@ public class NeonTabPlayfieldTests
     {
         var chart = new ParsedChart("tempo.dtx") { Bpm = 120 };
         chart.AddNote(new Note(3, 0, 0, 0x12, "01"));
+        chart.AddNote(new Note(3, 0, 24, 0x12, "01"));
         chart.TimingMap.SetTempoChange(0, 96, 240.0);
         chart.FinalizeChart();
         var rig = new NeonPlayfieldRig();
@@ -227,6 +230,25 @@ public class NeonTabPlayfieldTests
         Assert.Equal(new[] { LineX(0), LineX(1500) }, barlines.Select(line => line.Destination.X).Order());
         Assert.All(barlines, line => Assert.Equal(
             (Layout.BarlineTop, Layout.BarlineBottom), (line.Destination.Top, line.Destination.Bottom)));
+    }
+
+    [Theory]
+    [InlineData(0x12, 24, 202)] // black head, 23.6 px wide
+    [InlineData(0x12, 192, 197)] // whole note, 33.8 px
+    [InlineData(0x11, 192, 198)] // whole X, 30.2 px
+    public void Barline_ShouldKeepClearOfTheNoteOnTheFirstBeat(int channel, int nextTick, int expectedX)
+    {
+        var rig = new NeonPlayfieldRig();
+        var chart = NeonPlayfieldRig.TabChart((3, 0, 0, channel), (3, 0, nextTick, 0x12));
+        using var playfield = rig.CreateTab(chart: chart)!;
+
+        var barline = rig.Base(playfield, "white").Where(draw => draw.Color == Layout.BarlineColor)
+            .MinBy(draw => draw.Destination.X).Destination;
+
+        Assert.Equal(expectedX, barline.X);
+        var first = NotationStripLayout.EngraveMeasure(
+            NotationChartBuilder.Build(chart).Measures[0], NotationGeometry.Neon).Glyphs[0];
+        Assert.InRange(Layout.MarkerX + first.DxPx - barline.Right, 3f, 4f);
     }
 
     [Fact]
@@ -251,7 +273,7 @@ public class NeonTabPlayfieldTests
     public void Strip_ShouldScrollBySpeedAndKeepItsPlaceWhenTheSongStops()
     {
         var rig = new NeonPlayfieldRig();
-        using var playfield = rig.CreateTab(chart: NeonPlayfieldRig.TabChart((3, 0, 0, 0x12)))!;
+        using var playfield = rig.CreateTab(chart: NeonPlayfieldRig.TabChart((3, 0, 0, 0x12), (3, 0, 24, 0x12)))!;
         int Barline(double ms, bool transport) => rig.Base(playfield, "white", songMs: ms, transport: transport)
             .First(draw => draw.Color == Layout.BarlineColor).Destination.X;
         playfield.OnChartPublished(120, 200);

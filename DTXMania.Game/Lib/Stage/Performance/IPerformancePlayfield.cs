@@ -14,6 +14,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>The left and right edge of the lane area, which the stage's shutter covers.</summary>
         (int Left, int Right) LaneArea => (LaneGeometry.Classic.AreaLeft, LaneGeometry.Classic.AreaRight);
+
+        /// <summary>The screen always shows the scroll speed, so the stage shows no message when it changes.</summary>
+        bool ShowsScrollSpeed => false;
         void Update(double deltaTime, bool gameplayActive);
         void OnChartPublished(double bpm, int scrollSpeedPercent);
         void OnLaneInput(int lane);

@@ -890,7 +890,8 @@ namespace DTXMania.Game.Lib.Stage
         private void OnScrollSpeedChanged(object? sender, ScrollSpeedChangedEventArgs e)
         {
             _playfield?.OnScrollSpeedChanged(e.NewPercent);
-            _scrollSpeedIndicator?.Show(e.NewPercent);
+            if (_playfield is not { ShowsScrollSpeed: true })
+                _scrollSpeedIndicator?.Show(e.NewPercent);
         }
 
         #endregion

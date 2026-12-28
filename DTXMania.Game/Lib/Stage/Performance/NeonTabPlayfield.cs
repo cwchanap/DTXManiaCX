@@ -70,7 +70,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private readonly NeonTabWord _word;
         private readonly NotationInk _ink;
         private readonly Func<IReadOnlyList<Note>, Color>? _headColor;
-        private readonly (double TimeMs, NeonLabel? Number)[] _measures;
+        private readonly (double TimeMs, int Lead, NeonLabel? Number)[] _measures;
         private readonly double[] _beats;
         private readonly bool _padNames;
         private readonly IReadOnlySet<int> _automatedLanes;
@@ -108,6 +108,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             _measures = chart.MeasureLines
                 .Select((line, index) => (
                     line.TimeMs,
+                    Layout.BarlineLead(_ink.ReachBefore(index)),
                     index < chart.MeasureLines.Count - 1
                         ? Layout.MeasureNumber.Fit(fonts, (index + 1).ToString("D3", CultureInfo.InvariantCulture))
                         : null))
@@ -206,6 +207,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         public DrumsNoteDisplayStyle Mode => DrumsNoteDisplayStyle.Tab;
+
+        public bool ShowsScrollSpeed => true;
 
         public (int Left, int Right) LaneArea => (Layout.Screen.Left, Layout.Screen.Right);
 
@@ -368,15 +371,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             foreach (double beat in _beats)
             {
-                if (LineX(beat, songTimeMs) is not { } x)
+                if (LineX(beat, Layout.LineLead, songTimeMs) is not { } x)
                     continue;
                 for (int y = Layout.BeatLineTop; y < Layout.BeatLineBottom; y += Layout.BeatDashPitch)
                     Fill(batch, new Rectangle(x, y, 1, Layout.BeatDash), Layout.BeatLineColor);
             }
 
-            foreach (var (time, number) in _measures)
+            foreach (var (time, lead, number) in _measures)
             {
-                if (LineX(time, songTimeMs) is not { } x)
+                if (LineX(time, lead, songTimeMs) is not { } x)
                     continue;
                 foreach (var (top, bottom) in Layout.MeasureLines)
                     Fill(batch, new Rectangle(x, top, 1, bottom - top), Layout.MeasureLineColor);
@@ -396,9 +399,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>Where the line of this time stands, or null when neither it nor its number shows.</summary>
-        private int? LineX(double timeMs, double songTimeMs)
+        private int? LineX(double timeMs, int lead, double songTimeMs)
         {
-            double x = NotationStripLayout.ToScreenX(timeMs, songTimeMs, _scrollSpeedPercent) - Layout.LineLead;
+            double x = NotationStripLayout.ToScreenX(timeMs, songTimeMs, _scrollSpeedPercent) - lead;
             return x >= 0 && x <= Layout.Strip.Right ? (int)Math.Round(x) : null;
         }
 
