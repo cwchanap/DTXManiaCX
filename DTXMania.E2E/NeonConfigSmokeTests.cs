@@ -126,9 +126,15 @@ public sealed class NeonConfigSmokeTests
     }
 
     /// <summary>A fresh visit starts on the System category, with the focus on the categories.</summary>
-    private static Task<GameStateSnapshot> FocusFirstSystemRowAsync(
-        JsonRpcGameClient client, CancellationToken token) =>
-        TapUntilAsync(client, "Enter", s => s.ConfigSelectedItem == "Screen Resolution", "the first System row", token);
+    private static async Task FocusFirstSystemRowAsync(JsonRpcGameClient client, CancellationToken token)
+    {
+        const string row = "Screen Resolution";
+        // A repeated Enter that opened Config may already have put the focus there. One more
+        // would start an edit, and the next steps would change the resolution.
+        if ((await client.GetGameStateAsync(token)).ConfigSelectedItem != row)
+            await TapUntilAsync(client, "Enter", s => s.ConfigSelectedItem == row, "the first System row", token);
+        Assert.False((await client.GetGameStateAsync(token)).ConfigValueEditing);
+    }
 
     private static async Task<GameStateSnapshot> SwitchToDrumsAsync(JsonRpcGameClient client, CancellationToken token)
     {

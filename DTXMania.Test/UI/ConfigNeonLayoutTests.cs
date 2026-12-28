@@ -91,6 +91,15 @@ public sealed class ConfigNeonLayoutTests
     }
 
     [Fact]
+    public void RealRows_ShouldReachBothEndsOfANumberRange()
+    {
+        var values = RealRows().Where(row => row.Name == "Input Adjust").Select(row => row.Value).ToList();
+
+        Assert.Contains("-99 ms", values);
+        Assert.Contains("+99 ms", values);
+    }
+
+    [Fact]
     public void Names_OfEveryRealSetting_ShouldBeDrawnWhole()
     {
         var fonts = Fonts();
@@ -247,7 +256,7 @@ public sealed class ConfigNeonLayoutTests
         }
     }
 
-    /// <summary>Every setting with each value a player can step it to (long number ranges: both ends).</summary>
+    /// <summary>Every setting with each value a player can step it to, both ends of number ranges included.</summary>
     private static IEnumerable<(string Name, string Value)> RealRows()
     {
         foreach (var item in RealItems())
@@ -255,10 +264,18 @@ public sealed class ConfigNeonLayoutTests
             yield return (item.Name, ConfigStage.GetItemValueText(item));
             if (item is NavigationConfigItem || item.Name == "Skin")
                 continue;
-            for (int step = 0; step < 12; step++)
+            foreach (var step in new Action[] { item.PreviousValue, item.NextValue })
             {
-                item.NextValue();
-                yield return (item.Name, ConfigStage.GetItemValueText(item));
+                // Numbers stop at their end, lists come round to where they started.
+                var first = ConfigStage.GetItemValueText(item);
+                for (string last = first, value; ; last = value)
+                {
+                    step();
+                    value = ConfigStage.GetItemValueText(item);
+                    if (value == last || value == first)
+                        break;
+                    yield return (item.Name, value);
+                }
             }
         }
     }

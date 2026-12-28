@@ -143,7 +143,7 @@ class NeonSongSelectArtTests(unittest.TestCase):
 
 
 class CodeDrawnArtChecks:
-    """What holds for every module of 7_neon_* files; a class sets built and owns."""
+    """What holds for every module of code-drawn *_neon_* files; a class sets built and owns."""
 
     def test_every_piece_has_a_texture_constant(self):
         self.assertEqual({p for p in skingen.scan_texture_paths() if self.owns(p)}, set(self.built))
@@ -168,7 +168,7 @@ class CodeDrawnArtChecks:
                     max(high for _, high in diff.getextrema()), 2,
                     "stale art: run generate_source.py, then skingen.py compose")
 
-    def test_no_prompt_is_written_for_gameplay_art(self):
+    def test_no_prompt_is_written_for_code_drawn_art(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = os.path.join(tmp, "manifest.json")
             descriptors = os.path.join(tmp, "descriptors.json")
@@ -483,7 +483,7 @@ class NeonTabArtTests(CodeDrawnArtChecks, unittest.TestCase):
             self.assertLessEqual(min(sides), 64)
 
 
-class NeonConfigArtTests(unittest.TestCase):
+class NeonConfigArtTests(CodeDrawnArtChecks, unittest.TestCase):
     """DTXCX-91 config screen art: new 4_neon_* files only, sized as registered."""
 
     @classmethod
@@ -491,33 +491,12 @@ class NeonConfigArtTests(unittest.TestCase):
         cls.built = {rel: builder()
                      for rel, builder in neon_config.pieces(generate_source.LANE_COLORS)}
 
+    @staticmethod
+    def owns(path):
+        return path.startswith("Graphics/4_neon_")
+
     def art(self, name):
         return self.built["Graphics/4_neon_%s.png" % name]
-
-    def test_every_piece_has_a_texture_constant(self):
-        self.assertEqual(
-            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/4_neon_")},
-            set(self.built))
-
-    def test_every_piece_is_registered_with_its_size(self):
-        assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
-        for rel, image in self.built.items():
-            with self.subTest(rel=rel):
-                entry = assets[rel]
-                self.assertEqual((entry["width"], entry["height"]), image.size)
-                self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
-                self.assertEqual(image.mode, "RGBA")
-
-    def test_committed_art_matches_the_generator(self):
-        for rel, image in self.built.items():
-            path = os.path.join(skingen.REPO_ROOT, "System", rel)
-            with self.subTest(rel=rel), Image.open(path) as committed:
-                self.assertEqual(committed.size, image.size)
-                diff = ImageChops.difference(
-                    committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
-                self.assertLessEqual(
-                    max(high for _, high in diff.getextrema()), 2,
-                    "stale art: run generate_source.py, then skingen.py compose")
 
     def test_pictures_value_box_and_arrows_end_inside_their_files(self):
         for name in ("picture_system", "picture_drums", "picture_exit", "value", "arrows"):
