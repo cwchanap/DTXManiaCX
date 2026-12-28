@@ -66,13 +66,13 @@ namespace DTXMania.Test.Resources
                 System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "Content.mgcb")));
         }
 
-        // The Neon faces (HPA-1107, DTXCX-97, DTXCX-92): family, source file, baked point sizes.
+        // The Neon faces (HPA-1107, DTXCX-97, DTXCX-92, DTXCX-89): family, source file, baked point sizes.
         private static readonly (string Family, string FontFile, int[] Sizes)[] NeonFaces =
         {
             ("PermanentMarker", "PermanentMarker-Regular.ttf", new[] { 23, 37, 62 }),
             ("Kanit-Medium", "Kanit-Medium.ttf", new[] { 13, 19 }),
             ("Kanit-Bold", "Kanit-Bold.ttf", new[] { 11, 13, 15, 18 }),
-            ("Kanit-Black", "Kanit-Black.ttf", new[] { 12, 17, 19 }),
+            ("Kanit-Black", "Kanit-Black.ttf", new[] { 12, 17, 19, 22, 26 }),
             ("Oxanium", "Oxanium-ExtraBold.ttf", new[] { 12, 14, 15, 17, 18, 23, 26, 31, 32, 33, 38, 47, 63 }),
             ("SairaCondensed", "SairaCondensed-Bold.ttf", new[] { 10, 11, 13, 14, 15, 20 }),
             ("Tomorrow", "Tomorrow-Bold.ttf", new[] { 11, 12, 13, 14, 16, 17, 38 }),

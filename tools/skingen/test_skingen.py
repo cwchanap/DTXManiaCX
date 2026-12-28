@@ -18,6 +18,7 @@ import neon_song_select
 import neon_song_transition
 import neon_startup
 import neon_tab
+import neon_title
 import skingen
 
 
@@ -592,6 +593,25 @@ class NeonDrumMappingArtTests(CodeDrawnArtChecks, unittest.TestCase):
                 # Only the lean may differ between the middle's columns: at half height, none.
                 row = [self.chip(name).getpixel((x, height // 2)) for x in range(end, width - end)]
                 self.assertEqual(len(set(row)), 1)
+
+
+class NeonTitleArtTests(CodeDrawnArtChecks, unittest.TestCase):
+    """DTXCX-89 title screen art: new 2_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder()
+                     for rel, builder in neon_title.pieces(generate_source.LANE_COLORS)}
+
+    @staticmethod
+    def owns(path):
+        return path.startswith("Graphics/2_neon_")
+
+    def test_tinted_art_is_white(self):
+        power = self.built["Graphics/2_neon_power.png"]
+        visible = [p for p in power.getdata() if p[3] > 0]
+        self.assertTrue(visible)
+        self.assertEqual({p[:3] for p in visible}, {(255, 255, 255)})
 
 
 class NeonResultArtTests(unittest.TestCase):

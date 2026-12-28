@@ -203,6 +203,20 @@
 /processorParam:TextureFormat=Color
 /build:Kanit-Bold-11.spritefont
 
+#begin Kanit-Black-26.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Kanit-Black-26.spritefont
+
+#begin Kanit-Black-22.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:Kanit-Black-22.spritefont
+
 #begin Kanit-Black-19.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor

@@ -396,7 +396,7 @@ namespace DTXMania.Game.Lib.Resources
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Kanit-Black":
-                    availableRegular = Bakes(12, 17, 19);
+                    availableRegular = Bakes(12, 17, 19, 22, 26);
                     boldVariants = Array.Empty<(int, string)>();
                     break;
                 case "Oxanium":

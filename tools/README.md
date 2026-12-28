@@ -24,20 +24,21 @@ effects to STYLE.md tokens and NX sheet metrics. Stage backgrounds can be
 replaced later by dropping AI art over the matching files in
 `tools/skingen/source/` (e.g. `2_background.jpg`) and re-running `compose`.
 
-The `1_neon_*` startup screen art (DTXCX-88) comes from `neon_startup.py` and
-the `4_neon_*` config screen art (DTXCX-91) from `neon_config.py`. The
+The `1_neon_*` startup screen art (DTXCX-88) comes from `neon_startup.py`, the
+`2_neon_*` title screen art (DTXCX-89) from `neon_title.py` and the
+`4_neon_*` config screen art (DTXCX-91) from `neon_config.py`. The
 `5_neon_*` song select art (HPA-1107), `6_neon_*` loading screen art
 (DTXCX-97), `7_neon_*` gameplay art (DTXCX-93) and `8_neon_*` results screen
 art (DTXCX-92) come from `neon_song_select.py`, `neon_song_transition.py`,
 `neon_gameplay.py` and `neon_result.py`; the Tab screen's `7_neon_tab_*` art
 (DTXCX-102) comes from `neon_tab.py`, and the drum mapping screen's
 `drumkit_neon_*` art (DTXCX-90) from `neon_drum_mapping.py`. They share the
-drawing primitives in `neon_art.py`, and `generate_source.py` calls all eight.
+drawing primitives in `neon_art.py`, and `generate_source.py` calls all nine.
 Their sources are always redrawn, so change the drawing code rather than the
 PNGs. To rebuild only one art set, run `skingen.py compose --only 1_neon_`,
-`--only 4_neon_`, `--only 5_neon_`, `--only 6_neon_`, `--only 7_neon_` (Lanes
-and Tab), `--only 7_neon_tab_`, `--only 8_neon_` or `--only drumkit_neon_` after
-the generator, and discard unrelated source changes (the generator redraws
+`--only 2_neon_`, `--only 4_neon_`, `--only 5_neon_`, `--only 6_neon_`,
+`--only 7_neon_` (Lanes and Tab), `--only 7_neon_tab_`, `--only 8_neon_` or
+`--only drumkit_neon_` after the generator, and discard unrelated source changes (the generator redraws
 two font sheets with local system fonts). Draw them with Pillow 10 or 11, as CI
 does: Pillow 12 changed glyph antialiasing.
 

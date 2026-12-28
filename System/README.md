@@ -113,6 +113,22 @@ Screen positions live in `StartupNeonLayout` (`DTXMania.Game/Lib/UI/Layout/`).
 | `dial.png` | 434x434 | centred on (640, 319): the ring's cyan and violet arcs, turned about that point once every 14 seconds |
 | `wordmark.png` | 872x272 | drawn at (192, 248): the DTXManiaCX logo with its slash and shadows |
 
+## Neon title screen
+
+`Title.Layout=neon` (set in this skin's `Theme.ini`) asks for the title menu built
+from the `2_neon_*` files and the existing icon and pad sheets. The drummer and the
+wordmark are the arcade backdrop (`2_arcade.jpg`). NX skins fall back to this folder
+for art they lack, so these are new names; no existing file in `Graphics/` changed
+for them. `tools/skingen/neon_title.py` draws them from the approved mockup.
+Screen positions live in `TitleNeonLayout` (`DTXMania.Game/Lib/UI/Layout/`).
+
+| File (`2_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `row.png` | 439x71 | a menu button, drawn at (86, 326), (86, 407) and (86, 488), chevron included |
+| `row_focused.png` | 439x71 | the chosen button, drawn 26 px further left |
+| `power.png` | 36x36 | EXIT's icon, white; tint it |
+| `footer.png` | 1280x75 | drawn at (0, 645): bar at y 655 with arrows, bright strike panel and pad caps; the game draws the pads, the check and the version number on it |
+
 ## Neon loading screen
 
 `Transition.Layout=neon` (set in this skin's `Theme.ini`) asks for the loading

@@ -605,6 +605,24 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Title
+
+        // Art for Title.Layout=neon, drawn by tools/skingen/neon_title.py. Positions are
+        // the 1280x720 top-left a file is drawn at, 1:1.
+        // 439x71 at (86, 326 + 81 per entry): a button that is not focused, with its chevron.
+        public const string NeonTitleRow = "Graphics/2_neon_row.png";
+
+        // 439x71 at (60, 326 + 81 per entry): the focused button.
+        public const string NeonTitleRowFocused = "Graphics/2_neon_row_focused.png";
+
+        // 36x36, white: EXIT's icon, tinted by the game.
+        public const string NeonTitlePower = "Graphics/2_neon_power.png";
+
+        // 1280x75 at (0, 645): bar, strike panel, pad caps and arrows; no pad pictures or check.
+        public const string NeonTitleFooter = "Graphics/2_neon_footer.png";
+
+        #endregion
+
         #region CX Neon Config
 
         // Art for Config.Layout=neon, drawn by tools/skingen/neon_config.py. Positions are in
@@ -975,6 +993,10 @@ namespace DTXMania.Game.Lib.Resources
                 PadCaps,
                 UiIcons,
                 ArcadeTitle,
+                NeonTitleRow,
+                NeonTitleRowFocused,
+                NeonTitlePower,
+                NeonTitleFooter,
                 ArcadeRankS,
                 WailingFire,
                 WailingFlush,
