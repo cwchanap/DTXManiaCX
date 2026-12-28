@@ -116,6 +116,12 @@ namespace DTXMania.Game.Lib.Stage
         DTXMania.Game.Lib.Song.SongLibrary? SongLibrary => null;
 
         /// <summary>
+        /// The game-owned chart authors the player has set. Null by default, so existing
+        /// implementations and test stubs stay valid; song select then shows no authors.
+        /// </summary>
+        DTXMania.Game.Lib.Song.SongAuthorStore? SongAuthorStore => null;
+
+        /// <summary>
         /// Requests a screenshot capture to occur on the next Draw() call, returning the
         /// PNG bytes when fulfilled. Default implementation returns a synchronously
         /// completed null task so headless/test implementations remain valid without

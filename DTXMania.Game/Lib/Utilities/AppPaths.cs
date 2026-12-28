@@ -197,6 +197,15 @@ namespace DTXMania.Game.Lib.Utilities
             return Path.GetFullPath(Path.Combine(GetAppDataRoot(), "songs.db"));
         }
 
+        /// <summary>
+        /// The chart authors the player has set. Beside songs.db and not in it, because a
+        /// schema change empties the database.
+        /// </summary>
+        public static string GetSongAuthorsPath()
+        {
+            return Path.GetFullPath(Path.Combine(GetAppDataRoot(), "authors.json"));
+        }
+
         public static string GetPlaybackAudioCacheRoot()
         {
             return Path.GetFullPath(Path.Combine(

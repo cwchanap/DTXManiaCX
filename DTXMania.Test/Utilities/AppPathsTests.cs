@@ -26,6 +26,7 @@ public class AppPathsTests
         Assert.Equal("DTXFiles", Path.GetFileName(AppPaths.GetDefaultSongsPath().TrimEnd(Path.DirectorySeparatorChar)));
         Assert.Equal("System", Path.GetFileName(AppPaths.GetDefaultSystemSkinRoot().TrimEnd(Path.DirectorySeparatorChar)));
         Assert.Equal("songs.db", Path.GetFileName(AppPaths.GetSongsDatabasePath()));
+        Assert.Equal("authors.json", Path.GetFileName(AppPaths.GetSongAuthorsPath()));
     }
 
     [Fact]
