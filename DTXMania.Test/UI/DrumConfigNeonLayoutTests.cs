@@ -240,13 +240,24 @@ public sealed class DrumConfigNeonLayoutTests
     }
 
     [Theory]
-    [InlineData("HIT  MIDI 127  VEL 127")]
-    [InlineData("HIT  KEY BrowserFavorites")]
-    public void HitReadout_ShouldStayInItsRowAndOffThePadName(string text)
+    [InlineData("HIT  MIDI 127  VEL 127", 0f)]
+    [InlineData("HIT  MIDI 127  VEL 127", 1000f)]
+    [InlineData("HIT  KEY BrowserFavorites", 0f)]
+    [InlineData("HIT  KEY BrowserFavorites", 1000f)]
+    public void HitReadout_ShouldStayInItsRowAndOffThePadName(string text, float keyWidth)
     {
-        var box = N.Rows.HitBox(3, Width(N.Rows.Hit, text));
+        var cap = N.Rows.Cap(3, keyWidth);
+        var box = N.Rows.HitBox(3, Width(N.Rows.Hit(cap), text));
         Assert.True(N.Rows.Box(3).Contains(box));
         Assert.True(box.X > N.Rows.NameLeft(3).X + N.PadNames.Max(name => Width(N.Rows.Name, name)));
+        Assert.True(box.X > cap.Right, $"{box} covers the key cap {cap}");
+    }
+
+    [Fact]
+    public void HitReadout_BesideTheWidestKey_ShouldStillShowNoteAndVelocity()
+    {
+        const string text = "HIT  MIDI 127  VEL 127";
+        Assert.Equal(text, N.Rows.Hit(N.Rows.Cap(3, 1000f)).Fit(Fonts, text)!.Value.Run.Text);
     }
 
     // --- plate ----------------------------------------------------------------
@@ -356,6 +367,7 @@ public sealed class DrumConfigNeonLayoutTests
     {
         // Only a move that also empties a pad, with the longest names, may be narrowed.
         Assert.True(Width(N.Status.Text, N.Status.Idle) <= N.Status.MaxWidth);
+        Assert.True(Width(N.Status.Text, N.Status.IdleOverflow) <= N.Status.MaxWidth);
         Assert.True(Width(N.Status.Text, "Moved MIDI 127 from Right cymbal to Left cymbal.") <= N.Status.MaxWidth);
         var listening = Width(N.Status.Text, "Listening for ") + Width(N.Status.Emphasis, "Right cymbal")
             + Width(N.Status.Text, ": hit a pad or key to add it. Esc stops.");

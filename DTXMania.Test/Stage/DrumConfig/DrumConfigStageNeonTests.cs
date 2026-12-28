@@ -532,6 +532,29 @@ public sealed class DrumConfigStageNeonTests
         Assert.Equal("MIDI.111", page.FocusedOnPlate);
     }
 
+    [Fact]
+    public void HiddenBindings_ShouldBeHintedAtAndReachableWithRight()
+    {
+        using var page = Page.Open(neon: true);
+        page.Bind(Snare, Enumerable.Range(100, 12).Select(note => $"MIDI.{note}").ToArray());
+        page.Click(N.Rows.NameLeft(Snare).ToPoint());
+        page.Press("Key.Escape");
+        Assert.True(page.Plate!.HiddenCount > 0);
+        Assert.Equal(N.Status.IdleOverflow, page.StatusText);
+
+        int count = page.Plate.Chips.Count + page.Plate.HiddenCount;
+        var reached = new HashSet<string?> { page.FocusedOnPlate };
+        for (int press = 1; press < count; press++)
+        {
+            page.Press("Key.Right");
+            reached.Add(page.FocusedOnPlate);
+        }
+        Assert.Equal(page.Bindings().Where(entry => entry.Value == Snare).Select(entry => entry.Key), reached.Order(StringComparer.Ordinal));
+
+        page.Press("Key.Down");
+        Assert.Equal(N.Status.Idle, page.StatusText);
+    }
+
     // --- harness --------------------------------------------------------------
 
     private sealed class PageStage : DrumConfigStage

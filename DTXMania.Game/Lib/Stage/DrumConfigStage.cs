@@ -504,7 +504,10 @@ namespace DTXMania.Game.Lib.Stage
                 return new DrumStatusLine("Listening for ", DrumStatusTone.Accent,
                     PadName(_capture.Lane),
                     _oneShotListen ? ": next hit is added. LC/Esc cancels." : ": hit a pad or key to add it. Esc stops.");
-            return new DrumStatusLine(_areas.IdleStatus, DrumStatusTone.Hint);
+            // Only the Neon page has a plate, which does not scroll by itself.
+            var idle = _plate is { HiddenCount: > 0 }
+                ? DrumConfigNeonLayout.Status.IdleOverflow : _areas.IdleStatus;
+            return new DrumStatusLine(idle, DrumStatusTone.Hint);
         }
 
         /// <summary>Header MIDI status: the first device name (plus a count), or none.</summary>
