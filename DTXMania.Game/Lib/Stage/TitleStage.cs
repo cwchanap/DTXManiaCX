@@ -117,6 +117,8 @@ namespace DTXMania.Game.Lib.Stage
             return new SpriteBatch(graphicsDevice);
         }
 
+        protected virtual MouseState ReadMouse() => Mouse.GetState();
+
         #endregion
 
         #region BaseStage Implementation
@@ -169,8 +171,8 @@ namespace DTXMania.Game.Lib.Stage
             // Initialize input state
             _previousKeyboardState = Keyboard.GetState();
             _currentKeyboardState = Keyboard.GetState();
-            _previousMouseState = Mouse.GetState();
-            _currentMouseState = Mouse.GetState();
+            _previousMouseState = ReadMouse();
+            _currentMouseState = ReadMouse();
 
             // Create the crash-report notification after title resources are available. The inbox
             // itself is process-owned (forwarded by the game); the component holds only a snapshot
@@ -210,7 +212,7 @@ namespace DTXMania.Game.Lib.Stage
             _previousKeyboardState = _currentKeyboardState;
             _currentKeyboardState = Keyboard.GetState();
             _previousMouseState = _currentMouseState;
-            _currentMouseState = Mouse.GetState();
+            _currentMouseState = ReadMouse();
 
             // Update animations
             UpdateAnimations(deltaTime);

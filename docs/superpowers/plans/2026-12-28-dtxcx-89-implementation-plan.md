@@ -11,20 +11,20 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 0: Before captures
 
-- [ ] Capture Title for A3 from commit `77a83299` and from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
+- [x] Capture Title for A3 from commit `77a83299` and from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
 
 ### Task 1: Art, fonts and opt-in
 
-- [ ] New `skingen` module for the four `2_neon_*` files in spec section 4, with shapes and colours from `Title.html` and sizes from `Title.png`. Change no existing file in `System/Graphics/`.
-- [ ] Register them everywhere the Neon files are listed by screen (the shared file table in the spec).
-- [ ] Add Kanit Black at 22 and 26 pt.
-- [ ] `System/Theme.ini`: add `Title.Layout=neon` and keep all existing keys. Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack, font mapping and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
+- [x] New `skingen` module for the four `2_neon_*` files in spec section 4, with shapes and colours from `Title.html` and sizes from `Title.png`. Change no existing file in `System/Graphics/`.
+- [x] Register them everywhere the Neon files are listed by screen (the shared file table in the spec).
+- [x] Add Kanit Black at 22 and 26 pt.
+- [x] `System/Theme.ini`: add `Title.Layout=neon` and keep all existing keys. Update `System/README.md` and `tools/README.md`.
+- [x] Tests: pack, font mapping and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
 
 ### Task 2: Layout
 
-- [ ] `TitleNeonLayout` as in spec section 3, at 1280x720.
-- [ ] Tests:
+- [x] `TitleNeonLayout` as in spec section 3, at 1280x720.
+- [x] Tests:
   - Each label fits between its icon and the chevron, focused and not.
   - Each hit area covers its button in both states, and no two overlap.
   - Buttons, footer and version overlap neither each other nor the notification banners.
@@ -32,29 +32,29 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 3: View and stage
 
-- [ ] `NeonTitleView`: load everything or nothing, draw for a focused index, release all on deactivation.
-- [ ] `TitleStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Split the drawing as in spec section 2, and let the mouse input ask one function for an entry's area. The font of the notifications is still loaded on Neon.
-- [ ] Tests, with the real activation and no device:
+- [x] `NeonTitleView`: load everything or nothing, draw for a focused index, release all on deactivation.
+- [x] `TitleStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Split the drawing as in spec section 2, and let the mouse input ask one function for an entry's area. The font of the notifications is still loaded on Neon.
+- [x] Tests, with the real activation and no device:
   - Existing `TitleStage*` tests pass unchanged on the classic path.
   - Each missing `2_neon_*` or shared file, a missing font, a font loaded at another size, or a pad sheet whose pixels cannot be read gives the classic menu with nothing left held.
   - On Neon, hover and click at each button select it, and the gaps and the old NX rows do nothing. On classic, today's rows do.
   - Changing the skin between two activations changes the layout both ways.
   - The quit prompt and both notifications keep their input priority on Neon.
   - Activating and deactivating twice leaves no reference behind.
-- [ ] Device test (`[GraphicsFact]`): the view draws each focused index without leaving an open batch or a changed render target.
+- [x] Device test (`[GraphicsFact]`): the view draws each focused index without leaving an open batch or a changed render target.
 
 ### Task 4: E2E
 
-- [ ] New `NeonTitleSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not all edit `NeonSongSelectSmokeTests`. It starts the game with `E2EGameLaunch` and `E2EStageHelpers`, as `ConfigPadEditSmokeTests` does. Keys, then simulated pads: CONFIG opens Config and Back returns to Title; EXIT and then cancel stays on Title; GAME START opens song select. Save a picture of Title to the artifacts, and assert that the log has no "unavailable" line for the Neon title screen.
+- [x] New `NeonTitleSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not all edit `NeonSongSelectSmokeTests`. It starts the game with `E2EGameLaunch` and `E2EStageHelpers`, as `ConfigPadEditSmokeTests` does. Keys, then simulated pads: CONFIG opens Config and Back returns to Title; EXIT and then cancel stays on Title; GAME START opens song select. Save a picture of Title to the artifacts, and assert that the log has no "unavailable" line for the Neon title screen.
 
 ### Task 5: Final gates
 
-- [ ] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
-- [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
-- [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
-- [ ] The new device test with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips it
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and `NeonTitleSmokeTests` against the running game
-- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
+- [x] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
+- [x] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
+- [x] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
+- [x] The new device test with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips it
+- [x] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and `NeonTitleSmokeTests` against the running game
+- [x] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 
