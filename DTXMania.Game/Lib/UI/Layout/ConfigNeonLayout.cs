@@ -31,6 +31,9 @@ namespace DTXMania.Game.Lib.UI.Layout
 
         private static readonly Color Light = new(244, 248, 255);
 
+        /// <summary>Pixels between the letters of names, values and categories, as the mockup sets them.</summary>
+        internal const float LetterSpacing = -0.5f;
+
         /// <summary>Text on a bright plate.</summary>
         private static readonly Color Dark = new(4, 21, 52);
 
@@ -56,6 +59,7 @@ namespace DTXMania.Game.Lib.UI.Layout
             private const int FirstTop = 357;
             private const int Pitch = 75;
             private const int MiddleY = 33;
+            private const float WordY = 34.25f;
 
             /// <summary>The current category stands this much further right.</summary>
             private const int LitShift = 12;
@@ -88,8 +92,8 @@ namespace DTXMania.Game.Lib.UI.Layout
                     new Point(ArtX + shift, top),
                     Around(new Vector2(part.IconX + shift, top + MiddleY), part.Size),
                     new NeonTextSlot(
-                        NeonFace.Black19, current ? Dark : Light, new Vector2(part.WordX + shift, top + MiddleY),
-                        MaxWidth: 220, Slanted: true));
+                        NeonFace.Black19, current ? Dark : Light, new Vector2(part.WordX + shift, top + WordY),
+                        MaxWidth: 220, Spacing: LetterSpacing, Slanted: true));
             }
         }
 
@@ -107,6 +111,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             private const int Pitch = 63;
             private const int Height = 57;
             private const int MiddleY = 29;
+
+            /// <summary>Not a whole or half pixel, so that every row rounds the same way.</summary>
+            private const float TextY = 29.25f;
             private const int NameX = 521;
 
             /// <summary>The value's usual room, between its two arrows. A long one takes more at the left.</summary>
@@ -115,6 +122,7 @@ namespace DTXMania.Game.Lib.UI.Layout
 
             /// <summary>From the value's room to the left arrow's middle and to the box's left edge.</summary>
             private const int ArrowGap = 14;
+            private const int EditArrowGap = 16;
             private const int BoxGap = 36;
 
             /// <summary>Free space between a name and the box of a long value.</summary>
@@ -139,8 +147,9 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static Rectangle Art(int row) => new(ArtX, Top + row * Pitch, ArtWidth, Height);
 
             public static NeonTextSlot Name(int row, bool bright) => new(
-                NeonFace.Bold15, bright ? Dark : Light, new Vector2(NameX, Middle(row)),
-                MaxWidth: ValueRight - ValueWidth - BoxGap - NameGap - NameX, Slanted: true);
+                NeonFace.Bold15, bright ? Dark : Light, new Vector2(NameX, Art(row).Y + TextY),
+                MaxWidth: ValueRight - ValueWidth - BoxGap - NameGap - NameX, Spacing: LetterSpacing,
+                Slanted: true);
 
             /// <summary>
             /// The value of a row whose name is <paramref name="nameWidth"/> wide.
@@ -156,27 +165,27 @@ namespace DTXMania.Game.Lib.UI.Layout
                 var color = editing ? Color.White : bright ? Dark : ValueColor;
                 return new ConfigValuePlace(
                     new NeonTextSlot(
-                        NeonFace.Bold15, color, new Vector2(left + width / 2f, Middle(row)), NeonAlign.Center,
-                        width, Slanted: true),
-                    new Vector2(left - ArrowGap, ArrowY(row, editing)),
+                        NeonFace.Bold15, color, new Vector2(left + width / 2f, Art(row).Y + TextY),
+                        NeonAlign.Center, width, Spacing: LetterSpacing, Slanted: true),
+                    new Vector2(left - (editing ? EditArrowGap : ArrowGap), ArrowY(row)),
                     new Rectangle(left - BoxGap, Art(row).Y + BoxTop, BoxRight - left + BoxGap, BoxHeight));
             }
 
             /// <summary>The middle of the arrow at the right of a value, or of a row that opens something.</summary>
             public static Vector2 RightArrow(int row, bool editing) =>
-                new(editing ? 1178 : 1180, ArrowY(row, editing));
+                new(editing ? 1178 : 1180, ArrowY(row));
 
             /// <summary>The five pads of the Drum Key Mapping row, and the arrow after them.</summary>
             public static readonly IReadOnlyList<int> MappingLanes = new[] { 3, 4, 5, 6, 7 };
 
             public static Rectangle MappingPad(int row, int index) =>
-                new(967 + index * 42, Art(row).Y + 12, 32, 32);
+                Around(new Vector2(983 + index * 42, Middle(row)), 37);
 
             public static Vector2 MappingArrow(int row) => new(1186, Middle(row));
 
             private static int Middle(int row) => Art(row).Y + MiddleY;
 
-            private static int ArrowY(int row, bool editing) => Middle(row) + (editing ? 2 : 3);
+            private static int ArrowY(int row) => Middle(row) + 2;
         }
 
         /// <summary>The framed box of an edited value. Art: 4_neon_value.png.</summary>
@@ -244,26 +253,35 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static readonly Point ArtPosition = new(0, 645);
             public static readonly Rectangle Box = new(0, 655, 1280, 65);
 
-            private static readonly (int Lane, int X)[] Browsing = { (0, 40), (4, 213), (6, 333), (8, 1047), (9, 1124) };
-            private static readonly (int Lane, int X)[] Editing = { (0, 40), (4, 213), (6, 436), (8, 1047), (9, 1124) };
+            // Lane, middle of its cap and how wide the picture's box is.
+            private static readonly (int Lane, int X, int Width)[] Caps =
+            {
+                (0, 65, 51), (4, 238, 44), (6, 358, 44), (8, 1073, 51), (9, 1149, 56)
+            };
+
+            private const int LowTomShiftEditing = 103;
 
             public static IEnumerable<(int Lane, Rectangle Bounds)> Pads(bool editing)
             {
-                foreach (var (lane, x) in editing ? Editing : Browsing)
-                    yield return (lane, new Rectangle(x, 664, 51, 45));
+                foreach (var (lane, x, width) in Caps)
+                {
+                    int middle = editing && lane == 6 ? x + LowTomShiftEditing : x;
+                    yield return (lane, new Rectangle(middle - width / 2, 664, width, 45));
+                }
             }
 
             public static readonly (NeonIcon Icon, Rectangle Bounds) Back =
-                (NeonIcon.Back, Around(new Vector2(122, 689), 30));
+                (NeonIcon.Back, Around(new Vector2(122, 688), 30));
 
             /// <summary>Tab, to the other category; not while editing.</summary>
             public static readonly (NeonIcon Icon, Rectangle Bounds) OtherCategory =
-                (NeonIcon.Folder, Around(new Vector2(954, 688), 30));
+                (NeonIcon.Folder, Around(new Vector2(954, 688), 36));
 
             public static readonly (NeonIcon Icon, Rectangle Bounds) Confirm =
                 (NeonIcon.Confirm, Around(new Vector2(1222, 691), 48));
 
-            private static readonly NeonTextSlot Word = new(NeonFace.Bold12, new Color(191, 238, 255));
+            private static readonly NeonTextSlot Word = new(
+                NeonFace.Bold12, new Color(191, 238, 255), Spacing: -0.9f);
 
             public static readonly NeonTextSlot Increase = Word with { Anchor = new Vector2(330, 689) };
             public static readonly NeonTextSlot Decrease = Word with { Anchor = new Vector2(552, 689) };
