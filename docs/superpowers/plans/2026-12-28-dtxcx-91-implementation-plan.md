@@ -11,19 +11,19 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 0: Before captures
 
-- [ ] Capture Config for A3 from commit `77a83299` and from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
+- [x] Capture Config for A3 from commit `77a83299` and from the commit this branch starts from, so that a difference already on `main` is not blamed on this PR.
 
 ### Task 1: Art and opt-in
 
-- [ ] New `skingen` module for the `4_neon_*` files in spec section 5, with shapes and colours from `Config-Edit.html` and sizes from the two pictures. Change no existing file in `System/Graphics/`.
-- [ ] Register them everywhere the Neon files are listed by screen (the shared file table in the spec).
-- [ ] `System/Theme.ini`: add `Config.Layout=neon` and keep all existing `Config.*` keys. Update `System/README.md` and `tools/README.md`.
-- [ ] Tests: pack and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
+- [x] New `skingen` module for the `4_neon_*` files in spec section 5, with shapes and colours from `Config-Edit.html` and sizes from the two pictures. Change no existing file in `System/Graphics/`.
+- [x] Register them everywhere the Neon files are listed by screen (the shared file table in the spec).
+- [x] `System/Theme.ini`: add `Config.Layout=neon` and keep all existing `Config.*` keys. Update `System/README.md` and `tools/README.md`.
+- [x] Tests: pack and `skingen` tests; the shipped CX Neon theme selects the new layout; the layout is `classic` for an empty theme, a missing key and an unknown value.
 
 ### Task 2: Content and layout
 
-- [ ] `NeonConfigContent` and `ConfigNeonLayout` as in spec sections 2 and 3, at 1280x720.
-- [ ] Tests:
+- [x] `NeonConfigContent` and `ConfigNeonLayout` as in spec sections 2 and 3, at 1280x720.
+- [x] Tests:
   - The row window for the first, fourth, a middle and the last row of 9 and 30 settings, and for wrapping past both ends. The focused row is always visible, and the position bar matches.
   - Every real setting gives a row: arrows for a value, `>` for one that opens something, and the folder count of Song Folders. Names equal the classic ones.
   - Focus on the categories: no bright row and no help line. Exit: no rows.
@@ -33,32 +33,32 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 3: View and stage
 
-- [ ] `NeonConfigView`: load everything or nothing, draw one frame of content, release all.
-- [ ] `ConfigStage`: choose the layout on activation and after each skin change. Pop-up panels draw on top of both layouts.
-- [ ] The Neon view and content reuse `NeonViewArt`, `NeonFontSet`, `NeonCanvas` and `NeonTextSlot`; nothing of them is copied.
-- [ ] Order of the Drums settings by layout, and Tab, as in spec section 4.
-- [ ] Tests, with the real activation and no device:
+- [x] `NeonConfigView`: load everything or nothing, draw one frame of content, release all.
+- [x] `ConfigStage`: choose the layout on activation and after each skin change. Pop-up panels draw on top of both layouts.
+- [x] The Neon view and content reuse `NeonViewArt`, `NeonFontSet`, `NeonCanvas` and `NeonTextSlot`; nothing of them is copied.
+- [x] Order of the Drums settings by layout, and Tab, as in spec section 4.
+- [x] Tests, with the real activation and no device:
   - Existing Config tests pass unchanged on the classic path, including the fixed setting order. On Neon only Drum Key Mapping moves.
   - A missing `4_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic layout, one log line and nothing left held.
   - Skin changes classic to Neon to classic, by direct Left/Right and during an edit: the layout follows, the focus stays on the Skin row, no value changes, and the old view's references are gone. A failed change keeps skin and layout.
   - On both layouts: raise, lower, stop at both limits, leave the edit with Enter and with Escape, toggle with one hit, direct Left/Right.
   - Tab: from System, Drums and Exit, with the focus on categories and rows; ignored during an edit, with a panel open, and when bound to a system action.
   - Activating and deactivating twice leaves no reference behind.
-- [ ] Device test (`[GraphicsFact]`): the view draws browsing, editing, Exit and a panel on top without leaving an open batch or a changed render target.
+- [x] Device test (`[GraphicsFact]`): the view draws browsing, editing, Exit and a panel on top without leaving an open batch or a changed render target.
 
 ### Task 4: E2E
 
-- [ ] New `NeonConfigSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not all edit the same test. From Title into Config, with keys: change and restore one System and one Drums setting, one of them through an edit; open Drum Mapping and come back; leave to Title and check the stored rows. Save a browsing and an editing picture to the artifacts, and assert that the log has no "unavailable" line for the Neon config screen.
-- [ ] `ConfigPadEditSmokeTests` (pads only) stays as it is and must pass.
+- [x] New `NeonConfigSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not all edit the same test. From Title into Config, with keys: change and restore one System and one Drums setting, one of them through an edit; open Drum Mapping and come back; leave to Title and check the stored rows. Save a browsing and an editing picture to the artifacts, and assert that the log has no "unavailable" line for the Neon config screen.
+- [x] `ConfigPadEditSmokeTests` (pads only) stays as it is and must pass.
 
 ### Task 5: Final gates
 
-- [ ] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
-- [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
-- [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
-- [ ] The new device test with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips it
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and `NeonConfigSmokeTests`, `ConfigPadEditSmokeTests` and `DefaultSkinFirstRunSmokeTests` against the running game
-- [ ] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
+- [x] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
+- [x] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
+- [x] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
+- [x] The new device test with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI skips it
+- [x] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and `NeonConfigSmokeTests`, `ConfigPadEditSmokeTests` and `DefaultSkinFirstRunSmokeTests` against the running game
+- [x] `python3 -m unittest discover -s tools/skingen -p "test_*.py"`, `python3 tools/skingen/skingen.py validate` and `python3 tools/skingen/skingen.py prompts`, with no uncommitted change left in `PROMPTS.md`
 
 ## E2E acceptance criteria (agent-run through MCP, one platform)
 
