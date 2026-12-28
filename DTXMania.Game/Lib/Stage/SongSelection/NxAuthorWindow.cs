@@ -102,18 +102,17 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     Color.White, 0f, Vector2.Zero, SpriteEffects.None, 0f);
             }
 
-            bool hasCount = row.Kind == ChartAuthorRowKind.Author;
-            Write(
-                spriteBatch, row.Label, Layout.AuthorWindow.TextLeft, bounds,
-                row.Kind == ChartAuthorRowKind.NoAuthor ? Dimmed : Color.White,
-                hasCount ? Layout.AuthorWindow.CountedNameMaxWidth : Layout.AuthorWindow.NameMaxWidth);
-            if (hasCount)
+            int right = bounds.Right - 10;
+            if (row.Kind == ChartAuthorRowKind.Author)
             {
                 var count = row.SongCount.ToString("N0", CultureInfo.InvariantCulture);
-                Write(
-                    spriteBatch, count, bounds.Right - 10 - (int)_font!.MeasureString(count).X, bounds,
-                    Color.LightGray);
+                right -= (int)_font!.MeasureString(count).X;
+                Write(spriteBatch, count, right, bounds, Color.LightGray);
+                right -= 12;
             }
+            Write(
+                spriteBatch, row.Label, Layout.AuthorWindow.TextLeft, bounds,
+                row.Kind == ChartAuthorRowKind.NoAuthor ? Dimmed : Color.White, right - Layout.AuthorWindow.TextLeft);
         }
 
         private void Fill(SpriteBatch spriteBatch, Rectangle area, Color color) =>

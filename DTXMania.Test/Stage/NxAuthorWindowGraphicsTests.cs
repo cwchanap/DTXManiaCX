@@ -66,12 +66,27 @@ public sealed class NxAuthorWindowGraphicsTests
         Assert.Single(areas.Rows);
     }
 
+    [GraphicsFact]
+    public void Draw_AnAuthorOfFortyCharacters_ShouldUseTheWidthUpToTheCount()
+    {
+        const string ordinary = "The Longest Chart Author Name In Forty C";
+        var pixels = Draw("nx-window-forty", 0, _ => { }, out var areas, ordinary);
+        var row = areas.Rows[1];
+        // The count is one digit wide, so the name may end 12 px before it.
+        Assert.True(IsInked(pixels, new Rectangle(row.Right - 60, row.Y + 2, 24, row.Height - 4), Lit));
+
+        pixels = Draw("nx-window-forty-wide", 0, _ => { }, out areas, new string('W', 40));
+        row = areas.Rows[1];
+        Assert.False(IsInked(pixels, new Rectangle(row.Right - 29, row.Y + 2, 8, row.Height - 4), Lit));
+    }
+
     private static bool IsInked(Color[] pixels, Rectangle area, Color ground) =>
         Enumerable.Range(area.Y, area.Height).Any(y =>
             Enumerable.Range(area.X, area.Width).Any(x => NeonRig.At(pixels, x, y) != ground));
 
     private static Color[] Draw(
-        string frame, int song, Action<ChartAuthorWindow> change, out ChartAuthorWindowAreas areas)
+        string frame, int song, Action<ChartAuthorWindow> change, out ChartAuthorWindowAreas areas,
+        string firstAuthor = "approvedtx")
     {
         using var rig = new NeonRig();
         var font = rig.Resources.LoadFont("Arial", 16, FontStyle.Regular);
@@ -79,7 +94,7 @@ public sealed class NxAuthorWindowGraphicsTests
         using var white = new Texture2D(rig.Device, 1, 1);
         white.SetData(new[] { Color.White });
         var authors = SongAuthors.Empty
-            .WithSong(Songs[0], "approvedtx").WithSong(Songs[1], "jumprocks1").WithSong(Songs[2], "くだむ");
+            .WithSong(Songs[0], firstAuthor).WithSong(Songs[1], "jumprocks1").WithSong(Songs[2], "くだむ");
         var library = new SongLibrarySnapshot(1, Songs, new[] { Root }, Songs.Length, Songs.Length);
         var window = new ChartAuthorWindow(ChartAuthorTarget.ListFor(Songs[song], library), Songs, authors);
         change(window);
