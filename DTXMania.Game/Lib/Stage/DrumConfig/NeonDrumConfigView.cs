@@ -63,7 +63,7 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             {
                 using var probe = new ResourceProbe(quiet: true);
                 art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
-                if (art != null && HasSheetSizes(art, logger))
+                if (art != null && art.HasSizes(N.SheetSizes, logger, ScreenName))
                 {
                     art.Prepare(resources);
                     fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);
@@ -79,19 +79,6 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             art?.Release();
             fonts?.Release();
             return null;
-        }
-
-        private static bool HasSheetSizes(NeonViewArt art, ILogger? logger)
-        {
-            foreach (var (path, size) in N.SheetSizes)
-            {
-                if (art[path].Width == size.X && art[path].Height == size.Y)
-                    continue;
-                logger?.LogInformation(
-                    "CX Neon {Screen} unavailable: {File} is not {Width}x{Height}", ScreenName, path, size.X, size.Y);
-                return false;
-            }
-            return true;
         }
 
         public void Release()

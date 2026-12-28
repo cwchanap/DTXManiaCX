@@ -521,6 +521,9 @@ namespace DTXMania.Game.Lib.Stage
         // A failure while drawing falls back to the classic layout in the same frame.
         private void DrawNeonScreen(NeonConfigView view, SpriteBatch spriteBatch)
         {
+            if (_categories.Count == 0)
+                return;
+
             try
             {
                 DrawNeonViewCore(view, spriteBatch, NeonConfigContent.Create(

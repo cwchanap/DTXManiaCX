@@ -78,6 +78,23 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 : Array.Empty<Rectangle>();
         }
 
+        /// <summary>
+        /// False, with one line logged naming the screen, when a file is not of the size in
+        /// <paramref name="sizes"/>. For sheets and plates the layout cuts pieces out of.
+        /// </summary>
+        public bool HasSizes(IReadOnlyDictionary<string, Point> sizes, ILogger? logger, string screenName)
+        {
+            foreach (var (path, size) in sizes)
+            {
+                if (this[path].Width == size.X && this[path].Height == size.Y)
+                    continue;
+                logger?.LogInformation(
+                    "CX Neon {Screen} unavailable: {File} is not {Width}x{Height}", screenName, path, size.X, size.Y);
+                return false;
+            }
+            return true;
+        }
+
         /// <summary>A lane's pad picture in 7_pads.png, without the margin of its cell.</summary>
         public Rectangle PadSource(int lane) => _padArt.Length == 0
             ? throw new InvalidOperationException("This screen did not load the pad sheet.")
