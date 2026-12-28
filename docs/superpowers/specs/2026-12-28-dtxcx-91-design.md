@@ -35,14 +35,14 @@ Non-goals:
 
 `Config.Layout=neon` in `System/Theme.ini`; the default is `classic`. The rules are those of the other Neon screens: a missing texture or font means one log line and the classic layout, there is no half-drawn state, and new art gets new names (`4_neon_*`), because NX skins fall back to CX Neon's files.
 
-Config is the only screen where the skin changes **while it is open**. The key is therefore read on activation and again after each skin change. The old view is released and the new skin's layout loaded in one step, and the player stays on the Skin row. A skin change that fails keeps the current skin and layout, as today.
+Config is the only screen where the skin changes **while it is open**. The key is therefore read on activation and again after each skin change. The old view is released and the new skin's layout loaded in one step, because the change also disposes the old skin's textures, and the player stays on the Skin row. A skin change that fails keeps the current skin and layout, as today.
 
 ### 2. Structure
 
 | Unit | Responsibility |
 | -- | -- |
 | `ConfigStage` | Unchanged owner of the settings, focus, input, saving, panels, skin change and telemetry. Picks the layout and hands data to the view |
-| `NeonConfigView` (new, `Lib/Stage/Config/`) | Loads and releases this screen's textures and fonts. Draws; decides nothing |
+| `NeonConfigView` (new, in the existing `Lib/Stage/Config/`) | Loads and releases this screen's textures and fonts. Draws; decides nothing |
 | `NeonConfigContent` (new, same place) | Plain data for one frame, from one pure function: category, where the focus is, visible rows with name and value, editing or not, help text, status text |
 | `ConfigNeonLayout` (new, `Lib/UI/Layout/`) | All geometry and the row window, as pure functions |
 
@@ -59,7 +59,7 @@ Positions, sizes and colours come from the mockups at 1280x720. Where picture an
 | Header | GAME CONFIG and the small brand name, as one picture |
 | Category picture | Drums, gear, or back arrow for Exit, large, tilted, with a soft glow |
 | Category buttons | System, Drums, Exit. The current one is bright and stands 12 px further right |
-| Rows | Name on the left, value between two arrows on the right. Rows that open something show `>` instead of arrows; Drum Key Mapping also shows five pads |
+| Rows | Name on the left, value between two arrows on the right. Rows that open something show `>` instead of arrows. Song Folders keeps its count before it, and Drum Key Mapping shows five pads |
 | Focused row | Bright, only while the focus is in the rows. While it is on the categories, no row is bright, so the player sees where Up and Down will act |
 | Editing | The row stays bright, the value sits in a dark box with a white frame, and the arrows turn to down (left) and up (right) |
 | Footer | Browsing: left cymbal with the back arrow, high tom up, low tom down, the folder icon for Tab, and crash or ride with the check. These are the pads that work here today. Editing: up and down get the words Increase and Decrease, and the folder goes away |
@@ -107,12 +107,11 @@ Only this ticket's: the three new classes, `neon_config.py`, the `4_neon_*` file
 | -- | -- |
 | `System/Theme.ini` | `Config.Layout=neon` |
 | `TexturePath.cs` | a CX Neon config group |
-| `NeonPalette.cs` | this screen's colours, where no existing one fits |
 | `tools/skingen/`: `generate_source.py`, `skingen.py`, `manifest.json`, `test_skingen.py` | the `4_neon_` files |
 | `System/README.md`, `tools/README.md` | a config section |
 | Tests: `TexturePathTests`, `CxNeonPackTests`, `NeonSkinMock` | the config group |
 
-Not touched: `NeonCanvas`, `NeonViewArt`, `NeonIconCells`, `NeonFontSet`, `ManagedFont`, `Content.mgcb`, `ui_icons.png`, `neon_art.py`, `NeonSongSelectSmokeTests` and `DrumConfigStage`.
+Not touched: `NeonPalette` (this screen's own colours live in `ConfigNeonLayout`, as DTXCX-90 does it), `NeonCanvas`, `NeonViewArt`, `NeonIconCells`, `NeonFontSet`, `ManagedFont`, `Content.mgcb`, `ui_icons.png`, `neon_art.py`, `NeonSongSelectSmokeTests` and `DrumConfigStage`.
 
 ## Trade-offs
 
