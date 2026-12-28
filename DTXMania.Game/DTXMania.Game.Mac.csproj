@@ -41,7 +41,7 @@
   <ItemGroup>
     <PackageReference Include="AlphaTab" Version="1.9.0" />
     <PackageReference Include="FFMpegCore" Version="6.0.0" />
-    <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
+    <PackageReference Include="Melanchall.DryWetMidi" Version="9.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
