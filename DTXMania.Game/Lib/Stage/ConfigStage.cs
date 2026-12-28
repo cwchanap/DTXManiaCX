@@ -74,6 +74,8 @@ namespace DTXMania.Game.Lib.Stage
         // while GetCurrentSkinName still reports the old skin, so the next
         // left/right action starts from the wrong entry.
         private DropdownConfigItem? _skinDropdown;
+        private const int SystemCategory = 0;
+        private const int DrumsCategory = 1;
         private List<ConfigCategory> _categories = new();
         private int _currentCategoryIndex = 0;
         private bool _focusOnMenu = true;
@@ -122,6 +124,10 @@ namespace DTXMania.Game.Lib.Stage
         // Serif fallback pair spec, shared by activation and skin-switch reloads.
         private const string FallbackFontFamily = "NotoSerifJP";
         private const int FallbackFontSize = 14;
+
+        // The CX Neon screen (DTXCX-91) while the skin's theme asks for it and all its files
+        // loaded; null means the classic layout below draws. Released with the skin textures.
+        private NeonConfigView? _neonView;
 
         private ITexture? _backgroundTexture;
         private ITexture? _itemBarTexture;
@@ -478,16 +484,23 @@ namespace DTXMania.Game.Lib.Stage
             if (spriteBatch == null)
                 return;
 
+            // The Neon view runs its own batches, so an open panel gets one after it.
+            if (_neonView != null)
+                DrawNeonScreen(_neonView, spriteBatch);
+
             BeginDrawFrame(spriteBatch);
 
-            DrawConfigBackground(spriteBatch);
-            DrawInnerBoard(spriteBatch);
-            DrawItemBar(spriteBatch);
-            DrawCategoryMenu(spriteBatch);
-            DrawItemList(spriteBatch);
-            DrawDescriptionPanel(spriteBatch);
-            DrawHeaderFooter(spriteBatch);
-            DrawImportStatus(spriteBatch);
+            if (_neonView == null)
+            {
+                DrawConfigBackground(spriteBatch);
+                DrawInnerBoard(spriteBatch);
+                DrawItemBar(spriteBatch);
+                DrawCategoryMenu(spriteBatch);
+                DrawItemList(spriteBatch);
+                DrawDescriptionPanel(spriteBatch);
+                DrawHeaderFooter(spriteBatch);
+                DrawImportStatus(spriteBatch);
+            }
 
             if (_activePanel?.IsActive == true)
             {
@@ -504,6 +517,28 @@ namespace DTXMania.Game.Lib.Stage
 
             EndDrawFrame(spriteBatch);
         }
+
+        // A failure while drawing falls back to the classic layout in the same frame.
+        private void DrawNeonScreen(NeonConfigView view, SpriteBatch spriteBatch)
+        {
+            try
+            {
+                DrawNeonViewCore(view, spriteBatch, NeonConfigContent.Create(
+                    _categories, _currentCategoryIndex, _focusOnMenu, _editingValue, SongOperationStatus));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "CX Neon config screen unavailable");
+                ReleaseTextures();
+                LoadSkinTextures();
+                ArrangeDrumItems();
+            }
+        }
+
+        [ExcludeFromCodeCoverage]
+        internal virtual void DrawNeonViewCore(
+            NeonConfigView view, SpriteBatch spriteBatch, NeonConfigContent content) =>
+            view.Draw(spriteBatch, content);
 
         protected override void OnDeactivate()
         {
@@ -593,11 +628,24 @@ namespace DTXMania.Game.Lib.Stage
             _whitePixelResource = _resourceManager.CreateTextureFromColor(Color.White);
             _whitePixel = _whitePixelResource?.Texture;
 
+            LoadSkinVisuals();
+        }
+
+        /// <summary>
+        /// Loads the look of the current skin: the CX Neon screen when the theme asks for it,
+        /// else the classic textures. The themed fonts are for the pop-up panels too, which
+        /// draw on top of either.
+        /// </summary>
+        private void LoadSkinVisuals()
+        {
             // All four roles are (re)selected from the current theme in one
             // best-effort pass; draw paths skip text when no face is available.
             LoadThemedFonts();
 
-            LoadSkinTextures();
+            if (ConfigNeonLayout.UsesNeonLayout(_resourceManager!.CurrentTheme ?? SkinTheme.Empty))
+                _neonView = NeonConfigView.TryCreate(_resourceManager, Logger);
+            if (_neonView == null)
+                LoadSkinTextures();
         }
 
         /// <summary>
@@ -735,6 +783,8 @@ namespace DTXMania.Game.Lib.Stage
 
         private void ReleaseTextures()
         {
+            _neonView?.Release();
+            _neonView = null;
             _backgroundTexture?.RemoveReference();
             _backgroundTexture = null;
             _itemBarTexture?.RemoveReference();
@@ -1031,7 +1081,7 @@ namespace DTXMania.Game.Lib.Stage
             drumItems.Add(damageLevelItem);
             drumItems.Add(cymbalGroupItem);
             drumItems.Add(leftBassGraphicsItem);
-            drumItems.Add(drumKeyItem);
+            drumItems.Insert(_neonView != null ? 0 : drumItems.Count, drumKeyItem);
 
             _categories = new List<ConfigCategory>
             {
@@ -1049,6 +1099,22 @@ namespace DTXMania.Game.Lib.Stage
             _currentCategoryIndex = 0;
             _focusOnMenu = true;
             _editingValue = false;
+        }
+
+        /// <summary>
+        /// After a change of layout: Drum Key Mapping comes first on the Neon one and stays last
+        /// on the classic one, where NX has it. The focused setting stays focused.
+        /// </summary>
+        private void ArrangeDrumItems()
+        {
+            var drums = _categories[DrumsCategory];
+            var items = drums.Items.Where(item => item.Name != DrumKeyMappingName).ToList();
+            items.Insert(
+                _neonView != null ? 0 : items.Count, drums.Items.Single(item => item.Name == DrumKeyMappingName));
+            _categories[DrumsCategory] = new ConfigCategory(drums.Name, drums.Description, items)
+            {
+                SelectedIndex = items.IndexOf(drums.SelectedItem!)
+            };
         }
 
         private string GetPlaybackModifierWarning(FfmpegRuntimeAvailability availability)
@@ -1259,13 +1325,13 @@ namespace DTXMania.Game.Lib.Stage
                 // decrements an int (no auto-dispose, no disposed check), so this is
                 // harmless — it just balances the ref count for bookkeeping.
                 ReleaseTextures();
-                LoadSkinTextures();
 
                 // Fonts are NOT skin-evicted (the baked-font cache is global),
-                // but the theme CHOICES are skin-specific: reselect the body
-                // roles from the new CurrentTheme so the new skin's typeface
-                // applies immediately, next to the texture reload above.
-                LoadThemedFonts();
+                // but the theme CHOICES are skin-specific: the layout and the body
+                // font roles come from the new CurrentTheme, so the new skin's look
+                // applies immediately.
+                LoadSkinVisuals();
+                ArrangeDrumItems();
             }
         }
 
@@ -1791,10 +1857,25 @@ namespace DTXMania.Game.Lib.Stage
             if (_categories.Count == 0)
                 return;
 
-            if (_focusOnMenu)
+            if (!_editingValue && IsOtherCategoryKeyPressed())
+                SwitchToOtherCategory();
+            else if (_focusOnMenu)
                 HandleMenuInput();
             else
                 HandleItemInput();
+        }
+
+        // Tab is not a system action by default. A player who bound it to one gets that action.
+        private bool IsOtherCategoryKeyPressed() =>
+            _currentKeyboardState.IsKeyDown(Keys.Tab) &&
+            !_previousKeyboardState.IsKeyDown(Keys.Tab) &&
+            _game.InputManager?.GetKeyMappingSnapshot().ContainsKey(Keys.Tab) != true;
+
+        // System and Drums, whether the focus is on the categories or on their settings.
+        private void SwitchToOtherCategory()
+        {
+            _currentCategoryIndex = _currentCategoryIndex == SystemCategory ? DrumsCategory : SystemCategory;
+            _itemScroll = _categories[_currentCategoryIndex].SelectedIndex;
         }
 
         private void HandleMenuInput()
@@ -2565,11 +2646,12 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
+        private string SongOperationStatus =>
+            string.IsNullOrEmpty(_songFolderStatus) ? _importStatus : _songFolderStatus;
+
         private void DrawImportStatus(SpriteBatch spriteBatch)
         {
-            var status = string.IsNullOrEmpty(_songFolderStatus)
-                ? _importStatus
-                : _songFolderStatus;
+            var status = SongOperationStatus;
             if (string.IsNullOrEmpty(status))
                 return;
 
