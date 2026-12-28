@@ -66,6 +66,7 @@ internal static class FirstHitWarmup
         Compile<SpriteJudgementTextPopup>(nameof(SpriteJudgementTextPopup.Update));
         Compile<TabHitEffects>(nameof(TabHitEffects.OnJudgement));
         NeonLanesPlayfield.PrepareFirstHit();
+        NeonTabPlayfield.PrepareFirstHit();
 
         // Pure layout calls also initialize static data and the glyph enumerator.
         _ = PerformanceUILayout.HitTimingFeedback.ProjectDelta(0);

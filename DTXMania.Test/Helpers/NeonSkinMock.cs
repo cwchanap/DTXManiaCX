@@ -46,6 +46,8 @@ internal sealed class NeonSkinMock
     public bool OfferDefaultFont { get; init; }
     /// <summary>Fails when the pad sheet's pixels are asked for.</summary>
     public bool UnreadablePadPixels { get; init; }
+    /// <summary>Hands out a notation font that lacks one glyph.</summary>
+    public bool IncompleteNotationFont { get; init; }
     /// <summary>Only for device tests: the view writes its gradient text on it.</summary>
     public GraphicsDevice? Device { get; init; }
     /// <summary>Runs inside every DrawString of a handed-out font.</summary>
@@ -64,7 +66,11 @@ internal sealed class NeonSkinMock
         [TexturePath.NeonPlayJudgements] = new Point(410, 46),
         [TexturePath.NeonPlayCombo] = new Point(1000, 272),
         [TexturePath.NeonPlayIcons] = new Point(84, 28),
-        [TexturePath.NeonPlayBars] = new Point(205, 200)
+        [TexturePath.NeonPlayBars] = new Point(205, 200),
+        [TexturePath.NeonPlayTabLegend] = new Point(1000, 438),
+        [TexturePath.NeonPlayTabJudgements] = new Point(995, 106),
+        [TexturePath.NeonPlayTabCombo] = new Point(720, 224),
+        [TexturePath.NeonPlayTabParts] = new Point(1053, 151)
     };
     public Mock<ITexture> Fallback { get; } = new();
     /// <summary>The white pixel last handed out by <c>CreateTextureFromColor</c>.</summary>
@@ -124,14 +130,15 @@ internal sealed class NeonSkinMock
 
     /// <summary>
     /// Every Tab gameplay file it must load: its own 7_neon_tab_* files, the icon and pad
-    /// sheets, and the loading screen's difficulty chip.
+    /// sheets, the loading screen's difficulty chip and the Lanes icons.
     /// </summary>
     public static IEnumerable<string> TabArtFiles() => new[]
     {
         TexturePath.UiIcons,
         TexturePath.PadCaps,
         TexturePath.NeonTransitionChip,
-        TexturePath.NeonTransitionChipShade
+        TexturePath.NeonTransitionChipShade,
+        TexturePath.NeonPlayIcons
     }.Concat(NeonConstants("Graphics/7_neon_tab_"));
 
     private static IEnumerable<string> NeonConstants(string pathPrefix) => typeof(TexturePath)
@@ -204,7 +211,7 @@ internal sealed class NeonSkinMock
                     throw new InvalidOperationException($"loading {family}-{size} failed");
                 if (IsMissingFont(family, size))
                     return OfferDefaultFont ? Font(14, isDefault: true) : null!;
-                return Font(FontSize(family, size));
+                return Font(FontSize(family, size), hasEveryGlyph: family == "Bravura-Notation" && !IncompleteNotationFont);
             });
         return resources;
     }
@@ -225,11 +232,12 @@ internal sealed class NeonSkinMock
         return texture;
     }
 
-    private IFont Font(int size, bool isDefault = false)
+    private IFont Font(int size, bool isDefault = false, bool hasEveryGlyph = false)
     {
         var font = new Mock<IFont>();
         font.SetupGet(f => f.Size).Returns(size);
         font.SetupGet(f => f.IsDefaultFontFallback).Returns(isDefault);
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(hasEveryGlyph);
         // Without a device the fonts measure nothing, so the view writes no text textures.
         font.Setup(f => f.MeasureString(It.IsAny<string>()))
             .Returns((string text) =>

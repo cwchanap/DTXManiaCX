@@ -91,7 +91,7 @@ namespace DTXMania.Test.Resources
         [Theory]
         [InlineData(11)]
         [InlineData(12)]
-        [InlineData(13, "\u00D7")]
+        [InlineData(13, ":\u00D7")]
         [InlineData(16)]
         [InlineData(17)]
         [InlineData(38)]

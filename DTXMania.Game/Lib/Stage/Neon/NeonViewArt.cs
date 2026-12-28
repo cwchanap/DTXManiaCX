@@ -114,7 +114,7 @@ namespace DTXMania.Game.Lib.Stage.Neon
         {
             TexturePath.UiIcons => SongSelectionUILayout.Tabs.IsIconSheet(texture.Width, texture.Height, iconRows),
             TexturePath.PadCaps => DrumConfigRenderer.IsPadSheet(texture.Width, texture.Height),
-            _ => PerformanceNeonLayout.SheetCells(path).All(new Rectangle(0, 0, texture.Width, texture.Height).Contains)
+            _ => PerformanceNeonLayout.SheetCells(path).Concat(TabNeonLayout.SheetCells(path)).All(new Rectangle(0, 0, texture.Width, texture.Height).Contains)
         };
     }
 }

@@ -35,6 +35,19 @@ namespace DTXMania.Game.Lib.Stage.Neon
                 : Path.Combine(chartDirectory, path);
         }
 
+        /// <summary>
+        /// The chart's own picture, or the default one when the chart names none or it cannot be
+        /// read. Null without either.
+        /// </summary>
+        public static (ITexture? Picture, bool IsOwn) LoadFor(
+            IResourceManager resources, SongChart? chart, ILogger? logger)
+        {
+            var path = ResolvePath(chart);
+            if (path != TexturePath.ResultDefaultPreview && Load(resources, new[] { path }, logger) is { } own)
+                return (own, true);
+            return (Load(resources, new[] { TexturePath.ResultDefaultPreview }, logger), false);
+        }
+
         /// <summary>The first of <paramref name="paths"/> that loads, or null.</summary>
         public static ITexture? Load(IResourceManager resources, IReadOnlyList<string> paths, ILogger? logger)
         {

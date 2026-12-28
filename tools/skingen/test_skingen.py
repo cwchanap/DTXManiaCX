@@ -390,6 +390,58 @@ class NeonTabArtTests(CodeDrawnArtChecks, unittest.TestCase):
             column = self.art("legend").getchannel("A").crop((x, y, x + w, y + h))
             self.assertEqual(column.getextrema(), (255, 255))
 
+    def test_the_named_legend_writes_each_name_in_its_pad_colour_and_white_when_lit(self):
+        sheet = self.art("legend")
+        plain, named = neon_tab.legend_columns()
+        for lane, (color, step, name) in enumerate(neon_tab.PADS):
+            x, y, _, _ = neon_tab.plate_box(step, True)
+            # Between the pad's picture and the plate's coloured edge.
+            place = (x + 38, y + 4 - neon_tab.LEGEND_TOP, x + 62, y + 22 - neon_tab.LEGEND_TOP)
+            lit = (lane * 100 + 14 + 38, neon_tab.LIT_TOP + 52 + 13 + 4,
+                   lane * 100 + 14 + 62, neon_tab.LIT_TOP + 52 + 13 + 22)
+            with self.subTest(name=name):
+                wanted = neon_art.rgba(color)[:3]
+                inks = self.near(sheet, tuple(v + named[0] * (i % 2 == 0) for i, v in enumerate(place)), wanted)
+                self.assertGreater(inks, 25)
+                self.assertGreater(self.near(sheet, lit, (255, 255, 255)), 25)
+                self.assertEqual(self.near(sheet, place, wanted), 0)
+
+    @staticmethod
+    def near(image, box, wanted):
+        """How many pixels of a box have about this colour."""
+        return sum(all(abs(a - b) < 30 for a, b in zip(pixel[:3], wanted))
+                   for pixel in image.crop(box).getdata())
+
+    @staticmethod
+    def layout():
+        folder = os.path.join(skingen.REPO_ROOT, "DTXMania.Game", "Lib", "UI", "Layout")
+        source = ""
+        for name in ("TabNeonLayout.cs", "TabNeonLayout.Hud.cs"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                source += f.read()
+        return source
+
+    def test_the_layout_has_the_pads_colours_in_the_same_order(self):
+        listed = re.search(r"PadColors = new\[\]\s*{(.*?)};", self.layout(), re.S).group(1)
+
+        self.assertEqual(
+            [tuple(int(v) for v in color.split(",")) for color in re.findall(r"new Color\(([^)]*)\)", listed)],
+            [neon_art.rgba(color)[:3] for color, _, _ in neon_tab.PADS])
+
+    def test_the_layout_steps_combo_digits_as_the_font_does(self):
+        listed = re.search(r"ComboAdvances[^{]*{([^}]*)}", self.layout()).group(1)
+
+        self.assertEqual([int(v) for v in listed.split(",")], neon_tab.combo_advances())
+
+    def test_the_layout_cuts_the_parts_where_they_are_drawn(self):
+        listed = {name: tuple(int(v) for v in values.split(","))
+                  for name, values in re.findall(r"Rectangle (\w+)Part = new\(([^)]*)\)", self.layout())}
+        drawn = {name.title().replace("_", ""): rect for name, rect in neon_tab.part_rects().items()}
+
+        self.assertEqual(listed, drawn)
+        for constant, value in (("WaveBars", neon_tab.WAVE_BARS), ("LifeSegments", neon_tab.LIFE_SEGMENTS)):
+            self.assertIn("int %s = %d;" % (constant, value), self.layout())
+
     def test_the_strip_carries_the_five_staff_lines(self):
         strip = self.art("strip").convert("L")
         top = neon_tab.STRIP_BOX[1]

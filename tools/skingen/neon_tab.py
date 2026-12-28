@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 import os
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageChops
 
@@ -236,12 +236,15 @@ def strip() -> Image.Image:
     return art.finish()
 
 
-# Pads in lane order: colour, and place on the staff in steps above its bottom line.
+# Pads in lane order: colour, place on the staff in steps above its bottom line, and name.
 # TabNeonLayout and DrumStaffMapping hold the same values.
 PADS = (
-    ("#ff85b8", 11), ("#52cfff", 9), ("#ff77c0", -1), ("#fff371", 5), ("#61ed81", 7),
-    ("#c7a5ff", 1), ("#ff706c", 6), ("#ffb44f", 3), ("#5edaff", 10), ("#35f5b4", 8),
+    ("#ff85b8", 11, "LC"), ("#52cfff", 9, "HH"), ("#ff77c0", -1, "LP"), ("#fff371", 5, "SN"),
+    ("#61ed81", 7, "HT"), ("#c7a5ff", 1, "BD"), ("#ff706c", 6, "LT"), ("#ffb44f", 3, "FT"),
+    ("#5edaff", 10, "CY"), ("#35f5b4", 8, "RD"),
 )
+NAME_SIZE = 19
+NAME_RIGHT = 60  # from the plate's left edge
 PLATE_CELL = (100, 52)
 LIT_TOP = LEGEND_HEIGHT + 2
 
@@ -264,8 +267,10 @@ def plate_box(step: int, named: bool) -> Tuple[int, int, int, int]:
     return (34 if outer else 120), pad_y(step) - 12, 58, 24
 
 
-def _plate(art: Art, box, color, named: bool, lit: bool) -> None:
+def _plate(art: Art, box, color, name: Optional[str], lit: bool) -> None:
+    """One plate, with the pad's name on it when it has one."""
     x, y, w, h = box
+    named = name is not None
     layer = art.layer()
     shape = art.rect(*box) if named else art.rounded(*box, 3)
     if named:
@@ -279,6 +284,13 @@ def _plate(art: Art, box, color, named: bool, lit: bool) -> None:
         art.paint(color, ImageChops.multiply(shape, art.rect(x + w - 3, y, 3, h)), layer)
     if lit:
         layer.alpha_composite(box_shadow(shape, mix(color, 49), sigma=7))
+    if named:
+        font = _font(LABEL_FONT)
+        left = x + NAME_RIGHT - font.getlength(name) * NAME_SIZE / 1000
+        text = art.layer()
+        art.paint("white" if lit else color,
+                  text_mask(art, name, font, NAME_SIZE, left, y + h / 2 + 6.6, 0), text)
+        layer.alpha_composite(drop_shadow(text, "#090e2c", sigma=2, dy=1))
     art.add(skew(art, layer, -9, y + h / 2))
 
 
@@ -287,11 +299,11 @@ def _legend_column(named: bool) -> Image.Image:
     box = (0, LEGEND_TOP, LEGEND_WIDTH, LEGEND_HEIGHT)
     art.add(art.gradient(box, 120, [(0, "#081433"), (.8, "#0b1031"), (1, "#081638")]))
     art.paint("#2d509e", art.rect(LEGEND_WIDTH - 1, LEGEND_TOP, 1, LEGEND_HEIGHT))
-    for color, step in PADS:
+    for color, step, _ in PADS:
         start = 87 if step % 2 == 0 else 179
         art.paint(mix(color, 48), art.rect(start, pad_y(step), LEGEND_WIDTH - start, 1))
-    for color, step in PADS:
-        _plate(art, plate_box(step, named), color, named, lit=False)
+    for color, step, name in PADS:
+        _plate(art, plate_box(step, named), color, name if named else None, lit=False)
     return art.finish()
 
 
@@ -301,11 +313,11 @@ def legend() -> Image.Image:
     for named, (x, y, _, _) in enumerate(legend_columns()):
         sheet.paste(_legend_column(bool(named)), (x, y))
     for named in (False, True):
-        for lane, (color, _) in enumerate(PADS):
+        for lane, (color, _, name) in enumerate(PADS):
             art = Art(0, 0, *PLATE_CELL)
             w, h = (72, 26) if named else (58, 24)
             _plate(art, ((PLATE_CELL[0] - w) / 2, (PLATE_CELL[1] - h) / 2, w, h),
-                   color, named, lit=True)
+                   color, name if named else None, lit=True)
             sheet.paste(art.finish(), (lane * PLATE_CELL[0], LIT_TOP + named * PLATE_CELL[1]))
     return sheet
 
