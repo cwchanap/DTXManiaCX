@@ -243,7 +243,7 @@ public sealed class ConfigStageNeonTests
         Assert.NotSame(first, screen.View);
         Assert.Equal(Mapping, screen.Items(1)[0].Name);
         AssertKept();
-        Assert.Empty(screen.Log.Where(line => line.Contains("unavailable")));
+        Assert.DoesNotContain(screen.Log, line => line.Contains("unavailable"));
 
         void AssertKept()
         {

@@ -92,10 +92,11 @@ Drawn by a new `tools/skingen/neon_config.py` with the primitives in `neon_art.p
 | `category.png`, `category_on.png` | category button, dark and bright |
 | `row.png`, `row_on.png` | setting row, dark and bright |
 | `value.png` | framed box of an edited value, stretched only in its plain middle |
-| `glow.png` | glow behind the category picture |
+| `picture_system.png`, `picture_drums.png`, `picture_exit.png` | the large category picture, tilted, with its shadow and glow |
+| `arrows.png` | the arrow beside a value and the one inside the edit box, turned in the game |
 | `footer.png`, `footer_edit.png` | the two footers, without the words |
 
-Pads, icons and the night sky are existing files. The category pictures are the 96 px cells of the shared icon sheet, drawn at up to 151 px. A trial at that size looks a little soft but clean, so they get no files of their own.
+Pads, icons and the night sky are existing files. The category pictures are baked from the 96 px cells of the shared icon sheet: tilt, shadow and glow come out sharper that way than when the game turns and tints a cell.
 
 ## Affected files
 
