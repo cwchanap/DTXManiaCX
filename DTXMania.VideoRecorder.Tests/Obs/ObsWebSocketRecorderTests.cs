@@ -40,10 +40,12 @@ public sealed class ObsWebSocketRecorderTests
         // Until then a long one ends the request, so a lost send fails instead of hanging.
         using var startTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var start = recorder.StartRecordAsync(startTimeout.Token);
-        await server.StartRecordReceived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.WhenAny(start, server.StartRecordReceived.Task);
         startTimeout.CancelAfter(TimeSpan.FromMilliseconds(500));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start);
 
+        // Proves the server actually saw StartRecord (send happened before drop).
+        Assert.True(server.StartRecordReceived.Task.IsCompleted);
         // Proves compensation ran: StopRecord reached OBS after the dropped start.
         await server.StopReceived.Task.WaitAsync(TimeSpan.FromSeconds(2));
     }
