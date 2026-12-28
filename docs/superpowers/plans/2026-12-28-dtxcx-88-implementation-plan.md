@@ -31,16 +31,16 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 - [ ] Tests:
   - Each phase gives its status text, step number and bar fraction; `Ready` is a full bar.
   - The song step before the choice is known, during a scan, while storing, and with the saved library.
-  - Folder, file and chart count from a scan report; the count stays while results are stored; no detail line outside a scan.
+  - Folder, file and chart count from a scan report; the count stays while results are stored, although those reports carry other totals; no detail line outside a scan.
   - Long and mixed Japanese and Latin names stay left of the chart count.
 
 ### Task 4: View and stage
 
 - [ ] `NeonStartupView`: load everything or nothing, release all on deactivation.
-- [ ] `StartupStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Keep the last scan report as data, and let the song worker report when it uses the saved library. Phases, library work, cache fallback and the transition stay as they are.
+- [ ] `StartupStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Keep the last scan report as data, and let the song worker report whether it scans or uses the saved library. Load the classic fonts only on the classic path. Phases, library work, cache fallback and the transition stay as they are.
 - [ ] Tests, which run the real activation and deactivation without a device:
   - Existing `StartupStage*` tests pass unchanged on the classic path.
-  - Each missing `1_neon_*` or shared file, or a missing font, gives the classic layout with one log line and nothing left held. A failed draw does the same.
+  - Each missing `1_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic layout with one log line and nothing left held. A failed draw does the same.
   - With the view active, the phases run in the same order, and Title is requested once: after a scan, with the saved library, with no songs, and when the scan fails.
   - After activation and before any update, the view already has its content.
   - Activating and deactivating twice leaves no reference behind.
@@ -51,6 +51,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 6: Final gates
 
+- [ ] Merge the latest `main`. In the shared files keep the entries of both sides, then run `skingen` again instead of merging its output by hand.
 - [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
 - [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj`
 - [ ] The Neon device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1`, on Windows or on Linux under Xvfb. CI and macOS skip them
