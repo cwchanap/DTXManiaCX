@@ -125,6 +125,14 @@ public sealed class NeonStartupContentTests
         Assert.Equal("Solar Veil / ext.dtx", Song(StartupSongSource.Scan, scan).Detail);
     }
 
+    [Fact]
+    public void Create_NameWithLineBreak_ShouldStayOnOneLine()
+    {
+        var scan = default(StartupScanProgress).After(FileReport("Solar\nVeil", "ext\r\n.dtx", 2));
+
+        Assert.Equal("Solar Veil / ext .dtx", Song(StartupSongSource.Scan, scan).Detail);
+    }
+
     private static NeonStartupContent Song(StartupSongSource source, StartupScanProgress scan) =>
         NeonStartupContent.Create(StartupPhase.EnumerateSongs, source, scan);
 

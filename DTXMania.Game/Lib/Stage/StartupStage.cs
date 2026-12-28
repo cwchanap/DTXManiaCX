@@ -909,8 +909,16 @@ namespace DTXMania.Game.Lib.Stage
             var songPaths = _songPaths;
             var phaseMessage = _phaseInfo[StartupPhase.EnumerateSongs].message;
             _currentProgressMessage = $"{phaseMessage} (in progress)";
-            IProgress<EnumerationProgress> progress = new InlineProgress<EnumerationProgress>(
-                scope.Latest<EnumerationProgress>(ApplyEnumerationProgress));
+            // Only the newest report of a frame is applied, so each one carries what the
+            // reports before it said: the last file's count outlives the storing reports.
+            var scan = default(StartupScanProgress);
+            var latest = scope.Latest<(EnumerationProgress Report, StartupScanProgress Scan)>(
+                newest => ApplyEnumerationProgress(newest.Report, newest.Scan));
+            IProgress<EnumerationProgress> progress = new InlineProgress<EnumerationProgress>(report =>
+            {
+                scan = scan.After(report);
+                latest((report, scan));
+            });
 
             // A cancellation that is not a stage retirement reaches onError via
             // the scope, so the phase still gets a terminal outcome and advances.
@@ -1022,6 +1030,7 @@ namespace DTXMania.Game.Lib.Stage
                     throw;
                 }
                 cacheFallbackAttempted = true;
+                scope.Post(() => _songSource = StartupSongSource.SavedLibrary);
                 try
                 {
                     var prepared =
@@ -1041,9 +1050,9 @@ namespace DTXMania.Game.Lib.Stage
             }
         }
 
-        private void ApplyEnumerationProgress(EnumerationProgress progress)
+        private void ApplyEnumerationProgress(EnumerationProgress progress, StartupScanProgress scan)
         {
-            _scanProgress = _scanProgress.After(progress);
+            _scanProgress = scan;
 
             var phaseInfo = _phaseInfo[StartupPhase.EnumerateSongs];
             if (!string.IsNullOrEmpty(progress.CurrentOperation))
