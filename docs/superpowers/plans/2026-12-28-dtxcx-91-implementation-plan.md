@@ -44,7 +44,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
   - On both layouts: raise, lower, stop at both limits, leave the edit with Enter and with Escape, toggle with one hit, direct Left/Right.
   - Tab: from System, Drums and Exit, with the focus on categories and rows; ignored during an edit, with a panel open, and when bound to a system action.
   - Activating and deactivating twice leaves no reference behind.
-- [x] Device test (`[GraphicsFact]`): the view draws browsing, editing, Exit and a panel on top without leaving an open batch or a changed render target.
+- [x] Device test (`[GraphicsFact]`): the view draws browsing, editing and Exit without leaving an open batch or a changed render target. A panel on top was checked in the running game instead (A6).
 
 ### Task 4: E2E
 
