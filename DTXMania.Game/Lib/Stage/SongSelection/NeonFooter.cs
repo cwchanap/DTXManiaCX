@@ -44,12 +44,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     _reboundArrows.Add((keycap, fonts.Label(NeonFace.Bold11, name, keycap.Width - 4)));
             }
 
+            // A system command on E wins over opening the Chart author window.
+            bool hasAuthorKey = !keys.ContainsKey(Keys.E);
             foreach (bool captions in new[] { false, true })
             {
                 foreach (bool allSongs in new[] { false, true })
                 {
                     var hints = new List<(NeonKeyHint, NeonLabel?, NeonLabel?)>();
-                    foreach (var hint in SongSelectionNeonLayout.KeyFooter.Hints(captions, allSongs))
+                    foreach (var hint in SongSelectionNeonLayout.KeyFooter.Hints(captions, allSongs, hasAuthorKey))
                     {
                         hints.Add((
                             hint,

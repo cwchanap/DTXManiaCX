@@ -30,10 +30,10 @@ public sealed class NxAuthorWindowGraphicsTests
     private static readonly Color Row = new(40, 40, 50);
     private static readonly Color Lit = new(60, 60, 80);
 
-    private static readonly SongListNode[] Songs =
+    private static readonly string[] Titles =
     {
-        Song("Ember Road"), Song("Evergreen"), Song("Hollow Pines"),
-        Song("漢字とかなの長い曲名をここに書いてみる漢字とかなの長い曲名をここに書いてみる"), Song("Satellite Kids")
+        "Ember Road", "Evergreen", "Hollow Pines",
+        "漢字とかなの長い曲名をここに書いてみる漢字とかなの長い曲名をここに書いてみる", "Satellite Kids"
     };
 
     [GraphicsFact]
@@ -67,6 +67,22 @@ public sealed class NxAuthorWindowGraphicsTests
     }
 
     [GraphicsFact]
+    public void Draw_OnAFolderWithALongName_ShouldStillShowItsSongCount()
+    {
+        var line = SongSelectionUILayout.AuthorWindow.TargetLine;
+        // The end of the count, just before the right arrow.
+        var count = new Rectangle(820, line.Y, 50, line.Height);
+
+        var ordinary = Draw("nx-window-folder", 0, window => window.ChangeTarget(1), out _);
+        var longName = Draw(
+            "nx-window-folder-long", 0, window => window.ChangeTarget(1), out _, folder: new string('W', 60));
+
+        Assert.True(IsInked(ordinary, count, Panel));
+        Assert.Equal(Crop(ordinary, count), Crop(longName, count));
+        Assert.False(IsInked(longName, new Rectangle(870, line.Y, 10, line.Height), Panel));
+    }
+
+    [GraphicsFact]
     public void Draw_AnAuthorOfFortyCharacters_ShouldUseTheWidthUpToTheCount()
     {
         const string ordinary = "The Longest Chart Author Name In Forty C";
@@ -84,19 +100,25 @@ public sealed class NxAuthorWindowGraphicsTests
         Enumerable.Range(area.Y, area.Height).Any(y =>
             Enumerable.Range(area.X, area.Width).Any(x => NeonRig.At(pixels, x, y) != ground));
 
+    private static Color[] Crop(Color[] pixels, Rectangle area) =>
+        Enumerable.Range(area.Y, area.Height)
+            .SelectMany(y => Enumerable.Range(area.X, area.Width).Select(x => NeonRig.At(pixels, x, y)))
+            .ToArray();
+
     private static Color[] Draw(
         string frame, int song, Action<ChartAuthorWindow> change, out ChartAuthorWindowAreas areas,
-        string firstAuthor = "approvedtx")
+        string firstAuthor = "approvedtx", string folder = "Pack")
     {
+        var songs = Titles.Select(title => Song(title, folder)).ToArray();
         using var rig = new NeonRig();
         var font = rig.Resources.LoadFont("Arial", 16, FontStyle.Regular);
         var fallback = rig.Resources.LoadFont("BIZUDPGothic", 16, FontStyle.Regular);
         using var white = new Texture2D(rig.Device, 1, 1);
         white.SetData(new[] { Color.White });
         var authors = SongAuthors.Empty
-            .WithSong(Songs[0], firstAuthor).WithSong(Songs[1], "jumprocks1").WithSong(Songs[2], "くだむ");
-        var library = new SongLibrarySnapshot(1, Songs, new[] { Root }, Songs.Length, Songs.Length);
-        var window = new ChartAuthorWindow(ChartAuthorTarget.ListFor(Songs[song], library), Songs, authors);
+            .WithSong(songs[0], firstAuthor).WithSong(songs[1], "jumprocks1").WithSong(songs[2], "くだむ");
+        var library = new SongLibrarySnapshot(1, songs, new[] { Root }, songs.Length, songs.Length);
+        var window = new ChartAuthorWindow(ChartAuthorTarget.ListFor(songs[song], library), songs, authors);
         change(window);
         using var view = new NxAuthorWindow(
             white, font, fallback, rig.Resources.LoadOptionalTexture(TexturePath.UiIcons))
@@ -116,11 +138,11 @@ public sealed class NxAuthorWindowGraphicsTests
         return rig.FramePixels();
     }
 
-    private static SongListNode Song(string title)
+    private static SongListNode Song(string title, string folder)
     {
         var chart = new SongChart
         {
-            FilePath = Path.Combine(Root, "Pack", title, "1.dtx"),
+            FilePath = Path.Combine(Root, folder, title, "1.dtx"),
             HasDrumChart = true,
             DrumLevel = 50
         };

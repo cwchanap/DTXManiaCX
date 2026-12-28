@@ -789,7 +789,8 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public const int LabelLeft = SearchFilterModal.X + SearchFilterModal.LabelX;
             public const int TextLeft = FieldLeft + 6;
-            public const int TargetMaxWidth = 394;
+            /// <summary>End of the target's text, before the right arrow.</summary>
+            public const int TargetTextRight = 870;
             public const int NameMaxWidth = SearchFilterModal.SearchBoxWidth - 12;
             public const int MessageMaxWidth = SearchFilterModal.Width - 2 * SearchFilterModal.LabelX;
 

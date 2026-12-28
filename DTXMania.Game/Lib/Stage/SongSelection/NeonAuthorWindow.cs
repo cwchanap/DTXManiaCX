@@ -140,7 +140,7 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             int room = Layout.TargetTextMaxWidth(Layout.Picture(_areas.Panel, hasSteps), hasSteps);
             _title = _fonts.Label(NeonFace.Bold15, target.Title, room, NameSpacing);
             _line = target.Folder != null
-                ? _fonts.Label(NeonFace.Medium13, CountSongs(target.Songs.Count), scale: LineScale)
+                ? _fonts.Label(NeonFace.Medium13, target.SongCountText, scale: LineScale)
                 : _fonts.Label(NeonFace.Medium13, ArtistOf(target.Song), room, scale: LineScale);
             _typed = window.Text.Length == 0 ? null : TypedText(window.Text);
             _message = window.Message == null
@@ -164,9 +164,6 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                     count));
             }
         }
-
-        private static string CountSongs(int count) =>
-            $"{count.ToString("N0", CultureInfo.InvariantCulture)} song{(count == 1 ? "" : "s")}";
 
         private static string ArtistOf(SongListNode? song) =>
             song?.DatabaseSong?.Artist is { Length: > 0 } artist ? artist : "Unknown Artist";

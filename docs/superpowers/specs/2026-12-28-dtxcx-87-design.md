@@ -121,7 +121,7 @@ The folders are built on the update thread like those of By artist. The work is 
 - Keyboard footer: E with the pencil, or with "Author" when labels are on, as the last hint before "?".
 - `NeonSongSelectView` draws the window last, with its own canvas, fonts and default jacket. The window shares the drum guide's panel drawing, which comes from the same mockup style. It is as tall as its rows and stays centred. The picture is the song's jacket or a tile of the folder's first four jackets. The window loads the tile's pictures itself through the stage's `IBackgroundAssetLoader`, releases them when it closes or changes target, and drops one that arrives after that. `SongListDisplay` is not changed: its loader belongs to the bars of the list.
 
-**NX skins.** Box bars as in By artist, no tab strip, no new art, no author in the song panels. The GALAXY WAVE ring hides as on the other two folder tabs. The window looks like Search & Filter there: a gray panel with a `Song:` or `Folder:` row between `<` and `>`, the text field, and the rows with a check mark and counts. It has no picture.
+**NX skins.** Box bars as in By artist, no tab strip, no new art, no author in the song panels. The GALAXY WAVE ring hides as on the other two folder tabs. The window looks like Search & Filter there: a gray panel with a `Song:` or `Folder:` row between `<` and `>` (a folder with its song count), the text field, and the rows with a check mark and counts. It has no picture.
 
 Japanese names have to draw on both looks. The CX Neon fonts already fall back. Search & Filter does not, so `NxAuthorWindow` follows the song list instead: two fonts, `DisplayText.SelectFont`, and `TextHelper.TruncateToWidth` for long names.
 

@@ -87,9 +87,14 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
                 Write(spriteBatch, "<", previous.X + 6, previous, window.HasPreviousTarget ? Color.White : Color.DimGray);
             if (areas.NextTarget is { } next)
                 Write(spriteBatch, ">", next.X + 8, next, window.HasNextTarget ? Color.White : Color.DimGray);
+
+            // One pick sets the author of the whole folder, so its size is never cut.
+            int right = Layout.AuthorWindow.TargetTextRight;
+            if (window.Target.Folder != null)
+                right = WriteCount(spriteBatch, window.Target.SongCountText, right, line);
             Write(
                 spriteBatch, window.Target.Title, Layout.AuthorWindow.TextLeft, line, Color.White,
-                Layout.AuthorWindow.TargetMaxWidth);
+                right - Layout.AuthorWindow.TextLeft);
         }
 
         private void DrawRow(SpriteBatch spriteBatch, ChartAuthorWindow window, int index, Rectangle bounds)
@@ -106,14 +111,20 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             int right = bounds.Right - 10;
             if (row.Kind == ChartAuthorRowKind.Author)
             {
-                var count = row.SongCount.ToString("N0", CultureInfo.InvariantCulture);
-                right -= (int)_font!.MeasureString(count).X;
-                Write(spriteBatch, count, right, bounds, Color.LightGray);
-                right -= 12;
+                right = WriteCount(
+                    spriteBatch, row.SongCount.ToString("N0", CultureInfo.InvariantCulture), right, bounds);
             }
             Write(
                 spriteBatch, row.Label, Layout.AuthorWindow.TextLeft, bounds,
                 row.Kind == ChartAuthorRowKind.NoAuthor ? Dimmed : Color.White, right - Layout.AuthorWindow.TextLeft);
+        }
+
+        /// <summary>A count that ends at <paramref name="right"/>. Returns where the name before it has to end.</summary>
+        private int WriteCount(SpriteBatch spriteBatch, string count, int right, Rectangle line)
+        {
+            int left = right - (int)_font!.MeasureString(count).X;
+            Write(spriteBatch, count, left, line, Color.LightGray);
+            return left - 12;
         }
 
         private void Fill(SpriteBatch spriteBatch, Rectangle area, Color color) =>
