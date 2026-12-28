@@ -30,7 +30,7 @@ namespace DTXMania.Test.Stage;
 /// <summary>
 /// The title stage choosing between the CX Neon and the classic menu (DTXCX-89): the mouse
 /// follows the layout on screen, a skin change takes effect on the next visit, and the quit
-/// prompt and notices keep their priority.
+/// prompt and the crash notice keep their priority.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class TitleStageNeonTests
@@ -185,33 +185,32 @@ public sealed class TitleStageNeonTests
     public void QuitPrompt_ShouldKeepTheMouseFromTheNeonButtons()
     {
         var (stage, _) = Activated();
-        Click(stage, TitleNeonLayout.Menu.HitBounds(2).Center);
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(2).Center, pressed: true);
         Assert.True(Prompt(stage).IsOpen);
 
-        // The real frame, not only the menu's own mouse code.
-        SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
-        InvokePrivateMethod(stage, "OnFirstUpdate", 0.016);
-        SetMouse(stage, TitleNeonLayout.Menu.HitBounds(0).Center, pressed: false);
-        InvokePrivateMethod(stage, "OnUpdate", 0.016);
-
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(0).Center, pressed: false);
         Assert.True(Prompt(stage).IsOpen);
+        Assert.Equal(2, Focus(stage));
+
+        // A click beside the prompt cancels it and does nothing else.
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(0).Center, pressed: true);
+        Assert.False(Prompt(stage).IsOpen);
         Assert.Equal(2, Focus(stage));
         _stages.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public void CrashNotice_ShouldStillOpenWithAClickOnTheNeonLayout()
+    public void CrashNotice_ShouldTakeClicksBeforeTheNeonButtons()
     {
-        var (stage, game) = Activated(inbox: InboxWithOneReport());
+        var (stage, _) = Activated(inbox: InboxWithOneReport());
         var notice = GetPrivateField<CrashReportNotification>(stage, "_crashReportNotification")!;
         Assert.True(notice.IsBannerVisible);
-        var banner = new Point(1100, 44);
 
-        Assert.True(notice.HandleInput(default, default, game.InputManager, banner, true));
-
+        Frame(stage, new Point(1100, 44), pressed: true);
         Assert.False(notice.IsBannerVisible);
-        // A click there does not reach the menu either.
-        Click(stage, banner);
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(1).Center, pressed: false);
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(1).Center, pressed: true);
+
         Assert.Equal(0, Focus(stage));
         _stages.VerifyNoOtherCalls();
     }
@@ -248,6 +247,15 @@ public sealed class TitleStageNeonTests
         InvokePrivateMethod(stage, "HandleMouseInput");
     }
 
+    /// <summary>One whole update of the stage, faded in, with the mouse there.</summary>
+    private static void Frame(TestStage stage, Point at, bool pressed)
+    {
+        SetPrivateField(stage, "_currentPhase", StagePhase.Normal);
+        InvokePrivateMethod(stage, "OnFirstUpdate", 0.016);
+        stage.MouseNow = Mouse(at, pressed);
+        InvokePrivateMethod(stage, "OnUpdate", 0.016);
+    }
+
     private static void SetMouse(TitleStage stage, Point at, bool pressed)
     {
         SetPrivateField(stage, "_previousMouseState", Mouse(at, pressed: false));
@@ -275,6 +283,10 @@ public sealed class TitleStageNeonTests
         public TestStage(IStageGame game) : base(game)
         {
         }
+
+        public MouseState MouseNow { get; set; }
+
+        protected override MouseState ReadMouse() => MouseNow;
 
         protected override SpriteBatch CreateTitleSpriteBatch(GraphicsDevice graphicsDevice) => null!;
     }
