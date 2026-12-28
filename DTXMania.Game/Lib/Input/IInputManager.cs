@@ -13,6 +13,9 @@ namespace DTXMania.Game.Lib.Input
 
         bool IsKeyPressed(int keyCode);
 
+        /// <summary>Whether a real or injected key is held now, however long it has been.</summary>
+        bool IsKeyDown(int keyCode);
+
         bool IsCommandPressed(InputCommandType commandType);
 
         bool IsPadCommandPressed(InputCommandType commandType);

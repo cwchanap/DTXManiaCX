@@ -28,6 +28,31 @@ public class InputManagerStateTests
     }
 
     [Fact]
+    public void IsKeyDown_ShouldLastAsLongAsARealOrInjectedKeyIsHeld()
+    {
+        var keyboard = new ScriptedKeyboardStateProvider();
+        using var manager = CreateManager(keyboard);
+        bool IsDownAfterUpdate()
+        {
+            manager.Update(0.016);
+            return manager.IsKeyDown((int)Keys.E);
+        }
+
+        Assert.False(IsDownAfterUpdate());
+        keyboard.SetState(new KeyboardState(Keys.E));
+        Assert.True(IsDownAfterUpdate());
+        Assert.True(IsDownAfterUpdate());
+        keyboard.SetState(new KeyboardState());
+        Assert.False(IsDownAfterUpdate());
+
+        manager.InjectButton("Key.E", true);
+        Assert.True(IsDownAfterUpdate());
+        Assert.True(IsDownAfterUpdate());
+        manager.InjectButton("Key.E", false);
+        Assert.False(IsDownAfterUpdate());
+    }
+
+    [Fact]
     public void Update_WhenPhysicalKeyTransitionsDown_ShouldQueueCommandAndExposeRawEdge()
     {
         var keyboard = new ScriptedKeyboardStateProvider();

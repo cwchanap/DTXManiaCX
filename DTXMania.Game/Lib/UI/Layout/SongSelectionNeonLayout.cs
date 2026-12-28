@@ -6,6 +6,7 @@ using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Components;
 using DTXMania.Game.Lib.Stage.Neon;
+using DTXMania.Game.Lib.Stage.SongSelection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
@@ -765,6 +766,41 @@ namespace DTXMania.Game.Lib.UI.Layout
                         new(567, 678, 24, 24), "Search", new(650, 691)));
                 }
                 return hints;
+            }
+        }
+
+        /// <summary>
+        /// The Chart author window (DTXCX-87). It is as tall as its rows and stays centred, so
+        /// all positions follow from its panel.
+        /// </summary>
+        public static class AuthorWindow
+        {
+            private const int Left = 380;
+            private const int Width = 520;
+            private const int ContentLeft = Left + 29;
+            private const int ContentWidth = Width - 58;
+            private const int RowPitch = 52;
+            private const int MessageHeight = 30;
+
+            public static ChartAuthorWindowAreas GetAreas(ChartAuthorWindow window)
+            {
+                var panel = Panel(window.VisibleRowCount, window.Message != null);
+                bool hasArrows = window.HasPreviousTarget || window.HasNextTarget;
+                return new ChartAuthorWindowAreas(
+                    panel,
+                    new Rectangle(ContentLeft + ContentWidth - 36, panel.Y + 25, 36, 38),
+                    hasArrows ? new Rectangle(ContentLeft, panel.Y + 88, 38, 52) : null,
+                    hasArrows ? new Rectangle(ContentLeft + ContentWidth - 38, panel.Y + 88, 38, 52) : null,
+                    Enumerable.Range(0, window.VisibleRowCount)
+                        .Select(row => new Rectangle(
+                            ContentLeft, panel.Y + 207 + row * RowPitch, ContentWidth, 46))
+                        .ToArray());
+            }
+
+            public static Rectangle Panel(int rows, bool hasMessage)
+            {
+                int height = 228 + rows * RowPitch + (hasMessage ? MessageHeight : 0);
+                return new Rectangle(Left, (720 - height) / 2, Width, height);
             }
         }
 

@@ -187,7 +187,7 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>Every song below the nodes once, in title order. Songs without charts are left out.</summary>
-        private static List<SongListNode> CollectSongs(IEnumerable<SongListNode> rootNodes)
+        internal static List<SongListNode> CollectSongs(IEnumerable<SongListNode> rootNodes)
         {
             var songs = new List<SongListNode>();
             var seen = new HashSet<object>();

@@ -456,13 +456,14 @@ namespace DTXMania.Game.Lib.Input
         /// </summary>
         public virtual bool IsKeyPressed(int keyCode)
         {
-            var key = (Keys)keyCode;
-            var currentPressed = (_keyboardInputSource?.CurrentState.IsKeyDown(key) ?? false) ||
-                _injectedKeysDown.ContainsKey(keyCode);
-            var previousPressed = (_keyboardInputSource?.PreviousState.IsKeyDown(key) ?? false) ||
+            var previousPressed = (_keyboardInputSource?.PreviousState.IsKeyDown((Keys)keyCode) ?? false) ||
                 _previousInjectedKeysDown.Contains(keyCode);
-            return currentPressed && !previousPressed;
+            return IsKeyDown(keyCode) && !previousPressed;
         }
+
+        public bool IsKeyDown(int keyCode) =>
+            (_keyboardInputSource?.CurrentState.IsKeyDown((Keys)keyCode) ?? false) ||
+            _injectedKeysDown.ContainsKey(keyCode);
 
         public virtual bool IsBackActionTriggered()
         {
