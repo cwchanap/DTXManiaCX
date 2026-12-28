@@ -237,6 +237,10 @@ namespace DTXMania.Game.Lib.UI.Layout
         {
             public const string Idle =
                 "Hit a pad to test it. Enter adds, Del removes, -/+ velocity, Esc saves and exits.";
+
+            /// <summary>Instead of <see cref="Idle"/> while the plate counts bindings it does not show.</summary>
+            public const string IdleOverflow =
+                "Left/Right selects a binding. Enter adds, Del removes, -/+ velocity, Esc exits.";
             public const int MaxWidth = 593;
             public static readonly Vector2 Left = new(52, 638);
             public static readonly NeonTextSlot Text = new(NeonFace.Medium13, Color.White, Left, Scale: 0.865f);
@@ -294,11 +298,10 @@ namespace DTXMania.Game.Lib.UI.Layout
                 NeonFace.Bold11, DangerText, Scale: 0.955f, Spacing: BoldSpacing, Slanted: true);
             public static readonly Color UnboundSelected = new(143, 15, 67);
             public static readonly Color MoreSelected = new(10, 74, 120);
-            public static readonly NeonTextSlot Hit = new(
-                NeonFace.Bold11, Color.White, Align: NeonAlign.Right, MaxWidth: 134, Scale: 0.955f,
-                Spacing: -1f, Slanted: true);
             public static readonly Color HitBack = new Color(7, 13, 43) * (0xEE / 255f);
             private const int HitPadding = 10;
+            private const int HitGap = 4;
+            private const int HitBoxRight = Left + 541;
 
             public static Rectangle Box(int lane) => new(Left, Top + lane * Pitch, 553, Height);
 
@@ -321,11 +324,17 @@ namespace DTXMania.Game.Lib.UI.Layout
                 return new Rectangle(KeyCenterX - width / 2, Box(lane).Y + 9, width, 27);
             }
 
+            /// <summary>A hit's readout beside the row's key cap, which it never covers.</summary>
+            public static NeonTextSlot Hit(Rectangle cap) => new(
+                NeonFace.Bold11, Color.White, Align: NeonAlign.Right,
+                MaxWidth: Math.Min(134, HitBoxRight - cap.Right - HitGap - 2 * HitPadding), Scale: 0.955f,
+                Spacing: -1f, Slanted: true);
+
             /// <summary>The dark box of a hit's readout, over the row's right end.</summary>
             public static Rectangle HitBox(int lane, float textWidth)
             {
                 int width = (int)MathF.Ceiling(textWidth) + 2 * HitPadding;
-                return new Rectangle(Box(lane).Right - 12 - width, Box(lane).Y + 8, width, 29);
+                return new Rectangle(HitBoxRight - width, Box(lane).Y + 8, width, 29);
             }
 
             public static Vector2 HitRight(Rectangle box) => new(box.Right - HitPadding, box.Center.Y);

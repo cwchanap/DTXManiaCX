@@ -53,7 +53,13 @@ public sealed class NeonDrumConfigViewGraphicsTests
     private static IEnumerable<State> States()
     {
         yield return new("Original", 4);
-        yield return new("Bindings", 5) { Chip = 4, HitLane = 3, HitText = "HIT  MIDI 38  VEL 96" };
+        yield return new("Bindings", 5)
+        {
+            Chip = 4,
+            HitLane = 3,
+            HitText = "HIT  MIDI 38  VEL 96",
+            Status = new(N.Status.IdleOverflow, DrumStatusTone.Hint)
+        };
         yield return new("Listening", 3)
         {
             Listening = true,
@@ -81,6 +87,13 @@ public sealed class NeonDrumConfigViewGraphicsTests
             Status = new(
                 "Moved KEY OemCloseBrackets from Right cymbal to Bass drum. Right cymbal has no binding now.",
                 DrumStatusTone.Danger)
+        };
+        yield return new("Overflow", 4)
+        {
+            Buttons = many,
+            HitLane = 4,
+            HitText = "HIT  MIDI 100  VEL 127",
+            Status = new(N.Status.IdleOverflow, DrumStatusTone.Hint)
         };
     }
 
