@@ -287,6 +287,8 @@ public class NeonTabPlayfieldTests
         Assert.Equal(
             new[] { 1, 3, 5 }.Select(lane => (Layout.LitPlateBounds(lane, names), (Rectangle?)Layout.LitPlateSource(lane, names))),
             Lit().Select(plate => (plate.Destination, plate.Source)));
+        // Their glows overlap, and the stage's batch sorts equal depths by chance.
+        Assert.Equal(3, Lit().Select(plate => plate.Depth).Distinct().Count());
         playfield.Update(0.2, false);
         Assert.Empty(Lit());
     }

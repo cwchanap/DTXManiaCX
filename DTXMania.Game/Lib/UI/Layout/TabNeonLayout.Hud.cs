@@ -539,7 +539,8 @@ namespace DTXMania.Game.Lib.UI.Layout
             NeonAlign.Center, Spacing: 1.55f);
 
         public static NeonTextSlot CountNumber(int count) => new(
-            NeonFace.Caps20, count == MissCount ? MissNumberColor : Color.White, new Vector2(CountCentre(count), 689.25f), NeonAlign.Center, MaxWidth: 112);
+            NeonFace.Caps20, count == MissCount ? MissNumberColor : Color.White,
+            new Vector2(CountCentre(count), 689.25f), NeonAlign.Center, MaxWidth: 112);
 
         // The mockup sets the misses apart.
         private const int MissCount = 4;

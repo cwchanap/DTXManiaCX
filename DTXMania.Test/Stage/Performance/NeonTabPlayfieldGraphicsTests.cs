@@ -155,6 +155,33 @@ public sealed class NeonTabPlayfieldGraphicsTests
         }
     }
 
+    [GraphicsFact]
+    public void OverlappingHeads_ShouldLookTheSameInEveryChord()
+    {
+        // Snare and low tom stand one step apart, so their heads overlap. At 120 BPM two
+        // eighths are exactly 95 px apart.
+        using var rig = new Rig { SongMs = 2000 };
+        var chart = NeonPlayfieldRig.TabChart(
+            Enumerable.Range(0, 40).SelectMany(eighth => new[]
+            {
+                (3, eighth / 8, eighth % 8 * 24, 0x12), (6, eighth / 8, eighth % 8 * 24, 0x15)
+            }).ToArray());
+        using var playfield = rig.Create(chart: chart);
+
+        var pixels = rig.Render(playfield, new PerformanceFrameState { TotalMs = TotalMs }, new ChartManager(chart));
+        rig.Save("tab-overlapping-heads.png");
+
+        int top = (int)Layout.PadY(6) - 12;
+        var chords = Enumerable.Range(1, 10)
+            .Select(i => Crop(pixels, new Rectangle(Layout.MarkerX + 95 * i - 16, top, 32, 38)))
+            .Select(chord => (
+                Snare: chord.Count(pixel => pixel == Layout.PadColors[3]),
+                LowTom: chord.Count(pixel => pixel == Layout.PadColors[6])))
+            .ToList();
+        Assert.True(chords[0].Snare > 0 && chords[0].LowTom > 0);
+        Assert.All(chords, chord => Assert.Equal(chords[0], chord));
+    }
+
     [GraphicsTheory]
     [InlineData(JudgementType.Perfect)]
     [InlineData(JudgementType.Great)]
