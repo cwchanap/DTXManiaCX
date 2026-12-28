@@ -26,11 +26,15 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
     public sealed class DrumConfigView
     {
         public IReadOnlyList<DrumBindingRow> Rows { get; init; } = Array.Empty<DrumBindingRow>();
+        /// <summary>CX Neon: the selected lane's chips on the plate below the kit.</summary>
+        public DrumBindingRow? Plate { get; init; }
         public int SelectedLane { get; init; } = -1;
         public bool ResetFocused { get; init; }
         public int HoveredLane { get; init; } = -1;
         public bool ResetHovered { get; init; }
         public int ListeningLane { get; init; } = -1;
+        /// <summary>While listening: the left cymbal stops it (a pad started it) instead of being captured.</summary>
+        public bool LeftCymbalStops { get; init; }
         /// <summary>Per lane: 1 right after a hit, fading to 0.</summary>
         public IReadOnlyList<float> Flash { get; init; } = Array.Empty<float>();
         /// <summary>Per lane: the last hit's readout ("HIT  MIDI 38  VEL 96").</summary>

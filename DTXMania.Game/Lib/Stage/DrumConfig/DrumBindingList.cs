@@ -26,13 +26,42 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         Rectangle Bounds,
         Rectangle Decrement,
         Rectangle Increment,
-        Rectangle Remove);
+        Rectangle Remove)
+    {
+        /// <summary>
+        /// Further bindings of the same kind this chip stands for, counted beside it (the CX
+        /// Neon rows show one key and one note).
+        /// </summary>
+        public int More { get; init; }
+    }
 
     /// <summary>
     /// Laid-out row: the visible chips, how many did not fit, and where the "+N" count goes
     /// (left edge, vertical center).
     /// </summary>
     public sealed record DrumBindingRow(int Lane, Rectangle Bounds, IReadOnlyList<DrumChip> Chips, int HiddenCount, Vector2 OverflowPosition);
+
+    /// <summary>The sizes of a layout's binding chips, in pixels, and how wide its texts are.</summary>
+    public sealed record DrumChipSizes(
+        int Height,
+        int Gap,
+        int PadX,
+        int PadRightWithControls,
+        int PrefixGap,
+        int VelocityGap,
+        int ControlSize,
+        int ControlGap,
+        int ControlLeadGap,
+        int RemoveLeadGap,
+        Func<string, float> MeasureValue,
+        Func<string, float> MeasureSmall)
+    {
+        /// <summary>The classic page's chips, in its one face.</summary>
+        public static DrumChipSizes Classic(Func<string, float> measure) => new(
+            L.ChipHeight, L.ChipGap, L.ChipPadX, L.ChipPadRightWithControls, L.ChipPrefixGap, L.ChipVelocityGap,
+            L.ControlSize, L.ControlGap, L.ControlLeadGap, L.RemoveLeadGap,
+            measure, text => measure(text) * L.SmallTextScale);
+    }
 
     /// <summary>
     /// Pure layout for the bindings list (no GraphicsDevice): binding order, chip geometry and
@@ -116,10 +145,30 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
             Func<string, float> measure)
         {
             var row = L.GetRowRect(lane);
-            int left = row.X + L.ChipsOffsetX;
-            int right = row.Right - L.ChipsRightInset;
-            int top = row.Y + L.ChipsOffsetY;
+            var area = new Rectangle(
+                row.X + L.ChipsOffsetX, row.Y + L.ChipsOffsetY,
+                row.Width - L.ChipsOffsetX - L.ChipsRightInset, L.ChipHeight);
+            return LayoutChips(
+                lane, row, area, buttons, velocityThreshold, focusedChip, focusedChip, listening,
+                DrumChipSizes.Classic(measure));
+        }
 
+        /// <summary>
+        /// Lays out chips from the left of <paramref name="area"/> in the given sizes. The chip
+        /// kept in view is <paramref name="shownChip"/>, or the Listening chip when there is one;
+        /// only <paramref name="focusedChip"/> gets its controls.
+        /// </summary>
+        public static DrumBindingRow LayoutChips(
+            int lane,
+            Rectangle bounds,
+            Rectangle area,
+            IReadOnlyList<string> buttons,
+            Func<int, int> velocityThreshold,
+            int focusedChip,
+            int shownChip,
+            bool listening,
+            DrumChipSizes sizes)
+        {
             var specs = new List<DrumChip>(buttons.Count + 1);
             var widths = new List<int>(buttons.Count + 1);
             for (int i = 0; i < buttons.Count; i++)
@@ -132,17 +181,17 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
                 var velocity = note >= 0 ? VelocityText(Math.Clamp(velocityThreshold(note), 0, 127), focused) : null;
                 specs.Add(new DrumChip(i, id, kind, prefix, value, velocity, note, focused,
                     Rectangle.Empty, Rectangle.Empty, Rectangle.Empty, Rectangle.Empty));
-                widths.Add(ChipWidth(kind, prefix, value, velocity, focused, measure));
+                widths.Add(ChipWidth(kind, prefix, value, velocity, focused, sizes));
             }
             if (listening)
             {
                 specs.Add(new DrumChip(-1, string.Empty, DrumChipKind.Listening, string.Empty, L.ListeningLabel, null, -1,
                     false, Rectangle.Empty, Rectangle.Empty, Rectangle.Empty, Rectangle.Empty));
-                widths.Add(ChipWidth(DrumChipKind.Listening, string.Empty, L.ListeningLabel, null, false, measure));
+                widths.Add(ChipWidth(DrumChipKind.Listening, string.Empty, L.ListeningLabel, null, false, sizes));
             }
 
-            int anchor = listening ? specs.Count - 1 : Math.Clamp(focusedChip, 0, Math.Max(0, specs.Count - 1));
-            int markerReserve = (int)MathF.Ceiling(measure($"+{specs.Count}") * L.SmallTextScale) + L.ChipGap;
+            int anchor = listening ? specs.Count - 1 : Math.Clamp(shownChip, 0, Math.Max(0, specs.Count - 1));
+            int markerReserve = (int)MathF.Ceiling(sizes.MeasureSmall($"+{specs.Count}")) + sizes.Gap;
             int start = 0;
             int end = Fit(start);
             while (anchor >= end && start < anchor)
@@ -151,29 +200,28 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
                 end = start + 1; // a single chip wider than the row still shows (clipped)
 
             var chips = new List<DrumChip>(end - start);
-            int x = left;
+            int x = area.X;
             for (int i = start; i < end; i++)
             {
-                var bounds = new Rectangle(x, top, widths[i], L.ChipHeight);
-                chips.Add(PlaceControls(specs[i], bounds));
-                x += widths[i] + L.ChipGap;
+                chips.Add(PlaceControls(specs[i], new Rectangle(x, area.Y, widths[i], sizes.Height), sizes));
+                x += widths[i] + sizes.Gap;
             }
 
             int hidden = specs.Count - (end - start);
-            return new DrumBindingRow(lane, row, chips, hidden, new Vector2(x, row.Center.Y));
+            return new DrumBindingRow(lane, bounds, chips, hidden, new Vector2(x, area.Y + (sizes.Height / 2)));
 
             int Fit(int from)
             {
-                int cx = left;
+                int cx = area.X;
                 int last = from;
                 for (int i = from; i < specs.Count; i++)
                 {
                     // The "+N" marker needs room whenever a chip stays hidden: one after this
                     // chip, or one before the window.
-                    int limit = from > 0 || i < specs.Count - 1 ? right - markerReserve : right;
+                    int limit = from > 0 || i < specs.Count - 1 ? area.Right - markerReserve : area.Right;
                     if (cx + widths[i] > limit)
                         break;
-                    cx += widths[i] + L.ChipGap;
+                    cx += widths[i] + sizes.Gap;
                     last = i + 1;
                 }
                 return last;
@@ -192,44 +240,44 @@ namespace DTXMania.Game.Lib.Stage.DrumConfig
         }
 
         private static int ChipWidth(DrumChipKind kind, string prefix, string value, string? velocity, bool focused,
-            Func<string, float> measure)
+            DrumChipSizes sizes)
         {
-            float w = L.ChipPadX;
+            float w = sizes.PadX;
             if (kind == DrumChipKind.Listening)
                 w += L.ListeningDotSize + L.ListeningDotGap;
             else
-                w += (measure(prefix) * L.SmallTextScale) + L.ChipPrefixGap;
-            w += measure(value);
+                w += sizes.MeasureSmall(prefix) + sizes.PrefixGap;
+            w += sizes.MeasureValue(value);
             if (velocity != null)
-                w += L.ChipVelocityGap + (measure(velocity) * L.SmallTextScale);
+                w += sizes.VelocityGap + sizes.MeasureSmall(velocity);
 
             if (focused)
             {
                 if (kind == DrumChipKind.Midi)
-                    w += L.ControlLeadGap + (L.ControlSize * 2) + L.ControlGap + L.RemoveLeadGap;
+                    w += sizes.ControlLeadGap + (sizes.ControlSize * 2) + sizes.ControlGap + sizes.RemoveLeadGap;
                 else
-                    w += L.ControlLeadGap;
-                w += L.ControlSize + L.ChipPadRightWithControls;
+                    w += sizes.ControlLeadGap;
+                w += sizes.ControlSize + sizes.PadRightWithControls;
             }
             else
             {
-                w += L.ChipPadX;
+                w += sizes.PadX;
             }
             return (int)MathF.Ceiling(w);
         }
 
-        private static DrumChip PlaceControls(DrumChip chip, Rectangle bounds)
+        private static DrumChip PlaceControls(DrumChip chip, Rectangle bounds, DrumChipSizes sizes)
         {
             if (!chip.Focused)
                 return chip with { Bounds = bounds };
 
-            int y = bounds.Y + ((bounds.Height - L.ControlSize) / 2);
-            var remove = new Rectangle(bounds.Right - L.ChipPadRightWithControls - L.ControlSize, y, L.ControlSize, L.ControlSize);
+            int y = bounds.Y + ((bounds.Height - sizes.ControlSize) / 2);
+            var remove = new Rectangle(bounds.Right - sizes.PadRightWithControls - sizes.ControlSize, y, sizes.ControlSize, sizes.ControlSize);
             if (chip.Kind != DrumChipKind.Midi)
                 return chip with { Bounds = bounds, Remove = remove };
 
-            var increment = new Rectangle(remove.X - L.RemoveLeadGap - L.ControlSize, y, L.ControlSize, L.ControlSize);
-            var decrement = new Rectangle(increment.X - L.ControlGap - L.ControlSize, y, L.ControlSize, L.ControlSize);
+            var increment = new Rectangle(remove.X - sizes.RemoveLeadGap - sizes.ControlSize, y, sizes.ControlSize, sizes.ControlSize);
+            var decrement = new Rectangle(increment.X - sizes.ControlGap - sizes.ControlSize, y, sizes.ControlSize, sizes.ControlSize);
             return chip with { Bounds = bounds, Decrement = decrement, Increment = increment, Remove = remove };
         }
     }

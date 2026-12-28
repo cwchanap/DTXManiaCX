@@ -8,8 +8,10 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Input;
+using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.DrumConfig;
 using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.UI.Layout;
 using L = DTXMania.Game.Lib.UI.Layout.DrumConfigUILayout;
 using InputButtonState = DTXMania.Game.Lib.Input.ButtonState;
 using XnaButtonState = Microsoft.Xna.Framework.Input.ButtonState;
@@ -17,7 +19,9 @@ using XnaButtonState = Microsoft.Xna.Framework.Input.ButtonState;
 namespace DTXMania.Game.Lib.Stage
 {
     /// <summary>
-    /// Drum Key Mapping page: the kit on the left, one bindings row per lane on the right.
+    /// Drum Key Mapping page: the kit on the left, one bindings row per lane on the right. A CX
+    /// Neon theme gets its own look (<see cref="NeonDrumConfigView"/>), where the rows are a
+    /// summary and the plate below the kit holds the selected lane's chips.
     /// Enter (or a click on a row or piece) listens on the selected lane and every key, pad or
     /// MIDI note hit is appended to it until Esc. Left/Right focus a binding chip, Del removes
     /// it, -/+ change a MIDI chip's velocity threshold. While not listening, a hit on a bound
@@ -42,6 +46,10 @@ namespace DTXMania.Game.Lib.Stage
 
         private SpriteBatch? _spriteBatch;
         private DrumConfigRenderer? _renderer;
+        private NeonDrumConfigView? _neonView;
+
+        // Follows the layout on screen: click areas, pad names and the idle text.
+        private DrumConfigAreas _areas = DrumConfigAreas.Classic(usesPadIcons: false);
 
         // Focus: 0..9 = lane rows (gameplay order), 10 = Reset. _chipIndex is the focused binding
         // in the focused lane's sorted list (-1 when the lane has none).
@@ -62,6 +70,8 @@ namespace DTXMania.Game.Lib.Stage
 
         private MouseState _previousMouse;
         private IReadOnlyList<DrumBindingRow> _rows = Array.Empty<DrumBindingRow>();
+        // The selected lane's chips on the Neon plate; null on the classic page or with Reset focused.
+        private DrumBindingRow? _plate;
 
         private readonly ConfirmPrompt _resetPrompt = new(
             "RESET DRUM BINDINGS?",
@@ -82,11 +92,32 @@ namespace DTXMania.Game.Lib.Stage
                 _input?.GetKeyMappingSnapshot() ?? new Dictionary<Keys, InputCommandType>());
         }
 
+        /// <summary>Overridable, like <see cref="CreateClassicRenderer"/>, so tests can activate the page without a device.</summary>
         [ExcludeFromCodeCoverage]
+        protected virtual SpriteBatch? CreateSpriteBatch() => new(_game.GraphicsDevice);
+
+        [ExcludeFromCodeCoverage]
+        protected virtual DrumConfigRenderer? CreateClassicRenderer() =>
+            new(_game.GraphicsDevice, _game.ResourceManager, Logger);
+
+        /// <summary>The Neon view when the theme asks for it and everything it needs is there, else the classic page.</summary>
+        private void ChooseLayout()
+        {
+            if (DrumConfigNeonLayout.UsesNeonLayout(_game.ResourceManager.CurrentTheme ?? SkinTheme.Empty))
+                _neonView = NeonDrumConfigView.TryCreate(_game.ResourceManager, Logger);
+            if (_neonView != null)
+            {
+                _areas = DrumConfigAreas.Neon;
+                return;
+            }
+            _renderer = CreateClassicRenderer();
+            _areas = DrumConfigAreas.Classic(_renderer?.UsesPadIcons == true);
+        }
+
         protected override void OnActivate()
         {
-            _spriteBatch = new SpriteBatch(_game.GraphicsDevice);
-            _renderer = new DrumConfigRenderer(_game.GraphicsDevice, _game.ResourceManager, Logger);
+            _spriteBatch = CreateSpriteBatch();
+            ChooseLayout();
             _input = _game.InputManager;
 
             _capture.Stop();
@@ -122,8 +153,8 @@ namespace DTXMania.Game.Lib.Stage
             // The page is drawn into the 1280x720 virtual target and letterboxed, so map the window
             // mouse into virtual space. A point on the letterbox bars maps to null (no hit).
             var point = _game.MapMouseToVirtual(mouse.Position);
-            _hoveredLane = point is { } hp && !_resetPrompt.IsOpen ? HitTestLane(hp) : -1;
-            _resetHovered = point is { } rp && !_resetPrompt.IsOpen && L.ResetButton.Contains(rp);
+            _hoveredLane = point is { } hp && !_resetPrompt.IsOpen ? _areas.HitTestLane(hp) : -1;
+            _resetHovered = point is { } rp && !_resetPrompt.IsOpen && _areas.Reset.Contains(rp);
 
             // Every press this frame (keys, pads, MIDI), including MCP/E2E-injected ones whose
             // release lands in the same frame. Drained once and shared by every mode.
@@ -215,42 +246,50 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>Mouse click while browsing; true when the click hit something.</summary>
         private bool HandleBrowseClick(Point p)
         {
-            if (L.ResetButton.Contains(p))
+            if (_areas.Reset.Contains(p))
             {
                 OpenResetPrompt();
                 return true;
             }
-
-            int rowLane = DrumBindingList.HitTestRow(p.X, p.Y);
-            if (rowLane >= 0)
+            if (_areas.Exit.Contains(p))
             {
-                // Hit-test the row as it was last drawn, so a click lands on what the user saw.
-                if (rowLane < _rows.Count && DrumBindingList.HitTestChip(_rows[rowLane], p.X, p.Y) is { } chip
-                    && chip.Kind != DrumChipKind.Listening)
-                {
-                    SelectLane(rowLane, chip.Index);
-                    if (chip.Remove.Contains(p))
-                        RemoveFocusedChip();
-                    else if (chip.Decrement.Contains(p))
-                        AdjustFocusedChipVelocity(-1);
-                    else if (chip.Increment.Contains(p))
-                        AdjustFocusedChipVelocity(1);
-                    return true;
-                }
-
-                SelectLane(rowLane);
-                StartListening(rowLane);
+                ExitStage();
+                return true;
+            }
+            if (_areas.PlateButton.Contains(p) && _focusIndex != ResetFocusIndex)
+            {
+                StartListening(_focusIndex);
                 return true;
             }
 
-            int pieceLane = DrumKitLayout.HitTest(p.X, p.Y, _renderer?.UsesPadIcons == true);
-            if (pieceLane >= 0)
-            {
-                SelectLane(pieceLane);
-                StartListening(pieceLane);
+            // Hit-test the chips as they were last drawn, so a click lands on what the user saw.
+            int rowLane = _areas.HitTestRow(p);
+            if ((rowLane >= 0 && rowLane < _rows.Count && ClickChip(_rows[rowLane], p))
+                || (_plate != null && ClickChip(_plate, p)))
                 return true;
-            }
-            return false;
+
+            int lane = _areas.HitTestLane(p);
+            if (lane < 0)
+                return false;
+            SelectLane(lane);
+            StartListening(lane);
+            return true;
+        }
+
+        /// <summary>Focuses the row's chip under the point, or presses its control; false when there is none.</summary>
+        private bool ClickChip(DrumBindingRow row, Point p)
+        {
+            if (DrumBindingList.HitTestChip(row, p.X, p.Y) is not { Kind: not DrumChipKind.Listening } chip)
+                return false;
+
+            SelectLane(row.Lane, chip.Index);
+            if (chip.Remove.Contains(p))
+                RemoveFocusedChip();
+            else if (chip.Decrement.Contains(p))
+                AdjustFocusedChipVelocity(-1);
+            else if (chip.Increment.Contains(p))
+                AdjustFocusedChipVelocity(1);
+            return true;
         }
 
         private void StepListening(IReadOnlyList<InputButtonState> pressed, bool leftClick, bool rightClick, Point? point)
@@ -267,14 +306,19 @@ namespace DTXMania.Game.Lib.Stage
 
             if (leftClick && point is { } p)
             {
-                if (L.ResetButton.Contains(p))
+                if (_areas.Reset.Contains(p))
                 {
                     StopListening();
                     OpenResetPrompt();
                     return;
                 }
+                if (_areas.Exit.Contains(p) || _areas.PlateButton.Contains(p))
+                {
+                    StopListening();
+                    return;
+                }
 
-                int lane = HitTestLane(p);
+                int lane = _areas.HitTestLane(p);
                 if (lane >= 0 && lane != _capture.Lane)
                 {
                     SelectLane(lane);
@@ -306,14 +350,14 @@ namespace DTXMania.Game.Lib.Stage
 
             var label = FormatButton(button.Id);
             if (previousLane == lane)
-                ShowNotice($"{label} is already on {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Hint);
+                ShowNotice($"{label} is already on {PadName(lane)}.", DrumStatusTone.Hint);
             else if (previousLane >= 0 && GetBindings(previousLane).Count == 0)
-                ShowNotice($"Moved {label} from {KeyBindings.GetLaneName(previousLane)} to {KeyBindings.GetLaneName(lane)}. "
-                    + $"{KeyBindings.GetLaneName(previousLane)} has no binding now.", DrumStatusTone.Danger);
+                ShowNotice($"Moved {label} from {PadName(previousLane)} to {PadName(lane)}. "
+                    + $"{PadName(previousLane)} has no binding now.", DrumStatusTone.Danger);
             else if (previousLane >= 0)
-                ShowNotice($"Moved {label} from {KeyBindings.GetLaneName(previousLane)} to {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Success);
+                ShowNotice($"Moved {label} from {PadName(previousLane)} to {PadName(lane)}.", DrumStatusTone.Success);
             else
-                ShowNotice($"Added {label} to {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Success);
+                ShowNotice($"Added {label} to {PadName(lane)}.", DrumStatusTone.Success);
 
             var bindings = GetBindings(lane);
             _chipIndex = IndexOf(bindings, button.Id);
@@ -377,12 +421,6 @@ namespace DTXMania.Game.Lib.Stage
             _capture.Stop();
         }
 
-        private int HitTestLane(Point p)
-        {
-            int lane = DrumBindingList.HitTestRow(p.X, p.Y);
-            return lane >= 0 ? lane : DrumKitLayout.HitTest(p.X, p.Y, _renderer?.UsesPadIcons == true);
-        }
-
         // ---- Chip edits ----
 
         private void RemoveFocusedChip()
@@ -393,10 +431,10 @@ namespace DTXMania.Game.Lib.Stage
             int lane = _focusIndex;
             RemoveBindingFromConfig(id);
             if (GetBindings(lane).Count == 0)
-                ShowNotice($"Removed {FormatButton(id)} from {KeyBindings.GetLaneName(lane)}. "
-                    + $"{KeyBindings.GetLaneName(lane)} has no binding now.", DrumStatusTone.Danger);
+                ShowNotice($"Removed {FormatButton(id)} from {PadName(lane)}. "
+                    + $"{PadName(lane)} has no binding now.", DrumStatusTone.Danger);
             else
-                ShowNotice($"Removed {FormatButton(id)} from {KeyBindings.GetLaneName(lane)}.", DrumStatusTone.Hint);
+                ShowNotice($"Removed {FormatButton(id)} from {PadName(lane)}.", DrumStatusTone.Hint);
             SelectLane(lane, _chipIndex);
         }
 
@@ -464,9 +502,9 @@ namespace DTXMania.Game.Lib.Stage
                 return new DrumStatusLine(_notice, _noticeTone);
             if (_capture.IsListening)
                 return new DrumStatusLine("Listening for ", DrumStatusTone.Accent,
-                    KeyBindings.GetLaneName(_capture.Lane),
+                    PadName(_capture.Lane),
                     _oneShotListen ? ": next hit is added. LC/Esc cancels." : ": hit a pad or key to add it. Esc stops.");
-            return new DrumStatusLine("Test any pad or key. Pads: HT/LT lane, CY/RD add, LC exit.", DrumStatusTone.Hint);
+            return new DrumStatusLine(_areas.IdleStatus, DrumStatusTone.Hint);
         }
 
         /// <summary>Header MIDI status: the first device name (plus a count), or none.</summary>
@@ -496,9 +534,17 @@ namespace DTXMania.Game.Lib.Stage
             return list.Count > 0 ? 0 : -1;
         }
 
+        private string PadName(int lane) => _areas.PadNames[lane];
+
         /// <summary>Lays out all ten rows from the live bindings (shared by Draw and click hit-tests).</summary>
         private void RebuildRows()
         {
+            if (_neonView != null)
+            {
+                RebuildNeonRows(_neonView.ChipSizes);
+                return;
+            }
+
             var rows = new DrumBindingRow[L.LaneCount];
             for (int lane = 0; lane < L.LaneCount; lane++)
             {
@@ -513,22 +559,40 @@ namespace DTXMania.Game.Lib.Stage
             _rows = rows;
         }
 
+        /// <summary>The Neon rows are summaries; the selected lane's bindings go on the plate.</summary>
+        private void RebuildNeonRows(DrumChipSizes sizes)
+        {
+            var rows = new DrumBindingRow[L.LaneCount];
+            for (int lane = 0; lane < L.LaneCount; lane++)
+                rows[lane] = DrumConfigNeonLayout.Rows.Summarize(lane, GetBindings(lane), sizes.MeasureValue);
+            _rows = rows;
+
+            // While listening the plate says so itself, and its chips cannot be edited.
+            _plate = _focusIndex == ResetFocusIndex ? null : DrumBindingList.LayoutChips(
+                _focusIndex, DrumConfigNeonLayout.Plate.Box, DrumConfigNeonLayout.Plate.ChipArea,
+                GetBindings(_focusIndex), note => _configManager.GetMidiVelocityThreshold(note),
+                focusedChip: _capture.IsListening ? -1 : _chipIndex, shownChip: _chipIndex,
+                listening: false, sizes);
+        }
+
         private float MeasureMono(string text) => _renderer?.MeasureMono(text) ?? text.Length * 8f;
 
         [ExcludeFromCodeCoverage]
         protected override void OnDraw(double deltaTime)
         {
-            if (_spriteBatch == null || _renderer == null)
+            if (_spriteBatch == null || (_renderer == null && _neonView == null))
                 return;
 
             var view = new DrumConfigView
             {
                 Rows = _rows,
+                Plate = _plate,
                 SelectedLane = _focusIndex == ResetFocusIndex ? -1 : _focusIndex,
                 ResetFocused = _focusIndex == ResetFocusIndex,
                 HoveredLane = _hoveredLane,
                 ResetHovered = _resetHovered,
                 ListeningLane = _capture.IsListening ? _capture.Lane : -1,
+                LeftCymbalStops = _oneShotListen,
                 Flash = Array.ConvertAll(_flashTimers, t => (float)(t / L.HitFlashSeconds)),
                 FlashText = _flashTexts,
                 Status = BuildStatusLine(),
@@ -536,8 +600,14 @@ namespace DTXMania.Game.Lib.Stage
                 ResetPrompt = _resetPrompt,
             };
 
+            if (_neonView != null)
+            {
+                _neonView.Draw(_spriteBatch, view); // opens its own batches
+                return;
+            }
+
             _spriteBatch.Begin();
-            _renderer.Draw(_spriteBatch, view);
+            _renderer!.Draw(_spriteBatch, view);
             _spriteBatch.End();
         }
 
@@ -649,6 +719,9 @@ namespace DTXMania.Game.Lib.Stage
 
         private void ReleaseGraphics()
         {
+            _neonView?.Release();
+            _neonView = null;
+            _plate = null;
             _renderer?.Dispose();
             _renderer = null;
             _spriteBatch?.Dispose();
