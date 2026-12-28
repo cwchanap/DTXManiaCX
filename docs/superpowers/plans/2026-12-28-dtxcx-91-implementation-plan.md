@@ -25,7 +25,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 - [ ] `NeonConfigContent` and `ConfigNeonLayout` as in spec sections 2 and 3, at 1280x720.
 - [ ] Tests:
   - The row window for the first, fourth, a middle and the last row of 9 and 30 settings, and for wrapping past both ends. The focused row is always visible, and the position bar matches.
-  - Every real setting gives a row: arrows for a value, `>` for one that opens something. Names equal the classic ones.
+  - Every real setting gives a row: arrows for a value, `>` for one that opens something, and the folder count of Song Folders. Names equal the classic ones.
   - Focus on the categories: no bright row and no help line. Exit: no rows.
   - Editing changes only the value box, its arrows and the footer.
   - The longest real names and values, and an 80-character mixed Japanese and Latin skin name, stay clear of each other. The longest help text fits in two lines.
@@ -35,6 +35,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 - [ ] `NeonConfigView`: load everything or nothing, draw one frame of content, release all.
 - [ ] `ConfigStage`: choose the layout on activation and after each skin change. Pop-up panels draw on top of both layouts.
+- [ ] The Neon view and content reuse `NeonViewArt`, `NeonFontSet`, `NeonCanvas` and `NeonTextSlot`; nothing of them is copied.
 - [ ] Order of the Drums settings by layout, and Tab, as in spec section 4.
 - [ ] Tests, with the real activation and no device:
   - Existing Config tests pass unchanged on the classic path, including the fixed setting order. On Neon only Drum Key Mapping moves.
