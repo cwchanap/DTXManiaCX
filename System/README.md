@@ -170,6 +170,27 @@ The score uses Oxanium ExtraBold at 63 pt (`Oxanium-63`). The numbers of the
 achievement rate use Tomorrow Bold (`Tomorrow-16`, digits and number signs
 only).
 
+## Neon drum mapping screen
+
+`DrumConfig.Layout=neon` (set in this skin's `Theme.ini`) asks for the drum
+mapping screen built from the `drumkit_neon_*` files (DTXCX-90), the existing
+drum set picture (`drumkit_set.png`), and the song select sky, pad pictures and
+icons. A missing file gives the classic page. No existing file in `Graphics/`
+changed for it. `tools/skingen/neon_drum_mapping.py` draws the files from the
+approved mockup. All geometry is in `DrumConfigNeonLayout.cs`.
+
+| File (`drumkit_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `header.png` | 1280x112 | (0, 0): "DRUM MAPPING", wordmark, rule and the gear's empty button |
+| `footer.png` | 1280x75 | (0, 645): bar, strike panel, pad caps and the toms' arrows; no pad pictures or icons |
+| `row.png`, `row_selected.png`, `row_unbound.png` | 561x45 | (679, row top): the three looks of a pad's row; box 553x45 at x = 683 |
+| `row_flash.png` | 561x45 | same place, white: tint it in the pad's colour after a hit |
+| `pad_flash.png` | 180x180 | centred on a hit pad of the kit, white, open in the middle; tint it |
+| `plate.png` | 530x196 | (75, 524): source (0, 0, 530, 96) untinted, then (0, 100, 530, 96) tinted in the pad's colour |
+| `badge.png` | 450x150 | three 150x150 cells centred on the selected pad: dark disk with its ring (untinted), glow (tinted), and the finished ring of the footer's focused round arrow |
+| `chips.png` | 576x56 | eight 72x56 cells: key cap, chip, focused chip, unbound chip, minus, plus, remove, footer wash. All but the three 20x20 buttons are 40 px wide and stretch between their 32 px ends |
+| `dialog.png` | 776x442 | the reset prompt's 560x224 panel with 70 px of glow, and below it four 194x78 cells of a 150x34 button: plain, plain red, focused, focused red |
+
 ## Neon gameplay art
 
 `Performance.Layout=neon` (set in this skin's `Theme.ini`) asks for the gameplay

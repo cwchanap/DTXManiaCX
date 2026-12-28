@@ -795,6 +795,38 @@ namespace DTXMania.Game.Lib.Resources
         // 669x66 at (555, 535): the panel behind combo, skill and notes.
         public const string NeonResultFacts = "Graphics/8_neon_facts.png";
 
+        // CX Neon drum mapping screen (DTXCX-90), drawn 1:1 on the 1280x720 screen by
+        // tools/skingen/neon_drum_mapping.py. The cells of the sheets are in DrumConfigNeonLayout.
+
+        // 1280x112 at (0, 0): "DRUM MAPPING", wordmark and rule, with the gear's empty button.
+        public const string NeonDrumMapHeader = "Graphics/drumkit_neon_header.png";
+
+        // 1280x75 at (0, 645): bar, strike panel, pad caps and the toms' arrows; no pad pictures or icons.
+        public const string NeonDrumMapFooter = "Graphics/drumkit_neon_footer.png";
+
+        // 561x45 at (679, row top): one pad's row in the list, and its two other looks.
+        public const string NeonDrumMapRow = "Graphics/drumkit_neon_row.png";
+        public const string NeonDrumMapRowSelected = "Graphics/drumkit_neon_row_selected.png";
+        public const string NeonDrumMapRowUnbound = "Graphics/drumkit_neon_row_unbound.png";
+
+        // 561x45, white: laid over a row in the pad's colour after a hit.
+        public const string NeonDrumMapRowFlash = "Graphics/drumkit_neon_row_flash.png";
+
+        // 180x180, white: the glow around a hit pad on the kit, open in the middle.
+        public const string NeonDrumMapPadFlash = "Graphics/drumkit_neon_pad_flash.png";
+
+        // 530x196: the selected pad's plate as a dark half and a white one to tint.
+        public const string NeonDrumMapPlate = "Graphics/drumkit_neon_plate.png";
+
+        // 450x150: three cells: the selected pad's dark disk, its white glow to tint, the reset ring.
+        public const string NeonDrumMapBadge = "Graphics/drumkit_neon_badge.png";
+
+        // 576x56: eight 72x56 cells: key cap, chips, control buttons and the footer wash.
+        public const string NeonDrumMapChips = "Graphics/drumkit_neon_chips.png";
+
+        // 776x442: the reset prompt's panel and four 194x78 button cells below it.
+        public const string NeonDrumMapDialog = "Graphics/drumkit_neon_dialog.png";
+
         #endregion
 
         #region Helper Methods
@@ -1001,7 +1033,18 @@ namespace DTXMania.Game.Lib.Resources
                 NeonResultJacketFrame,
                 NeonResultRow,
                 NeonResultBarGlow,
-                NeonResultFacts
+                NeonResultFacts,
+                NeonDrumMapHeader,
+                NeonDrumMapFooter,
+                NeonDrumMapRow,
+                NeonDrumMapRowSelected,
+                NeonDrumMapRowUnbound,
+                NeonDrumMapRowFlash,
+                NeonDrumMapPadFlash,
+                NeonDrumMapPlate,
+                NeonDrumMapBadge,
+                NeonDrumMapChips,
+                NeonDrumMapDialog,
             };
 
             paths.AddRange(GetLaneHitEffectPaths());

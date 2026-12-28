@@ -21,6 +21,7 @@ import tempfile
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import neon_drum_mapping
 import neon_gameplay
 import neon_result
 import neon_song_select
@@ -498,7 +499,8 @@ def render_prompts(manifest_path, descriptors_path, base_style, out_path):
                   | {rel for rel, _ in neon_song_transition.pieces()}
                   | {rel for rel, _ in neon_gameplay.pieces(())}
                   | {rel for rel, _ in neon_tab.pieces()}
-                  | {rel for rel, _ in neon_result.pieces(())})
+                  | {rel for rel, _ in neon_result.pieces(())}
+                  | {rel for rel, _ in neon_drum_mapping.pieces(())})
 
     missing = []
     sections = []

@@ -4328,6 +4328,105 @@
       },
       "width": 360
     },
+    "Graphics/drumkit_neon_badge.png": {
+      "height": 150,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_badge.png",
+        "type": "copy"
+      },
+      "width": 450
+    },
+    "Graphics/drumkit_neon_chips.png": {
+      "height": 56,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_chips.png",
+        "type": "copy"
+      },
+      "width": 576
+    },
+    "Graphics/drumkit_neon_dialog.png": {
+      "height": 442,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_dialog.png",
+        "type": "copy"
+      },
+      "width": 776
+    },
+    "Graphics/drumkit_neon_footer.png": {
+      "height": 75,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_footer.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/drumkit_neon_header.png": {
+      "height": 112,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_header.png",
+        "type": "copy"
+      },
+      "width": 1280
+    },
+    "Graphics/drumkit_neon_pad_flash.png": {
+      "height": 180,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_pad_flash.png",
+        "type": "copy"
+      },
+      "width": 180
+    },
+    "Graphics/drumkit_neon_plate.png": {
+      "height": 196,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_plate.png",
+        "type": "copy"
+      },
+      "width": 530
+    },
+    "Graphics/drumkit_neon_row.png": {
+      "height": 45,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_row.png",
+        "type": "copy"
+      },
+      "width": 561
+    },
+    "Graphics/drumkit_neon_row_flash.png": {
+      "height": 45,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_row_flash.png",
+        "type": "copy"
+      },
+      "width": 561
+    },
+    "Graphics/drumkit_neon_row_selected.png": {
+      "height": 45,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_row_selected.png",
+        "type": "copy"
+      },
+      "width": 561
+    },
+    "Graphics/drumkit_neon_row_unbound.png": {
+      "height": 45,
+      "optional": false,
+      "recipe": {
+        "source": "drumkit_neon_row_unbound.png",
+        "type": "copy"
+      },
+      "width": 561
+    },
     "Graphics/drumkit_set.png": {
       "height": 430,
       "optional": false,
