@@ -605,6 +605,40 @@ namespace DTXMania.Game.Lib.Resources
 
         #endregion
 
+        #region CX Neon Config
+
+        // Art for Config.Layout=neon, drawn by tools/skingen/neon_config.py. Positions are in
+        // ConfigNeonLayout, at 1280x720 and 1:1 unless said otherwise.
+        // 1280x112 at (0, 0): "GAME CONFIG | DTXManiaCX".
+        public const string NeonConfigHeader = "Graphics/4_neon_header.png";
+
+        // 256x256: the large tilted category icon with its shadow and glow.
+        public const string NeonConfigPictureSystem = "Graphics/4_neon_picture_system.png";
+        public const string NeonConfigPictureDrums = "Graphics/4_neon_picture_drums.png";
+        public const string NeonConfigPictureExit = "Graphics/4_neon_picture_exit.png";
+
+        // 367x65 category button and 737x57 setting row, dark and bright: the plate's own
+        // left edge, before it leans, is 6 px inside.
+        public const string NeonConfigCategory = "Graphics/4_neon_category.png";
+        public const string NeonConfigCategoryOn = "Graphics/4_neon_category_on.png";
+        public const string NeonConfigRow = "Graphics/4_neon_row.png";
+        public const string NeonConfigRowOn = "Graphics/4_neon_row_on.png";
+
+        // 92x75 framed box of an edited value, three-slice: 42 px ends and an 8 px middle to
+        // stretch. The box's own edges are 16 px inside.
+        public const string NeonConfigValue = "Graphics/4_neon_value.png";
+
+        // 48x24, two white cells to tint: the right arrow beside a value and the up arrow of an
+        // edited one. Left and down are the same cells turned half around.
+        public const string NeonConfigArrows = "Graphics/4_neon_arrows.png";
+
+        // 1280x75 at (0, 645): bar, strike panel, pad caps and tom arrows while browsing and
+        // while editing; no pad pictures, icons or words.
+        public const string NeonConfigFooter = "Graphics/4_neon_footer.png";
+        public const string NeonConfigFooterEdit = "Graphics/4_neon_footer_edit.png";
+
+        #endregion
+
         #region CX Neon Song Select
 
         // Art for SongSelect.Layout=neon, drawn by tools/skingen/neon_song_select.py.
@@ -947,6 +981,18 @@ namespace DTXMania.Game.Lib.Resources
                 ConfigItemBox,
                 ConfigItemBoxCursor,
                 ConfigDescriptionPanel,
+                NeonConfigHeader,
+                NeonConfigPictureSystem,
+                NeonConfigPictureDrums,
+                NeonConfigPictureExit,
+                NeonConfigCategory,
+                NeonConfigCategoryOn,
+                NeonConfigRow,
+                NeonConfigRowOn,
+                NeonConfigValue,
+                NeonConfigArrows,
+                NeonConfigFooter,
+                NeonConfigFooterEdit,
                 NeonBackground,
                 NeonSongPlate,
                 NeonHeader,

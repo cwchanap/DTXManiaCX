@@ -131,6 +131,28 @@ where `s = W / 1138` (content left stays at x=71, width W), then draw the
 stripes source rect `(0, 0, W, 10)` at (71, 655). The shared matrix shears the
 scaled fill and the fixed stripes together with the track at every progress.
 
+## Neon config screen
+
+`Config.Layout=neon` (set in this skin's `Theme.ini`) asks for the config screen
+built from the `4_neon_*` files (DTXCX-91) and the existing song select sky
+(`5_neon_background.png`), icons and pad pictures. NX skins fall back to this
+folder for art they lack, so these are new names; no existing file in
+`Graphics/` changed for them. `tools/skingen/neon_config.py` draws them from the
+approved mockup. The other `Config.*` keys belong to the classic layout and to the
+pop-up panels, which look the same on both layouts.
+
+Positions are the 1280x720 top-left a file is drawn at, at its own size.
+
+| File (`4_neon_` + name) | Size | Draw position and use |
+| --- | --- | --- |
+| `header.png` | 1280x112 | (0, 0): "GAME CONFIG", wordmark and rule |
+| `picture_<category>.png` | 256x256 | centre on (242, 252): the category's icon, tilted -9 degrees, with shadow and glow; `system`, `drums`, `exit` |
+| `category.png`, `category_on.png` | 367x65 | x = 59, tops at y = 357, 432 and 507; the bright one 12 px further right |
+| `row.png`, `row_on.png` | 737x57 | x = 484, first top at y = 116, then every 63 px; eight rows |
+| `value.png` | 92x75 | box of an edited value with its glow, leaning with the row; 42 px ends and an 8 px middle to stretch; the box is 16 px inside |
+| `arrows.png` | 48x24 | two white cells to tint: right arrow beside a value, up arrow of an edited one; turned half around for left and down |
+| `footer.png`, `footer_edit.png` | 1280x75 | (0, 645): bar, strike panel, pad caps and tom arrows while browsing and while editing; no pad pictures, icons or words |
+
 ## Neon results screen
 
 `Result.Layout=neon` (set in this skin's `Theme.ini`) asks for the results

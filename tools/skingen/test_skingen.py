@@ -10,6 +10,7 @@ from PIL import Image, ImageChops
 
 import generate_source
 import neon_art
+import neon_config
 import neon_drum_mapping
 import neon_gameplay
 import neon_result
@@ -480,6 +481,61 @@ class NeonTabArtTests(CodeDrawnArtChecks, unittest.TestCase):
             # A bar across the cut would fill the columns on both sides of it.
             sides = [wave.crop((x, 0, x + 1, h)).getextrema()[1] for x in (cut - 1, cut)]
             self.assertLessEqual(min(sides), 64)
+
+
+class NeonConfigArtTests(unittest.TestCase):
+    """DTXCX-91 config screen art: new 4_neon_* files only, sized as registered."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.built = {rel: builder()
+                     for rel, builder in neon_config.pieces(generate_source.LANE_COLORS)}
+
+    def art(self, name):
+        return self.built["Graphics/4_neon_%s.png" % name]
+
+    def test_every_piece_has_a_texture_constant(self):
+        self.assertEqual(
+            {p for p in skingen.scan_texture_paths() if p.startswith("Graphics/4_neon_")},
+            set(self.built))
+
+    def test_every_piece_is_registered_with_its_size(self):
+        assets = skingen.load_manifest(skingen.MANIFEST_PATH)["assets"]
+        for rel, image in self.built.items():
+            with self.subTest(rel=rel):
+                entry = assets[rel]
+                self.assertEqual((entry["width"], entry["height"]), image.size)
+                self.assertEqual(entry["recipe"], {"type": "copy", "source": rel[len("Graphics/"):]})
+                self.assertEqual(image.mode, "RGBA")
+
+    def test_committed_art_matches_the_generator(self):
+        for rel, image in self.built.items():
+            path = os.path.join(skingen.REPO_ROOT, "System", rel)
+            with self.subTest(rel=rel), Image.open(path) as committed:
+                self.assertEqual(committed.size, image.size)
+                diff = ImageChops.difference(
+                    committed.convert("RGBA").convert("RGBa"), image.convert("RGBa"))
+                self.assertLessEqual(
+                    max(high for _, high in diff.getextrema()), 2,
+                    "stale art: run generate_source.py, then skingen.py compose")
+
+    def test_pictures_value_box_and_arrows_end_inside_their_files(self):
+        for name in ("picture_system", "picture_drums", "picture_exit", "value", "arrows"):
+            alpha = self.art(name).getchannel("A")
+            width, height = alpha.size
+            for side, box in (("left", (0, 0, 1, height)), ("top", (0, 0, width, 1)),
+                              ("right", (width - 1, 0, width, height)),
+                              ("bottom", (0, height - 1, width, height))):
+                with self.subTest(name=name, side=side):
+                    self.assertLessEqual(alpha.crop(box).getextrema()[1], 3)
+
+    def test_value_box_is_plain_where_the_game_stretches_it(self):
+        value = self.art("value")
+        end, middle = neon_config.VALUE_END, neon_config.VALUE_MIDDLE
+        self.assertEqual(value.width, 2 * end + middle)
+        first = value.crop((end, 0, end + 1, value.height)).tobytes()
+        for x in range(end + 1, end + middle):
+            self.assertEqual(value.crop((x, 0, x + 1, value.height)).tobytes(), first)
 
 
 class NeonDrumMappingArtTests(CodeDrawnArtChecks, unittest.TestCase):
@@ -1580,7 +1636,7 @@ class PromptsTests(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_prompts_skips_the_art_that_code_draws(self):
-        for rel in ("Graphics/5_neon_header.png", "Graphics/6_neon_disk.png",
+        for rel in ("Graphics/4_neon_row.png", "Graphics/5_neon_header.png", "Graphics/6_neon_disk.png",
                     "Graphics/8_neon_rays.png", "Graphics/7_neon_chips.png",
                     "Graphics/drumkit_neon_badge.png"):
             with self.subTest(rel=rel):
@@ -1631,7 +1687,7 @@ class GenerateSourceSmokeTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp, patch.object(generate_source, "SOURCE_ROOT", tmp), \
                 patch.object(generate_source, "FORCE_OVERWRITE", False):
-            for name in ("5_neon_keycap.png", "6_neon_disk.png", "6_neon_progress_track.png",
+            for name in ("4_neon_row.png", "5_neon_keycap.png", "6_neon_disk.png", "6_neon_progress_track.png",
                          "8_neon_row.png", "drumkit_neon_row.png"):
                 with self.subTest(name=name):
                     path = os.path.join(tmp, name)
@@ -1665,6 +1721,7 @@ class GenerateSourceSmokeTests(unittest.TestCase):
                         "Graphics/2_background.jpg",
                         "Graphics/7_background.jpg",
                         "Graphics/8_background.jpg",
+                        "Graphics/4_neon_row.png",
                         "Graphics/5_neon_background.png",
                         "Graphics/5_neon_rank_ss.png",
                         "Graphics/6_neon_split.png",

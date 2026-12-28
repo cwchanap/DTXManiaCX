@@ -91,6 +91,57 @@ namespace DTXMania.Test.Resources
         }
 
         [Fact]
+        public void CxNeonTheme_ShouldOptIntoTheNeonConfigLayout()
+        {
+            var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));
+
+            Assert.True(ConfigNeonLayout.UsesNeonLayout(theme));
+        }
+
+        [Fact]
+        public void ConfigNeonLayout_ShouldBeClassicUnlessTheThemeAsksForNeon()
+        {
+            Assert.False(ConfigNeonLayout.UsesNeonLayout(SkinTheme.Empty));
+            Assert.False(ConfigNeonLayout.UsesNeonLayout(SkinTheme.Parse(new[] { "Config.FontSize=14" })));
+            Assert.False(ConfigNeonLayout.UsesNeonLayout(SkinTheme.Parse(new[] { "Config.Layout=unknown" })));
+            Assert.False(ConfigNeonLayout.UsesNeonLayout(SkinTheme.Parse(new[] { "Config.Layout=classic" })));
+            Assert.True(ConfigNeonLayout.UsesNeonLayout(SkinTheme.Parse(new[] { "Config.Layout= NEON " })));
+        }
+
+        public static IEnumerable<object[]> NeonConfigTextures => new[]
+        {
+            new object[] { TexturePath.NeonConfigHeader },
+            new object[] { TexturePath.NeonConfigPictureSystem },
+            new object[] { TexturePath.NeonConfigPictureDrums },
+            new object[] { TexturePath.NeonConfigPictureExit },
+            new object[] { TexturePath.NeonConfigCategory },
+            new object[] { TexturePath.NeonConfigCategoryOn },
+            new object[] { TexturePath.NeonConfigRow },
+            new object[] { TexturePath.NeonConfigRowOn },
+            new object[] { TexturePath.NeonConfigValue },
+            new object[] { TexturePath.NeonConfigArrows },
+            new object[] { TexturePath.NeonConfigFooter },
+            new object[] { TexturePath.NeonConfigFooterEdit }
+        };
+
+        [Theory]
+        [MemberData(nameof(NeonConfigTextures))]
+        public void CxNeonPack_ShouldShipEveryNewNeonConfigTexture(string rel)
+        {
+            var repoRoot = FindRepoRoot();
+            var packRoot = Path.Combine(repoRoot, "System");
+
+            Assert.Contains(rel, TexturePath.GetAllTexturePaths());
+            Assert.True(File.Exists(Path.Combine(packRoot, rel.Replace('/', Path.DirectorySeparatorChar))),
+                $"Missing CX Neon config texture: {rel}");
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(repoRoot, "tools", "skingen", "manifest.json")));
+            Assert.True(doc.RootElement.GetProperty("assets").TryGetProperty(rel, out _),
+                $"CX Neon config texture is absent from manifest.json: {rel}");
+        }
+
+        [Fact]
         public void CxNeonTheme_ShouldOptIntoTheNeonResultLayout()
         {
             var theme = SkinTheme.Load(Path.Combine(FindRepoRoot(), "System", "Theme.ini"));

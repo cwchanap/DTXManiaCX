@@ -18,6 +18,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+import neon_config
 import neon_drum_mapping
 import neon_gameplay
 import neon_result
@@ -105,7 +106,7 @@ def _save(img: Image.Image, rel: str) -> str:
     os.makedirs(os.path.dirname(path) if os.path.dirname(path) else SOURCE_ROOT, exist_ok=True)
     # The neon art is drawn wholly by code, so a kept copy would only go stale.
     keep = not FORCE_OVERWRITE and not out_rel.startswith(
-        ("5_neon_", "6_neon_", "7_neon_", "8_neon_", "drumkit_neon_"))
+        ("4_neon_", "5_neon_", "6_neon_", "7_neon_", "8_neon_", "drumkit_neon_"))
     if os.path.isfile(path) and keep and out_rel not in _ALWAYS_REGENERATE:
         return out_rel
     # Ensure parent for nested? all are flat under Graphics/
@@ -859,6 +860,9 @@ def build_all() -> Dict[str, str]:
 
     # --- CX Neon song select (HPA-1107) ---
     neon_song_select.build(put, LANE_COLORS)
+
+    # --- CX Neon config screen (DTXCX-91) ---
+    neon_config.build(put, LANE_COLORS)
 
     # --- CX Neon loading screen (DTXCX-97) ---
     neon_song_transition.build(put)
