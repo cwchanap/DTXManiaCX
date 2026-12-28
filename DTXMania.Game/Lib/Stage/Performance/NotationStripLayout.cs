@@ -281,8 +281,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         /// <summary>
-        /// Draws one beaming group: stems up to a shared flat beam top, the primary beam across the group, secondary levels over runs of notes short
-        /// enough, partial stubs for isolated notes at a level, or a flag when the group is a single note.
+        /// Draws one beaming group: stems up to a shared flat beam top, the primary beam across the
+        /// group, secondary levels over runs of notes short enough, partial stubs for isolated notes
+        /// at a level, or a flag when the group is a single note.
         /// </summary>
         private static void EngraveBeamGroup(
             NotationGeometry geometry,

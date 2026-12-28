@@ -25,7 +25,7 @@ public class NotationGeometryTests
 {
     private const double Now = 5000;
     private const int LeftCrash = 0x1A, RightCrash = 0x16, HiHat = 0x11, OpenHiHat = 0x18, Snare = 0x12,
-        Bass = 0x13, LeftBass = 0x1C, Pedal = 0x1B;
+        Bass = 0x13, LowTom = 0x15, LeftBass = 0x1C, Pedal = 0x1B;
 
     /// <summary>Channel, lane and staff height of the ten pads and the open hi-hat in the mockup.</summary>
     public static TheoryData<int, int, float> MockupHeights() => new()
@@ -302,28 +302,56 @@ public class NotationGeometryTests
     [InlineData(false)]
     public void Ink_ShouldAskForTheColourOfNoteheadsOnly(bool coloured)
     {
+        var chart = new NotationChart(new[] { Measure(new[] { Entry(0, 192, Now, Snare) }), Measure(new[] { Entry(0, 192, Now + 2000) }) });
+
+        var drawn = DrawnGlyphs(chart, coloured ? _ => Color.Red : null);
+
+        Assert.Equal(new[]
+        {
+            (((char)NotationGlyph.NoteheadWhole).ToString(), coloured ? Color.Red : Color.White),
+            (((char)NotationGlyph.RestWhole).ToString(), Color.White)
+        }, drawn.Select(glyph => (glyph.Text, glyph.Color)));
+    }
+
+    /// <summary>
+    /// Heads one staff step apart overlap, and the stage's batch sorts equal depths by chance.
+    /// </summary>
+    [Fact]
+    public void Ink_ColouredHeads_ShouldEachHaveTheirOwnDepth()
+    {
+        var chart = new NotationChart(new[]
+        {
+            Measure(new[] { Entry(0, 192, Now, Snare, LowTom) }), Measure(new[] { Entry(0, 192, Now + 2000, Snare, LowTom) })
+        });
+
+        var depths = DrawnGlyphs(chart, _ => Color.Red).Select(glyph => glyph.Depth).ToList();
+
+        Assert.Equal(4, depths.Count);
+        Assert.Equal(depths.OrderByDescending(depth => depth), depths);
+        Assert.Equal(depths.Distinct(), depths);
+        Assert.All(DrawnGlyphs(chart, null), glyph => Assert.Equal(
+            PerformanceUILayout.NotationStrip.DepthGlyphs, glyph.Depth));
+    }
+
+    /// <summary>What the ink writes of two whole measures; a whole note needs no white pixel or device.</summary>
+    private static List<(string Text, Color Color, float Depth)> DrawnGlyphs(
+        NotationChart chart, Func<IReadOnlyList<Note>, Color>? headColor)
+    {
         var font = new Mock<IFont>();
         font.SetupGet(f => f.LineSpacing).Returns(322f);
-        var drawn = new List<(string Text, Color Color)>();
+        var drawn = new List<(string, Color, float)>();
         font.Setup(f => f.DrawString(It.IsAny<SpriteBatch>(), It.IsAny<string>(), It.IsAny<Vector2>(), It.IsAny<Color>(),
                 It.IsAny<float>(), It.IsAny<Vector2>(), It.IsAny<Vector2>(), It.IsAny<SpriteEffects>(), It.IsAny<float>()))
-            .Callback((SpriteBatch _, string text, Vector2 _, Color color, float _, Vector2 _, Vector2 _, SpriteEffects _, float _) =>
-                drawn.Add((text, color)));
-        // A whole note has no stem, so nothing needs the white pixel or a device.
-        var chart = new NotationChart(new[] { Measure(new[] { Entry(0, 192, Now, Snare) }), Measure(new[] { Entry(0, 192, Now + 2000) }) });
+            .Callback((SpriteBatch _, string text, Vector2 _, Color color, float _, Vector2 _, Vector2 _, SpriteEffects _, float depth) =>
+                drawn.Add((text, color, depth)));
         var lines = new[] { 5000, 7000, 9000 }.Select((ms, i) => new MeasureLine { Bar = i, TimeMs = ms }).ToArray();
         var ink = new NotationInk(font.Object, chart, lines, NotationGeometry.Neon);
 #pragma warning disable SYSLIB0050
         var batch = (SpriteBatch)RuntimeHelpers.GetUninitializedObject(typeof(SpriteBatch));
 #pragma warning restore SYSLIB0050
 
-        ink.DrawNotes(batch, null!, Now, 100, Color.White, coloured ? _ => Color.Red : null);
-
-        Assert.Equal(new[]
-        {
-            (((char)NotationGlyph.NoteheadWhole).ToString(), coloured ? Color.Red : Color.White),
-            (((char)NotationGlyph.RestWhole).ToString(), Color.White)
-        }, drawn);
+        ink.DrawNotes(batch, null!, Now, 100, Color.White, headColor);
+        return drawn;
     }
 
     private static TabHitEffects Effects(bool colorCodeLeftBass) => new(

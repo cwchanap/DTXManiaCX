@@ -49,8 +49,9 @@ namespace DTXMania.Game.Lib.Stage.Performance
         private const float LineDepth = 0.80f;
         private const float NumberDepth = 0.50f;
         private const float LegendDepth = 0.40f;
+        // Lit plates and pads overlap their neighbours, so each has its own depth: the batch
+        // sorts equal ones by chance.
         private const float LitPlateDepth = 0.39f;
-        // The pads overlap, so each has its own depth: the batch sorts equal ones by chance.
         private const float PadDepth = 0.38f;
         private const float PadDepthStep = 0.0005f;
         private const float MarkerDepth = 0.35f;
@@ -411,7 +412,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
                 {
                     Draw(
                         batch, TexturePath.NeonPlayTabLegend, Layout.LitPlateBounds(lane, _padNames),
-                        Layout.LitPlateSource(lane, _padNames), LitPlateDepth);
+                        Layout.LitPlateSource(lane, _padNames), LitPlateDepth - lane * PadDepthStep);
                 }
                 var source = _art.PadSource(lane);
                 pads.Draw(

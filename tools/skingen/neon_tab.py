@@ -178,7 +178,7 @@ def _circle(art: Art, outer: float, width: float) -> Image.Image:
 
 
 def record() -> Image.Image:
-    """(4, -10). The vinyl, open in the middle for the 76 px jacket below it."""
+    """(4, -10). The vinyl, open in the middle for the 78 px jacket below it."""
     art = Art(*RECORD_BOX)
     disc = _disc(art, 56)
     art.add(box_shadow(disc, "#020518", sigma=6, dy=6))

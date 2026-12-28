@@ -23,6 +23,10 @@ namespace DTXMania.Game.Lib.Stage.Performance
         // Left of the strip by more than the widest glyph.
         private const float GlyphLeftLimit = -60f;
 
+        // Coloured heads can overlap, and the batch sorts equal depths by chance: each lies a
+        // little in front of the one before.
+        private const float HeadDepthStep = 0.00001f;
+
         private readonly IFont _font;
         private readonly NotationChart _chart;
         private readonly IReadOnlyList<MeasureLine> _measureLines;
@@ -64,7 +68,8 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
         /// <summary>A line of the given height at the start of every visible measure.</summary>
         internal void DrawBarlines(
-            SpriteBatch batch, Texture2D pixel, double nowMs, int speedPercent, int top, int bottom, int thickness, Color color)
+            SpriteBatch batch, Texture2D pixel, double nowMs, int speedPercent, int top, int bottom, int thickness,
+            Color color)
         {
             var window = VisibleMeasures(nowMs, speedPercent);
             for (int i = window.FirstIndex; i <= window.LastIndexInclusive; i++)
@@ -87,6 +92,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         {
             var window = VisibleMeasures(nowMs, speedPercent);
             int last = Math.Min(window.LastIndexInclusive, _chart.Measures.Count - 1);
+            float headDepth = Strip.DepthGlyphs;
             for (int i = window.FirstIndex; i <= last; i++)
             {
                 if (!_engravings.TryGetValue(i, out var engraving))
@@ -97,8 +103,15 @@ namespace DTXMania.Game.Lib.Stage.Performance
 
                 foreach (var glyph in engraving.Glyphs)
                 {
-                    Color color = headColor != null && glyph.Notes is { } notes ? headColor(notes) : ink;
-                    DrawGlyph(batch, glyph, nowMs, speedPercent, color);
+                    if (headColor != null && glyph.Notes is { } notes)
+                    {
+                        headDepth -= HeadDepthStep;
+                        DrawGlyph(batch, glyph, nowMs, speedPercent, headColor(notes), headDepth);
+                    }
+                    else
+                    {
+                        DrawGlyph(batch, glyph, nowMs, speedPercent, ink, Strip.DepthGlyphs);
+                    }
                 }
             }
         }
@@ -123,7 +136,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
         }
 
         private void DrawGlyph(
-            SpriteBatch batch, NotationStripGlyphAnchor glyph, double nowMs, int speedPercent, Color color)
+            SpriteBatch batch, NotationStripGlyphAnchor glyph, double nowMs, int speedPercent, Color color, float depth)
         {
             float x = (float)NotationStripLayout.ToScreenX(glyph.TimeMs, nowMs, speedPercent) + glyph.DxPx;
             if (x > Strip.StripRight || x < GlyphLeftLimit)
@@ -133,7 +146,7 @@ namespace DTXMania.Game.Lib.Stage.Performance
             // the staff position when drawn that much higher.
             _font.DrawString(
                 batch, GlyphText(glyph.Glyph), new Vector2(x, glyph.YPx - _font.LineSpacing / 2f), color,
-                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, Strip.DepthGlyphs);
+                0f, Vector2.Zero, Vector2.One, SpriteEffects.None, depth);
         }
 
         private static void Fill(SpriteBatch batch, Texture2D pixel, Rectangle destination, Color color, float depth) =>
