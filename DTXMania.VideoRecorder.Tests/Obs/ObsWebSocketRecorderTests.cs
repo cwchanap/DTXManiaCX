@@ -35,12 +35,14 @@ public sealed class ObsWebSocketRecorderTests
         using var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await recorder.ConnectAsync(connectTimeout.Token);
 
-        using var startTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => recorder.StartRecordAsync(startTimeout.Token));
+        // The timeout starts once the server has StartRecord: on a slow runner it
+        // could otherwise pass before the send, and nothing would need compensation.
+        using var startTimeout = new CancellationTokenSource();
+        var start = recorder.StartRecordAsync(startTimeout.Token);
+        await server.StartRecordReceived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        startTimeout.CancelAfter(TimeSpan.FromMilliseconds(500));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start);
 
-        // Proves the server actually saw StartRecord (send happened before drop).
-        await server.StartRecordReceived.Task.WaitAsync(TimeSpan.FromSeconds(2));
         // Proves compensation ran: StopRecord reached OBS after the dropped start.
         await server.StopReceived.Task.WaitAsync(TimeSpan.FromSeconds(2));
     }
