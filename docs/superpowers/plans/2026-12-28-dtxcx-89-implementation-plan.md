@@ -33,10 +33,10 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 ### Task 3: View and stage
 
 - [ ] `NeonTitleView`: load everything or nothing, draw for a focused index, release all on deactivation.
-- [ ] `TitleStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Split the drawing as in spec section 2, and use one function for the button areas. The font of the notifications is still loaded on Neon.
+- [ ] `TitleStage`: try the view on activation when the theme asks for it, otherwise or on failure take today's path. Split the drawing as in spec section 2, and let the mouse input ask one function for an entry's area. The font of the notifications is still loaded on Neon.
 - [ ] Tests, with the real activation and no device:
   - Existing `TitleStage*` tests pass unchanged on the classic path.
-  - Each missing `2_neon_*` or shared file, a missing font, or a font loaded at another size gives the classic menu with nothing left held.
+  - Each missing `2_neon_*` or shared file, a missing font, a font loaded at another size, or a pad sheet whose pixels cannot be read gives the classic menu with nothing left held.
   - On Neon, hover and click at each button select it, and the gaps and the old NX rows do nothing. On classic, today's rows do.
   - Changing the skin between two activations changes the layout both ways.
   - The quit prompt and both notifications keep their input priority on Neon.
@@ -45,7 +45,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 4: E2E
 
-- [ ] New `NeonTitleSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not all edit `NeonSongSelectSmokeTests`. Keys, then simulated pads: CONFIG opens Config and Back returns to Title; EXIT and then cancel stays on Title; GAME START opens song select. Save a picture of Title to the artifacts, and assert that the log has no "unavailable" line for the Neon title screen.
+- [ ] New `NeonTitleSmokeTests` on the bundled skin. It is a file of its own, so that the parallel tickets do not all edit `NeonSongSelectSmokeTests`. It starts the game with `E2EGameLaunch` and `E2EStageHelpers`, as `ConfigPadEditSmokeTests` does. Keys, then simulated pads: CONFIG opens Config and Back returns to Title; EXIT and then cancel stays on Title; GAME START opens song select. Save a picture of Title to the artifacts, and assert that the log has no "unavailable" line for the Neon title screen.
 
 ### Task 5: Final gates
 
