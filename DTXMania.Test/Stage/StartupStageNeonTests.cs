@@ -192,7 +192,7 @@ public sealed class StartupStageNeonTests
             CurrentFile = "extreme.dtx",
             DiscoveredSongs = 3818
         });
-        screen.UpdateUntil(content => content.Detail == "新世界のα / extreme.dtx" && content.Charts == "3,818 charts");
+        screen.UpdateUntil(content => content.Folder == "新世界のα" && content.File == "extreme.dtx" && content.Charts == "3,818 charts");
         screen.Stage.Report(new EnumerationProgress { CurrentOperation = "Saving songs", DiscoveredSongs = 9 });
         screen.UpdateUntil(content => content.Status == "Saving songs" && content.Charts == "3,818 charts");
         screen.Stage.Scan.SetResult(Imported);
@@ -251,7 +251,7 @@ public sealed class StartupStageNeonTests
         screen.MarkFrameRendered();
 
         screen.UpdateUntil(content => content.Status == "Loading saved songs");
-        Assert.Equal(string.Empty, screen.Content!.Detail);
+        Assert.Equal(string.Empty, screen.Content!.File);
         Assert.Equal(string.Empty, screen.Content.Charts);
         screen.Stage.Saved.SetResult();
         screen.UpdateUntilTitle();
@@ -290,7 +290,7 @@ public sealed class StartupStageNeonTests
 
         screen.Stage.Scan.SetException(new IOException("disk gone"));
         screen.UpdateUntil(content => content.Status == "Loading saved songs");
-        Assert.Equal(string.Empty, screen.Content!.Detail);
+        Assert.Equal(string.Empty, screen.Content!.File);
         Assert.Equal(string.Empty, screen.Content.Charts);
         screen.Stage.Saved.SetResult();
         screen.UpdateUntilTitle();

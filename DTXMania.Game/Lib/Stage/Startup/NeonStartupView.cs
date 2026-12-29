@@ -99,8 +99,8 @@ namespace DTXMania.Game.Lib.Stage.Startup
             if (chartsChanged)
                 _charts = StartupNeonLayout.Charts.Fit(_fonts, content.Charts);
             // The chart count's width decides how much room the file name has.
-            if (chartsChanged || content.Detail != shown.Detail)
-                _detail = DetailSlot.Fit(_fonts, content.Detail);
+            if (chartsChanged || content.Folder != shown.Folder || content.File != shown.File)
+                _detail = StartupNeonLayout.FitDetail(_fonts, content.Folder, content.File, ChartsWidth);
         }
 
         /// <summary>Begins and ends its own batches.</summary>
@@ -130,8 +130,7 @@ namespace DTXMania.Game.Lib.Stage.Startup
             _fonts.Release();
         }
 
-        private NeonTextSlot DetailSlot =>
-            StartupNeonLayout.Detail(_charts?.Width(StartupNeonLayout.Charts.Spacing) ?? 0f);
+        private float ChartsWidth => _charts?.Width(StartupNeonLayout.Charts.Spacing) ?? 0f;
 
         private void DrawScreen()
         {
@@ -147,7 +146,7 @@ namespace DTXMania.Game.Lib.Stage.Startup
             _canvas.Text(_step, StartupNeonLayout.Step);
             _canvas.Text(_stepTotal, StartupNeonLayout.StepTotal);
             StartupNeonLayout.Bar.Draw(_canvas, _art, _content.BarFraction);
-            _canvas.Text(_detail, DetailSlot);
+            _canvas.Text(_detail, StartupNeonLayout.Detail(ChartsWidth));
             _canvas.Text(_charts, StartupNeonLayout.Charts);
             _canvas.Text(_version, StartupNeonLayout.Version);
         }

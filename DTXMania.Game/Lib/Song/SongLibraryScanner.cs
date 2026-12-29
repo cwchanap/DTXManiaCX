@@ -300,8 +300,8 @@ namespace DTXMania.Game.Lib.Song
             foreach (var normalizedPath in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                ReportChart(progress, builder, normalizedPath, directoryPath);
                 builder.DiscoveredChartPaths.Add(normalizedPath);
-                var fileName = Path.GetFileName(normalizedPath);
                 try
                 {
                     var (song, chart) = await _parseSongEntitiesAsync(
@@ -354,13 +354,7 @@ namespace DTXMania.Game.Lib.Song
                         IsRootFailure: false));
                 }
 
-                progress?.Report(new EnumerationProgress
-                {
-                    CurrentFile = fileName,
-                    CurrentDirectory = directoryPath,
-                    ProcessedCount = builder.DiscoveredChartPaths.Count,
-                    DiscoveredSongs = builder.Candidates.Count
-                });
+                ReportChart(progress, builder, normalizedPath, directoryPath);
             }
 
             foreach (var group in groups.Values)
@@ -465,6 +459,7 @@ namespace DTXMania.Game.Lib.Song
                     continue;
                 }
 
+                ReportChart(progress, builder, path, directory);
                 builder.DiscoveredChartPaths.Add(path);
                 var groupOrder = orderedPaths.Count;
                 orderedPaths.Add(path);
@@ -525,13 +520,7 @@ namespace DTXMania.Game.Lib.Song
                         IsRootFailure: false));
                 }
 
-                progress?.Report(new EnumerationProgress
-                {
-                    CurrentFile = Path.GetFileName(path),
-                    CurrentDirectory = directory,
-                    ProcessedCount = builder.DiscoveredChartPaths.Count,
-                    DiscoveredSongs = builder.Candidates.Count
-                });
+                ReportChart(progress, builder, path, directory);
             }
 
             if (placeholder == null)
@@ -617,6 +606,23 @@ namespace DTXMania.Game.Lib.Song
                     cancellationToken);
             }
         }
+
+        /// <summary>
+        /// Sent before a chart is parsed, so that a slow one is named while it is read, and
+        /// again after it with the new counts.
+        /// </summary>
+        private static void ReportChart(
+            IProgress<EnumerationProgress>? progress,
+            SongEnumerationBatchBuilder builder,
+            string path,
+            string directory) =>
+            progress?.Report(new EnumerationProgress
+            {
+                CurrentFile = Path.GetFileName(path),
+                CurrentDirectory = directory,
+                ProcessedCount = builder.DiscoveredChartPaths.Count,
+                DiscoveredSongs = builder.Candidates.Count
+            });
 
         private static SongListNode CreateTemporarySongNode(
             SongEntity song,

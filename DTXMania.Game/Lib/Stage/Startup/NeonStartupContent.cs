@@ -44,8 +44,11 @@ namespace DTXMania.Game.Lib.Stage.Startup
         /// <summary>The current step, 1 to <see cref="StepCount"/>.</summary>
         public int Step { get; init; }
 
-        /// <summary>Folder and file being read; empty outside a scan.</summary>
-        public string Detail { get; init; } = string.Empty;
+        /// <summary>The folder of <see cref="File"/>; empty outside a scan.</summary>
+        public string Folder { get; init; } = string.Empty;
+
+        /// <summary>The file being read; empty outside a scan.</summary>
+        public string File { get; init; } = string.Empty;
 
         /// <summary>The number of charts found so far; empty outside a scan.</summary>
         public string Charts { get; init; } = string.Empty;
@@ -64,9 +67,8 @@ namespace DTXMania.Game.Lib.Stage.Startup
 
             return content with
             {
-                Detail = string.IsNullOrEmpty(scan.File) ? string.Empty
-                    : string.IsNullOrEmpty(scan.Folder) ? NeonText.SingleLine(scan.File)
-                    : NeonText.SingleLine($"{scan.Folder} / {scan.File}"),
+                Folder = NeonText.SingleLine(scan.Folder) ?? string.Empty,
+                File = NeonText.SingleLine(scan.File) ?? string.Empty,
                 Charts = scan.Charts is { } charts
                     ? string.Create(CultureInfo.InvariantCulture, $"{charts:N0} {(charts == 1 ? "chart" : "charts")}")
                     : string.Empty

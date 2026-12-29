@@ -34,7 +34,7 @@ public sealed class NeonStartupContentTests
         Assert.Equal(status, content.Status);
         Assert.Equal(step, content.StepText);
         Assert.Equal(bar, content.BarFraction);
-        Assert.Equal(string.Empty, content.Detail);
+        Assert.Equal((string.Empty, string.Empty), (content.Folder, content.File));
         Assert.Equal(string.Empty, content.Charts);
     }
 
@@ -44,7 +44,7 @@ public sealed class NeonStartupContentTests
         var content = Song(StartupSongSource.Scan, default);
 
         Assert.Equal("Scanning songs", content.Status);
-        Assert.Equal(string.Empty, content.Detail);
+        Assert.Equal((string.Empty, string.Empty), (content.Folder, content.File));
         Assert.Equal(string.Empty, content.Charts);
     }
 
@@ -54,7 +54,7 @@ public sealed class NeonStartupContentTests
         var content = Song(StartupSongSource.Scan, Reading);
 
         Assert.Equal("Scanning songs", content.Status);
-        Assert.Equal("新世界のα / extreme.dtx", content.Detail);
+        Assert.Equal(("新世界のα", "extreme.dtx"), (content.Folder, content.File));
         Assert.Equal("3,818 charts", content.Charts);
     }
 
@@ -79,7 +79,7 @@ public sealed class NeonStartupContentTests
         var content = Song(StartupSongSource.Scan, storing);
 
         Assert.Equal("Saving songs", content.Status);
-        Assert.Equal(string.Empty, content.Detail);
+        Assert.Equal((string.Empty, string.Empty), (content.Folder, content.File));
         Assert.Equal("3,818 charts", content.Charts);
     }
 
@@ -98,7 +98,7 @@ public sealed class NeonStartupContentTests
         var content = Song(StartupSongSource.SavedLibrary, Reading);
 
         Assert.Equal("Loading saved songs", content.Status);
-        Assert.Equal(string.Empty, content.Detail);
+        Assert.Equal((string.Empty, string.Empty), (content.Folder, content.File));
         Assert.Equal(string.Empty, content.Charts);
     }
 
@@ -108,7 +108,7 @@ public sealed class NeonStartupContentTests
         var content = NeonStartupContent.Create(StartupPhase.BuildSongLists, StartupSongSource.Scan, Reading);
 
         Assert.Equal("Building playlists", content.Status);
-        Assert.Equal(string.Empty, content.Detail);
+        Assert.Equal((string.Empty, string.Empty), (content.Folder, content.File));
         Assert.Equal(string.Empty, content.Charts);
     }
 
@@ -122,7 +122,8 @@ public sealed class NeonStartupContentTests
             DiscoveredSongs = 2
         });
 
-        Assert.Equal("Solar Veil / ext.dtx", Song(StartupSongSource.Scan, scan).Detail);
+        var content = Song(StartupSongSource.Scan, scan);
+        Assert.Equal(("Solar Veil", "ext.dtx"), (content.Folder, content.File));
     }
 
     [Fact]
@@ -130,7 +131,8 @@ public sealed class NeonStartupContentTests
     {
         var scan = default(StartupScanProgress).After(FileReport("Solar\nVeil", "ext\r\n.dtx", 2));
 
-        Assert.Equal("Solar Veil / ext .dtx", Song(StartupSongSource.Scan, scan).Detail);
+        var content = Song(StartupSongSource.Scan, scan);
+        Assert.Equal(("Solar Veil", "ext .dtx"), (content.Folder, content.File));
     }
 
     private static NeonStartupContent Song(StartupSongSource source, StartupScanProgress scan) =>
