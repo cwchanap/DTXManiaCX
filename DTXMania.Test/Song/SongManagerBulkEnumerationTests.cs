@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using DTXMania.Game.Lib.Config;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
+using DTXMania.Game.Lib.Stage.Startup;
 using DTXMania.Test.TestData;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -505,6 +506,37 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
         Assert.Contains(batch.Errors, error =>
             error.Path == SongPathIdentity.Normalize(chartPath) &&
             !error.IsRootFailure);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildEnumerationBatchAsync_WhileAChartIsParsed_ShouldHaveReportedThatFile(bool setDef)
+    {
+        WriteChart("Songs/Serial/one.dtx", "One", 50);
+        WriteChart("Songs/Serial/two.dtx", "Two", 60);
+        if (setDef)
+        {
+            File.WriteAllText(
+                Path.Combine(_songsRoot, "Serial", "set.def"),
+                "#TITLE Serial\n#L1FILE one.dtx\n#L2FILE two.dtx\n");
+        }
+        var scan = default(StartupScanProgress);
+        var duringParse = new List<string>();
+        _manager = CreateManager(parseSongEntitiesAsync: path =>
+        {
+            duringParse.Add($"{Path.GetFileName(path)}: {scan.Folder} / {scan.File}, {scan.Charts}");
+            return DTXChartParser.ParseSongEntitiesAsync(path);
+        });
+
+        await _manager.BuildEnumerationBatchAsync(
+            new[] { _songsRoot },
+            new InlineProgress<EnumerationProgress>(report => scan = scan.After(report)),
+            CancellationToken.None);
+
+        Assert.Equal(
+            new[] { "one.dtx: Serial / one.dtx, 0", "two.dtx: Serial / two.dtx, 1" }, duringParse);
+        Assert.Equal(2, scan.Charts);
     }
 
     [Fact]

@@ -62,20 +62,41 @@ public sealed class StartupNeonLayoutTests
     }
 
     [Theory]
-    [InlineData("A very long folder name that goes on and on without an end in sight, or so it seems / and a file name that is every bit as long as the folder name is.dtx")]
-    [InlineData("とても長いフォルダー名で一行には収まらないものをここにたくさん書いておく / とても長いファイル名のエクストリーム譜面.dtx")]
-    [InlineData("新世界のα - Extended Mix (とても長いタイトル) feat. somebody with a long name / extreme 難しい.dtx")]
-    public void Detail_LongName_ShouldBeCutLeftOfTheChartCount(string detail)
+    [InlineData("A very long folder name that goes on and on without an end in sight, or so it seems", "and a file name that is every bit as long as the folder name is.dtx")]
+    [InlineData("とても長いフォルダー名で一行には収まらないものをここにたくさん書いておく", "とても長いファイル名のエクストリーム譜面.dtx")]
+    [InlineData("新世界のα - Extended Mix (とても長いタイトル) feat. somebody with a long name", "extreme 難しい.dtx")]
+    [InlineData("新世界のα - Extended Mix (とても長いタイトル) feat. somebody with a long name (Live Version 2026)", "basic.dtx")]
+    public void Detail_LongFolder_ShouldGiveWayToTheFileLeftOfTheChartCount(string folder, string file)
     {
         var fonts = Fonts();
         var charts = Box(Layout.Charts, "123,456 charts", fonts);
         var slot = Layout.Detail(charts.Right - charts.Left);
 
-        var box = Box(slot, detail, fonts);
+        var label = Layout.FitDetail(fonts, folder, file, charts.Right - charts.Left)!.Value;
 
-        Assert.Equal(320f, box.Left);
-        Assert.InRange(box.Right, 600f, charts.Left - 20f);
-        Assert.EndsWith("...", slot.Fit(fonts, detail)!.Value.Run.Text);
+        Assert.Equal(320f, label.TopLeft(slot.Anchor, slot.Align, slot.Spacing).X);
+        Assert.InRange(320f + label.Width(slot.Spacing), 600f, charts.Left - 20f);
+        Assert.StartsWith(folder[..5], label.Run.Text);
+        Assert.EndsWith($"... / {file}", label.Run.Text);
+    }
+
+    [Theory]
+    [InlineData("Solar Veil", "extreme.dtx", "Solar Veil / extreme.dtx")]
+    [InlineData("", "extreme.dtx", "extreme.dtx")]
+    public void Detail_ShortNames_ShouldBeWhole(string folder, string file, string expected)
+    {
+        Assert.Equal(expected, Layout.FitDetail(Fonts(), folder, file, 80f)!.Value.Run.Text);
+    }
+
+    [Fact]
+    public void Detail_FileThatFillsTheRow_ShouldBeCutWithoutItsFolder()
+    {
+        var file = new string('W', 200) + ".dtx";
+
+        var text = Layout.FitDetail(Fonts(), "Solar Veil", file, 80f)!.Value.Run.Text;
+
+        Assert.StartsWith("WWW", text);
+        Assert.EndsWith("...", text);
     }
 
     [Fact]

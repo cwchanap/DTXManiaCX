@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
+using DTXMania.Game.Lib.Utilities;
 using Microsoft.Xna.Framework;
 
 namespace DTXMania.Game.Lib.UI.Layout
@@ -73,5 +74,29 @@ namespace DTXMania.Game.Lib.UI.Layout
             NeonFace.Caps13, Muted, new Vector2(Bar.Track.X, DetailY),
             MaxWidth: Bar.Track.Width - (chartsWidth > 0f ? DetailGap + (int)MathF.Ceiling(chartsWidth) : 0),
             Spacing: 0.5f);
+
+        /// <summary>
+        /// "folder / file" for <see cref="Detail"/>. The files of a song often differ only in their
+        /// own name, so a long folder is cut first, and left out when the file needs the whole room.
+        /// </summary>
+        public static NeonLabel? FitDetail(NeonFontSet fonts, string folder, string file, float chartsWidth)
+        {
+            var slot = Detail(chartsWidth);
+            // Null when the line had to be cut to fit.
+            NeonLabel? Whole(string name)
+            {
+                var line = $"{name} / {file}";
+                return slot.Fit(fonts, line) is { } label && label.Run.Text == line ? label : null;
+            }
+
+            if (folder.Length == 0)
+                return slot.Fit(fonts, file);
+            if (Whole(folder) is { } whole)
+                return whole;
+
+            var cut = TextHelper.TruncateToWidthCore(
+                folder, 0f, name => new Vector2(Whole(name) == null ? 1f : 0f, 0f), truncateStart: false);
+            return cut.Length > "...".Length ? Whole(cut) : slot.Fit(fonts, file);
+        }
     }
 }

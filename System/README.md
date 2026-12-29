@@ -98,8 +98,10 @@ file is usually larger than its shape.
 `Startup.Layout=neon` (set in this skin's `Theme.ini`) asks for the startup
 screen built from the `1_neon_*` files, the song select sky
 (`5_neon_background.png`) and the loading screen's progress bar
-(`6_neon_progress_*.png`). NX skins fall back to this folder for art they lack,
-so these are new names; no existing file in `Graphics/` changed for them.
+(`6_neon_progress_*.png`). Other skins fall back to this folder for art they lack,
+so these are new names; no existing file in `Graphics/` changed for them. A copy
+of this skin without one of the files gets it from here too; the classic screen
+shows only when this folder lacks it as well.
 `tools/skingen/neon_startup.py` draws them from the approved mockup; the drum is
 the mockup's own painting, kept in `tools/skingen/source/neon_drum.png`.
 

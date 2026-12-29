@@ -37,7 +37,7 @@ Non-goals:
 
 - The key is read once per activation. The skin is set before this stage starts, so an NX skin never shows a Neon frame.
 - If a texture or font is missing, a font loads in another size than its baked one, or drawing fails, the stage logs one line, `CX Neon startup screen unavailable`, and uses `classic`. There is no half-drawn state, and startup goes on. The classic fonts are loaded only when that layout is used.
-- NX skins fall back to CX Neon's files for art they lack. So new art gets new names (`1_neon_*`), and no existing file in `System/Graphics/` changes.
+- Any skin falls back to CX Neon's files for art it lacks, as on the other Neon screens. A copied skin that asks for `neon` but has no `1_neon_dial.png` of its own is therefore completed with the bundled one and shows Neon. "Missing" above means missing from the bundled skin too. The same fallback is why new art gets new names (`1_neon_*`), and no existing file in `System/Graphics/` changes.
 
 ### 2. Structure
 
@@ -74,12 +74,12 @@ The last two texts need one new fact: the worker that picks between scan and sav
 | Ring, drum, logo | Fixed pictures at the mockup's places. The inner two arcs turn once in 14 seconds, by elapsed time |
 | Status and step | Left and right above the bar, `07 / 10` with the first number white |
 | Bar | Slanted and segmented, the same bar as on the loading screen at another size |
-| Detail line (added) | Only at step 07 of a scan. Left: folder and file being read. Right: `3,818 charts`, the number found so far. Reports from the storing part carry other totals in the same field, so the count comes only from reports that name a file |
+| Detail line (added) | Only at step 07 of a scan. Left: folder and file being read, reported before the file is parsed, so a slow chart shows its own name. Right: `3,818 charts`, the number found so far. Reports from the storing part carry other totals in the same field, so the count comes only from reports that name a file |
 | Version (added) | Small, bottom right |
 
 - **Why the added texts.** The ticket asks to keep diagnostics accessible and to check Japanese and long names, but the mockup shows neither. The detail line and version cover both in the mockup's own style. The old list of finished phases goes away on this layout, because the step counter says the same. Warnings still go to the log file, as today.
 - **Charts, not songs.** The scanner's number counts chart files. Today's text calls them songs, which is wrong when a song has several charts. Classic keeps its text.
-- **Long names** follow the existing rule: narrow to 60%, then an ellipsis. The left text ends before the chart count.
+- **Long names** follow the existing rule: narrow to 60%, then an ellipsis. In `folder / file` the folder is cut first, because the files of a song often differ only in their own name. The left text ends before the chart count.
 - **Japanese and other missing glyphs** use the existing whole-string fallback to BIZ UDPGothic, then NotoSerifJP.
 - **Fonts.** The ticket text names Kanit and Oxanium, but also says to match the HTML, which uses Saira Condensed for these texts. The HTML wins, as in DTXCX-93 and 102. All sizes needed are already in the game.
 
