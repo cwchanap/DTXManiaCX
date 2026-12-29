@@ -535,6 +535,9 @@ namespace DTXMania.Game.Lib.Stage
             try
             {
                 _neonView.Draw(spriteBatch);
+                // The smoke test reads this line: startup is too short to catch by polling.
+                if (!_hasRenderedStartupFrame)
+                    Logger.LogInformation("CX Neon {Screen} drawn", NeonStartupView.ScreenName);
                 return true;
             }
             catch (Exception ex)

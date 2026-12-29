@@ -47,7 +47,7 @@ Write each task's tests first. The unit suite has no graphics device, so positio
 
 ### Task 5: E2E
 
-- [x] Extend `NeonSongSelectSmokeTests`, which already starts the game cold and plays to Result: assert that the log has no "unavailable" line for the Neon startup screen. Do not poll for a startup step, because the test library scans too fast. The theme test in Task 2 covers that the layout is asked for.
+- [x] Extend `NeonSongSelectSmokeTests`, which already starts the game cold and plays to Result: assert that the log says the Neon startup screen drew its first frame, and has no "unavailable" line for it. Do not poll for a startup step, because the test library scans too fast. The theme test in Task 2 covers that the layout is asked for.
 
 ### Task 6: Final gates
 
