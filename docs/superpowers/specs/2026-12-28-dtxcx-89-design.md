@@ -16,13 +16,13 @@ In scope, as one PR:
 
 1. A theme key that turns the new layout on. Only the bundled CX Neon theme sets it.
 2. The menu and the footer from the mockup.
-3. Mouse hover and click areas that match the new buttons.
+3. Mouse hover and click areas that match the new buttons, and a resting pointer that no longer takes the focus.
 4. Four small art files drawn by `skingen`, and two font sizes of a face the game already ships.
 
 Non-goals:
 
 - **New background or logo art.** `2_arcade.jpg` already holds the mockup's drummer and wordmark, in the same place and crop. At 1280x720 it differs from `Title.png` by only a few colour levels outside the menu and footer. It stays as it is, and no `[Art]` ticket is needed.
-- Any change to what the menu does: order, wrap-around, sounds, transitions, the debounce, or which keys and pads work.
+- Any other change to what the menu does: order, wrap-around, sounds, transitions, the debounce, or which keys and pads work. The one change is the resting pointer below.
 - The quit prompt and the crash and update notifications. They keep their look, position and input priority, and draw on top.
 - The mockup's stage picker (top right) and its footer button with the round arrow. That button restarts the preview; the game has no such action.
 - Making `game_click` work on Title. Only song select reads clicks from the game API. Title reads the real mouse, on every skin.
@@ -70,6 +70,7 @@ Where picture and CSS disagree, the picture wins: the buttons are wider in `Titl
 - **Version line.** The mockup has none, but it is useful in bug reports. Today's long line at the top left, "DTXManiaCX v… - MonoGame Edition", stays on the classic layout.
 - **Focus** moves at once, together with the existing sound. The classic slide and cursor flash are not carried over; the bright button shows the focus well enough.
 - **Hit areas** are upright boxes that cover a button both focused and not. They therefore do not move when the focus does, and hovering at an edge cannot flicker. The price is a 25 px strip beside each button that also reacts.
+- **Resting pointer.** On every skin, a mouse pointer that already lies on an entry when Title opens chooses nothing until it moves or clicks. Before, it took the focus from GAME START, and the bigger buttons would make that common for a drummer who uses the pads.
 - **Notifications** sit at the top right (x 940 to 1264, y 16 to 136), clear of wordmark, menu and footer.
 - **Japanese text.** Nothing on this screen comes from songs or the player, so there are no long names here. The font set still loads the usual BIZ UDPGothic fallback.
 

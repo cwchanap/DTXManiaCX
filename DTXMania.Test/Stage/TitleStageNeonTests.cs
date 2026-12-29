@@ -155,6 +155,36 @@ public sealed class TitleStageNeonTests
         _stages.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RestingPointer_ShouldNotTakeTheFocusUntilItMovesOrClicks(bool neon)
+    {
+        _theme = neon ? Neon : SkinTheme.Empty;
+        var (stage, _) = Activated();
+        Point On(int entry) => neon ? TitleNeonLayout.Menu.HitBounds(entry).Center : ClassicRows[entry];
+
+        // Each visit begins with the pointer already lying on EXIT.
+        void VisitAgain()
+        {
+            stage.Deactivate();
+            stage.MouseNow = Mouse(On(2), pressed: false);
+            stage.Activate();
+            Frame(stage, On(2), pressed: false);
+            Frame(stage, On(2), pressed: false);
+            Assert.Equal(0, Focus(stage));
+        }
+
+        VisitAgain();
+        Frame(stage, On(2) + new Point(1, 0), pressed: false);
+        Assert.Equal(2, Focus(stage));
+
+        VisitAgain();
+        Frame(stage, On(2), pressed: true);
+        Assert.Equal(2, Focus(stage));
+        Assert.True(Prompt(stage).IsOpen);
+    }
+
     [Fact]
     public void SkinChange_ShouldTakeEffectOnTheNextVisitInBothDirections()
     {
