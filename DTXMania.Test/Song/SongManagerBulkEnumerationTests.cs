@@ -509,23 +509,25 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BuildEnumerationBatchAsync_WhileAChartIsParsed_ShouldHaveReportedThatFile(bool setDef)
+    [InlineData("one.dtx", "two.dtx", false, "Serial", "Serial")]
+    [InlineData("one.dtx", "two.dtx", true, "Serial", "Serial")]
+    [InlineData("easy/song.dtx", "hard/song.dtx", true, "easy", "hard")]
+    public async Task BuildEnumerationBatchAsync_WhileAChartIsParsed_ShouldHaveReportedThatFile(
+        string first, string second, bool setDef, string firstFolder, string secondFolder)
     {
-        WriteChart("Songs/Serial/one.dtx", "One", 50);
-        WriteChart("Songs/Serial/two.dtx", "Two", 60);
+        WriteChart($"Songs/Serial/{first}", "One", 50);
+        WriteChart($"Songs/Serial/{second}", "Two", 60);
         if (setDef)
         {
             File.WriteAllText(
                 Path.Combine(_songsRoot, "Serial", "set.def"),
-                "#TITLE Serial\n#L1FILE one.dtx\n#L2FILE two.dtx\n");
+                $"#TITLE Serial\n#L1FILE {first}\n#L2FILE {second}\n");
         }
         var scan = default(StartupScanProgress);
         var duringParse = new List<string>();
         _manager = CreateManager(parseSongEntitiesAsync: path =>
         {
-            duringParse.Add($"{Path.GetFileName(path)}: {scan.Folder} / {scan.File}, {scan.Charts}");
+            duringParse.Add($"{scan.Folder} / {scan.File}, {scan.Charts}");
             return DTXChartParser.ParseSongEntitiesAsync(path);
         });
 
@@ -535,8 +537,14 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
             CancellationToken.None);
 
         Assert.Equal(
-            new[] { "one.dtx: Serial / one.dtx, 0", "two.dtx: Serial / two.dtx, 1" }, duringParse);
+            new[]
+            {
+                $"{firstFolder} / {Path.GetFileName(first)}, 0",
+                $"{secondFolder} / {Path.GetFileName(second)}, 1"
+            },
+            duringParse);
         Assert.Equal(2, scan.Charts);
+        Assert.Equal(secondFolder, scan.Folder);
     }
 
     [Fact]

@@ -300,7 +300,7 @@ namespace DTXMania.Game.Lib.Song
             foreach (var normalizedPath in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ReportChart(progress, builder, normalizedPath, directoryPath);
+                ReportChart(progress, builder, normalizedPath);
                 builder.DiscoveredChartPaths.Add(normalizedPath);
                 try
                 {
@@ -354,7 +354,7 @@ namespace DTXMania.Game.Lib.Song
                         IsRootFailure: false));
                 }
 
-                ReportChart(progress, builder, normalizedPath, directoryPath);
+                ReportChart(progress, builder, normalizedPath);
             }
 
             foreach (var group in groups.Values)
@@ -459,7 +459,7 @@ namespace DTXMania.Game.Lib.Song
                     continue;
                 }
 
-                ReportChart(progress, builder, path, directory);
+                ReportChart(progress, builder, path);
                 builder.DiscoveredChartPaths.Add(path);
                 var groupOrder = orderedPaths.Count;
                 orderedPaths.Add(path);
@@ -520,7 +520,7 @@ namespace DTXMania.Game.Lib.Song
                         IsRootFailure: false));
                 }
 
-                ReportChart(progress, builder, path, directory);
+                ReportChart(progress, builder, path);
             }
 
             if (placeholder == null)
@@ -614,12 +614,12 @@ namespace DTXMania.Game.Lib.Song
         private static void ReportChart(
             IProgress<EnumerationProgress>? progress,
             SongEnumerationBatchBuilder builder,
-            string path,
-            string directory) =>
+            string path) =>
             progress?.Report(new EnumerationProgress
             {
                 CurrentFile = Path.GetFileName(path),
-                CurrentDirectory = directory,
+                // Not the set.def's folder: its charts may lie in folders below it.
+                CurrentDirectory = Path.GetDirectoryName(path) ?? string.Empty,
                 ProcessedCount = builder.DiscoveredChartPaths.Count,
                 DiscoveredSongs = builder.Candidates.Count
             });
