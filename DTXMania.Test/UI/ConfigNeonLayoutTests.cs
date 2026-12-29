@@ -64,12 +64,12 @@ public sealed class ConfigNeonLayoutTests
     [Fact]
     public void Value_Usual_ShouldKeepTheMockupsPlace()
     {
-        var (_, place, _) = Row(Fonts(), "Input Adjust", "1 ms", editing: true);
+        var (_, place, _) = Row(Fonts(), "Input Adjust", "+1 ms", editing: true);
 
         Assert.Equal(new Rectangle(950, 123, 248, 43), place.Box);
         Assert.Equal(1076f, place.Text.Anchor.X);
         Assert.Equal(970f, place.LeftArrow.X);
-        Assert.Equal(972f, Row(Fonts(), "Input Adjust", "1 ms", editing: false).Place.LeftArrow.X);
+        Assert.Equal(972f, Row(Fonts(), "Input Adjust", "+1 ms", editing: false).Place.LeftArrow.X);
     }
 
     [Fact]
