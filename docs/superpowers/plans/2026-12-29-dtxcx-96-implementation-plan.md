@@ -17,29 +17,32 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
   - Only the charts: two songs in one folder, another song in a subfolder, a song directly in the root, in a folder with `box.def`, and in a `DTXFiles.` folder.
   - Only the charts, for charts the library does not know: a new file, an unreadable one, and a pack folder with a stray `set.def` that names one song.
   - No plan: a bundled song, a song outside every active root, `Pack 2` beside the root `Pack`, and a song behind a linked folder. Upper and lower case follow the platform.
+  - A root that is itself behind a link still gives a plan, as on macOS.
+  - A Guitar Pro or MusicXML file next to the song counts as a chart.
   - A link inside the song's folder: the link goes and its target stays.
   - Order: a failing operation on the audio leaves all charts and the `set.def`, and nothing after it is touched. The answer names the file.
-  - A file held open for half a second is deleted. One held longer ends in an error after about two seconds. These two prove something only on Windows, so they run in the Windows CI job.
+  - A file held open for half a second is deleted. One held longer ends in an error after about two seconds. These two prove something only on Windows. Elsewhere they report Skipped, through a fact attribute like the existing `UnixFactAttribute`.
 
 ### Task 2: The library
 
-- [ ] `SongLibrary.DeleteSongAsync` with the scan's slot and the refresh (spec section 3).
+- [ ] `SongLibrary.DeleteSongAsync` with the scan's slot and the rebuild, and the file check in `SongQueryService` (spec section 3).
 - [ ] Tests:
   - The published library no longer has the song. Its empty box is gone, the other song of a shared folder is still there, and the version goes up once.
-  - After a failure the published library matches the files that are left.
+  - After a failure the published library, Recent and Bookmarks all offer only the charts that are left.
+  - A score that is saved while the library is being rebuilt: the song is gone and the new score is there.
   - A delete during a scan reports busy and touches no file. A scan during a delete gets the busy answer. The slot is free again after success, failure and an exception.
   - The next full scan removes the song's chart, score and bookmark rows and leaves those of the other songs.
 
 ### Task 3: The prompt
 
-- [ ] `ConfirmPrompt`: fallback font for a line, cutting to the width of the box, and the single button (spec section 5). Title and the drum mapping page look and act as before.
-- [ ] Tests: the existing ones unchanged; a Latin, a Japanese and a mixed name pick the right font; an 80-character title with an 80-character artist fits and shows both; with one button, Enter, Escape, a pad hit and a click all close it.
+- [ ] `ConfirmPrompt`: fallback font for a line, and the single button. `SongDeletePrompt`: the texts, cut to the width of the box (spec section 5). Title and the drum mapping page look and act as before.
+- [ ] Tests: the existing ones unchanged; a Latin, a Japanese and a mixed name pick the right font; an 80-character title with an 80-character artist fits and shows both; the lines stay on their rows with either font; counts of one and of several; with one button, Enter, Escape, a pad hit and a click all close it.
 
 ### Task 4: Song select
 
 - [ ] The Delete key, the prompt as an overlay, and starting the delete with the preview stopped (spec sections 3 and 5).
-- [ ] The neighbour rule for the cursor in the library refresh (spec section 4).
-- [ ] The error box.
+- [ ] The neighbour rule for the cursor in the library refresh, as one pure function (spec section 4).
+- [ ] The error box, and the running delete kept across visits (spec section 3).
 - [ ] Tests:
   - Delete opens the prompt on a song in each of the six tabs and in a filtered list, with the full song's counts from a level folder that shows one chart.
   - It does nothing on a folder, Back, Random and a Practice song, before the library is there, while scrolling, in the same update as a tab switch, with each other overlay open, while a delete runs, and when Delete has a system command.
@@ -55,19 +58,19 @@ Write each task's tests first. Tasks are in order; each ends with a green unit s
 
 - [ ] The prompt drawn last on both layouts, with its fonts loaded and released with the stage.
 - [ ] The `DEL` hint and the new place of "?" (spec section 6).
-- [ ] Tests: hints and "?" for labels on and off, on All Songs and elsewhere, with and without E and Delete, do not overlap and end before the SELECT corner. Click areas follow.
+- [ ] Tests: hints and "?" for labels on and off, on All Songs and elsewhere, with and without E and Delete, do not overlap, and the art of "?" ends before the slanted edge of the SELECT corner. A click on "?" through `NeonSongSelectView` opens the guide in each case.
 - [ ] A device test (`[GraphicsFact]`) draws the prompt on both layouts with a Japanese name.
 
 ### Task 6: E2E
 
-- [ ] One flow in `NeonSongSelectSmokeTests`: Delete and Escape on a song keep its files. Delete, Right and Enter remove its folder, and the next song is selected. The fixture gets one more song for this, with a preview sound that is playing when Delete is pressed. The Windows job runs it too, after the merge to `main`.
+- [ ] A test of its own in the E2E project, with its own small fixture, so that the row order and the time limit of the existing Neon test stay as they are. Delete and Escape on a song keep its files. Delete, Right and Enter remove its folder, and the next song is selected. The song has a preview sound that is playing when Delete is pressed. The Windows job runs it too, after the merge to `main`.
 
 ### Task 7: Final gates
 
 - [ ] `dotnet build DTXMania.Game/DTXMania.Game.Mac.csproj` with no new warnings, and `dotnet format --verify-no-changes`
 - [ ] `dotnet test DTXMania.Test/DTXMania.Test.csproj` and `dotnet test DTXMania.Automation.Tests/DTXMania.Automation.Tests.csproj`
 - [ ] The song select device tests with `DTXMANIACX_ENABLE_GRAPHICS_TESTS=1` under Xvfb. CI skips them
-- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and the smoke test of Task 6
+- [ ] `dotnet test DTXMania.E2E/DTXMania.E2E.csproj --filter "Category=E2E-Support" -p:EnableWindowsTargeting=true`, and the test of Task 6. Both need `DTXMANIA_E2E_GAME_PROJECT=DTXMania.Game/DTXMania.Game.Mac.csproj` on Linux and macOS
 - [ ] Update `CLAUDE.md`
 
 ## E2E acceptance criteria (agent-run through MCP)
@@ -93,8 +96,8 @@ Evidence goes into the PR, not into the repository.
 | A4 | Box and empty folder | Delete the only song of the box, from inside it. Then delete the only song of an artist on By artist | The box folder and its `box.def` are still on disk. The list outside the folder shows, with the row after the folder selected |
 | A5 | Where Delete does nothing | A box, a level folder, Back, Random and a Practice song. Then hit every pad on a song, and every pad with the prompt open | No prompt in the captures for the first part. Pads neither open nor answer it, and no file changes |
 | A6 | After a restart | Restart after A2, with the scan the game does on its own | The song is not listed, and `songs.db` has no chart or score of it. Scores and bookmarks of the other songs are the same |
-| A7 | Failure | Make the folder of a song read-only so that its files cannot be deleted (run as a normal user), then delete it. Make it writable and delete again | The error names a file. The song is still listed and its files are there. OK closes the box. The second delete works |
-| A8 | Files in use on Windows | The locked-file tests of Task 1 in the Windows CI job of this PR | Green, and not skipped |
+| A7 | Failure | Make the folder of a song read-only so that its files cannot be deleted (run as a normal user), then delete it. Make it writable and delete again | The error names a file. The song is still listed and its charts are there. OK closes the box. The second delete works |
+| A8 | Files in use on Windows | The locked-file tests of Task 1 in the Windows CI job of this PR. The job skips draft PRs, so this check comes last, on the first run after the PR is marked ready. Until then the PR lists it as open | Green, and not skipped |
 | A9 | Names | The prompt on the Japanese and on the 80-character song, on CX Neon and one NX skin | No `*` or empty boxes. Title and artist both show and stay inside the box |
 | A10 | CX Neon visual parity | A capture in the state of `05`, next to and laid over the mockup at 1280x720. The keyboard footer with labels on and off, on All Songs and By level | Box, lines and buttons are within 3 px, with the same texts and colours. `DEL` and the trash icon are the last hint before "?", and nothing touches the SELECT corner. Not compared: the number of tabs, jackets, the E hint, and the outline style of the mockup's footer icons |
 | A11 | NX visual parity | The default NX skin in the state of `09`. All six tabs without the prompt, before and after this PR | The prompt matches the mockup. The tabs are identical to before |
