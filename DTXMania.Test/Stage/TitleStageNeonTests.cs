@@ -14,6 +14,7 @@ using DTXMania.Game.Lib.Stage.Title;
 using DTXMania.Game.Lib.UI;
 using DTXMania.Game.Lib.UI.Components;
 using DTXMania.Game.Lib.UI.Layout;
+using DTXMania.Game.Lib.Update;
 using DTXMania.Test.Helpers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -30,7 +31,7 @@ namespace DTXMania.Test.Stage;
 /// <summary>
 /// The title stage choosing between the CX Neon and the classic menu (DTXCX-89): the mouse
 /// follows the layout on screen, a skin change takes effect on the next visit, and the quit
-/// prompt and the crash notice keep their priority.
+/// prompt and both notices keep their priority.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class TitleStageNeonTests
@@ -204,10 +205,13 @@ public sealed class TitleStageNeonTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void VisitingTwice_ShouldLeaveNothingHeld(bool deactivateLast)
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void VisitingTwice_ShouldLeaveNothingHeld(bool neon, bool deactivateLast)
     {
+        _theme = neon ? Neon : SkinTheme.Empty;
         var (stage, _) = Activated();
         stage.Deactivate();
         stage.Activate();
@@ -253,11 +257,41 @@ public sealed class TitleStageNeonTests
         _stages.VerifyNoOtherCalls();
     }
 
-    private (TestStage Stage, StageGame Game) Activated(NeonSkinMock? skin = null, ICrashReportInbox? inbox = null)
+    [Fact]
+    public void UpdateNotice_ShouldTakeClicksBeforeTheNeonButtons()
+    {
+        var (stage, _) = Activated(updates: UpdatesIn(GameUpdateState.Available));
+        var notice = GetPrivateField<GameUpdateNotification>(stage, "_updateNotification")!;
+        Assert.True(notice.IsBannerVisible);
+
+        Frame(stage, new Point(1100, 108), pressed: true);
+        Assert.True(notice.IsOpen);
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(1).Center, pressed: false);
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(1).Center, pressed: true);
+
+        Assert.True(notice.IsOpen);
+        Assert.Equal(0, Focus(stage));
+        _stages.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void UpdateDownload_ShouldKeepTheMouseFromTheNeonButtons()
+    {
+        var (stage, _) = Activated(updates: UpdatesIn(GameUpdateState.Downloading));
+
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(1).Center, pressed: false);
+        Frame(stage, TitleNeonLayout.Menu.HitBounds(1).Center, pressed: true);
+
+        Assert.Equal(0, Focus(stage));
+        _stages.VerifyNoOtherCalls();
+    }
+
+    private (TestStage Stage, StageGame Game) Activated(
+        NeonSkinMock? skin = null, ICrashReportInbox? inbox = null, IGameUpdateService? updates = null)
     {
         skin ??= _skin;
         skin.Resources.SetupGet(r => r.CurrentTheme).Returns(() => _theme);
-        var game = new StageGame(skin.Resources.Object, inbox);
+        var game = new StageGame(skin.Resources.Object, inbox, updates);
         var stage = new TestStage(game) { StageManager = _stages.Object };
         stage.Activate();
         return (stage, game);
@@ -315,6 +349,14 @@ public sealed class TitleStageNeonTests
         return inbox.Object;
     }
 
+    private static IGameUpdateService UpdatesIn(GameUpdateState state)
+    {
+        var updates = new Mock<IGameUpdateService>();
+        updates.Setup(u => u.GetSnapshot()).Returns(new GameUpdateSnapshot(
+            state, "1.2.3", "https://example.com/installer.exe", "sha256:" + new string('a', 64), null, null));
+        return updates.Object;
+    }
+
     /// <summary>The real stage without a graphics device: it never draws here.</summary>
     private sealed class TestStage : TitleStage
     {
@@ -331,10 +373,11 @@ public sealed class TitleStageNeonTests
 
     private sealed class StageGame : IStageGame
     {
-        public StageGame(IResourceManager resources, ICrashReportInbox? inbox)
+        public StageGame(IResourceManager resources, ICrashReportInbox? inbox, IGameUpdateService? updates)
         {
             ResourceManager = resources;
             CrashReportInbox = inbox ?? new Mock<ICrashReportInbox>().Object;
+            GameUpdateService = updates ?? DisabledGameUpdateService.Instance;
         }
 
         public GraphicsDevice GraphicsDevice => null!;
@@ -344,6 +387,7 @@ public sealed class TitleStageNeonTests
         public IGraphicsManager GraphicsManager => null!;
         public IResourceManager ResourceManager { get; }
         public ICrashReportInbox CrashReportInbox { get; }
+        public IGameUpdateService GameUpdateService { get; }
         public ILoggerFactory LoggerFactory => NullLoggerFactory.Instance;
         public int ExitRequests { get; private set; }
         public bool CanPerformStageTransition() => true;

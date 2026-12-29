@@ -47,6 +47,7 @@ public sealed class NeonTitleSmokeTests
             E2EGameLaunch.ResolveApiPort(),
             enableAutoPlayLanes: false,
             useBundledDefaultSkin: true);
+        fixture = fixture with { ArtifactRoot = Path.Combine(fixture.ArtifactRoot, "neon-title") };
         E2EConfigPersistence.SeedRows(fixture, PadRows);
 
         await using var bundle = E2EGameLaunch.CreateClientBundle(fixture);
