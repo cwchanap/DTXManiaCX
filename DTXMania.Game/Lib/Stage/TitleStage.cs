@@ -64,6 +64,10 @@ namespace DTXMania.Game.Lib.Stage
         private MouseState _currentMouseState;
         private int _hoveredMenuIndex = -1;
 
+        // Where the pointer lay when the stage opened; null once it has moved or clicked. Until
+        // then it chooses nothing, so a drummer finds the focus on GAME START.
+        private Point? _restingMousePosition;
+
         // Animation timers
         private double _cursorFlashTimer = 0;
         private double _menuMoveTimer = 0;
@@ -173,6 +177,7 @@ namespace DTXMania.Game.Lib.Stage
             _currentKeyboardState = Keyboard.GetState();
             _previousMouseState = ReadMouse();
             _currentMouseState = ReadMouse();
+            _restingMousePosition = _currentMouseState.Position;
 
             // Create the crash-report notification after title resources are available. The inbox
             // itself is process-owned (forwarded by the game); the component holds only a snapshot
@@ -701,6 +706,10 @@ namespace DTXMania.Game.Lib.Stage
 
         private void HandleMouseInput()
         {
+            if (_currentMouseState.Position == _restingMousePosition && !IsMouseButtonPressed(MouseButton.Left))
+                return;
+            _restingMousePosition = null;
+
             // Menu rects are authored in the fixed 1280x720 virtual canvas and letterboxed to
             // the window, so map the raw window mouse position back into virtual space before
             // hit-testing. A point on the black bars maps to null = no menu item hovered.
