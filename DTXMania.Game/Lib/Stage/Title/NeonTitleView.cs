@@ -44,9 +44,9 @@ namespace DTXMania.Game.Lib.Stage.Title
         }
 
         /// <summary>
-        /// Null, with the reason logged and nothing held, when a texture or face is missing, a
-        /// face loaded in another size than its baked one, or preparing the view fails; the
-        /// stage then shows the classic menu.
+        /// Null, with the reason logged and nothing held, when a texture or face is missing or
+        /// of another size than the layout needs, or preparing the view fails; the stage then
+        /// shows the classic menu.
         /// </summary>
         public static NeonTitleView? TryCreate(IResourceManager resources, string version, ILogger? logger = null)
         {
@@ -56,7 +56,7 @@ namespace DTXMania.Game.Lib.Stage.Title
             {
                 using var probe = new ResourceProbe(quiet: true);
                 art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
-                if (art != null)
+                if (art != null && art.HasSizes(TitleNeonLayout.UnscaledArtSizes, logger, ScreenName))
                 {
                     art.Prepare(resources);
                     fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);

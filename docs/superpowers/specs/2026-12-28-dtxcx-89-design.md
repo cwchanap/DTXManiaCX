@@ -35,7 +35,7 @@ Non-goals:
 `Title.Layout=neon` in `System/Theme.ini`; the default is `classic`. The rules are those of the other Neon screens:
 
 - The key is read once per activation, so a skin change in Config shows on return to Title.
-- If a texture or font is missing, a font loads in another size, or preparing the view throws, the stage logs one line and shows the classic menu. There is no half-drawn state.
+- If a texture or font is missing, a font or the footer picture has another size, or preparing the view throws, the stage logs one line and shows the classic menu. There is no half-drawn state.
 - New art gets new names (`2_neon_*`). No existing file in `System/Graphics/` changes, because NX skins fall back to those files.
 
 `Title.MenuX`, `Title.MenuY` and `Arcade.Artwork` stay in the theme. The classic fallback uses the first two, and the backdrop is still chosen by the third.

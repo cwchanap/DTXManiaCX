@@ -175,9 +175,10 @@ namespace DTXMania.Game.Lib.Stage
             // Initialize input state
             _previousKeyboardState = Keyboard.GetState();
             _currentKeyboardState = Keyboard.GetState();
-            _previousMouseState = ReadMouse();
-            _currentMouseState = ReadMouse();
-            _restingMousePosition = _currentMouseState.Position;
+            var mouse = ReadMouse();
+            _previousMouseState = mouse;
+            _currentMouseState = mouse;
+            _restingMousePosition = mouse.Position;
 
             // Create the crash-report notification after title resources are available. The inbox
             // itself is process-owned (forwarded by the game); the component holds only a snapshot
@@ -332,6 +333,8 @@ namespace DTXMania.Game.Lib.Stage
             ReleasePromptFonts();
             _neonView?.Release();
             _neonView = null;
+            _menuTexture?.RemoveReference();
+            _menuTexture = null;
 
             // Drop only the stage-owned notification references; the inbox/update service they
             // forward are process-owned and must survive title deactivation.

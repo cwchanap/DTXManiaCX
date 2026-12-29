@@ -17,6 +17,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             string.Equals(theme.GetString("Title.Layout", "classic"), "neon",
                 StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>The picture drawn at its own size, which must be this one to fit the screen.</summary>
+        public static readonly IReadOnlyDictionary<string, Point> UnscaledArtSizes = new Dictionary<string, Point>
+        {
+            [TexturePath.NeonTitleFooter] = new(1280, 75)
+        };
+
         /// <summary>
         /// The three menu buttons. Art: 2_neon_row.png, and 2_neon_row_focused.png for the
         /// chosen one, which sits further left and has larger dark text. Both have their

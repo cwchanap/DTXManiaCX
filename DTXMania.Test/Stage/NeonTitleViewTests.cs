@@ -88,6 +88,15 @@ public sealed class NeonTitleViewTests
     }
 
     [Fact]
+    public void TryCreate_FooterOfAnotherSize_ShouldReturnNullKeepingNoReference()
+    {
+        var skin = new NeonSkinMock();
+        skin.Sizes[TexturePath.NeonTitleFooter] = new Point(1280, 60);
+
+        AssertUnavailable(skin, TexturePath.NeonTitleFooter);
+    }
+
+    [Fact]
     public void TryCreate_UnreadablePadSheet_ShouldReturnNullKeepingNoReference()
     {
         AssertUnavailable(new NeonSkinMock { UnreadablePadPixels = true }, "title screen");
