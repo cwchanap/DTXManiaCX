@@ -7,10 +7,13 @@ namespace DTXMania.Game.Lib.Stage.Neon
 {
     /// <summary>
     /// The slanted, striped progress bar of the startup and loading screens, drawn from the
-    /// unskewed 6_neon_progress_* pictures at any width. All places are pre-skew; one
-    /// transform then leans track, fill and stripes together.
+    /// unskewed 6_neon_progress_* pictures. All places are pre-skew; one transform then
+    /// leans track, fill and stripes together.
     /// </summary>
-    /// <param name="Track">The whole bar with its border, before the slant.</param>
+    /// <param name="Track">
+    /// The whole bar with its border, before the slant. At most as wide as the art (1144 px):
+    /// the stripes are cut to the filled width, never stretched or repeated.
+    /// </param>
     internal readonly record struct NeonProgressBar(Rectangle Track)
     {
         /// <summary>The border (1 px) and padding (2 px) around the fill.</summary>
