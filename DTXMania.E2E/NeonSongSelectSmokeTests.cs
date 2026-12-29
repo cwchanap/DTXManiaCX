@@ -143,7 +143,9 @@ public sealed class NeonSongSelectSmokeTests
                 Assert.DoesNotContain(
                     process.StandardOutput.Split('\n'),
                     line => line.Contains("CX Neon gameplay screen unavailable", StringComparison.Ordinal));
-                // Startup scans this small library too fast to catch, so the log speaks for it too.
+                // Startup scans this small library too fast to catch, so the log speaks for it: the
+                // first frame was Neon, and no later one fell back.
+                Assert.Contains("CX Neon startup screen drawn", process.StandardOutput);
                 Assert.DoesNotContain(
                     process.StandardOutput.Split('\n'),
                     line => line.Contains("CX Neon startup screen unavailable", StringComparison.Ordinal));
