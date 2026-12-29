@@ -47,8 +47,8 @@ namespace DTXMania.Game.Lib.Stage.Config
 
         /// <summary>
         /// Null, with the reason logged and nothing held, when a texture or face the layout
-        /// needs is missing or has another size than the layout needs, or loading fails; the
-        /// stage then keeps the classic layout.
+        /// needs is missing, a texture it cuts up or a face has another size than it needs, or
+        /// loading fails; the stage then keeps the classic layout.
         /// </summary>
         public static NeonConfigView? TryCreate(IResourceManager resources, ILogger? logger = null)
         {
