@@ -110,6 +110,18 @@ public sealed class StartupStageNeonTests
     }
 
     [Fact]
+    public void Activate_DialOfAnotherSize_ShouldUseClassicLayoutWithOneLogLine()
+    {
+        var skin = new NeonSkinMock();
+        skin.Sizes[TexturePath.NeonStartupDial] = new Point(868, 868);
+        using var screen = new Screen(skin);
+
+        screen.Stage.Activate();
+
+        screen.AssertClassicAfterOneLogLine("is not 434x434");
+    }
+
+    [Fact]
     public void Draw_WhenTheViewFails_ShouldDrawClassicInTheSameFrame()
     {
         using var screen = new Screen();
@@ -119,8 +131,33 @@ public sealed class StartupStageNeonTests
         screen.Stage.Draw(0.016);
 
         Assert.Equal(1, screen.Stage.ClassicFrames);
+        Assert.Equal(0, screen.Stage.ClassicFramesBeforeClear);
         screen.Game.Verify(game => game.ReportStartupFrameRendered(), Times.Once);
         screen.AssertClassicAfterOneLogLine("startup screen");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Fallback_WhenTheClassicLayoutFailsToo_ShouldHoldNothing(bool whileDrawing)
+    {
+        var skin = new NeonSkinMock();
+        using var screen = new Screen(skin);
+        screen.Stage.Activate();
+        screen.Stage.BoldFontFails = true;
+        skin.OnMeasureString = () => throw new InvalidOperationException("no metrics");
+
+        Assert.Throws<IOException>(() =>
+        {
+            if (whileDrawing)
+                screen.Stage.Draw(0.016);
+            else
+                screen.Stage.Update(0.016);
+        });
+
+        skin.AssertNothingHeld();
+        screen.Stage.Deactivate();
+        skin.AssertNothingHeld();
     }
 
     [Fact]
@@ -171,6 +208,22 @@ public sealed class StartupStageNeonTests
             screen.Statuses);
         screen.AssertTitleRequestedOnceAndLibraryReady();
         Assert.Empty(screen.Log);
+    }
+
+    [Fact]
+    public void Update_NewFileInTheScan_ShouldFitOnlyTheTextsThatChanged()
+    {
+        using var screen = new Screen();
+        screen.Stage.NeedsScan.SetResult(true);
+        screen.Stage.Activate();
+        screen.UpdateUntil(content => content.Status == "Scanning songs");
+        var measured = new HashSet<string>();
+        screen.Skin.OnMeasureText = text => measured.Add(text);
+
+        screen.Stage.Report(new EnumerationProgress { CurrentFile = "extreme.dtx", DiscoveredSongs = 7 });
+        screen.UpdateUntil(content => content.Charts == "7 charts");
+
+        Assert.Equal(new[] { "7 charts", "extreme.dtx" }, measured.Order());
     }
 
     [Fact]
@@ -295,7 +348,10 @@ public sealed class StartupStageNeonTests
         public TaskCompletionSource<bool> NeedsScan { get; set; } = new();
         public TaskCompletionSource<SongEnumerationResult> Scan { get; set; } = new();
         public TaskCompletionSource? Saved { get; set; }
+        public bool BoldFontFails { get; set; }
         public int ClassicFrames { get; private set; }
+        /// <summary>Classic frames drawn before the surface was cleared; null when it never was.</summary>
+        public int? ClassicFramesBeforeClear { get; private set; }
         public int EmptyLibraries { get; private set; }
         public int PublishedHierarchies { get; private set; }
         public int LibraryReady { get; private set; }
@@ -314,7 +370,11 @@ public sealed class StartupStageNeonTests
 
         protected override IFont? CreateFontCore(
             IResourceManager resourceManager, string fontFamily, int size, FontStyle style) =>
-            resourceManager.LoadFont("NotoSerifJP", size);
+            BoldFontFails && style == FontStyle.Bold
+                ? throw new IOException("no bold font")
+                : resourceManager.LoadFont("NotoSerifJP", size);
+
+        protected override void ClearDrawSurfaceCore(Color color) => ClassicFramesBeforeClear = ClassicFrames;
 
         protected override IFont? CreateStatusFallbackFontCore(IResourceManager? resourceManager, int size) => null;
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Stage.Neon;
 using Microsoft.Xna.Framework;
@@ -28,6 +29,12 @@ namespace DTXMania.Game.Lib.UI.Layout
             public static float Degrees(double elapsedSeconds) =>
                 (float)(elapsedSeconds % SpinSeconds / SpinSeconds * 360.0);
         }
+
+        /// <summary>The picture the screen cuts by constants, which need this exact size.</summary>
+        public static readonly IReadOnlyDictionary<string, Point> CutArtSizes = new Dictionary<string, Point>
+        {
+            [TexturePath.NeonStartupDial] = new(Dial.ArtSize, Dial.ArtSize)
+        };
 
         /// <summary>Art: 1_neon_wordmark.png.</summary>
         public static readonly Point WordmarkPosition = new(192, 248);

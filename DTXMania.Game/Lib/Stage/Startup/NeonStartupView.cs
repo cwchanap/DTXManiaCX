@@ -51,8 +51,8 @@ namespace DTXMania.Game.Lib.Stage.Startup
         }
 
         /// <summary>
-        /// Null, with the reason logged and nothing held, when a texture or face is missing, a
-        /// face loaded in another size than its baked one, or building the view fails; the
+        /// Null, with the reason logged and nothing held, when a texture or face is missing, the
+        /// dial or a face has another size than expected, or building the view fails; the
         /// stage then keeps the classic layout.
         /// </summary>
         public static NeonStartupView? TryCreate(IResourceManager resources, ILogger? logger = null)
@@ -63,7 +63,7 @@ namespace DTXMania.Game.Lib.Stage.Startup
             {
                 using var probe = new ResourceProbe(quiet: true);
                 art = NeonViewArt.TryLoad(resources, logger, ArtFiles, ScreenName);
-                if (art != null)
+                if (art != null && art.HasSizes(StartupNeonLayout.CutArtSizes, logger, ScreenName))
                 {
                     art.Prepare(resources);
                     fonts = NeonFontSet.TryLoad(resources, logger, Faces, ScreenName);
@@ -87,11 +87,20 @@ namespace DTXMania.Game.Lib.Stage.Startup
             if (_released || content == _content)
                 return;
 
+            // A scan reports a new file nearly every frame, so only what changed is fitted again.
+            var shown = _content;
             _content = content;
-            _status = StartupNeonLayout.Status.Fit(_fonts, content.Status);
-            _step = StartupNeonLayout.Step.Fit(_fonts, content.StepText);
-            _charts = StartupNeonLayout.Charts.Fit(_fonts, content.Charts);
-            _detail = DetailSlot.Fit(_fonts, content.Detail);
+            if (content.Status != shown.Status)
+                _status = StartupNeonLayout.Status.Fit(_fonts, content.Status);
+            if (content.StepText != shown.StepText)
+                _step = StartupNeonLayout.Step.Fit(_fonts, content.StepText);
+
+            bool chartsChanged = content.Charts != shown.Charts;
+            if (chartsChanged)
+                _charts = StartupNeonLayout.Charts.Fit(_fonts, content.Charts);
+            // The chart count's width decides how much room the file name has.
+            if (chartsChanged || content.Detail != shown.Detail)
+                _detail = DetailSlot.Fit(_fonts, content.Detail);
         }
 
         /// <summary>Begins and ends its own batches.</summary>

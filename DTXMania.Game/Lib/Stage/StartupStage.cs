@@ -315,6 +315,14 @@ namespace DTXMania.Game.Lib.Stage
             return resourceManager.LoadFont(fontFamily.Length > 0 ? fontFamily : "NotoSerifJP", size, style);
         }
 
+        private void ReleaseClassicLayout()
+        {
+            ReleaseStartupFonts();
+            _whitePixelResource?.RemoveReference();
+            _whitePixelResource = null;
+            _whitePixel = null;
+        }
+
         private void ReleaseStartupFonts()
         {
             _font?.RemoveReference();
@@ -389,10 +397,7 @@ namespace DTXMania.Game.Lib.Stage
             }
             catch
             {
-                ReleaseStartupFonts();
-                _whitePixelResource?.RemoveReference();
-                _whitePixelResource = null;
-                _whitePixel = null;
+                ReleaseClassicLayout();
                 _spriteBatch?.Dispose();
                 _spriteBatch = null;
                 throw;
@@ -486,7 +491,7 @@ namespace DTXMania.Game.Lib.Stage
             _elapsedTime += deltaTime;
             UpdateCurrentPhase();
             if (_neonView != null && !UpdateNeonView())
-                ActivateClassicLayout();
+                FallBackToClassicLayout();
 
             if (_startupPhase == StartupPhase.Complete
                 && _hasRenderedStartupFrame
@@ -534,12 +539,31 @@ namespace DTXMania.Game.Lib.Stage
             }
             catch (Exception ex)
             {
-                // The classic background covers what the failed draw left behind.
                 GiveUpNeonView(ex);
-                ActivateClassicLayout();
+                FallBackToClassicLayout();
+                ClearDrawSurfaceCore(Color.Black);
                 return false;
             }
         }
+
+        /// <summary>
+        /// The classic layout for a Neon view that failed after activation. Holds nothing
+        /// when it fails too.
+        /// </summary>
+        private void FallBackToClassicLayout()
+        {
+            try
+            {
+                ActivateClassicLayout();
+            }
+            catch
+            {
+                ReleaseClassicLayout();
+                throw;
+            }
+        }
+
+        protected virtual void ClearDrawSurfaceCore(Color color) => _game.GraphicsDevice.Clear(color);
 
         private void DrawStartupContent(SpriteBatch spriteBatch)
         {
@@ -574,21 +598,9 @@ namespace DTXMania.Game.Lib.Stage
             _neonView?.Release();
             _neonView = null;
 
-            // Release font references (re-acquired on re-activation)
-            _font?.RemoveReference();
-            _font = null;
-            _boldFont?.RemoveReference();
-            _boldFont = null;
-            _statusFallbackFont?.RemoveReference();
-            _statusFallbackFont = null;
-
-            // HPA-796: release the cached white pixel acquired on activation (previously only
-            // the fonts were released here, so a Startup → Title → Startup round trip overwrote
-            // an outstanding reference). Dispose's null-safe release still guards disposal
-            // without deactivation.
-            _whitePixelResource?.RemoveReference();
-            _whitePixelResource = null;
-            _whitePixel = null;
+            // Fonts and the cached white pixel are acquired again on re-activation (HPA-796).
+            // Dispose's null-safe release still guards disposal without deactivation.
+            ReleaseClassicLayout();
         }
 
         #endregion
@@ -609,17 +621,8 @@ namespace DTXMania.Game.Lib.Stage
                 // Cleanup MonoGame resources - using reference counting for managed textures
                 // Font and cached white pixel refs are released in OnDeactivate (called by
                 // BaseStage.Dispose → Deactivate) but guard against disposal without deactivation
-                _font?.RemoveReference();
-                _boldFont?.RemoveReference();
-                _statusFallbackFont?.RemoveReference();
-                _whitePixelResource?.RemoveReference();
+                ReleaseClassicLayout();
                 _spriteBatch?.Dispose();
-
-                _font = null;
-                _boldFont = null;
-                _statusFallbackFont = null;
-                _whitePixel = null;
-                _whitePixelResource = null;
                 _spriteBatch = null;
                 _resourceManager = null;
             }
@@ -911,6 +914,7 @@ namespace DTXMania.Game.Lib.Stage
             _currentProgressMessage = $"{phaseMessage} (in progress)";
             // Only the newest report of a frame is applied, so each one carries what the
             // reports before it said: the last file's count outlives the storing reports.
+            // Needs no lock: scanning and storing report one after another, never at once.
             var scan = default(StartupScanProgress);
             var latest = scope.Latest<(EnumerationProgress Report, StartupScanProgress Scan)>(
                 newest => ApplyEnumerationProgress(newest.Report, newest.Scan));
