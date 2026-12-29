@@ -1,0 +1,140 @@
+# DTXCX-96 Design: Delete a song from disk, with confirmation
+
+## Ticket
+
+- **Plane:** [DTXCX-96: [Song Select] Delete a song from disk, with confirmation](https://app.plane.so/cwchanap/browse/DTXCX-96/) (was [HPA-1099](https://linear.app/cwchanap/issue/HPA-1099))
+- **Mockups:** on the ticket. `05-neon-delete-prompt.png` (CX Neon), `09-nx-delete-prompt.png` (NX), `song-select-tabs-neon-mockup.html` (linked Drive folder)
+- **Builds on:** DTXCX-98 (By level and By artist), DTXCX-87 (By author), DTXCX-99 (trash icon) and DTXCX-100 (CX Neon song select), all done
+- **Related:** DTXCX-85 and DTXCX-86 (Latest songs) come later and are not needed here
+
+## Goal
+
+A player who does not want a song any more can delete it in song select. Delete opens a prompt that says exactly what will go. Confirming removes the files, and the song leaves every tab without a restart.
+
+## Scope
+
+In scope, as one PR:
+
+1. The Delete key and the confirmation, on CX Neon and NX skins.
+2. Working out what belongs to the song, and deleting it.
+3. Refreshing the library, with the cursor on a neighbouring row.
+4. A short error when a file cannot be deleted.
+5. The `DEL` hint in the CX Neon keyboard footer.
+
+Non-goals:
+
+- Recycle Bin or Trash, undo, deleting folders or several songs at once, and deleting with pads.
+- Cleaning `songs.db`. As for any song removed outside the game, the next song-folder scan drops its scores, bookmark and history. Changing the folder makes the next start scan anyway.
+- Removing the song's entries from `authors.json`. They do no harm and count again if the song comes back.
+- New art, a restyled prompt, a progress display, and a hint on NX skins.
+
+## Design
+
+### 1. Structure
+
+| Unit | Responsibility |
+| -- | -- |
+| `SongDeletion` (new, `Lib/Song`) | Works out what deleting a song removes, as a plan with folder or files, counts and size. Carries the plan out. No UI |
+| `SongLibrary.DeleteSongAsync` (new) | Runs a plan off the update thread, then refreshes the library from the database. Never at the same time as a scan |
+| `ConfirmPrompt` | Gains a fallback font for names, cutting of long lines, and a form with a single button for the error |
+| `SongSelectionStage` | The Delete key, routing input to the prompt, stopping the preview, and the cursor |
+| `SongSelectionNeonLayout`, `NeonFooter` | The `DEL` hint |
+
+There is no general file service and no queue. One song is deleted at a time.
+
+### 2. What gets deleted
+
+The stage first finds the library's own song for the row, as the E key does. A row of a level folder knows only some of the charts, and a Recent or Bookmarks row can be old.
+
+The song's folder is the one with its `set.def`, or else the one with its chart files. **The whole folder goes** unless one of these is true:
+
+- it is a song root,
+- it is a box folder (it has a `box.def`, or its name starts with `DTXFiles.`),
+- it holds a chart file, at any depth, that is not one of this song's.
+
+In those cases **only the song's chart files go**, and the prompt says that the folder stays.
+
+The last rule looks at the disk, not only at the library. The library does not know charts that were added after the last scan, that it could not read, or that sit beside a `set.def` that does not name them. A stray `set.def` in a pack folder would otherwise take the whole pack with it.
+
+**Never outside the song roots.** The song has to be under an active root and not under the bundled songs folder. Links are not followed: a link inside the folder is removed as a link. If the song is reached through a linked folder below its root, Delete is not offered.
+
+**Order.** Other files go first, then the `set.def` and the chart files, the folder last. The first file that cannot be deleted ends it. So a song that was only partly deleted normally keeps its charts, stays in the list and can be deleted again.
+
+**Files in use.** The game reads preview sounds and jackets on worker threads, and Windows refuses to delete a file that is being read. The preview stops before the delete starts. A file that is still in use is tried again for up to two seconds.
+
+### 3. Deleting and refreshing
+
+`DeleteSongAsync` holds the same slot as a scan. If a scan is running, it reports that the library is busy, and a reload from Config during a delete gets the "busy" answer it already knows. It works in the library, not in the stage's background scope, so leaving song select neither stops it nor skips the refresh.
+
+After the files, whether all of them went or not, it calls `RefreshSongListFromDatabaseAsync`. That rebuild already leaves out charts whose files are gone. The new library reaches song select the usual way and updates all six tabs.
+
+While a delete runs, the list works as normal, with three limits for that song: it cannot be started (also not by Random), its preview does not start, and Delete does nothing on any row.
+
+### 4. The cursor
+
+Today a refresh that removes the selected row puts the cursor on the first row. The new rule applies to every refresh:
+
+1. The selected row, if it is still there.
+2. Otherwise the next row that is still there, or the previous one if none follows. Back and Random do not count.
+3. If the open folder is gone, the same rule in the list outside it, starting from that folder.
+
+`FindRemainingRow` from the Chart author window already does step 2 and is reused. The row the player moved to during the delete stays selected. A hidden tab that had remembered the deleted song opens on its first row.
+
+### 5. Key and prompt
+
+**Opening.** Delete is read like E: injected keys count, a key that the player gave to a system command in Config only does that, and nothing opens while the list scrolls, while new rows are waiting, or while another overlay is open. Backspace stays Search & Filter, so a Mac keyboard needs fn + Delete. Nothing happens on folders, Back, Random, Practice songs, while the library is loading, or while a delete is running.
+
+**Content.**
+
+| Line | Text |
+| -- | -- |
+| Title | `DELETE THIS SONG?` |
+| 1 | `<title>  /  <artist>` |
+| 2, whole folder | `Deletes its folder: 4 charts, 8 files, 17.3 MB.` |
+| 2, folder with other charts | `Deletes 4 chart files. The folder stays: it has other charts.` |
+| 2, box folder or song root | `Deletes 4 chart files. The folder stays.` |
+| 3 | `This can't be undone.` |
+
+CANCEL has the focus, and DELETE is the other button. Singular and plural follow the count.
+
+**Names.** Line 1 uses the prompt's own font if that can draw it, and otherwise the song list's Japanese font (`DisplayText.SelectFont`). A long title and a long artist are both cut, so that the artist always shows. The cut mark is `...`, as everywhere else in the game.
+
+**Input.** It is the shared prompt with `acceptPads: false`, and it counts as an overlay everywhere the other four do. So pad hits, keys and clicks do nothing behind it. Closing it drops queued commands, key repeats and half a pad double hit, as closing the Chart author window does.
+
+**Error.** The same box with the title `COULD NOT DELETE THE SONG`, the name of the file, `The list shows what is left.` and one OK button. Pads can close it, because it decides nothing. It waits until no other overlay is open. If the player has left song select, it shows on the next visit.
+
+**Look.** The prompt is drawn last on both layouts, in the look of the mockups: the shared prompt that Title uses. The newer Neon dialog of the drum mapping page stays there.
+
+### 6. The footer hint
+
+`DEL` with the trash icon (cell 21 of `ui_icons.png`), or with "Delete" when labels are on. It is the last hint before "?", after E, and "?" moves along. With labels on, All Songs has the longest row, and it has to end before the SELECT corner. The hint is hidden while Delete has a system command. It shows on every row, like the others.
+
+## Affected files
+
+- **New:** `SongDeletion` and its tests.
+- **Library:** `SongLibrary`.
+- **Prompt:** `ConfirmPrompt`.
+- **Stage:** `SongSelectionStage`, `SongSelectionLibraryIntake` if the neighbour rule needs it.
+- **Look:** `SongSelectionNeonLayout`, `NeonFooter`, `NeonIconCells`.
+- **Tests that change on purpose:** the footer hints and the place of "?" in `SongSelectionNeonLayoutTests`, and tests that expect the first row after the selected song is gone.
+- **Docs:** the song select and song system parts of `CLAUDE.md`.
+
+The game state does not change. Checks read the selected title, the files on disk and captures.
+
+## Trade-offs
+
+- **Rebuilding the library after each delete.** Taking one song out of the tree in memory would be faster, but would be a second way to change the library. The rebuild also makes the list match the disk after a failure.
+- **Files one by one, not one recursive delete.** It gives the order, the file name for the error and the handling of links.
+- **A full scan at the next start.** Any change on disk causes one today. The cost is the same as after deleting a folder by hand.
+
+## Risks
+
+- **Deleting the wrong thing** is the one mistake that cannot be repaired. The rules of section 2 live in one class without UI, and most of the tests are about them.
+- **File locks exist only on Windows.** The retry is covered by a unit test that holds a file open, in the Windows CI job.
+
+## Choices where the ticket leaves room
+
+- The folder also stays when it holds charts that the library does not know. The ticket only names other library songs.
+- Songs behind a linked folder cannot be deleted in the game.
+- After a failure the song stays in the list as long as one of its charts is left.
+- A `set.def` in a box folder stays when its charts go. The game ignores it then.
