@@ -18,6 +18,14 @@ namespace DTXMania.Game.Lib.UI
     /// outside the panel cancels). Without <c>acceptPads</c>, pad commands are ignored so only
     /// the keyboard or mouse can answer.
     /// </summary>
+    /// <remarks>
+    /// The single-button form (<c>singleButton: true</c>) is the error box: one button where
+    /// CANCEL sits, with the focus and in the accent colour, no hint line, and every answer
+    /// closes it — nothing rides on the choice, so pads may close it too. With a fallback body
+    /// font, each body line is drawn in the prompt's own face when that face can draw the line
+    /// and in the fallback (the CJK serif) otherwise; rows keep the prompt font's pitch and a
+    /// line in the taller fallback face is centred in its row, so it pushes nothing down.
+    /// </remarks>
     public sealed class ConfirmPrompt
     {
         public const int Width = 560;
@@ -35,6 +43,17 @@ namespace DTXMania.Game.Lib.UI
         public const string BodyFontFamily = "ShareTechMono";
         public const int BodyFontSize = 11;
 
+        // The CJK face a body line falls back to when the prompt's own face cannot
+        // draw it; 14 is the serif's smallest size in the game, next to 11 here.
+        public const string SerifFontFamily = "NotoSerifJP";
+        public const int SerifFontSize = 14;
+
+        /// <summary>Horizontal budget for body text inside the panel.</summary>
+        public const int TextWidth = Width - (2 * Padding);
+
+        /// <summary>Gap between body-line rows; rows keep this pitch for every face.</summary>
+        public const float LineGap = 4;
+
         public static readonly Rectangle Bounds = new((1280 - Width) / 2, (720 - Height) / 2, Width, Height);
         public static readonly Rectangle ConfirmButton = new(
             Bounds.Right - Padding - ButtonWidth, Bounds.Bottom - Padding - ButtonHeight, ButtonWidth, ButtonHeight);
@@ -42,13 +61,15 @@ namespace DTXMania.Game.Lib.UI
             ConfirmButton.X - ButtonGap - ButtonWidth, ConfirmButton.Y, ButtonWidth, ButtonHeight);
 
         private readonly bool _acceptPads;
+        private readonly bool _singleButton;
 
-        public ConfirmPrompt(string title, string message, string confirmLabel, bool acceptPads)
+        public ConfirmPrompt(string title, string message, string confirmLabel, bool acceptPads, bool singleButton = false)
         {
             Title = title;
             Message = message;
             ConfirmLabel = confirmLabel;
             _acceptPads = acceptPads;
+            _singleButton = singleButton;
         }
 
         public string Title { get; }
@@ -58,6 +79,23 @@ namespace DTXMania.Game.Lib.UI
         public string CancelLabel => "CANCEL";
         public bool IsOpen { get; private set; }
         public bool ConfirmFocused { get; private set; }
+
+        /// <summary>True for the one-button error box: the button sits where CANCEL is.</summary>
+        public bool HasSingleButton => _singleButton;
+
+        /// <summary>
+        /// Row top of body line <paramref name="lineIndex"/>: rows advance by the prompt's
+        /// own pitch, whatever face a line takes.
+        /// </summary>
+        public static float LineRow(int lineIndex, float firstLineTop, float bodyLineSpacing) =>
+            firstLineTop + lineIndex * (bodyLineSpacing + LineGap);
+
+        /// <summary>
+        /// Top for a body line drawn in a taller face inside its row of the prompt's own
+        /// pitch: centred in the row, so it does not push the rows below it down.
+        /// </summary>
+        public static float FallbackLineTop(float rowTop, float bodyLineSpacing, float lineFontLineSpacing) =>
+            rowTop + ((bodyLineSpacing + LineGap) - lineFontLineSpacing) / 2f;
 
         public void Open()
         {
@@ -70,11 +108,26 @@ namespace DTXMania.Game.Lib.UI
         /// <summary>
         /// One frame of input while open. Returns the answer and closes on Confirmed or
         /// Cancelled; None leaves it open. <paramref name="mouse"/> is in virtual space.
+        /// In the single-button form every answer closes it with Cancelled: it decides
+        /// nothing, so Enter, Escape, a pad hit and a click on the button or outside the
+        /// panel all count, and moves do nothing.
         /// </summary>
         public ConfirmPromptResult Update(IInputManager? input, Point? mouse, bool leftClick)
         {
             if (!IsOpen)
                 return ConfirmPromptResult.None;
+
+            if (_singleButton)
+            {
+                if (leftClick && mouse is { } click
+                    && (CancelButton.Contains(click) || !Bounds.Contains(click)))
+                    return Finish(ConfirmPromptResult.Cancelled);
+                if (Pressed(input, InputCommandType.Activate)
+                    || (input?.IsBackActionTriggered() == true
+                        && (_acceptPads || !input.IsPadCommandPressed(InputCommandType.Back))))
+                    return Finish(ConfirmPromptResult.Cancelled);
+                return ConfirmPromptResult.None;
+            }
 
             if (leftClick && mouse is { } p)
             {
@@ -123,7 +176,7 @@ namespace DTXMania.Game.Lib.UI
         /// and buttons, Share Tech Mono for the body); a missing font skips its text.
         /// </summary>
         [ExcludeFromCodeCoverage]
-        public void Draw(SpriteBatch sb, Texture2D white, SkinPalette palette, IFont? titleFont, IFont? bodyFont, IFont? buttonFont)
+        public void Draw(SpriteBatch sb, Texture2D white, SkinPalette palette, IFont? titleFont, IFont? bodyFont, IFont? buttonFont, IFont? bodyFallbackFont = null)
         {
             if (!IsOpen)
                 return;
@@ -142,15 +195,32 @@ namespace DTXMania.Game.Lib.UI
             y = panel.Y + 66;
             if (bodyFont != null)
             {
-                foreach (var line in Message.Split('\n'))
+                var lines = Message.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
                 {
-                    bodyFont.DrawString(sb, line, new Vector2(panel.X + Padding, y), palette.TextSecondary);
-                    y += bodyFont.LineSpacing + 4;
+                    // The prompt's own face when it can draw the line, the CJK serif
+                    // otherwise; rows keep the prompt font's pitch either way.
+                    var rowTop = LineRow(i, y, bodyFont.LineSpacing);
+                    var lineFont = DisplayText.SelectFont(lines[i], bodyFont, bodyFallbackFont);
+                    var top = ReferenceEquals(lineFont, bodyFont)
+                        ? rowTop
+                        : FallbackLineTop(rowTop, bodyFont.LineSpacing, lineFont!.LineSpacing);
+                    lineFont.DrawString(sb, lines[i], new Vector2(panel.X + Padding, top), palette.TextSecondary);
                 }
-                // Own row above the buttons: it is wider than the space beside them.
-                bodyFont.DrawString(sb, Hint,
-                    new Vector2(panel.X + Padding, ConfirmButton.Y - bodyFont.LineSpacing - 12),
-                    palette.TextTertiary);
+                if (!_singleButton)
+                {
+                    // Own row above the buttons: it is wider than the space beside them.
+                    bodyFont.DrawString(sb, Hint,
+                        new Vector2(panel.X + Padding, ConfirmButton.Y - bodyFont.LineSpacing - 12),
+                        palette.TextTertiary);
+                }
+            }
+
+            if (_singleButton)
+            {
+                // The error box: one button where CANCEL is, with the focus and the accent colour.
+                DrawButton(sb, white, palette, buttonFont, CancelButton, ConfirmLabel, focused: true, palette.Accent);
+                return;
             }
 
             DrawButton(sb, white, palette, buttonFont, CancelButton, CancelLabel, !ConfirmFocused, palette.Accent);

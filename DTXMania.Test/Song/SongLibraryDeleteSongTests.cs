@@ -214,6 +214,43 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
         Assert.Equal(555000, score!.BestScore);
     }
 
+    // ---------- A save inside every rebuild read: the list was never refreshed ----------
+
+    [Fact]
+    public async Task DeleteSongAsync_WhenAScoreIsSavedOnEveryPrepare_ShouldReportTheListWasNotRefreshed()
+    {
+        WriteDtx("SongA", "Pair", "a.dtx");
+        WriteDtx("SongB", "Pair", "b.dtx");
+        SongLibrary library = null!;
+        var prepares = 0;
+        var seam = new Func<string[], Task<SongDatabaseHierarchy?>>(async searchPaths =>
+        {
+            var hierarchy = await library.PrepareHierarchyFromDatabaseOnceAsync(searchPaths);
+            prepares++;
+            // A save lands inside every rebuild read, so both of the delete's
+            // publications are dropped and the list never shows the deletion.
+            var chartId = ChartIdByPath(
+                library, Path.Combine(SongsRoot, "Pair", "b.dtx"));
+            await library.Scores.UpdateScoreAsync(
+                chartId, EInstrumentPart.DRUMS, Summary(555000 + prepares));
+            return hierarchy;
+        });
+        library = await ScannedLibraryAsync(prepareHierarchyFromDatabaseOnceAsync: seam);
+        var versionBefore = library.GetLibrarySnapshot().Version;
+        var song = ScoreNodes(library.GetLibrarySnapshot().RootSongs)
+            .Single(node => node.Title == "SongA");
+        var plan = PlanFor(library, song);
+
+        var result = await library.DeleteSongAsync(song, plan);
+
+        Assert.Equal(SongDeletionOutcome.Deleted, result.Outcome);
+        Assert.False(result.ListRefreshed);
+        Assert.Equal(2, prepares);
+        Assert.False(File.Exists(Path.Combine(SongsRoot, "Pair", "a.dtx")));
+        // The delete itself published nothing: the version moved only with the two saves.
+        Assert.Equal(versionBefore + 2, library.GetLibrarySnapshot().Version);
+    }
+
     // ---------- The rebuild fails: report it, free the slot ----------
 
     [Fact]
@@ -341,7 +378,6 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
         var song = ScoreNodes(library.GetLibrarySnapshot().RootSongs)
             .Single(node => node.Title == "SongA");
         var plan = PlanFor(library, song);
-        var chartA = ChartIdByPath(library, Path.Combine(SongsRoot, "Pair", "a.dtx"));
         var chartB = ChartIdByPath(library, Path.Combine(SongsRoot, "Pair", "b.dtx"));
         await SeedPlayAsync(library, Path.Combine(SongsRoot, "Pair", "a.dtx"), 100000);
         await SeedPlayAsync(library, Path.Combine(SongsRoot, "Pair", "b.dtx"), 90000);
@@ -361,7 +397,6 @@ public sealed class SongLibraryDeleteSongTests : IDisposable
             var scores = await context.SongScores.ToListAsync();
             Assert.NotEmpty(scores);
             Assert.All(scores, score => Assert.Equal(chartB, score.ChartId));
-            Assert.DoesNotContain(scores, score => score.ChartId == chartA);
 
             var songs = await context.Songs.ToListAsync();
             var kept = Assert.Single(songs);

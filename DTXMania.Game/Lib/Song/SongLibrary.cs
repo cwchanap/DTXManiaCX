@@ -498,12 +498,13 @@ namespace DTXMania.Game.Lib.Song
                 .ConfigureAwait(false);
             if (hierarchy == null)
                 return false;
-            PublishDatabaseHierarchy(
+            // A save can land inside this second read too and drop the publication:
+            // the honest answer then is that the list was not refreshed.
+            return PublishDatabaseHierarchy(
                 hierarchy.RootNodes,
                 hierarchy.ActiveRoots,
                 hierarchy.ActiveChartCount,
                 capturedVersion);
-            return true;
         }
 
         #endregion
