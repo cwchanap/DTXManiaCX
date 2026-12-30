@@ -549,12 +549,23 @@ namespace DTXMania.Game.Lib.Song
             string setDefDirectory,
             string normalizedSetDefDirectory,
             string fileName)
+            => ResolveSetDefChartReference(
+                setDefDirectory,
+                normalizedSetDefDirectory,
+                fileName,
+                ListDefinitionEntries);
+
+        private static string? ResolveSetDefChartReference(
+            string setDefDirectory,
+            string normalizedSetDefDirectory,
+            string fileName,
+            Func<string, IEnumerable<string>> listDefinitionEntries)
         {
             var resolved = SongFileLookup.Resolve(
                 setDefDirectory,
                 fileName,
                 File.Exists,
-                ListDefinitionEntries);
+                listDefinitionEntries);
             if (resolved is null)
             {
                 return null;
@@ -1546,6 +1557,44 @@ namespace DTXMania.Game.Lib.Song
             }
         }
 
+        /// <summary>
+        /// The real location of a file or directory on disk, with every link
+        /// resolved, or null when the path does not exist or the real location
+        /// cannot be read. Shared with SongDeletion, which compares the real
+        /// locations of a song's folder and of the bundled songs folder so
+        /// practice songs stay protected when a root is a link into the
+        /// bundled folder — the path alone cannot tell.
+        /// </summary>
+        internal static string? TryGetRealPath(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) ||
+                    (!File.Exists(path) && !Directory.Exists(path)))
+                {
+                    return null;
+                }
+
+                if (OperatingSystem.IsWindows())
+                {
+                    return File.Exists(path)
+                        ? TryGetWindowsFinalPath(path)
+                        : TryGetWindowsDirectoryFinalPath(path);
+                }
+
+                if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
+                {
+                    return TryGetPosixRealPath(path);
+                }
+
+                return null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         private static string? TryGetCanonicalOnDiskPath(string path)
         {
             try
@@ -1608,6 +1657,24 @@ namespace DTXMania.Game.Lib.Song
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
+            return TryGetWindowsFinalPathFromHandle(handle);
+        }
+
+        private static string? TryGetWindowsDirectoryFinalPath(string path)
+        {
+            using var handle = OpenDirectoryHandleForFinalPath(
+                path,
+                0x80,           // FILE_READ_ATTRIBUTES
+                0x7,            // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+                IntPtr.Zero,
+                3,              // OPEN_EXISTING
+                0x02000000,     // FILE_FLAG_BACKUP_SEMANTICS, required for directories
+                IntPtr.Zero);
+            return handle.IsInvalid ? null : TryGetWindowsFinalPathFromHandle(handle);
+        }
+
+        private static string? TryGetWindowsFinalPathFromHandle(SafeFileHandle handle)
+        {
             var buffer = new char[512];
             var length = GetFinalPathNameByHandleW(
                 handle, buffer, (uint)buffer.Length, 0);
@@ -1653,6 +1720,20 @@ namespace DTXMania.Game.Lib.Song
             [Out] char[] lpszFilePath,
             uint cchFilePath,
             uint dwFlags);
+
+        [DllImport(
+            "kernel32.dll",
+            EntryPoint = "CreateFileW",
+            CharSet = CharSet.Unicode,
+            SetLastError = true)]
+        private static extern SafeFileHandle OpenDirectoryHandleForFinalPath(
+            string fileName,
+            uint desiredAccess,
+            uint shareMode,
+            IntPtr securityAttributes,
+            uint creationDisposition,
+            uint flagsAndAttributes,
+            IntPtr templateFile);
 
         private static string GetDirectoryAliasBucketKey(string directory)
         {
@@ -2460,14 +2541,41 @@ namespace DTXMania.Game.Lib.Song
         private IEnumerable<string> EnumerateSetDefReferencedCharts(
             string setDefPath,
             CancellationToken cancellationToken)
+            => EnumerateSetDefReferencedCharts(
+                setDefPath,
+                _definitions,
+                ListDefinitionEntries,
+                cancellationToken);
+
+        /// <summary>
+        /// The chart paths a set.def names, read with the scanner's own rules
+        /// (shared encoding chain, reference resolution and dedup), so that a
+        /// delete plan can never drift from what a scan imported. Only files
+        /// that exist on disk, are supported, and remain within the directory
+        /// containing the set.def come back.
+        /// </summary>
+        internal static IReadOnlyList<string> ReadSetDefReferencedCharts(string setDefPath)
+            => EnumerateSetDefReferencedCharts(
+                setDefPath,
+                new SongDefinitionReader(),
+                static directory => Directory.EnumerateFiles(directory)
+                    .Concat(Directory.EnumerateDirectories(directory)),
+                CancellationToken.None)
+                .ToList();
+
+        private static IEnumerable<string> EnumerateSetDefReferencedCharts(
+            string setDefPath,
+            SongDefinitionReader definitions,
+            Func<string, IEnumerable<string>> listDefinitionEntries,
+            CancellationToken cancellationToken)
         {
             var directory = Path.GetDirectoryName(setDefPath) ?? "";
             var normalizedSetDefDirectory = SongPathIdentity.Normalize(directory);
-            var lines = _definitions.ReadSetDefLines(setDefPath);
+            var lines = definitions.ReadSetDefLines(setDefPath);
             if (lines == null)
                 yield break;
 
-            var (_, difficulties) = _definitions.ParseSetDefContent(lines, cancellationToken);
+            var (_, difficulties) = definitions.ParseSetDefContent(lines, cancellationToken);
             var emitted = new HashSet<string>(SongPathIdentity.CanonicalComparer);
             foreach (var (_, fileName) in difficulties.Values)
             {
@@ -2476,7 +2584,8 @@ namespace DTXMania.Game.Lib.Song
                 var path = ResolveSetDefChartReference(
                     directory,
                     normalizedSetDefDirectory,
-                    fileName);
+                    fileName,
+                    listDefinitionEntries);
                 if (path != null && emitted.Add(path))
                 {
                     yield return path;
