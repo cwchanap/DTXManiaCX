@@ -1,0 +1,418 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace DTXMania.Game.Lib.Song
+{
+    /// <summary>
+    /// What deleting one library song removes from disk, and the removal
+    /// itself. No UI: the prompt reads the plan's counts, the stage decides
+    /// when to confirm and execute (spec DTXCX-96 section 2).
+    /// </summary>
+    /// <remarks>
+    /// The plan is a fixed list of files and folders, made when the prompt
+    /// opens. <see cref="ExecuteAsync"/> makes it a second time before the
+    /// first removal and compares; anything different — a new chart, a folder
+    /// that is now a link — deletes nothing. The rules are the scanner's:
+    /// containment comes from <see cref="SongLibraryScanner.FindContainingRoot"/>,
+    /// the chart list from <see cref="SongAuthors.ChartFilesOf"/>, the owning
+    /// set.def from <see cref="SongLibraryScanner.FindOwningSetDefDirectory"/>,
+    /// supported extensions from <see cref="DTXChartParser.IsSupportedFile"/>,
+    /// and the set.def references from the scanner's own reading
+    /// (<see cref="SongLibraryScanner.ReadSetDefReferencedCharts"/>).
+    /// </remarks>
+    internal sealed class SongDeletion
+    {
+        private static readonly TimeSpan InUseRetryBudget = TimeSpan.FromSeconds(2);
+        private static readonly TimeSpan InUseRetryPoll = TimeSpan.FromMilliseconds(100);
+
+        private readonly IReadOnlyList<string> _activeRoots;
+        private readonly string? _bundledSongsRoot;
+        private readonly Func<string, IReadOnlyList<string>> _readSetDefCharts;
+        private readonly Action<string> _deleteFile;
+        private readonly Action<string> _deleteEmptyDirectory;
+
+        /// <summary>
+        /// Creates the deleter. <paramref name="activeRoots"/> and
+        /// <paramref name="bundledSongsRoot"/> come from the library.
+        /// The file operations are seams: tests inject failures around real
+        /// temp folders, production uses <see cref="File.Delete"/> and
+        /// <see cref="Directory.Delete(string, bool)"/>.
+        /// </summary>
+        public SongDeletion(
+            IEnumerable<string> activeRoots,
+            string? bundledSongsRoot,
+            Func<string, IReadOnlyList<string>>? readSetDefCharts = null,
+            Action<string>? deleteFile = null,
+            Action<string>? deleteEmptyDirectory = null)
+        {
+            ArgumentNullException.ThrowIfNull(activeRoots);
+
+            _activeRoots = activeRoots
+                .Where(root => SongPathIdentity.TryNormalize(root, out _))
+                .Select(SongPathIdentity.Normalize)
+                .ToArray();
+            _bundledSongsRoot = SongPathIdentity.TryNormalize(bundledSongsRoot, out var bundled)
+                ? bundled
+                : null;
+            _readSetDefCharts = readSetDefCharts ?? SongLibraryScanner.ReadSetDefReferencedCharts;
+            _deleteFile = deleteFile ?? File.Delete;
+            _deleteEmptyDirectory = deleteEmptyDirectory ?? (path => Directory.Delete(path, recursive: false));
+        }
+
+        /// <summary>
+        /// Works out what deleting the song removes. Null when Delete is not
+        /// offered: the song is outside every active root, under the bundled
+        /// songs folder (compared by real on-disk location, not only the
+        /// path), reached through a linked folder below its root, or its
+        /// folder's real location cannot be read.
+        /// </summary>
+        public SongDeletionPlan? CreatePlan(SongListNode song)
+        {
+            ArgumentNullException.ThrowIfNull(song);
+
+            var charts = SongAuthors.ChartFilesOf(song);
+            if (charts.Count == 0)
+                return null;
+
+            var chartFolder = FolderOf(charts[0]);
+            var root = SongLibraryScanner.FindContainingRoot(chartFolder, _activeRoots);
+            if (root == null || IsProtectedAsBundled(chartFolder) || IsBehindALinkBelowTheRoot(root, chartFolder))
+                return null;
+
+            // The song's folder is the one with its chart files. A folder
+            // above with a set.def owns it only when the file really names
+            // all of the song's charts — the scanner's own reading decides.
+            var owningDirectory = SongHierarchyBuilder.FindOwningSetDefDirectory(
+                root, chartFolder, new Dictionary<string, string?>(StringComparer.Ordinal));
+            string? owningSetDefPath = null;
+            string folder;
+            if (owningDirectory == null)
+            {
+                folder = chartFolder;
+            }
+            else
+            {
+                var setDefPath = SongFileLookup.Resolve(
+                    owningDirectory,
+                    "set.def",
+                    File.Exists,
+                    Directory.EnumerateFileSystemEntries);
+                var named = setDefPath != null ? _readSetDefCharts(setDefPath) : null;
+                if (setDefPath == null || !NamesEveryChart(named!, charts))
+                {
+                    // A stale set.def copied into the pack names other charts
+                    // or none: only the song's chart files go.
+                    return ChartsOnlyPlan(charts);
+                }
+                owningSetDefPath = SongPathIdentity.Normalize(setDefPath);
+                folder = owningDirectory;
+            }
+
+            // The whole folder goes unless it is a song root, a box folder,
+            // or holds a chart file, at any depth, that is not this song's —
+            // the last rule looks at the disk, not only at the library.
+            if (folder == root || IsBoxFolder(folder))
+                return ChartsOnlyPlan(charts);
+
+            var chartSet = new HashSet<string>(charts, SongPathIdentity.CanonicalComparer);
+            var walk = new FolderWalk();
+            WalkInto(folder, chartSet, walk, owningSetDefPath);
+            if (walk.ForeignChartCount > 0)
+                return ChartsOnlyPlan(charts);
+
+            return WholeFolderPlan(folder, owningSetDefPath, charts, walk);
+        }
+
+        /// <summary>
+        /// Carries a confirmed plan out. Before the first removal the plan is
+        /// made again and compared; anything different and nothing is deleted
+        /// (<see cref="SongDeletionOutcome.FilesChanged"/>). Files go in the
+        /// plan's order — other files first, then the set.def and the chart
+        /// files, folders last — and the first failure ends it, naming the
+        /// path. A file still in use is retried for up to two seconds.
+        /// </summary>
+        public async Task<SongDeletionResult> ExecuteAsync(
+            SongListNode song,
+            SongDeletionPlan confirmedPlan)
+        {
+            ArgumentNullException.ThrowIfNull(song);
+            ArgumentNullException.ThrowIfNull(confirmedPlan);
+
+            var current = CreatePlan(song);
+            if (current == null || !current.SameAs(confirmedPlan))
+                return new SongDeletionResult(SongDeletionOutcome.FilesChanged, null);
+
+            foreach (var file in confirmedPlan.Files)
+            {
+                if (!await DeleteWithRetryAsync(file, _deleteFile))
+                    return new SongDeletionResult(SongDeletionOutcome.Failed, file);
+            }
+            foreach (var folder in confirmedPlan.Folders)
+            {
+                if (!await DeleteWithRetryAsync(folder, _deleteEmptyDirectory))
+                    return new SongDeletionResult(SongDeletionOutcome.Failed, folder);
+            }
+
+            return new SongDeletionResult(SongDeletionOutcome.Deleted, null);
+        }
+
+        private async Task<bool> DeleteWithRetryAsync(string path, Action<string> delete)
+        {
+            var started = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    delete(path);
+                    return true;
+                }
+                catch (Exception exception)
+                {
+                    // Already gone is the goal, reached.
+                    if (exception is FileNotFoundException or DirectoryNotFoundException)
+                        return true;
+                    // A file still being read (preview, jacket) or locked:
+                    // try again for a short while, then give up on this path.
+                    if (exception is not (IOException or UnauthorizedAccessException) ||
+                        started.Elapsed >= InUseRetryBudget)
+                        return false;
+                    await Task.Delay(InUseRetryPoll);
+                }
+            }
+        }
+
+        private bool IsProtectedAsBundled(string chartFolder)
+        {
+            if (_bundledSongsRoot == null || !Directory.Exists(_bundledSongsRoot))
+                return false;
+
+            var bundledReal = SongLibraryScanner.TryGetRealPath(_bundledSongsRoot);
+            if (bundledReal == null)
+                return true;
+            var folderReal = SongLibraryScanner.TryGetRealPath(chartFolder);
+            if (folderReal == null)
+                return true;
+            return SongPathIdentity.IsUnderNormalizedRoot(folderReal, bundledReal);
+        }
+
+        private static bool IsBehindALinkBelowTheRoot(string root, string folder)
+        {
+            var relative = Path.GetRelativePath(root, folder);
+            if (relative == "." || relative.Length == 0)
+                return false;
+
+            var current = root;
+            foreach (var segment in relative.Split(
+                Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            {
+                current = Path.Combine(current, segment);
+                if (IsLink(current))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsLink(string path)
+        {
+            try
+            {
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch (Exception)
+            {
+                // A link that cannot be stat'ed is still a link: links are not followed.
+                return true;
+            }
+        }
+
+        private static bool NamesEveryChart(IReadOnlyList<string> named, IReadOnlyList<string> charts)
+        {
+            var namedSet = new HashSet<string>(named, SongPathIdentity.CanonicalComparer);
+            return charts.All(namedSet.Contains);
+        }
+
+        private static bool IsBoxFolder(string folder)
+        {
+            if (Path.GetFileName(folder).StartsWith("DTXFiles.", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return SongFileLookup.Resolve(
+                folder,
+                "box.def",
+                File.Exists,
+                Directory.EnumerateFileSystemEntries) != null;
+        }
+
+        private static void WalkInto(
+            string directory,
+            HashSet<string> chartSet,
+            FolderWalk walk,
+            string? owningSetDefPath)
+        {
+            FileSystemInfo[] entries;
+            try
+            {
+                entries = new DirectoryInfo(directory).GetFileSystemInfos();
+            }
+            catch (Exception)
+            {
+                // An unreadable subtree: the folder removal reports it when it gets there.
+                return;
+            }
+
+            foreach (var entry in entries)
+            {
+                var path = SongPathIdentity.Normalize(entry.FullName);
+                var isLink = entry.Attributes.HasFlag(FileAttributes.ReparsePoint);
+                if (entry is DirectoryInfo directoryEntry)
+                {
+                    // Links are not followed and not descended: the link
+                    // itself is removed as a link, by empty-folder delete.
+                    walk.Folders.Add(path);
+                    if (!isLink)
+                        WalkInto(directoryEntry.FullName, chartSet, walk, owningSetDefPath);
+                    continue;
+                }
+
+                if (!isLink)
+                    walk.SizeBytes += TryFileLength(entry.FullName);
+                if (path == owningSetDefPath || chartSet.Contains(path))
+                    continue;
+                walk.OtherFiles.Add(path);
+                // A supported chart file the library does not know — a new
+                // one, an unreadable one, or a link to one — keeps the
+                // folder safe from whole-folder deletion.
+                if (DTXChartParser.IsSupportedFile(path))
+                    walk.ForeignChartCount++;
+            }
+        }
+
+        private static SongDeletionPlan ChartsOnlyPlan(IReadOnlyList<string> charts)
+        {
+            var files = charts
+                .OrderBy(path => path, SongPathIdentity.CanonicalComparer)
+                .ToArray();
+            return new SongDeletionPlan
+            {
+                Folder = null,
+                Files = files,
+                Folders = Array.Empty<string>(),
+                ChartCount = charts.Count,
+                FileCount = files.Length,
+                SizeBytes = files.Sum(TryFileLength),
+            };
+        }
+
+        private static SongDeletionPlan WholeFolderPlan(
+            string folder,
+            string? owningSetDefPath,
+            IReadOnlyList<string> charts,
+            FolderWalk walk)
+        {
+            var files = walk.OtherFiles
+                .OrderBy(path => path, SongPathIdentity.CanonicalComparer)
+                .ToList();
+            if (owningSetDefPath != null)
+                files.Add(owningSetDefPath);
+            foreach (var chart in charts.OrderBy(path => path, SongPathIdentity.CanonicalComparer))
+                files.Add(chart);
+
+            // A folder only once it is empty: children first (a child's path
+            // is strictly longer), the song's folder last.
+            var folders = walk.Folders
+                .OrderByDescending(path => path.Length)
+                .ToList();
+            folders.Add(folder);
+
+            return new SongDeletionPlan
+            {
+                Folder = folder,
+                Files = files,
+                Folders = folders,
+                ChartCount = charts.Count,
+                FileCount = files.Count,
+                SizeBytes = walk.SizeBytes,
+            };
+        }
+
+        private static long TryFileLength(string path)
+        {
+            try
+            {
+                return new FileInfo(path).Length;
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        private static string FolderOf(string path) =>
+            Path.GetDirectoryName(path) ?? "";
+
+        /// <summary>What one walk of the song's folder found on disk.</summary>
+        private sealed class FolderWalk
+        {
+            /// <summary>Files and file links that are not the song's charts.</summary>
+            public List<string> OtherFiles { get; } = new();
+
+            /// <summary>Subfolders and directory links, real or not.</summary>
+            public List<string> Folders { get; } = new();
+
+            public int ForeignChartCount { get; set; }
+            public long SizeBytes { get; set; }
+        }
+    }
+
+    /// <summary>
+    /// The fixed deletion list made when the prompt opens, with the counts the
+    /// prompt shows. Files are ordered: other files first, then the set.def
+    /// and the chart files. Folders are ordered deepest-first, the song's
+    /// folder last, and a folder goes only once it is empty.
+    /// </summary>
+    internal sealed class SongDeletionPlan
+    {
+        /// <summary>The song's folder, or null when only the chart files go.</summary>
+        public string? Folder { get; init; }
+
+        public IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
+
+        public IReadOnlyList<string> Folders { get; init; } = Array.Empty<string>();
+
+        public int ChartCount { get; init; }
+
+        public int FileCount { get; init; }
+
+        public long SizeBytes { get; init; }
+
+        public bool DeletesWholeFolder => Folder != null;
+
+        /// <summary>Whether two plans describe exactly the same removal.</summary>
+        public bool SameAs(SongDeletionPlan? other) =>
+            other != null &&
+            Folder == other.Folder &&
+            ChartCount == other.ChartCount &&
+            FileCount == other.FileCount &&
+            SizeBytes == other.SizeBytes &&
+            Files.SequenceEqual(other.Files, StringComparer.Ordinal) &&
+            Folders.SequenceEqual(other.Folders, StringComparer.Ordinal);
+    }
+
+    internal enum SongDeletionOutcome
+    {
+        /// <summary>Every file and folder on the plan went.</summary>
+        Deleted,
+
+        /// <summary>A path could not be deleted; everything after it stays.</summary>
+        Failed,
+
+        /// <summary>The song's files changed since the plan was confirmed; nothing was deleted.</summary>
+        FilesChanged,
+    }
+
+    /// <param name="FileName">The path that could not be deleted, when Failed.</param>
+    internal sealed record SongDeletionResult(SongDeletionOutcome Outcome, string? FileName);
+}
