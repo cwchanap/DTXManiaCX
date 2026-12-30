@@ -1,0 +1,100 @@
+using System;
+using System.Globalization;
+using DTXMania.Game.Lib.Resources;
+using DTXMania.Game.Lib.Song;
+using DTXMania.Game.Lib.UI;
+using DTXMania.Game.Lib.Utilities;
+
+namespace DTXMania.Game.Lib.Stage.SongSelection
+{
+    /// <summary>
+    /// The delete prompt's texts (DTXCX-96 spec section 5), pure: no screen and no
+    /// stage. Line 1 joins the song's title and artist; it takes the prompt's own
+    /// face when that face can draw the whole line and the CJK serif otherwise
+    /// (<see cref="DisplayText.SelectFont"/>, as the loading screen does), and a long
+    /// title and artist are each cut with "..." to the box width so the artist always
+    /// shows. <see cref="ConfirmPrompt.Draw"/> picks the same face per line, so
+    /// measuring and drawing stay on one face.
+    /// </summary>
+    internal static class SongDeletePrompt
+    {
+        public const string Title = "DELETE THIS SONG?";
+        public const string ConfirmLabel = "DELETE";
+        public const string NameSeparator = "  /  ";
+        public const string CutMark = "...";
+        public const string UndoLine = "This can't be undone.";
+
+        private const long BytesPerMb = 1024 * 1024;
+
+        /// <summary>
+        /// The message's three body lines, in order: the name line, the line about what
+        /// goes (by the plan's reason), and the line that it cannot be undone.
+        /// </summary>
+        public static string Message(
+            string songTitle,
+            string songArtist,
+            SongDeletionPlan plan,
+            IFont? bodyFont,
+            IFont? serifFont)
+        {
+            ArgumentNullException.ThrowIfNull(plan);
+            return string.Join(
+                '\n',
+                NameLine(songTitle, songArtist, ConfirmPrompt.TextWidth, bodyFont, serifFont),
+                DetailLine(plan),
+                UndoLine);
+        }
+
+        /// <summary>
+        /// The face for the name line: the prompt's own when it covers the whole
+        /// joined line, else the serif. Null faces answer the preferred one; the
+        /// draw site still skips text while no font was acquired.
+        /// </summary>
+        public static IFont? NameLineFont(string songTitle, string songArtist, IFont? preferred, IFont? serif) =>
+            DisplayText.SelectFont($"{songTitle}{NameSeparator}{songArtist}", preferred, serif);
+
+        /// <summary>
+        /// Line 1: "title  /  artist", cut to <paramref name="maxWidth"/> so it fits:
+        /// a long title and a long artist are each cut with the game's "..." mark to
+        /// their own half of the box beside the separator, so the artist always shows.
+        /// </summary>
+        public static string NameLine(
+            string songTitle,
+            string songArtist,
+            float maxWidth,
+            IFont? preferred,
+            IFont? serif)
+        {
+            var line = $"{songTitle}{NameSeparator}{songArtist}";
+            var font = NameLineFont(songTitle, songArtist, preferred, serif);
+            if (font == null || font.MeasureString(line).X <= maxWidth)
+                return line;
+
+            var halfBudget = MathF.Max(
+                (maxWidth - font.MeasureString(NameSeparator).X) / 2f,
+                font.MeasureString(CutMark).X);
+            var title = TextHelper.TruncateToWidth(songTitle, halfBudget, font) ?? songTitle;
+            var artist = TextHelper.TruncateToWidth(songArtist, halfBudget, font) ?? songArtist;
+            return $"{title}{NameSeparator}{artist}";
+        }
+
+        /// <summary>Line 2: what goes, by the plan's reason, counts singular and plural.</summary>
+        public static string DetailLine(SongDeletionPlan plan)
+        {
+            ArgumentNullException.ThrowIfNull(plan);
+            return plan.Reason switch
+            {
+                SongDeletionReason.WholeFolder => Invariant(
+                    $"Deletes its folder: {Count(plan.ChartCount, "chart")}, {Count(plan.FileCount, "file")}, {plan.SizeBytes / (double)BytesPerMb:F1} MB."),
+                SongDeletionReason.FolderHasOtherCharts =>
+                    $"Deletes {Count(plan.ChartCount, "chart file")}. The folder stays: it has other charts.",
+                _ => $"Deletes {Count(plan.ChartCount, "chart file")}. The folder stays.",
+            };
+        }
+
+        private static string Count(int count, string noun) =>
+            $"{count.ToString("N0", CultureInfo.InvariantCulture)} {noun}{(count == 1 ? "" : "s")}";
+
+        private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+    }
+}

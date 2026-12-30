@@ -137,5 +137,102 @@ namespace DTXMania.Test.UI
 
             Assert.Equal(ConfirmPromptResult.None, prompt.Update(input, ConfirmPrompt.ConfirmButton.Center, true));
         }
+
+        // ---------- The single-button form (the error box) ----------
+
+        private static ConfirmPrompt OpenErrorPrompt()
+        {
+            var prompt = new ConfirmPrompt(
+                "COULD NOT DELETE THE SONG",
+                "The list shows what is left.",
+                "OK",
+                acceptPads: true,
+                singleButton: true);
+            prompt.Open();
+            return prompt;
+        }
+
+        [Fact]
+        public void SingleButton_EnterCloses()
+        {
+            var prompt = OpenErrorPrompt();
+            Assert.True(prompt.HasSingleButton);
+            var input = new FakeInputManager();
+            input.SetCommandPressed(InputCommandType.Activate, true);
+
+            Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(input, null, false));
+            Assert.False(prompt.IsOpen);
+        }
+
+        [Fact]
+        public void SingleButton_EscapeCloses()
+        {
+            var prompt = OpenErrorPrompt();
+            var input = new FakeInputManager();
+            input.SetCommandPressed(InputCommandType.Back, true);
+
+            Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(input, null, false));
+            Assert.False(prompt.IsOpen);
+        }
+
+        [Fact]
+        public void SingleButton_APadHitCloses()
+        {
+            var prompt = OpenErrorPrompt();
+            var input = new FakeInputManager();
+            input.SetCommandPressed(InputCommandType.Back, true);
+            input.SetPadCommandPressed(InputCommandType.Back, true);
+
+            Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(input, null, false));
+            Assert.False(prompt.IsOpen);
+        }
+
+        [Fact]
+        public void SingleButton_AClickOnTheButtonOrOutsideCloses_AndInsideLeavesItOpen()
+        {
+            var prompt = OpenErrorPrompt();
+            Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(null, ConfirmPrompt.CancelButton.Center, true));
+            Assert.False(prompt.IsOpen);
+
+            prompt.Open();
+            Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(null, new Point(5, 5), true));
+
+            prompt.Open();
+            Assert.Equal(ConfirmPromptResult.None, prompt.Update(null, ConfirmPrompt.Bounds.Center, true));
+            Assert.True(prompt.IsOpen);
+        }
+
+        [Fact]
+        public void SingleButton_MovesDoNothing()
+        {
+            var prompt = OpenErrorPrompt();
+            var input = new FakeInputManager();
+            input.SetCommandPressed(InputCommandType.MoveRight, true);
+
+            Assert.Equal(ConfirmPromptResult.None, prompt.Update(input, null, false));
+            Assert.True(prompt.IsOpen);
+            Assert.False(prompt.ConfirmFocused);
+        }
+
+        [Fact]
+        public void FallbackLines_StayOnTheirRows_WithEitherFont()
+        {
+            const float bodySpacing = 14f;
+            const float serifSpacing = 20f;
+            const float firstTop = 100f;
+            var pitch = bodySpacing + ConfirmPrompt.LineGap;
+
+            // Rows advance by the prompt's own pitch, so line 2 starts on the same row
+            // whichever face line 1 took.
+            Assert.Equal(firstTop + pitch, ConfirmPrompt.LineRow(1, firstTop, bodySpacing));
+
+            // A line in the taller serif face is centred in its row: the row centre is
+            // unchanged, half the excess hangs above the row top, and the next row is
+            // a full pitch down from the row top, not from the line's own extent.
+            var rowTop = ConfirmPrompt.LineRow(0, firstTop, bodySpacing);
+            var serifTop = ConfirmPrompt.FallbackLineTop(rowTop, bodySpacing, serifSpacing);
+            Assert.Equal(rowTop + (pitch - serifSpacing) / 2f, serifTop);
+            Assert.Equal(rowTop + pitch / 2f, serifTop + serifSpacing / 2f);
+        }
     }
 }
