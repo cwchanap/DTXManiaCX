@@ -21,7 +21,8 @@ namespace DTXMania.Game.Lib.UI
     /// <remarks>
     /// The single-button form (<c>singleButton: true</c>) is the error box: one button where
     /// CANCEL sits, with the focus and in the accent colour, no hint line, and every answer
-    /// closes it — nothing rides on the choice, so pads may close it too. With a fallback body
+    /// closes it — nothing rides on the choice, so any pad hit closes it too, the tom pads
+    /// (HT/LT) that only move a menu elsewhere included. With a fallback body
     /// font, each body line is drawn in the prompt's own face when that face can draw the line
     /// and in the fallback (the CJK serif) otherwise; rows keep the prompt font's pitch and a
     /// line in the taller fallback face is centred in its row, so it pushes nothing down.
@@ -109,8 +110,8 @@ namespace DTXMania.Game.Lib.UI
         /// One frame of input while open. Returns the answer and closes on Confirmed or
         /// Cancelled; None leaves it open. <paramref name="mouse"/> is in virtual space.
         /// In the single-button form every answer closes it with Cancelled: it decides
-        /// nothing, so Enter, Escape, a pad hit and a click on the button or outside the
-        /// panel all count, and moves do nothing.
+        /// nothing, so Enter, Escape, any pad hit (the tom pads HT/LT included) and a click
+        /// on the button or outside the panel all count, and keyboard moves do nothing.
         /// </summary>
         public ConfirmPromptResult Update(IInputManager? input, Point? mouse, bool leftClick)
         {
@@ -122,9 +123,11 @@ namespace DTXMania.Game.Lib.UI
                 if (leftClick && mouse is { } click
                     && (CancelButton.Contains(click) || !Bounds.Contains(click)))
                     return Finish(ConfirmPromptResult.Cancelled);
+                // It decides nothing, so any hit closes it: Enter, Escape and every pad,
+                // HT/LT included — one hit is enough, whatever acceptPads says.
                 if (Pressed(input, InputCommandType.Activate)
-                    || (input?.IsBackActionTriggered() == true
-                        && (_acceptPads || !input.IsPadCommandPressed(InputCommandType.Back))))
+                    || input?.IsBackActionTriggered() == true
+                    || AnyPadHit(input))
                     return Finish(ConfirmPromptResult.Cancelled);
                 return ConfirmPromptResult.None;
             }
@@ -170,6 +173,17 @@ namespace DTXMania.Game.Lib.UI
         private bool Pressed(IInputManager? input, InputCommandType command) =>
             input != null && input.IsCommandPressed(command)
             && (_acceptPads || !input.IsPadCommandPressed(command));
+
+        /// <summary>
+        /// True when any drum pad raised a command this frame — the pads map to Activate,
+        /// Back and the HT/LT moves, and the error box closes on all of them.
+        /// </summary>
+        private static bool AnyPadHit(IInputManager? input) =>
+            input != null
+            && (input.IsPadCommandPressed(InputCommandType.Activate)
+                || input.IsPadCommandPressed(InputCommandType.Back)
+                || input.IsPadCommandPressed(InputCommandType.MoveUp)
+                || input.IsPadCommandPressed(InputCommandType.MoveDown));
 
         /// <summary>
         /// Dims the screen and paints the panel. Fonts are the caller's (Orbitron for the title
