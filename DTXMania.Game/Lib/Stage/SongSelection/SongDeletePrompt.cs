@@ -11,9 +11,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
     /// The delete prompt's texts (DTXCX-96 spec section 5), pure: no screen and no
     /// stage. Line 1 joins the song's title and artist; it takes the prompt's own
     /// face when that face can draw the whole line and the CJK serif otherwise
-    /// (<see cref="DisplayText.SelectFont"/>, as the loading screen does), and a long
-    /// title and artist are each cut with "..." to the box width so the artist always
-    /// shows. <see cref="ConfirmPrompt.Draw"/> picks the same face per line, so
+    /// (<see cref="DisplayText.SelectFont"/>, as the loading screen does), and when
+    /// the line overflows the artist is cut with "..." to at most half the box first
+    /// and the title takes the rest, so the artist always shows.
+    /// <see cref="ConfirmPrompt.Draw"/> picks the same face per line, so
     /// measuring and drawing stay on one face.
     /// </summary>
     internal static class SongDeletePrompt
@@ -55,8 +56,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
 
         /// <summary>
         /// Line 1: "title  /  artist", cut to <paramref name="maxWidth"/> so it fits:
-        /// a long title and a long artist are each cut with the game's "..." mark to
-        /// their own half of the box beside the separator, so the artist always shows.
+        /// when the joined line overflows, the artist is cut with the game's "..." mark
+        /// to at most half the box beside the separator first, and the title takes the
+        /// rest of the row (never less than half), so a short artist never shrinks the
+        /// title and the artist always shows.
         /// </summary>
         public static string NameLine(
             string songTitle,
@@ -70,11 +73,12 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (font == null || font.MeasureString(line).X <= maxWidth)
                 return line;
 
-            var halfBudget = MathF.Max(
-                (maxWidth - font.MeasureString(NameSeparator).X) / 2f,
-                font.MeasureString(CutMark).X);
-            var title = TextHelper.TruncateToWidth(songTitle, halfBudget, font) ?? songTitle;
-            var artist = TextHelper.TruncateToWidth(songArtist, halfBudget, font) ?? songArtist;
+            // The artist is cut to at most half first, so a short artist never
+            // shrinks the title; the title takes whatever room is left (at least half).
+            var sep = font.MeasureString(NameSeparator).X;
+            var half = MathF.Max((maxWidth - sep) / 2f, font.MeasureString(CutMark).X);
+            var artist = TextHelper.TruncateToWidth(songArtist, half, font) ?? songArtist;
+            var title = TextHelper.TruncateToWidth(songTitle, maxWidth - sep - font.MeasureString(artist).X, font) ?? songTitle;
             return $"{title}{NameSeparator}{artist}";
         }
 

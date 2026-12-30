@@ -178,13 +178,24 @@ namespace DTXMania.Test.UI
         [Fact]
         public void SingleButton_APadHitCloses()
         {
-            var prompt = OpenErrorPrompt();
-            var input = new FakeInputManager();
-            input.SetCommandPressed(InputCommandType.Back, true);
-            input.SetPadCommandPressed(InputCommandType.Back, true);
+            // It decides nothing, so every pad closes it — the CY/RD and LC pads that
+            // answer a two-button prompt, and the HT/LT pads that only move a menu.
+            foreach (var command in new[]
+            {
+                InputCommandType.Back,
+                InputCommandType.Activate,
+                InputCommandType.MoveUp,
+                InputCommandType.MoveDown,
+            })
+            {
+                var prompt = OpenErrorPrompt();
+                var input = new FakeInputManager();
+                input.SetCommandPressed(command, true);
+                input.SetPadCommandPressed(command, true);
 
-            Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(input, null, false));
-            Assert.False(prompt.IsOpen);
+                Assert.Equal(ConfirmPromptResult.Cancelled, prompt.Update(input, null, false));
+                Assert.False(prompt.IsOpen);
+            }
         }
 
         [Fact]

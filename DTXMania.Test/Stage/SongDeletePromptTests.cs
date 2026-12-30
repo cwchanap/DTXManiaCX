@@ -127,6 +127,24 @@ public class SongDeletePromptTests
         Assert.True(prompt.Object.MeasureString(line).X <= ConfirmPrompt.TextWidth);
     }
 
+    [Fact]
+    public void An80CharacterTitleWithAShortArtist_FitsAndShowsTheWholeArtist()
+    {
+        var prompt = LatinFont();
+        var title = new string('t', 80);
+        var artist = "DJ";
+
+        var line = SongDeletePrompt.NameLine(
+            title, artist, ConfirmPrompt.TextWidth, prompt.Object, null);
+
+        // The artist is cut to at most half first, so a short artist never shrinks
+        // the title: it shows whole after the separator and the title keeps far more
+        // than its equal-half share (29 chars at 8 px).
+        Assert.True(prompt.Object.MeasureString(line).X <= ConfirmPrompt.TextWidth);
+        Assert.EndsWith(SongDeletePrompt.NameSeparator + artist, line);
+        Assert.StartsWith(new string('t', 30), line);
+    }
+
     // ---------- Line 2 by reason, singular and plural ----------
 
     [Theory]
