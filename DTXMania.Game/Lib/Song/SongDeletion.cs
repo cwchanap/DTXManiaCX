@@ -264,8 +264,7 @@ namespace DTXMania.Game.Lib.Song
             catch (Exception)
             {
                 // An unreadable subtree may hold another song's charts: the
-                // folder stays (conservative), and the removal names the path
-                // when it gets there.
+                // folder stays (conservative).
                 walk.ForeignChartCount++;
                 return;
             }

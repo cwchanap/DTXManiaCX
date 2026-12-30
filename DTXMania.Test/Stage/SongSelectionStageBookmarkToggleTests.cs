@@ -128,9 +128,17 @@ namespace DTXMania.Test.Stage
             var manager = new SongLibrary(new SongDatabase(dbPath));
             await manager.InitializeAsync(purgeDatabaseFirst: true);
             var db = manager.Database;
+            // Real chart files: the Bookmarks query leaves charts whose file
+            // is gone out of the rows (DTXCX-96 §3).
+            var chartsRoot = Path.Combine(Path.GetTempPath(), $"bm_persist_nav_charts_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(chartsRoot);
+            var basicPath = Path.Combine(chartsRoot, "basic.dtx");
+            var advancedPath = Path.Combine(chartsRoot, "advanced.dtx");
+            File.WriteAllText(basicPath, "#TITLE: Song\n#DLEVEL: 30\n");
+            File.WriteAllText(advancedPath, "#TITLE: Song\n#DLEVEL: 55\n");
             var seed = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Song", Artist = "A" };
-            var basic = new SongChart { Song = seed, FilePath = $"/c/{Guid.NewGuid():N}.dtx", HasDrumChart = true, DrumLevel = 30 };
-            var advanced = new SongChart { Song = seed, FilePath = $"/c/{Guid.NewGuid():N}.dtx", HasDrumChart = true, DrumLevel = 55 };
+            var basic = new SongChart { Song = seed, FilePath = basicPath, HasDrumChart = true, DrumLevel = 30 };
+            var advanced = new SongChart { Song = seed, FilePath = advancedPath, HasDrumChart = true, DrumLevel = 55 };
             using (var seedContext = db.CreateContext())
             {
                 seedContext.Songs.Add(seed);
@@ -257,6 +265,12 @@ namespace DTXMania.Test.Stage
                 manager.Dispose();
                 if (File.Exists(dbPath))
                     try { File.Delete(dbPath); } catch { }
+                try
+                {
+                    if (Directory.Exists(chartsRoot))
+                        Directory.Delete(chartsRoot, true);
+                }
+                catch { }
             }
         }
 

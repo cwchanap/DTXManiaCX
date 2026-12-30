@@ -2596,14 +2596,22 @@ namespace DTXMania.Test.Stage
         public async Task ToggleBookmark_WhenCommitCrossesScopeRetirement_ShouldPersistAndReloadRowWithDifficulty()
         {
             var dbPath = Path.Combine(Path.GetTempPath(), $"tabs_commit_nav_{Guid.NewGuid():N}.db");
+            var chartsRoot = Path.Combine(Path.GetTempPath(), $"tabs_commit_nav_charts_{Guid.NewGuid():N}");
             var manager = new SongLibrary(new SongDatabase(dbPath));
             try
             {
                 await manager.InitializeAsync(purgeDatabaseFirst: true);
                 var db = manager.Database;
+                // Real chart files: the Bookmarks query leaves charts whose
+                // file is gone out of the rows (DTXCX-96 §3).
+                Directory.CreateDirectory(chartsRoot);
+                var basicPath = Path.Combine(chartsRoot, "basic.dtx");
+                var advancedPath = Path.Combine(chartsRoot, "advanced.dtx");
+                File.WriteAllText(basicPath, "#TITLE: Song\n#DLEVEL: 30\n");
+                File.WriteAllText(advancedPath, "#TITLE: Song\n#DLEVEL: 55\n");
                 var seed = new SongEntity { Title = "Song", Artist = "A" };
-                var basic = new SongChart { Song = seed, FilePath = $"/c/{Guid.NewGuid():N}.dtx", HasDrumChart = true, DrumLevel = 30 };
-                var advanced = new SongChart { Song = seed, FilePath = $"/c/{Guid.NewGuid():N}.dtx", HasDrumChart = true, DrumLevel = 55 };
+                var basic = new SongChart { Song = seed, FilePath = basicPath, HasDrumChart = true, DrumLevel = 30 };
+                var advanced = new SongChart { Song = seed, FilePath = advancedPath, HasDrumChart = true, DrumLevel = 55 };
                 using (var seedContext = db.CreateContext())
                 {
                     seedContext.Songs.Add(seed);
@@ -2689,6 +2697,7 @@ namespace DTXMania.Test.Stage
                 manager.Dispose();
                 SqliteTestPools.ClearForFile(dbPath);
                 try { File.Delete(dbPath); } catch { /* ignore */ }
+                try { Directory.Delete(chartsRoot, true); } catch { /* ignore */ }
             }
         }
 

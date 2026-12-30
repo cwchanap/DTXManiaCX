@@ -555,10 +555,13 @@ public sealed class SongDeletionTests : IDisposable
 
         if (SongPathIdentity.IsCaseSensitive)
         {
-            // Linux: SONG.DTX is another file that is not there; the disk's
-            // song.dtx counts as foreign and keeps the folder.
+            // Linux: the library's SONG.DTX names nothing on disk, so the
+            // stale-set.def check fails before any walk: only the plan's
+            // chart goes and the folder stays, with nothing counted as
+            // foreign.
             Assert.NotNull(plan);
             Assert.False(plan!.DeletesWholeFolder);
+            Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
             Assert.Equal(new[] { P("Pack", "SONG.DTX") }, plan.Files);
         }
         else

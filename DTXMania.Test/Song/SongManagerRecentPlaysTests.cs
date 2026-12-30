@@ -16,10 +16,13 @@ namespace DTXMania.Test.Song
     {
         private readonly SongLibrary _manager;
         private readonly string _dbPath;
+        private readonly string _chartsRoot;
 
         public SongManagerRecentPlaysTests()
         {
             _dbPath = Path.Combine(Path.GetTempPath(), $"mgr_recent_{Guid.NewGuid()}.db");
+            _chartsRoot = Path.Combine(Path.GetTempPath(), $"mgr_recent_charts_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_chartsRoot);
             _manager = new SongLibrary(new SongDatabase(_dbPath));
         }
 
@@ -30,6 +33,21 @@ namespace DTXMania.Test.Song
             {
                 try { File.Delete(_dbPath); } catch { /* ignore */ }
             }
+            try
+            {
+                if (Directory.Exists(_chartsRoot))
+                    Directory.Delete(_chartsRoot, true);
+            }
+            catch { /* ignore */ }
+        }
+
+        // A chart that really exists on disk: the Recent query leaves charts
+        // whose file is gone out of the ranking and the rows (DTXCX-96 §3).
+        private string NewChartFile()
+        {
+            var path = Path.Combine(_chartsRoot, $"{Guid.NewGuid():N}.dtx");
+            File.WriteAllText(path, "#TITLE: T\n#DLEVEL: 30\n");
+            return path;
         }
 
         [Fact]
@@ -42,7 +60,7 @@ namespace DTXMania.Test.Song
             async Task AddAndPlay(string title)
             {
                 var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = title, Artist = "A" };
-                var chart = new SongChart { FilePath = $"/c/{Guid.NewGuid():N}.dtx", HasDrumChart = true, DrumLevel = 30 };
+                var chart = new SongChart { FilePath = NewChartFile(), HasDrumChart = true, DrumLevel = 30 };
                 await db.SeedSongAsync(song, chart);
                 var stored = (await new SongCatalogStore(db).GetSongsAsync()).Single(s => s.Title == title);
                 await new SongScoreStore(db).UpdateScoreAsync(stored.Charts.Single().Id, EInstrumentPart.DRUMS, CreateSummary(100, pitchSemitones: 0, score: 100000));
@@ -157,7 +175,7 @@ namespace DTXMania.Test.Song
             };
             var chart = new SongChart
             {
-                FilePath = $"/c/{Guid.NewGuid():N}.dtx",
+                FilePath = NewChartFile(),
                 HasDrumChart = true,
                 DrumLevel = 60,
             };

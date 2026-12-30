@@ -51,7 +51,8 @@ namespace DTXMania.Game.Lib.Song
                 Task<SongEnumerationBatch>>? buildEnumerationBatchAsync = null,
             Action<SongEnumerationBatch, IReadOnlyDictionary<string, SongChart>>? finalizePendingNodes = null,
             Action<SongEnumerationBatch>? publishEnumeration = null,
-            Func<string[], Task<SongDatabaseHierarchy?>>? prepareHierarchyFromDatabaseOnceAsync = null)
+            Func<string[], Task<SongDatabaseHierarchy?>>? prepareHierarchyFromDatabaseOnceAsync = null,
+            Func<string[], SongDeletion>? createSongDeletion = null)
         {
             _database = database ?? throw new ArgumentNullException(nameof(database));
             // Both stores share the same non-null database instance (HPA-801).
@@ -113,6 +114,11 @@ namespace DTXMania.Game.Lib.Song
             PrepareHierarchyFromDatabaseOnceCoreAsync =
                 prepareHierarchyFromDatabaseOnceAsync
                 ?? PrepareHierarchyFromDatabaseOnceAsync;
+            // The deleter is built per delete with the roots published at that
+            // time; tests inject failures around real temp folders through the
+            // same seam (DTXCX-96 section 3).
+            _createSongDeletion = createSongDeletion
+                ?? (roots => new SongDeletion(roots, BundledSongsRoot));
         }
 
         #region Private Fields
@@ -207,6 +213,8 @@ namespace DTXMania.Game.Lib.Song
         internal Func<string[], Task<SongDatabaseHierarchy?>>
             PrepareHierarchyFromDatabaseOnceCoreAsync
         { get; }
+
+        private readonly Func<string[], SongDeletion> _createSongDeletion;
 
         // Initialization state tracking
         private bool _isInitialized = false;
@@ -404,6 +412,98 @@ namespace DTXMania.Game.Lib.Song
                 await BuildHierarchyFromDatabaseOnceAsync(searchPaths, capturedVersion)
                     .ConfigureAwait(false);
             }
+        }
+
+        /// <summary>
+        /// Deletes one library song with a confirmed <see cref="SongDeletionPlan"/>
+        /// and rebuilds the list from the database (DTXCX-96 section 3). Holds
+        /// the same slot as a scan: a scan or another delete running makes this
+        /// answer busy without touching a file, and a scan started while the
+        /// delete runs gets the busy answer it already knows. The rebuild runs
+        /// whether the removal went or not, so the list matches the disk; a
+        /// score saved while it read the database drops its publication, and it
+        /// builds once more for exactly that reason. When the library cannot
+        /// be built at all, the delete ends with a false
+        /// <see cref="SongLibraryDeleteResult.ListRefreshed"/>.
+        /// </summary>
+        internal async Task<SongLibraryDeleteResult> DeleteSongAsync(
+            SongListNode song,
+            SongDeletionPlan confirmedPlan)
+        {
+            ArgumentNullException.ThrowIfNull(song);
+            ArgumentNullException.ThrowIfNull(confirmedPlan);
+
+            if (!TryBeginEnumeration(CancellationToken.None, out var linked))
+                return SongLibraryDeleteResult.LibraryBusy;
+
+            try
+            {
+                var removal = await _createSongDeletion(GetCurrentSearchPathsSnapshot())
+                    .ExecuteAsync(song, confirmedPlan)
+                    .ConfigureAwait(false);
+
+                var refreshed = await RebuildAfterDeleteAsync().ConfigureAwait(false);
+                return new SongLibraryDeleteResult(
+                    SongLibraryDeleteStatus.Executed,
+                    removal.Outcome,
+                    removal.FileName,
+                    refreshed);
+            }
+            finally
+            {
+                EndEnumeration(linked);
+            }
+        }
+
+        /// <summary>
+        /// Rebuilds the published tree from the database inside the scan's
+        /// slot. False when the database hierarchy cannot be built at all.
+        /// </summary>
+        private async Task<bool> RebuildAfterDeleteAsync()
+        {
+            string[] searchPaths;
+            long capturedVersion;
+            lock (_lockObject)
+            {
+                // One critical section, as in RefreshSongListFromDatabaseAsync:
+                // the commit-time version check must pair with the roots it
+                // was captured beside.
+                searchPaths = _currentSearchPaths.ToArray();
+                capturedVersion = _publicationVersion;
+            }
+            if (searchPaths.Length == 0)
+                return true;
+
+            var hierarchy = await PrepareHierarchyFromDatabaseOnceCoreAsync(searchPaths)
+                .ConfigureAwait(false);
+            if (hierarchy == null)
+                return false;
+
+            if (PublishDatabaseHierarchy(
+                    hierarchy.RootNodes,
+                    hierarchy.ActiveRoots,
+                    hierarchy.ActiveChartCount,
+                    capturedVersion))
+                return true;
+
+            // A score saved while the rebuild read the database published a
+            // variant and bumped the version, so the commit gate dropped this
+            // publication — the deleted song would stay in the list. Build
+            // again, only for that reason.
+            lock (_lockObject)
+            {
+                capturedVersion = _publicationVersion;
+            }
+            hierarchy = await PrepareHierarchyFromDatabaseOnceCoreAsync(searchPaths)
+                .ConfigureAwait(false);
+            if (hierarchy == null)
+                return false;
+            PublishDatabaseHierarchy(
+                hierarchy.RootNodes,
+                hierarchy.ActiveRoots,
+                hierarchy.ActiveChartCount,
+                capturedVersion);
+            return true;
         }
 
         #endregion
@@ -809,7 +909,12 @@ namespace DTXMania.Game.Lib.Song
                 hierarchy.ActiveChartCount);
         }
 
-        private void PublishDatabaseHierarchy(
+        /// <summary>
+        /// Commits a prepared hierarchy. False when the commit-time version
+        /// check dropped it — a scan, empty-library publication or score-save
+        /// publication committed while the hierarchy was being prepared.
+        /// </summary>
+        private bool PublishDatabaseHierarchy(
             IReadOnlyList<SongListNode> rootNodes,
             IReadOnlyList<string> activeRoots,
             int activeChartCount,
@@ -827,7 +932,7 @@ namespace DTXMania.Game.Lib.Song
                 {
                     _logger.LogInformation(
                         "Skipping database hierarchy publication: published version changed during prepare");
-                    return;
+                    return false;
                 }
 
                 _rootSongs.Clear();
@@ -840,12 +945,13 @@ namespace DTXMania.Game.Lib.Song
                 disposed = _disposed;
             }
 
-            if (disposed) return;
+            if (disposed) return true;
             SafeInvoke(
                 SongLibraryPublished,
                 this,
                 new SongLibraryPublishedEventArgs(snapshot),
                 nameof(SongLibraryPublished));
+            return true;
         }
 
         #endregion
@@ -1327,6 +1433,43 @@ namespace DTXMania.Game.Lib.Song
         public int ProcessedCount { get; set; }
         public int DiscoveredSongs { get; set; }
         public string CurrentDirectory { get; set; } = "";
+    }
+
+    /// <summary>How one <see cref="SongLibrary.DeleteSongAsync"/> run ended.</summary>
+    internal enum SongLibraryDeleteStatus
+    {
+        /// <summary>A scan or another delete held the slot; no file was touched.</summary>
+        LibraryBusy,
+
+        /// <summary>The confirmed plan ran; see the outcome and refresh facts.</summary>
+        Executed,
+    }
+
+    /// <summary>
+    /// The end state of one library delete: whether it ran, how the removal
+    /// ended, and whether the published list was rebuilt afterwards
+    /// (DTXCX-96 section 3).
+    /// </summary>
+    /// <param name="Status">Busy (nothing happened) or executed.</param>
+    /// <param name="Outcome">The removal's end state; FilesChanged when busy.</param>
+    /// <param name="FileName">The path that could not be deleted, when Failed.</param>
+    /// <param name="ListRefreshed">
+    /// Whether the published list was rebuilt; false says the list could not
+    /// be refreshed and the stage keeps its delete limits until one can.
+    /// </param>
+    internal sealed record SongLibraryDeleteResult(
+        SongLibraryDeleteStatus Status,
+        SongDeletionOutcome Outcome,
+        string? FileName,
+        bool ListRefreshed)
+    {
+        /// <summary>The answer while a scan or another delete holds the slot.</summary>
+        internal static readonly SongLibraryDeleteResult LibraryBusy =
+            new(
+                SongLibraryDeleteStatus.LibraryBusy,
+                SongDeletionOutcome.FilesChanged,
+                null,
+                ListRefreshed: false);
     }
 
     #endregion
