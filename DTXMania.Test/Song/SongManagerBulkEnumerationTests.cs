@@ -1421,11 +1421,13 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
                     SongPathIdentity.Normalize(
                         Path.Combine(inactiveRoot, $"d{i}/inactive.dtx")),
                     50);
+                TouchChartFile(inactiveChart.FilePath);
                 inactiveChart.Scores.Add(CreatePlayedScore(now.AddMilliseconds(-(i + 1))));
                 var activeChart = CreatePersistedChart(
                     SongPathIdentity.Normalize(
                         Path.Combine(activeRoot, $"d{i}/active.dtx")),
                     50);
+                TouchChartFile(activeChart.FilePath);
                 activeChart.Scores.Add(CreatePlayedScore(now.AddYears(-1).AddDays(-i)));
                 decoy.Charts.Add(inactiveChart);
                 decoy.Charts.Add(activeChart);
@@ -1445,6 +1447,7 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
                 SongPathIdentity.Normalize(
                     Path.Combine(activeRoot, "target/active.dtx")),
                 60);
+            TouchChartFile(targetChart.FilePath);
             targetChart.Scores.Add(CreatePlayedScore(now.AddMinutes(-1)));
             target.Charts.Add(targetChart);
             context.Songs.Add(target);
@@ -4486,6 +4489,22 @@ public sealed class SongManagerBulkEnumerationTests : IDisposable
             LastPlayedAt = playedAt,
             PlayCount = 1
         };
+
+    /// <summary>
+    /// A chart file for a path seeded straight into the database: the Recent
+    /// and Bookmarks queries leave charts whose file is gone out of the
+    /// ranking and the rows (DTXCX-96 §3), so their files must exist.
+    /// </summary>
+    private void TouchChartFile(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, new[]
+        {
+            "#TITLE: Fixture",
+            "#ARTIST: Fixture Artist",
+            "#DLEVEL: 50",
+        });
+    }
 
     private sealed record PersistedChartSnapshot(
         int SongId,

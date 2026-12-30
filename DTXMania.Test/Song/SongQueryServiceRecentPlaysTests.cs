@@ -15,10 +15,13 @@ namespace DTXMania.Test.Song
     {
         private readonly SongDatabase _db;
         private readonly string _dbPath;
+        private readonly string _chartsRoot;
 
         public SongQueryServiceRecentPlaysTests()
         {
             _dbPath = Path.Combine(Path.GetTempPath(), $"recent_db_{Guid.NewGuid()}.db");
+            _chartsRoot = Path.Combine(Path.GetTempPath(), $"recent_charts_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_chartsRoot);
             _db = new SongDatabase(_dbPath);
         }
 
@@ -29,6 +32,12 @@ namespace DTXMania.Test.Song
             {
                 try { File.Delete(_dbPath); } catch { /* ignore */ }
             }
+            try
+            {
+                if (Directory.Exists(_chartsRoot))
+                    Directory.Delete(_chartsRoot, true);
+            }
+            catch { /* ignore */ }
         }
 
         // One played PerformanceSummary: a cleared run whose save stamps
@@ -72,6 +81,28 @@ namespace DTXMania.Test.Song
             var chartId = stored.Charts.Single().Id;
             await new SongScoreStore(_db).UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, CreatePlaySummary(100000));
             return stored.Id;
+        }
+
+        // A chart on disk: the Recent queries leave charts whose file is gone
+        // out of the ranking and the rows (DTXCX-96 section 3).
+        private string NewChartFile()
+        {
+            var path = Path.Combine(_chartsRoot, $"{Guid.NewGuid():N}.dtx");
+            File.WriteAllText(path, "#TITLE: T\n#DLEVEL: 30\n");
+            return path;
+        }
+
+        // Adds a song with one real chart file and records a play; returns the
+        // chart id and its file path so a test can delete the file.
+        private async Task<(int ChartId, string FilePath)> AddPlayedSongWithFileAsync(string title)
+        {
+            var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = title, Artist = "A" };
+            var chart = new SongChart { FilePath = NewChartFile(), HasDrumChart = true, DrumLevel = 30 };
+            await _db.SeedSongAsync(song, chart);
+            var stored = (await new SongCatalogStore(_db).GetSongsAsync()).Single(s => s.Title == title);
+            var chartId = stored.Charts.Single().Id;
+            await new SongScoreStore(_db).UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, CreatePlaySummary(100000));
+            return (chartId, chart.FilePath);
         }
 
         [Fact]
@@ -187,6 +218,57 @@ namespace DTXMania.Test.Song
             var recent = await CreateQueryService().GetRecentlyPlayedSongsAsync(limit);
 
             Assert.Empty(recent);
+        }
+
+        // After the latest song is deleted, Recent with a limit of 1 shows the
+        // second one (DTXCX-96 section 3).
+        [Fact]
+        public async Task GetRecentlyPlayedNodesAsync_WhenTheLatestSongIsDeleted_ShouldShowTheNextOne()
+        {
+            await _db.InitializeDatabaseAsync();
+            await AddPlayedSongWithFileAsync("First");
+            await Task.Delay(50);
+            var latest = await AddPlayedSongWithFileAsync("Second");
+
+            File.Delete(latest.FilePath);
+
+            var nodes = await CreateQueryService().GetRecentlyPlayedNodesAsync(limit: 1);
+
+            Assert.Single(nodes);
+            Assert.Equal("First", nodes[0].Title);
+        }
+
+        // A deleted chart that was played last no longer ranks its song first:
+        // the song's recency falls back to its remaining charts (DTXCX-96 section 3).
+        [Fact]
+        public async Task GetRecentlyPlayedNodesAsync_WhenADeletedChartWasPlayedLast_ShouldNotRankItsSongFirst()
+        {
+            await _db.InitializeDatabaseAsync();
+            var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = "Multi", Artist = "A" };
+            var bas = new SongChart { Song = song, FilePath = NewChartFile(), HasDrumChart = true, DrumLevel = 30 };
+            var adv = new SongChart { Song = song, FilePath = NewChartFile(), HasDrumChart = true, DrumLevel = 60 };
+            using (var ctx = _db.CreateContext())
+            {
+                ctx.Songs.Add(song);
+                ctx.SongCharts.AddRange(bas, adv);
+                await ctx.SaveChangesAsync();
+            }
+            var charts = (await new SongCatalogStore(_db).GetSongsAsync()).Single(s => s.Title == "Multi")
+                .Charts.OrderBy(c => c.DrumLevel).ToArray();
+            var scoreStore = new SongScoreStore(_db);
+            await scoreStore.UpdateScoreAsync(charts[0].Id, EInstrumentPart.DRUMS, CreatePlaySummary(50000));
+            await Task.Delay(50);
+            await AddPlayedSongWithFileAsync("Other");
+            await Task.Delay(50);
+            // The multi song's second chart was played last, then deleted.
+            await scoreStore.UpdateScoreAsync(charts[1].Id, EInstrumentPart.DRUMS, CreatePlaySummary(90000));
+            File.Delete(adv.FilePath);
+
+            var nodes = await CreateQueryService().GetRecentlyPlayedNodesAsync(20);
+
+            Assert.Equal(new[] { "Other", "Multi" }, nodes.Select(node => node.Title).ToArray());
+            Assert.Single(nodes[1].DatabaseSong!.Charts);
+            Assert.Equal(bas.FilePath, nodes[1].DatabaseSong!.Charts.Single().FilePath);
         }
     }
 }

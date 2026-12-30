@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song.Entities;
@@ -73,7 +74,14 @@ namespace DTXMania.Game.Lib.Song
                     .ConfigureAwait(false);
             }
 
-            var songs = await GetRecentlyPlayedSongsAsync(limit, 0, activeChartIds)
+            // Charts whose file is gone leave the ranking before it runs
+            // (DTXCX-96 section 3): a deleted chart that was played last must
+            // not rank its song first.
+            var missingChartIds = await GetPlayedChartIdsWithMissingFilesAsync()
+                .ConfigureAwait(false);
+
+            var songs = await GetRecentlyPlayedSongsAsync(
+                    limit, 0, activeChartIds, missingChartIds)
                 .ConfigureAwait(false);
             var nodes = new List<SongListNode>(songs.Count);
             AppendActiveNodes(songs, roots, limit, ref nodes);
@@ -195,7 +203,8 @@ namespace DTXMania.Game.Lib.Song
         internal async Task<List<SongEntity>> GetRecentlyPlayedSongsAsync(
             int limit = 20,
             int skip = 0,
-            IReadOnlyCollection<int>? activeChartIds = null)
+            IReadOnlyCollection<int>? activeChartIds = null,
+            IReadOnlyCollection<int>? missingChartIds = null)
         {
             if (limit <= 0) return new List<SongEntity>();
 
@@ -213,6 +222,8 @@ namespace DTXMania.Game.Lib.Song
                 // for large libraries. EF.Parameter forces the single JSON
                 // parameter (json_each) translation for this unbounded set.
                 scores = scores.Where(s => EF.Parameter(activeChartIds).Contains(s.ChartId));
+            if (missingChartIds is { Count: > 0 })
+                scores = scores.Where(s => !EF.Parameter(missingChartIds).Contains(s.ChartId));
             var orderedIds = await scores
                 .Select(s => new { s.Chart.SongId, s.LastPlayedAt })
                 .GroupBy(s => s.SongId)
@@ -291,6 +302,32 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
+        /// Chart IDs that carry a recorded play but whose chart file no longer
+        /// exists on disk (DTXCX-96 section 3): their scores leave the Recent
+        /// ranking before it runs, so a deleted chart that was played last
+        /// cannot rank its song first. Only played charts are checked, so a
+        /// large unplayed library costs nothing.
+        /// </summary>
+        private async Task<IReadOnlyList<int>> GetPlayedChartIdsWithMissingFilesAsync()
+        {
+            using var context = _database.CreateContext();
+            var playedPaths = await context.SongScores
+                .Where(score => score.LastPlayedAt != null)
+                .Select(score => new { score.ChartId, score.Chart.FilePath })
+                .Distinct()
+                .ToListAsync()
+                .ConfigureAwait(false);
+
+            var missing = new List<int>();
+            foreach (var played in playedPaths)
+            {
+                if (played.FilePath == null || !File.Exists(played.FilePath))
+                    missing.Add(played.ChartId);
+            }
+            return missing;
+        }
+
+        /// <summary>
         /// Returns all bookmarked songs ordered alphabetically by Title (Id as a stable
         /// tiebreak). Each Song has its Charts and the charts' Scores eagerly loaded so
         /// callers can build fully-populated SongListNodes, mirroring
@@ -309,16 +346,17 @@ namespace DTXMania.Game.Lib.Song
                 .ToListAsync();
         }
 
-        private SongChart[] GetActiveCharts(SongEntity song) =>
-            GetActiveCharts(song, _currentSearchPathsSnapshot());
-
+        // Rows never offer charts whose file is gone (DTXCX-96 section 3):
+        // after a partly failed delete a tab keeps only what is still on disk
+        // until it loads again.
         private static SongChart[] GetActiveCharts(SongEntity song, string[] roots)
         {
             var charts = song.Charts?.ToArray() ?? Array.Empty<SongChart>();
             if (roots.Length == 0)
-                return charts;
+                return charts.Where(chart => File.Exists(chart.FilePath)).ToArray();
 
             return charts.Where(chart =>
+                File.Exists(chart.FilePath) &&
                 SongPathIdentity.TryNormalize(
                     chart.FilePath,
                     out var normalized) &&

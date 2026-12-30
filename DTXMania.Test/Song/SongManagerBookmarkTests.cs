@@ -15,10 +15,13 @@ namespace DTXMania.Test.Song
     {
         private readonly SongLibrary _manager;
         private readonly string _dbPath;
+        private readonly string _chartsRoot;
 
         public SongManagerBookmarkTests()
         {
             _dbPath = Path.Combine(Path.GetTempPath(), $"mgr_bookmark_{Guid.NewGuid()}.db");
+            _chartsRoot = Path.Combine(Path.GetTempPath(), $"mgr_bookmark_charts_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_chartsRoot);
             _manager = new SongLibrary(new SongDatabase(_dbPath));
         }
 
@@ -29,6 +32,12 @@ namespace DTXMania.Test.Song
             {
                 try { File.Delete(_dbPath); } catch { /* ignore */ }
             }
+            try
+            {
+                if (Directory.Exists(_chartsRoot))
+                    Directory.Delete(_chartsRoot, true);
+            }
+            catch { /* ignore */ }
         }
 
         /// <summary>
@@ -39,10 +48,21 @@ namespace DTXMania.Test.Song
         /// </summary>
         private SongDatabase ManagerDatabaseService => _manager.Database;
 
+        /// <summary>
+        /// A chart that really exists on disk: the Bookmarks query leaves
+        /// charts whose file is gone out of the rows (DTXCX-96 §3).
+        /// </summary>
+        private string NewChartFile()
+        {
+            var path = Path.Combine(_chartsRoot, $"{Guid.NewGuid():N}.dtx");
+            File.WriteAllText(path, "#TITLE: T\n#DLEVEL: 30\n");
+            return path;
+        }
+
         private async Task<int> AddSong(SongDatabase db, string title)
         {
             var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = title, Artist = "A" };
-            var chart = new SongChart { FilePath = $"/c/{Guid.NewGuid():N}.dtx", HasDrumChart = true, DrumLevel = 30 };
+            var chart = new SongChart { FilePath = NewChartFile(), HasDrumChart = true, DrumLevel = 30 };
             await db.SeedSongAsync(song, chart);
             return (await new SongCatalogStore(db).GetSongsAsync()).Single(s => s.Title == title).Id;
         }
