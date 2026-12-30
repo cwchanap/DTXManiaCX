@@ -47,6 +47,7 @@ public sealed class SongDeletionTests : IDisposable
 
         Assert.NotNull(plan);
         Assert.True(plan!.DeletesWholeFolder);
+        Assert.Equal(SongDeletionReason.WholeFolder, plan.Reason);
         Assert.Equal(folder, plan.Folder);
         Assert.Equal(1, plan.ChartCount);
         Assert.Equal(3, plan.FileCount);
@@ -134,6 +135,7 @@ public sealed class SongDeletionTests : IDisposable
 
         Assert.NotNull(plan);
         Assert.False(plan!.DeletesWholeFolder);
+        Assert.Equal(SongDeletionReason.FolderHasOtherCharts, plan.Reason);
         Assert.Equal(new[] { P("Both", "a.dtx") }, plan.Files);
 
         var result = await Deletion().ExecuteAsync(songA, plan);
@@ -201,6 +203,7 @@ public sealed class SongDeletionTests : IDisposable
 
         Assert.NotNull(plan);
         Assert.False(plan!.DeletesWholeFolder);
+        Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
 
         var result = await Deletion().ExecuteAsync(song, plan);
 
@@ -256,7 +259,7 @@ public sealed class SongDeletionTests : IDisposable
     }
 
     [Fact]
-    public async Task UnreadableChartBesideTheSong_ShouldKeepTheFolder()
+    public void UnreadableChartBesideTheSong_ShouldKeepTheFolder()
     {
         Dir("Song");
         WriteDtx(P("Song", "song.dtx"));
@@ -287,6 +290,8 @@ public sealed class SongDeletionTests : IDisposable
 
         Assert.NotNull(plan);
         Assert.False(plan!.DeletesWholeFolder);
+        // The pack itself holds Song2's chart, so it has other charts.
+        Assert.Equal(SongDeletionReason.FolderHasOtherCharts, plan.Reason);
         Assert.Equal(new[] { P("Pack", "Song1", "chart1.dtx") }, plan.Files);
 
         var result = await Deletion().ExecuteAsync(song, plan);
@@ -317,6 +322,8 @@ public sealed class SongDeletionTests : IDisposable
 
         Assert.NotNull(plan);
         Assert.False(plan!.DeletesWholeFolder);
+        // The stale set.def leaves the folder with no other charts to name.
+        Assert.Equal(SongDeletionReason.FolderStays, plan.Reason);
         Assert.Equal(new[] { P("Pack", "Song", "song.dtx") }, plan.Files);
 
         var result = await Deletion().ExecuteAsync(song, plan);
@@ -534,6 +541,51 @@ public sealed class SongDeletionTests : IDisposable
         Assert.True(File.Exists(P("bundledsongs", "Pack", "song.dtx")));
     }
 
+    // ---------- Casing: the walk identifies paths like the platform does ----------
+
+    [Fact]
+    public void ChartCasingDifferingFromDisk_FollowsThePlatform()
+    {
+        Dir("Pack");
+        Write(P("Pack", "set.def"), "#TITLE: The Song\n#L1FILE song.dtx\n");
+        WriteDtx(P("Pack", "song.dtx"));
+        var song = Song(P("Pack", "SONG.DTX")); // the library's casing, not the disk's
+
+        var plan = Deletion().CreatePlan(song);
+
+        if (SongPathIdentity.IsCaseSensitive)
+        {
+            // Linux: SONG.DTX is another file that is not there; the disk's
+            // song.dtx counts as foreign and keeps the folder.
+            Assert.NotNull(plan);
+            Assert.False(plan!.DeletesWholeFolder);
+            Assert.Equal(new[] { P("Pack", "SONG.DTX") }, plan.Files);
+        }
+        else
+        {
+            // Windows and macOS: the same file; the whole folder goes.
+            Assert.NotNull(plan);
+            Assert.True(plan!.DeletesWholeFolder);
+            Assert.Equal(2, plan.FileCount); // the set.def and the chart, each once
+        }
+    }
+
+    [Fact]
+    public void SetDefCasingDifferingFromDisk_IsListedOnce()
+    {
+        Dir("Pack");
+        Write(P("Pack", "Set.def"), "#TITLE: The Song\n#L1FILE song.dtx\n");
+        WriteDtx(P("Pack", "song.dtx"));
+
+        var plan = Deletion().CreatePlan(Song(P("Pack", "song.dtx")));
+
+        Assert.NotNull(plan);
+        Assert.True(plan!.DeletesWholeFolder);
+        Assert.Equal(1, plan.Files.Count(path =>
+            path.EndsWith("set.def", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(2, plan.FileCount);
+    }
+
     // ---------- A root behind a link still gives a plan ----------
 
     [Fact]
@@ -652,7 +704,7 @@ public sealed class SongDeletionTests : IDisposable
 
     // ---------- Files in use: retried for up to two seconds ----------
 
-    [Fact]
+    [WindowsFileLockFact]
     public async Task FileHeldOpenForHalfASecond_ShouldBeDeletedOnceReleased()
     {
         var folder = Dir("Song");
@@ -709,7 +761,7 @@ public sealed class SongDeletionTests : IDisposable
         }
     }
 
-    /// <summary>Holds one file open for a while, as a preview read would.</summary>
+    /// <summary>Holds one file open for a while, as a preview read would. The hold itself releases the stream.</summary>
     private sealed class BlockingRead : IDisposable
     {
         private readonly FileStream? _stream;
@@ -725,13 +777,19 @@ public sealed class SongDeletionTests : IDisposable
             {
                 // POSIX ignores open handles, so the tests behind this run nowhere there.
             }
-            _hold = Task.Delay(duration);
+            // Release when the hold elapses, not at Dispose: the delete must
+            // see the handle go while the retry is still running.
+            _hold = Task.Run(async () =>
+            {
+                await Task.Delay(duration);
+                _stream?.Dispose();
+            });
         }
 
         public void Dispose()
         {
+            // Wait so no handle outlives the test's temp-folder cleanup.
             _hold.Wait();
-            _stream?.Dispose();
         }
     }
 

@@ -31,7 +31,6 @@ namespace DTXMania.Game.Lib.Song
 
         private readonly IReadOnlyList<string> _activeRoots;
         private readonly string? _bundledSongsRoot;
-        private readonly Func<string, IReadOnlyList<string>> _readSetDefCharts;
         private readonly Action<string> _deleteFile;
         private readonly Action<string> _deleteEmptyDirectory;
 
@@ -45,7 +44,6 @@ namespace DTXMania.Game.Lib.Song
         public SongDeletion(
             IEnumerable<string> activeRoots,
             string? bundledSongsRoot,
-            Func<string, IReadOnlyList<string>>? readSetDefCharts = null,
             Action<string>? deleteFile = null,
             Action<string>? deleteEmptyDirectory = null)
         {
@@ -58,7 +56,6 @@ namespace DTXMania.Game.Lib.Song
             _bundledSongsRoot = SongPathIdentity.TryNormalize(bundledSongsRoot, out var bundled)
                 ? bundled
                 : null;
-            _readSetDefCharts = readSetDefCharts ?? SongLibraryScanner.ReadSetDefReferencedCharts;
             _deleteFile = deleteFile ?? File.Delete;
             _deleteEmptyDirectory = deleteEmptyDirectory ?? (path => Directory.Delete(path, recursive: false));
         }
@@ -101,12 +98,15 @@ namespace DTXMania.Game.Lib.Song
                     "set.def",
                     File.Exists,
                     Directory.EnumerateFileSystemEntries);
-                var named = setDefPath != null ? _readSetDefCharts(setDefPath) : null;
+                var named = setDefPath != null
+                    ? SongLibraryScanner.ReadSetDefReferencedCharts(setDefPath)
+                    : null;
                 if (setDefPath == null || !NamesEveryChart(named!, charts))
                 {
                     // A stale set.def copied into the pack names other charts
-                    // or none: only the song's chart files go.
-                    return ChartsOnlyPlan(charts);
+                    // or none: only the song's chart files go, and the folder
+                    // stays with no other charts left to name.
+                    return ChartsOnlyPlan(charts, SongDeletionReason.FolderStays);
                 }
                 owningSetDefPath = SongPathIdentity.Normalize(setDefPath);
                 folder = owningDirectory;
@@ -116,13 +116,18 @@ namespace DTXMania.Game.Lib.Song
             // or holds a chart file, at any depth, that is not this song's —
             // the last rule looks at the disk, not only at the library.
             if (folder == root || IsBoxFolder(folder))
-                return ChartsOnlyPlan(charts);
+                return ChartsOnlyPlan(charts, SongDeletionReason.FolderStays);
 
-            var chartSet = new HashSet<string>(charts, SongPathIdentity.CanonicalComparer);
+            // The walk identifies paths the way the platform does: the
+            // library's chart paths and the set.def's literal casing can
+            // differ from the disk on Windows and macOS.
+            var chartSet = new HashSet<string>(charts, SongPathIdentity.LegacyAliasComparer);
+            if (owningSetDefPath != null)
+                chartSet.Add(owningSetDefPath);
             var walk = new FolderWalk();
-            WalkInto(folder, chartSet, walk, owningSetDefPath);
+            WalkInto(folder, chartSet, walk);
             if (walk.ForeignChartCount > 0)
-                return ChartsOnlyPlan(charts);
+                return ChartsOnlyPlan(charts, SongDeletionReason.FolderHasOtherCharts);
 
             return WholeFolderPlan(folder, owningSetDefPath, charts, walk);
         }
@@ -231,7 +236,7 @@ namespace DTXMania.Game.Lib.Song
 
         private static bool NamesEveryChart(IReadOnlyList<string> named, IReadOnlyList<string> charts)
         {
-            var namedSet = new HashSet<string>(named, SongPathIdentity.CanonicalComparer);
+            var namedSet = new HashSet<string>(named, SongPathIdentity.LegacyAliasComparer);
             return charts.All(namedSet.Contains);
         }
 
@@ -249,8 +254,7 @@ namespace DTXMania.Game.Lib.Song
         private static void WalkInto(
             string directory,
             HashSet<string> chartSet,
-            FolderWalk walk,
-            string? owningSetDefPath)
+            FolderWalk walk)
         {
             FileSystemInfo[] entries;
             try
@@ -259,7 +263,10 @@ namespace DTXMania.Game.Lib.Song
             }
             catch (Exception)
             {
-                // An unreadable subtree: the folder removal reports it when it gets there.
+                // An unreadable subtree may hold another song's charts: the
+                // folder stays (conservative), and the removal names the path
+                // when it gets there.
+                walk.ForeignChartCount++;
                 return;
             }
 
@@ -273,13 +280,13 @@ namespace DTXMania.Game.Lib.Song
                     // itself is removed as a link, by empty-folder delete.
                     walk.Folders.Add(path);
                     if (!isLink)
-                        WalkInto(directoryEntry.FullName, chartSet, walk, owningSetDefPath);
+                        WalkInto(directoryEntry.FullName, chartSet, walk);
                     continue;
                 }
 
                 if (!isLink)
                     walk.SizeBytes += TryFileLength(entry.FullName);
-                if (path == owningSetDefPath || chartSet.Contains(path))
+                if (chartSet.Contains(path))
                     continue;
                 walk.OtherFiles.Add(path);
                 // A supported chart file the library does not know — a new
@@ -290,7 +297,9 @@ namespace DTXMania.Game.Lib.Song
             }
         }
 
-        private static SongDeletionPlan ChartsOnlyPlan(IReadOnlyList<string> charts)
+        private static SongDeletionPlan ChartsOnlyPlan(
+            IReadOnlyList<string> charts,
+            SongDeletionReason reason)
         {
             var files = charts
                 .OrderBy(path => path, SongPathIdentity.CanonicalComparer)
@@ -303,6 +312,7 @@ namespace DTXMania.Game.Lib.Song
                 ChartCount = charts.Count,
                 FileCount = files.Length,
                 SizeBytes = files.Sum(TryFileLength),
+                Reason = reason,
             };
         }
 
@@ -321,9 +331,11 @@ namespace DTXMania.Game.Lib.Song
                 files.Add(chart);
 
             // A folder only once it is empty: children first (a child's path
-            // is strictly longer), the song's folder last.
+            // is strictly longer; the ordinal tie-break keeps equal-length
+            // siblings deterministic), the song's folder last.
             var folders = walk.Folders
                 .OrderByDescending(path => path.Length)
+                .ThenBy(path => path, StringComparer.Ordinal)
                 .ToList();
             folders.Add(folder);
 
@@ -335,6 +347,7 @@ namespace DTXMania.Game.Lib.Song
                 ChartCount = charts.Count,
                 FileCount = files.Count,
                 SizeBytes = walk.SizeBytes,
+                Reason = SongDeletionReason.WholeFolder,
             };
         }
 
@@ -378,6 +391,12 @@ namespace DTXMania.Game.Lib.Song
         /// <summary>The song's folder, or null when only the chart files go.</summary>
         public string? Folder { get; init; }
 
+        /// <summary>
+        /// Why the plan is what it is: which of spec section 5's line 2 texts
+        /// the prompt shows.
+        /// </summary>
+        public SongDeletionReason Reason { get; init; }
+
         public IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
 
         public IReadOnlyList<string> Folders { get; init; } = Array.Empty<string>();
@@ -394,11 +413,32 @@ namespace DTXMania.Game.Lib.Song
         public bool SameAs(SongDeletionPlan? other) =>
             other != null &&
             Folder == other.Folder &&
+            Reason == other.Reason &&
             ChartCount == other.ChartCount &&
             FileCount == other.FileCount &&
             SizeBytes == other.SizeBytes &&
             Files.SequenceEqual(other.Files, StringComparer.Ordinal) &&
             Folders.SequenceEqual(other.Folders, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Why the plan removes what it removes: which of spec section 5's line 2
+    /// texts the prompt shows.
+    /// </summary>
+    internal enum SongDeletionReason
+    {
+        /// <summary>The whole folder goes.</summary>
+        WholeFolder,
+
+        /// <summary>Only the song's chart files go: the folder holds a chart that is not this song's.</summary>
+        FolderHasOtherCharts,
+
+        /// <summary>
+        /// Only the song's chart files go and no other charts remain to name:
+        /// a box folder or song root keeps the folder, as does an owning
+        /// set.def above that does not name every chart of the song.
+        /// </summary>
+        FolderStays,
     }
 
     internal enum SongDeletionOutcome
