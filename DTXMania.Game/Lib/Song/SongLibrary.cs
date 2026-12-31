@@ -256,6 +256,24 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
+        /// True while the enumeration slot is held — a scan, another enumeration
+        /// or a delete is running. Read-only UI signal: song select offers no
+        /// delete prompt while the library is loading (DTXCX-96 spec section
+        /// 5); the execution-time busy check stays in
+        /// <see cref="DeleteSongAsync"/>.
+        /// </summary>
+        public bool IsEnumerationBusy
+        {
+            get
+            {
+                lock (_lockObject)
+                {
+                    return _enumCancellation != null;
+                }
+            }
+        }
+
+        /// <summary>
         /// The one database this library owns. Initialized by Startup via
         /// <see cref="InitializeAsync"/>; <c>CreateContext</c> rejects use until then.
         /// </summary>

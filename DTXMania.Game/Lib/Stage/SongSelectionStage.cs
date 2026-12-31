@@ -169,10 +169,13 @@ namespace DTXMania.Game.Lib.Stage
         private string? _deletingSongIdentity;
         private int? _deletingSongId;
 
-        // The delete ran but the list could not be refreshed: the song cannot start and
-        // its preview does not start until a newer library than this version is shown.
-        private readonly record struct DeleteLimit(string SongIdentity, long SnapshotVersion);
-        private DeleteLimit? _deleteLimit;
+        // Deletes whose files went but whose list could not be refreshed (or whose
+        // worker failed outright): until a library that no longer contains the song is
+        // shown, it cannot start and its preview does not start (spec section 3).
+        // Keyed by the song's stable identity; earlier unresolved entries survive later
+        // deletions, and only a successful hierarchy replacement that dropped the song
+        // resolves one — a score-only publication bumping the version does not.
+        private readonly HashSet<string> _deleteLimits = new(StringComparer.Ordinal);
 
         // The active tab's rows from before a refresh that may remove the selected row
         // (the open folder's list and every list outside it), captured at reconciliation;
@@ -1267,11 +1270,6 @@ namespace DTXMania.Game.Lib.Stage
             }
 
             _intake.Commit(publishedVersion);
-
-            // A delete limit left by a failed refresh is dead once a newer library than
-            // the one it saw is shown (spec section 3: the limits end with it).
-            if (_deleteLimit is { } staleLimit && publishedVersion > staleLimit.SnapshotVersion)
-                _deleteLimit = null;
         }
 
         private void ReconcileLibrarySnapshot(SongLibrarySnapshot snapshot)
@@ -1301,6 +1299,11 @@ namespace DTXMania.Game.Lib.Stage
             {
                 ReconcileLibrarySnapshotCore(snapshot, navigationPaths, previousSelectionIdentity);
                 _libraryPublicationReconcileFailed = false;
+                // A delete restriction is dead once a library that no longer contains the
+                // song is shown (spec section 3): a score-only publication keeps the song
+                // and keeps the restriction; a successful hierarchy replacement that
+                // dropped it resolves it. A failed reconciliation prunes nothing.
+                PruneResolvedDeleteLimits();
             }
             catch (Exception reconciliationFailure)
             {
@@ -1683,6 +1686,12 @@ namespace DTXMania.Game.Lib.Stage
             if (resolution == null)
                 return PreparedFailure("The requested chart is not available in the active song library.");
 
+            // A song whose delete is owed an update look — or that an unresolved failed
+            // refresh restricts — cannot be prepared either (spec section 3: the same
+            // limits as starting it).
+            if (BlocksDeletedSong(resolution.Node))
+                return PreparedFailure("That song is being deleted.");
+
             if (!TryGetChartPreviewPath(resolution.Chart, out var previewPath))
                 return PreparedFailure("The requested chart does not declare a preview file.");
 
@@ -1730,11 +1739,21 @@ namespace DTXMania.Game.Lib.Stage
         internal (bool Success, string? Error) StartPreparedPreview()
         {
             var result = _preparedChartSelection != null && _previewController.HasLoadedSound
-                ? _previewController.StartPrepared()
+                ? StartPreparedPreviewCore()
                 : PreparedFailure("No prepared chart preview is available.");
 
             RepairPreparedSelectionStatePairing();
             return result;
+        }
+
+        private (bool Success, string? Error) StartPreparedPreviewCore()
+        {
+            // The same delete limits as starting the song (spec section 3): a prepared
+            // preview of a restricted song does not start either.
+            if (BlocksDeletedSong(_preparedChartSelection!.Node))
+                return PreparedFailure("That song is being deleted.");
+
+            return _previewController.StartPrepared();
         }
 
         internal (bool Success, string? Error) CancelPreparedChart()
@@ -2303,9 +2322,12 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Compares the rows from before the refresh with the rows now, and when the
-        /// remembered row is gone selects its neighbour instead, remembering it (spec
-        /// section 4). A null answer leaves the first-row fallback the list already applied.
+        /// Compares the rows from before the refresh with the rows the player sees now,
+        /// and when the remembered row is gone selects its neighbour instead, remembering
+        /// it (spec section 4). A null answer leaves the first-row fallback the list
+        /// already applied. The rows are projected once: the comparison reads the rows
+        /// just listed, and an answer that differs reselects in place instead of
+        /// projecting the tab again.
         /// </summary>
         private void ApplyCursorRuleAfterRefresh(CursorListLevel[]? oldLists)
         {
@@ -2316,7 +2338,7 @@ namespace DTXMania.Game.Lib.Stage
             if (remembered == null)
                 return;
 
-            var newLists = CaptureCursorLists();
+            var newLists = CaptureCursorListsAfterRefresh();
             if (newLists == null)
                 return;
 
@@ -2325,33 +2347,38 @@ namespace DTXMania.Game.Lib.Stage
                 return;
 
             _rememberedRows[_listedTab] = selected;
-            ListActiveTab();
+            // The rows are on screen; only the highlighted row moves. An identity the
+            // display cannot find (a null answer) leaves the first-row fallback applied.
+            if (FindVisibleSongByIdentity(selected) is { } row)
+                RestoreSelectedSong(row);
         }
 
         /// <summary>
-        /// The active tab's rows for the cursor rule (spec section 4): the filtered view
-        /// while it is on screen, the Recent or Bookmarks cache on the flat tabs, and on
-        /// the folder tabs the open folder's list and every list outside it, outermost
-        /// first. Null while the tab has no rows to compare.
+        /// The rows to compare against after the refresh: on Recent and Bookmarks the
+        /// displayed projection — the eligibility filter can already have dropped a row
+        /// the tab owner's raw cache still holds — and on the folder tabs the rebuilt
+        /// state, whose outer lists the screen does not show.
+        /// </summary>
+        private CursorListLevel[]? CaptureCursorListsAfterRefresh() =>
+            _tabs.ActiveTab.HasFolders() || _songListDisplay == null
+                ? CaptureCursorLists()
+                : CaptureDisplayCursorLists();
+
+        /// <summary>
+        /// The active tab's rows for the cursor rule (spec section 4) when the refresh
+        /// cannot take them from the screen: the filtered view while it is on screen,
+        /// and on the folder tabs the open folder's list and every list outside it.
+        /// Recent and Bookmarks are one flat list, so their rows are the display's —
+        /// the refresh captures them from the screen it is about to replace, never
+        /// from the tab owner's raw cache, which a drained publication can leave with
+        /// rows the displayed projection already drops.
         /// </summary>
         private CursorListLevel[]? CaptureCursorLists()
         {
             if (VisibleFilteredView is { } filtered)
                 return new[] { new CursorListLevel { Rows = filtered.Select(result => result.Node).ToList() } };
 
-            switch (_tabs.ActiveTab)
-            {
-                case SongSelectionTab.RecentPlays:
-                    return _tabs.RecentPlayNodes == null
-                        ? null
-                        : new[] { new CursorListLevel { Rows = _tabs.RecentPlayNodes } };
-                case SongSelectionTab.Bookmarks:
-                    return _tabs.BookmarkNodes == null
-                        ? null
-                        : new[] { new CursorListLevel { Rows = _tabs.BookmarkNodes } };
-                default:
-                    return BrowseCursorLists();
-            }
+            return BrowseCursorLists();
         }
 
         /// <summary>
@@ -4030,6 +4057,18 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
+            // Nothing opens while the library is loading (spec section 5): a scan or
+            // another enumeration holds the slot. The execution-time busy check stays
+            // in the library's DeleteSongAsync for a scan that starts after this.
+            if (Library.IsEnumerationBusy)
+                return;
+
+            // Fail closed: without a usable face for the body, the shared prompt cannot
+            // present the essential explanation, so no destructive confirmation is
+            // offered (the serif fallback covers the face a skin is missing).
+            if (_promptBodyFont == null && _promptBodyFallbackFont == null)
+                return;
+
             // Never on a row the player is leaving, or while rows are waiting — a tab
             // switch earlier in this update included.
             if (_songListDisplay.IsScrolling || _tabs.TabListNeedsRefresh)
@@ -4121,7 +4160,9 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// Takes a finished delete in. Harvested at the END of OnUpdate, so the delete's
-        /// limits also hold in the update in which it ends (spec section 3).
+        /// limits also hold in the update in which it ends (spec section 3). The identity
+        /// stays until every outcome below has recorded its error and restriction from
+        /// the same facts — no path clears the running delete and drops the facts.
         /// </summary>
         private void HarvestFinishedDelete()
         {
@@ -4131,23 +4172,37 @@ namespace DTXMania.Game.Lib.Stage
 
             var songIdentity = _deletingSongIdentity;
             int? songId = _deletingSongId;
-            _runningDelete = null;
-            _deletingSongIdentity = null;
-            _deletingSongId = null;
 
-            SongLibraryDeleteResult result;
+            SongLibraryDeleteResult? result = null;
+            Exception? failure = null;
             try
             {
                 result = delete.GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
-                Logger.LogWarning(ex, "Taking the song delete's result failed");
+                failure = ex;
+            }
+
+            _runningDelete = null;
+            _deletingSongIdentity = null;
+            _deletingSongId = null;
+
+            if (failure != null)
+            {
+                // Unexpected worker exception: nothing is known about the files or the
+                // list. Surface it through the error box and restrict the song until a
+                // library without it is shown (conservative); the tabs load again, whose
+                // file checks drop rows whose files are gone.
+                Logger.LogWarning(failure, "The song delete failed unexpectedly");
+                RestrictSongUntilRebuilt(songIdentity);
+                ReloadTabsAfterDelete(songId);
+                _pendingDeleteError = (SongDeletePrompt.ErrorTitle, SongDeletePrompt.RefreshFailedText);
                 return;
             }
 
             // Status FIRST: the busy sentinel reports FilesChanged without having run.
-            if (result.Status == SongLibraryDeleteStatus.LibraryBusy)
+            if (result!.Status == SongLibraryDeleteStatus.LibraryBusy)
             {
                 // A scan held the slot: nothing was deleted and the list still shows
                 // the song (spec section 3: the library reports that it is busy).
@@ -4156,25 +4211,23 @@ namespace DTXMania.Game.Lib.Stage
                 return;
             }
 
-            // Both tabs load again when a delete ends; the song's old rows leave them now,
-            // before the new rows arrive, because loading can be slow or fail. Nothing was
-            // deleted when the files changed, so nothing needs to leave.
-            if (result.Outcome is SongDeletionOutcome.Deleted or SongDeletionOutcome.Failed)
-            {
-                if (songId is > 0)
-                    _tabs.DropSongRows(songId.Value);
-                _tabs.BeginRecentPlaysLoad();
-                _tabs.RequestBookmarksRefresh();
-            }
+            // Every executed outcome reloads the tabs — FilesChanged too: the song's
+            // files changed under the prompt, so the charts the tabs still offer can be
+            // stale even though nothing was deleted by this delete.
+            ReloadTabsAfterDelete(songId);
 
-            // The first two limits end when the new library is shown; if it could not be
-            // built, they stay for that song until one is.
+            // The first two limits end when a library without the song is shown; if the
+            // rebuild did not run, they stay for that song until one is (spec section 3).
             if (!result.ListRefreshed)
             {
-                _deleteLimit = songIdentity != null
-                    ? new DeleteLimit(songIdentity, _intake.AppliedSnapshot?.Version ?? 0)
-                    : null;
-                _pendingDeleteError = (SongDeletePrompt.ErrorTitle, SongDeletePrompt.ListNotRefreshedText);
+                RestrictSongUntilRebuilt(songIdentity);
+                // Preserve the known removal facts: only a Deleted outcome says the song
+                // went; a failed delete or changed files say nothing about what is on
+                // disk now, so they get the neutral refresh-failure text.
+                _pendingDeleteError = (SongDeletePrompt.ErrorTitle,
+                    result.Outcome == SongDeletionOutcome.Deleted
+                        ? SongDeletePrompt.ListNotRefreshedText
+                        : SongDeletePrompt.RefreshFailedText);
                 return;
             }
 
@@ -4184,6 +4237,19 @@ namespace DTXMania.Game.Lib.Stage
                 SongDeletionOutcome.FilesChanged => (SongDeletePrompt.ErrorTitle, SongDeletePrompt.FilesChangedText),
                 _ => null,
             };
+        }
+
+        /// <summary>
+        /// Drops one song's old rows from the Recent and Bookmarks tabs and starts their
+        /// reloads: the song's old rows leave before the new rows arrive, because loading
+        /// can be slow or fail (spec section 3).
+        /// </summary>
+        private void ReloadTabsAfterDelete(int? songId)
+        {
+            if (songId is > 0)
+                _tabs.DropSongRows(songId.Value);
+            _tabs.BeginRecentPlaysLoad();
+            _tabs.RequestBookmarksRefresh();
         }
 
         /// <summary>
@@ -4211,8 +4277,8 @@ namespace DTXMania.Game.Lib.Stage
         /// <summary>
         /// The delete limits for one song (spec section 3): while its delete is owed an
         /// update look, and — when the list could not be refreshed afterwards — until a
-        /// newer library than the failed delete saw is shown, the song cannot be started
-        /// (also not by Random) and its preview does not start.
+        /// library that no longer contains it is shown, the song cannot be started (also
+        /// not by Random) and its preview does not start.
         /// </summary>
         private bool BlocksDeletedSong(SongListNode? row)
         {
@@ -4226,9 +4292,56 @@ namespace DTXMania.Game.Lib.Stage
             if (IsDeleteOwed && StringComparer.Ordinal.Equals(identity, _deletingSongIdentity))
                 return true;
 
-            return _deleteLimit is { } limit
-                && StringComparer.Ordinal.Equals(identity, limit.SongIdentity)
-                && (_intake.AppliedSnapshot?.Version ?? long.MaxValue) <= limit.SnapshotVersion;
+            return _deleteLimits.Contains(identity)
+                && (_intake.AppliedSnapshot is not { } snapshot
+                    || SnapshotContainsSong(snapshot, identity));
+        }
+
+        /// <summary>
+        /// Restricts one song until a library without it is shown: the delete's own
+        /// refresh failed (or its worker threw), so what the list still offers is not
+        /// known to match the disk. No-op without an identity.
+        /// </summary>
+        private void RestrictSongUntilRebuilt(string? songIdentity)
+        {
+            if (songIdentity != null)
+                _deleteLimits.Add(songIdentity);
+        }
+
+        /// <summary>
+        /// Drops the delete restrictions whose song the applied snapshot no longer
+        /// contains. Called after a successful reconciliation only; with no snapshot
+        /// applied there is nothing to resolve against.
+        /// </summary>
+        private void PruneResolvedDeleteLimits()
+        {
+            if (_deleteLimits.Count == 0 || _intake.AppliedSnapshot is not { } snapshot)
+                return;
+
+            _deleteLimits.RemoveWhere(identity => !SnapshotContainsSong(snapshot, identity));
+        }
+
+        private static bool SnapshotContainsSong(SongLibrarySnapshot snapshot, string identity)
+        {
+            foreach (var root in snapshot.RootSongs)
+            {
+                if (NodeHasIdentity(root, identity))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool NodeHasIdentity(SongListNode node, string identity)
+        {
+            if (SongSelectionCursorRule.StableIdentity(node) is { } nodeId
+                && StringComparer.Ordinal.Equals(nodeId, identity))
+            {
+                return true;
+            }
+
+            return node.Type == NodeType.Box
+                && node.Children is { } children
+                && children.Any(child => NodeHasIdentity(child, identity));
         }
 
         #endregion

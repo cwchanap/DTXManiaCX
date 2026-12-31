@@ -207,25 +207,29 @@ namespace DTXMania.Game.Lib.UI
                 titleFont.DrawString(sb, Title, new Vector2(panel.X + Padding, y), palette.TextPrimary);
 
             y = panel.Y + 66;
-            if (bodyFont != null)
+            // The body is essential (DTXCX-96 final review): when the prompt's own face
+            // was not acquired, the CJK serif draws it rather than skipping it; rows
+            // take whichever face is present as their pitch.
+            var bodyFace = bodyFont ?? bodyFallbackFont;
+            if (bodyFace != null)
             {
                 var lines = Message.Split('\n');
                 for (int i = 0; i < lines.Length; i++)
                 {
                     // The prompt's own face when it can draw the line, the CJK serif
-                    // otherwise; rows keep the prompt font's pitch either way.
-                    var rowTop = LineRow(i, y, bodyFont.LineSpacing);
+                    // otherwise; rows keep the pitch face's pitch either way.
+                    var rowTop = LineRow(i, y, bodyFace.LineSpacing);
                     var lineFont = DisplayText.SelectFont(lines[i], bodyFont, bodyFallbackFont);
-                    var top = ReferenceEquals(lineFont, bodyFont)
+                    var top = ReferenceEquals(lineFont, bodyFace)
                         ? rowTop
-                        : FallbackLineTop(rowTop, bodyFont.LineSpacing, lineFont!.LineSpacing);
+                        : FallbackLineTop(rowTop, bodyFace.LineSpacing, lineFont!.LineSpacing);
                     lineFont.DrawString(sb, lines[i], new Vector2(panel.X + Padding, top), palette.TextSecondary);
                 }
                 if (!_singleButton)
                 {
                     // Own row above the buttons: it is wider than the space beside them.
-                    bodyFont.DrawString(sb, Hint,
-                        new Vector2(panel.X + Padding, ConfirmButton.Y - bodyFont.LineSpacing - 12),
+                    bodyFace.DrawString(sb, Hint,
+                        new Vector2(panel.X + Padding, ConfirmButton.Y - bodyFace.LineSpacing - 12),
                         palette.TextTertiary);
                 }
             }
