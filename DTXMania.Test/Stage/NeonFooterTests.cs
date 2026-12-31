@@ -63,6 +63,22 @@ public sealed class NeonFooterTests
         Assert.Contains("Bookmark", written);
     }
 
+    [Theory]
+    [InlineData(Keys.W, true)]
+    [InlineData(Keys.Delete, false)]
+    public void DeleteHint_ShouldOnlyShowWhileDeleteHasNoSystemCommand(Keys moveDown, bool isShown)
+    {
+        var written = new List<string>();
+        var skin = new NeonSkinMock { OnMeasureText = written.Add };
+        var fonts = NeonFontSet.TryLoad(skin.Resources.Object, null, Enum.GetValues<NeonFace>(), "song select")!;
+
+        _ = new NeonFooter(
+            fonts, new Dictionary<Keys, InputCommandType> { [moveDown] = InputCommandType.MoveDown });
+
+        Assert.Equal(isShown, written.Contains("Delete"));
+        Assert.Contains("Author", written);
+    }
+
     [Fact]
     public void ReboundKey_DefaultStillBound_ShouldBeNull()
     {

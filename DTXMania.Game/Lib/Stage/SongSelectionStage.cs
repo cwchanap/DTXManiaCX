@@ -49,6 +49,13 @@ namespace DTXMania.Game.Lib.Stage
         private IFont? _playbackProfileFont;
         // Song titles and artists in the list (UI.SongTitleFontFamily); null = _font.
         private IFont? _songTitleFont;
+        // The shared confirmation prompt's own faces (DTXCX-96): the look Title uses,
+        // loaded and released with the stage, and the CJK serif beside them for the
+        // name line. Null keeps the prompt's text undrawn, as on Title.
+        private IFont? _promptTitleFont;
+        private IFont? _promptBodyFont;
+        private IFont? _promptButtonFont;
+        private IFont? _promptBodyFallbackFont;
         private Texture2D? _whitePixel;
 
         // HPA-796: the stage owns one cached white pixel for this activation (RemoveReference
@@ -464,6 +471,15 @@ namespace DTXMania.Game.Lib.Stage
             _playbackProfileFont = TryLoadThemedFont(
                 ResolvePlaybackProfileFontFamily(roleTheme), ResolvePlaybackProfileFontSize(roleTheme));
 
+            // The delete prompt's faces (DTXCX-96), the same Title loads for its quit
+            // prompt; each is optional, and the prompt still works without its text.
+            // A family that only substituted (e.g. the serif for ShareTechMono) is
+            // refused, so a face is either right or absent.
+            _promptTitleFont = TryLoadThemedFont(ConfirmPrompt.DisplayFontFamily, ConfirmPrompt.TitleFontSize);
+            _promptBodyFont = TryLoadThemedFont(ConfirmPrompt.BodyFontFamily, ConfirmPrompt.BodyFontSize);
+            _promptButtonFont = TryLoadThemedFont(ConfirmPrompt.DisplayFontFamily, ConfirmPrompt.ButtonFontSize);
+            _promptBodyFallbackFont = TryLoadThemedFont(ConfirmPrompt.SerifFontFamily, ConfirmPrompt.SerifFontSize);
+
             // Initialize UI
             InitializeUI(uiFont);
 
@@ -565,6 +581,14 @@ namespace DTXMania.Game.Lib.Stage
             _playbackProfileFont = null;
             _songTitleFont?.RemoveReference();
             _songTitleFont = null;
+            _promptTitleFont?.RemoveReference();
+            _promptTitleFont = null;
+            _promptBodyFont?.RemoveReference();
+            _promptBodyFont = null;
+            _promptButtonFont?.RemoveReference();
+            _promptButtonFont = null;
+            _promptBodyFallbackFont?.RemoveReference();
+            _promptBodyFallbackFont = null;
 
             // Clean up DTXManiaNX background graphics (Phase 3) - using reference counting
             _headerPanelTexture?.RemoveReference();
@@ -2569,6 +2593,8 @@ namespace DTXMania.Game.Lib.Stage
                 _neonView.Draw(spriteBatch);
                 spriteBatch.Begin();
                 _uiManager?.Draw(spriteBatch, deltaTime);
+                // The delete prompt and its error box draw over everything (DTXCX-96).
+                DrawDeletePrompts(spriteBatch);
                 spriteBatch.End();
                 return;
             }
@@ -2663,8 +2689,21 @@ namespace DTXMania.Game.Lib.Stage
             if (statusMessage != null && !statusDrawsBeforeTabBar)
                 DrawStatusMessage(spriteBatch, statusMessage);
 
+            // The delete prompt and its error box draw last, over everything (DTXCX-96).
+            DrawDeletePrompts(spriteBatch);
+
             spriteBatch.End();
         }
+
+        /// <summary>
+        /// The delete confirmation and its error box, in the shared prompt look Title
+        /// uses (DTXCX-96 spec section 5), with the stage's own faces for it.
+        /// </summary>
+        private void DrawDeletePrompts(SpriteBatch spriteBatch) =>
+            SongDeletePromptRenderer.Draw(
+                spriteBatch, _whitePixel, _resourceManager?.CurrentTheme,
+                _deletePrompt, _deleteErrorBox,
+                _promptTitleFont, _promptBodyFont, _promptButtonFont, _promptBodyFallbackFont);
 
         private void UpdatePhase(double deltaTime)
         {
@@ -4027,8 +4066,8 @@ namespace DTXMania.Game.Lib.Stage
                     databaseSong?.Title ?? song.Title ?? "",
                     databaseSong?.Artist ?? "",
                     plan,
-                    _font,
-                    null),
+                    _promptBodyFont,
+                    _promptBodyFallbackFont),
                 SongDeletePrompt.ConfirmLabel,
                 acceptPads: false);
             _deletePrompt.Open();
