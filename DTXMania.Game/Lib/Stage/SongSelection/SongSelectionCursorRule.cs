@@ -81,9 +81,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
             if (row == null || index < 0)
                 return row;
 
-            var remaining = newRows.Select(StableIdentity).ToHashSet();
+            var remaining = newRows.Select(StableIdentity).OfType<string>().ToHashSet(StringComparer.Ordinal);
             return oldRows.Skip(index).Concat(oldRows.Take(index).Reverse())
                 .Select(StableIdentity)
+                .OfType<string>()
                 .FirstOrDefault(remaining.Contains);
         }
 

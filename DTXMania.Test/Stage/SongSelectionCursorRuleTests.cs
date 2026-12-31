@@ -94,6 +94,15 @@ public sealed class SongSelectionCursorRuleTests
     }
 
     [Fact]
+    public void ARandomRowThatIsStillThere_DoesNotCountAsANeighbour()
+    {
+        var oldLists = new[] { Flat(Song("A", 1), Song("B", 2), SongListNode.CreateRandomNode()) };
+        var newLists = new[] { Flat(Song("A", 1), SongListNode.CreateRandomNode()) };
+
+        Assert.Equal("song:1", Select(oldLists, newLists, "song:2"));
+    }
+
+    [Fact]
     public void TheOnlyRowLeft_HandsTheCursorToIt()
     {
         var oldLists = new[] { Flat(Song("A", 1), Song("B", 2), Song("C", 3)) };
