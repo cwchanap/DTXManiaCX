@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 
 namespace DTXMania.Game.Lib.Song
@@ -417,7 +418,8 @@ namespace DTXMania.Game.Lib.Song
 
         /// <summary>
         /// What a planned path is on disk right now: a plain file, with its
-        /// length and last write, a directory, or a link.
+        /// length, last write and SHA-256 content hash, a directory, or a
+        /// link.
         /// </summary>
         private static SongDeletionEntry DescribeEntry(string path)
         {
@@ -432,7 +434,8 @@ namespace DTXMania.Game.Lib.Song
                             path,
                             SongDeletionEntryKind.File,
                             file.Length,
-                            file.LastWriteTimeUtc.Ticks);
+                            file.LastWriteTimeUtc.Ticks,
+                            TryHashContent(path));
                 }
                 var directory = new DirectoryInfo(path);
                 if (directory.Exists)
@@ -459,6 +462,25 @@ namespace DTXMania.Game.Lib.Song
             catch (Exception)
             {
                 return 0;
+            }
+        }
+
+        /// <summary>
+        /// The file's SHA-256 content, streamed. Null when the content cannot
+        /// be read right now (locked, vanished): no hash cannot match a
+        /// readable entry's hash, so an unreadable file still counts as
+        /// changed once it becomes readable again.
+        /// </summary>
+        private static string? TryHashContent(string path)
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+                return Convert.ToHexString(SHA256.HashData(stream));
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 
@@ -489,16 +511,20 @@ namespace DTXMania.Game.Lib.Song
 
     /// <summary>
     /// One planned path as it was on disk when the plan was made: what it
-    /// is, and for a plain file its length and last write. Two plans of the
-    /// same removal must describe the same entries, so a chart rewritten
-    /// with the same length, or a folder swapped for a link, counts as a
-    /// change even when every path and count is unchanged.
+    /// is, and for a plain file its length, last write and SHA-256 content
+    /// hash. Two plans of the same removal must describe the same entries,
+    /// so a chart rewritten with the same length — where NTFS may defer the
+    /// timestamp update and leave the last write identical — or a folder
+    /// swapped for a link counts as a change even when every path and count
+    /// is unchanged. A file whose content cannot be read records no hash,
+    /// and no hash cannot match a readable entry's hash.
     /// </summary>
     internal sealed record SongDeletionEntry(
         string Path,
         SongDeletionEntryKind Kind,
         long SizeBytes,
-        long ModifiedTicks);
+        long ModifiedTicks,
+        string? ContentHash = null);
 
     /// <summary>
     /// The fixed deletion list made when the prompt opens, with the counts the
