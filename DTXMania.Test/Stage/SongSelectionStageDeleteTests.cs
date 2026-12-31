@@ -44,7 +44,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         Path.GetTempPath(), "DTXManiaCX_Tests", "SongSelectionStageDeleteTests",
         Guid.NewGuid().ToString("N"));
     private readonly string _dbPath;
-    private readonly List<Screen> _screens = new();
 
     public SongSelectionStageDeleteTests()
     {
@@ -54,8 +53,6 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var screen in _screens)
-            screen.Dispose();
         try
         {
             if (Directory.Exists(_testRoot))
@@ -163,6 +160,19 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// A stub face for the prompt's own fonts: real enough for face selection
+    /// (no fallback flag, every character covered) without a SpriteFont.
+    /// </summary>
+    private static IFont StubFont()
+    {
+        var font = new Mock<IFont>();
+        font.SetupGet(f => f.IsDefaultFontFallback).Returns(false);
+        font.SetupGet(f => f.LineSpacing).Returns(12f);
+        font.Setup(f => f.SupportsCharacter(It.IsAny<char>())).Returns(true);
+        return font.Object;
+    }
+
     /// <summary>Gates for the Recent and Bookmarks loads the tests set per phase.</summary>
     private sealed class ReloadGate
     {
@@ -199,7 +209,9 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
 
     /// <summary>
     /// The stage with its real UI and tabs over a real scanned library, driven by real
-    /// input, activated headlessly.
+    /// input, activated headlessly. <paramref name="fontResolver"/> answers the prompt
+    /// faces' 2-arg LoadFont (null resolver: every face loads as a stub); it decides
+    /// which faces a test's stage can acquire.
     /// </summary>
     private sealed class Screen : IDisposable
     {
@@ -208,7 +220,8 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             ReloadGate? gate = null,
             Func<ISound?, ISoundInstance?>? createPreviewInstance = null,
             Func<int, int>? randomCandidateIndex = null,
-            RecordingLoggerFactory? loggerFactory = null)
+            RecordingLoggerFactory? loggerFactory = null,
+            Func<string, int, IFont?>? fontResolver = null)
         {
             Library = library;
             var keyboard = new ScriptedKeyboardStateProvider();
@@ -252,6 +265,11 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             Stage.StageManager = Stages.Object;
             SetPrivateField(Stage, "_resourceManager", ResourceManager.Object);
             ResourceManager.Setup(x => x.CurrentTheme).Returns(() => null!);
+            // The prompt faces load through the 2-arg overload; the resolver decides
+            // which of them this stage can acquire (null resolver: all, as stubs —
+            // a resolver's null answer is honored, the face really failed).
+            ResourceManager.Setup(x => x.LoadFont(It.IsAny<string>(), It.IsAny<int>()))
+                .Returns<string, int>((family, size) => fontResolver == null ? StubFont() : fontResolver(family, size));
 
             Stage.Activate();
             Settle();
@@ -437,7 +455,13 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
             .OfType<SongPlayRequest>()
             .LastOrDefault()?.Song.Title;
 
-        public void Dispose() => Input.Dispose();
+        public void Dispose()
+        {
+            // Deactivates (releasing the stage's fonts, sounds and UI) when still active,
+            // then drains pending bookmark writes; the input manager last.
+            Stage.Dispose();
+            Input.Dispose();
+        }
     }
 
     /// <summary>A library scanned over the songs root, with optional seams.</summary>
@@ -718,7 +742,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await entered.Task;
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.NotNull(screen.DeleteTask);
 
         screen.Select("SongB");
@@ -949,7 +973,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         StubPreviewSounds(screen.ResourceManager);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await entered.Task;
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         // Enter does not start it, Random does not start it, and its preview does not load.
         screen.Select("SongA");
@@ -1002,7 +1026,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var screen = new Screen(library);
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await entered.Task;
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         screen.Stage.Deactivate();
         release.TrySetResult();
@@ -1042,10 +1066,12 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.WaitForDeleteTakenIn();
 
         // The list was not refreshed: the song is still on it and blocked, and the
-        // error says so.
+        // error says so. The files went (nothing gated them), so the message keeps
+        // that removal fact (finding 10).
         Assert.Contains("SongB", screen.Titles);
         Assert.NotNull(screen.ErrorBox);
         Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        Assert.Equal(SongDeletePrompt.ListNotRefreshedText, screen.ErrorBox.Message);
         Assert.Contains(SongDeletePrompt.ListShowsWhatIsLeft, screen.ErrorBox.Message);
         screen.Tap(Keys.Enter); // close the error box
         Assert.Null(screen.ErrorBox);
@@ -1069,7 +1095,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
         screen.WaitFor(() => !screen.Titles.Contains("SongB"));
-        Assert.Null(GetPrivateField<object?>(screen.Stage, "_deleteLimit"));
+        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
     }
 
     [Fact]
@@ -1098,7 +1124,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         // The player confirms the delete and opens Search & Filter while it runs.
         screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
-        await entered.Task;
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         screen.Tap(Keys.Back);
         Assert.True(screen.Search.IsOpen);
 
@@ -1123,7 +1149,50 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
     // ---------- The library is busy ----------
 
     [Fact]
-    public async Task ConfirmingWhileAScanHoldsTheSlot_ShouldDeleteNothingAndReportBusy()
+    public async Task Delete_WhileAScanHoldsTheSlot_ShouldNotOpenThePrompt()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scansStarted = 0;
+        SongLibrary library = null!;
+        library = new SongLibrary(
+            new SongDatabase(_dbPath),
+            buildEnumerationBatchAsync: (paths, progress, token) =>
+            {
+                scansStarted++;
+                if (scansStarted == 1)
+                    return library.BuildEnumerationBatchAsync(paths, progress, token);
+                entered.TrySetResult();
+                return release.Task.ContinueWith(
+                    _ => library.BuildEnumerationBatchAsync(paths, progress, token),
+                    TaskScheduler.Default).Unwrap();
+            });
+        Assert.True(await library.InitializeAsync(purgeDatabaseFirst: true));
+        var setupScan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, setupScan.Outcome);
+
+        var screen = new Screen(library);
+
+        // A scan from Config holds the slot: the library is loading, so nothing
+        // opens (spec section 5). The execution-time busy check stays underneath.
+        var scanTask = library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        screen.Select("SongA");
+        screen.Tap(Keys.Delete);
+
+        Assert.Null(screen.DeletePrompt);
+        Assert.Null(screen.DeleteTask);
+        Assert.True(File.Exists(P("Solo", "a.dtx")));
+
+        release.TrySetResult();
+        var scan = await scanTask;
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        screen.WaitFor(() => screen.Titles.Contains("SongA"));
+    }
+
+    [Fact]
+    public async Task ConfirmingWhileAScanStartedAfterThePromptOpened_ShouldDeleteNothingAndReportBusy()
     {
         WriteChart("SongA", "500", "Solo", "a.dtx");
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1149,10 +1218,10 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var logs = new RecordingLoggerFactory();
         var screen = new Screen(library, loggerFactory: logs);
 
-        // A scan from Config holds the slot while the player confirms the delete.
+        // The prompt opens while the library is idle; the scan starts after it.
+        screen.OpenDeletePrompt("SongA");
         var scanTask = library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        screen.OpenDeletePrompt("SongA");
         screen.ConfirmDelete();
 
         // Nothing was deleted, no box says the files changed, and the stage reported
@@ -1519,7 +1588,7 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         var screen = new Screen(library);
         screen.OpenDeletePrompt("Beta");
         screen.ConfirmDelete();
-        await entered.Task;
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         // The player moves on while the delete runs.
         screen.Tap(Keys.Down);
@@ -1531,5 +1600,349 @@ public sealed class SongSelectionStageDeleteTests : IDisposable
         screen.WaitFor(() => !screen.Titles.Contains("Beta"));
 
         Assert.Equal("Gamma", screen.Selected!.Title);
+    }
+
+    // ---------- Final review fixes (part B) ----------
+
+    [Fact]
+    public async Task Cursor_ThePublicationDrainsBeforeTheHarvest_TheRecentCursorLandsOnTheNeighbour()
+    {
+        WriteChart("Alpha", "500", "Alpha", "a.dtx");
+        WriteChart("Beta", "500", "Beta", "b.dtx");
+        WriteChart("Gamma", "500", "Gamma", "c.dtx");
+        using var library = await ScannedLibraryAsync();
+        // Seeded Gamma first so the Recent ranking (latest play first) shows
+        // [Alpha, Beta, Gamma] and Beta's neighbour is Gamma.
+        await SeedPlayAsync(library, P("Gamma", "c.dtx"), 98000);
+        await SeedPlayAsync(library, P("Beta", "b.dtx"), 99000);
+        await SeedPlayAsync(library, P("Alpha", "a.dtx"), 100000);
+        var gate = new ReloadGate();
+        var screen = new Screen(library, gate);
+        screen.Go(SongSelectionTab.RecentPlays);
+        screen.WaitFor(() => screen.Tabs.RecentPlayNodes?.Count == 3);
+        Assert.Equal(new[] { "Alpha", "Beta", "Gamma" },
+            screen.Titles.Select(row => row!.Split('[')[0].Trim()).ToArray());
+
+        // The reload is held, so the raw Recent cache keeps Beta while the delete's
+        // rebuild publication drains: the rule must compare the rows the player sees,
+        // not the raw cache (finding 5).
+        gate.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screen.OpenDeletePrompt("Beta");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() => !screen.HasRow("Beta"));
+
+        // The neighbour, not the first row.
+        Assert.StartsWith("Gamma", screen.Selected!.Title);
+    }
+
+    [Fact]
+    public async Task TwoFailedRebuilds_ShouldKeepBothSongsBlockedUntilAScanDropsThem()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync(
+            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+        var screen = new Screen(library);
+
+        // The first failed rebuild's restriction survives the second delete.
+        screen.OpenDeletePrompt("SongB");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() => screen.ErrorBox != null);
+        screen.Tap(Keys.Enter); // close the error box
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() => screen.ErrorBox != null);
+        screen.Tap(Keys.Enter); // close the error box
+
+        screen.Select("SongA");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+
+        // A successful hierarchy replacement without the songs resolves both.
+        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        screen.WaitFor(() => !screen.Titles.Contains("SongA") && !screen.Titles.Contains("SongB"));
+        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+    }
+
+    [Fact]
+    public async Task ScoreOnlyVersionIncreaseAndReactivation_ShouldKeepTheRestrictionUntilAScanDropsTheSong()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        // b.dtx survives: the delete fails, and the failed rebuild keeps the old tree.
+        var deletion = new SongDeletion(
+            new[] { SongPathIdentity.Normalize(SongsRoot) }, null,
+            deleteFile: path =>
+            {
+                if (path.EndsWith("b.dtx", StringComparison.Ordinal))
+                    throw new IOException("in use");
+                File.Delete(path);
+            });
+        using var library = await ScannedLibraryAsync(
+            createSongDeletion: _ => deletion,
+            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+        var screen = new Screen(library);
+        screen.OpenDeletePrompt("SongB");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() => screen.ErrorBox != null);
+        screen.Tap(Keys.Enter); // close the error box
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+
+        // A score saved meanwhile raises the library's publication version without a
+        // hierarchy replacement; a hierarchy published afterwards still contains the
+        // song, so the restriction survives it (finding 6: not the version, the tree).
+        var chartId = ChartIdByPath(library, P("Solo", "a.dtx"));
+        var save = await library.Scores.UpdateScoreAsync(chartId, EInstrumentPart.DRUMS, Summary(70000));
+        Assert.True(save.IsSuccess, save.ErrorMessage);
+        await library.RefreshSongListFromDatabaseAsync();
+        screen.WaitFor(() => screen.Titles.Contains("SongB"));
+        screen.Settle();
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        Assert.NotEmpty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+
+        // Reactivation reconciles the activation snapshot: still no relief.
+        screen.Stage.Deactivate();
+        screen.Stage.Activate();
+        screen.Settle();
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+
+        // A scan replaces the hierarchy without the song: the restriction resolves.
+        File.Delete(P("Other", "b.dtx"));
+        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        screen.WaitFor(() => !screen.Titles.Contains("SongB"));
+        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+    }
+
+    [Fact]
+    public async Task PreparingAPreparedChart_WhileItsDeleteRuns_ShouldRefuse()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        var (create, entered, release) = GatedDeletion("a.dtx");
+        using var library = await ScannedLibraryAsync(createSongDeletion: create);
+        await SeedPlayAsync(library, P("Solo", "a.dtx"), 50000);
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The delete is owed an update look: the prepared chart is refused (finding 7).
+        var (prepared, error) = InvokePrivateMethod<(bool, string?)>(
+            screen.Stage, "PrepareVideoChart", P("Solo", "a.dtx"));
+        Assert.False(prepared);
+        Assert.Contains("deleted", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(screen.Telemetry.PreparedChartIdentity);
+
+        release.TrySetResult();
+        screen.WaitForDeleteTakenIn();
+    }
+
+    [Fact]
+    public async Task PreparingAPreparedChart_WithAnUnresolvedFailedRefresh_ShouldRefuse()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync(
+            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+        await SeedPlayAsync(library, P("Solo", "a.dtx"), 50000);
+        File.WriteAllBytes(P("Solo", "preview.wav"), Array.Empty<byte>());
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+        screen.Tap(Keys.Enter); // close the error box
+
+        // The restriction of the unresolved failed refresh blocks preparation too.
+        var (prepared, error) = InvokePrivateMethod<(bool, string?)>(
+            screen.Stage, "PrepareVideoChart", P("Solo", "a.dtx"));
+        Assert.False(prepared);
+        Assert.Contains("deleted", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(screen.Telemetry.PreparedChartIdentity);
+    }
+
+    [Fact]
+    public async Task FilesChanged_ShouldStillReloadTheTabs()
+    {
+        WriteChart("SongA", "500", P("Mix", "a.dtx"));
+        WriteChart("SongA", "600", P("Mix", "b.dtx"));
+        WriteChart("SongA", "700", P("Mix", "c.dtx"));
+        WriteChart("SongB", "500", P("Other", "d.dtx"));
+        using var library = await ScannedLibraryAsync();
+        await SeedPlayAsync(library, P("Mix", "a.dtx"), 100000);
+        await SeedPlayAsync(library, P("Mix", "c.dtx"), 99000);
+        await SeedPlayAsync(library, P("Other", "d.dtx"), 98000);
+        await library.Queries.SetBookmarkAsync(SongIdByTitle(library, "SongA"), true);
+        var gate = new ReloadGate();
+        var screen = new Screen(library, gate);
+        screen.Go(SongSelectionTab.RecentPlays);
+        screen.WaitFor(() => screen.Tabs.RecentPlayNodes?.Count == 2);
+
+        // The reload is held while the files change under the open prompt.
+        gate.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        screen.OpenDeletePrompt("SongA");
+        File.Delete(P("Mix", "a.dtx"));
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+
+        // FilesChanged: nothing was deleted by the game, the box says so, and the
+        // tabs were still dropped and reloaded (finding 8): the stale cached row
+        // with the now-missing difficulty leaves the tab while the reload waits.
+        Assert.NotNull(screen.ErrorBox);
+        Assert.Equal(SongDeletePrompt.FilesChangedText, screen.ErrorBox!.Message);
+        screen.Tap(Keys.Enter); // close the error box
+        screen.WaitFor(() => !screen.HasRow("SongA"));
+
+        // The kept song still starts; SongA's row is gone so it cannot be played.
+        screen.SelectRecent("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.StartsWith("SongB", screen.StartedTitle);
+
+        // The released reload brings the song back with its remaining charts only.
+        gate.Hold.TrySetResult();
+        screen.Go(SongSelectionTab.AllSongs);
+        screen.WaitFor(() => screen.Titles.Contains("SongA"));
+        screen.Select("SongA");
+        Assert.Equal(2, screen.Selected!.AvailableDifficulties);
+        Assert.DoesNotContain(screen.Selected.ExistingCharts!, chart => chart.FilePath == SongPathIdentity.Normalize(P("Mix", "a.dtx")));
+    }
+
+    [Fact]
+    public async Task AFailedDelete_WithAFailedRebuild_ShouldSayNothingAboutDeletion()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        var deletion = new SongDeletion(
+            new[] { SongPathIdentity.Normalize(SongsRoot) }, null,
+            deleteFile: path =>
+            {
+                if (path.EndsWith("b.dtx", StringComparison.Ordinal))
+                    throw new IOException("in use");
+                File.Delete(path);
+            });
+        using var library = await ScannedLibraryAsync(
+            createSongDeletion: _ => deletion,
+            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("SongB");
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+
+        // The delete failed and the rebuild failed: the message claims no removal
+        // (finding 10), and the song stays blocked until a library without it arrives.
+        Assert.NotNull(screen.ErrorBox);
+        Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        Assert.Equal(SongDeletePrompt.RefreshFailedText, screen.ErrorBox.Message);
+        screen.Tap(Keys.Enter); // close the error box
+        screen.Select("SongB");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+        Assert.Contains(
+            GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"),
+            identity => identity.StartsWith("song:", StringComparison.Ordinal));
+
+        // The other song still starts.
+        screen.Select("SongA");
+        screen.Tap(Keys.Enter);
+        Assert.Equal("SongA", screen.StartedTitle);
+    }
+
+    [Fact]
+    public async Task FilesChanged_WithAFailedRebuild_ShouldSayNothingAboutDeletion()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        using var library = await ScannedLibraryAsync(
+            prepareHierarchyFromDatabaseOnceAsync: _ => Task.FromResult<SongDatabaseHierarchy?>(null));
+        var screen = new Screen(library);
+
+        screen.OpenDeletePrompt("SongA");
+        File.Delete(P("Solo", "a.dtx"));
+        screen.ConfirmDelete();
+        screen.WaitForDeleteTakenIn();
+
+        // Nothing was deleted by the game and the rebuild failed: no removal claim.
+        Assert.NotNull(screen.ErrorBox);
+        Assert.Equal(SongDeletePrompt.RefreshFailedText, screen.ErrorBox!.Message);
+    }
+
+    [Fact]
+    public async Task AThrowingRebuild_ShouldSurfaceTheErrorAndRestrictTheSong()
+    {
+        WriteDtx("SongA", "500", preview: "preview.wav", "Solo", "a.dtx");
+        WriteChart("SongB", "500", "Other", "b.dtx");
+        var logs = new RecordingLoggerFactory();
+        using var library = await ScannedLibraryAsync(
+            prepareHierarchyFromDatabaseOnceAsync: _ => throw new InvalidOperationException("database gone"));
+        var screen = new Screen(library, loggerFactory: logs);
+
+        screen.OpenDeletePrompt("SongA");
+        screen.ConfirmDelete();
+
+        // The worker's unexpected exception surfaces through the error box and a
+        // conservative restriction (finding 10).
+        screen.WaitForDeleteTakenIn();
+        screen.WaitFor(() => screen.ErrorBox != null);
+        Assert.Equal(SongDeletePrompt.ErrorTitle, screen.ErrorBox!.Title);
+        Assert.Equal(SongDeletePrompt.RefreshFailedText, screen.ErrorBox.Message);
+        screen.Tap(Keys.Enter); // close the error box
+        Assert.Contains(logs.Warnings, message => message.Contains("unexpectedly", StringComparison.OrdinalIgnoreCase));
+
+        // The tree still shows the song; the restriction keeps it blocked.
+        screen.Select("SongA");
+        screen.Tap(Keys.Enter);
+        Assert.False(screen.StartedAnyPlay);
+
+        // A successful scan resolves the restriction.
+        var scan = await library.EnumerateAndImportSongsAsync(new[] { SongsRoot });
+        Assert.Equal(SongEnumerationOutcome.ImportedAndPublished, scan.Outcome);
+        screen.WaitFor(() => !screen.Titles.Contains("SongA"));
+        Assert.Empty(GetPrivateField<HashSet<string>>(screen.Stage, "_deleteLimits"));
+    }
+
+    [Fact]
+    public async Task Delete_WhenOnlyThePromptBodyFaceIsMissing_ShouldStillOpen()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library, fontResolver: (family, _) =>
+            family == ConfirmPrompt.BodyFontFamily ? null : StubFont());
+
+        // The serif fallback face is still there, so the essential body can be drawn.
+        screen.OpenDeletePrompt("SongA");
+        Assert.NotNull(screen.DeletePrompt);
+    }
+
+    [Fact]
+    public async Task Delete_WhenNoPromptFaceLoads_ShouldFailClosed()
+    {
+        WriteChart("SongA", "500", "Solo", "a.dtx");
+        using var library = await ScannedLibraryAsync();
+        var screen = new Screen(library, fontResolver: (_, _) => null);
+
+        // Without a usable face for the body the destructive confirmation cannot be
+        // presented, so no prompt is offered (finding 11).
+        screen.Select("SongA");
+        screen.Tap(Keys.Delete);
+        Assert.Null(screen.DeletePrompt);
+        Assert.True(File.Exists(P("Solo", "a.dtx")));
     }
 }

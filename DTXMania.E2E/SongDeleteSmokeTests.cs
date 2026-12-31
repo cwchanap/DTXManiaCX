@@ -197,7 +197,11 @@ public sealed class SongDeleteSmokeTests
 
     /// <summary>
     /// Starts the target song's prepared preview, waits until the game reports it playing,
-    /// then confirms the delete — Right focuses the prompt's DELETE button — the game
+    /// then confirms the delete with the exact destructive sequence — Delete opens the
+    /// prompt, Right focuses its DELETE button, Enter confirms (no Down in between: it
+    /// would only toggle the focus and mask a missed Right). Whether the Delete press
+    /// really opened the prompt is observed independently first: an Escape afterwards
+    /// closes an open prompt and leaves for the title screen when none opened. The game
     /// stops the preview before the first file goes, the folder leaves the disk and the
     /// next row (the keeper) is selected.
     /// </summary>
@@ -210,30 +214,45 @@ public sealed class SongDeleteSmokeTests
         {
             await PrepareAndStartPreviewAsync(client, fixture, token);
 
+            // The probe: Escape closes an open prompt (song select keeps the target) and
+            // leaves for the title screen when the Delete press never opened one.
             await PressAsync(client, "Delete", token);
             await Task.Delay(PressGap, token);
-
-            // A Down press tells the two cases apart: with the prompt open it only
-            // toggles the button focus; without it the list moves — off the prepared
-            // row, which also stops the preview.
-            await PressAsync(client, "Down", token);
-            var afterDown = await WaitTargetOrKeeperAsync(client, token);
-            if (afterDown.SelectedSongTitle == KeeperTitle)
+            await PressAsync(client, "Escape", token);
+            await Task.Delay(PressGap, token);
+            var leftForTitle = await WaitLeftSongSelectAsync(client, token);
+            if (leftForTitle)
             {
-                // The Delete press never opened the prompt. Undo the move — the
-                // prepared preview is gone with the row — and redo the preparation.
                 if (attempt >= MaxAttempts)
                     throw new TimeoutException(
-                        $"The Delete key never opened the prompt in {MaxAttempts} attempts; last state: {afterDown}");
-                await PressAsync(client, "Up", token);
+                        $"The Delete key never opened the prompt in {MaxAttempts} attempts.");
+                await PressAsync(client, "Enter", token);
+                await WaitSongSelectAsync(
+                    client,
+                    _ => true,
+                    TimeSpan.FromSeconds(10),
+                    "the return to song select from the title screen",
+                    token);
                 continue;
             }
 
-            // The prompt is open; Right puts the DELETE button in focus and Enter
-            // confirms the delete.
+            // The prompt opened and the probe closed it. Re-arm the preview (the exact
+            // file-in-use case the design calls out) and run the real sequence.
+            await PrepareAndStartPreviewAsync(client, fixture, token);
+            await PressAsync(client, "Delete", token);
+            await Task.Delay(PressGap, token);
             await PressAsync(client, "Right", token);
             await Task.Delay(PressGap, token);
             var confirmed = await ConfirmDeleteAsync(client, token);
+            if (confirmed == null)
+            {
+                // The Enter started a song: the second Delete never opened the prompt.
+                if (attempt >= MaxAttempts)
+                    throw new TimeoutException(
+                        $"The confirm sequence never confirmed the prompt in {MaxAttempts} attempts.");
+                continue;
+            }
+
             await E2EArtifactWriter.WriteJsonAsync(fixture, "deleted-state.json", confirmed);
 
             // The delete stopped the prepared preview with itself.
@@ -250,10 +269,11 @@ public sealed class SongDeleteSmokeTests
     /// Confirms the open prompt and waits for the refresh to select the keeper. An Enter
     /// that shares an update with the earlier Right is ignored by the prompt by design; a
     /// selection that stays on the target song for the whole effect budget means the
-    /// prompt is still open with DELETE in focus, and the Enter is sent again. A stage
-    /// change means the confirm started a song instead — a bug.
+    /// prompt is still open with DELETE in focus, and the Enter is sent again. Null says
+    /// the Enter started a song instead — the prompt was not open; the performance is
+    /// backed out and the caller retries the whole sequence.
     /// </summary>
-    private static async Task<GameStateSnapshot> ConfirmDeleteAsync(
+    private static async Task<GameStateSnapshot?> ConfirmDeleteAsync(
         JsonRpcGameClient client,
         CancellationToken token)
     {
@@ -291,9 +311,16 @@ public sealed class SongDeleteSmokeTests
             }
 
             // UntilAsync only returns on a predicate match, so reaching this point
-            // means the stage left song select: the confirm started a song instead.
-            throw new InvalidOperationException(
-                $"Confirming the delete started a song instead: {state}");
+            // means the stage left song select: the prompt was not open and the Enter
+            // started the target song. Back out of the performance; the caller retries.
+            await PressAsync(client, "Escape", token);
+            await WaitSongSelectAsync(
+                client,
+                _ => true,
+                TimeSpan.FromSeconds(15),
+                "the backed-out song to return to song select",
+                token);
+            return null;
         }
     }
 
@@ -328,6 +355,32 @@ public sealed class SongDeleteSmokeTests
             token);
         await E2EArtifactWriter.WriteJsonAsync(fixture, "playing-state.json", playing);
         Assert.Equal(TargetTitle, playing.SelectedSongTitle);
+    }
+
+    /// <summary>
+    /// Waits briefly and reports whether the game left song select — the probe's answer:
+    /// Escape without an open prompt leaves for the title screen.
+    /// </summary>
+    private static async Task<bool> WaitLeftSongSelectAsync(
+        JsonRpcGameClient client,
+        CancellationToken token)
+    {
+        try
+        {
+            await Eventually.UntilAsync(
+                t => client.GetGameStateAsync(t),
+                s => !string.Equals(s.StageType, "SongSelect", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(3),
+                TimeSpan.FromMilliseconds(50),
+                "Escape to close the prompt or leave for the title screen",
+                token);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            // Still in song select: Escape answered the open prompt.
+            return false;
+        }
     }
 
     /// <summary>
