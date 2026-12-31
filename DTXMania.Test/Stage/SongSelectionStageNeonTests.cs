@@ -450,12 +450,16 @@ public sealed class SongSelectionStageNeonTests : IDisposable
         Assert.True(screen.GuideOpen);
         screen.Click(new Point(640, 360));
 
-        // Outside All Songs the row is shorter; "?" sits after its last hint just the same.
+        // Outside All Songs the row is shorter; "?" sits after its last hint just the
+        // same, captions off or on.
         screen.Click(TabCentre(SongSelectionTab.RecentPlays));
         screen.Press("Key.F2");
         screen.Click(SongSelectionNeonLayout.Help.Ring(
             keyboardHints: true, captions: false, allSongs: false, author, delete).Center);
         Assert.True(screen.Captions);
+        screen.Click(SongSelectionNeonLayout.Help.Ring(
+            keyboardHints: true, captions: true, allSongs: false, author, delete).Center);
+        Assert.False(screen.Captions);
     }
 
     [Fact]
