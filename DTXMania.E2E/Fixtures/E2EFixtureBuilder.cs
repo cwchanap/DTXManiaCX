@@ -527,7 +527,7 @@ public static class E2EFixtureBuilder
             drumLevel: 30,
             noteCount: 4,
             previewFileName: DeletePreviewFileName);
-        // One pass of a 440 Hz tone, long enough for the preview to still be playing
+        // One pass of a 660 Hz tone, long enough for the preview to still be playing
         // when the test presses Delete after the two-second elapsed wait.
         WriteToneWave(
             Path.Combine(paths.SongDirectory, DeletePreviewFileName),
