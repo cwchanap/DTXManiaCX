@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using DTXMania.Game.Lib.Resources;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.UI;
@@ -33,8 +34,10 @@ namespace DTXMania.Game.Lib.Stage.SongSelection
         public const string FilesChangedText = "The song's files changed and nothing was deleted.\n" + ListShowsWhatIsLeft;
         public const string ListNotRefreshedText = "The song was deleted, but the list could not be refreshed.\n" + ListShowsWhatIsLeft;
 
-        /// <summary>The body for a delete that failed on <paramref name="fileName"/>.</summary>
-        public static string FileErrorText(string fileName) => $"{fileName}\n{ListShowsWhatIsLeft}";
+        /// <summary>The body for a delete that failed: the name of the file that could
+        /// not be deleted (spec section 5), not its path.</summary>
+        public static string FileErrorText(string failedPath) =>
+            $"{Path.GetFileName(failedPath)}\n{ListShowsWhatIsLeft}";
 
         private const long BytesPerMb = 1024 * 1024;
 

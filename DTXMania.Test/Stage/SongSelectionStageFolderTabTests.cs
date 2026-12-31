@@ -922,7 +922,8 @@ public class SongSelectionStageFolderTabTests
 
         Assert.Equal(
             new[] { "Level 0.00 – 2.99", "Level 8.00 – 8.19", "Random Select" }, screen.Titles);
-        Assert.Equal("Level 0.00 – 2.99", screen.Selected!.Title);
+        // The open folder is gone; the cursor sits on its neighbour, not on the first row.
+        Assert.Equal("Level 8.00 – 8.19", screen.Selected!.Title);
     }
 
     [Fact]
