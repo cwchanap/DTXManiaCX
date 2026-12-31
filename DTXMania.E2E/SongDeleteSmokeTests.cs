@@ -261,14 +261,28 @@ public sealed class SongDeleteSmokeTests
         {
             await PressAsync(client, "Enter", token);
 
-            var state = await Eventually.UntilAsync(
-                t => client.GetGameStateAsync(t),
-                s => !string.Equals(s.StageType, "SongSelect", StringComparison.Ordinal)
-                    || (s.SelectedSongTitle == KeeperTitle && !s.IsTransitioning),
-                ConfirmEffectBudget,
-                TimeSpan.FromMilliseconds(50),
-                "the delete to refresh the list onto the keeper song",
-                token);
+            GameStateSnapshot state;
+            try
+            {
+                state = await Eventually.UntilAsync(
+                    t => client.GetGameStateAsync(t),
+                    s => !string.Equals(s.StageType, "SongSelect", StringComparison.Ordinal)
+                        || (s.SelectedSongTitle == KeeperTitle && !s.IsTransitioning),
+                    ConfirmEffectBudget,
+                    TimeSpan.FromMilliseconds(50),
+                    "the delete to refresh the list onto the keeper song",
+                    token);
+            }
+            catch (TimeoutException)
+            {
+                // The selection stayed on the target song for the whole budget: the
+                // prompt is still open with DELETE in focus and the Enter missed it —
+                // send the Enter again.
+                if (attempt >= MaxAttempts)
+                    throw new TimeoutException(
+                        $"The Enter key never confirmed the prompt in {MaxAttempts} attempts.");
+                continue;
+            }
 
             if (state.SelectedSongTitle == KeeperTitle
                 && string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal))
@@ -276,13 +290,10 @@ public sealed class SongDeleteSmokeTests
                 return state;
             }
 
-            if (!string.Equals(state.StageType, "SongSelect", StringComparison.Ordinal))
-                throw new InvalidOperationException(
-                    $"Confirming the delete started a song instead: {state}");
-
-            if (attempt >= MaxAttempts)
-                throw new TimeoutException(
-                    $"The Enter key never confirmed the prompt in {MaxAttempts} attempts; last state: {state}");
+            // UntilAsync only returns on a predicate match, so reaching this point
+            // means the stage left song select: the confirm started a song instead.
+            throw new InvalidOperationException(
+                $"Confirming the delete started a song instead: {state}");
         }
     }
 
