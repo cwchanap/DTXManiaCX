@@ -1,11 +1,17 @@
 using System;
+using System.Collections.Generic;
+using System.Data.Common;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using DTXMania.Game.Lib.Song;
 using DTXMania.Game.Lib.Song.Entities;
 using DTXMania.Game.Lib.Stage.Performance;
 using DTXMania.Test.TestData;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace DTXMania.Test.Song
@@ -13,6 +19,30 @@ namespace DTXMania.Test.Song
     [Trait("Category", "Unit")]
     public class SongQueryServiceRecentPlaysTests : IDisposable
     {
+        private sealed class SqlCaptureInterceptor : DbCommandInterceptor
+        {
+            public List<string> Statements { get; } = new();
+
+            public override InterceptionResult<DbDataReader> ReaderExecuting(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<DbDataReader> result)
+            {
+                Statements.Add(command.CommandText);
+                return base.ReaderExecuting(command, eventData, result);
+            }
+
+            public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<DbDataReader> result,
+                CancellationToken cancellationToken = default)
+            {
+                Statements.Add(command.CommandText);
+                return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+            }
+        }
+
         private readonly SongDatabase _db;
         private readonly string _dbPath;
         private readonly string _chartsRoot;
@@ -62,14 +92,67 @@ namespace DTXMania.Test.Song
 
         // The recent-play SQL lives on SongQueryService since HPA-801 Task 7;
         // these tests exercise it directly over a real SQLite database.
-        private SongQueryService CreateQueryService() => new(
-            _db,
-            new SongHierarchyBuilder(
-                new SongCatalogStore(_db),
-                new SongDefinitionReader(),
-                SongRootPolicy.ForCurrentPlatform(),
-                BundledSongs.Root),
-            readsAsNeverInitialized: () => false);
+        private SongQueryService CreateQueryService(
+            SongDatabase? database = null,
+            Func<string[]>? currentSearchPathsSnapshot = null)
+        {
+            database ??= _db;
+            return new SongQueryService(
+                database,
+                new SongHierarchyBuilder(
+                    new SongCatalogStore(database),
+                    new SongDefinitionReader(),
+                    SongRootPolicy.ForCurrentPlatform(),
+                    BundledSongs.Root),
+                currentSearchPathsSnapshot: currentSearchPathsSnapshot,
+                readsAsNeverInitialized: () => false);
+        }
+
+        private static async Task<(SqliteConnection Connection, DbContextOptions<SongDbContext> Options)>
+            CreateInMemorySchemaAsync(SqlCaptureInterceptor? capture = null)
+        {
+            var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var builder = new DbContextOptionsBuilder<SongDbContext>()
+                .UseSqlite(connection);
+            if (capture != null)
+                builder.AddInterceptors(capture);
+            var options = builder.Options;
+            using (var schema = new SongDbContext(options))
+                await schema.Database.EnsureCreatedAsync();
+            return (connection, options);
+        }
+
+        private static DTXMania.Game.Lib.Song.Entities.Song PlayedSong(
+            string title, string filePath, DateTime playedAt)
+        {
+            var song = new DTXMania.Game.Lib.Song.Entities.Song { Title = title, Artist = "A" };
+            var chart = new SongChart
+            {
+                Song = song,
+                FilePath = filePath,
+                HasDrumChart = true,
+                DrumLevel = 30,
+                DifficultyLevel = 30,
+            };
+            chart.Scores.Add(new SongScore
+            {
+                Instrument = EInstrumentPart.DRUMS,
+                PlaySpeedPercent = 100,
+                LastPlayedAt = playedAt,
+                PlayCount = 1,
+            });
+            song.Charts.Add(chart);
+            return song;
+        }
+
+        private static void WriteChartFile(string path)
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+            File.WriteAllText(path, "#TITLE: T\n#DLEVEL: 30\n");
+        }
 
         // Adds a song with one drum chart and records a play (sets LastPlayedAt = UtcNow).
         private async Task<int> AddAndPlayAsync(string title)
@@ -88,7 +171,7 @@ namespace DTXMania.Test.Song
         private string NewChartFile()
         {
             var path = Path.Combine(_chartsRoot, $"{Guid.NewGuid():N}.dtx");
-            File.WriteAllText(path, "#TITLE: T\n#DLEVEL: 30\n");
+            WriteChartFile(path);
             return path;
         }
 
@@ -218,6 +301,76 @@ namespace DTXMania.Test.Song
             var recent = await CreateQueryService().GetRecentlyPlayedSongsAsync(limit);
 
             Assert.Empty(recent);
+        }
+
+        [Fact]
+        public async Task MissingFileProbe_WithActiveRoots_ShouldScopeItsQueryToThoseRoots()
+        {
+            var capture = new SqlCaptureInterceptor();
+            var (connection, options) = await CreateInMemorySchemaAsync(capture);
+            using (connection)
+            {
+                var activeRoot = Path.Combine(_chartsRoot, "Active");
+                var inactiveRoot = Path.Combine(_chartsRoot, "Inactive");
+                var activePath = Path.Combine(activeRoot, "active.dtx");
+                var inactivePath = Path.Combine(inactiveRoot, "inactive.dtx");
+                WriteChartFile(activePath);
+                WriteChartFile(inactivePath);
+                using (var seed = new SongDbContext(options))
+                {
+                    seed.Songs.AddRange(
+                        PlayedSong("Active", activePath, DateTime.UtcNow.AddMinutes(-2)),
+                        PlayedSong("Inactive", inactivePath, DateTime.UtcNow));
+                    await seed.SaveChangesAsync();
+                }
+                capture.Statements.Clear();
+
+                var database = new SongDatabase(options);
+                var nodes = await CreateQueryService(
+                    database,
+                    () => new[] { activeRoot }).GetRecentlyPlayedNodesAsync(20);
+
+                Assert.Single(nodes);
+                Assert.Equal("Active", nodes[0].Title);
+                var probeSql = capture.Statements.Count > 1 ? capture.Statements[1] : null;
+                Assert.True(
+                    probeSql != null && probeSql.Contains("json_each", StringComparison.OrdinalIgnoreCase),
+                    "The missing-file probe should be limited to active chart IDs. Captured SQL:\n" +
+                    string.Join("\n---\n", capture.Statements));
+            }
+        }
+
+        [Fact]
+        public async Task MissingFileProbe_WhenNoActiveChart_ShouldNotRun()
+        {
+            var (connection, options) = await CreateInMemorySchemaAsync();
+            using (connection)
+            {
+                var activeRoot = Path.Combine(_chartsRoot, "EmptyActive");
+                var inactivePath = Path.Combine(_chartsRoot, "InactiveEmpty", "inactive.dtx");
+                Directory.CreateDirectory(activeRoot);
+                WriteChartFile(inactivePath);
+                using (var seed = new SongDbContext(options))
+                {
+                    seed.Songs.Add(PlayedSong("Inactive", inactivePath, DateTime.UtcNow));
+                    await seed.SaveChangesAsync();
+                }
+
+                var contextCreations = 0;
+                var database = new SongDatabase(options, () =>
+                {
+                    contextCreations++;
+                    return new SongDbContext(options);
+                });
+                var nodes = await CreateQueryService(
+                    database,
+                    () => new[] { activeRoot }).GetRecentlyPlayedNodesAsync(20);
+
+                Assert.Empty(nodes);
+                Assert.True(
+                    contextCreations <= 2,
+                    $"Expected no separate missing-file probe context when no chart is active; created {contextCreations}.");
+            }
         }
 
         // After the latest song is deleted, Recent with a limit of 1 shows the

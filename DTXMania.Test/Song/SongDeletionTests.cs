@@ -905,6 +905,19 @@ public sealed class SongDeletionTests : IDisposable
     }
 
     [Fact]
+    public void CaseCollisionCount_WithACaseCollidingForeignSetDef_ShouldCountOnlyThatSpelling()
+    {
+        var exactOwned = new HashSet<string>(StringComparer.Ordinal) { "/pack/set.def" };
+
+        var count = SongDeletion.CountForeignCaseCollisions(
+            new[] { "/pack/set.def", "/pack/SET.DEF" },
+            exactOwned,
+            StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
     public async Task CaseDistinctChartMatchingTheSameLibraryPath_ShouldKeepTheFolderAndItsMedia()
     {
         Dir("Pack");

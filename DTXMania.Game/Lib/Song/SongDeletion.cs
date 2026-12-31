@@ -165,11 +165,14 @@ namespace DTXMania.Game.Lib.Song
             // library's chart paths and the set.def's literal casing can
             // differ from the disk on Windows and macOS.
             var chartSet = new HashSet<string>(charts, SongPathIdentity.LegacyAliasComparer);
-            var exactChartSet = new HashSet<string>(charts, StringComparer.Ordinal);
+            var exactOwnedSet = new HashSet<string>(charts, StringComparer.Ordinal);
             if (owningSetDefPath != null)
+            {
                 chartSet.Add(owningSetDefPath);
+                exactOwnedSet.Add(owningSetDefPath);
+            }
             var walk = new FolderWalk();
-            WalkInto(folder, chartSet, exactChartSet, walk);
+            WalkInto(folder, chartSet, exactOwnedSet, walk);
             if (walk.ForeignChartCount > 0)
                 return ChartsOnlyPlan(charts, SongDeletionReason.FolderHasOtherCharts);
 
@@ -337,7 +340,7 @@ namespace DTXMania.Game.Lib.Song
         private static void WalkInto(
             string directory,
             HashSet<string> chartSet,
-            HashSet<string> exactChartSet,
+            HashSet<string> exactOwnedSet,
             FolderWalk walk)
         {
             FileSystemInfo[] entries;
@@ -363,7 +366,7 @@ namespace DTXMania.Game.Lib.Song
                 .ToArray();
             walk.ForeignChartCount += CountForeignCaseCollisions(
                 filePaths,
-                exactChartSet,
+                exactOwnedSet,
                 SongPathIdentity.LegacyAliasComparer);
 
             foreach (var entry in entries)
@@ -376,7 +379,7 @@ namespace DTXMania.Game.Lib.Song
                     // itself is removed as a link, by empty-folder delete.
                     walk.Folders.Add(path);
                     if (!isLink)
-                        WalkInto(directoryEntry.FullName, chartSet, exactChartSet, walk);
+                        WalkInto(directoryEntry.FullName, chartSet, exactOwnedSet, walk);
                     continue;
                 }
 
@@ -394,19 +397,24 @@ namespace DTXMania.Game.Lib.Song
         }
 
         /// <summary>
-        /// Supported chart entries in case-colliding groups, excluding spellings the
-        /// song itself exactly owns. Separated from the directory walk so the collision
-        /// rule is testable on hosts whose filesystems cannot create one.
+        /// Supported chart entries and foreign set.def spellings in case-colliding
+        /// groups, excluding spellings the song itself exactly owns. Separated from
+        /// the directory walk so the collision rule is testable on hosts whose
+        /// filesystems cannot create one.
         /// </summary>
         internal static int CountForeignCaseCollisions(
             IReadOnlyCollection<string> filePaths,
-            ISet<string> exactChartSet,
+            ISet<string> exactOwnedSet,
             StringComparer aliasComparer) =>
             filePaths
                 .GroupBy(path => path, aliasComparer)
                 .Where(group => group.Count() > 1)
                 .SelectMany(group => group)
-                .Count(path => !exactChartSet.Contains(path) && DTXChartParser.IsSupportedFile(path));
+                .Count(path => !exactOwnedSet.Contains(path) &&
+                    (DTXChartParser.IsSupportedFile(path) || IsSetDefFileName(path)));
+
+        private static bool IsSetDefFileName(string path) =>
+            string.Equals(Path.GetFileName(path), "set.def", StringComparison.OrdinalIgnoreCase);
 
         private static SongDeletionPlan ChartsOnlyPlan(
             IReadOnlyList<string> charts,

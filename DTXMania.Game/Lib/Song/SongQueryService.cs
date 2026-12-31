@@ -77,7 +77,7 @@ namespace DTXMania.Game.Lib.Song
             // Charts whose file is gone leave the ranking before it runs
             // (DTXCX-96 section 3): a deleted chart that was played last must
             // not rank its song first.
-            var missingChartIds = await GetPlayedChartIdsWithMissingFilesAsync()
+            var missingChartIds = await GetPlayedChartIdsWithMissingFilesAsync(activeChartIds)
                 .ConfigureAwait(false);
 
             var songs = await GetRecentlyPlayedSongsAsync(
@@ -308,11 +308,19 @@ namespace DTXMania.Game.Lib.Song
         /// cannot rank its song first. Only played charts are checked, so a
         /// large unplayed library costs nothing.
         /// </summary>
-        private async Task<IReadOnlyList<int>> GetPlayedChartIdsWithMissingFilesAsync()
+        private async Task<IReadOnlyList<int>> GetPlayedChartIdsWithMissingFilesAsync(
+            IReadOnlyCollection<int>? activeChartIds)
         {
+            if (activeChartIds is { Count: 0 })
+                return Array.Empty<int>();
+
             using var context = _database.CreateContext();
-            var playedPaths = await context.SongScores
-                .Where(score => score.LastPlayedAt != null)
+            IQueryable<SongScoreEntity> playedScores = context.SongScores
+                .Where(score => score.LastPlayedAt != null);
+            if (activeChartIds != null)
+                playedScores = playedScores.Where(score =>
+                    EF.Parameter(activeChartIds).Contains(score.ChartId));
+            var playedPaths = await playedScores
                 .Select(score => new { score.ChartId, score.Chart.FilePath })
                 .Distinct()
                 .ToListAsync()
