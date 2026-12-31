@@ -178,6 +178,12 @@ namespace DTXMania.Game.Lib.Stage
         // resolves one — a score-only publication bumping the version does not.
         private readonly HashSet<string> _deleteLimits = new(StringComparer.Ordinal);
 
+        // Executed deletes whose post-delete hierarchy publication still has to be
+        // applied by this stage. The value is that publication's version: a partial
+        // delete can leave the song playable, so these end when the refreshed
+        // hierarchy is applied, not only when the whole song disappears.
+        private readonly Dictionary<string, long> _deleteApplicationLimits = new(StringComparer.Ordinal);
+
         // The active tab's rows from before a refresh that may remove the selected row
         // (the open folder's list and every list outside it), captured at reconciliation;
         // null when the next refresh captures from the list on screen instead.
@@ -647,6 +653,32 @@ namespace DTXMania.Game.Lib.Stage
                 // Bounded five-second wait before the game disposes the library: pending
                 // durable bookmark writes must never race database disposal.
                 _tabs.WaitForPendingWritesAtDisposal();
+                WaitForRunningDeleteAtDisposal();
+            }
+        }
+
+        /// <summary>
+        /// The bounded pre-disposal drain for a confirmed delete. The library is
+        /// disposed immediately after the stages, while its disposal cancellation does
+        /// not stop file removal; give an in-flight delete the same five-second bound
+        /// as durable bookmark writes. Never cancels it; faults are contained and logged.
+        /// </summary>
+        private void WaitForRunningDeleteAtDisposal()
+        {
+            var delete = _runningDelete;
+            if (delete == null)
+                return;
+
+            try
+            {
+                if (!delete.Wait(TimeSpan.FromSeconds(5)))
+                {
+                    Logger.LogWarning("Timed out waiting for the running song delete during stage disposal");
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "The running song delete failed during stage disposal");
             }
         }
 
@@ -1305,10 +1337,10 @@ namespace DTXMania.Game.Lib.Stage
             {
                 ReconcileLibrarySnapshotCore(snapshot, navigationPaths, previousSelectionIdentity);
                 _libraryPublicationReconcileFailed = false;
-                // A delete restriction is dead once a library that no longer contains the
-                // song is shown (spec section 3): a score-only publication keeps the song
-                // and keeps the restriction; a successful hierarchy replacement that
-                // dropped it resolves it. A failed reconciliation prunes nothing.
+                // A delete restriction is dead once its required post-delete state is
+                // shown: a versioned deletion refresh by application, or a successful
+                // hierarchy replacement that dropped the song for an unresolved failure.
+                // A failed reconciliation prunes nothing.
                 PruneResolvedDeleteLimits();
             }
             catch (Exception reconciliationFailure)
@@ -4266,6 +4298,19 @@ namespace DTXMania.Game.Lib.Stage
                 RestrictSongUntilRebuilt(songIdentity);
             }
 
+            // A completed refresh is safe only once THIS stage has applied it. Until
+            // then the visible rows can still be the rolled-back pre-delete hierarchy;
+            // that matters for partial failures too, because the surviving charts may
+            // remain playable after the refresh. When the publication already reached
+            // the applied projection there is nothing to restrict.
+            if (result.ListRefreshed
+                && result.RefreshedPublicationVersion is long refreshedVersion
+                && songIdentity != null
+                && (_intake.AppliedSnapshot?.Version ?? long.MinValue) < refreshedVersion)
+            {
+                _deleteApplicationLimits[songIdentity] = refreshedVersion;
+            }
+
             // The first two limits end when a library without the song is shown; if the
             // rebuild did not run, they stay for that song until one is (spec section 3).
             // A Deleted outcome already took the narrower restriction above: when the
@@ -4351,9 +4396,10 @@ namespace DTXMania.Game.Lib.Stage
 
         /// <summary>
         /// The delete limits for one song (spec section 3): while its delete is owed an
-        /// update look, and — when the list could not be refreshed afterwards — until a
-        /// library that no longer contains it is shown, the song cannot be started (also
-        /// not by Random) and its preview does not start.
+        /// update look, while its post-delete publication is still owed to this stage,
+        /// and — when the list could not be refreshed afterwards — until a library that
+        /// no longer contains it is shown, the song cannot be started (also not by
+        /// Random) and its preview does not start.
         /// </summary>
         private bool BlocksDeletedSong(SongListNode? row)
         {
@@ -4366,6 +4412,13 @@ namespace DTXMania.Game.Lib.Stage
 
             if (IsDeleteOwed && StringComparer.Ordinal.Equals(identity, _deletingSongIdentity))
                 return true;
+
+            if (_deleteApplicationLimits.TryGetValue(identity, out long refreshedVersion)
+                && (_intake.AppliedSnapshot is not { } applicationSnapshot
+                    || applicationSnapshot.Version < refreshedVersion))
+            {
+                return true;
+            }
 
             return _deleteLimits.Contains(identity)
                 && (_intake.AppliedSnapshot is not { } snapshot
@@ -4384,16 +4437,29 @@ namespace DTXMania.Game.Lib.Stage
         }
 
         /// <summary>
-        /// Drops the delete restrictions whose song the applied snapshot no longer
-        /// contains. Called after a successful reconciliation only; with no snapshot
-        /// applied there is nothing to resolve against.
+        /// Drops the delete restrictions resolved by the applied snapshot: versioned
+        /// deletion refreshes it has reached, and unresolved failures whose song it no
+        /// longer contains. Called after a successful reconciliation only; with no
+        /// snapshot applied there is nothing to resolve against.
         /// </summary>
         private void PruneResolvedDeleteLimits()
         {
-            if (_deleteLimits.Count == 0 || _intake.AppliedSnapshot is not { } snapshot)
+            if (_intake.AppliedSnapshot is not { } snapshot)
                 return;
 
-            _deleteLimits.RemoveWhere(identity => !SnapshotContainsSong(snapshot, identity));
+            if (_deleteApplicationLimits.Count > 0)
+            {
+                foreach (var identity in _deleteApplicationLimits
+                    .Where(pair => snapshot.Version >= pair.Value)
+                    .Select(pair => pair.Key)
+                    .ToArray())
+                {
+                    _deleteApplicationLimits.Remove(identity);
+                }
+            }
+
+            if (_deleteLimits.Count > 0)
+                _deleteLimits.RemoveWhere(identity => !SnapshotContainsSong(snapshot, identity));
         }
 
         private static bool SnapshotContainsSong(SongLibrarySnapshot snapshot, string identity)
